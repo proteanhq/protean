@@ -95,34 +95,7 @@ ______________________________________________________________________
 
 ## Top-level structure
 
-Every IR document has the same shape:
-
-```
-{
-  "$schema": "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json",
-  "ir_version": "0.5.0",
-  "generated_at": "2026-03-01T12:00:00Z",
-  "checksum": "sha256:a1b2c3...",
-
-  "domain": { },
-  "contracts": { },
-  "clusters": { },
-  "projections": { },
-  "flows": { },
-  "elements": { },
-  "diagnostics": [ ]
-}
-```
-
-| Section       | What it contains                                                                                                  |
-| ------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `domain`      | Bounded context name and global config (identity strategy, processing mode)                                       |
-| `contracts`   | Events marked `published=True`, the events other bounded contexts can rely on                                     |
-| `clusters`    | Aggregate clusters, each aggregate with its entities, value objects, commands, events, handlers, and repositories |
-| `projections` | Read-side projections with their projectors, queries, and query handlers                                          |
-| `flows`       | Cross-aggregate elements: domain services, process managers, subscribers                                          |
-| `elements`    | Flat index of all element types for quick lookup                                                                  |
-| `diagnostics` | Warnings like unhandled events (informational, does not affect validity)                                          |
+The [IR specification](https://docs.proteanhq.com/dev/reference/ir-specification/#top-level-structure) lists the top-level keys of an IR document and says which ones are optional.
 
 ______________________________________________________________________
 
@@ -147,7 +120,7 @@ and `OrderCommandHandler` carries:
 ```
 
 - **`raises`** appears on aggregates and entities. It lists the events a method raises, derived by co-location: every event built in a method that also calls `raise_`. It can over-report (a method that builds two events and raises one records both) and under-report (an event built in a helper and raised through it is missed).
-- **`invokes`** appears on command handlers, event handlers, projectors, and process managers. It lists the element methods a handler method calls, matched by name against the methods in scope. The match is receiver-blind: a name shared by more than one method in scope is skipped, so an edge can be missing. A unique name is recorded even when the real receiver is something else, so an edge can be wrong. A projector or process manager is scoped to aggregate and entity method names, so it rarely carries a real edge. A handler method's calls include the calls it reaches through two kinds of helper, at any depth: a function defined at the top level of the handler's own module, and a private method of the handler class called on `self`, such as `self._release(order)`. The edge is recorded under the calling handler method, and the private method also keeps its own key. A helper imported from another module is not followed. The [IR specification](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/#method-edges) lists every other call the builder does not follow.
+- **`invokes`** appears on command handlers, event handlers, projectors, and process managers. It lists the element methods a handler method calls, matched by name against the methods in scope. The match is receiver-blind: a name shared by more than one method in scope is skipped, so an edge can be missing. A unique name is recorded even when the real receiver is something else, so an edge can be wrong. A projector or process manager is scoped to aggregate and entity method names, so it rarely carries a real edge. A handler method's calls include the calls it reaches through two kinds of helper, at any depth: a function defined at the top level of the handler's own module, and a private method of the handler class called on `self`, such as `self._release(order)`. The edge is recorded under the calling handler method, and the private method also keeps its own key. A helper imported from another module is not followed. The [IR specification](https://docs.proteanhq.com/dev/reference/ir-specification/#method-edges) lists every other call the builder does not follow.
 
 Both edges are read from the source as written, not proven, so treat them as a guide to the domain's behavior. A method with no edge is absent from the map. An element with no edged method carries no `method_edges` key.
 
@@ -155,9 +128,7 @@ ______________________________________________________________________
 
 ## Determinism and diffing
 
-The same domain always produces **byte-identical** IR JSON (excluding the `generated_at` timestamp). Keys are sorted alphabetically at every level, and optional attributes with default values are omitted. Lists are sorted, except the `enrichers` lists and each field's `validators` list. These keep the order the code declares, because enrichers and validators run in that order. Domain traversal loads modules in name order, so enrichers registered by traversed modules appear in the same order on every machine.
-
-Because the output is byte-identical, you can safely commit the IR to source control and diff it across versions. The `checksum` field (SHA-256 of the canonical JSON) provides a quick staleness check. If the checksum hasn't changed, the domain structure hasn't changed.
+The same domain always produces byte-identical IR JSON, apart from the `generated_at` timestamp, so you can commit the IR to source control and diff it across versions. The IR specification states the [determinism guarantees](https://docs.proteanhq.com/dev/reference/ir-specification/#determinism-guarantees) and the [checksum algorithm](https://docs.proteanhq.com/dev/reference/ir-specification/#checksum-algorithm).
 
 See the [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/index.md) guide for how to use IR diffing, pre-commit hooks, and CI integration to detect breaking changes automatically.
 
@@ -184,17 +155,7 @@ ______________________________________________________________________
 
 ## Compatibility contract for tool authors
 
-To keep a tool that reads IR documents forward compatible, follow these rules:
-
-**Ignore unknown keys.** Every object in the IR may gain new keys in future minor versions. Your tool must skip keys it does not recognize rather than failing. This is the single most important rule for IR consumers.
-
-**Do not rely on key ordering.** Keys are sorted for determinism, but your code should not depend on iteration order for correctness.
-
-**Provide defaults for missing optional keys.** Optional attributes (like `description` on elements or `via` on association fields) may be absent. Treat missing keys as their default value.
-
-**Check `ir_version`.** Reject documents whose major version is higher than what your tool supports. Minor version increases are always backward compatible. New keys may appear, but existing keys retain their meaning.
-
-See the [IR specification](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/index.md) for the full compatibility contract, field reference, and design decisions.
+A tool that reads IR documents must follow the [consumer rules](https://docs.proteanhq.com/dev/reference/ir-specification/#consumer-rules) in the IR specification.
 
 ______________________________________________________________________
 

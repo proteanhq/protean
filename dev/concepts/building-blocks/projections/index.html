@@ -829,6 +829,8 @@
       
         
       
+        
+      
     
     
     
@@ -2208,6 +2210,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#projections-can-be-rebuilt-from-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuilds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#projection-schemas-are-independent-of-aggregate-schemas" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2850,7 +2863,7 @@
   <span class="md-ellipsis">
     
   
-    Query system
+    QuerySet internals
   
 
     
@@ -2927,7 +2940,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../internals/ir-specification/" class="md-nav__link">
+      <a href="../../internals/ir/" class="md-nav__link">
         
   
   
@@ -3584,6 +3597,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#projections-can-be-rebuilt-from-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuilds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#projection-schemas-are-independent-of-aggregate-schemas" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3728,19 +3752,20 @@ business-rule enforcement, while the read side can be denormalized and
 optimized for query performance. Changes to one do not force changes on the
 other.</p>
 <h3 id="projections-have-a-dedicated-read-only-query-api">Projections have a dedicated read-only query API.</h3>
-<p>Use <code>domain.view_for(ProjectionClass)</code> to obtain a <code>ReadView</code>. A read-only
-facade that exposes <code>get()</code>, <code>query</code>, <code>find_by()</code>, <code>count()</code>, and <code>exists()</code>
-but no write methods. The <code>query</code> property returns a <code>ReadOnlyQuerySet</code> that
-supports filtering, ordering, and pagination but structurally prevents
-mutation. This enforces the CQRS contract at the API level. Reads cannot
-accidentally write. This is the recommended way to access projections from API
-endpoints and query handlers, ensuring CQRS separation is enforced structurally
-rather than by convention.</p>
+<p><code>domain.view_for(ProjectionClass)</code> returns a <code>ReadView</code>, which reads a
+projection and has no write methods. API endpoints and query handlers read
+projections through it, so a read cannot change the projection. See the
+<a href="../../../guides/consume-state/projections/#readview-api"><code>ReadView</code> API</a> for its
+methods.</p>
 <h3 id="projections-can-aggregate-data-across-aggregates">Projections can aggregate data across aggregates.</h3>
 <p>A single projection can combine data from multiple aggregate streams. For
 example, an "Order Summary" projection might incorporate data from Order,
-Customer, and Inventory aggregates. Something that would be impractical to
-query against the write-side models.</p>
+Customer, and Inventory aggregates. A query for the same data against the
+write-side models would load each aggregate separately and combine them in
+code.</p>
+<h3 id="projections-can-be-rebuilt-from-events">Projections can be rebuilt from events.</h3>
+<p><a href="../../../reference/cli/data/projection/"><code>protean projection rebuild</code></a> deletes a
+projection's data and replays the stored events through its projectors.</p>
 <h3 id="projection-schemas-are-independent-of-aggregate-schemas">Projection schemas are independent of aggregate schemas.</h3>
 <p>A projection's field structure does not need to mirror the aggregate that
 produced the data. Fields can be renamed, combined, filtered, or derived to

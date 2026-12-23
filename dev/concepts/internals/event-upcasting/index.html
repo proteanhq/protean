@@ -16,7 +16,7 @@
         <link rel="prev" href="../event-sourcing/">
       
       
-        <link rel="next" href="../ir-specification/">
+        <link rel="next" href="../ir/">
       
       
         
@@ -785,6 +785,8 @@
       
         
           
+        
+      
         
       
         
@@ -2676,7 +2678,7 @@
   <span class="md-ellipsis">
     
   
-    Query system
+    QuerySet internals
   
 
     
@@ -3073,17 +3075,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#domaininit-ordering" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        domain.init() Ordering
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3116,7 +3107,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../ir-specification/" class="md-nav__link">
+      <a href="../ir/" class="md-nav__link">
         
   
   
@@ -3961,17 +3952,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#domaininit-ordering" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        domain.init() Ordering
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4456,25 +4436,8 @@ adapters read raw messages and return <code>Message</code> objects. Upcasting ha
 <h3 id="snapshots">Snapshots</h3>
 <p>Snapshot-based aggregate loading (<code>part_of(**snapshot_data)</code>) bypasses
 <code>Message.to_domain_object()</code> and constructs the aggregate directly, so upcasting
-does <strong>not</strong> apply to snapshots. A snapshot taken under an old schema constructs
-only when the current class still accepts its payload. When a renamed, removed,
-or newly required field makes construction raise, Protean discards the stale
-snapshot, rebuilds the aggregate by replaying the event stream (where upcasting
-does apply), and logs a warning on the <code>protean.snapshot</code> channel. On a stream
-that <a href="../../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
-has trimmed, the replay raises <code>ObjectNotFoundError</code> instead. See
-<a href="../../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema changes</a>
-and the <a href="../../../adr/0040-schema-evolution-ladder/">schema-evolution ladder</a>.</p>
-<h3 id="domaininit-ordering"><code>domain.init()</code> Ordering</h3>
-<p>The call order during initialization matters:</p>
-<div class="highlight"><pre><span></span><code>domain.init()
-  → _set_and_record_event_and_command_type()  # 1. Build type string registry
-  → _build_upcaster_chains()                  # 2. Validate &amp; build chains
-  → _setup_command_handlers()                 # 3. (unrelated)
-  → ...
-</code></pre></div>
-<p>Step 2 depends on step 1 because chain validation verifies that terminal
-versions have matching entries in <code>_events_and_commands</code>.</p>
+does <strong>not</strong> apply to snapshots. See
+<a href="../../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema changes</a>.</p>
 <h2 id="testing-approach">Testing Approach</h2>
 <p>The upcasting system is tested at four levels:</p>
 <ol>
@@ -4544,7 +4507,7 @@ different eras of the application.</p>
         
         
           
-          <a href="../ir-specification/" class="md-footer__link md-footer__link--next" aria-label="Next: Intermediate Representation">
+          <a href="../ir/" class="md-footer__link md-footer__link--next" aria-label="Next: Intermediate Representation">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next

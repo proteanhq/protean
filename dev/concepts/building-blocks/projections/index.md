@@ -34,11 +34,15 @@ By decoupling the read model from the write model, projections allow each side t
 
 ### Projections have a dedicated read-only query API.
 
-Use `domain.view_for(ProjectionClass)` to obtain a `ReadView`. A read-only facade that exposes `get()`, `query`, `find_by()`, `count()`, and `exists()` but no write methods. The `query` property returns a `ReadOnlyQuerySet` that supports filtering, ordering, and pagination but structurally prevents mutation. This enforces the CQRS contract at the API level. Reads cannot accidentally write. This is the recommended way to access projections from API endpoints and query handlers, ensuring CQRS separation is enforced structurally rather than by convention.
+`domain.view_for(ProjectionClass)` returns a `ReadView`, which reads a projection and has no write methods. API endpoints and query handlers read projections through it, so a read cannot change the projection. See the [`ReadView` API](https://docs.proteanhq.com/dev/guides/consume-state/projections/#readview-api) for its methods.
 
 ### Projections can aggregate data across aggregates.
 
-A single projection can combine data from multiple aggregate streams. For example, an "Order Summary" projection might incorporate data from Order, Customer, and Inventory aggregates. Something that would be impractical to query against the write-side models.
+A single projection can combine data from multiple aggregate streams. For example, an "Order Summary" projection might incorporate data from Order, Customer, and Inventory aggregates. A query for the same data against the write-side models would load each aggregate separately and combine them in code.
+
+### Projections can be rebuilt from events.
+
+[`protean projection rebuild`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md) deletes a projection's data and replays the stored events through its projectors.
 
 ### Projection schemas are independent of aggregate schemas.
 

@@ -1,4 +1,4 @@
-# Query system
+# QuerySet internals
 
 Protean's query system provides a database-agnostic way to filter, sort, and paginate aggregates. This page explains the internal architecture, the layered design, how Q objects form expression trees, how lookups are resolved by database adapters, and how QuerySets achieve lazy evaluation.
 
@@ -372,25 +372,9 @@ ______________________________________________________________________
 
 `ReadOnlyQuerySet` is a `QuerySet` subclass that blocks mutation methods. It is returned by `domain.view_for().query` to enforce CQRS read-only access on projections.
 
-**Blocked methods:** `update()` and `delete()`. Both raise `NotSupportedError`.
+`update()` and `delete()` raise `NotSupportedError`. The [Projections guide](https://docs.proteanhq.com/dev/guides/consume-state/projections/#querying-projections) shows how to query through it.
 
-**Read methods work identically:** `filter()`, `exclude()`, `order_by()`, `limit()`, `offset()`, `all()`, `raw()`, and all properties.
-
-Because `_clone()` uses `self.__class__()`, each clone keeps the type of the QuerySet it came from. Chaining `.filter()` on a `ReadOnlyQuerySet` returns another `ReadOnlyQuerySet`.
-
-```
-# fragment
-# domain.view_for().query returns a ReadOnlyQuerySet
-view = domain.view_for(OrderSummary)
-qs = view.query
-
-# All read operations work
-results = qs.filter(status="shipped").order_by("-placed_at").limit(20).all()
-
-# Mutation attempts raise NotSupportedError
-qs.update(status="cancelled")      # raises NotSupportedError
-qs.delete()                        # raises NotSupportedError
-```
+`_clone()` uses `self.__class__()`, so each clone keeps the type of the QuerySet it came from. Chaining `.filter()` on a `ReadOnlyQuerySet` returns another `ReadOnlyQuerySet`.
 
 **Key source file:** `src/protean/core/queryset.py`
 
@@ -398,16 +382,7 @@ ______________________________________________________________________
 
 ## Raw connection access
 
-For queries that cannot be expressed through `QuerySet` or `ReadOnlyQuerySet` (e.g., database-specific aggregation pipelines, full-text search, or direct cache operations), `domain.connection_for()` provides the underlying connection object:
-
-```
-# fragment
-conn = domain.connection_for(OrderSummary)
-# conn is now the raw SQLAlchemy session, Elasticsearch client,
-# Redis client, etc., depending on the projection's backing store
-```
-
-This is the escape hatch. It bypasses Protean's query abstraction entirely and hands you the technology-specific client. The method automatically routes to the correct provider or cache based on the projection's meta options (`database` or `cache`).
+`domain.connection_for()` returns the client of the provider or cache that stores the projection, chosen from the projection's `database` or `cache` option. The [Projections guide](https://docs.proteanhq.com/dev/guides/consume-state/projections/#raw-connection-access) shows how to use it.
 
 **Key source file:** `src/protean/domain/__init__.py`
 

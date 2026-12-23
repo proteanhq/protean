@@ -4374,6 +4374,8 @@
       
         
       
+        
+      
     
     
     
@@ -5085,60 +5087,10 @@ with the aggregate that raised the event. When another aggregate must change,
 the handler issues a command, and that aggregate's command handler does the
 write.</p>
 <h2 id="choosing-the-right-consumer">Choosing the Right Consumer</h2>
-<p>Protean provides four elements that consume events or messages. Each serves
-a distinct purpose:</p>
-<table>
-<thead>
-<tr>
-<th>Element</th>
-<th>Consumes</th>
-<th>Source</th>
-<th>Association</th>
-<th>Dispatch</th>
-<th>Use case</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Event Handler</strong></td>
-<td>Domain events</td>
-<td>Internal event store</td>
-<td><code>part_of</code> (aggregate)</td>
-<td><code>@handle(EventClass)</code></td>
-<td>Side effects, cross-aggregate sync</td>
-</tr>
-<tr>
-<td><strong>Projector</strong></td>
-<td>Domain events</td>
-<td>Internal event store</td>
-<td><code>projector_for</code> (projection)</td>
-<td><code>@on(EventClass)</code></td>
-<td>Maintain read models (projections)</td>
-</tr>
-<tr>
-<td><strong>Subscriber</strong></td>
-<td>Raw <code>dict</code> payloads</td>
-<td>External message broker</td>
-<td><code>stream</code> (broker stream)</td>
-<td><code>__call__(payload)</code></td>
-<td>Anti-corruption layer for external systems</td>
-</tr>
-<tr>
-<td><strong>Query Handler</strong></td>
-<td>Queries</td>
-<td>Synchronous dispatch</td>
-<td><code>part_of</code> (projection)</td>
-<td><code>@read(QueryClass)</code></td>
-<td>Structured read-side access</td>
-</tr>
-</tbody>
-</table>
-<p>Use <strong>event handlers</strong> when you need to react to internal domain events with
-side effects (syncing aggregates, sending notifications, triggering processes).
-Use <strong>projectors</strong> when the reaction is specifically maintaining a read model.
-Use <strong>subscribers</strong> when messages come from outside your bounded context. Use
-<strong>query handlers</strong> when you need structured, validated read access to
-projections.</p>
+<p>See <a href="../../../concepts/building-blocks/event-handlers/#event-handlers-vs-related-elements">Event Handlers vs. Related
+Elements</a>
+to choose between an event handler, a projector, a subscriber and a query
+handler.</p>
 <h2 id="defining-an-event-handler">Defining an Event Handler</h2>
 <p>An Event Handler is a class that subclasses <code>EventHandler</code>. Below is
 a simplified example of an Event Handler that syncs stock levels in

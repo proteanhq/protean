@@ -107,9 +107,7 @@ A chain that reaches the current version but leaves out an older one passes `dom
 
 ## Performance
 
-- **Current events (v2 reading v2)**: Zero overhead. Direct type lookup, no upcasting.
-- **Old events (v1 reading v2)**: O(N) where N is the number of version hops. For v1 → v3 with two upcasters, N = 2. Two upcaster calls per event add a negligible cost.
-- **Never rewrite events**: The event store is append-only in normal operation, and upcasting respects that by transforming old payloads in memory. A deliberate operator migration is the separate exception; see [Migration Strategies](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/#migration-strategies).
+An event already at the current version skips the upcasters, and an old event costs one upcaster call per version step. See [Performance Characteristics](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/#performance-characteristics).
 
 ## What We Built
 

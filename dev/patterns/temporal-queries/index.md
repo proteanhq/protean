@@ -50,9 +50,9 @@ The returned aggregate is **read-only**. Protean marks it with `_is_temporal=Tru
 
 Key behaviors:
 
-1. **Identity map bypass**: Temporal queries always bypass the Unit of Work's identity map. Loading the same aggregate at version 5 and version 10 in the same transaction returns two distinct objects.
-1. **Snapshot awareness**: `at_version` uses existing snapshots when the snapshot version is at or below the requested version. On a stream that holds every position from 0, `as_of` skips snapshots and replays from position 0. On a stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, `as_of` loads the version of the last kept event written by the given time, as `at_version` does.
-1. **Mutual exclusivity**: You cannot specify both `at_version` and `as_of` in the same call. They represent different dimensions of history and combining them would be ambiguous.
+1. **Identity map bypass**: A temporal query [never returns the Unit of Work's cached instance](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#identity-map-bypass).
+1. **Snapshot awareness**: A temporal query reads a snapshot [only when it gives the correct historical state](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#interaction-with-snapshots).
+1. **Mutual exclusivity**: One call takes [either `at_version` or `as_of`](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#mutual-exclusivity).
 
 Design temporal query endpoints for three categories of consumers:
 
@@ -372,58 +372,11 @@ async def get_account_as_of(
 
 ### Read-only safety
 
-Protean sets `_is_temporal=True` on every aggregate returned by a temporal query. The `raise_()` method checks this flag before accepting new events:
-
-```
-from protean.exceptions import IncorrectUsageError
-
-
-def try_to_change_a_past_version() -> None:
-    repo = current_domain.repository_for(Account)
-    account_v1 = repo.get("acct-1001", at_version=1)
-    assert account_v1._is_temporal is True
-
-    try:
-        account_v1.change_transaction_limit(999_999.00, "Attempted fraud")
-    except IncorrectUsageError as exc:
-        print(exc)
-        # "Cannot raise events on a temporally-loaded aggregate.
-        #  Temporal aggregates are read-only."
-```
-
-You can safely pass temporal aggregates to serializers, API layers, and reporting tools without defensive wrappers.
-
-Field assignments raise too
-
-A temporal aggregate is event-sourced, so assigning one of its fields raises `IncorrectUsageError`, as it does outside an `@apply` method on any event-sourced aggregate. With `raise_()` refusing new events, code cannot assign or delete a temporal aggregate's fields, or change a `List` or `Dict` field in place.
+You can pass a temporal aggregate to serializers, API layers and reporting tools, because it is [read-only](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#read-only-aggregates).
 
 ### Identity map bypass
 
-Within a Unit of Work, once `get()` loads an aggregate or `repo.add()` saves it, later `get()` calls return that same instance from the identity map. Temporal queries **bypass** this cache:
-
-```
-from protean.core.unit_of_work import UnitOfWork
-
-
-def load_current_and_past_in_one_unit_of_work() -> None:
-    with UnitOfWork():
-        repo = current_domain.repository_for(Account)
-
-        account_current = repo.get("acct-1001")
-        assert account_current._version == 4
-
-        account_current.change_transaction_limit(5_000.00, reason="Temporary cap")
-        repo.add(account_current)  # Tracked in the identity map until commit
-
-        # Temporal query returns a separate, historical object
-        account_v1 = repo.get("acct-1001", at_version=1)
-        assert account_v1._version == 1
-        assert account_v1 is not account_current
-
-        # The identity map still holds the current version
-        account_again = repo.get("acct-1001")
-        assert account_again is account_current  # Same object
-```
+You can compare the current and a past version in one Unit of Work, because a temporal query [bypasses the identity map](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#identity-map-bypass).
 
 ______________________________________________________________________
 

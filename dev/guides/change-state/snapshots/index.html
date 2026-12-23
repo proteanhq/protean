@@ -4268,6 +4268,8 @@
       
         
       
+        
+      
     
     
     
@@ -4872,8 +4874,8 @@ events since the last snapshot.</p>
    snapshot stream (<code>{category}:snapshot-{id}</code>)</li>
 <li>If a snapshot exists, the aggregate is initialized from the snapshot
    and only post-snapshot events are replayed</li>
-<li>After loading, if the number of new events reaches the <strong>snapshot
-   threshold</strong>, a fresh snapshot is automatically created</li>
+<li>After replaying the events, the load writes a fresh snapshot if enough new
+   events exist, as the <a href="#configuration">snapshot threshold</a> sets</li>
 </ol>
 <p>Snapshots are an optimization. They are never the source of truth. The event
 stream is authoritative. You can delete all snapshots and rebuild them at any
@@ -4910,9 +4912,12 @@ the aggregate name, its identifier, and the reason the snapshot was rejected.</p
 <p>Set the snapshot threshold globally in <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">snapshot_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span>
 </code></pre></div>
-<p>The default threshold is <strong>10 events</strong>. When the number of events
-since the last snapshot meets or exceeds this value, a new snapshot is
-auto-created on the next load.</p>
+<p>A load of the latest version counts the events since the last snapshot, or all
+events when no usable snapshot exists. It writes a new snapshot when the count
+meets or exceeds this value. A load that starts from a snapshot also needs at
+least two new events, so after the first snapshot a threshold of 1 acts as 2.
+The configuration reference states the
+<a href="../../../reference/configuration/#snapshot_threshold">default</a>.</p>
 <hr />
 <h2 id="manual-snapshot-creation">Manual snapshot creation</h2>
 <p>The examples below use this event-sourced <code>Account</code>, with one account
@@ -4992,43 +4997,39 @@ protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class
 </code></pre></div>
 <hr />
 <h2 id="interaction-with-temporal-queries">Interaction with temporal queries</h2>
-<ul>
-<li><strong><code>at_version=N</code></strong>: Uses the snapshot if the snapshot version is
-  &lt;= N, then applies remaining events up to version N.</li>
-<li><strong><code>as_of=datetime</code></strong>: Filters events by timestamp. On a stream that
-  holds every position from 0, it ignores snapshots, since snapshots don't carry
-  per-event timestamps. On a stream that
-  <a href="../../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
-  has trimmed, it loads the version of the last kept event written by that
-  time, as <code>at_version</code> does.</li>
-</ul>
-<p>No new snapshots are created during temporal queries.</p>
+<p>A temporal query creates no snapshot. See
+<a href="../temporal-queries/#interaction-with-snapshots">how <code>at_version</code> and <code>as_of</code> use snapshots</a>.</p>
 <hr />
 <h2 id="when-to-snapshot">When to snapshot</h2>
+<p>Once a snapshot that fits the current class exists, a load of the latest version
+replays only the events after it, whatever the length of the stream. The
+threshold does not cap a load: when one save appends 100 events, the next load
+replays all 100.</p>
 <table>
 <thead>
 <tr>
-<th>Event volume</th>
-<th>Strategy</th>
+<th>Threshold</th>
+<th>Loads</th>
+<th>Snapshot writes</th>
+<th>Choose it when</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>&lt; 100 events/aggregate</td>
-<td>Default threshold (10) is fine</td>
+<td>Lower</td>
+<td>Replay fewer events</td>
+<td>More frequent</td>
+<td>You load the aggregate often, or its <code>@apply</code> methods are slow</td>
 </tr>
 <tr>
-<td>100-10,000 events</td>
-<td>Set threshold to 50-100</td>
-</tr>
-<tr>
-<td>&gt; 10,000 events</td>
-<td>Set threshold to 100-500; run periodic CLI snapshots</td>
+<td>Higher</td>
+<td>Replay more events</td>
+<td>Less frequent</td>
+<td>The aggregate's serialized state is large</td>
 </tr>
 </tbody>
 </table>
-<p>For high-volume aggregates, schedule periodic snapshot creation as a
-cron job:</p>
+<p>To write snapshots outside a load, schedule the CLI command as a cron job:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Nightly snapshot refresh</span>
 <span class="m">0</span><span class="w"> </span><span class="m">2</span><span class="w"> </span>*<span class="w"> </span>*<span class="w"> </span>*<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>myapp
 </code></pre></div>

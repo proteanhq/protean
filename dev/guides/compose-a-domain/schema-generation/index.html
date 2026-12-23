@@ -3635,40 +3635,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#schema-structure" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Schema structure
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Schema structure">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#extension-fields" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Extension fields
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#nested-structures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nested structures
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#references-between-written-files" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3676,50 +3642,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="References between written files">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#cycles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Cycles
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#optional-fields" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Optional fields
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#decimal-fields" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Decimal fields
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4368,6 +4290,8 @@
       
         
       
+        
+      
     
     
     
@@ -4880,40 +4804,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#schema-structure" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Schema structure
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Schema structure">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#extension-fields" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Extension fields
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#nested-structures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nested structures
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#references-between-written-files" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4921,50 +4811,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="References between written files">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#cycles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Cycles
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#optional-fields" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Optional fields
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#decimal-fields" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Decimal fields
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -5118,261 +4964,14 @@ protean<span class="w"> </span>schema<span class="w"> </span>show<span class="w"
 FQNs and asks you to disambiguate.</p>
 <hr />
 <h2 id="output-structure">Output structure</h2>
-<p>Schemas are organized by aggregate cluster. Projections go under
-<code>projections/</code>, and value objects that belong to no cluster, such as one only
-projections hold, go under <code>value_objects/</code>:</p>
-<div class="highlight"><pre><span></span><code>.protean/
-├── ir.json
-└── schemas/
-    ├── Order/
-    │   ├── aggregates/
-    │   │   └── Order.v1.json
-    │   ├── commands/
-    │   │   └── PlaceOrder.v1.json
-    │   ├── entities/
-    │   │   └── LineItem.v1.json
-    │   ├── events/
-    │   │   └── OrderPlaced.v2.json
-    │   └── value_objects/
-    │       └── Money.v1.json
-    ├── projections/
-    │   └── OrderDashboard.v1.json
-    └── value_objects/
-        └── ShippingAddress.v1.json
-</code></pre></div>
-<p>Filenames include the element version (<code>v1</code>, <code>v2</code>, etc.) for events and
-commands.  Other element types default to <code>v1</code>.</p>
+<p>The CLI reference shows the
+<a href="../../../reference/cli/schema/#protean-schema-generate">output tree</a> and how
+the command names each file.</p>
 <hr />
-<h2 id="schema-structure">Schema structure</h2>
-<p>Each generated schema is a standard JSON Schema object with Protean-specific
-metadata in <code>x-protean-*</code> extension fields:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"$schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://json-schema.org/draft/2020-12/schema"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"OrderPlaced"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span><span class="w"> </span><span class="nt">"minLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">},</span>
-<span class="w">    </span><span class="nt">"customer_name"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span><span class="w"> </span><span class="nt">"maxLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span><span class="w"> </span><span class="nt">"minLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">},</span>
-<span class="w">    </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"number"</span><span class="w"> </span><span class="p">}</span>
-<span class="w">  </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"customer_name"</span><span class="p">,</span><span class="w"> </span><span class="s2">"order_id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"total"</span><span class="p">],</span>
-<span class="w">  </span><span class="nt">"x-protean-element-type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"event"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"x-protean-fqn"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my_app.ordering.OrderPlaced"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"x-protean-aggregate"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my_app.ordering.Order"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"x-protean-version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"x-protean-type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Ordering.OrderPlaced.v1"</span>
-<span class="p">}</span>
-</code></pre></div>
-<h3 id="extension-fields">Extension fields</h3>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>x-protean-element-type</code></td>
-<td>Element kind: <code>aggregate</code>, <code>entity</code>, <code>value_object</code>, <code>command</code>, <code>event</code>, <code>projection</code></td>
-</tr>
-<tr>
-<td><code>x-protean-fqn</code></td>
-<td>Fully qualified name in the domain</td>
-</tr>
-<tr>
-<td><code>x-protean-aggregate</code></td>
-<td>FQN of the owning aggregate</td>
-</tr>
-<tr>
-<td><code>x-protean-version</code></td>
-<td>Event/command version number</td>
-</tr>
-<tr>
-<td><code>x-protean-type</code></td>
-<td>Message type string</td>
-</tr>
-<tr>
-<td><code>x-protean-published</code></td>
-<td><code>true</code> if the event is part of the published contract</td>
-</tr>
-<tr>
-<td><code>x-protean-is-fact-event</code></td>
-<td><code>true</code> if auto-generated from aggregate changes</td>
-</tr>
-<tr>
-<td><code>x-protean-auto-generated</code></td>
-<td><code>true</code> if generated by the framework</td>
-</tr>
-<tr>
-<td><code>x-protean-identity-field</code></td>
-<td>Identity field name (aggregates only)</td>
-</tr>
-<tr>
-<td><code>x-protean-is-event-sourced</code></td>
-<td><code>true</code> if the aggregate uses event sourcing</td>
-</tr>
-<tr>
-<td><code>x-protean-indexes</code></td>
-<td>The element's portable index declarations, present only when it declares indexes</td>
-</tr>
-</tbody>
-</table>
-<h3 id="nested-structures">Nested structures</h3>
-<p><code>protean schema show</code> and <code>generate_schemas</code> return one self-contained schema
-per element. Value objects and entities referenced by an aggregate, value objects
-referenced by a command or event, and value objects referenced by another value
-object in an aggregate's cluster, are resolved as <code>$defs</code> with <code>$ref</code> pointers.
-Each <code>$defs</code> key is the referenced element's fully qualified name:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"shipping_address"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"$ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/my_app.ordering.ShippingAddress"</span><span class="w"> </span><span class="p">}</span>
-<span class="w">  </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"$defs"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"my_app.ordering.ShippingAddress"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">        </span><span class="nt">"street"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span><span class="w"> </span><span class="nt">"maxLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span><span class="w"> </span><span class="nt">"minLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">},</span>
-<span class="w">        </span><span class="nt">"city"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span><span class="w"> </span><span class="nt">"maxLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">100</span><span class="p">,</span><span class="w"> </span><span class="nt">"minLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">}</span>
-<span class="w">      </span><span class="p">},</span>
-<span class="w">      </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"city"</span><span class="p">,</span><span class="w"> </span><span class="s2">"street"</span><span class="p">]</span>
-<span class="w">    </span><span class="p">}</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>A <code>Dict</code> field whose values are a value object, such as
-<code>Dict(value_type=ValueObject(Address))</code>, refers to the value object's <code>$defs</code>
-entry from <code>additionalProperties</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"address_book"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"additionalProperties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"$ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/my_app.ordering.Address"</span><span class="w"> </span><span class="p">}</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>A value object that a <code>Dict</code> field and a <code>ValueObject</code> field both use gets one
-<code>$defs</code> entry. The in-memory Avro schema writes the field as a <code>map</code> whose
-<code>values</code> is the <code>Address</code> record. The in-memory Protobuf schema writes a <code>map</code>
-whose value type is the <code>Address</code> message. An
-untyped <code>Dict()</code> stays a map of untyped values: <code>{"type": "object"}</code>,
-<code>{"type": "map", "values": "string"}</code> and <code>map&lt;string, string&gt;</code>. The Avro and
-Protobuf schemas write a <code>Dict</code> whose values are a scalar type as a map of that
-type's Avro or Protobuf type: <code>dict[str, int]</code> is
-<code>{"type": "map", "values": "long"}</code> in Avro and <code>map&lt;string, int64&gt;</code> in Protobuf.</p>
-<p>A value object can hold another value object, in a <code>ValueObject</code> field, a field
-annotated with the value object class, or a typed <code>Dict</code> field. When the
-holder is in an aggregate's cluster, the nested value object gets its own
-<code>$defs</code> entry, and the holder's field refers to it:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Geo</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">lat</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">PriceBook</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">geo</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Geo</span><span class="p">)</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"my_app.ordering.PriceBook"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"geo"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">        </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nt">"$ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/my_app.ordering.Geo"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"null"</span><span class="w"> </span><span class="p">}]</span>
-<span class="w">      </span><span class="p">}</span>
-<span class="w">    </span><span class="p">}</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>The in-memory Avro schema writes <code>geo</code> as the <code>Geo</code> record, and the in-memory
-Protobuf schema writes a <code>Geo</code> message field. The files that
-<code>protean schema generate</code> writes refer to the <code>Geo</code> file instead, as
-<a href="#references-between-written-files">References between written files</a> shows. A
-value object can refer to itself, such as <code>parent: "Node | None" = None</code>. The
-field refers to the value object's own <code>$defs</code> entry, record or message.</p>
-<h3 id="references-between-written-files">References between written files</h3>
-<p><code>protean schema generate</code> writes each value object and entity to its own file.
-Every other file that holds one refers to that file. In Avro and Protobuf, a
-file inside a cycle defines the other members of its cycle instead, as
-<a href="#cycles">Cycles</a> describes. <code>protean schema show</code>, <code>generate_schemas</code> and
-<code>generate_avro_schemas</code> keep the self-contained form, with <code>$defs</code> and nested
-records.</p>
-<p>A written JSON Schema file holds a <code>$ref</code> to the referenced file's path,
-relative to the referencing file:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"shipping_address"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"$ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"../value_objects/ShippingAddress.v1.json"</span><span class="w"> </span><span class="p">}</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>JSON Schema 2020-12 resolves a relative <code>$ref</code> against the location of the file
-that holds it. A validator therefore needs every file of the tree, keyed by its
-location. With Python's <code>jsonschema</code>, load the tree into a
-<code>referencing.Registry</code>, as <a href="#validating-payloads">Validating payloads</a> shows.</p>
-<p>A written Avro file names the referenced record by its full name,
-<code>namespace.Name</code>, and leaves out its definition:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"shipping_address"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my_app.ordering.ShippingAddress"</span><span class="w"> </span><span class="p">}</span>
-</code></pre></div>
-<p>Avro has no import between files. A reader parses each referenced file before
-the file that names its record. These loaders take the files in that order:</p>
-<ul>
-<li><strong>fastavro:</strong> <code>fastavro.schema.load_schema_ordered()</code> takes a list of paths.
-  Put each referenced file before the file that names its record.
-  <code>fastavro.schema.load_schema()</code> looks for a named record only in a file
-  called <code>&lt;namespace&gt;.&lt;Name&gt;.avsc</code>, so it does not find the written files.</li>
-<li><strong>Avro IDL:</strong> add an <code>import schema "&lt;path&gt;.avsc";</code> line for each referenced
-  file.</li>
-<li><strong>Confluent Schema Registry:</strong> register each referenced file first, and list
-  it in the <code>references</code> of the schema that names its record.</li>
-</ul>
-<h4 id="cycles">Cycles</h4>
-<p>Value objects or entities that refer to each other form a cycle, such as two
-entities that hold each other through <code>HasOne</code> or <code>HasMany</code>. A JSON Schema
-<code>$ref</code> may form a cycle, so a JSON Schema file in a cycle refers to the other
-files as any other file does.</p>
-<p>In Avro and Protobuf, each file of a cycle defines every record or message of
-the cycle, nested. <code>protoc</code> rejects files that import each other in a cycle.
-For a cycle of <code>X</code> and <code>Y</code>,
-<code>X.v1.avsc</code> defines <code>X</code> with a nested <code>Y</code>, and <code>Y.v1.avsc</code> defines <code>Y</code> with a
-nested <code>X</code>. A file outside the cycle names any member by its full name.</p>
-<p>Load one file per cycle into an Avro parser, and skip the other files of that
-cycle. That one file defines every member, so it serves each file that names
-any member. With a Confluent Schema Registry, list that one file once in the
-<code>references</code> of a schema that names any member.</p>
-<h3 id="optional-fields">Optional fields</h3>
-<p>Optional fields use the <code>anyOf</code> pattern with <code>null</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"number"</span><span class="p">,</span><span class="w"> </span><span class="nt">"minimum"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="w"> </span><span class="p">},</span>
-<span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"null"</span><span class="w"> </span><span class="p">}</span>
-<span class="w">    </span><span class="p">]</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-<h3 id="decimal-fields">Decimal fields</h3>
-<p>Protean writes a <code>Decimal</code> value as a string in a JSON payload, so a <code>Decimal</code>
-field becomes a string with a pattern that accepts decimal numbers. The field's
-<code>precision</code> and <code>scale</code>, when set, go into <code>x-precision</code> and <code>x-scale</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"price"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"x-precision"</span><span class="p">:</span><span class="w"> </span><span class="mi">19</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"x-scale"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-<p><code>minimum</code>, <code>maximum</code>, <code>exclusiveMinimum</code> and <code>exclusiveMaximum</code> apply only to
-numbers, so a <code>Decimal</code> field's <code>min_value</code>, <code>max_value</code>, <code>greater_than</code> and
-<code>less_than</code> are not written. A numeric <code>default</code> is written as a
-string, for example <code>"0"</code>.</p>
-<p>A <code>List(content_type=Decimal(precision=5, scale=2))</code> records only the item type
-<code>Decimal</code>. The item's precision and scale are not in the IR, so no generated
-contract carries them, and Protean does not check them on list items either.
-A fact event copies only each field's type and default from its aggregate, so a
-<code>Decimal</code> field on a fact event records no precision or scale.</p>
+<h2 id="references-between-written-files">References between written files</h2>
+<p>The CLI reference describes the <a href="../../../reference/cli/schema/#schema-format">schema
+format</a>, including how one written
+file <a href="../../../reference/cli/schema/#references-between-written-files">refers to another</a>.</p>
 <hr />
 <h2 id="validating-payloads">Validating payloads</h2>
 <p>Generated schemas work with any JSON Schema validator. Take this ordering

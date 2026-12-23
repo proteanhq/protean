@@ -256,7 +256,7 @@ By default, it is the snake_case version of the class name.
 
 ### `fact_events`
 
-When set to `True`, Protean automatically generates a fact event (containing the aggregate's full state) every time the aggregate is persisted. Fact events are written to a separate stream (`<stream_category>-fact-<aggregate_id>`) and are useful for cross-context integration where consumers need the complete state rather than individual deltas.
+When set to `True`, Protean automatically generates a fact event (containing the aggregate's full state) when a repository saves a change to the aggregate. [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) lists the changes that raise one. Fact events are written to a separate stream (`<stream_category>-fact-<aggregate_id>`) and are useful for cross-context integration where consumers need the complete state rather than individual deltas.
 
 ```
 class Customer(Aggregate, fact_events=True):

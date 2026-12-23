@@ -4390,6 +4390,8 @@
       
         
       
+        
+      
     
     
     
@@ -5353,8 +5355,9 @@ defines the logical grouping for all messages related to an aggregate:</p>
 <p>By default, it is the snake_case version of the class name.</p>
 <h3 id="fact_events"><code>fact_events</code></h3>
 <p>When set to <code>True</code>, Protean automatically generates a fact event
-(containing the aggregate's full state) every time the aggregate is
-persisted. Fact events are written to a separate stream
+(containing the aggregate's full state) when a repository saves a change to the
+aggregate. <a href="../../domain-behavior/raising-events/#fact-events">Fact Events</a> lists
+the changes that raise one. Fact events are written to a separate stream
 (<code>&lt;stream_category&gt;-fact-&lt;aggregate_id&gt;</code>) and are useful for cross-context
 integration where consumers need the complete state rather than individual
 deltas.</p>

@@ -2035,6 +2035,8 @@
       
         
       
+        
+      
     
     
     
@@ -2759,34 +2761,8 @@ does for an aggregate without snapshots.</p>
   to know about them.</li>
 </ul>
 <h2 id="when-to-snapshot">When to Snapshot</h2>
-<table>
-<thead>
-<tr>
-<th>Scenario</th>
-<th>Threshold</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Low-activity aggregates (&lt; 100 events/year)</td>
-<td>No snapshot needed</td>
-</tr>
-<tr>
-<td>Moderate activity (100–1,000 events/year)</td>
-<td>100–200</td>
-</tr>
-<tr>
-<td>High activity (1,000+ events/year)</td>
-<td>50–100</td>
-</tr>
-<tr>
-<td>Extreme activity (trading accounts)</td>
-<td>25–50</td>
-</tr>
-</tbody>
-</table>
-<p>The right threshold balances write overhead (creating snapshots) against
-read performance (replaying fewer events).</p>
+<p>See <a href="../../../change-state/snapshots/#when-to-snapshot">When to snapshot</a> to
+choose a threshold for your own aggregates.</p>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
 <li><strong>Automatic snapshots</strong> via <code>snapshot_threshold</code> configuration.</li>

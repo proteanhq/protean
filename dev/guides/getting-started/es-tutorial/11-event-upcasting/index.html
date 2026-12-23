@@ -2024,6 +2024,8 @@
       
         
       
+        
+      
     
     
     
@@ -2743,17 +2745,9 @@ domain would start and a stored v2 event would fail to load. <code>protean check
 reports the uncovered version as an <code>UPCASTER_GAP</code> warning. See <a href="../../../consume-state/event-upcasting/#version-gaps-protean-check">Version
 gaps</a>.</p>
 <h2 id="performance">Performance</h2>
-<ul>
-<li><strong>Current events (v2 reading v2)</strong>: Zero overhead. Direct type lookup,
-  no upcasting.</li>
-<li><strong>Old events (v1 reading v2)</strong>: O(N) where N is the number of version
-  hops. For v1 → v3 with two upcasters, N = 2. Two upcaster calls per event add
-  a negligible cost.</li>
-<li><strong>Never rewrite events</strong>: The event store is append-only in normal operation,
-  and upcasting respects that by transforming old payloads in memory. A deliberate
-  operator migration is the separate exception; see <a href="../../../../patterns/event-versioning-and-evolution/#migration-strategies">Migration
-  Strategies</a>.</li>
-</ul>
+<p>An event already at the current version skips the upcasters, and an old event
+costs one upcaster call per version step. See <a href="../../../../concepts/internals/event-upcasting/#performance-characteristics">Performance
+Characteristics</a>.</p>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
 <li><strong>Event versioning</strong> with <code>__version__ = 2</code> on the event class.</li>

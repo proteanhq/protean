@@ -4284,6 +4284,8 @@
       
         
       
+        
+      
     
     
     
@@ -4995,13 +4997,11 @@ the fields after it. <code>ir diff</code> reports that as breaking unless you bu
 remove-plus-add (more on that <a href="#check-compatibility-protean-ir-diff">below</a>).</p>
 <h2 id="bump-the-version-and-write-upcasters">Bump the version and write upcasters</h2>
 <p>A rename is handled by <code>renamed_from</code> alone, shown above, with no version bump,
-as long as it moves no Protobuf field number. Protean numbers an event's
-Protobuf fields in sorted name order. A rename that changes where a field sorts
-moves its own number and the numbers of the fields that sort between its old
-and new name, and <code>ir diff</code> reports that as breaking (<code>field_number_changed</code>).
-That rename also needs a version bump and an upcaster for the old version, which
-may return the payload unchanged.
-Weak schema cannot express some structural changes (a newly required field, a
+as long as it moves no Protobuf field number. A rename that does move one also
+needs a version bump and an upcaster, as the
+<a href="../../reference/compatibility/#breaking-change-rules"><code>field_number_changed</code> rule</a>
+states.</p>
+<p>Weak schema cannot express some structural changes (a newly required field, a
 type change, a field split). For those changes, bump the version so that an
 upcaster transforms stored events on read. Set <code>__version__</code> and register an
 <strong>upcaster</strong> for each hop. An upcaster can only supply a value it computes from
@@ -5040,14 +5040,8 @@ gaps</a> for when a
 gap is valid.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Upcasters run on replayed events, not on snapshots. A snapshot holds
-aggregate state, so changing an event's schema leaves the snapshot usable as
-long as the aggregate's own fields still construct from it. When they no
-longer do, Protean discards the snapshot on load and rebuilds the aggregate
-by replaying its event stream. On a stream that
-<a href="../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
-has trimmed, the load raises <code>ObjectNotFoundError</code> instead. See <a href="../change-state/snapshots/#snapshots-and-schema-changes">Snapshots
-and schema changes</a>.</p>
+<p>A snapshot does not go through upcasters. See <a href="../change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema
+changes</a>.</p>
 </div>
 <h2 id="deprecate-and-supersede-an-old-event">Deprecate and supersede an old event</h2>
 <p>Sometimes an event is replaced wholesale rather than versioned. Mark it
@@ -5062,9 +5056,11 @@ and schema changes</a>.</p>
 </code></pre></div>
 <p>When code raises a deprecated event, Protean emits a
 <code>ProteanDeprecationWarning</code> at runtime that names the replacement, so callers
-still producing the old event find out. The warning fires once per event type.
-The IR and the event catalog also carry the deprecation metadata, and the
-compatibility checker's deprecation-aware removal rules read it.</p>
+still producing the old event find out. The
+<a href="../../reference/compatibility/#deprecation-lifecycle">deprecation lifecycle</a>
+states how often the warning fires and which <code>protean check</code> diagnostic reports
+the event. The IR and the event catalog also carry the deprecation metadata, and
+the compatibility checker's deprecation-aware removal rules read it.</p>
 <h2 id="read-legacy-payloads-leniently">Read legacy payloads leniently</h2>
 <p>By default Protean is <strong>strict</strong>: it raises a <code>DeserializationError</code> on a
 stored payload that carries a field the current event class no longer has. That
@@ -5165,79 +5161,31 @@ defaults to <code>"USD"</code>:</p>
 <span class="w">  </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">"USD"</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>See the <a href="../compose-a-domain/schema-generation/">Schema Generation guide</a> for the
-full output tree and format details.</p>
+<p>The CLI reference describes the <a href="../../reference/cli/schema/#protean-schema-generate">output
+tree</a> and the <a href="../../reference/cli/schema/#schema-format">schema
+format</a>.</p>
 <h2 id="check-compatibility-protean-ir-diff">Check compatibility: <code>protean ir diff</code></h2>
 <p>Finally, gate the change in CI. <code>protean ir diff</code> compares two IR snapshots:
-your committed baseline and the current domain. It reports an <strong>Avro-style
-compatibility verdict</strong> (<code>BACKWARD</code>, <code>FORWARD</code>, <code>FULL</code>, or <code>NONE</code>) by the rules
-a schema registry enforces on the emitted Avro:</p>
+your committed baseline and the current domain. Beside the list of changes, it
+prints an <a href="../../reference/cli/ir/#protean-ir-diff">Avro compatibility
+verdict</a>:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">$ </span>protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--left<span class="w"> </span>baseline.json<span class="w"> </span>--right<span class="w"> </span>current.json
 <span class="go">...</span>
 <span class="go">Avro compatibility: BACKWARD</span>
 <span class="go">  breaks FORWARD: Field 'customer_name' renamed to 'customer' in EVENT 'ordering.OrderPlaced'</span>
 <span class="go">  breaks FORWARD: Type string changed for 'ordering.OrderPlaced': 'Ordering.OrderPlaced.v1' → 'Ordering.OrderPlaced.v3'</span>
 </code></pre></div>
-<p><code>BACKWARD</code> is exactly right for this evolution: a consumer on the <strong>new</strong> schema
-can read <strong>old</strong> events, the Avro <code>aliases</code> entry resolves the renamed field on the
-wire, and the added fields are optional or defaulted. A consumer still on the
-<strong>old</strong> schema cannot yet read <strong>new</strong> events (it does not know the <code>customer</code> name),
-which is why <code>FORWARD</code> breaks. The verdict measures the emitted <strong>Avro</strong>
-schema, the same contract a registry enforces. Protean's <strong>upcasters</strong> do the
-equivalent job on Protean's own event-store replay path, which is a separate
-layer. The line-by-line breakdown names which change breaks which direction,
-and under <code>--format json</code> the report carries a per-event breakdown under
-<code>avro_verdicts</code>. See the <a href="../compatibility-checking/">Compatibility Checking
-guide</a> to wire this into pre-commit hooks and CI.</p>
+<p>The verdict here is <code>BACKWARD</code>. The Avro <code>aliases</code> entry resolves the renamed
+field, and the added fields are optional or defaulted. <code>FORWARD</code> breaks because
+a consumer still on the old schema knows neither the <code>customer</code> name nor the
+<code>v3</code> type string. The CLI
+reference defines <a href="../../reference/cli/ir/#protean-ir-diff">each verdict</a>. See the
+<a href="../compatibility-checking/">Compatibility Checking guide</a> to wire this into
+pre-commit hooks and CI.</p>
 <h2 id="putting-it-together">Putting it together</h2>
-<p>The schema-evolution ladder below shows which of three mechanisms fits a
-change: weak schema, versioning with an upcaster, or an operator migration.</p>
-<pre class="mermaid"><code>flowchart TD
-    change(["A change to a stored event"]) --&gt; q1{"Can weak schema&lt;br/&gt;express it?"}
-    q1 --&gt;|"add a defaulted field,&lt;br/&gt;rename or remove a field"| r1["&lt;b&gt;Rung 1 · Weak schema&lt;/b&gt;&lt;br/&gt;renamed_from, lenient&lt;br/&gt;no version bump, unless an event&lt;br/&gt;field's Protobuf number moves"]
-    q1 --&gt;|"type change, newly required&lt;br/&gt;field, field split or merge"| r2["&lt;b&gt;Rung 2 · Versioning + upcaster&lt;/b&gt;&lt;br/&gt;bump the version&lt;br/&gt;transform on read, in memory&lt;br/&gt;(new event type if no value to supply)"]
-    r2 --&gt;|"the upcaster chain&lt;br/&gt;grows too long"| r3["&lt;b&gt;Rung 3 · Operator migration&lt;/b&gt;&lt;br/&gt;in-place / copy-and-transform&lt;br/&gt;rewrites the store"]</code></pre>
-<table>
-<thead>
-<tr>
-<th>Change</th>
-<th>How</th>
-<th>Compatibility</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Add an optional / defaulted field</td>
-<td>add it; also bump the version and add an upcaster if the new field moves a Protobuf field number</td>
-<td><code>FULL</code> for Avro readers</td>
-</tr>
-<tr>
-<td>Add a required field, no default</td>
-<td>give it a default, an upcaster for a computable value, or a new event type</td>
-<td>breaks <code>BACKWARD</code> if unmitigated</td>
-</tr>
-<tr>
-<td>Rename a field</td>
-<td><code>renamed_from=[...]</code>, with no version bump unless the rename moves a Protobuf field number</td>
-<td><code>BACKWARD</code> via Avro <code>aliases</code>; <code>FULL</code> if the field was optional or defaulted</td>
-</tr>
-<tr>
-<td>Change a field's type</td>
-<td>new field or new event version + upcaster</td>
-<td><code>NONE</code> without an upcaster</td>
-</tr>
-<tr>
-<td>Retire an event</td>
-<td><code>deprecated=</code> + <code>superseded_by=</code></td>
-<td>deprecation-aware removal</td>
-</tr>
-<tr>
-<td>Read old payloads with dropped fields</td>
-<td><code>lenient_deserialization</code> (opt-in)</td>
-<td>read-path escape hatch</td>
-</tr>
-</tbody>
-</table>
+<p>The <a href="../../patterns/event-versioning-and-evolution/#decision-guide">decision
+guide</a> lists which
+mechanism fits which change.</p>
 <p><strong>Declare</strong> your evolution (<code>renamed_from</code>, <code>__version__</code>, <code>deprecated</code>,
 upcasters) so the diff does not have to infer it. Then let <code>events catalog</code>,
 <code>schema generate</code>, and <code>ir diff</code> show you (and your registry, and your CI)

@@ -4340,6 +4340,8 @@
       
         
       
+        
+      
     
     
     
@@ -5021,7 +5023,7 @@ on the other paths.</p>
 scratch and covers every Event Sourcing capability in Protean.</p>
 </div>
 <h2 id="overview">Overview</h2>
-<p>In Event Sourcing, aggregate state is not stored as a snapshot in a
+<p>In Event Sourcing, aggregate state is not stored as a row in a
 database. Instead, every state change is captured as an <strong>event</strong>, and the
 aggregate's current state is <strong>reconstructed by replaying</strong> its event
 history. This gives you a complete, immutable audit trail and the ability
@@ -5037,8 +5039,10 @@ handles persistence to the event store.</p>
 <li>The <strong>API layer</strong> submits a Command via <code>domain.process()</code></li>
 <li>The Command Handler asks the <strong>Event Sourced Repository</strong> to load the
    aggregate</li>
-<li>The repository <strong>fetches all events</strong> for that aggregate from the Event
-   Store</li>
+<li>The repository <strong>fetches the events</strong> for that aggregate from the Event
+   Store. When the last <a href="../../change-state/snapshots/">snapshot</a> still fits the
+   aggregate class, the load starts from it and fetches only the events after
+   it. Otherwise the load fetches the whole stream</li>
 <li>It <strong>replays</strong> them through the aggregate's <code>@apply</code> methods to rebuild
    current state</li>
 <li>The handler invokes the <strong>domain method</strong>, which calls <code>raise_()</code>, <code>raise_()</code>
@@ -5069,7 +5073,7 @@ handles persistence to the event store.</p>
 </tr>
 <tr>
 <td>Persistence Store</td>
-<td>Replace with <strong>Event Store</strong> (e.g., Message DB)</td>
+<td>Replace with an <strong>Event Store</strong> (<a href="../../../reference/adapters/#event-store">list</a>)</td>
 </tr>
 <tr>
 <td>Application Services, Command Handlers, Projections, Projectors</td>
@@ -5102,11 +5106,11 @@ aggregate. These elements are specific to event sourcing:</p>
 </tr>
 </tbody>
 </table>
-<p>An event-sourced aggregate stores its events through an <a href="../../../reference/adapters/eventstore/">Event Store
-adapter</a>, such as Message DB.
-The event store also carries commands and events on every path, and fact
-events, which capture the full aggregate state after each change, are
-available on state-stored aggregates too.</p>
+<p>An event-sourced aggregate stores its events through one of the <a href="../../../reference/adapters/#event-store">Event Store
+adapters</a>.
+The event store also carries commands and events on every path.
+<a href="#fact-events">Fact events</a>, which carry the full aggregate state, are available
+on state-stored aggregates too.</p>
 <h2 id="guided-reading-order">Guided Reading Order</h2>
 <p>Read steps 1 to 3 of the <a href="../cqrs/">CQRS pathway</a>, which cover the domain
 model, first if you have not. Steps 4 and 5 there cover commands and command
@@ -5186,8 +5190,8 @@ views and asynchronous processing:</p>
 </tr>
 <tr>
 <td>8</td>
-<td><a href="../../../reference/adapters/eventstore/">Event Store adapters</a></td>
-<td>Configure Message DB or other event stores</td>
+<td><a href="../../../reference/adapters/#event-store">Event Store adapters</a></td>
+<td>Choose and configure an event store</td>
 </tr>
 </tbody>
 </table>
@@ -5275,10 +5279,12 @@ starts from a blank aggregate, so <code>placed()</code> also sets <code>id</code
 Every event raised by an ES aggregate <strong>must</strong> have a corresponding <code>@apply</code>
 handler. If one is missing, <code>raise_()</code> raises <code>IncorrectUsageError</code>.</p>
 <h3 id="fact-events">Fact Events</h3>
-<p>When <code>fact_events=True</code> is set on an aggregate, Protean auto-generates a
-snapshot event after every state change. This captures the complete current
-state of the aggregate, making it easy for downstream consumers to build
-projections without replaying the full event history.</p>
+<p>When <code>fact_events=True</code> is set on an event-sourced aggregate, Protean generates
+one fact event each time the repository saves the aggregate with new events,
+however many events the save holds. A fact event carries the complete state of
+the aggregate at that save, so downstream consumers can build projections without
+replaying the full event history. For the saves that raise one on a state-stored
+aggregate, see <a href="../../domain-behavior/raising-events/#fact-events">Fact Events</a>.</p>
 <h3 id="mixing-patterns-per-aggregate">Mixing Patterns Per Aggregate</h3>
 <p>Each aggregate in a domain chooses its own storage. Some aggregates can use
 standard repositories while others use event sourcing. The decision is

@@ -1408,6 +1408,8 @@
       
         
       
+        
+      
     
     
     
@@ -2778,15 +2780,16 @@ Protean supports but does not enforce.</p>
 <li><a href="../concepts/internals/">Internals Overview</a>: The design reasoning behind Protean's internal architecture.</li>
 <li><a href="../concepts/internals/field-system/">Field System</a>: How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.</li>
 <li><a href="../concepts/internals/shadow-fields/">Shadow Fields</a>: How ValueObject and Reference fields map to flat database columns through shadow fields.</li>
-<li><a href="../concepts/internals/query-system/">Query System</a>: How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.</li>
-<li><a href="../concepts/internals/event-sourcing/">Event Sourcing</a>: How <code>raise_()</code> invokes <code>@apply</code> handlers, aggregate reconstitution, version tracking, causation chain traversal algorithms, and projection rebuilding.</li>
+<li><a href="../concepts/internals/query-system/">QuerySet internals</a>: How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.</li>
+<li><a href="../concepts/internals/event-sourcing/">Event Sourcing</a>: How <code>raise_()</code> invokes <code>@apply</code> handlers, aggregate reconstitution, version tracking, and causation chain traversal algorithms.</li>
 <li><a href="../concepts/internals/event-upcasting/">Event Upcasting</a>: How old event payloads are transparently transformed to the current schema during deserialization.</li>
-<li><a href="../concepts/internals/ir-specification/">IR Specification</a>: The portable JSON schema capturing domain model topology.</li>
+<li><a href="../concepts/internals/ir/">Intermediate Representation</a>: What the IR records about a domain model, what it leaves out, and why.</li>
 </ul>
 <hr />
 <h2 id="migration">Migration</h2>
 <ul>
-<li><a href="../reference/compatibility/">Compatibility Reference</a>: Breaking change rules, three-tier taxonomy, deprecation lifecycle, and config.toml reference.</li>
+<li><a href="../reference/compatibility/">Compatibility Reference</a>: Breaking change rules, deprecation lifecycle, and config.toml reference.</li>
+<li><a href="../reference/ir-specification/">IR Specification</a>: Every key of the IR document, the rules for tools that read it, and its JSON Schema.</li>
 <li><a href="../reference/migration/">Migration Guides</a>: Guides for upgrading between Protean versions.</li>
 <li><a href="../reference/migration/v0-19/">Migrating to 0.19</a>: Upgrade guide for the 0.19 release. Lists each change that may need action, from the Python 3.12 requirement to outbox and schema changes.</li>
 <li><a href="../reference/migration/v0-18/">Migrating to 0.18</a>: Upgrade guide for the 0.18 release. Covers the smaller default dependency set: the web/observatory stack, the shell, and the scaffolder now need an install extra.</li>

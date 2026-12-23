@@ -829,6 +829,8 @@
       
         
       
+        
+      
     
     
     
@@ -3876,9 +3878,11 @@ can generate these automatically:</p>
     <span class="n">status</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>
     <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
 </code></pre></div>
-<p>With <code>fact_events=True</code>, Protean automatically raises a <code>OrderFactEvent</code> after
-every successful persistence. The fact event contains the aggregate's complete
-state as a snapshot.</p>
+<p>With <code>fact_events=True</code>, Protean automatically raises an <code>OrderFactEvent</code> when a
+repository saves a change to the order. The fact event contains the aggregate's
+complete state as a snapshot. <a href="../../guides/domain-behavior/raising-events/#fact-events">Fact
+Events</a> lists the
+changes that raise one.</p>
 <p><strong>When to use fact events:</strong></p>
 <ul>
 <li>When consumers need the aggregate's full state (e.g., projections that
@@ -4054,11 +4058,9 @@ infrastructure details.</p>
 <p>Once an event is published and consumers depend on it, its fields become a
 contract. Adding a new field with a default is safe for consumers that read
 fields by name: they ignore it. Removing or renaming fields is a breaking change.
-Protean numbers an event's Protobuf fields in sorted name order, so a new field
-whose name does not sort last moves the numbers of the fields after it.
-<code>protean ir diff</code> reports that as breaking until you bump <code>__version__</code> and
-register an upcaster (see
-<a href="../event-versioning-and-evolution/">Event Versioning and Evolution</a>).</p>
+A new field can also move the event's Protobuf field numbers, which the
+<a href="../../reference/compatibility/#breaking-change-rules"><code>field_number_changed</code> rule</a>
+covers.</p>
 <p>Design events with care from the start, because you can evolve an event later
 but removing a field breaks its consumers.</p>
 <hr />

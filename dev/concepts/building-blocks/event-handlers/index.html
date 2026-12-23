@@ -829,6 +829,8 @@
       
         
       
+        
+      
     
     
     
@@ -2900,7 +2902,7 @@
   <span class="md-ellipsis">
     
   
-    Query system
+    QuerySet internals
   
 
     
@@ -2977,7 +2979,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../internals/ir-specification/" class="md-nav__link">
+      <a href="../../internals/ir/" class="md-nav__link">
         
   
   
@@ -3882,6 +3884,13 @@ Handlers</a>.</p>
 <td><code>projector_for</code> (projection)</td>
 <td><code>stream</code> (broker stream)</td>
 <td><code>part_of</code> (projection)</td>
+</tr>
+<tr>
+<td><strong>Dispatch</strong></td>
+<td><code>@handle(EventClass)</code></td>
+<td><code>@on(EventClass)</code></td>
+<td><code>__call__(payload)</code></td>
+<td><code>@read(QueryClass)</code></td>
 </tr>
 <tr>
 <td><strong>Returns</strong></td>

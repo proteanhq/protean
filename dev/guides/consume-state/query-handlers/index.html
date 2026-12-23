@@ -4330,6 +4330,8 @@
       
         
       
+        
+      
     
     
     
@@ -5227,41 +5229,9 @@ identical either way. See the decision record on typed query dispatch,
    <code>domain.dispatch()</code> back to the caller.</li>
 </ol>
 <h2 id="three-levels-of-read-access">Three Levels of Read Access</h2>
-<p>Protean provides three levels of read access to projections:</p>
-<table>
-<thead>
-<tr>
-<th>Level</th>
-<th>Entry point</th>
-<th>When to use</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Pipeline</strong></td>
-<td><code>domain.dispatch(query)</code></td>
-<td>Named queries with validation and structured read logic</td>
-</tr>
-<tr>
-<td><strong>Facade</strong></td>
-<td><code>domain.view_for(Projection)</code></td>
-<td>Read-only projection access without handler ceremony</td>
-</tr>
-<tr>
-<td><strong>Raw</strong></td>
-<td><code>domain.connection_for(Projection)</code></td>
-<td>Technology-specific queries (SQL, Elasticsearch DSL, Redis)</td>
-</tr>
-</tbody>
-</table>
-<p>Query handlers operate at Level 1, the most structured approach. Use
-<code>domain.view_for(Projection)</code> (Level 2) for read-only lookups that don't need a
-handler. It returns a <code>ReadView</code>, and <code>view.query</code> gives you a chainable
-<code>ReadOnlyQuerySet</code> (a <code>QuerySet</code> subclass whose <code>update()</code>/<code>delete()</code> raise
-<code>NotSupportedError</code>). Use <code>domain.connection_for(Projection)</code> (Level 3) when
-you need the raw database or cache client for technology-specific queries.</p>
-<p>To <em>write</em> to a projection (inside a projector), use
-<code>domain.repository_for(Projection)</code>. That is the write path, not a read level.</p>
+<p>Query handlers are the structured level of the
+<a href="../projections/#three-levels-of-read-access">three levels of read access</a> to a
+projection.</p>
 <h2 id="error-handling">Error Handling</h2>
 <p><code>domain.dispatch()</code> raises <code>IncorrectUsageError</code> when:</p>
 <ul>

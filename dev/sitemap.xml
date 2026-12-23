@@ -569,7 +569,7 @@
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/concepts/internals/ir-specification/</loc>
+         <loc>https://docs.proteanhq.com/dev/concepts/internals/ir/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
@@ -1366,6 +1366,10 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/reference/init-diagnostics/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/ir-specification/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>

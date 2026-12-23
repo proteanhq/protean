@@ -163,7 +163,7 @@ class Order(Aggregate, fact_events=True):
     total: Float(default=0.0)
 ```
 
-With `fact_events=True`, Protean automatically raises a `OrderFactEvent` after every successful persistence. The fact event contains the aggregate's complete state as a snapshot.
+With `fact_events=True`, Protean automatically raises an `OrderFactEvent` when a repository saves a change to the order. The fact event contains the aggregate's complete state as a snapshot. [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events) lists the changes that raise one.
 
 **When to use fact events:**
 
@@ -322,7 +322,7 @@ The rule of thumb: include business data that consumers need, exclude infrastruc
 
 ### 5. Events Are Immutable Contracts
 
-Once an event is published and consumers depend on it, its fields become a contract. Adding a new field with a default is safe for consumers that read fields by name: they ignore it. Removing or renaming fields is a breaking change. Protean numbers an event's Protobuf fields in sorted name order, so a new field whose name does not sort last moves the numbers of the fields after it. `protean ir diff` reports that as breaking until you bump `__version__` and register an upcaster (see [Event Versioning and Evolution](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/index.md)).
+Once an event is published and consumers depend on it, its fields become a contract. Adding a new field with a default is safe for consumers that read fields by name: they ignore it. Removing or renaming fields is a breaking change. A new field can also move the event's Protobuf field numbers, which the [`field_number_changed` rule](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules) covers.
 
 Design events with care from the start, because you can evolve an event later but removing a field breaks its consumers.
 

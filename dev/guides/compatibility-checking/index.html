@@ -3797,17 +3797,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#avro-compatibility-verdict" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Avro compatibility verdict
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4336,6 +4325,8 @@
       
         
           
+        
+      
         
       
         
@@ -4998,17 +4989,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#avro-compatibility-verdict" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Avro compatibility verdict
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5125,17 +5105,14 @@ canonical output.</p>
 </code></pre></div>
 <hr />
 <h2 id="step-2-configure-strictness">Step 2: Configure strictness</h2>
-<p>Create <code>.protean/config.toml</code> to customize behavior. All settings are optional.
-When the file is absent, Protean applies sensible defaults:</p>
+<p>Create <code>.protean/config.toml</code> and set <code>strictness</code> to <code>"strict"</code>, <code>"warn"</code> or
+<code>"off"</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[compatibility]</span>
-<span class="n">strictness</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"strict"</span><span class="w">  </span><span class="c1"># "strict" | "warn" | "off"</span>
-<span class="n">exclude</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"myapp.internal.LegacyEvent"</span><span class="p">]</span>
-
-<span class="k">[staleness]</span>
-<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">strictness</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"strict"</span>
 </code></pre></div>
-<p>For the full list of configuration keys, see the
-<a href="../../reference/compatibility/#proteanconfigtoml-reference">config reference</a>.</p>
+<p>The <a href="../../reference/compatibility/#proteanconfigtoml-reference">config reference</a>
+states what each value does, the other keys, and the defaults that apply when
+the file is absent.</p>
 <hr />
 <h2 id="step-3-add-pre-commit-hooks">Step 3: Add pre-commit hooks</h2>
 <p>Protean ships two <a href="https://pre-commit.com/">pre-commit</a> hooks. Add them to
@@ -5299,51 +5276,17 @@ protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </
 <span class="c1"># Compare two explicit files</span>
 protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--left<span class="w"> </span>baseline.json<span class="w"> </span>--right<span class="w"> </span>current.json
 </code></pre></div>
-<p>Exit codes: 0 (no changes), 1 (breaking changes), 2 (usage, load or config
-error, printed on stderr), 3 (non-breaking only).</p>
-<p>When <code>strictness = "warn"</code>, breaking changes are reported but the exit code
-is 0. When <code>strictness = "off"</code>, the command still checks its options and
-loads both sides, and exits 2 if either fails. It then exits 0 without
-comparing them.</p>
-<h3 id="avro-compatibility-verdict">Avro compatibility verdict</h3>
-<p><code>ir diff</code> also reports an <strong>Avro-style verdict</strong> (<code>BACKWARD</code>, <code>FORWARD</code>,
-<code>FULL</code>, or <code>NONE</code>) matching the rules a schema registry applies to the Avro
-that <code>protean schema generate --format avro</code> emits (a declared rename, for
-instance, emits Avro <code>aliases</code> so it reads as <code>BACKWARD</code>):</p>
-<ul>
-<li><strong><code>BACKWARD</code></strong>: A consumer on the new schema reads old-written data (safe:
-  delete a field, add an optional field).</li>
-<li><strong><code>FORWARD</code></strong>: A consumer on the old schema reads new-written data (safe:
-  add a field, delete an optional field).</li>
-<li><strong><code>FULL</code></strong>: Both; <strong><code>NONE</code></strong>: neither.</li>
-</ul>
-<div class="highlight"><pre><span></span><code>Avro compatibility: FORWARD
-  breaks BACKWARD: Required field 'amount' added to EVENT 'app.OrderPlaced' without a default value
-</code></pre></div>
-<p>The verdict combines every change into one result. Adding an optional field is
-<code>FULL</code>, adding a required field with no default is not <code>BACKWARD</code>, removing a
-required field is not <code>FORWARD</code>, and a type change is <code>NONE</code>. When a registered
-upcaster covers the version bump, Protean reports an otherwise-incompatible
-change as <code>BACKWARD</code>. This rule is <strong>Protean-specific</strong>: Protean rewrites old
-payloads at read time, and a plain schema registry (which knows nothing of
-upcasters) would still report the underlying change. A change to an element's
-visibility changes no payload field, so the verdict ignores it. A moved
-Protobuf field number (<code>field_number_changed</code>) does not change Avro bytes, so
-the verdict ignores it too. A move from public to internal and a moved field
-number still count as breaking changes, so the verdict can read <code>FULL</code> while
-the command fails.</p>
-<p>The verdict is <strong>informational</strong>. The command prints the verdict, and under
-<code>--format json</code> includes it in a <code>compatibility</code> block with the full classified
-report. The exit code still depends on <code>strictness</code> and the
-breaking-change classification.</p>
+<p>The CLI reference lists the <a href="../../reference/cli/ir/#protean-ir-diff">exit codes</a>,
+including how <code>strictness</code> changes them. The command also prints an Avro
+compatibility verdict, and the same section defines each verdict.</p>
 <p>For the full CLI reference, see <a href="../../reference/cli/ir/"><code>protean ir</code></a>.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <ul>
 <li><a href="../../reference/compatibility/">Compatibility Reference</a>:
-  Breaking change rules, three-tier taxonomy, deprecation lifecycle,
-  and config key reference.</li>
+  Breaking change rules, deprecation lifecycle, and config key
+  reference.</li>
 <li><a href="../../reference/cli/ir/"><code>protean ir</code> CLI Reference</a>:
   Full CLI command documentation.</li>
 <li><a href="../../adr/0004-release-workflow-and-breaking-change-policy/">ADR-0004</a>:

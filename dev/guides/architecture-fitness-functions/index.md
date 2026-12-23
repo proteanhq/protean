@@ -237,7 +237,7 @@ def check_naming(ir: dict) -> list[dict]:
     return findings
 ```
 
-The `ir` argument is the full IR document, see the [IR specification](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/index.md) for its structure. A custom finding requires `code`, `element`, `level` (`warning` or `info`), and `message`; `category` defaults to `custom`, and `rule`/`suggestion` are optional. A rule that raises, returns a non-list, or returns a finding missing a required key is logged and skipped. It never crashes `protean check`. Custom findings pass through the same suppression and gating machinery as built-in rules.
+The `ir` argument is the full IR document, see the [IR specification](https://docs.proteanhq.com/dev/reference/ir-specification/index.md) for its structure. A custom finding requires `code`, `element`, `level` (`warning` or `info`), and `message`; `category` defaults to `custom`, and `rule`/`suggestion` are optional. A rule that raises, returns a non-list, or returns a finding missing a required key is logged and skipped. It never crashes `protean check`. Custom findings pass through the same suppression and gating machinery as built-in rules.
 
 ______________________________________________________________________
 

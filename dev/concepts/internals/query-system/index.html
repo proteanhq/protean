@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
-  <title>Query system - Protean</title>
+  <title>QuerySet internals - Protean</title>
 
     
       <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="Query system - Protean">
+    <meta property="og:title" content="QuerySet internals - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/concepts/internals/query-system/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="Query system - Protean">
+    <meta name="twitter:title" content="QuerySet internals - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -94,7 +94,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#query-system" class="md-skip">
+        <a href="#queryset-internals" class="md-skip">
           Skip to content
         </a>
       
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Query system
+              QuerySet internals
             
           </span>
         </div>
@@ -785,6 +785,8 @@
       
         
           
+        
+      
         
       
         
@@ -2685,7 +2687,7 @@
   <span class="md-ellipsis">
     
   
-    Query system
+    QuerySet internals
   
 
     
@@ -2703,7 +2705,7 @@
   <span class="md-ellipsis">
     
   
-    Query system
+    QuerySet internals
   
 
     
@@ -3049,7 +3051,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../ir-specification/" class="md-nav__link">
+      <a href="../ir/" class="md-nav__link">
         
   
   
@@ -3923,7 +3925,7 @@
   
 
 
-<h1 id="query-system">Query system</h1>
+<h1 id="queryset-internals">QuerySet internals</h1>
 <p>Protean's query system provides a database-agnostic way to filter, sort, and
 paginate aggregates. This page explains the internal architecture, the layered
 design, how Q objects form expression trees, how lookups are resolved by
@@ -4442,41 +4444,20 @@ now, and the aggregates it loads are tracked by the current Unit of Work.</p>
 <p><code>ReadOnlyQuerySet</code> is a <code>QuerySet</code> subclass that blocks mutation methods.
 It is returned by <code>domain.view_for().query</code> to enforce CQRS read-only access
 on projections.</p>
-<p><strong>Blocked methods:</strong> <code>update()</code> and <code>delete()</code>. Both raise
-<code>NotSupportedError</code>.</p>
-<p><strong>Read methods work identically:</strong> <code>filter()</code>, <code>exclude()</code>, <code>order_by()</code>,
-<code>limit()</code>, <code>offset()</code>, <code>all()</code>, <code>raw()</code>, and all properties.</p>
-<p>Because <code>_clone()</code> uses <code>self.__class__()</code>, each clone keeps the type of the
+<p><code>update()</code> and <code>delete()</code> raise <code>NotSupportedError</code>. The
+<a href="../../../guides/consume-state/projections/#querying-projections">Projections guide</a>
+shows how to query through it.</p>
+<p><code>_clone()</code> uses <code>self.__class__()</code>, so each clone keeps the type of the
 QuerySet it came from. Chaining <code>.filter()</code> on a <code>ReadOnlyQuerySet</code> returns
 another <code>ReadOnlyQuerySet</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># domain.view_for().query returns a ReadOnlyQuerySet</span>
-<span class="n">view</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderSummary</span><span class="p">)</span>
-<span class="n">qs</span> <span class="o">=</span> <span class="n">view</span><span class="o">.</span><span class="n">query</span>
-
-<span class="c1"># All read operations work</span>
-<span class="n">results</span> <span class="o">=</span> <span class="n">qs</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="s2">"shipped"</span><span class="p">)</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"-placed_at"</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
-
-<span class="c1"># Mutation attempts raise NotSupportedError</span>
-<span class="n">qs</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="s2">"cancelled"</span><span class="p">)</span>      <span class="c1"># raises NotSupportedError</span>
-<span class="n">qs</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>                        <span class="c1"># raises NotSupportedError</span>
-</code></pre></div>
 <p><strong>Key source file:</strong> <code>src/protean/core/queryset.py</code></p>
 <hr />
 <h2 id="raw-connection-access">Raw connection access</h2>
-<p>For queries that cannot be expressed through <code>QuerySet</code> or <code>ReadOnlyQuerySet</code>
-(e.g., database-specific aggregation pipelines, full-text search, or direct
-cache operations), <code>domain.connection_for()</code> provides the underlying
-connection object:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">conn</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">connection_for</span><span class="p">(</span><span class="n">OrderSummary</span><span class="p">)</span>
-<span class="c1"># conn is now the raw SQLAlchemy session, Elasticsearch client,</span>
-<span class="c1"># Redis client, etc., depending on the projection's backing store</span>
-</code></pre></div>
-<p>This is the escape hatch. It bypasses Protean's query abstraction entirely and
-hands you the technology-specific client. The method automatically routes to
-the correct provider or cache based on the projection's meta options
-(<code>database</code> or <code>cache</code>).</p>
+<p><code>domain.connection_for()</code> returns the client of the provider or cache that
+stores the projection, chosen from the projection's <code>database</code> or <code>cache</code>
+option. The <a href="../../../guides/consume-state/projections/#raw-connection-access">Projections
+guide</a> shows
+how to use it.</p>
 <p><strong>Key source file:</strong> <code>src/protean/domain/__init__.py</code></p>
 <hr />
 <h2 id="entity-state-tracking">Entity state tracking</h2>

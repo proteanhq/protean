@@ -831,6 +831,8 @@
       
         
       
+        
+      
     
     
     
@@ -3299,6 +3301,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ir-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -3338,7 +3368,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -3360,14 +3390,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_4_20">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_21">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4554,7 +4584,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4576,14 +4606,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_22" id="__nav_4_22_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_21">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_22">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6172,10 +6202,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_23" >
         
           
-          <label class="md-nav__link" for="__nav_4_22" id="__nav_4_22_label" tabindex="">
+          <label class="md-nav__link" for="__nav_4_23" id="__nav_4_23_label" tabindex="">
             
   
   
@@ -6193,8 +6223,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_22">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_23_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_23">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -7990,7 +8020,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="the-ir-records-each-field-validator-and-a-validator-it-cannot-record-raises">The IR records each field validator, and a validator it cannot record raises</strong></td>
 <td><code>domain.to_ir()</code> raises <code>IncorrectUsageError</code> for a validator object that keeps an <code>__init__</code> argument under another attribute name, whose <code>__init__</code> takes <code>*args</code>, or that holds an argument outside the types a field annotation accepts, such as a callable. The <code>protean ir</code> commands print the error and exit with a non-zero code. <code>protean check</code> reports the failed IR build as an error. The message names the validator, the field and the argument.</td>
-<td>Store each <code>__init__</code> argument as an attribute of the same name, such as <code>self.limit = limit</code>. Pass the validator a value of a type a field annotation accepts in place of a callable (<a href="../../../concepts/internals/ir-specification/#validator-entries">Validator Entries</a>).</td>
+<td>Store each <code>__init__</code> argument as an attribute of the same name, such as <code>self.limit = limit</code>. Pass the validator a value of a type a field annotation accepts in place of a callable (<a href="../../ir-specification/#validator-entries">Validator Entries</a>).</td>
 </tr>
 <tr>
 <td><strong id="the-ir-records-a-value-object-on-a-command-or-event">The IR records a value object on a command or event</strong></td>

@@ -196,7 +196,7 @@ The IR is what everything else builds on: architecture documentation, API spec g
 
 **What this means for you.** Define your domain once in Python. Derive documentation, API specs, and contracts from it. Detect breaking changes before they ship.
 
-[IR Specification](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/index.md)
+[IR Specification](https://docs.proteanhq.com/dev/reference/ir-specification/index.md)
 
 ______________________________________________________________________
 

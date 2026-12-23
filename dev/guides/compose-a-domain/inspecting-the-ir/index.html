@@ -4262,6 +4262,8 @@
       
         
       
+        
+      
     
     
     
@@ -4927,60 +4929,8 @@ protean<span class="w"> </span>ir<span class="w"> </span>show<span class="w"> </
 <p>See the <a href="../../../reference/cli/ir/">CLI reference</a> for all options.</p>
 <hr />
 <h2 id="top-level-structure">Top-level structure</h2>
-<p>Every IR document has the same shape:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"$schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"ir_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.5.0"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"generated_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-03-01T12:00:00Z"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"checksum"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:a1b2c3..."</span><span class="p">,</span>
-
-<span class="w">  </span><span class="nt">"domain"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"contracts"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"clusters"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"projections"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"flows"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"elements"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"diagnostics"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">]</span>
-<span class="p">}</span>
-</code></pre></div>
-<table>
-<thead>
-<tr>
-<th>Section</th>
-<th>What it contains</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>domain</code></td>
-<td>Bounded context name and global config (identity strategy, processing mode)</td>
-</tr>
-<tr>
-<td><code>contracts</code></td>
-<td>Events marked <code>published=True</code>, the events other bounded contexts can rely on</td>
-</tr>
-<tr>
-<td><code>clusters</code></td>
-<td>Aggregate clusters, each aggregate with its entities, value objects, commands, events, handlers, and repositories</td>
-</tr>
-<tr>
-<td><code>projections</code></td>
-<td>Read-side projections with their projectors, queries, and query handlers</td>
-</tr>
-<tr>
-<td><code>flows</code></td>
-<td>Cross-aggregate elements: domain services, process managers, subscribers</td>
-</tr>
-<tr>
-<td><code>elements</code></td>
-<td>Flat index of all element types for quick lookup</td>
-</tr>
-<tr>
-<td><code>diagnostics</code></td>
-<td>Warnings like unhandled events (informational, does not affect validity)</td>
-</tr>
-</tbody>
-</table>
+<p>The <a href="../../../reference/ir-specification/#top-level-structure">IR specification</a>
+lists the top-level keys of an IR document and says which ones are optional.</p>
 <hr />
 <h2 id="behavioral-edges-method_edges">Behavioral edges (<code>method_edges</code>)</h2>
 <p>Alongside its structure, the IR records what causes what. An element that owns
@@ -5016,7 +4966,7 @@ above is defined in <code>ecommerce/ordering.py</code>, the <code>Order</code> a
   as <code>self._release(order)</code>. The edge is recorded under the calling handler
   method, and the private method also keeps its own key. A helper imported
   from another module is not followed. The
-  <a href="../../../concepts/internals/ir-specification/#method-edges">IR specification</a>
+  <a href="../../../reference/ir-specification/#method-edges">IR specification</a>
   lists every other call the builder does not follow.</li>
 </ul>
 <p>Both edges are read from the source as written, not proven, so treat them as a
@@ -5024,17 +4974,11 @@ guide to the domain's behavior. A method with no edge is absent from the map.
 An element with no edged method carries no <code>method_edges</code> key.</p>
 <hr />
 <h2 id="determinism-and-diffing">Determinism and diffing</h2>
-<p>The same domain always produces <strong>byte-identical</strong> IR JSON (excluding the
-<code>generated_at</code> timestamp). Keys are sorted alphabetically at every level,
-and optional attributes with default values are omitted. Lists are sorted,
-except the <code>enrichers</code> lists and each field's <code>validators</code> list. These keep
-the order the code declares, because enrichers and validators run in that
-order. Domain traversal loads modules in name order, so enrichers
-registered by traversed modules appear in the same order on every machine.</p>
-<p>Because the output is byte-identical, you can safely commit the IR to source
-control and diff it across versions. The <code>checksum</code> field (SHA-256 of the
-canonical JSON) provides a quick staleness
-check. If the checksum hasn't changed, the domain structure hasn't changed.</p>
+<p>The same domain always produces byte-identical IR JSON, apart from the
+<code>generated_at</code> timestamp, so you can commit the IR to source control and diff
+it across versions. The IR specification states the
+<a href="../../../reference/ir-specification/#determinism-guarantees">determinism guarantees</a>
+and the <a href="../../../reference/ir-specification/#checksum-algorithm">checksum algorithm</a>.</p>
 <p>See the <a href="../../compatibility-checking/">Compatibility Checking</a> guide for
 how to use IR diffing, pre-commit hooks, and CI integration to detect
 breaking changes automatically.</p>
@@ -5058,20 +5002,9 @@ new URL the next time you regenerate it.</p>
 </code></pre></div>
 <hr />
 <h2 id="compatibility-contract-for-tool-authors">Compatibility contract for tool authors</h2>
-<p>To keep a tool that reads IR documents forward compatible, follow these rules:</p>
-<p><strong>Ignore unknown keys.</strong> Every object in the IR may gain new keys in future
-minor versions. Your tool must skip keys it does not recognize rather than
-failing. This is the single most important rule for IR consumers.</p>
-<p><strong>Do not rely on key ordering.</strong> Keys are sorted for determinism, but your
-code should not depend on iteration order for correctness.</p>
-<p><strong>Provide defaults for missing optional keys.</strong> Optional attributes (like
-<code>description</code> on elements or <code>via</code> on association fields) may be absent.
-Treat missing keys as their default value.</p>
-<p><strong>Check <code>ir_version</code>.</strong> Reject documents whose major version is higher than
-what your tool supports. Minor version increases are always backward
-compatible. New keys may appear, but existing keys retain their meaning.</p>
-<p>See the <a href="../../../concepts/internals/ir-specification/">IR specification</a> for
-the full compatibility contract, field reference, and design decisions.</p>
+<p>A tool that reads IR documents must follow the
+<a href="../../../reference/ir-specification/#consumer-rules">consumer rules</a> in the IR
+specification.</p>
 <hr />
 <h2 id="from-ir-to-json-schema">From IR to JSON Schema</h2>
 <p>Once you have an IR document, you can generate <strong>JSON Schema (Draft 2020-12)</strong>

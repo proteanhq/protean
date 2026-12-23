@@ -16,7 +16,7 @@
         <link rel="prev" href="../testing/conformance/">
       
       
-        <link rel="next" href="../migration/">
+        <link rel="next" href="../ir-specification/">
       
       
         
@@ -787,6 +787,8 @@
       
         
           
+        
+      
         
       
         
@@ -3303,6 +3305,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../ir-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -3338,7 +3368,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3360,14 +3390,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_20">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_21">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3668,7 +3698,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3690,14 +3720,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_22" id="__nav_4_22_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_21">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_22">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5286,10 +5316,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_23" >
         
           
-          <label class="md-nav__link" for="__nav_4_22" id="__nav_4_22_label" tabindex="">
+          <label class="md-nav__link" for="__nav_4_23" id="__nav_4_23_label" tabindex="">
             
   
   
@@ -5307,8 +5337,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_22">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_23_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_23">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5816,52 +5846,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#three-tier-breaking-change-taxonomy" class="md-nav__link">
+  <a href="#breaking-changes-in-protean-itself" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Three-tier breaking change taxonomy
+        Breaking changes in Protean itself
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Three-tier breaking change taxonomy">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#tier-1-surface-breaks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Tier 1: Surface breaks
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#tier-2-behavioral-breaks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Tier 2: Behavioral breaks
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#tier-3-structural-breaks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Tier 3: Structural breaks
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -5997,8 +5988,7 @@
 
 <h1 id="compatibility-reference">Compatibility Reference</h1>
 <p>Reference documentation for Protean's IR compatibility checking system, the
-rules that classify changes as safe or breaking, the three-tier taxonomy, and
-the deprecation lifecycle.</p>
+rules that classify changes as safe or breaking, and the deprecation lifecycle.</p>
 <p>For the how-to guide on setting up compatibility checks, pre-commit hooks,
 and CI integration, see
 <a href="../../guides/compatibility-checking/">Compatibility Checking</a>.</p>
@@ -6312,11 +6302,10 @@ field, and the same kind of change), <code>protean ir diff</code> prints it once
 contract message.</p>
 <h3 id="replay-hazards-on-an-event-sourced-aggregate">Replay hazards on an event-sourced aggregate</h3>
 <p>An event-sourced aggregate's authoritative state is a stream of events, rebuilt
-by reading that stream and applying the events in it. Protean may store a
-snapshot of serialized aggregate state alongside the stream. The snapshot is a
-rebuildable cache: when a snapshot no longer constructs, Protean discards it
-and replays the stream instead. On a stream that <code>protean eventstore prune</code>
-has trimmed, that replay raises <code>ObjectNotFoundError</code>. So the checker reports the changes that stop
+by reading that stream and applying the events in it. A snapshot is a
+rebuildable cache beside the stream, as
+<a href="../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema changes</a>
+describes. So the checker reports the changes that stop
 Protean from rebuilding the aggregate from its stream, even when the
 aggregate's fields stay the same.</p>
 <p>The stream an aggregate reads is named <code>f"{stream_category}-{identifier}"</code>, so
@@ -6383,67 +6372,10 @@ method together is one act, so it reports once, as the removal.</p>
   with an upcaster <em>gap</em> (a prior version with no path to the new one).</li>
 </ul>
 <hr />
-<h2 id="three-tier-breaking-change-taxonomy">Three-tier breaking change taxonomy</h2>
-<p>Protean follows a tiered approach to breaking changes (see
-<a href="../../adr/0004-release-workflow-and-breaking-change-policy/">ADR-0004</a>
-for the full rationale):</p>
-<h3 id="tier-1-surface-breaks">Tier 1: Surface breaks</h3>
-<p>Renamed classes, moved imports, changed signatures.</p>
-<p><strong>Mitigation:</strong> Introduce the new API alongside the old. The old API emits
-<code>DeprecationWarning</code> with a specific removal version and delegates to the
-new implementation. Keep the old API for at least <strong>2 minor versions</strong>.
-Before 1.0, a minor release may also change a Stable name without this step, as
-the <a href="../versioning-policy/#the-contract">versioning policy</a> states.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">old_method</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-        <span class="s2">"old_method() is deprecated. Use new_method() instead. "</span>
-        <span class="s2">"Will be removed in v0.17.0."</span><span class="p">,</span>
-        <span class="ne">DeprecationWarning</span><span class="p">,</span>
-        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">new_method</span><span class="p">()</span>
-</code></pre></div>
-<h3 id="tier-2-behavioral-breaks">Tier 2: Behavioral breaks</h3>
-<p>Same signature, different behavior.</p>
-<p><strong>Mitigation:</strong> Introduce new behavior behind a configuration flag, defaulting
-to old behavior. Each step below ships in its own release, and no fixed number
-of releases applies between the steps. Before 1.0, a minor release may also
-change a Stable behavior without this sequence, and a patch release may carry a
-defect fix that changes documented behavior, as the <a href="../versioning-policy/#the-contract">versioning
-policy</a> states.</p>
-<p>Transition steps:</p>
-<table>
-<thead>
-<tr>
-<th>Step</th>
-<th>State</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Opt-in</td>
-<td>New behavior is opt-in (flag defaults to old)</td>
-</tr>
-<tr>
-<td>Warn</td>
-<td>Warning emitted if flag is unset</td>
-</tr>
-<tr>
-<td>Flip</td>
-<td>Default flips to new behavior</td>
-</tr>
-</tbody>
-</table>
-<h3 id="tier-3-structural-breaks">Tier 3: Structural breaks</h3>
-<p>Persistence format, event schema, serialization changes.</p>
-<p><strong>Mitigation:</strong> Version the schema or format explicitly. Document exact
-migration steps in the release's Upgrade Notes. Provide a migration script
-or CLI command where feasible.</p>
-<p>The IR compatibility checker (<code>protean ir diff</code>) focuses on Tier 3
-structural changes.</p>
+<h2 id="breaking-changes-in-protean-itself">Breaking changes in Protean itself</h2>
+<p>See <a href="../versioning-policy/#how-breaking-changes-are-handled">How breaking changes are
+handled</a> for the types
+of breaking change and how each one reaches you.</p>
 <hr />
 <h2 id="deprecation-lifecycle">Deprecation lifecycle</h2>
 <p>When deprecating a domain element or field:</p>
@@ -6489,7 +6421,8 @@ the <code>DEPRECATED_ELEMENT</code> diagnostic appends <code>superseded by \</co
 warning names an Event class by its class name (</code>OrderPlacedV2<code>). The
 diagnostic names it by its fully qualified name
 (</code>ordering.events.OrderPlacedV2<code>for a class defined in</code>ordering/events.py`).
-The successor is for documentation only and is never resolved to a link.</p>
+The successor is for documentation only and is never resolved to a link, so a
+name string can point to an event in another bounded context.</p>
 <hr />
 <h2 id="proteanconfigtoml-reference"><code>.protean/config.toml</code> reference</h2>
 <p>All settings are optional, sensible defaults apply when the file is absent.</p>
@@ -6623,13 +6556,13 @@ needed. Each domain's IR is stored under <code>.protean/&lt;name&gt;/ir.json</co
         
         
           
-          <a href="../migration/" class="md-footer__link md-footer__link--next" aria-label="Next: Migration Guides">
+          <a href="../ir-specification/" class="md-footer__link md-footer__link--next" aria-label="Next: IR Specification">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Migration Guides
+                IR Specification
               </div>
             </div>
             <div class="md-footer__button md-icon">

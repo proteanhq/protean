@@ -10,7 +10,7 @@ ______________________________________________________________________
 
 1. When loading an aggregate, Protean checks for a snapshot in the snapshot stream (`{category}:snapshot-{id}`)
 1. If a snapshot exists, the aggregate is initialized from the snapshot and only post-snapshot events are replayed
-1. After loading, if the number of new events reaches the **snapshot threshold**, a fresh snapshot is automatically created
+1. After replaying the events, the load writes a fresh snapshot if enough new events exist, as the [snapshot threshold](#configuration) sets
 
 Snapshots are an optimization. They are never the source of truth. The event stream is authoritative. You can delete all snapshots and rebuild them at any time, unless [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has deleted the events a snapshot covers. On a pruned stream the snapshot holds the only record of those events. Without it, a load raises `ObjectNotFoundError` and `protean snapshot create` cannot rebuild it.
 
@@ -36,7 +36,7 @@ Set the snapshot threshold globally in `domain.toml`:
 snapshot_threshold = 50
 ```
 
-The default threshold is **10 events**. When the number of events since the last snapshot meets or exceeds this value, a new snapshot is auto-created on the next load.
+A load of the latest version counts the events since the last snapshot, or all events when no usable snapshot exists. It writes a new snapshot when the count meets or exceeds this value. A load that starts from a snapshot also needs at least two new events, so after the first snapshot a threshold of 1 acts as 2. The configuration reference states the [default](https://docs.proteanhq.com/dev/reference/configuration/#snapshot_threshold).
 
 ______________________________________________________________________
 
@@ -129,22 +129,20 @@ ______________________________________________________________________
 
 ## Interaction with temporal queries
 
-- **`at_version=N`**: Uses the snapshot if the snapshot version is \<= N, then applies remaining events up to version N.
-- **`as_of=datetime`**: Filters events by timestamp. On a stream that holds every position from 0, it ignores snapshots, since snapshots don't carry per-event timestamps. On a stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, it loads the version of the last kept event written by that time, as `at_version` does.
-
-No new snapshots are created during temporal queries.
+A temporal query creates no snapshot. See [how `at_version` and `as_of` use snapshots](https://docs.proteanhq.com/dev/guides/change-state/temporal-queries/#interaction-with-snapshots).
 
 ______________________________________________________________________
 
 ## When to snapshot
 
-| Event volume           | Strategy                                             |
-| ---------------------- | ---------------------------------------------------- |
-| < 100 events/aggregate | Default threshold (10) is fine                       |
-| 100-10,000 events      | Set threshold to 50-100                              |
-| > 10,000 events        | Set threshold to 100-500; run periodic CLI snapshots |
+Once a snapshot that fits the current class exists, a load of the latest version replays only the events after it, whatever the length of the stream. The threshold does not cap a load: when one save appends 100 events, the next load replays all 100.
 
-For high-volume aggregates, schedule periodic snapshot creation as a cron job:
+| Threshold | Loads               | Snapshot writes | Choose it when                                                 |
+| --------- | ------------------- | --------------- | -------------------------------------------------------------- |
+| Lower     | Replay fewer events | More frequent   | You load the aggregate often, or its `@apply` methods are slow |
+| Higher    | Replay more events  | Less frequent   | The aggregate's serialized state is large                      |
+
+To write snapshots outside a load, schedule the CLI command as a cron job:
 
 ```
 # Nightly snapshot refresh

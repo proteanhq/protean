@@ -829,6 +829,8 @@
       
         
       
+        
+      
     
     
     
@@ -2676,7 +2678,7 @@
   <span class="md-ellipsis">
     
   
-    Query system
+    QuerySet internals
   
 
     
@@ -3020,56 +3022,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Projection rebuilding">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#rebuild-process" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Rebuild process
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#cross-aggregate-ordering" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Cross-aggregate ordering
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#error-handling-during-replay" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error handling during replay
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#programmatic-api" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Programmatic API
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -3116,7 +3068,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../ir-specification/" class="md-nav__link">
+      <a href="../ir/" class="md-nav__link">
         
   
   
@@ -3936,56 +3888,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Projection rebuilding">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#rebuild-process" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Rebuild process
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#cross-aggregate-ordering" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Cross-aggregate ordering
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#error-handling-during-replay" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error handling during replay
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#programmatic-api" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Programmatic API
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -4300,138 +4202,25 @@ called by <code>load_aggregate()</code> for every event in the stream.</p>
 architecture, chain building algorithm, and integration details.</p>
 <h2 id="snapshots">Snapshots</h2>
 <h3 id="automatic-snapshots">Automatic Snapshots</h3>
-<p>During <code>load_aggregate()</code>, Protean checks whether the number of events since
-the last snapshot (or total events if no snapshot exists) reaches the
-<code>snapshot_threshold</code> configuration (default: 10). If so, a new snapshot is
-written to the snapshot stream (<code>{category}:snapshot-{identifier}</code>).</p>
-<p>Snapshots contain the aggregate's full state via <code>to_dict()</code> and are stored
-with type <code>"SNAPSHOT"</code>. When loading an aggregate, the event store first
-checks for a snapshot, initializes the aggregate from it, then replays only
-events that occurred after the snapshot.</p>
+<p>Protean writes each snapshot to the snapshot stream,
+<code>{category}:snapshot-{identifier}</code>. A snapshot holds the aggregate's full state
+from <code>to_dict()</code> and has the type <code>"SNAPSHOT"</code>. The
+<a href="../../../guides/change-state/snapshots/#how-snapshots-work">Snapshots guide</a>
+describes when a load reads or writes a snapshot, and
+<a href="../../../reference/configuration/#snapshot_threshold"><code>snapshot_threshold</code></a>
+sets how often a load writes one.</p>
 <h3 id="manual-snapshots">Manual Snapshots</h3>
-<p>Manual snapshot creation bypasses the threshold and produces a fresh snapshot
-by replaying the entire event stream. On a stream that
-<a href="../../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
-has trimmed, it keeps the existing snapshot. <code>create_snapshot</code> raises
-<code>ObjectNotFoundError</code> for such a stream. <code>create_snapshots</code> and
-<code>create_all_snapshots</code> log a warning, skip the stream and leave it out of the
-count:</p>
-<details class="example">
-<summary>The domain this example uses</summary>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Accounts"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Registered</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"User"</span><span class="p">):</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">EmailChanged</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"User"</span><span class="p">):</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
-        <span class="n">user</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">)</span>
-        <span class="n">user</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">Registered</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">user</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">change_email</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">EmailChanged</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">user_id</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">))</span>
-
-    <span class="nd">@apply</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">registered</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Registered</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">user_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">user_id</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">email</span>
-
-    <span class="nd">@apply</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">email_changed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">EmailChanged</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">email</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">order_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">):</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">)</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span> <span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">order</span>
-
-    <span class="nd">@apply</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">order_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">order_id</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">user_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">user_id</span>
-
-
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
-
-<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"user-id-123"</span><span class="p">,</span> <span class="s2">"ann@example.com"</span><span class="p">)</span>
-    <span class="n">user</span><span class="o">.</span><span class="n">change_email</span><span class="p">(</span><span class="s2">"ann@work.example.com"</span><span class="p">)</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">User</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">User</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">User</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"user-id-456"</span><span class="p">,</span> <span class="s2">"bob@example.com"</span><span class="p">))</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Order</span><span class="o">.</span><span class="n">place</span><span class="p">(</span><span class="s2">"ord-1"</span><span class="p">,</span> <span class="n">user_id</span><span class="o">=</span><span class="s2">"user-id-123"</span><span class="p">))</span>
-</code></pre></div>
-</details>
-<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="c1"># Single aggregate instance</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">create_snapshot</span><span class="p">(</span><span class="n">User</span><span class="p">,</span> <span class="s2">"user-id-123"</span><span class="p">)</span>
-
-    <span class="c1"># All instances of one aggregate</span>
-    <span class="n">count</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">create_snapshots</span><span class="p">(</span><span class="n">User</span><span class="p">)</span>
-
-    <span class="c1"># All event-sourced aggregates in the domain</span>
-    <span class="n">results</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">create_all_snapshots</span><span class="p">()</span>  <span class="c1"># {"User": 2, "Order": 1}</span>
-</code></pre></div>
-<p>Manual snapshots are useful after data migrations, bulk event imports, or
-to pre-warm snapshots for performance-critical aggregates.</p>
-<p>The same functionality is available via the CLI:</p>
-<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>my_domain<span class="w"> </span>--aggregate<span class="o">=</span>User<span class="w"> </span>--identifier<span class="o">=</span>abc-123
-protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>my_domain<span class="w"> </span>--aggregate<span class="o">=</span>User
-protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>my_domain
-</code></pre></div>
-<p>See <a href="../../../reference/cli/data/snapshot/">CLI Snapshot Commands</a> for full documentation.</p>
+<p>A manual snapshot ignores the threshold and replays the entire event stream.
+Manual snapshots are useful after data migrations or bulk event imports, or to
+write snapshots before the first load of a performance-critical aggregate. See
+<a href="../../../reference/cli/data/snapshot/"><code>protean snapshot</code></a> for the commands,
+the Python methods and how the command treats a pruned stream.</p>
 <h2 id="temporal-queries">Temporal queries</h2>
-<p>Because all state changes are stored as events, event-sourced aggregates can
-be reconstituted at any historical point. The repository's <code>get()</code> method
-accepts two optional keyword arguments for this purpose:</p>
-<ul>
-<li><strong><code>at_version=N</code></strong>: Replay events up to version <code>N</code> (0-indexed). Snapshots
-  are used when the snapshot version is at or before the requested version.
-  Otherwise events are replayed from the beginning. When a prune deleted an
-  event in that range, the load raises <code>ObjectNotFoundError</code>.</li>
-<li><strong><code>as_of=datetime</code></strong>: Replay only events whose write timestamp is on or
-  before the given datetime. On a stream that holds every position from 0, snapshots
-  are skipped, because a snapshot's creation time does not correspond to a
-  specific aggregate state timestamp. On a pruned stream, the load finds the
-  last kept event written by the given time and loads its version as
-  <code>at_version</code> does. When a kept event before that one was written after the
-  given time, the load raises <code>ObjectNotFoundError</code>.</li>
-</ul>
-<p>A pruned stream is one that
-<a href="../../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
-has trimmed, so positions are missing from it.</p>
-<p>Temporal aggregates are marked as read-only: they have <code>_is_temporal = True</code>
-and <code>raise_()</code> will refuse to accept new events with an <code>IncorrectUsageError</code>.
-Temporal queries also bypass the Unit of Work's identity map to ensure
-historical accuracy.</p>
-<p>See <a href="../../../guides/change-state/temporal-queries/">Temporal Queries</a> for the
-practical guide with examples.</p>
+<p>The repository's <code>get()</code> takes <code>at_version</code> or <code>as_of</code> to rebuild an
+event-sourced aggregate at a past point, and marks the result with
+<code>_is_temporal = True</code>. See
+<a href="../../../guides/change-state/temporal-queries/">Temporal Queries</a> for the
+read-only rule, the use of snapshots and the identity map bypass.</p>
 <h2 id="causation-chain-traversal">Causation chain traversal</h2>
 <p>Every message in the event store carries a <code>correlation_id</code> (shared across the
 full causal chain) and a <code>causation_id</code> (the <code>headers.id</code> of the immediate
@@ -4480,137 +4269,8 @@ for the practical guide with code examples, and
 <a href="../../../reference/cli/data/events/#protean-events-trace"><code>protean events trace</code></a>
 for the CLI command.</p>
 <h2 id="projection-rebuilding">Projection rebuilding</h2>
-<p>Projections are read-optimized views maintained by projectors in response to
-domain events. When a projector has a bug, or a new projection is added to an
-existing system, the projection data must be rebuilt from scratch by replaying
-all historical events through the projector handlers.</p>
-<h3 id="rebuild-process">Rebuild process</h3>
-<p>The rebuild performs three steps:</p>
-<ol>
-<li><strong>Discover projectors</strong>: <code>domain.projectors_for(projection_cls)</code> finds all
-   projectors that target the given projection.</li>
-<li><strong>Truncate projection data</strong>: All existing data is cleared. Database-backed
-   projections use the DAO's <code>delete_all()</code>; cache-backed projections use
-   <code>remove_by_key_pattern()</code> with the pattern <code>cache.pattern_for()</code> returns.</li>
-<li><strong>Replay events</strong>: For each projector, events are read from all stream
-   categories and merged by <code>global_position</code> to maintain cross-aggregate
-   ordering. Each event is dispatched through <code>_handle()</code>, which converts the
-   stored <code>Message</code> to a domain object (applying upcasters), looks up the <code>@on</code>
-   handler, and executes it within a <code>UnitOfWork</code>.</li>
-</ol>
-<h3 id="cross-aggregate-ordering">Cross-aggregate ordering</h3>
-<p>When a projector listens to multiple stream categories (e.g., both <code>user</code> and
-<code>transaction</code>), events must be processed in the order they were originally
-stored, not grouped by category. The rebuild reads all events from each
-category, then sorts the combined list by <code>global_position</code> before dispatching.
-Because of this sort, the rebuild processes a <code>Registered</code> event from the
-<code>user</code> category before a subsequent <code>Transacted</code> event from the
-<code>transaction</code> category.</p>
-<h3 id="error-handling-during-replay">Error handling during replay</h3>
-<ul>
-<li><strong>Unhandled event types</strong>: Events whose type has no <code>@on</code> handler in the
-  projector are skipped without an error. The projector's handler map has no
-  entry for the event's type, so no method runs.</li>
-<li><strong>Unresolvable event types</strong>: Events that cannot be converted to a domain
-  object (deprecated types without upcaster chains) raise <code>ConfigurationError</code>,
-  which is caught, logged as a warning, and counted as <code>events_skipped</code>.</li>
-<li><strong>Handler exceptions</strong>: Other exceptions during handler execution are caught,
-  logged, and skipped, the rebuild continues with the remaining events.</li>
-</ul>
-<h3 id="programmatic-api">Programmatic API</h3>
-<details class="example">
-<summary>The domain this example uses</summary>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">Projector</span><span class="p">,</span> <span class="n">current_domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.projector</span><span class="w"> </span><span class="kn">import</span> <span class="n">on</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Banking"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Registered</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"User"</span><span class="p">):</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
-        <span class="n">user</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
-        <span class="n">user</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">Registered</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">user</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Transacted</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Transaction"</span><span class="p">):</span>
-    <span class="n">transaction_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Transaction</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">transaction_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">transaction_id</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">amount</span><span class="p">):</span>
-        <span class="n">transaction</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="n">transaction_id</span><span class="o">=</span><span class="n">transaction_id</span><span class="p">,</span> <span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">)</span>
-        <span class="n">transaction</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
-            <span class="n">Transacted</span><span class="p">(</span><span class="n">transaction_id</span><span class="o">=</span><span class="n">transaction_id</span><span class="p">,</span> <span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">)</span>
-        <span class="p">)</span>
-        <span class="k">return</span> <span class="n">transaction</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Balances</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">user_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-    <span class="n">balance</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">BalancesProjector</span><span class="p">(</span>
-    <span class="n">Projector</span><span class="p">,</span>
-    <span class="n">projector_for</span><span class="o">=</span><span class="n">Balances</span><span class="p">,</span>
-    <span class="n">aggregates</span><span class="o">=</span><span class="p">[</span><span class="n">User</span><span class="p">,</span> <span class="n">Transaction</span><span class="p">],</span>
-<span class="p">):</span>
-    <span class="nd">@on</span><span class="p">(</span><span class="n">Registered</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">registered</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Registered</span><span class="p">):</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Balances</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
-            <span class="n">Balances</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-        <span class="p">)</span>
-
-    <span class="nd">@on</span><span class="p">(</span><span class="n">Transacted</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">transacted</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Transacted</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Balances</span><span class="p">)</span>
-        <span class="n">balances</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">user_id</span><span class="p">)</span>
-        <span class="n">balances</span><span class="o">.</span><span class="n">balance</span> <span class="o">+=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">balances</span><span class="p">)</span>
-
-
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
-
-<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">User</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">User</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"u-1"</span><span class="p">,</span> <span class="s2">"Alice"</span><span class="p">))</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transaction</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Transaction</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="s2">"t-1"</span><span class="p">,</span> <span class="s2">"u-1"</span><span class="p">,</span> <span class="mf">100.0</span><span class="p">))</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transaction</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Transaction</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="s2">"t-2"</span><span class="p">,</span> <span class="s2">"u-1"</span><span class="p">,</span> <span class="o">-</span><span class="mf">30.0</span><span class="p">))</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">User</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">User</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"u-2"</span><span class="p">,</span> <span class="s2">"Bob"</span><span class="p">))</span>
-</code></pre></div>
-</details>
-<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="c1"># Rebuild a single projection</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">rebuild_projection</span><span class="p">(</span><span class="n">Balances</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">success</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">events_dispatched</span><span class="si">}</span><span class="s2"> events, </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">events_skipped</span><span class="si">}</span><span class="s2"> skipped"</span><span class="p">)</span>
-
-    <span class="c1"># Rebuild all projections</span>
-    <span class="n">results</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">rebuild_all_projections</span><span class="p">()</span>  <span class="c1"># {"Balances": RebuildResult, ...}</span>
-</code></pre></div>
-<p>The same functionality is available via the CLI:</p>
-<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--domain<span class="o">=</span>my_domain<span class="w"> </span>--projection<span class="o">=</span>Balances
-protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--domain<span class="o">=</span>my_domain
-</code></pre></div>
-<p>See <a href="../../../reference/cli/data/projection/">CLI Projection Commands</a> for full documentation.</p>
+<p>See <a href="../../../reference/cli/data/projection/#how-it-works"><code>protean projection</code></a>
+for how a rebuild runs.</p>
 
 
 
@@ -4648,7 +4308,7 @@ protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span cl
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../query-system/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Query system">
+          <a href="../query-system/" class="md-footer__link md-footer__link--prev" aria-label="Previous: QuerySet internals">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -4658,7 +4318,7 @@ protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span cl
                 Previous
               </span>
               <div class="md-ellipsis">
-                Query system
+                QuerySet internals
               </div>
             </div>
           </a>

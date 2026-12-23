@@ -22,7 +22,7 @@ A system whose full shape you cannot see on the first day, and which has to grow
 
 A JSON document that Protean builds from a domain. It describes every element, its fields, the relationships between elements, and the handlers that process each command and event. Protean's tools read the IR to generate documentation and to detect breaking changes between two versions of a domain.
 
-[Learn more →](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/index.md) | **See also**: [Domain](#domain), [Schema](#schema)
+[Learn more →](https://docs.proteanhq.com/dev/reference/ir-specification/index.md) | **See also**: [Domain](#domain), [Schema](#schema)
 
 ______________________________________________________________________
 
@@ -348,7 +348,7 @@ The word has three meanings in Protean:
 
 - **Database schema**: The tables and indexes that a provider with the `SCHEMA_MANAGEMENT` capability stores data in, where `schema_name` on a database model names the table, [`protean db setup` and `protean db drop`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md) create and remove them, and, on a relational database, [migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md) change them.
 - **Element schema**: The JSON Schema, Avro or Protobuf description of one element's fields, which [`protean schema generate`](https://docs.proteanhq.com/dev/reference/cli/schema/index.md) writes and which [changes as events evolve](https://docs.proteanhq.com/dev/guides/evolving-events/index.md).
-- **IR schema**: The [structure of the IR document](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/index.md) itself, which the document names in its `$schema` key and whose version, `SCHEMA_VERSION` in the code, it carries in `ir_version`.
+- **IR schema**: The [structure of the IR document](https://docs.proteanhq.com/dev/reference/ir-specification/index.md) itself, which the document names in its `$schema` key and whose version, `SCHEMA_VERSION` in the code, it carries in `ir_version`.
 
 **See also**: [Database Model](#database-model), [Intermediate Representation (IR)](#intermediate-representation-ir)
 

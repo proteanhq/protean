@@ -831,6 +831,8 @@
       
         
       
+        
+      
     
     
     
@@ -3378,6 +3380,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../ir-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -3413,7 +3443,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3435,14 +3465,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_20">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_21">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3743,7 +3773,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3765,14 +3795,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_22" id="__nav_4_22_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_21">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_22">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5361,10 +5391,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_23" >
         
           
-          <label class="md-nav__link" for="__nav_4_22" id="__nav_4_22_label" tabindex="">
+          <label class="md-nav__link" for="__nav_4_23" id="__nav_4_23_label" tabindex="">
             
   
   
@@ -5382,8 +5412,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_22">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_23_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_23">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5927,67 +5957,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Core Operations">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#writing-events" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Writing Events
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#reading-streams" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Reading Streams
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#temporal-queries" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Temporal Queries
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#snapshots" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Snapshots
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#causation-tracing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Causation Tracing
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -6187,7 +6156,7 @@ with <code>EventStoreCapabilities.DURABLE in domain.event_store.capabilities</co
 </tr>
 <tr>
 <td><code>CONSUMER_GROUPS</code></td>
-<td>It can split a category read across the members of a consumer group.</td>
+<td>It can split a category read across the members of a consumer group. <code>protean server</code> does not use these groups: each of its event store subscriptions reads the whole category.</td>
 </tr>
 <tr>
 <td><code>DURABLE</code></td>
@@ -6274,160 +6243,28 @@ for the <code>${NAME|default}</code> syntax.</p>
 </tbody>
 </table>
 <h2 id="core-operations">Core Operations</h2>
-<p>The examples below build on one another. They use a small banking domain with
-an event-sourced <code>Account</code>.</p>
-<h3 id="writing-events">Writing Events</h3>
-<p>Events are written to streams by the framework as part of aggregate
-persistence. You do not typically call the event store directly:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span><span class="p">,</span> <span class="n">handle</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Banking"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Opened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Deposited</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">balance</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
-
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
-        <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
-        <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">Opened</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">account</span>
-
-    <span class="nd">@apply</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Opened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="mf">0.0</span>
-
-    <span class="nd">@apply</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">deposited</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Deposited</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">+=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">amount</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">Deposited</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">))</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Deposit</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">Deposit</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">Deposit</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
-        <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
-        <span class="n">account</span><span class="o">.</span><span class="n">deposit</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">amount</span><span class="p">)</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-
-
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
-
-<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">Account</span><span class="o">.</span><span class="n">open</span><span class="p">()</span>
-    <span class="n">account</span><span class="o">.</span><span class="n">deposit</span><span class="p">(</span><span class="mf">100.0</span><span class="p">)</span>
-    <span class="n">account</span><span class="o">.</span><span class="n">deposit</span><span class="p">(</span><span class="mf">50.0</span><span class="p">)</span>
-
-    <span class="c1"># Persisting the aggregate writes its three events to the event store</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-</code></pre></div>
-<p>When the aggregate is persisted, Protean writes the raised events to the event
-store automatically.</p>
-<h3 id="reading-streams">Reading Streams</h3>
-<p>Read through <code>domain.event_store</code>. Each aggregate
-instance has its own stream, named after the aggregate's stream category and
-its identifier. For the account above, the stream is
-<code>banking::account-&lt;id&gt;</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># An aggregate's stream is "&lt;stream category&gt;-&lt;identifier&gt;"</span>
-<span class="n">stream</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">Account</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">stream_category</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">"</span>
-
-<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span>
-
-    <span class="c1"># Read from the beginning of a stream</span>
-    <span class="n">messages</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span>
-
-    <span class="c1"># Read from a specific position</span>
-    <span class="n">later</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">position</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-
-    <span class="c1"># Read the last message in a stream</span>
-    <span class="n">last</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">read_last_message</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span>
-</code></pre></div>
-<p>Positions count from 0, so <code>position=1</code> skips the first event.</p>
-<h3 id="temporal-queries">Temporal Queries</h3>
-<p>Load an event-sourced aggregate at a specific version or point in time:</p>
-<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="c1"># Versions count from 0: version 0 is the state after the first event</span>
-    <span class="n">opened</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">load_aggregate</span><span class="p">(</span><span class="n">Account</span><span class="p">,</span> <span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-
-    <span class="c1"># Load as of a point in time</span>
-    <span class="n">current</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">load_aggregate</span><span class="p">(</span>
-        <span class="n">Account</span><span class="p">,</span> <span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
-    <span class="p">)</span>
-</code></pre></div>
-<p>See <a href="../../../guides/change-state/temporal-queries/">Temporal Queries</a> for
-the full guide.</p>
-<h3 id="snapshots">Snapshots</h3>
-<p>Snapshots cache aggregate state to avoid replaying long event streams:</p>
-<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="c1"># Create a snapshot for one aggregate</span>
-    <span class="n">created</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">create_snapshot</span><span class="p">(</span><span class="n">Account</span><span class="p">,</span> <span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-
-    <span class="c1"># Create snapshots for all instances of an aggregate type</span>
-    <span class="n">count</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">create_snapshots</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
-</code></pre></div>
-<p><code>create_snapshot</code> returns <code>True</code> when it wrote a snapshot.
-<code>create_snapshots</code> returns the number of aggregates it snapshotted.</p>
-<h3 id="causation-tracing">Causation Tracing</h3>
-<p>Trace the causal chain of events to understand how one message led to another.
-<code>trace_causation</code> and <code>trace_effects</code> take a message id. <code>build_causation_tree</code>
-takes a correlation id:</p>
-<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">Deposit</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="mf">25.0</span><span class="p">),</span> <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">event</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">read_last_message</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span>
-
-    <span class="c1"># Walk up from an event to the command that caused it</span>
-    <span class="n">chain</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">trace_causation</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-
-    <span class="c1"># Find everything the command caused</span>
-    <span class="n">effects</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">trace_effects</span><span class="p">(</span><span class="n">chain</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-
-    <span class="c1"># Build the full tree for the event's correlation id</span>
-    <span class="n">tree</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span><span class="o">.</span><span class="n">build_causation_tree</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">correlation_id</span><span class="p">)</span>
-</code></pre></div>
-<p>Here <code>chain</code> holds the <code>Deposit</code> command and then the <code>Deposited</code> event, and
-<code>effects</code> holds the <code>Deposited</code> event.</p>
-<p>See <a href="../../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>
-for the full guide.</p>
+<p>Repositories write an aggregate's events to the store, so application code does
+not call it to persist an aggregate. These guides show how to use the store in
+code:</p>
+<ul>
+<li><a href="../../../guides/domain-behavior/raising-events/">Raising Events</a>: Raise the
+  events that a repository writes</li>
+<li><a href="../../../guides/change-state/event-store-setup/#reading-events">Reading events</a>:
+  Read a stream through <code>domain.event_store</code></li>
+<li><a href="../../../guides/change-state/temporal-queries/">Temporal Queries</a>: Load an
+  aggregate at a past version or time</li>
+<li><a href="../../../guides/change-state/snapshots/">Snapshots</a>: Create snapshots from
+  Python or the CLI</li>
+<li><a href="../../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>:
+  Trace the causes and effects of a message</li>
+</ul>
 <h2 id="monitoring">Monitoring</h2>
-<p>Use the <code>protean events</code> CLI to inspect event store contents:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Read from a stream</span>
-protean<span class="w"> </span>events<span class="w"> </span><span class="nb">read</span><span class="w"> </span><span class="s2">"banking::account-&lt;id&gt;"</span><span class="w"> </span>--domain<span class="o">=</span>my_domain
-
-<span class="c1"># View aggregate history</span>
-protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--id<span class="o">=</span>&lt;id&gt;<span class="w"> </span>--domain<span class="o">=</span>my_domain
-
-<span class="c1"># Trace a causal chain</span>
-protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w"> </span><span class="s2">"&lt;correlation-id&gt;"</span><span class="w"> </span>--domain<span class="o">=</span>my_domain
-</code></pre></div>
-<p>See <a href="../../cli/data/events/"><code>protean events</code></a> for the full CLI reference.</p>
+<p>Inspect the event store with the <a href="../../cli/data/events/"><code>protean events</code></a>
+commands.</p>
 <h2 id="related-pages">Related pages</h2>
 <ul>
 <li>Learn about <a href="message-db/">Message DB</a> for production event storage</li>
-<li>Explore <a href="../../../guides/change-state/temporal-queries/">temporal queries</a></li>
 <li>Learn about <a href="../../../concepts/architecture/event-sourcing/">event sourcing</a></li>
-<li>Set up the <a href="../../cli/data/events/"><code>protean events</code> CLI</a> for monitoring</li>
 <li>Write an <a href="../../../guides/write-an-adapter/event-store/">event-store adapter</a> for a store Protean does not support yet</li>
 </ul>
 

@@ -829,6 +829,8 @@
       
         
       
+        
+      
     
     
     
@@ -2248,17 +2250,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#no-unitofwork-wrapping" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        No UoW
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#query-handlers-are-synchronous-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2878,7 +2869,7 @@
   <span class="md-ellipsis">
     
   
-    Query system
+    QuerySet internals
   
 
     
@@ -2955,7 +2946,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../internals/ir-specification/" class="md-nav__link">
+      <a href="../../internals/ir/" class="md-nav__link">
         
   
   
@@ -3568,17 +3559,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#no-unitofwork-wrapping" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        No UoW
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#query-handlers-are-synchronous-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3759,18 +3739,14 @@ read side.</p>
 specific query type. A handler can have methods for different queries,
 all targeting the same projection.</p>
 <h3 id="handler-methods-use-read-not-handle">Handler methods use <code>@read</code>, not <code>@handle</code>.</h3>
-<p>The <code>@read</code> decorator is intentionally distinct from <code>@handle</code>. While
-<code>@handle</code> wraps execution in a UnitOfWork (for write-side consistency),
-<code>@read</code> executes the method directly with no transaction wrapping.</p>
+<p><code>@handle</code> wraps a command or event handler method in a Unit of Work. <code>@read</code>
+runs the method directly, with no Unit of Work and no transaction, because a
+query reads state and should never cause side effects.</p>
 <h3 id="query-handlers-always-return-values">Query handlers always return values.</h3>
 <p>Unlike event handlers (which return nothing) and command handlers (which
 optionally return values), query handlers <strong>always</strong> return data. The return
 value from the handler method passes through <code>domain.dispatch()</code> to the
 caller.</p>
-<h3 id="no-unitofwork-wrapping">No UnitOfWork wrapping.</h3>
-<p>Query handlers do not create transactions. Reads are stateless and should
-never cause side effects. The absence of UoW is enforced by the <code>@read</code>
-decorator.</p>
 <h3 id="query-handlers-are-synchronous-only">Query handlers are synchronous only.</h3>
 <p>Unlike command and event handlers, query handlers have no async mode, no
 stream subscriptions, and no event store involvement. They execute

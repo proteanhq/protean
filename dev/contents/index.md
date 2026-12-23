@@ -498,16 +498,17 @@ Design reasoning and internal architecture for contributors and advanced users.
 - [Internals Overview](https://docs.proteanhq.com/dev/concepts/internals/index.md): The design reasoning behind Protean's internal architecture.
 - [Field System](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md): How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.
 - [Shadow Fields](https://docs.proteanhq.com/dev/concepts/internals/shadow-fields/index.md): How ValueObject and Reference fields map to flat database columns through shadow fields.
-- [Query System](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.
-- [Event Sourcing](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/index.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution, version tracking, causation chain traversal algorithms, and projection rebuilding.
+- [QuerySet internals](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.
+- [Event Sourcing](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/index.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution, version tracking, and causation chain traversal algorithms.
 - [Event Upcasting](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/index.md): How old event payloads are transparently transformed to the current schema during deserialization.
-- [IR Specification](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/index.md): The portable JSON schema capturing domain model topology.
+- [Intermediate Representation](https://docs.proteanhq.com/dev/concepts/internals/ir/index.md): What the IR records about a domain model, what it leaves out, and why.
 
 ______________________________________________________________________
 
 ## Migration
 
-- [Compatibility Reference](https://docs.proteanhq.com/dev/reference/compatibility/index.md): Breaking change rules, three-tier taxonomy, deprecation lifecycle, and config.toml reference.
+- [Compatibility Reference](https://docs.proteanhq.com/dev/reference/compatibility/index.md): Breaking change rules, deprecation lifecycle, and config.toml reference.
+- [IR Specification](https://docs.proteanhq.com/dev/reference/ir-specification/index.md): Every key of the IR document, the rules for tools that read it, and its JSON Schema.
 - [Migration Guides](https://docs.proteanhq.com/dev/reference/migration/index.md): Guides for upgrading between Protean versions.
 - [Migrating to 0.19](https://docs.proteanhq.com/dev/reference/migration/v0-19/index.md): Upgrade guide for the 0.19 release. Lists each change that may need action, from the Python 3.12 requirement to outbox and schema changes.
 - [Migrating to 0.18](https://docs.proteanhq.com/dev/reference/migration/v0-18/index.md): Upgrade guide for the 0.18 release. Covers the smaller default dependency set: the web/observatory stack, the shell, and the scaffolder now need an install extra.

@@ -40,7 +40,7 @@ protean schema generate --domain=my_app.domain --output=build
 
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
-**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (null-first unions for optionals, so optional fields default to `null`; `date`/`timestamp-millis` logical types, `String` identity fields as a plain `string`, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a map of the value's Avro type; a value object or entity is named by fullname, so a reader loads its file first, except inside a cycle of elements that refer to each other, where each file nests every record of the cycle). `--format protobuf` emits proto3 `{name}.v{version}.proto` messages with `optional`/`repeated` labels, `.google.protobuf.Timestamp` for dates, `string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict` of scalar values. Protean assigns field numbers deterministically in sorted field-name order, so re-generating an *unchanged* schema is byte-identical. Adding or removing a field can move the numbers of the fields that sort after it. Renaming a field can move its own number and the numbers of the fields between its old and new name. Within one `__version__`, `protean ir diff` reports a change that moves an event's own field number as breaking (`field_number_changed`). It does not check events the framework generates, such as fact events, the nested messages of value objects an event holds, or other elements, so their numbers can move when their fields change. The Avro and Protobuf formats are compiler backends for schema *emission*, and runtime binary encode/decode is out of scope. Protean does not carry field-level constraints (choices/enums, min/max) into either format.
+**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (null-first unions for optionals, so optional fields default to `null`; `date`/`timestamp-millis` logical types, `String` identity fields as a plain `string`, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a map of the value's Avro type; a value object or entity is named by fullname, so a reader loads its file first, except inside a cycle of elements that refer to each other, where each file nests every record of the cycle). `--format protobuf` emits proto3 `{name}.v{version}.proto` messages with `optional`/`repeated` labels, `.google.protobuf.Timestamp` for dates, `string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict` of scalar values. Protean assigns field numbers deterministically in sorted field-name order, so re-generating an *unchanged* schema is byte-identical. Adding or removing a field can move the numbers of the fields that sort after it. Renaming a field can move its own number and the numbers of the fields between its old and new name. `protean ir diff` checks an event's numbers, as [Breaking change rules](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules) describes. The Avro and Protobuf formats are compiler backends for schema *emission*, and runtime binary encode/decode is out of scope. Protean does not carry field-level constraints (choices/enums, min/max) into either format.
 
 **Protobuf imports.** Each value object and entity is defined once, in its own file. A file that uses one imports that file by its path under `schemas/` and names the type by its full name with a leading dot, such as `.shared.kernel.Money`. The leading dot tells `protoc` to resolve the name from the root package. Compile the files with `-I <output>/schemas`, for example `protoc -I .protean/schemas --descriptor_set_out=out.pb $(find .protean/schemas -name '*.proto')`. A value object that belongs to no aggregate cluster, such as one with no `part_of` that only projections use, is written to `schemas/value_objects/`, and a file that uses it imports it from there. Value objects or entities that refer to each other, such as entities that hold each other through `HasOne` or `HasMany`, would import each other in a cycle, which `protoc` rejects, so each is defined as a nested message inside the file that uses it.
 
@@ -179,7 +179,181 @@ ______________________________________________________________________
 
 ## Schema format
 
-Generated schemas follow JSON Schema Draft 2020-12 with `x-protean-*` extension fields for domain metadata. See the [Schema Generation guide](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-generation/index.md) for the full schema structure reference, including extension fields, nested `$defs`/`$ref` resolution, and optional field handling. A JSON Schema file that `protean schema generate` writes refers to another element's file by a relative `$ref`, as [References between written files](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-generation/#references-between-written-files) shows.
+### Schema structure
+
+Each generated schema is a standard JSON Schema object with Protean-specific metadata in `x-protean-*` extension fields:
+
+```
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderPlaced",
+  "type": "object",
+  "properties": {
+    "order_id": { "type": "string", "minLength": 1 },
+    "customer_name": { "type": "string", "maxLength": 255, "minLength": 1 },
+    "total": { "type": "number" }
+  },
+  "required": ["customer_name", "order_id", "total"],
+  "x-protean-element-type": "event",
+  "x-protean-fqn": "my_app.ordering.OrderPlaced",
+  "x-protean-aggregate": "my_app.ordering.Order",
+  "x-protean-version": 1,
+  "x-protean-type": "Ordering.OrderPlaced.v1"
+}
+```
+
+#### Extension fields
+
+| Field                        | Description                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `x-protean-element-type`     | Element kind: `aggregate`, `entity`, `value_object`, `command`, `event`, `projection` |
+| `x-protean-fqn`              | Fully qualified name in the domain                                                    |
+| `x-protean-aggregate`        | FQN of the owning aggregate                                                           |
+| `x-protean-version`          | Event/command version number                                                          |
+| `x-protean-type`             | Message type string                                                                   |
+| `x-protean-published`        | `true` if the event is part of the published contract                                 |
+| `x-protean-is-fact-event`    | `true` if auto-generated from aggregate changes                                       |
+| `x-protean-auto-generated`   | `true` if generated by the framework                                                  |
+| `x-protean-identity-field`   | Identity field name (aggregates, entities and projections)                            |
+| `x-protean-is-event-sourced` | `true` if the aggregate uses event sourcing                                           |
+| `x-protean-indexes`          | The element's portable index declarations, present only when it declares indexes      |
+
+#### Nested structures
+
+`protean schema show` and `generate_schemas` return one self-contained schema per element. Every value object and entity that the element's fields reference, directly or through another referenced element, is resolved as a `$defs` entry with `$ref` pointers. Each `$defs` key is the referenced element's fully qualified name:
+
+```
+{
+  "properties": {
+    "shipping_address": { "$ref": "#/$defs/my_app.ordering.ShippingAddress" }
+  },
+  "$defs": {
+    "my_app.ordering.ShippingAddress": {
+      "type": "object",
+      "properties": {
+        "street": { "type": "string", "maxLength": 255, "minLength": 1 },
+        "city": { "type": "string", "maxLength": 100, "minLength": 1 }
+      },
+      "required": ["city", "street"]
+    }
+  }
+}
+```
+
+A fact event's `HasOne` and `HasMany` fields are an exception. Protean builds a value object from each child entity for the fact event, and the IR does not list that value object. Its `$defs` entry is `{"type": "object"}`, so the schema does not describe the child's fields or the elements they reference.
+
+A `Dict` field whose values are a value object, such as `Dict(value_type=ValueObject(Address))`, refers to the value object's `$defs` entry from `additionalProperties`:
+
+```
+{
+  "address_book": {
+    "type": "object",
+    "additionalProperties": { "$ref": "#/$defs/my_app.ordering.Address" }
+  }
+}
+```
+
+A value object that a `Dict` field and a `ValueObject` field both use gets one `$defs` entry. The in-memory Avro schema writes the field as a `map` whose `values` is the `Address` record. The in-memory Protobuf schema writes a `map` whose value type is the `Address` message. An untyped `Dict()` stays a map of untyped values: `{"type": "object"}`, `{"type": "map", "values": "string"}` and `map<string, string>`. The Avro and Protobuf schemas write a `Dict` whose values are a scalar type as a map of that type's Avro or Protobuf type: `dict[str, int]` is `{"type": "map", "values": "long"}` in Avro and `map<string, int64>` in Protobuf.
+
+A value object can hold another value object, in a `ValueObject` field, a field annotated with the value object class, or a typed `Dict` field. When the holder is in an aggregate's cluster, the nested value object gets its own `$defs` entry, and the holder's field refers to it:
+
+```
+# fragment
+from protean.fields import ValueObject as ValueObjectField
+
+
+class Geo(ValueObject):
+    lat = Float()
+
+
+class PriceBook(ValueObject):
+    geo = ValueObjectField(Geo)
+```
+
+```
+{
+  "my_app.ordering.PriceBook": {
+    "type": "object",
+    "properties": {
+      "geo": {
+        "anyOf": [{ "$ref": "#/$defs/my_app.ordering.Geo" }, { "type": "null" }]
+      }
+    }
+  }
+}
+```
+
+The in-memory Avro schema writes `geo` as the `Geo` record, and the in-memory Protobuf schema writes a `Geo` message field. The files that `protean schema generate` writes refer to the `Geo` file instead, as [References between written files](#references-between-written-files) shows. A value object can refer to itself, such as `parent: "Node | None" = None`. The field refers to the value object's own `$defs` entry, record or message.
+
+#### References between written files
+
+`protean schema generate` writes each value object and entity to its own file. Every other file that holds one refers to that file. In Avro and Protobuf, a file inside a cycle defines the other members of its cycle instead, as [Cycles](#cycles) describes. `protean schema show`, `generate_schemas` and `generate_avro_schemas` keep the self-contained form, with `$defs` and nested records.
+
+A written JSON Schema file holds a `$ref` to the referenced file's path, relative to the referencing file:
+
+```
+{
+  "properties": {
+    "shipping_address": { "$ref": "../value_objects/ShippingAddress.v1.json" }
+  }
+}
+```
+
+JSON Schema 2020-12 resolves a relative `$ref` against the location of the file that holds it. A validator therefore needs every file of the tree, keyed by its location. With Python's `jsonschema`, load the tree into a `referencing.Registry`, as [Validating payloads](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-generation/#validating-payloads) shows.
+
+A written Avro file names the referenced record by its full name, `namespace.Name`, and leaves out its definition:
+
+```
+{ "name": "shipping_address", "type": "my_app.ordering.ShippingAddress" }
+```
+
+Avro has no import between files. A reader parses each referenced file before the file that names its record. These loaders take the files in that order:
+
+- **fastavro:** `fastavro.schema.load_schema_ordered()` takes a list of paths. Put each referenced file before the file that names its record. `fastavro.schema.load_schema()` looks for a named record only in a file called `<namespace>.<Name>.avsc`, so it does not find the written files.
+- **Avro IDL:** add an `import schema "<path>.avsc";` line for each referenced file.
+- **Confluent Schema Registry:** register each referenced file first, and list it in the `references` of the schema that names its record.
+
+##### Cycles
+
+Value objects or entities that refer to each other form a cycle, such as two entities that hold each other through `HasOne` or `HasMany`. A JSON Schema `$ref` may form a cycle, so a JSON Schema file in a cycle refers to the other files as any other file does.
+
+In Avro and Protobuf, each file of a cycle defines every record or message of the cycle, nested. `protoc` rejects files that import each other in a cycle. For a cycle of `X` and `Y`, `X.v1.avsc` defines `X` with a nested `Y`, and `Y.v1.avsc` defines `Y` with a nested `X`. A file outside the cycle names any member by its full name.
+
+Load one file per cycle into an Avro parser, and skip the other files of that cycle. That one file defines every member, so it serves each file that names any member. With a Confluent Schema Registry, list that one file once in the `references` of a schema that names any member.
+
+#### Optional fields
+
+Optional fields use the `anyOf` pattern with `null`:
+
+```
+{
+  "total": {
+    "anyOf": [
+      { "type": "number", "minimum": 0.0 },
+      { "type": "null" }
+    ]
+  }
+}
+```
+
+#### Decimal fields
+
+Protean writes a `Decimal` value as a string in a JSON payload, so a `Decimal` field becomes a string with a pattern that accepts decimal numbers. The field's `precision` and `scale`, when set, go into `x-precision` and `x-scale`:
+
+```
+{
+  "price": {
+    "type": "string",
+    "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$",
+    "x-precision": 19,
+    "x-scale": 4
+  }
+}
+```
+
+`minimum`, `maximum`, `exclusiveMinimum` and `exclusiveMaximum` apply only to numbers, so a `Decimal` field's `min_value`, `max_value`, `greater_than` and `less_than` are not written. A numeric `default` is written as a string, for example `"0"`.
+
+A `List(content_type=Decimal(precision=5, scale=2))` records only the item type `Decimal`. The item's precision and scale are not in the IR, so no generated contract carries them, and Protean does not check them on list items either. A fact event does not copy a `Decimal` field's precision and scale from its aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 
 ______________________________________________________________________
 

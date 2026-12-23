@@ -2,12 +2,7 @@
 
 The `protean projection` command group manages projections, read-optimized views built from domain events. It provides a `rebuild` command that reconstructs projections by replaying events from the event store, and a `status` command that reports how far behind each projection is.
 
-Projection rebuilding is essential when:
-
-- **Fixing a projector bug**: A bug caused incorrect data in a projection; rebuild replays all events through the corrected projector.
-- **Adding a new projection**: A new projection is added to an existing system and needs to be populated from historical events.
-- **Schema changes**: The projection's schema changed (new fields, renamed columns) and data must be regenerated.
-- **Data corruption recovery**: Projection data was corrupted or accidentally deleted.
+Rebuild a projection after you fix its projector, change its schema, add it to an existing system or lose its data. See [Treat Projection Rebuilds as a Deployment Strategy](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md).
 
 All commands accept a `--domain` option to specify the domain module path (defaults to the current directory).
 

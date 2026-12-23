@@ -15,28 +15,7 @@ ______________________________________________________________________
 
 ## How It Works
 
-Protean's upcasting works at the `Message` level, between raw event store storage and typed event construction:
-
-```
-Event Store → raw dict → Message.deserialize()
-                            ↓
-                   Message.to_domain_object()
-                            ↓
-                   ┌─ type string lookup ─┐
-                   │  "Domain.Event.v1"   │
-                   │  ↓ not found         │
-                   │  check upcaster chain│
-                   │  ↓ found             │
-                   │  apply v1→v2→v3      │
-                   │  ↓                   │
-                   │  construct current   │
-                   │  event class         │
-                   └──────────────────────┘
-                            ↓
-                   typed Event object (current schema)
-                            ↓
-                   @apply / @handle / projector
-```
+Protean's upcasting works at the `Message` level, between raw event store storage and typed event construction. [Event Upcasting Internals](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/#architecture-overview) shows each step of the path.
 
 **Key properties:**
 
@@ -258,7 +237,7 @@ class UpcastOrderPlacedV2ToV3(
 
 A stored v1 event automatically passes through both upcasters: v1→v2→v3. A stored v2 event passes through only v2→v3. A stored v3 event skips upcasting entirely (zero overhead). The v2→v3 step reads `amount` without a default, so a stored event that lacks it fails to load with a `DeserializationError` that names `amount`.
 
-The `amount → total_amount` step renames a field inside a version bump to show how the chain composes. A rename on its own uses `renamed_from` and needs no version bump, unless the new name sorts to a different position and so moves a Protobuf field number. The decision table below shows which change calls for which tool.
+The `amount → total_amount` step renames a field inside a version bump to show how the chain composes. A rename on its own uses `renamed_from` and needs no version bump, unless the new name sorts to a different position and so moves a Protobuf field number.
 
 ### Scenario 5: Removing an Obsolete Field
 
@@ -296,7 +275,7 @@ ______________________________________________________________________
 
 ## Upcasters and Event-Sourced Aggregates
 
-Upcasting is especially important for event-sourced aggregates because every aggregate reconstruction replays every event from the stream (or from the last snapshot). Without upcasting, `@apply` handlers must accommodate every historical schema variant. A snapshot itself does not go through this upcaster path; see [Snapshots](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/#snapshots) for what happens to a snapshot taken under an old schema.
+Upcasting is especially important for event-sourced aggregates because every aggregate reconstruction replays every event from the stream (or from the last snapshot). Without upcasting, `@apply` handlers must accommodate every historical schema variant. A snapshot itself does not go through this upcaster path; see [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes) for what happens to a snapshot taken under an old schema.
 
 **With upcasting**, `@apply` handlers are clean and only handle the current schema:
 
@@ -427,19 +406,7 @@ ______________________________________________________________________
 
 ## When to Use Upcasting vs. New Event Type
 
-| Situation                                  | Approach                                                                                                                         |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| Add optional field with default            | No upcaster needed, add `default=` (unless the new field moves a Protobuf field number, see below)                               |
-| Add required field with computable default | Upcaster                                                                                                                         |
-| Rename a field                             | `renamed_from` (an upcaster only if you are already bumping the version, or the rename moves a Protobuf field number, see below) |
-| Change field type (e.g. string→int)        | Upcaster (bump the version)                                                                                                      |
-| Change data structure (flat→nested)        | Upcaster (bump the version)                                                                                                      |
-| Remove a field                             | Lenient mode drops it on read (an upcaster strips it only if you also bump the version)                                          |
-| Change the meaning of a field              | **New event type**                                                                                                               |
-| Fundamentally different business operation | **New event type**                                                                                                               |
-| Event applies to a different aggregate     | **New event type**                                                                                                               |
-
-Protean numbers an event's Protobuf fields in sorted name order. An added field that does not sort last, or a rename that changes where a field sorts, moves the numbers of other fields, and `protean ir diff` reports that as breaking (`field_number_changed`) within one `__version__`. For such a change, bump `__version__` and register an upcaster for the old version, which may return the payload unchanged.
+The [decision guide](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/#decision-guide) lists which changes need an upcaster, which need a new event type, and which need neither.
 
 ______________________________________________________________________
 

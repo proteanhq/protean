@@ -4251,6 +4251,8 @@
       
         
       
+        
+      
     
     
     
@@ -4939,6 +4941,8 @@ embedded in the event payload.</p>
 <span class="n">order_v5</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
 <span class="n">order_v5</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">SomeEvent</span><span class="p">(</span><span class="o">...</span><span class="p">))</span>  <span class="c1"># Raises IncorrectUsageError</span>
 </code></pre></div>
+<p>Assigning a field raises <code>IncorrectUsageError</code> too, as it does outside an
+<code>@apply</code> method on any event-sourced aggregate.</p>
 <p>You can check whether an aggregate was loaded temporally via the
 <code>_is_temporal</code> attribute:</p>
 <div class="highlight"><pre><span></span><code><span class="k">assert</span> <span class="n">order_v5</span><span class="o">.</span><span class="n">_is_temporal</span> <span class="ow">is</span> <span class="kc">True</span>
@@ -4954,9 +4958,8 @@ version with a plain <code>get()</code>.</p>
 <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"order-123"</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">cutoff</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="interaction-with-snapshots">Interaction with snapshots</h2>
-<p>Protean's snapshot mechanism optimizes aggregate loading by caching state at
-periodic intervals (see
-<a href="../../../concepts/internals/event-sourcing/#snapshots">Event Sourcing Internals</a>).</p>
+<p>A <a href="../snapshots/">snapshot</a> caches an aggregate's state so that a load replays
+fewer events.</p>
 <p>Temporal queries use a snapshot only when it gives the correct historical
 state:</p>
 <ul>

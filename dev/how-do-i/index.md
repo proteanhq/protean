@@ -339,8 +339,8 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | I want to...                                     | Guide                                                                                                                   |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | Generate the IR for my domain                    | [Inspecting the IR](https://docs.proteanhq.com/dev/guides/compose-a-domain/inspecting-the-ir/index.md)                  |
-| Understand the IR format and compatibility       | [IR Specification](https://docs.proteanhq.com/dev/concepts/internals/ir-specification/index.md)                         |
+| Understand the IR format and compatibility       | [IR Specification](https://docs.proteanhq.com/dev/reference/ir-specification/index.md)                                  |
 | Understand how the field system works            | [Field System](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md)                                 |
 | Learn why three field definition styles exist    | [Field System](https://docs.proteanhq.com/dev/concepts/internals/field-system/#why-three-definition-styles)             |
-| Understand how the query system works internally | [Query System](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md)                                 |
+| Understand how the query system works internally | [QuerySet internals](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md)                           |
 | Understand causation chain traversal internals   | [Event Sourcing Internals](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/#causation-chain-traversal) |

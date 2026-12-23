@@ -831,6 +831,8 @@
       
         
       
+        
+      
     
     
     
@@ -3541,6 +3543,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../../ir-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -3576,7 +3606,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3598,14 +3628,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_20">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_21">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3906,7 +3936,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3928,14 +3958,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_22" id="__nav_4_22_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_21">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_22">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5524,10 +5554,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_23" >
         
           
-          <label class="md-nav__link" for="__nav_4_22" id="__nav_4_22_label" tabindex="">
+          <label class="md-nav__link" for="__nav_4_23" id="__nav_4_23_label" tabindex="">
             
   
   
@@ -5545,8 +5575,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_22">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_23_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_23">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6315,20 +6345,8 @@ configuration for the correct port.</p>
 </tbody>
 </table>
 <h2 id="monitoring">Monitoring</h2>
-<p>Inspect event store contents using the CLI:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Read events from a stream</span>
-protean<span class="w"> </span>events<span class="w"> </span><span class="nb">read</span><span class="w"> </span>account-123
-
-<span class="c1"># View aggregate event history</span>
-protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="w"> </span>Account<span class="w"> </span>--id<span class="w"> </span><span class="m">123</span>
-
-<span class="c1"># Trace a causal chain by correlation ID</span>
-protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w"> </span>corr-abc
-
-<span class="c1"># View stream statistics</span>
-protean<span class="w"> </span>events<span class="w"> </span>stats
-</code></pre></div>
-<p>See <a href="../../../cli/data/events/"><code>protean events</code></a> for the full CLI reference.</p>
+<p>Inspect the event store with the <a href="../../../cli/data/events/"><code>protean events</code></a>
+commands.</p>
 <h2 id="limitations">Limitations</h2>
 <ul>
 <li><strong>Requires PostgreSQL</strong>: Message DB is built on PostgreSQL and requires a
@@ -6342,7 +6360,6 @@ protean<span class="w"> </span>events<span class="w"> </span>stats
 <ul>
 <li>Learn about <a href="../../../../guides/change-state/temporal-queries/">temporal queries</a></li>
 <li>Explore <a href="../../../../concepts/architecture/event-sourcing/">event sourcing architecture</a></li>
-<li>Set up the <a href="../../../cli/data/events/"><code>protean events</code> CLI</a> for monitoring</li>
 <li>Understand <a href="../../../cli/data/snapshot/">snapshots</a> for performance
   optimization</li>
 </ul>

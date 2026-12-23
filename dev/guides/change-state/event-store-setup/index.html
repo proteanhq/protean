@@ -2455,28 +2455,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#temporal-queries" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Temporal queries
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#snapshots" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Snapshots
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4318,6 +4296,8 @@
       
         
       
+        
+      
     
     
     
@@ -4868,28 +4848,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#temporal-queries" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Temporal queries
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#snapshots" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Snapshots
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4993,21 +4951,15 @@ the conceptual background, see
 </tr>
 </tbody>
 </table>
-<p>All three providers implement the same interface. Your domain code is
-identical regardless of provider.</p>
-<p>Use <code>memory</code> in development and tests. It keeps events in process memory, so
-they are lost when the process stops.</p>
-<p>Use <code>message_db</code> when you can install Message DB in a PostgreSQL database.
-Message DB is a schema of PostgreSQL functions. It supports consumer groups,
-which split a category's messages across several readers, for code that reads
-the store directly. <code>protean server</code> reads each category with one subscription
-and does not use them.</p>
-<p>Use <code>sql</code> when you want durable events on the database your application
-already uses, with nothing to install in it. It runs on a SQLite file or a
-PostgreSQL database and does not support consumer groups. On SQLite, one write
-runs at a time. An API process and a server process on one file wait for each
-other's writes. <code>protean new</code> offers <code>sql</code> for a project whose database is SQLite or
-PostgreSQL.</p>
+<ul>
+<li><strong><code>memory</code></strong>: Pick it for development and tests.</li>
+<li><strong><code>message_db</code></strong>: Pick it when you can install Message DB in a PostgreSQL
+  database.</li>
+<li><strong><code>sql</code></strong>: Pick it when you want durable events on the database your
+  application already uses, with nothing to install in it.</li>
+</ul>
+<p>See <a href="../../../reference/adapters/eventstore/#available-event-stores">Available Event Stores</a>
+for what each provider supports.</p>
 <hr />
 <h2 id="configuration">Configuration</h2>
 <h3 id="in-memory-default">In-memory (default)</h3>
@@ -5186,27 +5138,6 @@ event.</p>
 <p>The category is derived from the aggregate class name (lowercased,
 underscored).</p>
 <hr />
-<h2 id="temporal-queries">Temporal queries</h2>
-<p>Event-sourced aggregates support time-travel queries:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
-
-<span class="k">def</span><span class="w"> </span><span class="nf">account_history</span><span class="p">(</span><span class="n">account_id</span><span class="p">):</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
-
-    <span class="c1"># Load at a specific version</span>
-    <span class="n">at_version</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">at_version</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
-
-    <span class="c1"># Load state as of a point in time</span>
-    <span class="n">as_of</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account_id</span><span class="p">,</span> <span class="n">as_of</span><span class="o">=</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2024</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">15</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">UTC</span><span class="p">))</span>
-
-    <span class="k">return</span> <span class="n">at_version</span><span class="p">,</span> <span class="n">as_of</span>
-</code></pre></div>
-<p>See <a href="../temporal-queries/">Temporal Queries</a> for the full guide.</p>
-<hr />
-<h2 id="snapshots">Snapshots</h2>
-<p>For aggregates with many events, snapshots optimize load times by
-storing periodic state checkpoints. See <a href="../snapshots/">Snapshots</a>.</p>
-<hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <ul>
@@ -5216,6 +5147,10 @@ storing periodic state checkpoints. See <a href="../snapshots/">Snapshots</a>.</
   Message DB-specific setup and options.</li>
 <li><a href="../../observability/correlation-and-causation/">Causation Tracing</a>:
   Tracing causal chains through the event store.</li>
+<li><a href="../temporal-queries/">Temporal Queries</a>:
+  Loading an aggregate at a past version or time.</li>
+<li><a href="../snapshots/">Snapshots</a>:
+  Storing aggregate state so that a load replays fewer events.</li>
 </ul>
 </div>
 

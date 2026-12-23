@@ -1,6 +1,6 @@
 # Compatibility Reference
 
-Reference documentation for Protean's IR compatibility checking system, the rules that classify changes as safe or breaking, the three-tier taxonomy, and the deprecation lifecycle.
+Reference documentation for Protean's IR compatibility checking system, the rules that classify changes as safe or breaking, and the deprecation lifecycle.
 
 For the how-to guide on setting up compatibility checks, pre-commit hooks, and CI integration, see [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/index.md).
 
@@ -100,7 +100,7 @@ The contract check writes these field entries. In the table, the List column nam
 
 ### Replay hazards on an event-sourced aggregate
 
-An event-sourced aggregate's authoritative state is a stream of events, rebuilt by reading that stream and applying the events in it. Protean may store a snapshot of serialized aggregate state alongside the stream. The snapshot is a rebuildable cache: when a snapshot no longer constructs, Protean discards it and replays the stream instead. On a stream that `protean eventstore prune` has trimmed, that replay raises `ObjectNotFoundError`. So the checker reports the changes that stop Protean from rebuilding the aggregate from its stream, even when the aggregate's fields stay the same.
+An event-sourced aggregate's authoritative state is a stream of events, rebuilt by reading that stream and applying the events in it. A snapshot is a rebuildable cache beside the stream, as [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes) describes. So the checker reports the changes that stop Protean from rebuilding the aggregate from its stream, even when the aggregate's fields stay the same.
 
 The stream an aggregate reads is named `f"{stream_category}-{identifier}"`, so moving the stream category leaves the whole history under the old name. For the same reason, pointing the identity at another field makes the aggregate read a stream keyed by a value no writer ever used. Either way a load of an existing aggregate finds nothing. Turning event sourcing on or off changes where state lives, and the old state cannot be read the new way. Dropping an `@apply` handler while its event survives leaves historical events of that type with nothing to apply them, and the rebuild raises. Dropping a name from `reserved` makes the earlier removal of that field breaking again. Replay then stops dropping an assignment to the name and a call to its `add_<name>` or `remove_<name>` helper, so a retained handler that still makes either call raises again.
 
@@ -116,51 +116,9 @@ The checker understands three evolution mechanisms:
 
 ______________________________________________________________________
 
-## Three-tier breaking change taxonomy
+## Breaking changes in Protean itself
 
-Protean follows a tiered approach to breaking changes (see [ADR-0004](https://docs.proteanhq.com/dev/adr/0004-release-workflow-and-breaking-change-policy/index.md) for the full rationale):
-
-### Tier 1: Surface breaks
-
-Renamed classes, moved imports, changed signatures.
-
-**Mitigation:** Introduce the new API alongside the old. The old API emits `DeprecationWarning` with a specific removal version and delegates to the new implementation. Keep the old API for at least **2 minor versions**. Before 1.0, a minor release may also change a Stable name without this step, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states.
-
-```
-import warnings
-
-
-def old_method(self):
-    warnings.warn(
-        "old_method() is deprecated. Use new_method() instead. "
-        "Will be removed in v0.17.0.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return self.new_method()
-```
-
-### Tier 2: Behavioral breaks
-
-Same signature, different behavior.
-
-**Mitigation:** Introduce new behavior behind a configuration flag, defaulting to old behavior. Each step below ships in its own release, and no fixed number of releases applies between the steps. Before 1.0, a minor release may also change a Stable behavior without this sequence, and a patch release may carry a defect fix that changes documented behavior, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states.
-
-Transition steps:
-
-| Step   | State                                         |
-| ------ | --------------------------------------------- |
-| Opt-in | New behavior is opt-in (flag defaults to old) |
-| Warn   | Warning emitted if flag is unset              |
-| Flip   | Default flips to new behavior                 |
-
-### Tier 3: Structural breaks
-
-Persistence format, event schema, serialization changes.
-
-**Mitigation:** Version the schema or format explicitly. Document exact migration steps in the release's Upgrade Notes. Provide a migration script or CLI command where feasible.
-
-The IR compatibility checker (`protean ir diff`) focuses on Tier 3 structural changes.
+See [How breaking changes are handled](https://docs.proteanhq.com/dev/reference/versioning-policy/#how-breaking-changes-are-handled) for the types of breaking change and how each one reaches you.
 
 ______________________________________________________________________
 
@@ -199,7 +157,7 @@ class OrderPlaced(
 ): ...
 ```
 
-Protean surfaces the successor two ways. Raising a deprecated event emits a `ProteanDeprecationWarning` (once per event type) that names the successor, and the `DEPRECATED_ELEMENT` diagnostic appends ```` superseded by \```. The warning names an Event class by its class name ( ````OrderPlacedV2`). The diagnostic names it by its fully qualified name (`ordering.events.OrderPlacedV2`for a class defined in`ordering/events.py\`). The successor is for documentation only and is never resolved to a link.
+Protean surfaces the successor two ways. Raising a deprecated event emits a `ProteanDeprecationWarning` (once per event type) that names the successor, and the `DEPRECATED_ELEMENT` diagnostic appends ```` superseded by \```. The warning names an Event class by its class name ( ````OrderPlacedV2`). The diagnostic names it by its fully qualified name (`ordering.events.OrderPlacedV2`for a class defined in`ordering/events.py\`). The successor is for documentation only and is never resolved to a link, so a name string can point to an event in another bounded context.
 
 ______________________________________________________________________
 

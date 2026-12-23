@@ -84,6 +84,14 @@ For an explanation of *why* Protean works as it does, see [Concepts](https://doc
 
   [Pytest Plugin](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md)
 
+- **IR Specification**
+
+  ______________________________________________________________________
+
+  Every key of the Intermediate Representation (IR) document, the rules for tools that read it, and its JSON Schema.
+
+  [IR Specification](https://docs.proteanhq.com/dev/reference/ir-specification/index.md)
+
 - **Migration**
 
   ______________________________________________________________________

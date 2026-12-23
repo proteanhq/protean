@@ -829,6 +829,8 @@
       
         
       
+        
+      
     
     
     
@@ -3856,13 +3858,9 @@ the behavior of events written before the field existed:</p>
 <p>Old events deserialize successfully: <code>discount_code</code> is <code>None</code>, <code>channel</code> is
 <code>"web"</code>. Consumers that don't know about the new fields ignore them. Consumers
 that do know about them treat <code>None</code> / <code>"web"</code> as the legacy case.</p>
-<p>Protean numbers an event's Protobuf fields in sorted name order. <code>channel</code> and
-<code>discount_code</code> sort before <code>order_id</code>, so this change moves the numbers of the
-fields after them, and <code>protean ir diff</code> reports it as breaking
-(<code>field_number_changed</code>) while <code>__version__</code> stays the same. To ship this change,
-bump <code>__version__</code> and register an upcaster for the old version, which may return
-the payload unchanged. A new field whose name sorts after every existing field
-moves no number and needs no bump.</p>
+<p>A new field that moves a Protobuf field number, as <code>channel</code> and
+<code>discount_code</code> do here, also needs a version bump and an upcaster. See the
+<a href="../../reference/compatibility/#breaking-change-rules"><code>field_number_changed</code> rule</a>.</p>
 <p><strong>Rules for adding fields:</strong></p>
 <ul>
 <li>Never mark new fields as <code>required=True</code> on an existing event type</li>
@@ -3921,13 +3919,9 @@ old payload's value cannot satisfy the new type. The checker reports that as a
 new type. A <code>Decimal</code> field renamed with a lower or newly added <code>precision</code>, or
 a different <code>scale</code>, is breaking the same way. So is a <code>Dict</code> or <code>List</code> field
 renamed with a value type that was added, changed or removed.</p>
-<p>A rename on an event also needs a version bump when it moves a Protobuf field
-number. Protean numbers an event's Protobuf fields in sorted name order, so a
-rename that changes where a field sorts moves the numbers of the fields that
-sort between its old and new name. Within one <code>__version__</code> the checker reports
-that as a breaking <code>field_number_changed</code> change. Bump <code>__version__</code> and
-register an upcaster for the old version, which may return the payload
-unchanged.</p>
+<p>A rename on an event that moves a Protobuf field number needs a version bump
+too. See the
+<a href="../../reference/compatibility/#breaking-change-rules"><code>field_number_changed</code> rule</a>.</p>
 <hr />
 <h2 id="strategies-for-breaking-changes">Strategies for Breaking Changes</h2>
 <p>When backward-compatible evolution isn't possible, use one of these strategies:</p>
@@ -4019,21 +4013,9 @@ upcaster (Rung 2 of the schema-evolution ladder).</p>
     <span class="n">items</span> <span class="o">=</span> <span class="n">List</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
-<p>The old class stays registered so historical events keep deserializing, but
-Protean now flags its continued use in two ways:</p>
-<ul>
-<li><strong>Raising it warns</strong>: If code still calls <code>raise_(OrderPlaced(...))</code>, Protean
-  emits a <code>ProteanDeprecationWarning</code> naming the successor. The warning fires
-  <strong>once per event type</strong> and not once per instance, so code that raises the
-  event often gets one warning and does not fill the logs with repeats.</li>
-<li><strong><code>protean check</code> reports it</strong>: The <code>DEPRECATED_ELEMENT</code> diagnostic names the
-  successor (<code>superseded by \</code>OrderPlacedV2`<code>).</code>protean ir diff<code>treats
-  removing the old event before its</code>removal` version as a premature
-  (breaking) removal.</li>
-</ul>
-<p><code>superseded_by</code> is documentation-only. It accepts an Event class or a name
-string, and Protean never resolves it to a link, so you can point it at an
-event in another bounded context.</p>
+<p>The old class stays registered so historical events keep deserializing, while a
+deprecation warning and a <code>protean check</code> diagnostic flag its continued use. See
+the <a href="../../reference/compatibility/#deprecation-lifecycle">deprecation lifecycle</a>.</p>
 <h3 id="strategy-2-upcasting-on-read">Strategy 2: Upcasting on Read</h3>
 <p>Transform old events to the new schema when they're read from the event store,
 before they reach the handler. This keeps handlers simple. They only see the
@@ -4128,18 +4110,9 @@ default-handling logic.</p>
 logging, monitoring). Not suitable for consumers that need precise data
 (financial calculations, projections).</p>
 <h3 id="lenient-deserialization-read-path-escape-hatch">Lenient Deserialization (read-path escape hatch)</h3>
-<p>When you must read genuinely legacy payloads that still carry fields the
-current event no longer declares, opt into <strong>lenient deserialization</strong>. Set
-<code>lenient_deserialization = true</code> in <code>domain.toml</code>, or add the <code>lenient=True</code>
-class keyword to one event (<code>class X(Event, lenient=True):</code>). The
-deserializer then drops unknown fields (recording their names in the message
-metadata) instead of raising <code>DeserializationError</code>. It is <strong>opt-in</strong>: the
-default is strict, so a typo or
-genuine schema drift still fails loudly. Use lenient deserialization only on
-the read path for legacy data; for <em>structural</em> evolution, an upcaster is the
-precise tool.</p>
-<p><strong>When to use:</strong> Reading old payloads that carry since-removed fields, where no
-upcaster exists. Not a substitute for upcasting when a value needs transforming.</p>
+<p>To read old payloads that still carry fields the event no longer declares, opt
+into lenient deserialization for the domain or for one event. See
+<a href="../../guides/evolving-events/#read-legacy-payloads-leniently">Read legacy payloads leniently</a>.</p>
 <hr />
 <h2 id="fact-events-and-schema-evolution">Fact Events and Schema Evolution</h2>
 <p>Protean's <code>fact_events=True</code> auto-generates events from the aggregate's
@@ -4239,15 +4212,8 @@ result of a deployment. A deliberate operator migration (see
 <a href="#migration-strategies">Migration Strategies</a>) is the one thing that rewrites
 existing events.</p>
 <h3 id="snapshots-and-schema-changes">Snapshots and Schema Changes</h3>
-<p>Snapshots do not go through the upcaster path. A snapshot holds aggregate
-state, so a change to an event's schema does not invalidate it on its own. When
-the aggregate's own fields change and the stored snapshot no longer constructs,
-Protean discards it on load and rebuilds the aggregate by replaying its event
-stream. On a stream that
-<a href="../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
-has trimmed, the load raises <code>ObjectNotFoundError</code> instead. See <a href="../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema
-changes</a> for
-the full mechanism.</p>
+<p>Snapshots do not go through upcasters. See <a href="../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema
+changes</a>.</p>
 <h3 id="replaying-from-the-beginning">Replaying from the Beginning</h3>
 <p>If you replay an event-sourced aggregate from the beginning of its stream,
 it will encounter every historical event version.</p>
@@ -4442,6 +4408,11 @@ create a new event type. The Decision Guide below lists the routes.</p>
 <td><code>renamed_from</code> (same type, no version bump unless the rename moves a Protobuf field number)</td>
 </tr>
 <tr>
+<td>Retire an event</td>
+<td>Yes</td>
+<td><code>deprecated=</code> and <code>superseded_by=</code></td>
+</tr>
+<tr>
 <td>Remove a field</td>
 <td>With lenient mode</td>
 <td>Deprecate, or read old payloads leniently (drops its data)</td>
@@ -4452,9 +4423,19 @@ create a new event type. The Decision Guide below lists the routes.</p>
 <td>Version bump + upcaster, or a new field / event type</td>
 </tr>
 <tr>
+<td>Change data structure, such as flat to nested</td>
+<td>No</td>
+<td>Version bump + upcaster</td>
+</tr>
+<tr>
 <td>Change field semantics</td>
 <td>No</td>
-<td>New field name</td>
+<td>New field name or new event type</td>
+</tr>
+<tr>
+<td>Record a different business operation, or an event of another aggregate</td>
+<td>No</td>
+<td>New event type</td>
 </tr>
 <tr>
 <td>Add required field without default</td>

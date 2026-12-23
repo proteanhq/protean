@@ -4401,6 +4401,8 @@
       
         
       
+        
+      
     
     
     
@@ -5546,7 +5548,7 @@ paths to callables with the signature <code>(ir: dict) -&gt; list[dict]</code>:<
             <span class="p">)</span>
     <span class="k">return</span> <span class="n">findings</span>
 </code></pre></div>
-<p>The <code>ir</code> argument is the full IR document, see the <a href="../../concepts/internals/ir-specification/">IR
+<p>The <code>ir</code> argument is the full IR document, see the <a href="../../reference/ir-specification/">IR
 specification</a> for its structure. A
 custom finding requires <code>code</code>, <code>element</code>, <code>level</code> (<code>warning</code> or <code>info</code>), and <code>message</code>; <code>category</code> defaults to
 <code>custom</code>, and <code>rule</code>/<code>suggestion</code> are optional. A rule that raises, returns a non-list, or

@@ -831,6 +831,8 @@
       
         
       
+        
+      
     
     
     
@@ -3593,7 +3595,7 @@ alphabetically within each group. Use the sidebar to jump to any term.</p>
 <p><a href="../reference/applicability/">Learn more →</a></p>
 <h3 id="intermediate-representation-ir">Intermediate Representation (IR)</h3>
 <p>A JSON document that Protean builds from a domain. It describes every element, its fields, the relationships between elements, and the handlers that process each command and event. Protean's tools read the IR to generate documentation and to detect breaking changes between two versions of a domain.</p>
-<p><a href="../concepts/internals/ir-specification/">Learn more →</a> | <strong>See also</strong>: <a href="#domain">Domain</a>, <a href="#schema">Schema</a></p>
+<p><a href="../reference/ir-specification/">Learn more →</a> | <strong>See also</strong>: <a href="#domain">Domain</a>, <a href="#schema">Schema</a></p>
 <hr />
 <h2 id="domain-driven-design">Domain-Driven Design</h2>
 <h3 id="analysis-model">Analysis Model</h3>
@@ -3793,7 +3795,7 @@ initialization wires them together.</p>
 <ul>
 <li><strong>Database schema</strong>: The tables and indexes that a provider with the <code>SCHEMA_MANAGEMENT</code> capability stores data in, where <code>schema_name</code> on a database model names the table, <a href="../reference/cli/data/database/"><code>protean db setup</code> and <code>protean db drop</code></a> create and remove them, and, on a relational database, <a href="../guides/compose-a-domain/schema-migrations/">migrations</a> change them.</li>
 <li><strong>Element schema</strong>: The JSON Schema, Avro or Protobuf description of one element's fields, which <a href="../reference/cli/schema/"><code>protean schema generate</code></a> writes and which <a href="../guides/evolving-events/">changes as events evolve</a>.</li>
-<li><strong>IR schema</strong>: The <a href="../concepts/internals/ir-specification/">structure of the IR document</a> itself, which the document names in its <code>$schema</code> key and whose version, <code>SCHEMA_VERSION</code> in the code, it carries in <code>ir_version</code>.</li>
+<li><strong>IR schema</strong>: The <a href="../reference/ir-specification/">structure of the IR document</a> itself, which the document names in its <code>$schema</code> key and whose version, <code>SCHEMA_VERSION</code> in the code, it carries in <code>ir_version</code>.</li>
 </ul>
 <p><strong>See also</strong>: <a href="#database-model">Database Model</a>, <a href="#intermediate-representation-ir">Intermediate Representation (IR)</a></p>
 <h3 id="unit-of-work">Unit of Work</h3>

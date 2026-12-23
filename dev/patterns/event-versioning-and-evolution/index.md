@@ -77,7 +77,7 @@ class OrderPlaced(Event, part_of=Order):
 
 Old events deserialize successfully: `discount_code` is `None`, `channel` is `"web"`. Consumers that don't know about the new fields ignore them. Consumers that do know about them treat `None` / `"web"` as the legacy case.
 
-Protean numbers an event's Protobuf fields in sorted name order. `channel` and `discount_code` sort before `order_id`, so this change moves the numbers of the fields after them, and `protean ir diff` reports it as breaking (`field_number_changed`) while `__version__` stays the same. To ship this change, bump `__version__` and register an upcaster for the old version, which may return the payload unchanged. A new field whose name sorts after every existing field moves no number and needs no bump.
+A new field that moves a Protobuf field number, as `channel` and `discount_code` do here, also needs a version bump and an upcaster. See the [`field_number_changed` rule](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules).
 
 **Rules for adding fields:**
 
@@ -135,7 +135,7 @@ A stored payload written with the old `name` key now deserializes into `customer
 
 A rename only stays safe when the field type is unchanged: renaming *and* changing the type (say `String` to `Integer`) is still breaking, because an old payload's value cannot satisfy the new type. The checker reports that as a `field_type_changed` change. Write an upcaster to convert the old value to the new type. A `Decimal` field renamed with a lower or newly added `precision`, or a different `scale`, is breaking the same way. So is a `Dict` or `List` field renamed with a value type that was added, changed or removed.
 
-A rename on an event also needs a version bump when it moves a Protobuf field number. Protean numbers an event's Protobuf fields in sorted name order, so a rename that changes where a field sorts moves the numbers of the fields that sort between its old and new name. Within one `__version__` the checker reports that as a breaking `field_number_changed` change. Bump `__version__` and register an upcaster for the old version, which may return the payload unchanged.
+A rename on an event that moves a Protobuf field number needs a version bump too. See the [`field_number_changed` rule](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules).
 
 ______________________________________________________________________
 
@@ -237,12 +237,7 @@ class OrderPlaced(
     total = Float(required=True)
 ```
 
-The old class stays registered so historical events keep deserializing, but Protean now flags its continued use in two ways:
-
-- **Raising it warns**: If code still calls `raise_(OrderPlaced(...))`, Protean emits a `ProteanDeprecationWarning` naming the successor. The warning fires **once per event type** and not once per instance, so code that raises the event often gets one warning and does not fill the logs with repeats.
-- **`protean check` reports it**: The `DEPRECATED_ELEMENT` diagnostic names the successor (`superseded by \`OrderPlacedV2\`\`).`protean ir diff`treats removing the old event before its`removal` version as a premature (breaking) removal.
-
-`superseded_by` is documentation-only. It accepts an Event class or a name string, and Protean never resolves it to a link, so you can point it at an event in another bounded context.
+The old class stays registered so historical events keep deserializing, while a deprecation warning and a `protean check` diagnostic flag its continued use. See the [deprecation lifecycle](https://docs.proteanhq.com/dev/reference/compatibility/#deprecation-lifecycle).
 
 ### Strategy 2: Upcasting on Read
 
@@ -337,9 +332,7 @@ The consumer reads whatever fields are present and provides sensible defaults fo
 
 ### Lenient Deserialization (read-path escape hatch)
 
-When you must read genuinely legacy payloads that still carry fields the current event no longer declares, opt into **lenient deserialization**. Set `lenient_deserialization = true` in `domain.toml`, or add the `lenient=True` class keyword to one event (`class X(Event, lenient=True):`). The deserializer then drops unknown fields (recording their names in the message metadata) instead of raising `DeserializationError`. It is **opt-in**: the default is strict, so a typo or genuine schema drift still fails loudly. Use lenient deserialization only on the read path for legacy data; for *structural* evolution, an upcaster is the precise tool.
-
-**When to use:** Reading old payloads that carry since-removed fields, where no upcaster exists. Not a substitute for upcasting when a value needs transforming.
+To read old payloads that still carry fields the event no longer declares, opt into lenient deserialization for the domain or for one event. See [Read legacy payloads leniently](https://docs.proteanhq.com/dev/guides/evolving-events/#read-legacy-payloads-leniently).
 
 ______________________________________________________________________
 
@@ -424,7 +417,7 @@ When you deploy a schema change, existing events in the stream remain unchanged.
 
 ### Snapshots and Schema Changes
 
-Snapshots do not go through the upcaster path. A snapshot holds aggregate state, so a change to an event's schema does not invalidate it on its own. When the aggregate's own fields change and the stored snapshot no longer constructs, Protean discards it on load and rebuilds the aggregate by replaying its event stream. On a stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, the load raises `ObjectNotFoundError` instead. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes) for the full mechanism.
+Snapshots do not go through upcasters. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes).
 
 ### Replaying from the Beginning
 
@@ -603,17 +596,20 @@ flowchart TD
     r2 -->|"the upcaster chain<br/>grows too long"| r3["<b>Rung 3 · Operator migration</b><br/>in-place / copy-and-transform<br/>rewrites the store"]
 ```
 
-| Change Type                        | Safe?             | Strategy                                                                                     |
-| ---------------------------------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| Add optional field with default    | Yes               | add it (bump the version and add an upcaster if the new field moves a Protobuf field number) |
-| Add new event type                 | Yes               | Add handler methods                                                                          |
-| Add more choices to a field        | Yes               | Consumers handle unknowns                                                                    |
-| Rename a field                     | Yes               | `renamed_from` (same type, no version bump unless the rename moves a Protobuf field number)  |
-| Remove a field                     | With lenient mode | Deprecate, or read old payloads leniently (drops its data)                                   |
-| Change field type                  | No                | Version bump + upcaster, or a new field / event type                                         |
-| Change field semantics             | No                | New field name                                                                               |
-| Add required field without default | No                | Give it a default, an upcaster to supply a computable value, or a new event type             |
-| Split event into multiple events   | No                | New event types + transition period                                                          |
+| Change Type                                                             | Safe?             | Strategy                                                                                     |
+| ----------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------- |
+| Add optional field with default                                         | Yes               | add it (bump the version and add an upcaster if the new field moves a Protobuf field number) |
+| Add new event type                                                      | Yes               | Add handler methods                                                                          |
+| Add more choices to a field                                             | Yes               | Consumers handle unknowns                                                                    |
+| Rename a field                                                          | Yes               | `renamed_from` (same type, no version bump unless the rename moves a Protobuf field number)  |
+| Retire an event                                                         | Yes               | `deprecated=` and `superseded_by=`                                                           |
+| Remove a field                                                          | With lenient mode | Deprecate, or read old payloads leniently (drops its data)                                   |
+| Change field type                                                       | No                | Version bump + upcaster, or a new field / event type                                         |
+| Change data structure, such as flat to nested                           | No                | Version bump + upcaster                                                                      |
+| Change field semantics                                                  | No                | New field name or new event type                                                             |
+| Record a different business operation, or an event of another aggregate | No                | New event type                                                                               |
+| Add required field without default                                      | No                | Give it a default, an upcaster to supply a computable value, or a new event type             |
+| Split event into multiple events                                        | No                | New event types + transition period                                                          |
 
 ______________________________________________________________________
 

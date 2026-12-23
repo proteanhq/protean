@@ -18,15 +18,11 @@ Each method in a query handler is decorated with `@read` and handles a specific 
 
 ### Handler methods use `@read`, not `@handle`.
 
-The `@read` decorator is intentionally distinct from `@handle`. While `@handle` wraps execution in a UnitOfWork (for write-side consistency), `@read` executes the method directly with no transaction wrapping.
+`@handle` wraps a command or event handler method in a Unit of Work. `@read` runs the method directly, with no Unit of Work and no transaction, because a query reads state and should never cause side effects.
 
 ### Query handlers always return values.
 
 Unlike event handlers (which return nothing) and command handlers (which optionally return values), query handlers **always** return data. The return value from the handler method passes through `domain.dispatch()` to the caller.
-
-### No UnitOfWork wrapping.
-
-Query handlers do not create transactions. Reads are stateless and should never cause side effects. The absence of UoW is enforced by the `@read` decorator.
 
 ### Query handlers are synchronous only.
 

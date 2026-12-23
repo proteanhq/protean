@@ -4473,6 +4473,8 @@
       
         
       
+        
+      
     
     
     
@@ -5293,26 +5295,9 @@ current event class definition, or deserialization fails.</p>
 <hr />
 <h2 id="how-it-works">How It Works</h2>
 <p>Protean's upcasting works at the <code>Message</code> level, between raw event store
-storage and typed event construction:</p>
-<div class="highlight"><pre><span></span><code>Event Store → raw dict → Message.deserialize()
-                            ↓
-                   Message.to_domain_object()
-                            ↓
-                   ┌─ type string lookup ─┐
-                   │  "Domain.Event.v1"   │
-                   │  ↓ not found         │
-                   │  check upcaster chain│
-                   │  ↓ found             │
-                   │  apply v1→v2→v3      │
-                   │  ↓                   │
-                   │  construct current   │
-                   │  event class         │
-                   └──────────────────────┘
-                            ↓
-                   typed Event object (current schema)
-                            ↓
-                   @apply / @handle / projector
-</code></pre></div>
+storage and typed event construction. <a href="../../../concepts/internals/event-upcasting/#architecture-overview">Event Upcasting
+Internals</a>
+shows each step of the path.</p>
 <p><strong>Key properties:</strong></p>
 <ul>
 <li><strong>Lazy</strong>: Upcasting happens on read, not as a batch migration.</li>
@@ -5525,7 +5510,7 @@ lacks it fails to load with a <code>DeserializationError</code> that names <code
 <p>The <code>amount → total_amount</code> step renames a field inside a version bump to show
 how the chain composes. A rename on its own uses <code>renamed_from</code> and needs no
 version bump, unless the new name sorts to a different position and so moves a
-Protobuf field number. The decision table below shows which change calls for which tool.</p>
+Protobuf field number.</p>
 <h3 id="scenario-5-removing-an-obsolete-field">Scenario 5: Removing an Obsolete Field</h3>
 <p>The <code>legacy_code</code> field was never used by any handler but was stored in v1
 events. In v2, the event schema no longer includes it. The upcaster strips
@@ -5559,8 +5544,9 @@ data:</p>
 aggregate reconstruction replays every event from the stream (or from the last
 snapshot). Without upcasting, <code>@apply</code> handlers must accommodate every
 historical schema variant. A snapshot itself does not go through this upcaster
-path; see <a href="../../../concepts/internals/event-upcasting/#snapshots">Snapshots</a>
-for what happens to a snapshot taken under an old schema.</p>
+path; see <a href="../../change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema
+changes</a> for what
+happens to a snapshot taken under an old schema.</p>
 <p><strong>With upcasting</strong>, <code>@apply</code> handlers are clean and only handle the current
 schema:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
@@ -5689,56 +5675,10 @@ code whether the event store or a broker holds payloads at those versions, so
 </ul>
 <hr />
 <h2 id="when-to-use-upcasting-vs-new-event-type">When to Use Upcasting vs. New Event Type</h2>
-<table>
-<thead>
-<tr>
-<th>Situation</th>
-<th>Approach</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Add optional field with default</td>
-<td>No upcaster needed, add <code>default=</code> (unless the new field moves a Protobuf field number, see below)</td>
-</tr>
-<tr>
-<td>Add required field with computable default</td>
-<td>Upcaster</td>
-</tr>
-<tr>
-<td>Rename a field</td>
-<td><code>renamed_from</code> (an upcaster only if you are already bumping the version, or the rename moves a Protobuf field number, see below)</td>
-</tr>
-<tr>
-<td>Change field type (e.g. string→int)</td>
-<td>Upcaster (bump the version)</td>
-</tr>
-<tr>
-<td>Change data structure (flat→nested)</td>
-<td>Upcaster (bump the version)</td>
-</tr>
-<tr>
-<td>Remove a field</td>
-<td>Lenient mode drops it on read (an upcaster strips it only if you also bump the version)</td>
-</tr>
-<tr>
-<td>Change the meaning of a field</td>
-<td><strong>New event type</strong></td>
-</tr>
-<tr>
-<td>Fundamentally different business operation</td>
-<td><strong>New event type</strong></td>
-</tr>
-<tr>
-<td>Event applies to a different aggregate</td>
-<td><strong>New event type</strong></td>
-</tr>
-</tbody>
-</table>
-<p>Protean numbers an event's Protobuf fields in sorted name order. An added field that does not sort last, or a rename that changes where a
-field sorts, moves the numbers of other fields, and <code>protean ir diff</code> reports that as breaking (<code>field_number_changed</code>) within
-one <code>__version__</code>. For such a change, bump <code>__version__</code> and register an
-upcaster for the old version, which may return the payload unchanged.</p>
+<p>The <a href="../../../patterns/event-versioning-and-evolution/#decision-guide">decision
+guide</a> lists
+which changes need an upcaster, which need a new event type, and which need
+neither.</p>
 <hr />
 <h2 id="limitations">Limitations</h2>
 <ul>

@@ -831,6 +831,8 @@
       
         
       
+        
+      
     
     
     
@@ -3821,6 +3823,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../../ir-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -3856,7 +3886,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3878,14 +3908,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_20">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_21">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4186,7 +4216,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4208,14 +4238,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+              <label class="md-nav__link " for="__nav_4_22" id="__nav_4_22_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_21">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_22">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5804,10 +5834,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_22" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_23" >
         
           
-          <label class="md-nav__link" for="__nav_4_22" id="__nav_4_22_label" tabindex="">
+          <label class="md-nav__link" for="__nav_4_23" id="__nav_4_23_label" tabindex="">
             
   
   
@@ -5825,8 +5855,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_22_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4_22">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_23_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_23">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6553,17 +6583,9 @@
 domain events. It provides a <code>rebuild</code> command that reconstructs projections by
 replaying events from the event store, and a <code>status</code> command that reports how far
 behind each projection is.</p>
-<p>Projection rebuilding is essential when:</p>
-<ul>
-<li><strong>Fixing a projector bug</strong>: A bug caused incorrect data in a projection;
-  rebuild replays all events through the corrected projector.</li>
-<li><strong>Adding a new projection</strong>: A new projection is added to an existing system
-  and needs to be populated from historical events.</li>
-<li><strong>Schema changes</strong>: The projection's schema changed (new fields, renamed
-  columns) and data must be regenerated.</li>
-<li><strong>Data corruption recovery</strong>: Projection data was corrupted or accidentally
-  deleted.</li>
-</ul>
+<p>Rebuild a projection after you fix its projector, change its schema, add it to
+an existing system or lose its data. See <a href="../../../../patterns/projection-rebuilds-as-deployment/">Treat Projection Rebuilds as a
+Deployment Strategy</a>.</p>
 <p>All commands accept a <code>--domain</code> option to specify the domain module path
 (defaults to the current directory).</p>
 <div class="admonition warning">

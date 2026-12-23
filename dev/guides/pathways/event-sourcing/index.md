@@ -10,7 +10,7 @@ For a practical, project-based introduction, see the **[Event Sourcing Tutorial]
 
 ## Overview
 
-In Event Sourcing, aggregate state is not stored as a snapshot in a database. Instead, every state change is captured as an **event**, and the aggregate's current state is **reconstructed by replaying** its event history. This gives you a complete, immutable audit trail and the ability to answer "what was the state at time T?" for any aggregate.
+In Event Sourcing, aggregate state is not stored as a row in a database. Instead, every state change is captured as an **event**, and the aggregate's current state is **reconstructed by replaying** its event history. This gives you a complete, immutable audit trail and the ability to answer "what was the state at time T?" for any aggregate.
 
 In Protean, you enable Event Sourcing on a per-aggregate basis by marking it with `event_sourced=True`. The aggregate uses `@apply` methods to define how each event type mutates state, and an Event Sourced Repository handles persistence to the event store.
 
@@ -18,7 +18,7 @@ In Protean, you enable Event Sourcing on a per-aggregate basis by marking it wit
 
 1. The **API layer** submits a Command via `domain.process()`
 1. The Command Handler asks the **Event Sourced Repository** to load the aggregate
-1. The repository **fetches all events** for that aggregate from the Event Store
+1. The repository **fetches the events** for that aggregate from the Event Store. When the last [snapshot](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md) still fits the aggregate class, the load starts from it and fetches only the events after it. Otherwise the load fetches the whole stream
 1. It **replays** them through the aggregate's `@apply` methods to rebuild current state
 1. The handler invokes the **domain method**, which calls `raise_()`, `raise_()` automatically invokes the corresponding `@apply` handler, mutating state in-place
 1. The repository **appends** the new events to the Event Store
@@ -31,7 +31,7 @@ In Protean, you enable Event Sourcing on a per-aggregate basis by marking it wit
 | `class X(Aggregate):`                                           | Add `event_sourced=True` class keyword                                                                         |
 | Aggregate methods                                               | Use `@apply` decorator for event application                                                                   |
 | `class X(Repository, part_of=Y):`                               | Replace with a subclass of `EventSourcedRepository`, with `part_of=<Aggregate>` as a class keyword             |
-| Persistence Store                                               | Replace with **Event Store** (e.g., Message DB)                                                                |
+| Persistence Store                                               | Replace with an **Event Store** ([list](https://docs.proteanhq.com/dev/reference/adapters/#event-store))       |
 | Application Services, Command Handlers, Projections, Projectors | Keep their code when they load the aggregate by identifier and change its state only through aggregate methods |
 
 ## Elements You'll Use
@@ -44,7 +44,7 @@ Every element of the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pathwa
 | `@apply` decorator       | Methods that define how each event type mutates aggregate state, called automatically by `raise_()` and during replay |
 | Event Sourced Repository | Persists events and reconstructs aggregates from event streams                                                        |
 
-An event-sourced aggregate stores its events through an [Event Store adapter](https://docs.proteanhq.com/dev/reference/adapters/eventstore/index.md), such as Message DB. The event store also carries commands and events on every path, and fact events, which capture the full aggregate state after each change, are available on state-stored aggregates too.
+An event-sourced aggregate stores its events through one of the [Event Store adapters](https://docs.proteanhq.com/dev/reference/adapters/#event-store). The event store also carries commands and events on every path. [Fact events](#fact-events), which carry the full aggregate state, are available on state-stored aggregates too.
 
 ## Guided Reading Order
 
@@ -71,11 +71,11 @@ With the event model understood, learn how events are stored, streamed, and repl
 
 Events are your single source of truth. Use them to power read-optimized views and asynchronous processing:
 
-| Step | Guide                                                                                         | What You'll Learn                          |
-| ---- | --------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 6    | [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)       | Build read models from event streams       |
-| 7    | [Server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md)                   | Process events asynchronously              |
-| 8    | [Event Store adapters](https://docs.proteanhq.com/dev/reference/adapters/eventstore/index.md) | Configure Message DB or other event stores |
+| Step | Guide                                                                                   | What You'll Learn                    |
+| ---- | --------------------------------------------------------------------------------------- | ------------------------------------ |
+| 6    | [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) | Build read models from event streams |
+| 7    | [Server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md)             | Process events asynchronously        |
+| 8    | [Event Store adapters](https://docs.proteanhq.com/dev/reference/adapters/#event-store)  | Choose and configure an event store  |
 
 ### Coordinate, evolve, and test
 
@@ -136,7 +136,7 @@ When `place()` calls `raise_()`, the framework automatically invokes `placed()` 
 
 ### Fact Events
 
-When `fact_events=True` is set on an aggregate, Protean auto-generates a snapshot event after every state change. This captures the complete current state of the aggregate, making it easy for downstream consumers to build projections without replaying the full event history.
+When `fact_events=True` is set on an event-sourced aggregate, Protean generates one fact event each time the repository saves the aggregate with new events, however many events the save holds. A fact event carries the complete state of the aggregate at that save, so downstream consumers can build projections without replaying the full event history. For the saves that raise one on a state-stored aggregate, see [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#fact-events).
 
 ### Mixing Patterns Per Aggregate
 
