@@ -17,7 +17,8 @@ from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import mssql as mssql_dialect
 from sqlalchemy.dialects import mysql as mysql_dialect
 from sqlalchemy.dialects import postgresql as postgresql_dialect
-from sqlalchemy.schema import CreateTable
+from sqlalchemy.orm import mapped_column
+from sqlalchemy.schema import CreateIndex, CreateTable
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.adapters.database.sqlalchemy import (
@@ -35,6 +36,7 @@ from protean.fields import Date, DateTime, Dict, HasMany, List, String, Text
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.consume_idempotency import ProcessedMessage
 from protean.utils.outbox import Outbox
+from protean.utils.query import Q
 from tests.shared import MSSQL_URI, MYSQL_URI, POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
@@ -572,3 +574,168 @@ class TestAssociationKeyColumnOnSqlServer:
             "CREATE INDEX ix_rack ON bin (rack_id)"
         ]
         assert "ix_rack" in self.model_index_names("uuid", field_name)
+
+
+class Coupon(Aggregate):
+    code: String(unique=True, max_length=None)
+
+
+def coupon_table(declared, provider_cls=MssqlDatabase, uri=MSSQL_URI):
+    """Return the table built from a model that declares ``code`` as ``declared``."""
+
+    class CouponModel(
+        DatabaseModel, part_of=Coupon, database_type=provider_cls.database_type
+    ):
+        code = declared
+
+    domain = index_domain(Coupon, [CouponModel])
+    config = {"provider": provider_cls.database_type, "database_uri": uri}
+    if provider_cls is MssqlDatabase:
+        config["module"] = stub_dbapi()
+    try:
+        provider = provider_cls(name="sql", domain=domain, config=config)
+        with domain.domain_context():
+            return provider.model_for(Coupon, CouponModel).__table__
+    finally:
+        domain.close()
+
+
+@pytest.mark.parametrize(
+    "provider_cls, uri",
+    [(MssqlDatabase, MSSQL_URI), (MysqlDatabase, MYSQL_URI)],
+    # The ids ``mssql`` and ``mysql`` match the markers that skip a test
+    # without its server.
+    ids=["sql-server", "my-sql"],
+)
+class TestARenamedKeyColumn:
+    """The key-column check reads the traits the renaming column states."""
+
+    def test_a_stated_length_is_accepted(self, provider_cls, uri):
+        declared = Column("coupon_code", sa_types.String(50))
+
+        column = coupon_table(declared, provider_cls, uri).c["coupon_code"]
+
+        assert column.type.length == 50
+        assert column.unique is True
+
+    def test_a_column_that_states_it_is_not_unique_is_accepted(self, provider_cls, uri):
+        declared = Column("coupon_code", unique=False)
+
+        column = coupon_table(declared, provider_cls, uri).c["coupon_code"]
+
+        assert column.unique is False
+
+    def test_a_column_that_states_neither_is_refused(self, provider_cls, uri):
+        with pytest.raises(IncorrectUsageError) as exc:
+            coupon_table(Column("coupon_code"), provider_cls, uri)
+
+        assert "Field 'code' on 'Coupon'" in str(exc.value)
+        assert "max_length" in str(exc.value)
+
+
+def test_a_stated_not_null_list_column_stores_none_as_json_null():
+    class Basket(Aggregate):
+        items: List()
+
+    class BasketModel(DatabaseModel, part_of=Basket, database_type="mysql"):
+        items = Column("item_list", nullable=False)
+
+    domain = index_domain(Basket, [BasketModel])
+    try:
+        provider = MysqlDatabase(
+            name="sql",
+            domain=domain,
+            config={"provider": "mysql", "database_uri": MYSQL_URI},
+        )
+        with domain.domain_context():
+            column = provider.model_for(Basket, BasketModel).__table__.c["item_list"]
+    finally:
+        domain.close()
+
+    assert column.nullable is False
+    assert column.type.none_as_null is False
+
+
+class Contact(
+    Aggregate,
+    indexes=[
+        Index("name", include=("city",), where=Q(name="Kit"), name="ix_name"),
+    ],
+):
+    name: String(max_length=50)
+    city: String(max_length=50)
+
+
+@pytest.mark.parametrize("column_form", [Column, mapped_column])
+@pytest.mark.parametrize(
+    "provider_cls, uri, expected",
+    [
+        (
+            MssqlDatabase,
+            MSSQL_URI,
+            {
+                "ix_name": "(full_name) INCLUDE (town)",
+                "ix_name_nl": "(_nl_full_name, full_name) INCLUDE (town)",
+            },
+        ),
+        (
+            MysqlDatabase,
+            MYSQL_URI,
+            {
+                "ix_name": "(full_name)",
+                "ix_name_nl": (
+                    "((CASE WHEN (full_name IS NULL) THEN 1 ELSE 0 END), full_name)"
+                ),
+            },
+        ),
+        (
+            SqliteDatabase,
+            "sqlite:///:memory:",
+            {
+                "ix_name": "(full_name) WHERE full_name = 'Kit'",
+                "ix_name_nl": (
+                    "(CASE WHEN (full_name IS NULL) THEN 1 ELSE 0 END, full_name) "
+                    "WHERE full_name = 'Kit'"
+                ),
+            },
+        ),
+        (
+            PostgresqlDatabase,
+            POSTGRES_URI,
+            {"ix_name": "(full_name) INCLUDE (town) WHERE full_name = 'Kit'"},
+        ),
+    ],
+    # These ids match no marker name, so no test is skipped without its server.
+    ids=["sql-server", "my-sql", "sq-lite", "postgres-ql"],
+)
+def test_an_index_names_each_renamed_column_by_its_stored_name(
+    provider_cls, uri, expected, column_form
+):
+    class ContactModel(
+        DatabaseModel, part_of=Contact, database_type=provider_cls.database_type
+    ):
+        name = column_form("full_name")
+        city = column_form("town")
+
+    config = {"provider": provider_cls.database_type, "database_uri": uri}
+    if provider_cls is MssqlDatabase:
+        config["module"] = stub_dbapi()
+    domain = index_domain(Contact, [ContactModel])
+    try:
+        provider = provider_cls(name="sql", domain=domain, config=config)
+        with domain.domain_context():
+            table = provider.model_for(Contact, ContactModel).__table__
+            offline = render_index_ddl(Contact, provider_cls.database_type)
+        built = {
+            index.name: str(
+                CreateIndex(index).compile(dialect=provider._engine.dialect)
+            )
+            for index in table.indexes
+        }
+    finally:
+        domain.close()
+
+    assert built.keys() == expected.keys()
+    for name, columns in expected.items():
+        assert built[name].endswith(f"contact {columns}")
+    assert offline == [f"CREATE INDEX ix_name ON contact {expected['ix_name']}"]

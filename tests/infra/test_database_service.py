@@ -4,7 +4,7 @@ import sys
 import pytest
 
 from protean import Aggregate
-from protean.adapters.database.memory import MemoryDatabase
+from protean.adapters.database.memory import MemoryDatabase, MemoryModel
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import String
@@ -33,6 +33,7 @@ class PlainAdapter(DatabasePort):
     """
 
     flags = DatabaseCapabilities.BASIC_STORAGE
+    database_model_class = MemoryModel
 
     @property
     def capabilities(self):

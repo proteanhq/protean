@@ -735,7 +735,13 @@
             "element_type": { "const": "DATABASE_MODEL" },
             "part_of": { "type": "string", "minLength": 1 },
             "database": { "type": "string", "minLength": 1 },
-            "schema_name": { "type": "string", "minLength": 1 }
+            "schema_name": { "type": "string", "minLength": 1 },
+            "stored_names": {
+              "description": "The stored name of each attribute whose stored name differs from its default, keyed by domain name",
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": { "type": "string", "minLength": 1 }
+            }
           },
           "required": ["part_of"]
         }
