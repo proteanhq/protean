@@ -6,6 +6,8 @@ against a memory-backed domain and reads the table offline. The live SQLite
 round trip is in ``sqlite/test_enum_and_uuid_columns.py``.
 """
 
+import datetime
+import decimal
 import enum
 import uuid
 
@@ -20,10 +22,11 @@ from protean.adapters.database.sqlalchemy import (
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String, field
+from protean.fields import List, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
+    compiled_type,
     host_domain,
     on,
     table_and_engine,
@@ -65,6 +68,28 @@ class Swatch(Aggregate):
     sizes: list[Size] = field(default_factory=list)
     refs: list[uuid.UUID] = field(default_factory=list)
     tag = ValueObjectField(Tag)
+
+
+class Money(ValueObject):
+    currency: str
+    amount: int
+
+
+def holder_of(collection, item_type):
+    """Build an aggregate with a field of ``item_type`` and one of ``item_type | None``."""
+    return type(
+        "Holder",
+        (Aggregate,),
+        {
+            "__module__": __name__,
+            "__annotations__": {
+                "plain": collection[item_type],
+                "optional": collection[item_type | None],
+            },
+            "plain": field(default_factory=collection),
+            "optional": field(default_factory=collection),
+        },
+    )
 
 
 # VARCHAR(737) takes 2948 bytes and a GUID takes CHAR(32), 128 bytes, so the
@@ -145,6 +170,61 @@ class TestArrayColumns:
         column_type = table.c["refs"].type
         assert isinstance(column_type, psql.ARRAY)
         assert type(column_type.item_type) is sa_types.String
+
+    @pytest.mark.parametrize(
+        ("item_type", "expected"),
+        [
+            (int, "INTEGER[]"),
+            (Size, "INTEGER[]"),
+            (float, "FLOAT[]"),
+            (bool, "BOOLEAN[]"),
+            (datetime.date, "DATE[]"),
+            (datetime.datetime, "TIMESTAMP WITHOUT TIME ZONE[]"),
+            (datetime.time, "TIME WITHOUT TIME ZONE[]"),
+            (datetime.timedelta, "INTERVAL[]"),
+            (decimal.Decimal, "NUMERIC[]"),
+            (Money, "JSON[]"),
+            (str, "VARCHAR[]"),
+            (Color, "VARCHAR[]"),
+        ],
+    )
+    def test_a_list_of_optional_items_takes_the_column_of_its_item_type(
+        self, item_type, expected
+    ):
+        holder = holder_of(list, item_type)
+
+        assert compiled_type(holder, "postgresql", "plain") == expected
+        assert compiled_type(holder, "postgresql", "optional") == expected
+
+    @pytest.mark.parametrize(
+        ("item_type", "expected"),
+        [(int, "INTEGER[]"), (float, "FLOAT[]"), (str, "VARCHAR[]")],
+    )
+    def test_a_set_of_optional_items_takes_the_column_of_its_item_type(
+        self, item_type, expected
+    ):
+        holder = holder_of(set, item_type)
+
+        assert compiled_type(holder, "postgresql", "plain") == expected
+        assert compiled_type(holder, "postgresql", "optional") == expected
+
+    @pytest.mark.parametrize(
+        "content_type",
+        [
+            int | float,
+            int | str,
+            datetime.date | datetime.datetime,
+            int | float | None,
+        ],
+    )
+    def test_a_content_type_of_several_types_takes_string_items(self, content_type):
+        holder = type(
+            "Holder",
+            (Aggregate,),
+            {"__module__": __name__, "items": List(content_type=content_type)},
+        )
+
+        assert compiled_type(holder, "postgresql", "items") == "VARCHAR[]"
 
 
 class TestMysqlKeyWidths:

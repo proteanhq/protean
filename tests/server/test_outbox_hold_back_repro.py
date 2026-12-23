@@ -89,6 +89,10 @@ def domain():
         "URI": f"{REDIS_URI}/12",
     }
     domain.config["enable_outbox"] = True
+    # The polls run against the real clock. A wait of an hour keeps the failed row
+    # undue on a slow machine until the test makes it due.
+    domain.config["outbox"]["retry"]["base_delay_seconds"] = 3600
+    domain.config["outbox"]["retry"]["max_backoff_seconds"] = 3600
     domain.config["event_processing"] = "async"
     domain.config["server"]["default_subscription_type"] = "stream"
     domain._initialize()
