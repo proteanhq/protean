@@ -38,6 +38,16 @@ def test_span_pattern_records_the_attribute_and_leaves_status_unset(cache_exampl
     assert span.events == ()
 
 
+def test_span_pattern_sets_up_the_exporter_on_the_first_call():
+    example = load_example("community/contributing/telemetry/001/domain.py")
+    try:
+        example.cache_get("sku-1")
+
+        assert get_tracer_provider(example.domain) is not None
+    finally:
+        shutdown_telemetry(example.domain)
+
+
 def test_span_pattern_marks_the_span_as_an_error_through_set_span_error(
     cache_example,
 ):

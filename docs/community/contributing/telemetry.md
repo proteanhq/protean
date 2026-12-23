@@ -39,6 +39,8 @@ Use this pattern wherever you add a span:
 --8<-- "community/contributing/telemetry/001/domain.py:span"
 ```
 
+- **Tracer**: Read `domain.tracer`. The first read sets up the configured
+  exporter. `get_tracer(domain)` skips that setup.
 - **Span name**: `protean.<subsystem>.<operation>`, such as `protean.cache.get`
   or `protean.broker.publish`.
 - **Attribute name**: `protean.<subsystem>.<attribute>`, such as
