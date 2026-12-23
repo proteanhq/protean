@@ -85,6 +85,13 @@ Sampling settings are process-wide. Each `Domain.configure_logging()` call
 replaces the sampling settings of the call before it, for every domain in the
 process. A call with sampling disabled removes them.
 
+A `structlog.get_logger()` logger keeps its processor chain from the first time
+it logs an event or `bind()` is called on it. After a later
+`Domain.configure_logging()` call, that chain still samples by the old settings.
+On `protean.access` and `protean.access.http`, the new settings then sample the
+events that the old chain keeps. Call `structlog.get_logger()` again to get a
+logger with the new chain.
+
 See [Logging concepts → Tail sampling](../concepts/observability/logging.md#tail-sampling-keep-what-matters-at-scale)
 for the design rationale.
 

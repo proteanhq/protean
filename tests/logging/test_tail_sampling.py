@@ -576,7 +576,6 @@ def _clear_access_logger() -> None:
                 access.removeFilter(f)
 
 
-@pytest.mark.no_test_domain
 def _domain_with_sampling(name: str, sampling: dict) -> Domain:
     return Domain(
         root_path=str(Path(__file__).parent),
@@ -590,6 +589,7 @@ def _sampling_filters(logger_name: str) -> list[TailSamplingFilter]:
     return [f for f in filters if isinstance(f, TailSamplingFilter)]
 
 
+@pytest.mark.no_test_domain
 class TestDomainConfigureLoggingWiresSampling:
     def setup_method(self) -> None:
         structlog.reset_defaults()
@@ -937,6 +937,24 @@ class TestHttpWideEventSampling:
         captured = capsys.readouterr()
         events = _http_lines(captured.out + captured.err, "custom.event")
         assert len(events) == 1
+
+    def test_used_structlog_logger_keeps_its_old_sampling_chain(
+        self, capsys, monkeypatch
+    ):
+        # The session fixture turns structlog's logger cache off.
+        monkeypatch.setattr(structlog, "configure", structlog.configure.__wrapped__)
+        used_before = structlog.get_logger("protean.access")
+        _sampled_http_domain("HttpFirstZero", {"enabled": True, "default_rate": 0.0})
+        used_before.info("first.event")
+        _sampled_http_domain("HttpThenOff", {"enabled": False})
+
+        used_before.info("old.logger")
+        structlog.get_logger("protean.access").info("new.logger")
+
+        captured = capsys.readouterr()
+        output = captured.out + captured.err
+        assert len(_http_lines(output, "new.logger")) == 1
+        assert _http_lines(output, "old.logger") == []
 
     def test_later_zero_rate_call_drops_http_wide_event(self, capsys):
         _sampled_http_domain("HttpFirstFull", {"enabled": True, "default_rate": 1.0})
