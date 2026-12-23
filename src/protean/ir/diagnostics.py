@@ -89,7 +89,6 @@ class DiagnosticCode(StrEnum):
     )
     USAGE_UNKNOWN_ELEMENT_TYPE = "USAGE_UNKNOWN_ELEMENT_TYPE"
     VALUE_OBJECT_INVARIANT_FAILED = "VALUE_OBJECT_INVARIANT_FAILED"
-    VALUE_OBJECT_MUTABLE_FIELD = "VALUE_OBJECT_MUTABLE_FIELD"
 
 
 class DiagnosticRule(TypedDict):
@@ -1024,23 +1023,6 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         fix=(
             "Build the value object from values that satisfy its invariants, or "
             "catch the `ValidationError`. The error messages name what failed."
-        ),
-    ),
-    DiagnosticCode.VALUE_OBJECT_MUTABLE_FIELD: CodeMeta(
-        category="aggregate_design",
-        level="warning",
-        meaning="A value object has a mutable collection field.",
-        rationale=(
-            "Value objects are compared by value and must be immutable. A "
-            "`List`, `Set` or `Dict` field gives the value object mutable internal "
-            "state, so two instances that should be equal can diverge and "
-            "value equality no longer holds."
-        ),
-        fix=(
-            "Replace the mutable collection with an immutable representation, "
-            "or move the collection onto the containing entity or aggregate. "
-            "If the values form a concept with its own identity, model them as "
-            "an entity referenced by the aggregate instead."
         ),
     ),
 }

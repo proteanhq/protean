@@ -284,22 +284,6 @@ class TestClusterOrder:
         assert list(clusters[fqn(Left)]["value_objects"]) == [fqn(Tagged)]
 
 
-class TestDiagnostics:
-    def test_mutable_field_on_a_message_only_value_object_is_reported(
-        self, test_domain
-    ):
-        test_domain.register(Tagged)
-        test_domain.register(Left)
-        test_domain.register(LeftMoved)
-        test_domain.init(traverse=False)
-        findings = [
-            (d["element"], d["field"])
-            for d in test_domain.to_ir()["diagnostics"]
-            if d["code"] == "VALUE_OBJECT_MUTABLE_FIELD"
-        ]
-        assert findings == [(fqn(Tagged), "tags")]
-
-
 class TestJsonSchema:
     def test_value_object_field_refers_to_the_value_object(self, flat):
         _, index = flat
