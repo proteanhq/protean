@@ -97,7 +97,7 @@ ______________________________________________________________________
 
 ## Is Protean ready for my project?
 
-Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE). It is pre-1.0 and has one maintainer.
+Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE). It is pre-1.0 and has [one maintainer](https://docs.proteanhq.com/dev/community/#maintenance-and-support).
 
 A deprecated Stable API keeps working, with a warning, for at least two minor releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2 at the earliest. The warning names the release that removes it. A security fix may remove an API sooner. Before 1.0, a minor release may also change a Stable API without a deprecation period, and a patch release may carry a defect fix that changes documented behavior. The migration guide for that minor lists each change. The [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md) states the full contract. The [stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md) lists the names it covers.
 

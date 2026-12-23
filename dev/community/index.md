@@ -32,6 +32,19 @@ Click on the "watch" button at the top right in [Github](https://github.com/prot
 
 You will then receive notifications (in your email) whenever there's a new release (a new version) of Protean with bug fixes and new features.
 
+## Maintenance and support
+
+Subhash Bhushan ([@subhashb](https://github.com/subhashb)) designs and maintains Protean. [Contributing](#contributing) explains why the project has one maintainer.
+
+Support is on a best-effort basis:
+
+- Report bugs and request features on [GitHub Issues](https://github.com/proteanhq/protean/issues).
+- Ask questions on [GitHub Discussions](https://github.com/proteanhq/protean/discussions).
+
+No commercial support is offered.
+
+Protean is licensed under [Apache-2.0](https://github.com/proteanhq/protean/blob/main/LICENSE), which lets anyone fork the project and continue it. No other continuity plan is published.
+
 ## Contributing
 
 Protean is designed and maintained by a single maintainer, from one coherent view of the whole framework. The maintainer chose this setup on purpose, to keep the design consistent and to hold the code to a high standard of correctness. It does **not** mean the project is closed to you: the contributions below are genuinely valued.
