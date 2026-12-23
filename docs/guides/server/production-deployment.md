@@ -234,11 +234,11 @@ server is needed.
   `--workers`, never across containers or hosts.
 - To scale event handlers, projectors and process managers horizontally, switch
   them to stream subscriptions (`subscription_type = "stream"`).
-- A command handler that runs asynchronous commands must keep its event-store
-  subscription, so its domain stays at one process. Protean stores an
-  asynchronous command in the event store and does not publish it to the broker,
-  so a stream subscription never receives it. A synchronous command runs in the
-  calling process, whichever subscription its handler has.
+- To scale a command handler that runs asynchronous commands, set
+  `default_subscription_type = "stream"` for the domain. That setting turns on
+  the outbox, which publishes the commands to the broker. Without it, a stream
+  subscription never receives them. A synchronous command runs in the calling
+  process, whichever subscription its handler has.
 
 See [the event-store single-writer
 boundary](../../reference/cli/runtime/server.md#multiple-workers-and-the-event-store-single-writer-boundary)
