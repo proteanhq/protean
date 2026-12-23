@@ -656,13 +656,18 @@ method's end or at a `return`. The rule drops a run that ends in an exception
 the method does not catch.
 
 The rule does not evaluate conditions, except that a `while True:` loop ends
-only at a `break`. It does not resolve exception types either. It assumes
-that an exception can miss every named handler, `except BaseException:`
-included, and every `contextlib.suppress(...)`. No other context manager stops
-an exception. A bare `except:` catches every exception of its `try` body. An
+only at a `break`. It does not resolve exception types either. It assumes that
+an exception can miss every named handler, `except BaseException:` included. It
+also assumes that `contextlib.suppress(...)` with an exception type can stop an
+exception or let it through, and that every other context manager lets it
+through. A bare `except:` catches every exception of its `try` body. An
 exception raised in a handler, in the `else` or `finally` block, or while a
 handler's type is evaluated still leaves the `try`. The rule assumes that a
 call or a name lookup in any of those places can raise.
+
+The rule reads a write in a decorator, a default value or a base class of a
+nested definition. It leaves out a write in the body of a nested function,
+lambda or class.
 
 The rule also treats a generator expression as consumed where the expression
 appears, even when the method never iterates it. If nesting exceeds the

@@ -12,7 +12,12 @@ from protean.ir.analysis.dataflow import DataflowAnalyzer
 from protean.ir.analysis.element_index import ElementIndex
 from protean.ir.analysis.facts import FactCatalog, ReceiverRole, SourceLocation
 from protean.ir.analysis.source_provider import SourceProvider
-from protean.ir.analysis.symbols import NESTED_SCOPES, MethodScope, SymbolResolver
+from protean.ir.analysis.symbols import (
+    NESTED_SCOPES,
+    MethodScope,
+    SymbolResolver,
+    enclosing_scope_parts,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -281,8 +286,8 @@ class BehavioralView:
         ``current_domain.repository_for(X)``, written inline or held in a local
         name with that one reaching definition, and ``X`` resolves to a
         registered element. A call the analysis cannot tie to one element is
-        left out. A call in a helper method or a nested function belongs to that
-        scope and is read there, if at all.
+        left out. A call in a helper method, or in the body of a nested function
+        or class, belongs to that scope and is read there, if at all.
         """
         writes: list[RepositoryWrite] = []
         for module, method, scope, flow, call in self._method_calls(cls):
@@ -378,8 +383,8 @@ class BehavioralView:
     ) -> Iterator[tuple[str, MethodEntry, MethodScope, MethodFlow, ast.Call]]:
         """Yield each call in each method of ``cls``, with what resolves it.
 
-        Methods come in name order and calls in source order. A call inside a
-        nested function, lambda or class is left out.
+        Methods come in name order and calls in source order. A call in the
+        body of a nested function, lambda or class is left out.
         """
         entry = self._index.element_class_entry(cls)
         if entry is None:
@@ -412,7 +417,10 @@ class BehavioralView:
 
 
 def _calls_in_body(method: FunctionNode) -> list[ast.Call]:
-    """Return the calls of a method body in source order, outside nested scopes.
+    """Return the calls that run in a method's own scope, in source order.
+
+    A decorator, default or base class of a nested definition runs in that scope.
+    The body of a nested function, lambda or class does not.
 
     The walk keeps its own stack, so a deeply nested expression cannot exhaust
     the interpreter's recursion limit.
@@ -422,6 +430,7 @@ def _calls_in_body(method: FunctionNode) -> list[ast.Call]:
     while stack:
         node = stack.pop()
         if isinstance(node, NESTED_SCOPES):
+            stack.extend(enclosing_scope_parts(node))
             continue
         if isinstance(node, ast.Call):
             calls.append(node)

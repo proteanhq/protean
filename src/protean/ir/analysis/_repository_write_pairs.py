@@ -6,7 +6,7 @@ import ast
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from protean.ir.analysis.symbols import NESTED_SCOPES
+from protean.ir.analysis.symbols import NESTED_SCOPES, enclosing_scope_parts
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -130,9 +130,16 @@ class _RunWalker:
             return self._walk_definition(statement, state)
         return self._walk_simple_statement(statement, state)
 
-    def _walk_definition(self, statement: ast.stmt, state: _State) -> _Flow:
-        if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            return _Flow(normal=state, exception=state)
+    def _walk_definition(
+        self,
+        statement: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+        state: _State,
+    ) -> _Flow:
+        if isinstance(statement, ast.ClassDef):
+            # The class body runs here too, and it can raise.
+            return _with_implicit_exception(
+                self._walk_expressions(enclosing_scope_parts(statement), state)
+            )
         # Annotations are left out: a ``__future__`` import or a newer Python
         # leaves them unevaluated, and the walk sees neither.
         arguments = statement.args

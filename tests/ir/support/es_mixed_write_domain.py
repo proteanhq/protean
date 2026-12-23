@@ -1245,6 +1245,40 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
             current_domain.repository_for(Customer).add(Customer(name="c"))
         current_domain.repository_for(Account).add(Account(name="a"))
 
+    def function_default_write(self, flag):
+        """Positive: a nested function's default runs in the method."""
+
+        def nested(value=current_domain.repository_for(Account).add(Account(name="a"))):  # noqa: B008
+            return value
+
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def lambda_default_write(self, flag):
+        """Positive: a lambda's default runs in the method."""
+        nested = (
+            lambda value=current_domain.repository_for(Account).add(  # noqa: B008
+                Account(name="a")  # noqa: B008
+            ): value
+        )
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+        return nested
+
+    def class_keyword_write(self, flag):
+        """Positive: a nested class's keyword argument runs in the method."""
+
+        class Nested(
+            flag.base,
+            option=current_domain.repository_for(Account).add(Account(name="a")),
+        ):
+            pass
+
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def lambda_body_write(self, flag):
+        """Negative: a lambda's body belongs to the lambda."""
+        flag.set(lambda: current_domain.repository_for(Account).add(Account(name="a")))
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
     def suppress_through_module(self, flag):
         """Positive: ``contextlib.suppress`` stops the exception between the writes."""
         with contextlib.suppress(SomeError):

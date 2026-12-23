@@ -701,7 +701,7 @@ def _parts_in_method_scope(node: ast.AST) -> list[ast.AST]:
     evaluated, so a walrus inside it binds the method's name.
     """
     if isinstance(node, NESTED_SCOPES):
-        return list(_enclosing_scope_parts(node))
+        return list(enclosing_scope_parts(node))
     if isinstance(node, ast.AnnAssign):
         parts: list[ast.AST] = []
         if node.value is not None or not isinstance(node.target, ast.Name):
@@ -770,7 +770,7 @@ def _parameter_names(method: FunctionNode) -> set[str]:
     return {param.arg for param in params}
 
 
-def _enclosing_scope_parts(
+def enclosing_scope_parts(
     node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef,
 ) -> list[ast.expr]:
     """Return the parts of a nested scope node that run in the scope enclosing it."""
