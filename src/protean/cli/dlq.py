@@ -228,12 +228,10 @@ def replay(
             if entry:
                 target_stream = entry.stream
                 success = broker.dlq_replay(dlq_stream, dlq_id, target_stream)
-                if success:
-                    typer.echo(
-                        f"Replayed message '{dlq_id}' to stream '{target_stream}'."
-                    )
-                else:
+                if not success:
                     typer.echo(f"Failed to replay message '{dlq_id}'.")
+                    raise typer.Abort()
+                typer.echo(f"Replayed message '{dlq_id}' to stream '{target_stream}'.")
                 return
 
         typer.echo(f"DLQ message '{dlq_id}' not found.")
