@@ -501,6 +501,27 @@ operators = {
 }
 
 
+# The metadata fields Elasticsearch adds to every index. It refuses an index
+# mapping that defines one again.
+_METADATA_FIELDS = frozenset(
+    {
+        "_data_stream_timestamp",
+        "_doc_count",
+        "_feature",
+        "_field_names",
+        "_id",
+        "_ignored",
+        "_index",
+        "_nested_path",
+        "_routing",
+        "_seq_no",
+        "_source",
+        "_tier",
+        "_version",
+    }
+)
+
+
 class _ElasticsearchModelMeta(IndexMeta):
     """Refuse an inner ``Meta`` and hand class keywords to ``__init_subclass__``.
 
@@ -561,6 +582,23 @@ class ElasticsearchModel(
         An elasticsearch-dsl field declares a type and reports no rename.
         """
         return string_renames(model_cls)
+
+    @classmethod
+    @override
+    def _check_declarations(cls, model_cls: type[BaseDatabaseModel]) -> None:
+        """Refuse a stored name that Elasticsearch reserves for its metadata.
+
+        Raises:
+            IncorrectUsageError: ``model_cls`` renames an attribute to the name
+                of a metadata field, such as ``_version`` or ``_id``.
+        """
+        for name, stored in sorted(string_renames(model_cls).items()):
+            if stored in _METADATA_FIELDS:
+                raise IncorrectUsageError(
+                    f"Database Model `{model_cls.__name__}` stores `{name}` "
+                    f"under `{stored}`, a name Elasticsearch reserves for its "
+                    f"own metadata. Give `{name}` another stored name."
+                )
 
     @classmethod
     @override

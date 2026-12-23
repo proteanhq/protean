@@ -4,10 +4,10 @@ from collections.abc import Iterator
 
 import pytest
 
-from protean import Aggregate, DatabaseModel, Domain, ValueObject
+from protean import Aggregate, DatabaseModel, Domain, Entity, Projection, ValueObject
 from protean.adapters.database.elasticsearch import ESDatabase
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String
+from protean.fields import Identifier, String
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -105,3 +105,51 @@ class TestTheVersionName:
         assert "`VersionedModel`" in message
         assert "`name`" in message
         assert "`entity_version`" in message
+
+
+class Parcel(Entity, part_of=Shipment):
+    name = String(max_length=50)
+
+
+class ShipmentView(Projection):
+    shipment_id = Identifier(identifier=True)
+    name = String(max_length=50)
+
+
+@pytest.mark.no_test_domain
+class TestAMetadataFieldName:
+    """Elasticsearch refuses an index mapping that defines one of its metadata fields."""
+
+    @pytest.mark.parametrize("target", [Shipment, Parcel, ShipmentView])
+    @pytest.mark.parametrize("stored_name", ["_version", "_id", "_source"])
+    def test_a_rename_to_it_is_refused(self, target, stored_name):
+        class MetadataModel(
+            DatabaseModel, part_of=target, database_type="elasticsearch"
+        ):
+            name = stored_name
+
+        domain = Domain(name="Metadata rename")
+        try:
+            domain.register(Shipment)
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain.register(MetadataModel)
+        finally:
+            domain.close()
+        message = str(exc.value)
+        assert "`MetadataModel`" in message
+        assert "`name`" in message
+        assert f"`{stored_name}`" in message
+
+    def test_another_name_with_a_leading_underscore_is_accepted(self):
+        class UnderscoreModel(
+            DatabaseModel, part_of=Shipment, database_type="elasticsearch"
+        ):
+            name = "_full_name"
+
+        domain = Domain(name="Underscore rename")
+        try:
+            domain.register(Shipment)
+            domain.register(UnderscoreModel)
+            assert UnderscoreModel.stored_names()["name"] == "_full_name"
+        finally:
+            domain.close()

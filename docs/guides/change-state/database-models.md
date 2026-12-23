@@ -143,6 +143,9 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   renames an attribute to the name the adapter stores `_version` under:
   `_version` on SQLAlchemy and memory, `entity_version` on Elasticsearch. An
   entity or a projection stores no `_version`, so the check skips its model.
+- Registration raises `IncorrectUsageError` when an Elasticsearch model renames
+  an attribute to the name of an Elasticsearch metadata field, such as
+  `_version`, `_id` or `_source`.
 - Registration raises `IncorrectUsageError` when a SQLAlchemy model declares a
   string, such as `name = "full_name"`. Use `sa.Column("full_name")`.
 - Registration raises `IncorrectUsageError` when a model inherits a rename

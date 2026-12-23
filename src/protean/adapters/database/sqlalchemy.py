@@ -950,7 +950,7 @@ def _index_dialect_kwargs(
     index: ProteanIndex,
     name: str,
     column_for: Callable[[str], typing.Any],
-    attr_for: dict[str, str],
+    column_names: Mapping[str, str],
     dialect_name: str,
     owner_name: str,
     warn: bool = True,
@@ -979,7 +979,7 @@ def _index_dialect_kwargs(
     if index.include:
         if dialect_name in _INCLUDE_INDEX_DIALECTS:
             kwargs[f"{dialect_name}_include"] = [
-                attr_for.get(f, f) for f in index.include
+                column_names.get(f, f) for f in index.include
             ]
         elif warn:
             logger.warning(
@@ -1008,7 +1008,7 @@ def _raw_indexes_of(table: Table) -> list[RawIndex]:
 def _make_sa_indexes(
     declared: typing.Any,
     column_for: Callable[[str], typing.Any],
-    attr_for: dict[str, str],
+    column_names: Mapping[str, str],
     table_name: str,
     dialect_name: str,
     owner_name: str,
@@ -1016,7 +1016,8 @@ def _make_sa_indexes(
     """Translate ``Index`` declarations into SQLAlchemy indexes.
 
     ``column_for`` resolves a field to its column, so the mapped model and the
-    DDL renderer both use this function.
+    DDL renderer both use this function. ``column_names`` maps a field to the
+    name of that column in the table.
     """
     sa_indexes: list[SAIndex] = []
 
@@ -1030,7 +1031,7 @@ def _make_sa_indexes(
             for f in index.fields
         ]
         kwargs = _index_dialect_kwargs(
-            index, name, column_for, attr_for, dialect_name, owner_name
+            index, name, column_for, column_names, dialect_name, owner_name
         )
         sa_indexes.append(SAIndex(name, *columns, **kwargs))
 
@@ -1193,11 +1194,11 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
 
     entity_cls = model_cls.__dict__["meta_"].part_of
     table = model_cls.__table__
-    attr_for = _attribute_map(entity_cls)
+    column_names = _index_column_names(entity_cls, model_cls.__mapper__.columns)
     max_length = _max_identifier_length(engine_dialect)
 
     def column_for(field_name: str) -> typing.Any:
-        return table.c[attr_for.get(field_name, field_name)]
+        return table.c[column_names.get(field_name, field_name)]
 
     for index in getattr(entity_cls.meta_, "indexes", ()) or ():
         if not isinstance(index, ProteanIndex):
@@ -1228,7 +1229,7 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
             index,
             name,
             column_for,
-            attr_for,
+            column_names,
             dialect_name,
             entity_cls.__name__,
             warn=False,
@@ -1396,6 +1397,24 @@ def _attribute_map(entity_cls: typing.Any) -> dict[str, str]:
     return {
         name: field_obj.attribute_name or name
         for name, field_obj in fields(entity_cls).items()
+    }
+
+
+def _index_column_names(
+    entity_cls: typing.Any, declared: Mapping[str, typing.Any]
+) -> dict[str, str]:
+    """Map each name an index may use to the name of its column in the table.
+
+    An index may name a declared field or the persisted attribute behind it.
+    ``declared`` holds the model's columns, keyed by attribute name. An
+    attribute with no named column there keeps its own name.
+    """
+    attribute_for = {name: name for name in attributes(entity_cls)}
+    attribute_for.update(_attribute_map(entity_cls))
+    return {
+        name: getattr(_declared_column(declared.get(attribute)), "name", None)
+        or attribute
+        for name, attribute in attribute_for.items()
     }
 
 
@@ -2090,7 +2109,7 @@ def _build_sa_indexes(
     sa_indexes = _make_sa_indexes(
         declared,
         column_for,
-        attr_for,
+        _index_column_names(entity_cls, vars(model_cls)),
         model_cls.derive_schema_name(),
         dialect_name,
         entity_cls.__name__,
@@ -2122,6 +2141,18 @@ def _index_ddl_table_name(entity_cls: typing.Any, model_cls: typing.Any) -> str:
     return str(entity_cls.meta_.schema_name or entity_cls.derive_schema_name())
 
 
+def _index_field_names(declared: typing.Any) -> set[str]:
+    """Return every field the portable indexes use as a key, include or filter."""
+    referenced: set[str] = set()
+    for index in declared:
+        if isinstance(index, ProteanIndex):
+            referenced.update(index.fields)
+            referenced.update(index.include)
+            if index.where is not None:
+                referenced.update(_q_field_names(index.where))
+    return referenced
+
+
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     """Render an entity's index declarations to ``CREATE INDEX`` DDL strings.
 
@@ -2133,11 +2164,12 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     In an active domain context, the function reads the database model
     registered for the dialect's database type, or a model registered with no
     database type. The model's ``schema_name`` names the table and the default
-    index names, and the model's raw indexes whose dialect is exactly
-    ``dialect_name`` follow the entity's portable indexes. The ``mariadb``
-    dialect reads the ``mysql`` model and renders only its ``mariadb`` raw
-    indexes. With no context, or no such model, the table
-    name is the entity's schema name and no raw index is rendered.
+    index names, and each index names a renamed column by its stored name. The
+    model's raw indexes whose dialect is exactly ``dialect_name`` follow the
+    entity's portable indexes. The ``mariadb`` dialect reads the ``mysql``
+    model and renders only its ``mariadb`` raw indexes. With no context, or no
+    such model, the table name is the entity's schema name and no raw index is
+    rendered.
 
     Returns:
         One statement per portable index of the entity, then one per raw index
@@ -2175,29 +2207,28 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     ):
         _check_mssql_index_key_columns(declared, entity_cls)
 
-    attr_for = _attribute_map(entity_cls)
+    column_names = _index_column_names(
+        entity_cls, vars(model_cls) if model_cls is not None else {}
+    )
     table_name = _index_ddl_table_name(entity_cls, model_cls)
-
-    referenced: set[str] = set()
-    for index in declared:
-        if isinstance(index, ProteanIndex):
-            referenced.update(index.fields)
-            referenced.update(index.include)
-            if index.where is not None:
-                referenced.update(_q_field_names(index.where))
 
     metadata = MetaData()
     columns = {
-        field: Column(attr_for.get(field, field), sa_types.String())
-        for field in referenced
+        field: Column(column_names.get(field, field), sa_types.String())
+        for field in _index_field_names(declared)
     }
     table = Table(table_name, metadata, *columns.values())
 
     def column_for(field_name: str) -> typing.Any:
-        return table.c[attr_for.get(field_name, field_name)]
+        return table.c[column_names.get(field_name, field_name)]
 
     sa_indexes = _make_sa_indexes(
-        declared, column_for, attr_for, table_name, dialect_name, entity_cls.__name__
+        declared,
+        column_for,
+        column_names,
+        table_name,
+        dialect_name,
+        entity_cls.__name__,
     )
 
     # ``dialect_name`` is checked against the core constant above, and the
