@@ -283,6 +283,7 @@ in detail.
 - [Architecture Fitness Functions](./guides/architecture-fitness-functions.md): Enforce DDD architectural decisions on every commit with `protean check`.
 - [Fitness Function Catalog](./reference/fitness-functions.md): Every diagnostic rule, its rationale, and its fix.
 - [Init & Runtime Diagnostics](./reference/init-diagnostics.md): The coded exceptions raised at init and by runtime accessors, each with its rationale and fix.
+- [Exceptions](./reference/exceptions.md): Every public exception, what raises it, and what to do about it.
 
 ### Test Your Application
 
@@ -326,7 +327,8 @@ Auto-generated documentation from source code docstrings.
 - [Event Processing](./api/event-processing.md): Subscriber, ProcessManager and Upcaster.
 - [Fields](./api/fields/index.md): All field types and FieldSpec.
 - [Ports](./api/ports/index.md): Adapter interface contracts.
-- [Testing DSL](./api/testing.md): Fluent test helpers for event-sourced aggregates.
+- [Exceptions API](./api/exceptions.md): `ValidationError` and its messages.
+- [Testing DSL](./api/testing.md): Fluent test helpers for event-sourced aggregates, and `DomainFixture`.
 
 ---
 

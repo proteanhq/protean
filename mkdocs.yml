@@ -88,6 +88,9 @@ plugins:
   - meta
   - privacy
   - search
+  - redirects:
+      redirect_maps:
+        guides/domain-behavior/message-tracing.md: guides/observability/correlation-and-causation.md
   - llmstxt:
       full_output: llms-full.txt
       markdown_description: >-
@@ -423,6 +426,7 @@ nav:
       - reference/fitness-functions.md
     - Init & Runtime Diagnostics:
       - "Diagnostics": reference/init-diagnostics.md
+    - Exceptions: reference/exceptions.md
     - Server:
       - reference/server/index.md
       - reference/server/subscription-types.md
@@ -673,6 +677,7 @@ nav:
       - api/ports/event-store.md
       - api/ports/cache.md
     - Utilities:
+      - api/exceptions.md
       - api/testing.md
       - api/processing.md
       - api/eventing.md

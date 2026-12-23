@@ -60,6 +60,7 @@ need by what you're trying to accomplish.
 | Isolate data by tenant with row-level filtering | [Multi-Tenancy](./patterns/multi-tenancy.md) |
 | Coordinate logic across multiple aggregates     | [Domain Services](./guides/domain-behavior/domain-services.md) |
 | Handle domain exceptions in endpoints and handlers | [Error Handling](./guides/domain-behavior/error-handling.md) |
+| Look up what raises an exception and what to do | [Exceptions](./reference/exceptions.md) |
 | Model an aggregate's lifecycle as a state machine | [Aggregate State Machines](./patterns/aggregate-state-machines.md) |
 
 ## Handle Requests and Change State
@@ -269,6 +270,7 @@ need by what you're trying to accomplish.
 |-------------------------------------------------|-------|
 | Evolve an event safely from v1 to vN            | [Evolving Events Over Time](./guides/evolving-events.md) |
 | Rename an event field without breaking readers  | [Evolving Events, Rename a field](./guides/evolving-events.md#rename-a-field-with-renamed_from) |
+| Deprecate a field before removing it            | [Fields, Deprecating a field](./guides/domain-definition/fields.md#deprecating-a-field) |
 | Deprecate and supersede an old event            | [Evolving Events, Deprecate](./guides/evolving-events.md#deprecate-and-supersede-an-old-event) |
 | Transform old event schemas during replay       | [Event Upcasting](./guides/consume-state/event-upcasting.md) |
 | Check schema compatibility before shipping      | [Compatibility Checking](./guides/compatibility-checking.md) |

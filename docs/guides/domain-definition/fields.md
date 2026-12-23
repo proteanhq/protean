@@ -278,6 +278,38 @@ that describe storage, such as `attributes()`, list the field as `full_name`.
 
 ---
 
+## Deprecating a field
+
+Mark a field as deprecated before you remove it. `since` is the version of your
+application that deprecates the field, and `removal` is the version that will
+remove it:
+
+```python
+--8<-- "guides/domain-definition/fields/012/domain.py:aggregate"
+```
+
+Write both versions as strings. `removal` is optional, and
+`deprecated="2.1"` is the short form for a field with no removal version. The
+field keeps working, so existing code can read and write `fax`.
+
+[`protean check`](../../reference/cli/check.md) reports the field as
+`DEPRECATED_FIELD`:
+
+```shell
+$ protean check --domain accounts.py --level info
+...
+    · DEPRECATED_FIELD: Field `Customer.fax` is deprecated since v2.1, scheduled
+for removal in v2.3
+```
+
+The finding has the `info` level and does not fail the check.
+[Compatibility Checking](../../reference/compatibility/index.md) describes how a
+removal at or after the `removal` version counts as expected. To retire an event,
+see
+[Evolving Events](../evolving-events.md#deprecate-and-supersede-an-old-event).
+
+---
+
 ## Introspecting fields
 
 To see what's declared on an element (during debugging, or inside a custom
