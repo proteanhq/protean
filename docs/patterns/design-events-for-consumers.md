@@ -150,9 +150,11 @@ can generate these automatically:
 --8<-- "patterns/design-events-for-consumers/002/domain.py:fact_events"
 ```
 
-With `fact_events=True`, Protean automatically raises a `OrderFactEvent` after
-every successful persistence. The fact event contains the aggregate's complete
-state as a snapshot.
+With `fact_events=True`, Protean automatically raises an `OrderFactEvent` when a
+repository saves a change to the order. The fact event contains the aggregate's
+complete state as a snapshot. [Fact
+Events](../guides/domain-behavior/raising-events.md#fact-events) lists the
+changes that raise one.
 
 **When to use fact events:**
 

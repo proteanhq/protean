@@ -174,11 +174,10 @@ handler. If one is missing, `raise_()` raises `IncorrectUsageError`.
 
 When `fact_events=True` is set on an event-sourced aggregate, Protean generates
 one fact event each time the repository saves the aggregate with new events,
-however many events the save holds. A state-stored aggregate gets one when the
-repository saves it for the first time, or saves a change to its fields or child
-entities. A fact event carries the complete state of the aggregate
-at that save, so downstream consumers can build
-projections without replaying the full event history.
+however many events the save holds. A fact event carries the complete state of
+the aggregate at that save, so downstream consumers can build projections without
+replaying the full event history. For the saves that raise one on a state-stored
+aggregate, see [Fact Events](../domain-behavior/raising-events.md#fact-events).
 
 ### Mixing Patterns Per Aggregate
 

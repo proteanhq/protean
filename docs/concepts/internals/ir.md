@@ -77,8 +77,9 @@ MUST ignore keys they don't recognize.
 - Adapter internals (connection strings, query implementations)
 - Python AST or source text. Invariants and validators carry a hash of their source
 - Element inheritance (Protean elements are flat, matched by `__type__`)
-- Aggregate and entity methods that raise no event. A method that raises one
-  appears by name in `method_edges`
+- A complete list of aggregate and entity methods. `method_edges` names only the
+  methods that the [extraction
+  rules](../../reference/ir-specification.md#method-edges) match
 - Custom class keywords (framework uses a predefined set only)
 
 ### Key Trade-offs
