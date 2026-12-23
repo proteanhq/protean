@@ -815,8 +815,9 @@ for the recognized query surfaces and the resolution rules.
 | **Category** | `persistence` |
 | **Level** | `warning` |
 
-Fires when a database provider declares `pool_size` below `5`. The `memory`
-provider is skipped, since it holds no connections. `Domain.init()` logs this
+Fires when a database provider declares `pool_size` below `5`, unless
+`PROTEAN_ENV` is `development`, `test` or `testing`. The `memory` provider is
+skipped, since it holds no connections. `Domain.init()` logs this
 warning at startup. `protean check` does not report it.
 
 **Why.** A connection pool smaller than the production default starves
