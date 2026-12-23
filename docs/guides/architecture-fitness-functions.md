@@ -260,7 +260,7 @@ rules = ["my_app.lint.check_naming"]
 ```
 
 The `ir` argument is the full IR document, see the [IR
-specification](../concepts/internals/ir-specification.md) for its structure. A
+specification](../reference/ir-specification.md) for its structure. A
 custom finding requires `code`, `element`, `level` (`warning` or `info`), and `message`; `category` defaults to
 `custom`, and `rule`/`suggestion` are optional. A rule that raises, returns a non-list, or
 returns a finding missing a required key is logged and skipped. It never

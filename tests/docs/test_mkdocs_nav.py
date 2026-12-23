@@ -1,4 +1,7 @@
-"""The ``mkdocs.yml`` nav lists each page once, lists every ADR, and keeps the changelog at the top level."""
+"""The ``mkdocs.yml`` nav lists each page once, lists every ADR, and keeps the changelog at the top level.
+
+Each redirect leads from a removed page to an existing one.
+"""
 
 from tests.docs.support import DOCS, load_mkdocs_config
 
@@ -33,3 +36,15 @@ def test_the_nav_lists_every_adr():
 
 def test_the_changelog_is_a_top_level_nav_entry():
     assert {"Changelog": "changelog.md"} in load_mkdocs_config()["nav"]
+
+
+def test_each_redirect_leads_from_a_removed_page_to_an_existing_one():
+    redirects = next(
+        plugin["redirects"]["redirect_maps"]
+        for plugin in load_mkdocs_config()["plugins"]
+        if isinstance(plugin, dict) and "redirects" in plugin
+    )
+
+    assert redirects
+    assert [old for old in redirects if (DOCS / old).exists()] == []
+    assert [new for new in redirects.values() if not (DOCS / new).is_file()] == []

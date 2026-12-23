@@ -97,6 +97,15 @@ For an explanation of *why* Protean works as it does, see
 
     [:material-arrow-right-box: Pytest Plugin](testing/pytest-plugin.md)
 
+-   **:material-code-json: IR Specification**
+
+    ---
+
+    Every key of the Intermediate Representation (IR) document, the rules for
+    tools that read it, and its JSON Schema.
+
+    [:material-arrow-right-box: IR Specification](ir-specification.md)
+
 -   **:material-swap-horizontal: Migration**
 
     ---

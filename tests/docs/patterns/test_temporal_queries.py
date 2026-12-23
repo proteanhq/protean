@@ -10,6 +10,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError
 from tests.docs.support import load_example
 
@@ -253,15 +254,6 @@ def test_api_returns_422_for_a_timestamp_that_is_not_iso_8601(api):
     assert response.status_code == 422
 
 
-def test_page_read_only_example_prints_the_rejection(example, capsys):
-    example.try_to_change_a_past_version()
-
-    assert capsys.readouterr().out.strip() == (
-        "Cannot raise events on a temporally-loaded aggregate. "
-        "Temporal aggregates are read-only."
-    )
-
-
 def test_raise_on_a_temporal_aggregate_is_rejected(repo):
     account_v1 = repo.get("acct-1001", at_version=1)
 
@@ -290,8 +282,14 @@ def test_setting_an_attribute_on_a_temporal_aggregate_raises(repo):
     assert account_v1.daily_transaction_limit == limit_before
 
 
-def test_page_identity_map_example_runs(example):
-    example.load_current_and_past_in_one_unit_of_work()
+def test_temporal_get_leaves_the_identity_map_unchanged(repo):
+    with UnitOfWork():
+        current = repo.get("acct-1001")
+        past = repo.get("acct-1001", at_version=1)
+
+        assert past is not current
+        assert past._version == 1
+        assert repo.get("acct-1001") is current
 
 
 def test_temporal_get_is_a_new_object_each_time(repo):

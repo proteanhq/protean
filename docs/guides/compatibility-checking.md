@@ -59,20 +59,17 @@ ordering = "ordering.domain"
 
 ## Step 2: Configure strictness
 
-Create `.protean/config.toml` to customize behavior. All settings are optional.
-When the file is absent, Protean applies sensible defaults:
+Create `.protean/config.toml` and set `strictness` to `"strict"`, `"warn"` or
+`"off"`:
 
 ```toml
 [compatibility]
-strictness = "strict"  # "strict" | "warn" | "off"
-exclude = ["myapp.internal.LegacyEvent"]
-
-[staleness]
-enabled = true
+strictness = "strict"
 ```
 
-For the full list of configuration keys, see the
-[config reference](../reference/compatibility/index.md#proteanconfigtoml-reference).
+The [config reference](../reference/compatibility/index.md#proteanconfigtoml-reference)
+states what each value does, the other keys, and the defaults that apply when
+the file is absent.
 
 ---
 
@@ -281,49 +278,9 @@ protean ir diff --domain myapp.domain --base HEAD
 protean ir diff --left baseline.json --right current.json
 ```
 
-Exit codes: 0 (no changes), 1 (breaking changes), 2 (usage, load or config
-error, printed on stderr), 3 (non-breaking only).
-
-When `strictness = "warn"`, breaking changes are reported but the exit code
-is 0. When `strictness = "off"`, the command still checks its options and
-loads both sides, and exits 2 if either fails. It then exits 0 without
-comparing them.
-
-### Avro compatibility verdict
-
-`ir diff` also reports an **Avro-style verdict** (`BACKWARD`, `FORWARD`,
-`FULL`, or `NONE`) matching the rules a schema registry applies to the Avro
-that `protean schema generate --format avro` emits (a declared rename, for
-instance, emits Avro `aliases` so it reads as `BACKWARD`):
-
-- **`BACKWARD`**: A consumer on the new schema reads old-written data (safe:
-  delete a field, add an optional field).
-- **`FORWARD`**: A consumer on the old schema reads new-written data (safe:
-  add a field, delete an optional field).
-- **`FULL`**: Both; **`NONE`**: neither.
-
-```
-Avro compatibility: FORWARD
-  breaks BACKWARD: Required field 'amount' added to EVENT 'app.OrderPlaced' without a default value
-```
-
-The verdict combines every change into one result. Adding an optional field is
-`FULL`, adding a required field with no default is not `BACKWARD`, removing a
-required field is not `FORWARD`, and a type change is `NONE`. When a registered
-upcaster covers the version bump, Protean reports an otherwise-incompatible
-change as `BACKWARD`. This rule is **Protean-specific**: Protean rewrites old
-payloads at read time, and a plain schema registry (which knows nothing of
-upcasters) would still report the underlying change. A change to an element's
-visibility changes no payload field, so the verdict ignores it. A moved
-Protobuf field number (`field_number_changed`) does not change Avro bytes, so
-the verdict ignores it too. A move from public to internal and a moved field
-number still count as breaking changes, so the verdict can read `FULL` while
-the command fails.
-
-The verdict is **informational**. The command prints the verdict, and under
-`--format json` includes it in a `compatibility` block with the full classified
-report. The exit code still depends on `strictness` and the
-breaking-change classification.
+The CLI reference lists the [exit codes](../reference/cli/ir.md#protean-ir-diff),
+including how `strictness` changes them. The command also prints an Avro
+compatibility verdict, and the same section defines each verdict.
 
 For the full CLI reference, see [`protean ir`](../reference/cli/ir.md).
 
@@ -331,8 +288,8 @@ For the full CLI reference, see [`protean ir`](../reference/cli/ir.md).
 
 !!! seealso "See also"
     - [Compatibility Reference](../reference/compatibility/index.md):
-      Breaking change rules, three-tier taxonomy, deprecation lifecycle,
-      and config key reference.
+      Breaking change rules, deprecation lifecycle, and config key
+      reference.
     - [`protean ir` CLI Reference](../reference/cli/ir.md):
       Full CLI command documentation.
     - [ADR-0004](../adr/0004-release-workflow-and-breaking-change-policy.md):

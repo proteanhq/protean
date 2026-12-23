@@ -86,15 +86,9 @@ gaps](../../consume-state/event-upcasting.md#version-gaps-protean-check).
 
 ## Performance
 
-- **Current events (v2 reading v2)**: Zero overhead. Direct type lookup,
-  no upcasting.
-- **Old events (v1 reading v2)**: O(N) where N is the number of version
-  hops. For v1 → v3 with two upcasters, N = 2. Two upcaster calls per event add
-  a negligible cost.
-- **Never rewrite events**: The event store is append-only in normal operation,
-  and upcasting respects that by transforming old payloads in memory. A deliberate
-  operator migration is the separate exception; see [Migration
-  Strategies](../../../patterns/event-versioning-and-evolution.md#migration-strategies).
+An event already at the current version skips the upcasters, and an old event
+costs one upcaster call per version step. See [Performance
+Characteristics](../../../concepts/internals/event-upcasting.md#performance-characteristics).
 
 ## What We Built
 

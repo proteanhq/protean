@@ -17,24 +17,14 @@ the conceptual background, see
 | `message_db` | Production, durable storage | PostgreSQL + Message DB |
 | `sql` | Production, durable storage without a database extension | A SQLite file or PostgreSQL |
 
-All three providers implement the same interface. Your domain code is
-identical regardless of provider.
+- **`memory`**: Pick it for development and tests.
+- **`message_db`**: Pick it when you can install Message DB in a PostgreSQL
+  database.
+- **`sql`**: Pick it when you want durable events on the database your
+  application already uses, with nothing to install in it.
 
-Use `memory` in development and tests. It keeps events in process memory, so
-they are lost when the process stops.
-
-Use `message_db` when you can install Message DB in a PostgreSQL database.
-Message DB is a schema of PostgreSQL functions. It supports consumer groups,
-which split a category's messages across several readers, for code that reads
-the store directly. `protean server` reads each category with one subscription
-and does not use them.
-
-Use `sql` when you want durable events on the database your application
-already uses, with nothing to install in it. It runs on a SQLite file or a
-PostgreSQL database and does not support consumer groups. On SQLite, one write
-runs at a time. An API process and a server process on one file wait for each
-other's writes. `protean new` offers `sql` for a project whose database is SQLite or
-PostgreSQL.
+See [Available Event Stores](../../reference/adapters/eventstore/index.md#available-event-stores)
+for what each provider supports.
 
 ---
 
@@ -181,26 +171,6 @@ underscored).
 
 ---
 
-## Temporal queries
-
-Event-sourced aggregates support time-travel queries:
-
-```python
---8<-- "guides/change-state/event-store-setup/001/domain.py:datetime_import"
---8<-- "guides/change-state/event-store-setup/001/domain.py:temporal"
-```
-
-See [Temporal Queries](./temporal-queries.md) for the full guide.
-
----
-
-## Snapshots
-
-For aggregates with many events, snapshots optimize load times by
-storing periodic state checkpoints. See [Snapshots](./snapshots.md).
-
----
-
 !!! seealso "See also"
     - [Event Store Reference](../../reference/adapters/eventstore/index.md):
       Provider configuration details.
@@ -208,3 +178,7 @@ storing periodic state checkpoints. See [Snapshots](./snapshots.md).
       Message DB-specific setup and options.
     - [Causation Tracing](../observability/correlation-and-causation.md):
       Tracing causal chains through the event store.
+    - [Temporal Queries](./temporal-queries.md):
+      Loading an aggregate at a past version or time.
+    - [Snapshots](./snapshots.md):
+      Storing aggregate state so that a load replays fewer events.

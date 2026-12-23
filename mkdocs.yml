@@ -91,6 +91,7 @@ plugins:
   - redirects:
       redirect_maps:
         guides/domain-behavior/message-tracing.md: guides/observability/correlation-and-causation.md
+        concepts/internals/ir-specification.md: reference/ir-specification.md
   - llmstxt:
       full_output: llms-full.txt
       markdown_description: >-
@@ -466,6 +467,7 @@ nav:
       - reference/testing/conformance.md
     - Compatibility:
       - reference/compatibility/index.md
+    - "IR Specification": reference/ir-specification.md
     - Migration:
       - reference/migration/index.md
       - reference/migration/v0-19.md
@@ -587,10 +589,10 @@ nav:
       - concepts/internals/index.md
       - concepts/internals/field-system.md
       - concepts/internals/shadow-fields.md
-      - concepts/internals/query-system.md
+      - "QuerySet internals": concepts/internals/query-system.md
       - concepts/internals/event-sourcing.md
       - concepts/internals/event-upcasting.md
-      - "Intermediate Representation": concepts/internals/ir-specification.md
+      - "Intermediate Representation": concepts/internals/ir.md
     - Architecture Checks:
       - concepts/protean-check/behavioral-analysis.md
       - concepts/protean-check/rules/unbounded-indexed-string.md

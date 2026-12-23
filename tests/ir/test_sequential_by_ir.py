@@ -281,11 +281,7 @@ class TestSequentialBySchema:
 
 
 _SPEC_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "docs"
-    / "concepts"
-    / "internals"
-    / "ir-specification.md"
+    Path(__file__).resolve().parents[2] / "docs" / "reference" / "ir-specification.md"
 )
 
 

@@ -98,23 +98,8 @@ Message DB supports every operation of the `EventStore` service:
 
 ## Monitoring
 
-Inspect event store contents using the CLI:
-
-```bash
-# Read events from a stream
-protean events read account-123
-
-# View aggregate event history
-protean events history --aggregate Account --id 123
-
-# Trace a causal chain by correlation ID
-protean events trace corr-abc
-
-# View stream statistics
-protean events stats
-```
-
-See [`protean events`](../../cli/data/events.md) for the full CLI reference.
+Inspect the event store with the [`protean events`](../../cli/data/events.md)
+commands.
 
 ## Limitations
 
@@ -129,6 +114,5 @@ See [`protean events`](../../cli/data/events.md) for the full CLI reference.
 
 - Learn about [temporal queries](../../../guides/change-state/temporal-queries.md)
 - Explore [event sourcing architecture](../../../concepts/architecture/event-sourcing.md)
-- Set up the [`protean events` CLI](../../cli/data/events.md) for monitoring
 - Understand [snapshots](../../cli/data/snapshot.md) for performance
   optimization

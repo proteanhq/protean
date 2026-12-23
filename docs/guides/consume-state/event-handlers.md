@@ -17,22 +17,10 @@ write.
 
 ## Choosing the Right Consumer
 
-Protean provides four elements that consume events or messages. Each serves
-a distinct purpose:
-
-| Element | Consumes | Source | Association | Dispatch | Use case |
-|---------|----------|--------|-------------|----------|----------|
-| **Event Handler** | Domain events | Internal event store | `part_of` (aggregate) | `@handle(EventClass)` | Side effects, cross-aggregate sync |
-| **Projector** | Domain events | Internal event store | `projector_for` (projection) | `@on(EventClass)` | Maintain read models (projections) |
-| **Subscriber** | Raw `dict` payloads | External message broker | `stream` (broker stream) | `__call__(payload)` | Anti-corruption layer for external systems |
-| **Query Handler** | Queries | Synchronous dispatch | `part_of` (projection) | `@read(QueryClass)` | Structured read-side access |
-
-Use **event handlers** when you need to react to internal domain events with
-side effects (syncing aggregates, sending notifications, triggering processes).
-Use **projectors** when the reaction is specifically maintaining a read model.
-Use **subscribers** when messages come from outside your bounded context. Use
-**query handlers** when you need structured, validated read access to
-projections.
+See [Event Handlers vs. Related
+Elements](../../concepts/building-blocks/event-handlers.md#event-handlers-vs-related-elements)
+to choose between an event handler, a projector, a subscriber and a query
+handler.
 
 ## Defining an Event Handler
 
