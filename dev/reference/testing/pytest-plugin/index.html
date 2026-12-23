@@ -6100,7 +6100,8 @@ runs the tests under <a href="../../cli/verify/#options">its own <code>--env</co
 <p>In a project that turns off plugin autoloading, load the plugin with
 <code>-p protean</code>. When a <code>conftest.py</code> registers it through <code>pytest_plugins</code>
 instead, pytest loads the plugin after that file. A domain the same
-<code>conftest.py</code> imports at module level then uses the base configuration.</p>
+<code>conftest.py</code> imports at module level then applies the overlay that the shell's
+<code>PROTEAN_ENV</code> names, or the base configuration when the shell sets none.</p>
 <p>A <code>conftest.py</code> that assigns <code>os.environ["PROTEAN_ENV"]</code> replaces the value the
 plugin set.</p>
 <h2 id="registered-markers">Registered markers</h2>

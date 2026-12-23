@@ -8127,8 +8127,9 @@ for the recognized query surfaces and the resolution rules.</p>
 </tr>
 </tbody>
 </table>
-<p>Fires when a database provider declares <code>pool_size</code> below <code>5</code>. The <code>memory</code>
-provider is skipped, since it holds no connections. <code>Domain.init()</code> logs this
+<p>Fires when a database provider declares <code>pool_size</code> below <code>5</code>, unless
+<code>PROTEAN_ENV</code> is <code>development</code>, <code>test</code> or <code>testing</code>. The <code>memory</code> provider is
+skipped, since it holds no connections. <code>Domain.init()</code> logs this
 warning at startup. <code>protean check</code> does not report it.</p>
 <p><strong>Why.</strong> A connection pool smaller than the production default starves
 concurrent requests under load, so operations queue or fail while waiting for a

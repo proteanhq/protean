@@ -7833,6 +7833,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Update each tool that reads <code>kind</code> or <code>type</code> from the IR by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Update each tool that reads invariant names to read <code>name</code> from each entry. Review each break that <code>protean ir diff</code> reports against the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Give each newly flagged indexed field a <code>max_length</code>. Register the new generated schemas with every registry and consumer that holds the old ones.</td>
 </tr>
 <tr>
+<td><strong id="avro-schemas-type-the-values-of-a-dict-of-scalars">Avro schemas type the values of a <code>Dict</code> of scalars</strong></td>
+<td><code>protean schema generate --format avro</code> writes a typed <code>Dict</code> of scalar values as a map of the value's Avro type, such as <code>{"type": "map", "values": "long"}</code> for <code>dict[str, int]</code>. In 0.18 it wrote <code>{"type": "map", "values": "string"}</code>. A <code>dict[str, date]</code> field is a map of <code>date</code> values, and an Avro reader gets a date in place of a string. A <code>dict[str, datetime]</code> field is a map of <code>timestamp-millis</code> values, and its <code>to_dict()</code> payload fails to encode until <a href="https://github.com/proteanhq/protean/issues/2987">#2987</a> is fixed. An untyped <code>Dict()</code> and a <code>dict[str, Any]</code> keep <code>string</code> values.</td>
+<td>Check the subject's compatibility mode first, because the new schema cannot read <code>date</code> and <code>datetime</code> values written with the old one. Register the new generated schemas with every registry and consumer that holds the old ones.</td>
+</tr>
+<tr>
 <td><strong id="the-ir-records-each-field-validator-and-a-validator-it-cannot-record-raises">The IR records each field validator, and a validator it cannot record raises</strong></td>
 <td><code>domain.to_ir()</code> raises <code>IncorrectUsageError</code> for a validator object that keeps an <code>__init__</code> argument under another attribute name, whose <code>__init__</code> takes <code>*args</code>, or that holds an argument outside the types a field annotation accepts, such as a callable. The <code>protean ir</code> commands print the error and exit with a non-zero code. <code>protean check</code> reports the failed IR build as an error. The message names the validator, the field and the argument.</td>
 <td>Store each <code>__init__</code> argument as an attribute of the same name, such as <code>self.limit = limit</code>. Pass the validator a value of a type a field annotation accepts in place of a callable (<a href="../../../concepts/internals/ir-specification/#validator-entries">Validator Entries</a>).</td>
@@ -8510,11 +8515,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="-protean-env-wins-over-protean_env"><code>--protean-env</code> wins over <code>PROTEAN_ENV</code></strong></td>
 <td><code>pytest --protean-env memory</code> applies the <code>[memory]</code> overlay when the shell already sets <code>PROTEAN_ENV</code>. In 0.18 the shell's value applied. A <code>--protean-env</code> in pytest's <code>addopts</code> wins over the shell too, and the option wins over a <code>PROTEAN_ENV</code> that a plugin such as pytest-env sets.</td>
-<td>To select the environment from the shell, remove <code>--protean-env</code> from <code>addopts</code> and from the pytest command.</td>
+<td>To select the environment from the shell, remove <code>--protean-env</code> from <code>addopts</code>, <code>PYTEST_ADDOPTS</code> and the pytest command.</td>
 </tr>
 <tr>
 <td><strong id="a-domain-imported-in-conftestpy-applies-the-test-overlay">A domain imported in <code>conftest.py</code> applies the test overlay</strong></td>
-<td>The pytest plugin sets <code>PROTEAN_ENV</code> before it loads <code>conftest.py</code>. A domain that <code>conftest.py</code> imports at module level applies the <code>[test]</code> overlay, or the one <code>--protean-env</code> names, where 0.18 used the base configuration. <code>os.environ.setdefault("PROTEAN_ENV", ...)</code> in a <code>conftest.py</code> has no effect.</td>
+<td>The pytest plugin sets <code>PROTEAN_ENV</code> before it loads <code>conftest.py</code>. When the shell sets no <code>PROTEAN_ENV</code>, a domain that <code>conftest.py</code> imports at module level applies the <code>[test]</code> overlay, or the one <code>--protean-env</code> names, where 0.18 used the base configuration. <code>os.environ.setdefault("PROTEAN_ENV", ...)</code> in a <code>conftest.py</code> has no effect.</td>
 <td>Check that the <code>[test]</code> overlay names the adapters the tests need. In <code>conftest.py</code>, assign <code>os.environ["PROTEAN_ENV"]</code> before the domain import, or set <code>addopts = --protean-env=&lt;name&gt;</code>.</td>
 </tr>
 </tbody>

@@ -29,7 +29,7 @@ URI = "${REDIS_URL}"
 max_connections = 50
 ```
 
-Run `protean check` before deploying to catch misconfigurations. `Domain.init()` reports a SQLAlchemy database configured below the production pool size by logging a `LOW_POOL_SIZE` warning at startup. `protean check` does not report it.
+Run `protean check` before deploying to catch misconfigurations. `Domain.init()` reports a SQLAlchemy database configured below the production pool size by logging a `LOW_POOL_SIZE` warning at startup, unless `PROTEAN_ENV` is `development`, `test` or `testing`. `protean check` does not report it.
 
 ### Size the pool against your database's ceiling
 

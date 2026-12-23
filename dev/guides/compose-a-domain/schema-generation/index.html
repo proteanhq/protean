@@ -5255,9 +5255,10 @@ entry from <code>additionalProperties</code>:</p>
 <code>values</code> is the <code>Address</code> record. The in-memory Protobuf schema writes a <code>map</code>
 whose value type is the <code>Address</code> message. An
 untyped <code>Dict()</code> stays a map of untyped values: <code>{"type": "object"}</code>,
-<code>{"type": "map", "values": "string"}</code> and <code>map&lt;string, string&gt;</code>. The Protobuf
-schema writes a <code>Dict</code> whose values are a scalar type as a map of that type's
-Protobuf type: <code>dict[str, int]</code> is <code>map&lt;string, int64&gt;</code>.</p>
+<code>{"type": "map", "values": "string"}</code> and <code>map&lt;string, string&gt;</code>. The Avro and
+Protobuf schemas write a <code>Dict</code> whose values are a scalar type as a map of that
+type's Avro or Protobuf type: <code>dict[str, int]</code> is
+<code>{"type": "map", "values": "long"}</code> in Avro and <code>map&lt;string, int64&gt;</code> in Protobuf.</p>
 <p>A value object can hold another value object, in a <code>ValueObject</code> field, a field
 annotated with the value object class, or a typed <code>Dict</code> field. When the
 holder is in an aggregate's cluster, the nested value object gets its own

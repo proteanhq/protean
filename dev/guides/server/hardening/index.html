@@ -4948,8 +4948,8 @@ scales with request volume:</p>
 </code></pre></div>
 <p>Run <code>protean check</code> before deploying to catch misconfigurations.
 <code>Domain.init()</code> reports a SQLAlchemy database configured below the production
-pool size by logging a <code>LOW_POOL_SIZE</code> warning at startup. <code>protean check</code> does
-not report it.</p>
+pool size by logging a <code>LOW_POOL_SIZE</code> warning at startup, unless <code>PROTEAN_ENV</code>
+is <code>development</code>, <code>test</code> or <code>testing</code>. <code>protean check</code> does not report it.</p>
 <h3 id="size-the-pool-against-your-databases-ceiling">Size the pool against your database's ceiling</h3>
 <p>Each worker owns its own pool, so the peak connection count is
 <code>workers × (pool_size + max_overflow)</code>. With four engine workers and

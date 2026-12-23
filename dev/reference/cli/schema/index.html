@@ -6149,7 +6149,8 @@ protean<span class="w"> </span>schema<span class="w"> </span>generate<span class
 unions for optionals, so optional fields default to <code>null</code>;
 <code>date</code>/<code>timestamp-millis</code> logical types, <code>String</code> identity fields as a plain
 <code>string</code>, the <code>uuid</code> logical type for a <code>uuid.UUID</code> field, and the <code>decimal</code> logical type for a <code>Decimal</code> field that sets a
-positive <code>precision</code> no smaller than its <code>scale</code>; a value object or entity is
+positive <code>precision</code> no smaller than its <code>scale</code>; a <code>Dict</code> of scalar values is a
+map of the value's Avro type; a value object or entity is
 named by fullname, so a reader loads its file first, except inside a cycle of
 elements that refer to each other, where each file nests every record of the
 cycle). <code>--format protobuf</code> emits proto3

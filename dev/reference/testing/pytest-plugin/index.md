@@ -19,7 +19,7 @@ The plugin sets `PROTEAN_ENV` to the first of these values that exists:
 
 A blank `--protean-env=` counts as not passed. An empty `PROTEAN_ENV` in the shell selects the base configuration. `protean verify` ignores the option and runs the tests under [its own `--env`](https://docs.proteanhq.com/dev/reference/cli/verify/#options).
 
-In a project that turns off plugin autoloading, load the plugin with `-p protean`. When a `conftest.py` registers it through `pytest_plugins` instead, pytest loads the plugin after that file. A domain the same `conftest.py` imports at module level then uses the base configuration.
+In a project that turns off plugin autoloading, load the plugin with `-p protean`. When a `conftest.py` registers it through `pytest_plugins` instead, pytest loads the plugin after that file. A domain the same `conftest.py` imports at module level then applies the overlay that the shell's `PROTEAN_ENV` names, or the base configuration when the shell sets none.
 
 A `conftest.py` that assigns `os.environ["PROTEAN_ENV"]` replaces the value the plugin set.
 

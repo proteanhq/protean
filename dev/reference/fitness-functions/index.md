@@ -560,7 +560,7 @@ See the [UNINDEXED_FILTER_PATH reference](https://docs.proteanhq.com/dev/concept
 | **Category** | `persistence` |
 | **Level**    | `warning`     |
 
-Fires when a database provider declares `pool_size` below `5`. The `memory` provider is skipped, since it holds no connections. `Domain.init()` logs this warning at startup. `protean check` does not report it.
+Fires when a database provider declares `pool_size` below `5`, unless `PROTEAN_ENV` is `development`, `test` or `testing`. The `memory` provider is skipped, since it holds no connections. `Domain.init()` logs this warning at startup. `protean check` does not report it.
 
 **Why.** A connection pool smaller than the production default starves concurrent requests under load, so operations queue or fail while waiting for a free connection.
 
