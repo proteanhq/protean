@@ -200,9 +200,10 @@ A value object that a `Dict` field and a `ValueObject` field both use gets one
 `values` is the `Address` record. The in-memory Protobuf schema writes a `map`
 whose value type is the `Address` message. An
 untyped `Dict()` stays a map of untyped values: `{"type": "object"}`,
-`{"type": "map", "values": "string"}` and `map<string, string>`. The Protobuf
-schema writes a `Dict` whose values are a scalar type as a map of that type's
-Protobuf type: `dict[str, int]` is `map<string, int64>`.
+`{"type": "map", "values": "string"}` and `map<string, string>`. The Avro and
+Protobuf schemas write a `Dict` whose values are a scalar type as a map of that
+type's Avro or Protobuf type: `dict[str, int]` is
+`{"type": "map", "values": "long"}` in Avro and `map<string, int64>` in Protobuf.
 
 A value object can hold another value object, in a `ValueObject` field, a field
 annotated with the value object class, or a typed `Dict` field. When the

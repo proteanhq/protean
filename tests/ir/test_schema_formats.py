@@ -1,5 +1,9 @@
+import datetime
+import enum
+import io
 import json
 import re
+import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -18,6 +22,7 @@ from protean.ir.generators.schema_writer import (
     write_all_schemas,
     write_schemas,
 )
+from protean.utils import fqn
 
 
 def _f(type_name: str, **extra: Any) -> dict[str, Any]:
@@ -91,6 +96,24 @@ class TestAvroMapping:
         assert field["aliases"] == ["old_name"]
 
 
+class Level(enum.IntEnum):
+    LOW = 1
+    HIGH = 2
+
+
+class Box(Aggregate):
+    name = String()
+
+
+class Packed(Event, part_of=Box):
+    counts: dict[str, int]
+    levels: dict[str, Level]
+    flags: dict[str, bool]
+    ratios: dict[str, float]
+    ids: dict[str, uuid.UUID]
+    days: dict[str, datetime.date]
+
+
 class TestAvroRoundTrip:
     def test_generated_schema_parses_with_fastavro(self):
         fastavro = pytest.importorskip("fastavro")
@@ -108,6 +131,37 @@ class TestAvroRoundTrip:
         # parse_schema raises on an invalid schema.
         parsed = fastavro.parse_schema(schema)
         assert parsed["name"].endswith("OrderPlaced")
+
+    def test_event_with_dicts_of_scalars_round_trips(self, test_domain):
+        fastavro = pytest.importorskip("fastavro")
+        test_domain.register(Box)
+        test_domain.register(Packed)
+        test_domain.init(traverse=False)
+        item_id = uuid.uuid4()
+        day = datetime.date(2026, 1, 2)
+        payload = Packed(
+            counts={"a": 1},
+            levels={"a": Level.HIGH},
+            flags={"a": True},
+            ratios={"a": 1.5},
+            ids={"a": item_id},
+            days={"a": day},
+        ).to_dict()
+
+        schemas = generate_avro_schemas(test_domain.to_ir())
+        schema = fastavro.parse_schema(schemas[fqn(Packed)])
+        buffer = io.BytesIO()
+        fastavro.schemaless_writer(buffer, schema, payload)
+        buffer.seek(0)
+
+        assert fastavro.schemaless_reader(buffer, schema) == {
+            "counts": {"a": 1},
+            "levels": {"a": 2},
+            "flags": {"a": True},
+            "ratios": {"a": 1.5},
+            "ids": {"a": item_id},
+            "days": {"a": day},
+        }
 
 
 class TestProtobufMapping:
@@ -324,17 +378,42 @@ class TestAvroComplexFields:
         assert types["owner"] == "string"
 
     @pytest.mark.parametrize(
-        ("content_type", "items"),
-        [(None, "string"), ("Integer", "long"), ("Identifier", "string")],
-        ids=["no-content-type", "integer-items", "identifier-items-are-plain-strings"],
+        ("container", "avro_container", "item_key"),
+        [
+            ("List", "array", "items"),
+            ("Set", "array", "items"),
+            ("Dict", "map", "values"),
+        ],
     )
-    def test_list_becomes_array_of_its_content_type(self, content_type, items):
-        field = {"kind": "standard", "type": "List", "required": True}
+    @pytest.mark.parametrize(
+        ("content_type", "avro_type"),
+        [
+            (None, "string"),
+            ("Any", "string"),
+            ("String", "string"),
+            ("Identifier", "string"),
+            ("Auto", "string"),
+            ("Bytes", "string"),
+            ("Decimal", "string"),
+            ("Duration", "string"),
+            ("Time", "string"),
+            ("Integer", "long"),
+            ("Float", "double"),
+            ("Boolean", "boolean"),
+            ("UUID", {"type": "string", "logicalType": "uuid"}),
+            ("Date", {"type": "int", "logicalType": "date"}),
+            ("DateTime", {"type": "long", "logicalType": "timestamp-millis"}),
+        ],
+    )
+    def test_collection_items_take_the_avro_type_of_the_content_type(
+        self, container, avro_container, item_key, content_type, avro_type
+    ):
+        field = _f(container, required=True)
         if content_type is not None:
             field["content_type"] = content_type
-        schema = generate_avro_schema(_elem("E", {"values": field}))
-        values = next(f for f in schema["fields"] if f["name"] == "values")
-        assert values["type"] == {"type": "array", "items": items}
+        schema = generate_avro_schema(_elem("E", {"entries": field}))
+        [entries] = schema["fields"]
+        assert entries["type"] == {"type": avro_container, item_key: avro_type}
 
     def test_unresolvable_target_falls_back_to_map(self):
         schema = generate_avro_schema(
