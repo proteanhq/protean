@@ -18,8 +18,10 @@ from protean import (
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.utils.dlq import (
+    SubscriptionInfo,
     _infer_stream_category,
     _is_partitioned_process_manager,
+    collect_dlq_stream_brokers,
     collect_dlq_streams,
     collect_failed_streams,
     command_dispatcher_fqn,
@@ -626,6 +628,70 @@ class TestDiscoverSubscriptions:
             assert "webhooks:dlq" in streams
         finally:
             domain.close()
+
+
+class OrdersFeed(Subscriber, stream="testdlqbrokers::orders", broker="external"):
+    def __call__(self, payload: dict) -> None:
+        pass
+
+
+class OrdersFeedAudit(Subscriber, stream="testdlqbrokers::orders", broker="external"):
+    def __call__(self, payload: dict) -> None:
+        pass
+
+
+class OrdersHandler(EventHandler, stream_category="orders"):
+    pass
+
+
+@pytest.mark.no_test_domain
+class TestCollectDLQBrokers:
+    @pytest.fixture
+    def domain(self):
+        domain = Domain(name="TestDLQBrokers")
+        domain.config["brokers"] = {
+            "external": {"provider": "inline"},
+            "default": {"provider": "inline"},
+        }
+        domain.config["server"]["priority_lanes"] = {"enabled": True}
+        for element in (OrdersHandler, OrdersFeed, OrdersFeedAudit):
+            domain.register(element)
+        domain.init(traverse=False)
+        yield domain
+        domain.close()
+
+    def test_each_stream_is_paired_once_with_the_broker_that_holds_it(self, domain):
+        assert collect_dlq_stream_brokers(domain) == [
+            ("testdlqbrokers::orders:dlq", "default"),
+            ("testdlqbrokers::orders:backfill:dlq", "default"),
+            ("testdlqbrokers::orders:dlq", "external"),
+        ]
+
+    def test_a_stream_name_on_two_brokers_is_listed_once(self, domain):
+        assert collect_dlq_streams(domain) == [
+            "testdlqbrokers::orders:dlq",
+            "testdlqbrokers::orders:backfill:dlq",
+        ]
+
+
+@pytest.mark.parametrize(
+    "backfill, expected",
+    [
+        ("orders:backfill:dlq", ["orders:dlq", "orders:backfill:dlq"]),
+        (None, ["orders:dlq"]),
+    ],
+    ids=["backfill_present", "backfill_none"],
+)
+def test_dlq_streams_lists_the_backfill_stream_only_when_present(backfill, expected):
+    info = SubscriptionInfo(
+        handler_name="TestHandler",
+        handler_fqn="test.TestHandler",
+        stream_category="orders",
+        dlq_stream="orders:dlq",
+        backfill_dlq_stream=backfill,
+        broker_name="default",
+    )
+    assert info.dlq_streams == expected
 
 
 def _real_failed_streams(domain: Domain) -> set[str]:
