@@ -347,6 +347,8 @@ paths = [
     "tests/docs/reference/adapters/eventstore/test_message_db.py",
     "docs_src/guides/getting-started/es-tutorial/",
     "tests/docs/guides/getting_started/test_es_tutorial_operations.py",
+    "docs_src/guides/testing/fixtures-and-patterns/integration_ready/",
+    "tests/docs/guides/testing/test_fixtures_and_patterns.py",
 ]
 markers = ["message_db"]
 enables = ["postgresql", "sqlite", "redis"]

@@ -156,28 +156,11 @@ in `TEST_DB` fails the run instead of quietly falling back to memory:
 --8<-- "guides/testing/fixtures-and-patterns/integration_ready/test_provider.py:provider_check"
 ```
 
-To run the broker and the event store on real infrastructure in the same run,
-add them to the `postgresql` branch of `app_fixture`:
+Set `REDIS_URL` to run the broker on Redis, and `MESSAGE_DB_URL` to run the event
+store on Message DB. Each works alone or together with `TEST_DB`.
 
-```python
-# fragment
-if db_provider == "postgresql":
-    domain.config["databases"]["default"] = {
-        "provider": "postgresql",
-        "database_uri": os.environ["DATABASE_URL"],
-    }
-    domain.config["brokers"]["default"] = {
-        "provider": "redis",
-        "URI": os.environ["REDIS_URL"],
-    }
-    domain.config["event_store"] = {
-        "provider": "message_db",
-        "database_uri": os.environ["MESSAGE_DB_URL"],
-    }
-```
-
-`DomainFixture` clears each of them after every test, so point the three
-variables at servers used only for tests.
+`DomainFixture` clears each of them after every test, so point every
+URL at a server used only for tests.
 
 ## Element classes in tests
 
