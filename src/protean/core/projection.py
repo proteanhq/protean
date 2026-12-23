@@ -681,7 +681,8 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
             plain base class marks.
             Or it is not abstract and declares a unique ``str`` field, or a
             ``str`` identifier while it is stored in a database, with no
-            ``max_length``.
+            ``max_length``. An ``auto()`` identifier on the ``uuid`` identity
+            strategy needs none.
         NotSupportedError: The projection marks more than one identifier
             field, or names neither a database nor a cache.
     """

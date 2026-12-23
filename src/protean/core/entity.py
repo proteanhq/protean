@@ -2203,7 +2203,8 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
 
     Raises:
         IncorrectUsageError: A concrete entity declares a unique or identifier
-            ``str`` field with no ``max_length``.
+            ``str`` field with no ``max_length``. An ``auto()`` identifier on
+            the ``uuid`` identity strategy needs none.
     """
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None

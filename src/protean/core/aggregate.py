@@ -908,7 +908,8 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
 
     Raises:
         IncorrectUsageError: A concrete aggregate declares a unique or
-            identifier ``str`` field with no ``max_length``.
+            identifier ``str`` field with no ``max_length``. An ``auto()``
+            identifier on the ``uuid`` identity strategy needs none.
     """
     _normalize_aggregate_opts(opts)
 
