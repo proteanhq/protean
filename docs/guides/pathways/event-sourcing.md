@@ -92,9 +92,9 @@ aggregate. These elements are specific to event sourcing:
 
 An event-sourced aggregate stores its events through one of the [Event Store
 adapters](../../reference/adapters/index.md#event-store).
-The event store also carries commands and events on every path, and fact
-events, which capture the full aggregate state at each save, are
-available on state-stored aggregates too.
+The event store also carries commands and events on every path.
+[Fact events](#fact-events), which carry the full aggregate state, are available
+on state-stored aggregates too.
 
 ## Guided Reading Order
 
@@ -172,9 +172,11 @@ handler. If one is missing, `raise_()` raises `IncorrectUsageError`.
 
 ### Fact Events
 
-When `fact_events=True` is set on an aggregate, Protean generates one fact
-event each time the repository saves the aggregate with new events, however many
-events the save holds. A fact event carries the complete state of the aggregate
+When `fact_events=True` is set on an event-sourced aggregate, Protean generates
+one fact event each time the repository saves the aggregate with new events,
+however many events the save holds. A state-stored aggregate gets one when the
+repository saves it for the first time, or saves a change to its fields or child
+entities. A fact event carries the complete state of the aggregate
 at that save, so downstream consumers can build
 projections without replaying the full event history.
 
