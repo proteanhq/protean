@@ -714,7 +714,8 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
         projection_cls.meta_.database = None
 
     if not projection_cls.meta_.abstract:
-        # A cache has no column, so its identifier needs no length.
+        # A cache has no column, so its identifier needs no length unless an
+        # `Index` names it, which `validate_indexes` checks at `Domain.init()`.
         refuse_unbounded_key_strings(
             projection_cls, domain, check_identifier=not projection_cls.meta_.cache
         )

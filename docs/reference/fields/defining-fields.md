@@ -69,11 +69,11 @@ class Product(Aggregate):
 The rule covers fields declared with a `str` annotation, with or without
 `field()` or `auto()`, and a `str` field with `choices`. A field function
 chooses its own column, so `String()`, `Text()`, `Identifier()` and `Auto()`
-stay outside it. The rule skips abstract elements, commands and events. A
-cache-backed projection checks `unique=True` and skips the identifier. An
-`auto()` identifier annotated `str` on the `uuid` strategy needs no
-`max_length`. `Domain.init()` checks each field again, after every alias and
-setting is in place.
+stay outside it. The rule skips abstract elements, commands and events. The
+identifier of a cache-backed projection needs no `max_length` unless an `Index`
+lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
+strategy needs no `max_length`. `Domain.init()` checks each field again, after
+every alias and setting is in place.
 
 Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a
 value over 36 characters for that identifier raises `ValidationError`. On the

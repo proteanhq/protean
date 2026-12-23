@@ -5,7 +5,7 @@ An ``auto()`` identifier annotated ``str`` on the ``uuid`` strategy needs none.
 
 import pytest
 
-from protean import Projection
+from protean import Index, Projection
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -84,6 +84,20 @@ class TestCacheProjection:
         test_domain.init(traverse=False)
 
         assert Session(token="t" * 64).token == "t" * 64
+
+    def test_an_identifier_str_in_an_index_raises_at_init(self, test_domain):
+        class Session(Projection, cache="default", indexes=[Index("token")]):
+            token: str = field(identifier=True)
+
+        test_domain.register(Session)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert (
+            "Index `Index('token')` on Projection `Session` names `token`, a `str` "
+            "with no `max_length`" in str(exc.value)
+        )
 
     def test_a_unique_str_raises(self, test_domain):
         class Session(Projection, cache="default"):
