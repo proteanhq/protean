@@ -538,8 +538,10 @@ This section configures OpenTelemetry distributed tracing and metrics.
 
 When disabled (the default), Protean sets up no exporter. A global
 `TracerProvider` that the application sets still receives the spans of Protean's
-domain and engine code, and a global `MeterProvider` receives the metrics.
-Requires `pip install "protean[telemetry]"`.
+domain and engine code, and a global `MeterProvider` receives the metrics. These
+global providers need only the OpenTelemetry API and SDK packages.
+`pip install "protean[telemetry]"` installs both, with the exporters and the
+FastAPI instrumentation.
 
 Read more in [OpenTelemetry Integration](../../guides/server/opentelemetry.md).
 
