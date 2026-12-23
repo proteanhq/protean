@@ -820,12 +820,12 @@ class DomainValidator:
     def _warn_low_pool_size(self) -> None:
         """Warn when a database's ``pool_size`` is below the production default.
 
-        Skipped when ``PROTEAN_ENV`` is ``development`` or ``testing``, where
-        small pools are intentional. The memory provider has no pool and is
+        Skipped when ``PROTEAN_ENV`` is ``development``, ``test`` or ``testing``,
+        where small pools are intentional. The memory provider has no pool and is
         skipped too.
         """
         env = get_env()
-        if env in ("development", "testing"):
+        if env in ("development", "test", "testing"):
             return
 
         databases = self._domain.config.get("databases", {})

@@ -52,8 +52,11 @@ def test_the_plugin_registers_the_documented_markers(bare_root):
         pytest.param(
             ["--protean-env=staging"],
             {"PROTEAN_ENV": "production"},
-            "production",
+            "staging",
             id="already-set",
+        ),
+        pytest.param(
+            [], {"PROTEAN_ENV": "production"}, "production", id="shell-over-default"
         ),
     ],
 )

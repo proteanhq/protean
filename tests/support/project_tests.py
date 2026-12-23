@@ -25,8 +25,8 @@ def project_env(project: Path) -> dict[str, str]:
     The project's ``src/`` goes on ``PYTHONPATH``. ``VIRTUAL_ENV`` is dropped so
     it cannot point the child at a different interpreter or source tree than
     ``sys.executable``. ``PROTEAN_ENV`` and ``PROTEAN_DEBUG`` are dropped too:
-    Protean's pytest plugin only sets ``PROTEAN_ENV`` with ``setdefault``, so a
-    value exported in the parent shell would leak into the child run.
+    Protean's pytest plugin keeps a ``PROTEAN_ENV`` it finds, so a value exported
+    in the parent shell would leak into the child run.
     ``DATABASE_URL`` would point the project's ``domain.toml`` at another
     database, and ``PYTEST_ADDOPTS`` could reorder or filter the child's tests.
     """
@@ -52,11 +52,13 @@ def run_tests_in(
     sources: Sequence[Path],
     into: str = "tests",
     env: Mapping[str, str] | None = None,
+    args: Sequence[str] = (),
 ) -> subprocess.CompletedProcess[str]:
     """Copy *sources* into ``project/into`` and run pytest on the copies.
 
     pytest runs from *project*, so it uses the project's own configuration and
-    ``conftest.py`` files. *env* adds variables over :func:`project_env`.
+    ``conftest.py`` files. *env* adds variables over :func:`project_env`, and
+    *args* adds pytest options.
     The caller gets the finished process, also when a test in the child fails.
     """
     target = project / into
@@ -77,6 +79,7 @@ def run_tests_in(
             "-p",
             "no:cacheprovider",
             "-q",
+            *args,
             *copies,
         ],
         cwd=project,

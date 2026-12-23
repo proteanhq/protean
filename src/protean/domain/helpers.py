@@ -6,6 +6,12 @@ import os
 logger = logging.getLogger(__name__)
 
 
+# ``protean verify`` sets this variable for its pytest child. The pytest plugin
+# then keeps a ``PROTEAN_ENV`` that is set and ignores ``--protean-env``, which the
+# project's ``addopts`` can hold.
+ENV_PINNED_VAR = "_PROTEAN_ENV_PINNED"
+
+
 def get_env() -> str:
     """Return the app environment from :envvar:`PROTEAN_ENV`, or ``'production'``."""
     return os.environ.get("PROTEAN_ENV") or "production"

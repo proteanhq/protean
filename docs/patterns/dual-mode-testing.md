@@ -140,9 +140,9 @@ the base configuration, replacing the adapter providers. Leftover keys like
 ### 3. The `--protean-env` Pytest Option
 
 Protean's pytest plugin registers a `--protean-env` CLI option (default:
-`test`) that sets `PROTEAN_ENV` before test collection. Domain instances read
-`domain.toml` at construction time, and pytest imports domain modules during
-collection, so the overlay that the option names applies to every domain:
+`test`) that sets `PROTEAN_ENV` before pytest loads `conftest.py`. Domain
+instances read `domain.toml` at construction time, so the overlay that the
+option names applies to a domain imported in a `conftest.py` or a test module:
 
 ```shell
 # Real adapters (default)
@@ -152,10 +152,11 @@ pytest                            # PROTEAN_ENV=test
 pytest --protean-env memory       # PROTEAN_ENV=memory
 ```
 
-Test code and `conftest.py` stay the same in both modes. The plugin sets
-`PROTEAN_ENV` only when it is unset, so a `PROTEAN_ENV` already set in your
-shell wins over the option and over its `test` default. Run
-`unset PROTEAN_ENV` before `pytest --protean-env`.
+Test code and `conftest.py` stay the same in both modes. The option replaces a
+`PROTEAN_ENV` already set in your shell. A plain `pytest` keeps the shell's
+value, as the
+[plugin reference](../reference/testing/pytest-plugin.md#cli-options)
+describes.
 
 ---
 

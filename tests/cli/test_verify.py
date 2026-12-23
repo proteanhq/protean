@@ -870,6 +870,56 @@ class TestVerifyEnv:
         assert result.exit_code == 0, result.tests_output
         assert result.stages["tests"]["passed"] == 1
 
+    @pytest.mark.parametrize(
+        "name, value",
+        [
+            ("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1"),
+            ("PYTEST_ADDOPTS", "-p no:protean"),
+            ("PYTEST_ADDOPTS", "-p protean --protean-env=test"),
+            ("PYTEST_ADDOPTS", "-n1 --protean-env=test"),
+        ],
+    )
+    def test_env_applies_however_the_project_loads_the_plugin(
+        self, tmp_path, monkeypatch, name, value
+    ):
+        monkeypatch.setenv(name, value)
+        tests_dir = _copy_test(tmp_path / "tests", "env_scrubbed")
+        result = run_verify(_CLEAN_DOMAIN, str(tests_dir), env="memory")
+        assert result.exit_code == 0, result.tests_output
+        assert result.stages["tests"]["passed"] == 1
+
+    def test_env_applies_when_a_conftest_registers_the_plugin(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+        monkeypatch.setenv("PYTEST_ADDOPTS", "--protean-env=test")
+        tests_dir = _copy_test(tmp_path / "tests", "env_scrubbed")
+        shutil.copyfile(CHILD_CHECKS / "registers_plugin.py", tests_dir / "conftest.py")
+        result = run_verify(_CLEAN_DOMAIN, str(tests_dir), env="memory")
+        assert result.exit_code == 0, result.tests_output
+        assert result.stages["tests"]["passed"] == 1
+
+    def test_a_plugin_that_sets_protean_env_changes_the_tests_stage(
+        self, tmp_path, monkeypatch
+    ):
+        tests_dir = _copy_test(tmp_path / "tests", "env_scrubbed")
+        shutil.copy(CHILD_CHECKS / "sets_env_plugin.py", tmp_path)
+        monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+        monkeypatch.setenv("PYTEST_ADDOPTS", "-p sets_env_plugin --protean-env=test")
+        result = run_verify(_CLEAN_DOMAIN, str(tests_dir), env="test")
+        assert result.exit_code == 0, result.tests_output
+        assert result.stages["tests"]["passed"] == 1
+
+    def test_a_pytest_run_the_tests_start_uses_its_own_option(self, tmp_path):
+        tests_dir = _copy_test(tmp_path / "tests", "starts_pytest")
+        (tests_dir / "nested").mkdir()
+        shutil.copyfile(
+            CHILD_CHECKS / "env_scrubbed.py", tests_dir / "nested" / "inner.py"
+        )
+        result = run_verify(_CLEAN_DOMAIN, str(tests_dir), env="test")
+        assert result.exit_code == 0, result.tests_output
+        assert result.stages["tests"]["passed"] == 1
+
     def test_surrounding_spaces_are_stripped_from_env(self, tmp_path, monkeypatch):
         monkeypatch.delenv("PROTEAN_ENV", raising=False)
         domain, record = _write_env_recording_domain(tmp_path)
