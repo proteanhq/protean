@@ -1,9 +1,9 @@
 """The empty-value rule on a field that an element takes from a plain mixin."""
 
-from typing import Generic, TypeVar
+from typing import Annotated, Any, Generic, TypeVar, Union
 
 import pytest
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, StringConstraints, field_validator
 
 from protean import Aggregate, Entity, Projection, Query, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -218,6 +218,107 @@ class TestAMixinBeforeABaseElementThatHasTheField:
 
         assert _messages(memo_cls, tags=[]) == {"tags": [_NO_ITEMS]}
         assert memo_cls(tags=[1]).tags == [1]
+
+    @pytest.mark.parametrize(
+        "body", ["<!--nothing-->", ""], ids=["empty-once-sanitized", "empty"]
+    )
+    @pytest.mark.parametrize(
+        "declared",
+        [
+            lambda: field(min_length=0, sanitize=True),
+            lambda: String(sanitize=True),
+            lambda: field(min_length=0),
+        ],
+        ids=["field", "field-function", "domain-default"],
+    )
+    def test_a_sanitized_base_field_refuses_a_value_that_sanitizing_empties(
+        self, test_domain, register, declared, body
+    ):
+        pytest.importorskip("bleach")
+        test_domain.config["field_defaults"] = {"sanitize": True}
+
+        class Note(Aggregate):
+            body: str = declared()
+
+        class Memo(BodyMixin, Note):
+            pass
+
+        register(Note, Memo)
+
+        assert Note(body="<!--nothing-->").body == ""
+        assert list(_messages(Memo, body=body)) == ["body"]
+        assert Memo(body="<!--nothing-->a").body == "a"
+
+    def test_a_maximum_of_zero_on_a_base_string_raises_naming_the_field(self):
+        class Note(Aggregate):
+            body: str = field(min_length=0, max_length=0)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Memo(BodyMixin, Note):
+                pass
+
+        assert str(exc.value) == (
+            "Field `body` of `Memo` has a `max_length` of 0 from a base class, and "
+            "its annotation on `BodyMixin` refuses an empty value. To allow an "
+            "empty value, declare the field on `Memo` with `min_length=0`."
+        )
+
+    def test_a_maximum_of_zero_on_a_base_list_raises_naming_the_field(self):
+        class Note(Aggregate):
+            tags: list[str] = field(min_length=0, max_length=0)
+
+        with pytest.raises(IncorrectUsageError, match="Field `tags` of `Memo`"):
+
+            class Memo(TagsMixin, Note):
+                pass
+
+    def test_a_maximum_of_zero_in_string_constraints_raises_naming_the_field(self):
+        class Named(BaseModel):
+            body: Annotated[str, StringConstraints(max_length=0)]
+
+        with pytest.raises(IncorrectUsageError, match="Field `body` of `Memo`"):
+
+            class Memo(BodyMixin, Named, Aggregate):
+                pass
+
+    def test_a_base_union_of_other_types_stays_as_the_base_declares_it(self, register):
+        class PayloadMixin:
+            payload: dict[str, Any] | list[Any]
+
+        class Named(BaseModel):
+            payload: int | str
+
+        class Memo(PayloadMixin, Named, Aggregate):
+            pass
+
+        memo_cls = register(Memo)
+
+        assert memo_cls(payload=3).payload == 3
+        assert memo_cls(payload="").payload == ""
+
+    @pytest.mark.parametrize(
+        "annotation",
+        [dict[str, Any] | list[Any], Union[dict[str, Any], list[Any]]],  # noqa: UP007
+        ids=["bar", "typing-union"],
+    )
+    def test_a_base_union_of_a_dict_and_a_list_refuses_empty_values(
+        self, register, annotation
+    ):
+        class PayloadMixin:
+            payload: dict[str, Any] | list[Any]
+
+        class Named(BaseModel):
+            payload: annotation
+
+        class Memo(PayloadMixin, Named, Aggregate):
+            pass
+
+        memo_cls = register(Memo)
+
+        assert list(_messages(memo_cls, payload=[])) == ["payload"]
+        assert list(_messages(memo_cls, payload={})) == ["payload"]
+        assert memo_cls(payload=[1]).payload == [1]
 
     def test_the_base_keeps_its_own_field(self, register):
         class Note(Aggregate):

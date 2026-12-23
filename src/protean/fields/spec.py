@@ -41,7 +41,7 @@ from typing import (
 )
 from uuid import UUID
 
-from annotated_types import MinLen
+from annotated_types import GroupedMetadata, MaxLen, MinLen
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -1039,7 +1039,7 @@ def _sanitize_after_validator(spec: FieldSpec) -> AfterValidator | None:
         return None
 
     return AfterValidator(
-        _make_sanitize_validator(
+        _Sanitizer(
             _effective_min_length(spec),
             spec.max_length,
             always=spec.sanitize is True,
@@ -4086,12 +4086,14 @@ def _apply_mixin_floors(
     Raises:
         IncorrectUsageError: A field with a floor has a mutable or callable
             default, or a default that its validation or its floor refuses.
+            A copied field has a ``max_length`` below its floor.
     """
     copied_annots: dict[str, Any] = {}
     for mixin, name, annotation, value in _mixin_fields(cls, own_annots):
         floored = _floored_field(cls, mixin, name, annotation, value)
         if floored is None:
             continue
+        _check_floored_maximum(cls, mixin, name, floored)
         _check_floored_default(cls, name, annotation, floored, pre_validated)
         if floored.annotation is not None:
             copied_annots[name] = floored.annotation
@@ -4228,7 +4230,7 @@ def _floored_copy(annotation: Any, copied: FieldInfo) -> FieldInfo | None:
         # The floor goes before the field's validators, so Pydantic applies it to
         # the type and the error counts characters for a ``str``.
         rest = [item for item in metadata if not isinstance(item, MinLen)]
-        metadata = [MinLen(min_length), *rest]
+        metadata = [MinLen(min_length), *_with_sanitized_floor(rest, min_length)]
     if (
         item_type is not None
         and copied_type == python_type
@@ -4244,11 +4246,49 @@ def _floored_copy(annotation: Any, copied: FieldInfo) -> FieldInfo | None:
 
 
 def _floor_type(python_type: Any) -> Any:
-    """Return ``str`` for a ``Literal`` of strings, the class of a collection, or the type itself."""
+    """Return what two types must share for a floor to pass from one to the other.
+
+    A ``Literal`` of strings gives ``str``, and a collection gives its class. A
+    union of lists and dicts gives ``Union``, and any other union gives itself.
+    """
     origin = get_origin(python_type)
+    if origin is types.UnionType or origin is Union:
+        return Union if _is_collection_type(python_type) else python_type
     if origin is Literal and all(isinstance(c, str) for c in get_args(python_type)):
         return str
     return origin or python_type
+
+
+def _with_sanitized_floor(metadata: list[Any], min_length: int) -> list[Any]:
+    """Return ``metadata`` with ``min_length`` as the minimum its sanitizer checks."""
+    return [
+        AfterValidator(replace(item.func, min_length=min_length))
+        if isinstance(item, AfterValidator) and isinstance(item.func, _Sanitizer)
+        else item
+        for item in metadata
+    ]
+
+
+def _check_floored_maximum(
+    cls: type, mixin: type, name: str, floored: FieldInfo
+) -> None:
+    """Raise when a mixin field's ``max_length`` is below its floor."""
+    bounds: list[Any] = []
+    for item in floored.metadata:
+        # ``StringConstraints(max_length=0)`` and ``Len(0, 0)`` hold their bounds
+        # in a group.
+        bounds.extend(item if isinstance(item, GroupedMetadata) else [item])
+    floor = max((b.min_length for b in bounds if isinstance(b, MinLen)), default=0)
+    maximum = min(
+        (b.max_length for b in bounds if isinstance(b, MaxLen)), default=floor
+    )
+    if maximum < floor:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{cls.__name__}` has a `max_length` of {maximum} "
+            f"from a base class, and its annotation on `{mixin.__name__}` refuses "
+            f"an empty value. To allow an empty value, declare the field on "
+            f"`{cls.__name__}` with `min_length=0`."
+        )
 
 
 def _check_floored_default(
@@ -5102,10 +5142,9 @@ def _coerce_sanitize_flag(raw: Any) -> bool:
     )
 
 
-def _make_sanitize_validator(
-    min_length: int | None, max_length: int | None, always: bool
-) -> Callable[[Any], Any]:
-    """Build a validator that sanitizes a string and checks its length bounds.
+@dataclass(frozen=True)
+class _Sanitizer:
+    """A validator that sanitizes a string and checks its length bounds.
 
     The validator returns the sanitized value. Escaping makes a string longer.
     Stripping comments and attributes makes it shorter. The validator checks
@@ -5121,34 +5160,37 @@ def _make_sanitize_validator(
             ``False`` for an unset ``sanitize`` option: sanitize only when the
             active domain sets ``[field_defaults] sanitize = true``, and
             otherwise return the value unchanged with no length check.
-
-    Returns:
-        A validator that raises ``PydanticCustomError`` when the sanitized
-        string is outside the length bounds.
     """
 
-    def _sanitize(v: Any) -> Any:
+    min_length: int | None
+    max_length: int | None
+    always: bool
+
+    def __call__(self, v: Any) -> Any:
+        """Return the sanitized value.
+
+        Raises:
+            PydanticCustomError: The sanitized string is outside the length bounds.
+        """
         # No domain has registered the field when it is built. The validator reads
         # the domain setting on each call instead.
-        if not always and not _domain_default_sanitize():
+        if not self.always and not _domain_default_sanitize():
             return v
         cleaned = _sanitize_string(v)
         if isinstance(cleaned, str):
             length = len(cleaned)
             # Pydantic's own length error types, so a field's ``max_length``
             # or ``min_length`` text covers this check too.
-            if max_length is not None and length > max_length:
+            if self.max_length is not None and length > self.max_length:
                 raise PydanticCustomError(
                     "string_too_long",
                     f"String has {length} characters after sanitization, "
-                    f"exceeding max_length of {max_length}",
+                    f"exceeding max_length of {self.max_length}",
                 )
-            if min_length is not None and length < min_length:
+            if self.min_length is not None and length < self.min_length:
                 raise PydanticCustomError(
                     "string_too_short",
                     f"String has {length} characters after sanitization, "
-                    f"below min_length of {min_length}",
+                    f"below min_length of {self.min_length}",
                 )
         return cleaned
-
-    return _sanitize

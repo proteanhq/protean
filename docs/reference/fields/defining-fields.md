@@ -86,7 +86,8 @@ A mixin can come before a base element that has a field with the same name, as
 in `class Memo(BodyMixin, Note)`. When `body` is a `str` on both, `Memo` refuses
 `""`, even when `Note` declares `min_length=0` or the choice `""`. When neither
 the mixin nor `Memo` gives `body` a value, the field keeps the type, the default
-and the other constraints that `Note` declares.
+and the other constraints that `Note` declares. When `Note` declares
+`max_length=0`, creating `Memo` raises `IncorrectUsageError`.
 
 The rules skip a mixin field in these cases:
 
