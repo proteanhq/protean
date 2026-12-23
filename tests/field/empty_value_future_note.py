@@ -97,5 +97,50 @@ class FutureTypingItem(Entity, part_of=FutureTypingBasket):
     sku: str
 
 
+class FutureLinesMixin:
+    lines: list[FutureLine]
+    picks: Optional[list[FutureLine]]  # noqa: UP045
+    spare: list[FutureLine] | None = None
+    first: FutureLine | None
+
+
+class FutureMixedOrder(FutureLinesMixin, Aggregate):
+    pass
+
+
+class FutureQuotedLinesMixin:
+    quoted: "list[FutureLine]"  # noqa: UP037
+    alias: typing.List[FutureLine]  # noqa: UP006
+    inside: Optional["list[FutureLine]"]  # noqa: UP037, UP045
+
+
+class FutureQuotedMixedOrder(FutureQuotedLinesMixin, Aggregate):
+    pass
+
+
+class FutureGroupsMixin:
+    rows: list[FutureLine]
+    by_sku: dict[str, FutureLine]
+    unique: set[FutureLine] | None
+
+
+class FutureGroups(Aggregate):
+    rows: list[str] = field(min_length=0)
+    by_sku: dict[str, str] = field(min_length=0)
+    unique: set[str] = field(min_length=0)
+
+
+class FutureMixedGroups(FutureGroupsMixin, FutureGroups):
+    pass
+
+
+class FutureItemMixin:
+    line: FutureLine
+
+
+class FutureItem(FutureItemMixin, Aggregate):
+    pass
+
+
 class FutureLine(ValueObject):
     sku: str

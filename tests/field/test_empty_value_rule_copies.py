@@ -18,6 +18,8 @@ from tests.field.empty_value_future_note import (
     FutureClassVarOrder,
     FutureLine,
     FutureMaybeOrder,
+    FutureMixedGroups,
+    FutureMixedOrder,
     FutureNestedMaybeOrder,
     FutureNestedOrder,
     FutureNote,
@@ -27,6 +29,7 @@ from tests.field.empty_value_future_note import (
     FutureQuotedItemOrder,
     FutureQuotedLiftedOrder,
     FutureQuotedMaybeOrder,
+    FutureQuotedMixedOrder,
     FutureQuotedOrder,
     FutureTypingBasket,
     FutureTypingDictOrder,
@@ -156,6 +159,62 @@ class TestACopyKeepsTheSourceFloor:
         assert fact["fields"]["body"]["min_length"] == 1
         assert fact["fields"]["code"]["min_length"] == 3
         assert fact["fields"]["caption"]["min_length"] == 0
+
+
+class TestACopyKeepsTheFloorOfAMixinField:
+    @pytest.fixture
+    def note_cls(self, test_domain):
+        class NoteMixin:
+            body: str
+            slots: list[str]
+            meta: dict[str, int]
+            tags: list[str] | None = None
+
+        class Note(NoteMixin, Aggregate, fact_events=True):
+            pass
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+        return Note
+
+    @pytest.fixture(params=["fact_event", "value_object"])
+    def copy_cls(self, request, note_cls):
+        if request.param == "fact_event":
+            return note_cls._fact_event_cls
+        return value_object_from_entity(note_cls)
+
+    _VALID = {"body": "b", "slots": ["a"], "meta": {"a": 1}}
+
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            ({"body": ""}, "String should have at least 1 character"),
+            ({"slots": []}, "List should have at least 1 item after validation, not 0"),
+            ({"slots": [""]}, "item 0: String should have at least 1 character"),
+            ({"tags": [""]}, "item 0: String should have at least 1 character"),
+            (
+                {"meta": {}},
+                "Dictionary should have at least 1 item after validation, not 0",
+            ),
+        ],
+        ids=["body", "slots", "slot-item", "tag-item", "meta"],
+    )
+    def test_the_copy_refuses_what_the_source_refuses(self, copy_cls, change, message):
+        with pytest.raises(ValidationError) as exc:
+            copy_cls(**{**self._VALID, **change})
+
+        [name] = change
+        assert exc.value.messages == {name: [message]}
+
+    def test_the_copy_holds_what_the_source_accepts(self, copy_cls):
+        copy = copy_cls(**self._VALID, tags=None)
+
+        assert (copy.body, copy.slots, copy.meta, copy.tags) == (
+            "b",
+            ["a"],
+            {"a": 1},
+            None,
+        )
 
 
 class TestValueObjectFromEntity:
@@ -470,6 +529,81 @@ class TestPostponedAnnotations:
 
         assert isinstance(fields(basket_cls)["items"], HasMany)
         assert [item.sku for item in basket.items] == ["a"]
+
+    @pytest.fixture
+    def mixed_order_cls(self, test_domain):
+        test_domain.register(FutureMixedOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+        return FutureMixedOrder
+
+    @pytest.mark.parametrize("name", ["lines", "picks"])
+    def test_a_mixin_list_of_a_class_declared_later_refuses_the_empty_list(
+        self, mixed_order_cls, name
+    ):
+        valid = {"lines": [FutureLine(sku="a")], "picks": None, "first": None}
+
+        with pytest.raises(ValidationError) as exc:
+            mixed_order_cls(**{**valid, name: []})
+
+        assert exc.value.messages == {
+            name: ["List should have at least 1 item after validation, not 0"]
+        }
+
+    def test_a_mixin_list_of_a_class_declared_later_holds_accepted_values(
+        self, mixed_order_cls
+    ):
+        line = FutureLine(sku="a")
+
+        order = mixed_order_cls(lines=[line], picks=None, spare=[], first=None)
+
+        assert (order.lines, order.picks, order.spare, order.first) == (
+            [line],
+            None,
+            [],
+            None,
+        )
+
+    @pytest.mark.parametrize("name", ["quoted", "alias", "inside"])
+    def test_a_quoted_or_typing_alias_mixin_list_refuses_only_the_empty_list(
+        self, test_domain, name
+    ):
+        test_domain.register(FutureQuotedMixedOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+        line = FutureLine(sku="a")
+        valid = {"quoted": [line], "alias": [line], "inside": None}
+
+        with pytest.raises(ValidationError) as exc:
+            FutureQuotedMixedOrder(**{**valid, name: []})
+
+        assert list(exc.value.messages) == [name]
+        order = FutureQuotedMixedOrder(**{**valid, name: [line]})
+        assert getattr(order, name) == [line]
+        assert FutureQuotedMixedOrder(**valid).inside is None
+
+    @pytest.mark.parametrize(
+        "name, empty, kind",
+        [
+            ("rows", [], "List"),
+            ("by_sku", {}, "Dictionary"),
+            ("unique", set(), "Set"),
+        ],
+    )
+    def test_a_mixin_collection_of_a_class_declared_later_floors_the_base_field(
+        self, test_domain, name, empty, kind
+    ):
+        test_domain.register(FutureMixedGroups)
+        test_domain.init(traverse=False)
+        valid = {"rows": ["a"], "by_sku": {"a": "b"}, "unique": {"a"}}
+
+        with pytest.raises(ValidationError) as exc:
+            FutureMixedGroups(**{**valid, name: empty})
+
+        assert exc.value.messages == {
+            name: [f"{kind} should have at least 1 item after validation, not 0"]
+        }
+        assert FutureMixedGroups(**valid).unique == {"a"}
 
 
 @pytest.mark.no_test_domain
