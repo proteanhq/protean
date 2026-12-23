@@ -8265,7 +8265,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="free-form-json-annotations-accept-only-json-content">Free-form JSON annotations accept only JSON content</strong></td>
-<td>A field annotated <code>dict[str, Any]</code>, <code>list[Any]</code>, <code>list[dict[str, Any]]</code> or <code>dict[str, Any] &#124; list[Any]</code> raises <code>ValidationError</code> for content JSON cannot hold, as <code>Dict()</code> does. An enricher that returns such a value makes <code>raise_()</code> or <code>domain.process()</code> raise.</td>
+<td>A field annotated <code>dict[str, Any]</code>, <code>list[Any]</code>, <code>list[dict[str, Any]]</code> or <code>dict[str, Any] &#124; list[Any]</code> raises <code>ValidationError</code> for content JSON cannot hold, as <code>Dict()</code> does. The check covers a field that an element takes from a plain mixin, when the mixin annotates it with no value or with a plain default, such as <code>None</code>. An enricher that returns such a value makes <code>raise_()</code> or <code>domain.process()</code> raise.</td>
 <td>Convert each value before you assign or return it, as the <a href="#dict-fields-accept-only-json-content"><code>Dict</code> table</a> shows. Pass a list in place of a tuple, set or generator. Keep <code>nan</code> and <code>inf</code> out of events when <code>enable_outbox</code> is on.</td>
 </tr>
 <tr>
