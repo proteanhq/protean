@@ -144,8 +144,7 @@ by its per-stream `position`, and a category or `$all` read pages by
 | **MessageDB** | Gapless `position` | `global_position`, gap-free within a category | `write_message` stored procedure with `expected_version` | Read-your-writes once `append` returns |
 | **sql** | Gapless `position` | `global_position`, ordered within a category. A shared PostgreSQL store can commit a lower position after a higher one across categories ([limitations](adapters/eventstore/sql.md#limitations)) | One transaction checks the expected version and inserts under a lock (per category on PostgreSQL, the whole file on SQLite), and a unique `(stream_name, position)` constraint backs the check ([how writes stay consistent](adapters/eventstore/sql.md#how-writes-stay-consistent)) | Read-your-writes once the write commits. A store that shares `default` holds its events until the Unit of Work commits. A store with its own `database_uri` commits each write at once |
 
-The `sql` store's design record,
-[ADR-0048](../adr/0048-sql-event-store.md), is still *Proposed*.
+[ADR-0048](../adr/0048-sql-event-store.md) is the `sql` store's design record.
 
 ### Known exceptions {#event-store-exceptions}
 
@@ -178,8 +177,8 @@ The `sql` store's design record,
     with its outbox rows. On a provider without transactions, such as
     Elasticsearch, the row can be saved while its outbox row is lost, and that
     event stays unpublished.
-    [ADR-0015](../adr/0015-event-store-append-as-durable-anchor.md) is still
-    *Proposed*, and this behavior can change.
+    [ADR-0015](../adr/0015-event-store-append-as-durable-anchor.md) records the
+    commit order. This behavior can change.
 
 ---
 
@@ -479,8 +478,9 @@ not part of CI.
 
 - **Delivery of `published` events across bounded contexts**: Whether a
   `published=True` event carries a delivery guarantee to external subscribers
-  is not settled yet
-  ([ADR-0002](../adr/0002-event-publication-visibility.md), *Proposed*).
+  is not settled yet. [ADR-0002](../adr/0002-event-publication-visibility.md)
+  records the `published` option and the broker routing, and does not decide
+  this guarantee.
 - **Nested Units of Work**: An inner Unit of Work has no commit of its own; see
   [Known exceptions](#persistence-exceptions) under Aggregate persistence.
 

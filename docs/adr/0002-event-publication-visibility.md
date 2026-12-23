@@ -1,6 +1,8 @@
 # ADR-0002: Event Publication and Visibility for Cross-BC Boundaries
 
-**Status:** Proposed
+**Status:** Accepted
+
+> Amended December 2026, see the amendment on external broker routing in Consequences.
 
 **Date:** March 2026
 
@@ -84,6 +86,13 @@ This ADR remains in **Proposed** status because the exact mechanism for external
 routing of published events is still under evaluation. The `published` declaration exists
 in the framework, but the server's dispatch logic for routing published events to external
 brokers is being refined.
+
+*Amended (December 2026, #2991): Protean routes published events to
+external brokers through the outbox, and the status is Accepted. With the
+outbox on, the Unit of Work writes one outbox row per published event for each
+broker listed in `outbox.external_brokers`, beside the row for the internal
+broker. See
+[External Event Dispatch](../guides/server/external-event-dispatch.md).*
 
 ## Alternatives Considered
 

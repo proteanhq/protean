@@ -1,6 +1,6 @@
 # ADR-0015: Event-Store Append as the Durable Anchor in the Commit Sequence
 
-**Status:** Proposed
+**Status:** Accepted
 
 > Amended November and December 2026, see the amendments to decision 1 and
 > [ADR-0048](0048-sql-event-store.md).

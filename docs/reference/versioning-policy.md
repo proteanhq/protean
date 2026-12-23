@@ -30,6 +30,11 @@ not a courtesy.
     Protean deprecates a name first where a shim is practical, and every
     deprecation keeps the two-minor window under [Removals](#removals).
 
+    Before 1.0, a patch release may carry a defect fix that changes documented
+    behavior. The changelog marks each such entry **Breaking**, and the
+    migration guide for that minor gives the upgrade step under the patch
+    version.
+
 ## Enforce it in CI
 
 Do not read release notes hoping to spot what applies to you. Make the contract
@@ -55,7 +60,7 @@ check` holds no rule for a framework deprecation, so it reports none of them.
 
 | Position | Example | What it may contain |
 |----------|---------|---------------------|
-| **Patch** | 1.2.0 → 1.2.1 | Bug fixes only. Never an API change, except a security fix. |
+| **Patch** | 1.2.0 → 1.2.1 | From 1.0, bug fixes only. Never an API change, except a security fix. Before 1.0, the same rule holds with one exception: a defect fix may change documented behavior, as [Before 1.0](#the-contract) states. |
 | **Minor** | 1.2 → 1.3 | Where change lands: new features, new deprecations, behavior flags flipped after their warning release, schema changes with shipped migrations, and the removal of anything already deprecated. May break code that ignored its warnings. May not break code that had none. |
 | **Major** | 1.x → 2.0 | A shift in what Protean claims to do. See below. |
 
@@ -93,13 +98,18 @@ warning-driven upgrade path. In both projects, an application that runs clean
 under the deprecation warnings is ready for the next series. Protean uses
 per-version warning classes for the same reason SQLAlchemy does.
 
-Both projects follow the same pattern. Patches change no API, breaking changes
-arrive in minor versions, and majors are kept for a categorical shift.
+Both projects follow the same pattern. Breaking changes arrive in minor
+versions, majors are kept for a categorical shift, and patches change no API.
+For Protean, the patch rule applies in full from 1.0. Before 1.0, a defect fix in
+a patch may change documented behavior.
 
 The two projects differ on the deprecation window. SQLAlchemy may remove a
 deprecated API in the next minor, and its minors come about once a year.
-Protean ships a minor every quarter, so it keeps a deprecated API for at least
-two minors.
+Protean's minors come more often, so it keeps a deprecated API for at least two
+minors. Each minor has a target date in the first week of a quarter, as
+[ADR-0004](../adr/0004-release-workflow-and-breaking-change-policy.md#release-cadence)
+states. The 2026 minors shipped on 10 April (0.15.0), 29 June (0.16.0),
+4 August (0.17.0) and 21 October (0.18.0).
 
 Protean also differs from SQLAlchemy in its contract. SQLAlchemy allows "some risk of
 non-backwards compatibility" in a minor even outside previously-deprecated
@@ -116,6 +126,15 @@ model. Those are shifts you need to think about rather than mechanically patch.
 
 A renamed parameter will never cost you a major upgrade. Nor will it be left
 permanently wrong to avoid one.
+
+---
+
+## Supported releases
+
+Only the latest minor line receives security and bug-fix patches. When a new
+minor ships, the previous line stops receiving them.
+[`SECURITY.md`](https://github.com/proteanhq/protean/blob/main/SECURITY.md#supported-versions)
+lists the supported versions.
 
 ---
 

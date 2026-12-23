@@ -101,7 +101,9 @@ A deprecated Stable API keeps working, with a warning, for at least two minor
 releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2
 at the earliest. The warning names the release that removes it. A security fix
 may remove an API sooner. Before 1.0, a minor release may also change a Stable
-API without a deprecation period, and its migration guide lists each change.
+API without a deprecation period, and a patch release may carry a defect fix
+that changes documented behavior. The migration guide for that minor lists each
+change.
 The [versioning policy](./reference/versioning-policy.md) states the full
 contract. The [stable surface](./reference/stable-surface.md) lists the names
 it covers.
