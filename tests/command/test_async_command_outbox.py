@@ -501,6 +501,45 @@ class TestADatabaseCommitThatFailsAfterTheAppend:
 
         assert [row.data["title"] for row in _command_rows(bank)] == ["Dune"]
 
+    def test_a_row_that_one_database_committed_is_not_saved_in_another(
+        self, test_domain, monkeypatch
+    ):
+        class LedgerOpened(Event, part_of="Ledger"):
+            ledger_id: str
+
+        class Ledger(Aggregate, event_sourced=True, database="ledgers"):
+            ledger_id: str = field(identifier=True)
+
+            @apply
+            def opened(self, event: LedgerOpened) -> None:
+                self.ledger_id = event.ledger_id
+
+        class Report(Aggregate, database="reporting"):
+            name: str
+
+        class CreateReport(Command, part_of=Report):
+            name: str
+
+        for name in ("ledgers", "reporting"):
+            test_domain.config["databases"][name] = {"provider": "memory"}
+        _init(test_domain, Account, Opened, Ledger, LedgerOpened, Report, CreateReport)
+
+        def fail(session):
+            raise RuntimeError("connection lost")
+
+        # ``default`` commits before ``ledgers``.
+        monkeypatch.setattr(test_domain.databases["ledgers"], "_commit", fail)
+
+        with UnitOfWork():
+            test_domain.repository_for(Account).add(Account.open("A1"))
+            ledger = Ledger(ledger_id="L1")
+            ledger.raise_(LedgerOpened(ledger_id="L1"))
+            test_domain.repository_for(Ledger).add(ledger)
+            test_domain.process(CreateReport(name="Loans"))
+
+        assert [row.data["name"] for row in _command_rows(test_domain)] == ["Loans"]
+        assert _rows(test_domain, "reporting") == []
+
     def test_a_second_failure_is_logged_with_the_command_id(
         self, bank, monkeypatch, caplog
     ):

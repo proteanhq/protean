@@ -309,6 +309,12 @@ class UnitOfWork:
         # discards them.
         self._queued_commands: list[BaseCommand] = []
 
+        # The provider whose outbox gets each queued command's row, by command
+        # id. A second save after a failed commit must use the same outbox. One
+        # database can have committed the row before another failed, and two
+        # outboxes would publish the command twice.
+        self._queued_command_providers: dict[str, str] = {}
+
         # True once those rows could not be saved although the commit stands. The
         # after-commit callbacks then leave the commands' idempotency keys
         # unrecorded, so a repeat of the key submits the command again.
@@ -829,6 +835,7 @@ class UnitOfWork:
         try:
             with UnitOfWork() as uow:
                 uow._queued_commands.extend(self._queued_commands)
+                uow._queued_command_providers.update(self._queued_command_providers)
         except Exception:
             self._queued_commands_lost = True
             logger.exception(
@@ -1006,6 +1013,7 @@ class UnitOfWork:
         self._before_commit = []
         self._deferred_commands = []
         self._queued_commands = []
+        self._queued_command_providers = {}
         self._queued_commands_lost = False
         self._pending_idempotency_results = {}
         self._state_undo = _StateUndo()
@@ -1291,7 +1299,10 @@ def _build_outbox_rows(
         # Only these providers have a processor that publishes the row.
         written.intersection_update(_outbox_provider_names(uow.domain))
         for command in uow._queued_commands:
-            provider_name = _command_provider(command, written, settings)
+            provider_name = uow._queued_command_providers.setdefault(
+                command._metadata.headers.id,
+                _command_provider(command, written, settings),
+            )
             messages.setdefault(provider_name, []).append(command)
 
     outbox_rows: list[tuple[OutboxRepository, Outbox]] = []
