@@ -822,3 +822,237 @@ class TestHttpWideEventSampling:
         events = _http_lines(captured.out + captured.err, "custom.event")
         assert len(events) == 1
         assert "sampling_decision" not in events[0]
+
+
+class _RecordingHandler(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+@pytest.mark.no_test_domain
+class TestDirectStructlogEventSampling:
+    # Each test calls ``structlog.get_logger`` after ``configure_logging``, because
+    # structlog caches the processor chain on a logger's first use.
+
+    def setup_method(self) -> None:
+        structlog.reset_defaults()
+        structlog.contextvars.clear_contextvars()
+        _clear_root_logger()
+        _clear_access_logger()
+
+    def teardown_method(self) -> None:
+        _clear_root_logger()
+        _clear_access_logger()
+        structlog.contextvars.clear_contextvars()
+        structlog.reset_defaults()
+
+    def _records(self, rate: float, **logging_config) -> list[logging.LogRecord]:
+        """Configure sampling at *rate* and return the list the root handler fills."""
+        sampling = {
+            "enabled": True,
+            "default_rate": rate,
+            "critical_streams": ["Pay*"],
+        }
+        domain = Domain(
+            root_path=str(Path(__file__).parent),
+            name="DirectStructlogSampling",
+            config={"logging": {"sampling": sampling, **logging_config}},
+        )
+        domain.configure_logging(level="INFO", format="json")
+        handler = _RecordingHandler()
+        logging.getLogger().addHandler(handler)
+        return handler.records
+
+    @pytest.mark.parametrize("name", ["protean.access", "protean.access.http"])
+    def test_partial_rate_draws_once(self, name, monkeypatch):
+        records = self._records(0.5)
+        draws: list[float] = []
+
+        class _Draws:
+            @staticmethod
+            def random() -> float:
+                draws.append(0.6 if draws else 0.4)
+                return draws[-1]
+
+        monkeypatch.setattr(protean_logging, "random", _Draws)
+
+        structlog.get_logger(name).info("probe.event")
+
+        assert draws == [0.4]
+        assert len(records) == 1
+        assert records[0].sampling_decision == "kept"
+        assert records[0].sampling_rule == "random"
+        assert records[0].sampling_rate == 0.5
+
+    @pytest.mark.parametrize("name", ["protean.access", "protean.access.http"])
+    @pytest.mark.parametrize(
+        ("fields", "rule"),
+        [
+            ({"status": "slow"}, "slow"),
+            ({"status": "failed"}, "error"),
+            ({"message_type": "PayNow"}, "critical_stream"),
+        ],
+    )
+    def test_always_keep_rules_hold_at_zero_rate(self, name, fields, rule, capsys):
+        records = self._records(0.0)
+
+        structlog.get_logger(name).info("probe.event", **fields)
+
+        assert len(records) == 1
+        assert records[0].sampling_decision == "kept"
+        assert records[0].sampling_rule == rule
+        assert records[0].sampling_rate == 1.0
+        captured = capsys.readouterr()
+        lines = _http_lines(captured.out + captured.err, "probe.event")
+        assert len(lines) == 1
+        assert lines[0]["sampling_rule"] == rule
+
+    def test_redacted_status_still_keeps_slow_event(self, capsys):
+        records = self._records(0.0, redact=["status"])
+
+        structlog.get_logger("protean.access").info("probe.event", status="slow")
+
+        assert len(records) == 1
+        assert records[0].sampling_rule == "slow"
+        captured = capsys.readouterr()
+        lines = _http_lines(captured.out + captured.err, "probe.event")
+        assert len(lines) == 1
+        assert lines[0]["status"] == "[REDACTED]"
+
+    @pytest.mark.parametrize(
+        ("level", "fields", "rule"),
+        [
+            (logging.ERROR, {"status": "slow", "message_type": "PayNow"}, "error"),
+            (logging.INFO, {"status": "slow", "message_type": "PayNow"}, "slow"),
+            (logging.INFO, {"message_type": "PayNow"}, "critical_stream"),
+            (logging.INFO, {}, "random"),
+        ],
+    )
+    def test_first_matching_rule_wins(self, level, fields, rule):
+        records = self._records(1.0)
+
+        structlog.get_logger("protean.access").log(level, "probe.event", **fields)
+        logging.getLogger("protean.access").log(level, "probe.event", extra=fields)
+
+        assert [record.sampling_rule for record in records] == [rule, rule]
+
+    @pytest.mark.parametrize(
+        "name", ["protean.access", "protean.access.http", "protean.access.custom"]
+    )
+    def test_plain_event_dropped_at_zero_rate(self, name):
+        records = self._records(0.0)
+
+        structlog.get_logger(name).info("probe.event")
+
+        assert records == []
+
+    def test_other_logger_is_not_sampled(self):
+        records = self._records(0.0)
+
+        structlog.get_logger("protean.engine").info("probe.event")
+
+        assert len(records) == 1
+        assert not hasattr(records[0], "sampling_decision")
+        assert isinstance(records[0].msg, dict)
+        assert records[0].msg["event"] == "probe.event"
+        assert "sampling_decision" not in records[0].msg
+
+    def test_stdlib_extra_cannot_bypass_sampling(self):
+        records = self._records(0.0)
+
+        logging.getLogger("protean.access").info(
+            "probe.event", extra={"sampling_decision": "kept"}
+        )
+
+        assert records == []
+
+    @pytest.mark.parametrize("name", ["protean.access", "protean.access.http"])
+    def test_stdlib_dict_message_cannot_bypass_sampling(self, name):
+        records = self._records(0.0)
+
+        logging.getLogger(name).info(
+            {
+                "event": "probe.event",
+                "sampling_decision": "kept",
+                "sampling_rule": "random",
+                "sampling_rate": 1.0,
+            }
+        )
+
+        assert records == []
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"sampling_decision": "mine"},
+            {"sampling_decision": "mine", "sampling_rule": "manual"},
+            {"sampling_decision": "mine", "sampling_rate": 0.25},
+            {"sampling_rule": "manual", "sampling_rate": 0.25},
+        ],
+    )
+    def test_application_keyword_cannot_bypass_sampling(self, fields):
+        records = self._records(0.0)
+
+        structlog.get_logger("protean.access").info("probe.event", **fields)
+
+        assert records == []
+
+    def test_application_context_cannot_bypass_sampling(self):
+        records = self._records(0.0)
+        structlog.contextvars.bind_contextvars(sampling_decision="mine")
+
+        structlog.get_logger("protean.access").info("probe.event")
+
+        assert records == []
+
+    @pytest.mark.parametrize("name", ["protean.access", "protean.access.http"])
+    def test_application_event_with_all_three_fields_is_kept(self, name):
+        records = self._records(0.0)
+
+        structlog.get_logger(name).info(
+            "probe.event",
+            sampling_decision="mine",
+            sampling_rule="manual",
+            sampling_rate=0.25,
+        )
+
+        assert len(records) == 1
+        assert records[0].sampling_decision == "mine"
+        assert records[0].sampling_rule == "manual"
+        assert records[0].sampling_rate == 0.25
+
+    def test_application_decision_on_error_renders_only_its_own_field(self, capsys):
+        records = self._records(0.0)
+
+        structlog.get_logger("protean.access").error(
+            "probe.event", sampling_decision="mine"
+        )
+
+        assert len(records) == 1
+        assert records[0].sampling_rule == "error"
+        captured = capsys.readouterr()
+        lines = _http_lines(captured.out + captured.err, "probe.event")
+        assert len(lines) == 1
+        assert lines[0]["sampling_decision"] == "mine"
+        assert "sampling_rule" not in lines[0]
+        assert "sampling_rate" not in lines[0]
+
+    def test_application_decision_on_another_nested_logger_is_kept(self):
+        records = self._records(0.0)
+
+        structlog.get_logger("protean.access.custom").info(
+            "probe.event", sampling_decision="mine"
+        )
+
+        assert len(records) == 1
+
+    def test_stdlib_http_record_is_sampled_by_the_filter(self):
+        records = self._records(0.0)
+
+        http_access_logger.info("probe.event")
+
+        assert records == []
