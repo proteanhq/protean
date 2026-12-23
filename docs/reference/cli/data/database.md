@@ -204,13 +204,17 @@ full name. When `unique=True` is removed from a field, the migration drops the
 constraint by the name the database reports. A table the migration creates
 holds its unique constraints inside the table definition, unnamed.
 
-The migration misses a unique constraint change in two cases. On SQLite, a
-constraint made inside the table definition has no name in the database, so
-the migration writes no drop for it. On SQL Server, Alembic cannot read unique
-constraints from the database, so the migration writes no change when a field
-gains or loses `unique=True`. On PostgreSQL, a constraint name must differ from
-the name of every table and index in the schema. The upgrade fails when the
-generated name is already taken, such as by table `order` with a unique
+On SQLite, a constraint made inside the table definition has no name in the
+database. The migration finds the one you removed by its columns. The upgrade
+copies the table without that constraint and keeps the rows. The copy names
+every other unnamed unique constraint of the table `<table>_<columns>_key`. The
+downgrade adds the removed constraint again under a name of that form.
+
+The migration misses a unique constraint change on SQL Server. Alembic cannot
+read unique constraints from that database, so the migration writes no change
+when a field gains or loses `unique=True`. On PostgreSQL, a constraint name must
+differ from the name of every table and index in the schema. The upgrade fails
+when the generated name is already taken, such as by table `order` with a unique
 `line_sku` beside table `order_line` with a unique `sku`.
 
 An index declared with `Index.from_sql` for the provider's database goes into

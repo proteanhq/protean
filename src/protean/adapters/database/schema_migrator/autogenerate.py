@@ -8,7 +8,7 @@ import warnings
 from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any
 
-from alembic.autogenerate import compare_metadata
+from alembic.autogenerate import compare_metadata, renderers
 from alembic.autogenerate.render import _repr_type
 from alembic.operations import ops
 from sqlalchemy import (
@@ -18,7 +18,9 @@ from sqlalchemy import (
     DefaultClause,
     Index,
     MetaData,
+    PrimaryKeyConstraint,
     Table,
+    UniqueConstraint,
     inspect,
     text,
 )
@@ -169,6 +171,21 @@ class _Comparison:
             for model_index in table.indexes
         )
 
+    def _include_unique_constraint(
+        self, constraint: Any, reflected: bool, compare_to: Any
+    ) -> bool:
+        """Return False for a constraint the primary key already enforces.
+
+        One in the database is left out only on SQLite, and only when the model
+        has no match for it.
+        """
+        # The identifier field is marked unique as well as primary. On SQLite, a
+        # table copy that drops an unnamed constraint also names the
+        # identifier's, and Alembic then compares it.
+        if reflected and (compare_to is not None or not self.sqlite):
+            return True
+        return not _is_primary_key(constraint)
+
     def include_object(
         self, obj: Any, name: str | None, type_: str, reflected: bool, compare_to: Any
     ) -> bool:
@@ -197,10 +214,8 @@ class _Comparison:
             return self.owned.normalized(obj.table.schema) == self.owned.normalized(
                 obj.referred_table.schema
             )
-        if type_ == "unique_constraint" and not reflected:
-            # The identifier field is marked unique as well as primary, and the
-            # primary key already makes it unique in the database.
-            return not _is_primary_key(obj)
+        if type_ == "unique_constraint":
+            return self._include_unique_constraint(obj, reflected, compare_to)
         return True
 
     def process_revision_directives(
@@ -212,6 +227,8 @@ class _Comparison:
         _drop_primary_key_nullability(self.owned, script.upgrade_ops)
         _drop_primary_key_nullability(self.owned, script.downgrade_ops)
         if context.dialect.name == "sqlite":
+            # The index rebuild looks for the table copies, which this adds to.
+            _drop_removed_unnamed_uniques(context, self.owned, script)
             _rebuild_indexes_after_copy(context, self.owned, script)
         created = _add_raw_indexes_to_new_tables(
             self.owned, script.upgrade_ops.ops, self.sqlite
@@ -237,8 +254,9 @@ def differences(context: Any, metadata: MetaData) -> list[str]:
     ``<schema>.<table>``. The lines are sorted. The comparison leaves out the
     differences that a generated migration leaves out. It reports a named raw index, or a
     SQLite sort index, that an existing table lacks as ``add_index``, and a SQLite sort
-    index the model no longer declares as ``remove_index``. Nothing is written to the
-    database.
+    index the model no longer declares as ``remove_index``. It reports an unnamed SQLite
+    unique constraint the model no longer declares as ``remove_constraint``. Nothing is
+    written to the database.
 
     Raises:
         ConfigurationError: The database is not at the latest revision of the
@@ -293,6 +311,10 @@ def _compare(migration_context: MigrationContext, metadata: MetaData) -> list[st
     lines += [
         f"remove_index {owned.label(table.schema, table.name)}.{name}"
         for table, name, _ in _stale_sort_indexes(connection, owned)
+    ]
+    lines += [
+        f"remove_constraint {owned.label(table.schema, table.name)}.{','.join(columns)}"
+        for table, columns in _removed_unnamed_uniques(connection, owned)
     ]
     return sorted(lines)
 
@@ -433,6 +455,117 @@ def _unique_constraint_name(
     return _fit_identifier(
         f"{table_name}_{'_'.join(columns)}_key", max_length, in_bytes=True
     )
+
+
+# The name ``_unique_constraint_name`` gives, as a SQLAlchemy naming convention.
+# A migration drops an unnamed constraint by this name, so the two must agree.
+_UNIQUE_NAMING_CONVENTION = {"uq": "%(table_name)s_%(column_0_N_name)s_key"}
+
+
+class _NameUniquesAndModifyTableOps(ops.ModifyTableOps):
+    """Table changes whose SQLite copy first names the unnamed unique constraints."""
+
+
+@renderers.dispatch_for(_NameUniquesAndModifyTableOps)
+def _render_name_uniques_and_modify_table(
+    autogen_context: AutogenContext, op: _NameUniquesAndModifyTableOps
+) -> list[str]:
+    lines: list[str] = renderers.dispatch(ops.ModifyTableOps)(autogen_context, op)
+    # Alembic's renderer has no way to pass ``naming_convention``.
+    header = (
+        f"with op.batch_alter_table({op.table_name!r}, schema={op.schema!r}, "
+        f"naming_convention={_UNIQUE_NAMING_CONVENTION!r}) as batch_op:"
+    )
+    return [header, *lines[1:]]
+
+
+def _drop_removed_unnamed_uniques(
+    context: MigrationContext, owned: _OwnedTables, script: Any
+) -> None:
+    """Drop each constraint :func:`_removed_unnamed_uniques` returns in ``script``.
+
+    The upgrade drops the constraint before the table's other changes. The
+    downgrade creates it again, under a name, after the table's other changes.
+    """
+    connection = context.connection
+    assert connection is not None
+    max_length = _max_identifier_length(context.dialect)
+    for table, columns in _removed_unnamed_uniques(connection, owned):
+        name = _unique_constraint_name(table.name, columns, max_length)
+        upgrade, downgrade = script.upgrade_ops.ops, script.downgrade_ops.ops
+
+        position = _table_ops_position(owned, upgrade, table)
+        if position is None:
+            position = len(upgrade)
+            upgrade.append(ops.ModifyTableOps(table.name, [], schema=table.schema))
+        changes = upgrade[position]
+        # The other changes may drop a column the constraint holds.
+        upgrade[position] = _NameUniquesAndModifyTableOps(
+            changes.table_name,
+            [
+                ops.DropConstraintOp(name, table.name, "unique", schema=table.schema),
+                *changes.ops,
+            ],
+            schema=changes.schema,
+        )
+
+        position = _table_ops_position(owned, downgrade, table)
+        if position is None:
+            position = 0
+            downgrade.insert(0, ops.ModifyTableOps(table.name, [], schema=table.schema))
+        downgrade[position].ops.append(
+            ops.CreateUniqueConstraintOp(name, table.name, columns, schema=table.schema)
+        )
+
+
+def _table_ops_position(
+    owned: _OwnedTables, container_ops: list[Any], table: Table
+) -> int | None:
+    """Return the position of the op that holds the changes to ``table``, or None."""
+    return next(
+        (
+            position
+            for position, op in enumerate(container_ops)
+            if isinstance(op, ops.ModifyTableOps)
+            and owned.table(op.schema, op.table_name) is table
+        ),
+        None,
+    )
+
+
+def _removed_unnamed_uniques(
+    connection: Connection, owned: _OwnedTables
+) -> list[tuple[Table, list[str]]]:
+    """Return the table and columns of each unnamed constraint the model lacks.
+
+    A constraint is matched to the model by its columns, in any order. One on
+    the primary key columns is never returned. Databases other than SQLite name
+    every unique constraint, so they return none.
+    """
+    # SQLite reports a constraint written inside CREATE TABLE without a name,
+    # and Alembic looks for removed constraints only among the named ones.
+    if connection.dialect.name != "sqlite":
+        return []
+    existing = _existing_tables(connection, owned)
+    inspector = inspect(connection)
+    removed: list[tuple[Table, list[str]]] = []
+    for (schema, table_name), table in owned.tables.items():
+        if (schema, table_name) not in existing:
+            continue
+        declared = {
+            frozenset(column.name for column in constraint.columns)
+            for constraint in table.constraints
+            if isinstance(constraint, (PrimaryKeyConstraint, UniqueConstraint))
+        }
+        removed += [
+            (table, constraint["column_names"])
+            for constraint in inspector.get_unique_constraints(
+                table_name, schema=schema
+            )
+            if constraint["name"] is None
+            and frozenset(constraint["column_names"]) not in declared
+        ]
+    return sorted(removed, key=lambda entry: (entry[0].fullname, entry[1]))
 
 
 def _add_raw_indexes_to_new_tables(

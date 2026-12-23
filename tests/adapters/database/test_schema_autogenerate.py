@@ -420,6 +420,23 @@ class TestCompareAcrossSchemas:
             "remove_index reporting.archive.ix_archive_title"
         ]
 
+    def test_an_unnamed_unique_constraint_is_named_with_its_schema(self, connection):
+        """The unowned ``archive`` in the default schema holds one too."""
+        connection.execute(text("DROP TABLE archive"))
+        connection.execute(text("CREATE TABLE archive (other INTEGER, UNIQUE (other))"))
+        connection.execute(
+            text(
+                "CREATE TABLE reporting.archive "
+                "(id VARCHAR(36) NOT NULL PRIMARY KEY, title VARCHAR(50), "
+                "UNIQUE (title))"
+            )
+        )
+        metadata = self.metadata(Column("title", String(50)))
+
+        assert self.compare(connection, metadata) == [
+            "remove_constraint reporting.archive.title"
+        ]
+
 
 class TestCompareASchemaTheDatabaseLacks:
     def test_a_table_in_the_schema_is_reported_missing(self):
@@ -601,6 +618,141 @@ class TestNameUniqueConstraints:
 
     def test_an_absent_container_is_left_alone(self):
         _name_unique_constraints(None, 63)
+
+
+class TestRemovedUnnamedUniques:
+    """A SQLite ``product`` table, compared with a model that holds other constraints."""
+
+    @pytest.fixture
+    def connection(self):
+        engine = sqlalchemy.create_engine("sqlite://")
+        with engine.connect() as connection:
+            yield connection
+        engine.dispose()
+
+    def create_product(self, connection, *constraints):
+        body = ", ".join(
+            [
+                "id VARCHAR(36) NOT NULL PRIMARY KEY",
+                "vendor VARCHAR(20)",
+                "sku VARCHAR(20)",
+                *constraints,
+            ]
+        )
+        connection.execute(text(f"CREATE TABLE product ({body})"))
+
+    def model(self, *constraints):
+        metadata = MetaData()
+        Table(
+            "product",
+            metadata,
+            Column("id", String(36), primary_key=True),
+            Column("vendor", String(20)),
+            Column("sku", String(20)),
+            *constraints,
+        )
+        return metadata
+
+    def context(self, connection, metadata):
+        return MigrationContext.configure(
+            connection, opts=configure_options(metadata, "sqlite", connection)
+        )
+
+    def compare(self, connection, metadata):
+        return _compare(self.context(connection, metadata), metadata)
+
+    def render_upgrade(self, connection, metadata):
+        context = self.context(connection, metadata)
+        script = produce_migrations(context, metadata)
+        _Comparison(metadata, connection).process_revision_directives(
+            context, None, [script]
+        )
+        return render_python_code(
+            script.upgrade_ops, render_as_batch=True, migration_context=context
+        )
+
+    def test_each_constraint_the_model_lacks_is_reported(self, connection):
+        self.create_product(connection, "UNIQUE (vendor, sku)", "UNIQUE (sku)")
+
+        assert self.compare(connection, self.model()) == [
+            "remove_constraint product.sku",
+            "remove_constraint product.vendor,sku",
+        ]
+
+    def test_a_constraint_on_the_primary_key_is_not_reported(self, connection):
+        self.create_product(connection, "UNIQUE (id)")
+
+        assert self.compare(connection, self.model()) == []
+
+    @pytest.mark.parametrize(
+        ("name", "lines"),
+        [(None, []), ("uq_vendor_sku", ["add_constraint product.uq_vendor_sku"])],
+    )
+    def test_a_constraint_matches_the_model_by_its_columns(
+        self, connection, name, lines
+    ):
+        """Alembic compares a named one by name, so it reports the name as missing."""
+        self.create_product(connection, "UNIQUE (vendor, sku)")
+        metadata = self.model(UniqueConstraint("sku", "vendor", name=name))
+
+        assert self.compare(connection, metadata) == lines
+
+    def test_a_unique_index_does_not_match_a_constraint(self, connection):
+        self.create_product(connection, "UNIQUE (sku)")
+        connection.execute(text("CREATE UNIQUE INDEX ix_sku ON product (sku)"))
+        metadata = self.model(Index("ix_sku", "sku", unique=True))
+
+        assert self.compare(connection, metadata) == ["remove_constraint product.sku"]
+
+    def test_a_named_constraint_is_reported_once(self, connection):
+        self.create_product(connection, "CONSTRAINT uq_sku UNIQUE (sku)")
+
+        assert self.compare(connection, self.model()) == [
+            "remove_constraint product.uq_sku"
+        ]
+
+    def test_the_rendered_upgrade_drops_each_constraint(self, connection):
+        self.create_product(
+            connection, "UNIQUE (id)", "UNIQUE (vendor, sku)", "UNIQUE (sku)"
+        )
+
+        metadata = self.model()
+        source = self.render_upgrade(connection, metadata)
+
+        assert (
+            "with op.batch_alter_table('product', schema=None, naming_convention="
+            "{'uq': '%(table_name)s_%(column_0_N_name)s_key'}) as batch_op:" in source
+        )
+        context = self.context(connection, metadata)
+        # The first line comes unindented, and the rest indented for a function body.
+        exec(
+            textwrap.dedent(f"    {source}"),
+            {"op": Operations(context), "sa": sqlalchemy},
+        )
+        constraints = sqlalchemy.inspect(connection).get_unique_constraints("product")
+        assert [constraint["column_names"] for constraint in constraints] == [["id"]]
+        assert self.compare(connection, metadata) == []
+
+    def test_an_unaffected_table_renders_as_alembic_does(self, connection):
+        self.create_product(connection, "UNIQUE (sku)")
+        connection.execute(
+            text(
+                "CREATE TABLE vendor "
+                "(id VARCHAR(36) NOT NULL PRIMARY KEY, name VARCHAR(20))"
+            )
+        )
+        metadata = self.model()
+        Table(
+            "vendor",
+            metadata,
+            Column("id", String(36), primary_key=True),
+            Column("name", String(40)),
+        )
+
+        source = self.render_upgrade(connection, metadata)
+
+        assert "with op.batch_alter_table('vendor', schema=None) as batch_op:" in source
+        assert source.count("naming_convention=") == 1
 
 
 class TestMaxIdentifierLength:
