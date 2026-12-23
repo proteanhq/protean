@@ -96,7 +96,8 @@ stream such as `all_orders` usually reads every event on it with
 ### Cross-Aggregate Coordination
 
 When an event on one aggregate's stream must change another aggregate, the
-handler issues a command to that aggregate. See [Changing Another
+handler [issues a command](../../guides/consume-state/event-handlers.md#defining-an-event-handler)
+to that aggregate. See [Changing Another
 Aggregate](./stream-categories.md#changing-another-aggregate) for the example.
 
 For comprehensive details on stream categories, including message organization, routing patterns, event sourcing, and best practices, see the [Stream Categories](./stream-categories.md) guide.
