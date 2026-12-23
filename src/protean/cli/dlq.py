@@ -1,4 +1,4 @@
-"""The ``protean dlq`` commands for the messages in the broker's dead-letter queues."""
+"""The ``protean dlq`` commands for the messages in the brokers' dead-letter queues."""
 
 from __future__ import annotations
 
@@ -9,14 +9,19 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 from rich import print
 from rich.table import Table
+from rich.text import Text
 
 from protean.cli._helpers import handle_cli_exceptions, load_domain
-from protean.port.broker import BrokerCapabilities
-from protean.utils.dlq import collect_dlq_streams, discover_subscriptions
+from protean.port.broker import BrokerCapabilities, newest_failure_first
+from protean.utils.dlq import collect_dlq_stream_brokers
 
 if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.infra.broker import Broker
+
+# Rich's ``print`` reads square brackets in a string as markup, and wraps long lines.
+# Text that comes from a message or a stream name goes through ``typer.echo`` or
+# ``Text``, which print it as it is.
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -26,39 +31,67 @@ def callback() -> None:
     """Manage dead letter queues."""
 
 
-def _get_broker(domain: Domain) -> Broker:
-    """Return the domain's default broker.
+def _supports_dlq(broker: Broker) -> bool:
+    return BrokerCapabilities.DEAD_LETTER_QUEUE in broker.capabilities
 
-    Aborts the command when there is none or it has no dead-letter queues.
+
+def _resolve_dlq_sources(
+    domain: Domain, subscription: str | None
+) -> list[tuple[str, Broker]]:
+    """Return each DLQ stream of ``subscription``, or of every one, with its broker.
+
+    Prints a line for each stream it leaves out because the stream's broker has no
+    dead-letter queues. Aborts the command when the domain has no default broker, when
+    no subscription has that stream category, or when no broker of the selected
+    streams has dead-letter queues. A domain without subscriptions selects no stream,
+    and its default broker decides.
     """
-    broker = domain.brokers.get("default")
-    if broker is None:
+    default_broker = domain.brokers.get("default")
+    if default_broker is None:
         print("Error: No default broker configured in domain.")
         raise typer.Abort()
-    if BrokerCapabilities.DEAD_LETTER_QUEUE not in broker.capabilities:
-        print("Error: Configured broker does not support dead letter queues.")
+
+    stream_brokers = collect_dlq_stream_brokers(domain, subscription)
+    if subscription is not None and not stream_brokers:
+        typer.echo(
+            f"Error: No subscription found for stream category '{subscription}'."
+        )
         raise typer.Abort()
-    return broker
+
+    sources: list[tuple[str, Broker]] = []
+    skipped: list[tuple[str, str]] = []
+    for dlq_stream, broker_name in stream_brokers:
+        broker = domain.brokers[broker_name]
+        if _supports_dlq(broker):
+            sources.append((dlq_stream, broker))
+        else:
+            skipped.append((dlq_stream, broker_name))
+
+    if not sources and (skipped or not _supports_dlq(default_broker)):
+        for name in dict.fromkeys(name for _, name in skipped) or ["default"]:
+            typer.echo(f"Error: Broker '{name}' does not support dead letter queues.")
+        raise typer.Abort()
+    for dlq_stream, broker_name in skipped:
+        typer.echo(
+            f"Skipped '{dlq_stream}': broker '{broker_name}' does not support "
+            "dead letter queues."
+        )
+    return sources
 
 
-def _resolve_dlq_streams(domain: Domain, subscription: str | None) -> list[str]:
-    """Return the DLQ streams of ``subscription``, or of every subscription.
+def _confirm(question: str, sources: list[tuple[str, Broker]]) -> None:
+    """Ask ``question`` and abort the command unless the user agrees.
 
-    Aborts the command when no subscription has that stream category.
+    Names each stream and its broker first when there is more than one.
     """
-    if subscription:
-        infos = discover_subscriptions(domain)
-        streams = []
-        for info in infos:
-            if info.stream_category == subscription:
-                streams.append(info.dlq_stream)
-                if info.backfill_dlq_stream:
-                    streams.append(info.backfill_dlq_stream)
-        if not streams:
-            print(f"Error: No subscription found for stream category '{subscription}'.")
-            raise typer.Abort()
-        return streams
-    return collect_dlq_streams(domain)
+    if len(sources) > 1:
+        for dlq_stream, broker in sources:
+            typer.echo(f"DLQ stream '{dlq_stream}' on broker '{broker.name}'")
+    typer.confirm(question, abort=True)
+
+
+def _print_field(label: str, value: str) -> None:
+    print(Text.assemble((f"{label}:".ljust(17), "bold"), value))
 
 
 def _resolve_target_stream(subscription: str) -> str:
@@ -83,20 +116,27 @@ def list_dlq(
         typer.Option(help="Filter by stream category (e.g. 'shop::order')"),
     ] = None,
     limit: Annotated[
-        int, typer.Option(help="Maximum number of messages to show")
+        int, typer.Option(min=1, help="Maximum number of messages to show")
     ] = 100,
 ) -> None:
     """List failed messages across DLQ streams."""
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
-        broker = _get_broker(derived_domain)
-        dlq_streams = _resolve_dlq_streams(derived_domain, subscription)
+        sources = _resolve_dlq_sources(derived_domain, subscription)
 
-        if not dlq_streams:
+        if not sources:
             print("No subscriptions found in domain.")
             return
 
-        entries = broker.dlq_list(dlq_streams, limit=limit)
+        # Each call returns the newest entries of one stream, so the merged list is
+        # sorted and limited again.
+        entries = newest_failure_first(
+            [
+                entry
+                for dlq_stream, broker in sources
+                for entry in broker.dlq_list([dlq_stream], limit=limit)
+            ]
+        )[:limit]
 
         if not entries:
             print("No DLQ messages found.")
@@ -113,12 +153,14 @@ def list_dlq(
         for entry in entries:
             table.add_row(
                 entry.dlq_id[:16] + "..." if len(entry.dlq_id) > 16 else entry.dlq_id,
-                entry.stream,
-                entry.consumer_group[:30] + "..."
-                if len(entry.consumer_group) > 30
-                else entry.consumer_group,
-                entry.failure_reason,
-                _format_time(entry.failed_at),
+                Text(entry.stream),
+                Text(
+                    entry.consumer_group[:30] + "..."
+                    if len(entry.consumer_group) > 30
+                    else entry.consumer_group
+                ),
+                Text(entry.failure_reason),
+                Text(_format_time(entry.failed_at)),
                 str(entry.retry_count),
             )
 
@@ -139,32 +181,31 @@ def inspect(
     """Show full details of a DLQ message."""
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
-        broker = _get_broker(derived_domain)
-        dlq_streams = _resolve_dlq_streams(derived_domain, subscription)
+        sources = _resolve_dlq_sources(derived_domain, subscription)
 
         entry = None
-        for dlq_stream in dlq_streams:
+        for dlq_stream, broker in sources:
             entry = broker.dlq_get(dlq_stream, dlq_id)
             if entry:
                 break
 
         if not entry:
-            print(f"DLQ message '{dlq_id}' not found.")
+            typer.echo(f"DLQ message '{dlq_id}' not found.")
             raise typer.Abort()
 
-        print(f"[bold]DLQ ID:[/bold]          {entry.dlq_id}")
-        print(f"[bold]Original ID:[/bold]     {entry.original_id}")
-        print(f"[bold]Stream:[/bold]          {entry.stream}")
-        print(f"[bold]Consumer Group:[/bold]  {entry.consumer_group}")
-        print(f"[bold]DLQ Stream:[/bold]      {entry.dlq_stream}")
-        print(f"[bold]Failure Reason:[/bold]  {entry.failure_reason}")
-        print(f"[bold]Failed At:[/bold]       {_format_time(entry.failed_at)}")
-        print(f"[bold]Retry Count:[/bold]     {entry.retry_count}")
+        _print_field("DLQ ID", entry.dlq_id)
+        _print_field("Original ID", entry.original_id)
+        _print_field("Stream", entry.stream)
+        _print_field("Consumer Group", entry.consumer_group)
+        _print_field("DLQ Stream", entry.dlq_stream)
+        _print_field("Failure Reason", entry.failure_reason)
+        _print_field("Failed At", _format_time(entry.failed_at))
+        _print_field("Retry Count", str(entry.retry_count))
         print("\n[bold]Payload:[/bold]")
         display_payload = {
             k: v for k, v in entry.payload.items() if k != "_dlq_metadata"
         }
-        print(json.dumps(display_payload, indent=2, default=str))
+        typer.echo(json.dumps(display_payload, indent=2, default=str))
 
 
 @app.command()
@@ -180,21 +221,22 @@ def replay(
     """Replay a single DLQ message back to its original stream."""
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
-        broker = _get_broker(derived_domain)
-        dlq_streams = _resolve_dlq_streams(derived_domain, subscription)
+        sources = _resolve_dlq_sources(derived_domain, subscription)
 
-        for dlq_stream in dlq_streams:
+        for dlq_stream, broker in sources:
             entry = broker.dlq_get(dlq_stream, dlq_id)
             if entry:
                 target_stream = entry.stream
                 success = broker.dlq_replay(dlq_stream, dlq_id, target_stream)
                 if success:
-                    print(f"Replayed message '{dlq_id}' to stream '{target_stream}'.")
+                    typer.echo(
+                        f"Replayed message '{dlq_id}' to stream '{target_stream}'."
+                    )
                 else:
-                    print(f"Failed to replay message '{dlq_id}'.")
+                    typer.echo(f"Failed to replay message '{dlq_id}'.")
                 return
 
-        print(f"DLQ message '{dlq_id}' not found.")
+        typer.echo(f"DLQ message '{dlq_id}' not found.")
         raise typer.Abort()
 
 
@@ -213,21 +255,26 @@ def replay_all(
     """Replay all DLQ messages for a subscription back to their original stream."""
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
-        broker = _get_broker(derived_domain)
-        dlq_streams = _resolve_dlq_streams(derived_domain, subscription)
+        sources = _resolve_dlq_sources(derived_domain, subscription)
         target_stream = _resolve_target_stream(subscription)
 
         if not yes:
-            typer.confirm(
-                f"Replay all DLQ messages for subscription '{subscription}'?",
-                abort=True,
+            _confirm(
+                f"Replay all DLQ messages for subscription '{subscription}'?", sources
             )
 
         total = 0
-        for dlq_stream in dlq_streams:
-            total += broker.dlq_replay_all(dlq_stream, target_stream)
+        for dlq_stream, broker in sources:
+            count = broker.dlq_replay_all(dlq_stream, target_stream)
+            total += count
+            # A later stream can fail, so each finished stream is reported at once.
+            if len(sources) > 1:
+                typer.echo(
+                    f"Replayed {count} message(s) from '{dlq_stream}' "
+                    f"on broker '{broker.name}'."
+                )
 
-        print(f"Replayed {total} message(s) to stream '{target_stream}'.")
+        typer.echo(f"Replayed {total} message(s) to stream '{target_stream}'.")
 
 
 @app.command()
@@ -245,17 +292,24 @@ def purge(
     """Purge all DLQ messages for a subscription."""
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
-        broker = _get_broker(derived_domain)
-        dlq_streams = _resolve_dlq_streams(derived_domain, subscription)
+        sources = _resolve_dlq_sources(derived_domain, subscription)
 
         if not yes:
-            typer.confirm(
-                f"Purge all DLQ messages for subscription '{subscription}'? This cannot be undone.",
-                abort=True,
+            _confirm(
+                f"Purge all DLQ messages for subscription '{subscription}'? "
+                "This cannot be undone.",
+                sources,
             )
 
         total = 0
-        for dlq_stream in dlq_streams:
-            total += broker.dlq_purge(dlq_stream)
+        for dlq_stream, broker in sources:
+            count = broker.dlq_purge(dlq_stream)
+            total += count
+            # A later stream can fail, so each finished stream is reported at once.
+            if len(sources) > 1:
+                typer.echo(
+                    f"Purged {count} message(s) from '{dlq_stream}' "
+                    f"on broker '{broker.name}'."
+                )
 
         print(f"Purged {total} message(s) from DLQ.")
