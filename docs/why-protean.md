@@ -13,36 +13,7 @@ Four capabilities make that work.
 
 ---
 
-## 1. The domain compiler
-
-Most frameworks treat your domain classes as configuration for database tables or
-API schemas. Protean treats them as a **complete, inspectable specification** of
-your system.
-
-When you define aggregates, entities, value objects, commands, events, and
-handlers, Protean builds an Intermediate Representation (IR). The IR is a
-portable JSON structure of your whole domain topology: element types,
-relationships, field schemas, event flows, handler wiring, and cluster
-boundaries.
-
-```python
---8<-- "why-protean/001/domain.py:compile"
-```
-
-The IR is what everything else builds on: architecture documentation, API spec
-generation, contract testing, schema registries, and visual domain exploration.
-Your domain model is not only runtime code. It is a machine-readable
-specification that tools can analyze, compare, and generate from.
-
-**What this means for you.** Define your domain once in Python. Derive
-documentation, API specs, and contracts from it. Detect breaking changes before
-they ship.
-
-[:material-arrow-right-box: IR Specification](./concepts/internals/ir-specification.md)
-
----
-
-## 2. The always-valid domain
+## 1. The always-valid domain
 
 In most frameworks, validation is something you opt into. You call `validate()`,
 `clean()`, or `is_valid()`, and between those calls your objects can hold any
@@ -85,7 +56,7 @@ invariant checks inside the block and runs them when the block exits. See
 
 ---
 
-## 3. Progressive architecture
+## 2. Progressive architecture
 
 Ambitious systems rarely arrive fully formed, and you do not need to decide your
 final architecture on day one. You add CQRS or event sourcing to each aggregate
@@ -133,6 +104,82 @@ commands and projections, and a third is event-sourced, all in the same domain,
 the same codebase, and the same test suite.
 
 [:material-arrow-right-box: Choose a Path](./guides/pathways/index.md)
+
+---
+
+## 3. The domain compiler
+
+Most frameworks treat your domain classes as configuration for database tables or
+API schemas. Protean treats them as a **complete, inspectable specification** of
+your system.
+
+When you define aggregates, entities, value objects, commands, events, and
+handlers, Protean builds an Intermediate Representation (IR). The IR is a
+portable JSON structure of your whole domain topology: element types,
+relationships, field schemas, event flows, handler wiring, and cluster
+boundaries.
+
+This domain has one aggregate and one event:
+
+```python
+--8<-- "why-protean/001/domain.py:model"
+```
+
+`to_ir()` returns the IR of an initialized domain:
+
+```python
+# fragment
+--8<-- "why-protean/001/domain.py:compile"
+```
+
+This excerpt is part of the entry for `OrderPlaced`:
+
+```json
+{
+  "__type__": "Ordering.OrderPlaced.v1",
+  "__version__": 1,
+  "element_type": "EVENT",
+  "fields": {
+    "order_id": {
+      "kind": "standard",
+      "min_length": 1,
+      "required": true,
+      "type": "String"
+    },
+    "total": {
+      "kind": "standard",
+      "required": true,
+      "type": "Float"
+    }
+  }
+}
+```
+
+`protean ir diff` compares the domain with an IR you saved earlier. It lists
+each breaking change and exits with status 1, so a CI job can stop the release.
+After you remove `total` from `OrderPlaced`, it prints:
+
+```shell
+$ protean ir diff --domain ordering
+...
+Breaking Changes (1):
+  ! Field 'total' removed from EVENT 'ordering.OrderPlaced'
+...
+```
+
+[Compatibility checking](./guides/compatibility-checking.md) shows how to save
+the IR and run the check in CI.
+
+The IR is what everything else builds on: architecture documentation, API spec
+generation, contract testing, schema registries, and visual domain exploration.
+Your domain model is not only runtime code. It is a machine-readable
+specification that tools can analyze, compare, and generate from.
+
+**What this means for you.** Define your domain once in Python. Derive
+documentation, API specs, and contracts from it. Detect breaking changes before
+they ship.
+
+[:material-arrow-right-box: IR Specification](./concepts/internals/ir-specification.md)
 
 ---
 
@@ -204,5 +251,5 @@ The engineering behind these capabilities:
 ## Related reading
 
 - [Applicability charter](./reference/applicability.md): The systems Protean is built for, and the ones it is not.
-- [Comparisons](./concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Comparisons](./concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon Framework and Marten.
 - [Consistency and delivery guarantees](./reference/guarantees.md): What Protean promises for each store.

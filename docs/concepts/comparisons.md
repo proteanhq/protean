@@ -1,12 +1,30 @@
 ---
-description: "How Protean compares with FastAPI and SQLAlchemy, the eventsourcing library, Axon Framework and Marten."
+description: "How Protean compares with FastAPI and SQLAlchemy, Django, the eventsourcing library, KurrentDB, Axon Framework and Marten."
 ---
 
 # Comparisons
 
 Protean is an opinionated Python framework for building event-driven
-applications with Domain-Driven Design. Four other systems provide some of the same building blocks: FastAPI
-with SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+applications with Domain-Driven Design. FastAPI with SQLAlchemy, Django, the
+`eventsourcing` library, KurrentDB, Axon Framework and Marten each provide some
+of the same building blocks.
+
+---
+
+## Summary
+
+"None documented" means that the linked documentation describes no such feature.
+The linked pages were checked in December 2026.
+
+| Tool | Language | License | Event store | Unit of work | Projections | Process managers |
+|---|---|---|---|---|---|---|
+| **Protean** | Python | [Apache 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE) | [In memory, MessageDB or a SQL database](../reference/adapters/eventstore/index.md) | [Yes](../guides/change-state/unit-of-work.md) | [Yes](./building-blocks/projections.md) | [Yes](./building-blocks/process-managers.md) |
+| **FastAPI with SQLAlchemy** | [Python](https://fastapi.tiangolo.com/) | [MIT](https://github.com/fastapi/fastapi/blob/master/LICENSE) and [MIT](https://github.com/sqlalchemy/sqlalchemy/blob/main/LICENSE) | None documented ([FastAPI](https://fastapi.tiangolo.com/features/), [SQLAlchemy](https://docs.sqlalchemy.org/en/20/contents.html)) | [SQLAlchemy `Session`](https://docs.sqlalchemy.org/en/20/orm/session_basics.html#what-does-the-session-do) | None documented ([FastAPI](https://fastapi.tiangolo.com/features/), [SQLAlchemy](https://docs.sqlalchemy.org/en/20/contents.html)) | None documented ([FastAPI](https://fastapi.tiangolo.com/features/), [SQLAlchemy](https://docs.sqlalchemy.org/en/20/contents.html)) |
+| **Django** | [Python](https://www.djangoproject.com/) | [BSD](https://github.com/django/django/blob/main/LICENSE) | [None documented](https://docs.djangoproject.com/en/stable/contents/) | [None documented](https://docs.djangoproject.com/en/stable/contents/). [`atomic()`](https://docs.djangoproject.com/en/stable/topics/db/transactions/#django.db.transaction.atomic) groups queries in a transaction | [None documented](https://docs.djangoproject.com/en/stable/contents/) | [None documented](https://docs.djangoproject.com/en/stable/contents/) |
+| **`eventsourcing`** | [Python](https://pypi.org/project/eventsourcing/) | [BSD](https://github.com/pyeventsourcing/eventsourcing/blob/main/LICENSE) | [In memory, SQLite or PostgreSQL](https://eventsourcing.readthedocs.io/en/stable/topics/persistence.html), and others through extensions | [`Application.save()`](https://eventsourcing.readthedocs.io/en/stable/topics/application.html) records the events of several aggregates together | [Yes](https://eventsourcing.readthedocs.io/en/stable/topics/projection.html) | [Process applications](https://eventsourcing.readthedocs.io/en/stable/topics/system.html), each with a `policy()` |
+| **KurrentDB** | [Clients for Python, Node.js, Java, .NET, Go and Rust](https://docs.kurrent.io/server/latest/quick-start/) | [Kurrent License v1](https://docs.kurrent.io/server/latest/quick-start/), which the OSI has not approved | [KurrentDB is the event store](https://docs.kurrent.io/server/latest/quick-start/) | [None documented](https://docs.kurrent.io/server/latest/features/). [`multi_append_to_stream()`](https://docs.kurrent.io/clients/python/v1.3/appending-events.html) appends to several streams atomically | [In the server, built in or written in JavaScript](https://docs.kurrent.io/server/latest/features/projections/) | [None documented](https://docs.kurrent.io/server/latest/features/) |
+| **Axon Framework 5.4** | [Java and Kotlin, on the JVM](https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/) | [Apache 2.0](https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/), with commercial modules in Axoniq Framework | [In memory or JPA](https://docs.axoniq.io/axon-framework-reference/5.4/events/infrastructure/). Axon Server and PostgreSQL storage need Axoniq Framework | [Yes](https://docs.axoniq.io/axon-framework-reference/5.4/messaging-concepts/processing-context/) | [Event handlers](https://docs.axoniq.io/axon-framework-5-getting-started/5.4/implement-read-model/) update read models | [Written as event handlers](https://docs.axoniq.io/saga-guide/5.4/), or [Workflows](https://docs.axoniq.io/axon-framework-reference/5.4/workflows/) in Axoniq Framework |
+| **Marten** | [.NET](https://martendb.io/) | [MIT](https://github.com/JasperFx/marten/blob/master/LICENSE) | [PostgreSQL](https://martendb.io/) | [`IDocumentSession`](https://martendb.io/documents/sessions#unit-of-work-mechanics) | [Yes](https://martendb.io/events/projections/) | [Sagas in Wolverine](https://wolverinefx.net/guide/durability/marten/sagas.html), a separate library |
 
 ---
 
@@ -39,6 +57,32 @@ Protean's relational database adapters use SQLAlchemy. See
 application calls a Protean domain through the
 [FastAPI integration](../guides/fastapi/index.md).
 
+Choose FastAPI with SQLAlchemy instead when your API mostly reads and writes
+rows and has few business rules.
+
+---
+
+## Django
+
+Django is a
+[high-level Python web framework](https://www.djangoproject.com/), under a BSD
+license. It includes an
+[admin interface](https://docs.djangoproject.com/en/stable/ref/contrib/admin/)
+generated from your models. Each model
+[maps to a single database table](https://docs.djangoproject.com/en/stable/topics/db/models/).
+Django
+[commits each query to the database](https://docs.djangoproject.com/en/stable/topics/db/transactions/)
+unless a transaction is active, and `atomic()` opens a transaction. Saving a
+model
+[does not call its `full_clean()` validation](https://docs.djangoproject.com/en/stable/ref/models/instances/#validating-objects).
+
+A Protean aggregate checks its fields and invariants on every change, so an
+invalid aggregate cannot be saved. Protean has no admin interface, templates or
+user accounts.
+
+Choose Django instead when you need server-rendered pages, user accounts and an
+admin interface over database tables.
+
 ---
 
 ## The `eventsourcing` library
@@ -55,6 +99,7 @@ and takes
 [snapshots](https://eventsourcing.readthedocs.io/en/stable/topics/application.html#snapshotting).
 The library stores events in memory, in
 [SQLite or in PostgreSQL](https://eventsourcing.readthedocs.io/en/stable/topics/persistence.html#postgres-module).
+Extension projects add other stores, such as KurrentDB and DynamoDB.
 A [projection runner](https://eventsourcing.readthedocs.io/en/stable/topics/projection.html)
 processes events into views. A
 [system of process applications](https://eventsourcing.readthedocs.io/en/stable/topics/system.html)
@@ -72,30 +117,59 @@ Projectors update [projections](./building-blocks/projections.md).
 across aggregates. The [server](./async-processing/index.md) processes
 commands and events in the background.
 
+Choose `eventsourcing` instead when every aggregate is event-sourced and you
+want a library that you assemble into your own application structure.
+
+---
+
+## KurrentDB
+
+KurrentDB is an event database,
+[formerly named EventStoreDB](https://github.com/kurrent-io/KurrentDB). Its
+source is available under the
+[Kurrent License v1, which is not an OSI-approved open source license](https://docs.kurrent.io/server/latest/quick-start/).
+Some features need a license key. Applications in any language with a client
+[append events to streams](https://docs.kurrent.io/clients/python/v1.3/appending-events.html),
+and an append can require that the stream is at an expected revision. The server
+runs [projections](https://docs.kurrent.io/server/latest/features/projections/),
+which are built in or written in JavaScript, and
+[persistent subscriptions](https://docs.kurrent.io/server/latest/features/persistent-subscriptions.html)
+deliver events to groups of consumers.
+
+KurrentDB stores events, and your application supplies the domain model.
+Protean supplies the domain model and stores its events through an
+[event store adapter](../reference/adapters/eventstore/index.md). Protean has
+no KurrentDB adapter.
+
+Choose KurrentDB instead when services in several languages share one event
+store and each service has its own domain code.
+
 ---
 
 ## Axon Framework
 
 Axon Framework is
-[a framework for building evolutionary, event-driven microservice systems](https://github.com/AxonFramework/AxonFramework)
-on the JVM, under the Apache License 2.0. AxonIQ
+[an open source framework for message-driven, event-sourced applications](https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/)
+on the JVM. This section describes version 5.4. Axon Framework is under the
+Apache License 2.0. Its vendor
 [sells additional modules as a separate commercial product](https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/),
-Axoniq Framework. Axon Framework
-[integrates with Spring Boot](https://docs.axoniq.io/axon-framework-reference/5.4/spring-boot-integration/).
-In Axon, [commands are messages](https://docs.axoniq.io/axon-framework-reference/5.4/commands/)
-that express an intent to change state.
+Axoniq Framework.
 
-The Axon Framework 4 reference documents
-[aggregates](https://docs.axoniq.io/axon-framework-reference/4.12/axon-framework-commands/modeling/aggregate/),
-[event handlers](https://docs.axoniq.io/axon-framework-reference/4.12/events/event-handlers/),
-[sagas](https://docs.axoniq.io/axon-framework-reference/4.12/sagas/) for
-long-running business transactions, a
-[unit of work](https://docs.axoniq.io/axon-framework-reference/4.12/messaging-concepts/unit-of-work/)
-and [snapshots](https://docs.axoniq.io/axon-framework-reference/4.12/tuning/event-snapshots/#_snapshotting).
-Axon stores events in
-[Axon Server](https://docs.axoniq.io/axon-server-reference/v2026.1/), an event
-store and message delivery system. Axon can also store events in a
-[JPA data source](https://docs.axoniq.io/axon-framework-reference/4.12/events/infrastructure/#JpaEventStorageEngine).
+Axon Framework
+[integrates with Spring Boot](https://docs.axoniq.io/axon-framework-reference/5.4/spring-boot-integration/).
+[Commands are messages](https://docs.axoniq.io/axon-framework-reference/5.4/commands/)
+that express an intent to change state, and
+[event handlers](https://docs.axoniq.io/axon-framework-reference/5.4/events/event-handlers/)
+react to events. A
+[processing context](https://docs.axoniq.io/axon-framework-reference/5.4/messaging-concepts/processing-context/)
+makes the processing of a message atomic. Axon Framework stores events
+[in memory or in a JPA data source](https://docs.axoniq.io/axon-framework-reference/5.4/events/infrastructure/).
+Axoniq Framework adds storage in Axon Server and PostgreSQL.
+In Axon Framework, you write a
+[process manager as an event handler](https://docs.axoniq.io/saga-guide/5.4/).
+[Workflows](https://docs.axoniq.io/axon-framework-reference/5.4/workflows/)
+also coordinate long-running processes. They are part of Axoniq Framework and
+need a license for production use.
 
 Protean has the same building blocks in Python. It has aggregates, commands,
 command handlers, events and event handlers. It also has a
@@ -108,6 +182,9 @@ Protean stores events through its event store port and publishes messages
 through its broker port. Each port has an in-memory adapter for tests and
 development, and adapters for real services, listed in
 [Adapters](../reference/adapters/index.md).
+
+Choose Axon Framework instead when your team builds on the JVM, or needs
+commercial support from the vendor.
 
 ---
 
@@ -142,6 +219,9 @@ projectors in the same process when [event
 processing](../reference/configuration/index.md#event_processing) is set to
 `sync`. The [server](./async-processing/index.md) runs them when event
 processing is `async`.
+
+Choose Marten instead when your application is on .NET and PostgreSQL is its
+only database.
 
 ---
 

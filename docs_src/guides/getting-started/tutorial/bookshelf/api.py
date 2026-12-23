@@ -1,5 +1,6 @@
 # --8<-- [start:full]
 # --8<-- [start:app_setup]
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -13,11 +14,20 @@ from protean.integrations.fastapi import (
     register_exception_handlers,
 )
 
+
 # --8<-- [start:init_domain]
-domain.init()  # traverse=True by default: scans bookshelf/ for elements
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    domain.init()  # traverse=True by default: scans bookshelf/ for elements
+    try:
+        yield
+    finally:
+        domain.close()
+
+
 # --8<-- [end:init_domain]
 
-app = FastAPI(title="Bookshelf API")
+app = FastAPI(title="Bookshelf API", lifespan=lifespan)
 
 app.add_middleware(
     DomainContextMiddleware,

@@ -9,50 +9,69 @@ that only need the latest state rather than reconstructing it from individual
 domain events.
 """
 
-from protean import Aggregate, Domain, Event, EventHandler, Projection, handle
+from protean import (
+    Aggregate,
+    Domain,
+    Event,
+    EventHandler,
+    Index,
+    Projection,
+    ValueObject,
+    handle,
+)
 from protean.fields import Float, Identifier, String, Text
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 
 
+class Money(ValueObject):
+    currency: String(max_length=3, default="USD")
+    amount: Float(required=True)
+
+
 class BookAdded(Event, part_of="Book"):
     book_id: Identifier(required=True)
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
-    price: Float()
+    price_amount: Float()
+
+
+class BookPriceUpdated(Event, part_of="Book"):
+    book_id: Identifier(required=True)
+    new_price: Float(required=True)
 
 
 # --8<-- [start:aggregate]
-class Book(Aggregate, fact_events=True):
+class Book(
+    Aggregate,
+    fact_events=True,
+    indexes=[
+        Index("author"),
+        Index("isbn", unique=True),
+    ],
+):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)
-    price: Float(default=0.0)
+    price = ValueObjectField(Money)
     description: Text()
 
-    @classmethod
-    def add_to_catalog(cls, title, author, isbn=None, price=0.0, description=""):
-        book = cls(
-            title=title,
-            author=author,
-            isbn=isbn,
-            price=price,
-            description=description,
-        )
-        book.raise_(
+    def add_to_catalog(self):
+        self.raise_(
             BookAdded(
-                book_id=book.id,
-                title=book.title,
-                author=book.author,
-                price=price,
+                book_id=self.id,
+                title=self.title,
+                author=self.author,
+                price_amount=self.price.amount if self.price else 0,
             )
         )
-        return book
 
     def update_price(self, new_price: float):
-        self.price = new_price
+        self.price = Money(amount=new_price)
+        self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
 
 
 # --8<-- [end:aggregate]
@@ -95,19 +114,20 @@ class BookReportHandler(EventHandler, part_of=Book):
             return
 
         repo = current_domain.repository_for(BookReport)
+        price = event.price.amount if event.price is not None else None
 
         try:
             report = repo.get(event.id)
             report.title = event.title
             report.author = event.author
-            report.price = event.price
+            report.price = price
             report.isbn = event.isbn or ""  # isbn is optional
         except Exception:
             report = BookReport(
                 book_id=event.id,
                 title=event.title,
                 author=event.author,
-                price=event.price,
+                price=price,
                 isbn=event.isbn or "",  # isbn is optional
             )
 
@@ -127,12 +147,13 @@ if __name__ == "__main__":
 
         # Add a book: triggers both the BookAdded event and a fact event
         print("=== Adding a Book ===")
-        gatsby = Book.add_to_catalog(
+        gatsby = Book(
             title="The Great Gatsby",
             author="F. Scott Fitzgerald",
             isbn="9780743273565",
-            price=12.99,
+            price=Money(amount=12.99),
         )
+        gatsby.add_to_catalog()
         book_repo.add(gatsby)
 
         # Update price: triggers a new fact event with complete state
@@ -146,11 +167,11 @@ if __name__ == "__main__":
         print(f"\nFact events in stream: {len(fact_messages)}")
         for msg in fact_messages:
             event = msg.to_domain_object()
-            print(f"  Title: {event.title}, Price: ${event.price}")
+            print(f"  Title: {event.title}, Price: ${event.price.amount}")
 
         assert len(fact_messages) == 2  # One per state change
         last_fact = fact_messages[-1].to_domain_object()
-        assert last_fact.price == 15.99
+        assert last_fact.price.amount == 15.99
         assert last_fact.title == "The Great Gatsby"
 
         print("\nAll checks passed!")

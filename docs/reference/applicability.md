@@ -139,6 +139,9 @@ Ordinary web, API, and line-of-business backends, and SaaS products, are well
 within what Protean is built to handle. Protean is not designed for the two
 extremes: the lowest-latency work and the highest-volume data processing.
 
+Protean publishes no benchmarks. Measure throughput and latency on a slice of
+your own system, with the stores you plan to run.
+
 Protean is built for systems that grow in complexity, and its scaling model
 follows from that.
 
@@ -179,7 +182,7 @@ applies to your system.
 - [Monitoring](../guides/server/monitoring.md): Watch message processing in the Observatory dashboard.
 - [Dead-letter queues](../guides/server/dead-letter-queues.md): Inspect, replay and purge failed messages.
 - [Server hardening reference](server/hardening.md): Every hardening option and its default.
-- [`protean db`](cli/data/database.md): Create the schema and generate, apply and revert migrations.
+- [`protean db migrate`](cli/data/database.md#protean-db-migrate): Write a migration for the model's changes. `protean db upgrade` applies it.
 
 ---
 
@@ -221,7 +224,7 @@ Protean itself.
 
 - [Hello, Protean!](../guides/getting-started/hello.md): Build and run a real slice in a few minutes.
 - [Why Protean?](../why-protean.md): The four capabilities Protean is built around.
-- [Comparisons](../concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Comparisons](../concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon Framework and Marten.
 - [Consistency & delivery guarantees](guarantees.md): The exact promises per store.
 - [Versioning policy](versioning-policy.md): What a version number promises, so you can plan upgrades.
 - [Stable surface](stable-surface.md): Which parts of Protean the compatibility contract covers.

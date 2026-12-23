@@ -10,12 +10,16 @@ files. Chapter 10 adds ``bookshelf/api.py`` to the package.
 """
 
 import functools
+import importlib
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tomllib
 import types
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,9 +59,9 @@ ch06 = load_example("guides/getting-started/tutorial/ch06/domain.py")
 ch07 = load_example("guides/getting-started/tutorial/ch07/domain.py")
 ch08 = load_example("guides/getting-started/tutorial/ch08/domain.py")
 
-# Chapter 9 is the ``bookshelf`` package. Import its modules before the API, and
-# record what they registered: the API calls ``domain.init()``, whose traversal
-# would register the modules again and hide a module that registers nothing.
+# Chapter 9 is the ``bookshelf`` package. Record what its modules registered before
+# ``domain.init()``, whose traversal registers the elements again and would hide a
+# module that registers nothing.
 import bookshelf
 import bookshelf.commands
 import bookshelf.events
@@ -68,6 +72,10 @@ import bookshelf.projections
 _BOOKSHELF_REGISTERED = set(bookshelf.domain.registry._elements_by_name)
 
 import bookshelf.api
+
+# The API calls ``init()`` when a server starts the app. The tests that call the
+# API through a plain ``TestClient`` start no app, so the domain is initialised here.
+bookshelf.domain.init()
 
 ch12 = load_example("guides/getting-started/tutorial/ch12/domain.py")
 ch13 = load_example("guides/getting-started/tutorial/ch13/domain.py")
@@ -1201,12 +1209,13 @@ class TestTutorialCh15(_TutorialBase):
 
             # Adding the book produces two events: the BookAdded delta event and a
             # fact event.
-            gatsby = ch15.Book.add_to_catalog(
+            gatsby = ch15.Book(
                 title="The Great Gatsby",
                 author="F. Scott Fitzgerald",
                 isbn="9780743273565",
-                price=12.99,
+                price=ch15.Money(amount=12.99),
             )
+            gatsby.add_to_catalog()
             book_repo.add(gatsby)
 
             # The price change raises another fact event with the complete state.
@@ -1218,20 +1227,192 @@ class TestTutorialCh15(_TutorialBase):
             assert len(fact_messages) == 2  # One per state change
 
             last_fact = fact_messages[-1].to_domain_object()
-            assert last_fact.price == 15.99
+            assert last_fact.price.amount == 15.99
             assert last_fact.title == "The Great Gatsby"
 
     def test_report_stores_an_empty_isbn_for_a_book_without_one(self):
         domain = ch15.domain
         with domain.domain_context():
-            book = ch15.Book.add_to_catalog(
-                title="Dune", author="Frank Herbert", price=9.99
+            book = ch15.Book(
+                title="Dune", author="Frank Herbert", price=ch15.Money(amount=9.99)
             )
             domain.repository_for(ch15.Book).add(book)
 
             report = domain.repository_for(ch15.BookReport).get(book.id)
             assert report.title == "Dune"
+            assert report.price == 9.99
             assert report.isbn == ""
+
+    def test_report_has_no_price_for_a_book_without_one(self):
+        domain = ch15.domain
+        with domain.domain_context():
+            book = ch15.Book(title="Dune", author="Frank Herbert")
+            domain.repository_for(ch15.Book).add(book)
+
+            report = domain.repository_for(ch15.BookReport).get(book.id)
+            assert report.price is None
+
+    def test_report_keeps_a_price_whose_values_are_all_falsy(self):
+        domain = ch15.domain
+        with domain.domain_context():
+            book = ch15.Book(
+                title="Dune",
+                author="Frank Herbert",
+                price=ch15.Money(currency="", amount=0),
+            )
+            domain.repository_for(ch15.Book).add(book)
+
+            report = domain.repository_for(ch15.BookReport).get(book.id)
+            assert report.price == 0
+
+
+_BOOK_CLASS = re.compile(
+    r"^class Book\(\n.*?(?=^domain\.register\(Book\)$)", re.MULTILINE | re.DOTALL
+)
+
+
+def _snippet(chapter: str, region: str) -> str:
+    """Return the text a chapter page shows for one region of its ``domain.py``."""
+    source = (Path(_TUTORIAL_DIR) / chapter / "domain.py").read_text(encoding="utf-8")
+    _, _, rest = source.partition(f"# --8<-- [start:{region}]\n")
+    text, end, _ = rest.partition(f"# --8<-- [end:{region}]")
+    assert text and end, f"{chapter} has no region {region}"
+    return text
+
+
+@pytest.fixture
+def package_project(tmp_path, monkeypatch):
+    """Return a project folder that holds the ``bookshelf`` package and chapter 9's config.
+
+    ``import bookshelf`` in the test loads the copy. The original modules come
+    back after the test.
+    """
+    shutil.copytree(
+        Path(_TUTORIAL_DIR) / "bookshelf",
+        tmp_path / "bookshelf",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    (tmp_path / "domain.toml").write_text(
+        _domain_toml("09-project-structure.md"), encoding="utf-8"
+    )
+    monkeypatch.setenv("PROTEAN_ENV", "test")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    originals = {
+        name: module
+        for name, module in sys.modules.items()
+        if name.partition(".")[0] == "bookshelf"
+    }
+    for name in originals:
+        del sys.modules[name]
+
+    yield tmp_path
+
+    copies = [name for name in sys.modules if name.partition(".")[0] == "bookshelf"]
+    for name in copies:
+        del sys.modules[name]
+    sys.modules.update(originals)
+
+
+@pytest.mark.no_test_domain
+class TestTutorialCh15InThePackage:
+    """The chapter's snippets, added to the ``bookshelf`` package as the page says."""
+
+    @staticmethod
+    def _add_chapter_15(project: Path, handler_chapter: str) -> None:
+        package = project / "bookshelf"
+        models = (package / "models.py").read_text(encoding="utf-8")
+        models, replaced = _BOOK_CLASS.subn(
+            lambda _: _snippet("ch15", "aggregate"), models
+        )
+        assert replaced == 1
+        (package / "models.py").write_text(models, encoding="utf-8")
+
+        with (package / "projections.py").open("a", encoding="utf-8") as file:
+            file.write(_snippet("ch15", "projection"))
+
+        page = (DOCS / "guides/getting-started/tutorial/15-fact-events.md").read_text(
+            encoding="utf-8"
+        )
+        [import_line] = re.findall(
+            r"^from bookshelf\.projections import .+\n", page, re.MULTILINE
+        )
+        handlers = (package / "handlers.py").read_text(encoding="utf-8")
+        (package / "handlers.py").write_text(
+            import_line + handlers + _snippet(handler_chapter, "handler"),
+            encoding="utf-8",
+        )
+
+    @pytest.mark.parametrize("handler_chapter", ["ch15", "ch17"])
+    def test_report_follows_the_package_book(self, package_project, handler_chapter):
+        """The report handler reads the ``Money`` price of the package's ``Book`` (#2963)."""
+        self._add_chapter_15(package_project, handler_chapter)
+        package = importlib.import_module("bookshelf")
+        assert Path(package.__file__).is_relative_to(package_project)
+        domain = package.domain
+        domain.init()
+        try:
+            commands = importlib.import_module("bookshelf.commands")
+            models = importlib.import_module("bookshelf.models")
+            projections = importlib.import_module("bookshelf.projections")
+            with domain.domain_context():
+                book_id = domain.process(
+                    commands.AddBook(title="Dune", author="Herbert", price_amount=9.99)
+                )
+                reports = domain.repository_for(projections.BookReport)
+                assert reports.get(book_id).price == 9.99
+
+                repo = domain.repository_for(models.Book)
+                book = repo.get(book_id)
+                book.update_price(12.5)
+                repo.add(book)
+                report = reports.get(book_id)
+                assert (report.title, report.price) == ("Dune", 12.5)
+        finally:
+            domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestTutorialPackageInitialisesOnce:
+    """The domain runs ``init()`` once under ``protean server`` and under an ASGI server."""
+
+    def test_protean_server_registers_each_element_once(self, package_project):
+        """``protean server`` imports ``api.py``, which must not call ``init()`` (#2963)."""
+        # A second ``init()`` replaces the outbox elements, which exist only with
+        # stream subscriptions.
+        (package_project / "domain.toml").write_text(
+            '[server]\ndefault_subscription_type = "stream"\n', encoding="utf-8"
+        )
+        protean = shutil.which("protean", path=str(Path(sys.executable).parent))
+        assert protean is not None
+        # The test environment logs warnings only, and the server logs its start
+        # at info level.
+        env = {k: v for k, v in os.environ.items() if k != "PROTEAN_ENV"}
+
+        result = subprocess.run(
+            [protean, "server", "--domain", "bookshelf", "--test-mode"],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=package_project,
+            env=env,
+            timeout=EXAMPLE_TESTS_TIMEOUT,
+        )
+
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert "engine.subscription_started" in output
+        assert "Replacing Element" not in output
+
+    def test_starting_the_api_initialises_the_domain_and_serves_routes(
+        self, package_project
+    ):
+        api = importlib.import_module("bookshelf.api")
+        assert Path(api.__file__).is_relative_to(package_project)
+        with patch.object(api.domain, "init", wraps=api.domain.init) as init:
+            with TestClient(api.app) as client:
+                assert init.call_count == 1
+                book_id = client.post("/books", json=_DUNE).json()["book_id"]
+                assert client.get(f"/catalog/{book_id}").json()["title"] == "Dune"
 
 
 @pytest.mark.no_test_domain

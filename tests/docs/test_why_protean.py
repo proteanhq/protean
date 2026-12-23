@@ -1,13 +1,21 @@
 """Each test loads its example fresh, so every test gets its own domain and memory store."""
 
 import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
 from protean.exceptions import ValidationError
-from tests.docs.support import load_example
+from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example
 
 pytestmark = pytest.mark.no_test_domain
+
+PAGE = REPO_ROOT / "docs" / "why-protean.md"
 
 
 def test_to_ir_returns_a_json_ready_description_of_the_domain():
@@ -16,9 +24,57 @@ def test_to_ir_returns_a_json_ready_description_of_the_domain():
     assert example.ir["domain"]["name"] == example.domain.name
     assert example.ir["$schema"].startswith("https://docs.proteanhq.com/assets/ir/")
     assert example.ir["checksum"].startswith("sha256:")
-    # The page defines no elements, so every element list is empty.
-    assert example.ir["elements"]["AGGREGATE"] == []
     assert json.loads(json.dumps(example.ir)) == example.ir
+
+
+def test_the_ir_excerpt_on_the_page_matches_the_example():
+    example = load_example("why-protean/001/domain.py")
+    [excerpt] = re.findall(
+        r"```json\n(.*?)```", PAGE.read_text(encoding="utf-8"), flags=re.DOTALL
+    )
+    shown = json.loads(excerpt)
+
+    [cluster] = example.ir["clusters"].values()
+    [event] = cluster["events"].values()
+    assert {key: event[key] for key in shown} == shown
+
+
+def test_ir_diff_reports_the_removed_field_as_the_page_shows(tmp_path):
+    source = (DOCS_SRC / "why-protean/001/domain.py").read_text(encoding="utf-8")
+    model, _, _ = source.partition("# --8<-- [end:model]")
+    module = tmp_path / "ordering.py"
+    module.write_text(model, encoding="utf-8")
+    (tmp_path / ".protean").mkdir()
+    (tmp_path / ".protean" / "ir.json").write_text(
+        _protean_ir(tmp_path, "show", "--canonical").stdout, encoding="utf-8"
+    )
+
+    event_at = model.index("class OrderPlaced")
+    without_total = model[event_at:].replace("    total: Float(required=True)\n", "")
+    module.write_text(model[:event_at] + without_total, encoding="utf-8")
+    result = _protean_ir(tmp_path, "diff")
+
+    [shown] = re.findall(
+        r"\$ protean ir diff --domain ordering\n\.\.\.\n(.*?)\.\.\.\n```",
+        PAGE.read_text(encoding="utf-8"),
+        flags=re.DOTALL,
+    )
+    assert shown in result.stdout
+    assert result.returncode == 1
+
+
+def _protean_ir(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    protean = shutil.which("protean", path=str(Path(sys.executable).parent))
+    assert protean is not None
+    return subprocess.run(
+        [protean, "ir", *args, "--domain", "ordering"],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=project,
+        env={**os.environ, "NO_COLOR": "1", "PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=120,
+    )
 
 
 class TestAlwaysValid:
