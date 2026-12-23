@@ -25,8 +25,8 @@ def project_env(project: Path) -> dict[str, str]:
     The project's ``src/`` goes on ``PYTHONPATH``. ``VIRTUAL_ENV`` is dropped so
     it cannot point the child at a different interpreter or source tree than
     ``sys.executable``. ``PROTEAN_ENV`` and ``PROTEAN_DEBUG`` are dropped too:
-    Protean's pytest plugin keeps a ``PROTEAN_ENV`` it finds, so a value exported
-    in the parent shell would leak into the child run.
+    without ``--protean-env``, Protean's pytest plugin keeps a ``PROTEAN_ENV`` it
+    finds, so a value exported in the parent shell would leak into the child run.
     ``DATABASE_URL`` would point the project's ``domain.toml`` at another
     database, and ``PYTEST_ADDOPTS`` could reorder or filter the child's tests.
     """
