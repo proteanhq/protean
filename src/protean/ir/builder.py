@@ -4269,10 +4269,11 @@ class IRBuilder:
         The rule reads the comparison facts of every registered element's
         methods. It checks a comparison of ``self.<field>`` whose field type is
         an Enum class or ``<Enum> | None``. It skips an element without fields,
-        a name that is no field, and a field with no ``_python_type``. A
-        ``.value`` operand counts only when the dotted name before ``.value``
-        resolves to a live Enum member. The rule emits one diagnostic for each
-        adjacent pair of a comparison chain.
+        a name that is no field, a field with no ``_python_type``, and a
+        comparison where the method rebinds ``self``. A ``.value`` operand counts
+        only when the dotted name before ``.value`` resolves to a live Enum
+        member. The rule emits one diagnostic for each adjacent pair of a
+        comparison chain.
         """
         for element_fqn, cls in self._registered_elements_by_key():
             if not has_fields(cls):
@@ -4292,7 +4293,7 @@ class IRBuilder:
         field_map = element_fields(cls)
         for method_name, facts in self.view.element_facts(cls).items():
             for comparison in facts.comparisons:
-                if comparison.receiver != "self":
+                if comparison.receiver != "self" or comparison.rebound_receiver:
                     continue
                 field = field_map.get(comparison.name)
                 enum_cls = _enum_class(getattr(field, "_python_type", None))

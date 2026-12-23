@@ -239,6 +239,10 @@ class TestComparisonsNotReported:
             "raising_module_getattr",
             "date_member_value",
             "container_on_the_left",
+            "enum_name_is_a_parameter",
+            "enum_name_is_assigned",
+            "self_is_a_comprehension_target",
+            "self_is_assigned",
         ],
     )
     def test_order_method_is_not_reported(self, corpus_ir, method):

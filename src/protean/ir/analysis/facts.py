@@ -255,7 +255,8 @@ class ValueRef:
     """The ``.value`` of a dotted name, such as ``Status.SHIPPED.value``, in a comparison."""
 
     #: FQN the method scope resolves for the dotted name before ``.value``, or
-    #: ``None`` when the name does not resolve.
+    #: ``None`` when the name does not resolve or the method binds its root
+    #: other than by an import, such as by a parameter or an assignment.
     fqn: str | None
 
 
@@ -287,6 +288,10 @@ class ComparisonFact:
     #: ``False`` when a container operand holds an item that is not recognized,
     #: so :attr:`operands` leaves part of the container out.
     complete: bool = True
+    #: Whether the method rebinds ``receiver`` at this comparison, other than as
+    #: a parameter: anywhere in its body, or in a comprehension around the
+    #: comparison that binds the name as a target.
+    rebound_receiver: bool = False
 
     @override
     def __repr__(self) -> str:
@@ -680,6 +685,7 @@ def _comparison_fact(
                 operands,
                 _location(path, attribute),
                 complete,
+                receiver is not None and scope.rebinds(attribute),
             )
     return None
 
@@ -718,7 +724,9 @@ def _scalar_operand(scope: MethodScope, node: ast.expr) -> str | int | ValueRef 
         and isinstance(node.value, ast.Attribute)
         and _is_dotted_name(node.value)
     ):
-        return ValueRef(scope.resolve(node.value))
+        # ``resolve`` answers a parameter or an assigned name from the module.
+        shadowed = scope.binds_locally(node.value)
+        return ValueRef(None if shadowed else scope.resolve(node.value))
     return None
 
 

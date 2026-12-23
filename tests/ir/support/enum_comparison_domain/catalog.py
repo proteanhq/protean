@@ -166,6 +166,20 @@ class Order(Aggregate):
     def member_compared(self):
         return self.status == OrderStatus.SHIPPED
 
+    def enum_name_is_a_parameter(self, OrderStatus):
+        return self.status == OrderStatus.SHIPPED.value
+
+    def enum_name_is_assigned(self, other):
+        OrderStatus = other
+        return self.status == OrderStatus.SHIPPED.value
+
+    def self_is_a_comprehension_target(self, others):
+        return [self.status == "shipped" for self in others]
+
+    def self_is_assigned(self, other):
+        self = other  # noqa: PLW0642 - the case under test
+        return self.status == "shipped"
+
     def nested_function(self):
         def inner():
             return self.status == "shipped"

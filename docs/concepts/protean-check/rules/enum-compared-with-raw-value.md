@@ -55,6 +55,10 @@ the element class. It skips these cases and reports nothing for them:
 - A `<Name>.<MEMBER>.value` expression whose `<Name>.<MEMBER>` resolves to no
   Enum member in an imported module, or to a member whose value is no text or
   `int`.
+- A `<Name>.<MEMBER>.value` expression whose `<Name>` is a parameter of the
+  method or a name the method assigns.
+- A comparison where the method rebinds `self`, such as
+  `[self.status == "shipped" for self in others]`.
 - An element with no fields, such as a command handler or a repository, and a
   name that is no field, such as a property.
 - A comparison inside a nested function or a lambda.

@@ -705,6 +705,62 @@ class TestComparisonFacts:
 
         assert fact.operands == (ValueRef(None),)
 
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "OrderStatus = a\nreturn self.status == OrderStatus.SHIPPED.value",
+            "return [self.status == OrderStatus.SHIPPED.value for OrderStatus in a]",
+        ],
+    )
+    def test_a_value_root_the_method_binds_records_none(self, tmp_path, body):
+        assert _only(_comparisons(tmp_path, body)).operands == (ValueRef(None),)
+
+    def test_a_parameter_shadows_a_module_name_in_a_value_operand(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                class OrderStatus:
+                    pass
+
+                class Service:
+                    def run(self, OrderStatus):
+                        return self.status == OrderStatus.SHIPPED.value
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert _only(facts.comparisons).operands == (ValueRef(None),)
+
+    def test_a_method_local_import_resolves_a_value_operand(self, tmp_path):
+        fact = _only(
+            _comparisons(
+                tmp_path,
+                """
+                from other import OrderStatus
+                return self.status == OrderStatus.SHIPPED.value
+                """,
+            )
+        )
+
+        assert fact.operands == (ValueRef("other.OrderStatus.SHIPPED"),)
+
+    @pytest.mark.parametrize(
+        ("body", "rebound"),
+        [
+            ('return self.status == "x"', False),
+            ('return order.status == "x"', False),
+            ('return [self.status == "x" for item in a]', False),
+            ('return [self.status == "x" for self in a]', True),
+            ('self = a\nreturn self.status == "x"', True),
+            ('from other import self\nreturn self.status == "x"', True),
+            ('return "x" == self.status or [self for self in a]', False),
+        ],
+    )
+    def test_a_rebound_receiver_is_marked(self, tmp_path, body, rebound):
+        assert _only(_comparisons(tmp_path, body)).rebound_receiver is rebound
+
     def test_the_attribute_may_sit_on_the_right(self, tmp_path):
         fact = _only(_comparisons(tmp_path, 'return "shipped" == self.status'))
 
