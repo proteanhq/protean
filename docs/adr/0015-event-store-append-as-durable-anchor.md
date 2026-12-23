@@ -97,7 +97,13 @@ sequence, and make the relational commit and outbox follow it.
    transaction of its own, and a failure there raises to the caller. The
    relational commit can fail after the append of an event-sourced aggregate's
    events. That commit still counts as a success, so Protean saves the command
-   rows again in a new transaction. Reconciliation does not rebuild command
+   rows again in a new transaction. If that also fails, the rows are lost.
+   Protean then logs `uow.queued_commands_lost` with the command ids and does
+   not record their idempotency keys, so the caller can submit them again.
+   Each database commits on its own, so the row goes to the outbox of a
+   database the transaction already writes. It goes to the database of the
+   command's aggregate when the transaction writes none, or when the command
+   is partitioned by `sequential_by`. Reconciliation does not rebuild command
    rows, because a stored command with no row can come from a rollback.*
 
 2. **Idempotent on retry**: Because a commit can be retried after a partial

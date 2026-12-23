@@ -9,6 +9,8 @@ from protean.core import unit_of_work
 from protean.core.aggregate import apply
 from protean.exceptions import TransactionError, ValidationError
 from protean.fields import field
+from protean.server import Engine
+from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from protean.utils.outbox import Outbox, reconcile_outbox
@@ -130,6 +132,17 @@ class TestOutsideAUnitOfWork:
 
         assert _rows(library) == []
 
+    def test_the_active_domain_context_stays_open(self, library):
+        ended = []
+        library.teardown_domain_context(ended.append)
+
+        with library.domain_context():
+            library.process(AddBook(isbn="1", title="Dune"))
+            assert ended == []
+
+        assert ended == [None]
+        assert len(_rows(library)) == 1
+
 
 class TestInsideAUnitOfWork:
     def test_the_row_is_saved_by_the_commit(self, library):
@@ -156,16 +169,6 @@ class TestInsideAUnitOfWork:
             library.process(AddBook(isbn="2", title="Emma"))
 
         assert [row.data["title"] for row in _rows(library)] == ["Emma"]
-
-    def test_reconciliation_skips_a_command_whose_caller_rolled_back(self, library):
-        with pytest.raises(RuntimeError), UnitOfWork():
-            library.process(AddBook(isbn="1", title="Dune"))
-            raise RuntimeError("caller failed")
-
-        reconcile_outbox(library, "default")
-
-        assert _stored(library) == ["Dune"]
-        assert _rows(library) == []
 
     def test_the_rows_follow_the_events_of_the_commit(self, library):
         with UnitOfWork():
@@ -241,7 +244,39 @@ class TestNoRow:
         assert _rows(test_domain) == []
 
 
+class ProjectionProfileHandler(
+    CommandHandler, part_of=Book, subscription_profile="projection"
+):
+    @handle(AddBook)
+    def add(self, command: AddBook) -> None: ...
+
+
 class TestTheTypeOfTheSubscription:
+    @pytest.mark.parametrize(
+        "subscriptions",
+        [
+            {},
+            {"BookCommandHandler": {"subscription_type": "event_store"}},
+            {"BookCommandHandler": {"profile": "projection"}},
+            {"Commands:test::book:command": {"subscription_type": "event_store"}},
+        ],
+    )
+    @pytest.mark.parametrize(
+        "handler", [BookCommandHandler, EventStoreHandler, ProjectionProfileHandler]
+    )
+    def test_a_row_is_written_when_the_engine_reads_the_broker(
+        self, test_domain, subscriptions, handler
+    ):
+        test_domain.config["server"]["subscriptions"] = subscriptions
+        _init(test_domain, Book, BookAdded, AddBook, handler)
+
+        test_domain.process(AddBook(isbn="1", title="Dune"))
+
+        engine = Engine(test_domain, test_mode=True)
+        subscription = engine._subscriptions["commands:test::book:command"]
+        reads_the_broker = isinstance(subscription, StreamSubscription)
+        assert len(_rows(test_domain)) == int(reads_the_broker)
+
     @pytest.mark.parametrize("command_processing", ["async", "sync"])
     def test_the_server_default_decides_with_no_handler(
         self, test_domain, command_processing
@@ -435,6 +470,21 @@ class TestADatabaseCommitThatFailsAfterTheAppend:
         with UnitOfWork():
             current_domain.repository_for(Account).add(Account.open("A1"))
             current_domain.process(AddBook(isbn="1", title="Dune"))
+
+    def test_reconciliation_rebuilds_event_rows_only(self, bank):
+        with pytest.raises(RuntimeError), UnitOfWork():
+            bank.process(AddBook(isbn="1", title="Dune"))
+            raise RuntimeError("caller failed")
+        bank.repository_for(Account).add(Account.open("A1"))
+        repo = bank._get_outbox_repo("default")
+        for row in _rows(bank):
+            repo._dao.delete(row)
+        assert _rows(bank) == []
+
+        reconcile_outbox(bank, "default")
+
+        assert _stored(bank) == ["Dune"]
+        assert [row.type for row in _rows(bank)] == [Opened.__type__]
 
     def test_the_command_row_is_saved_again(self, bank, monkeypatch):
         save_outbox_rows = unit_of_work._save_outbox_rows

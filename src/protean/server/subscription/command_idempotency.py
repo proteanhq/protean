@@ -1,4 +1,4 @@
-"""The idempotency-key checks that every subscription makes around a handler run."""
+"""The idempotency-key checks the engine's subscriptions make around a handler run."""
 
 import logging
 from typing import TYPE_CHECKING, Any

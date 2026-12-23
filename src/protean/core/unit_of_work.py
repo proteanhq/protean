@@ -1282,10 +1282,9 @@ def _build_outbox_rows(
         backfill_suffix=backfill_suffix_from_config(uow.domain.config),
     )
 
-    # The loop runs over providers with events, because an event-sourced
-    # aggregate joins the identity map without opening a session. The event
-    # store holds its state.
-    # ``_gather_events`` adds a provider only when it has events.
+    # The providers come from the events and the commands, never from the open
+    # sessions, because an event-sourced aggregate joins the identity map without
+    # opening one. ``_gather_events`` adds a provider only when it has events.
     messages = {provider: list(events) for provider, events in all_events.items()}
     if uow._queued_commands:
         written = {*all_events, *uow._written}

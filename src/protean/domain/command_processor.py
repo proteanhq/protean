@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard
@@ -39,7 +40,7 @@ from protean.utils.eventing import (
     ensure_utc,
     new_correlation_id,
 )
-from protean.utils.globals import g
+from protean.utils.globals import _domain_context_stack, g
 from protean.utils.idempotency import ACCEPTED, SUCCESS
 from protean.utils.outbox import backfill_suffix_from_config
 from protean.utils.processing import current_priority, processing_priority
@@ -674,6 +675,7 @@ class CommandProcessor:
         decide, because the handler runs in another process.
         """
         # A module-level import is circular: the server package imports the domain.
+        from protean.server.engine import CommandDispatcher  # noqa: PLC0415
         from protean.server.subscription.config_resolver import (  # noqa: PLC0415
             ConfigResolver,
         )
@@ -689,7 +691,12 @@ class CommandProcessor:
             ),
             BaseCommandHandler,
         )
-        config = ConfigResolver(self._domain).resolve(handler_cls)
+        # The engine subscribes a dispatcher, and the settings under
+        # ``server.subscriptions`` are looked up by the subscriber's name.
+        dispatcher = CommandDispatcher(category, {}, handler_cls)
+        config = ConfigResolver(self._domain).resolve(
+            dispatcher, stream_category=category
+        )
         return config.subscription_type == SubscriptionType.STREAM
 
     def _queue_outbox_row(
@@ -748,7 +755,15 @@ class CommandProcessor:
         run_after_commit(save_row_and_accept_key)
 
     def _save_outbox_row(self, command: BaseCommand) -> None:
-        with self._domain.domain_context(), UnitOfWork() as uow:
+        # The end of a context runs the application's teardown functions, so a
+        # context of this domain that is already active stays in use.
+        active = _domain_context_stack.top
+        context = (
+            nullcontext()
+            if active is not None and active.domain is self._domain
+            else self._domain.domain_context()
+        )
+        with context, UnitOfWork() as uow:
             uow._queued_commands.append(command)
 
     def _handles_in_process(self, asynchronous: bool) -> bool:

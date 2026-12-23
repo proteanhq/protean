@@ -212,7 +212,9 @@ sequenceDiagram
    Each event is serialized and written to the outbox table as part of the
    same database transaction. The outbox ensures reliable delivery even if the
    broker is temporarily unavailable. Events inherit the current processing
-   priority (normal or backfill).
+   priority (normal or backfill). An asynchronous command submitted in the
+   transaction gets a row here too when the server reads it from the broker,
+   and the row keeps the priority of the command.
 
 4. **Commit database sessions**: The UoW commits every open database session.
    Each provider's session is committed independently. If a commit fails, a
