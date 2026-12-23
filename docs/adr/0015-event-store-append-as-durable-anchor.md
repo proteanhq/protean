@@ -89,6 +89,17 @@ sequence, and make the relational commit and outbox follow it.
    writes. A SQL event store that shares `default` keeps the earlier
    behaviour: a failed commit rolls back the append and raises.*
 
+   *Amended (December 2026, #2954): an asynchronous command follows the same
+   order when the server reads it from the broker. `domain.process()` appends
+   the command to the event store, and the outbox row of the command commits
+   with the caller's Unit of Work. A rollback drops the row, so the server
+   never runs the command. With no Unit of Work active, the row commits in a
+   transaction of its own, and a failure there raises to the caller. The
+   relational commit can fail after the append of an event-sourced aggregate's
+   events. That commit still counts as a success, so Protean saves the command
+   rows again in a new transaction. Reconciliation does not rebuild command
+   rows, because a stored command with no row can come from a rollback.*
+
 2. **Idempotent on retry**: Because a commit can be retried after a partial
    failure (the append succeeds, the relational commit fails), the append must be
    safe to repeat. We rely on the event store's optimistic-concurrency contract,

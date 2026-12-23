@@ -71,6 +71,12 @@ def _init(
     domain.config["command_processing"] = "async"
     domain.config["event_processing"] = "async"
     domain.config["server"]["default_subscription_type"] = subscription_type
+    # The engine's test mode can stop before a second partition discovery at the
+    # default heartbeat, and the first one runs before the outbox publishes.
+    domain.config["server"]["partitioning"] = {
+        "heartbeat_interval_seconds": 0.05,
+        "poll_interval_seconds": 0.05,
+    }
     domain.config["brokers"]["default"] = {
         "provider": "redis",
         "URI": f"{REDIS_URI}/0",
@@ -142,22 +148,24 @@ def test_the_priority_picks_the_lane_and_reaches_the_handler(
     test_domain.config["server"]["priority_lanes"] = {"enabled": True, "threshold": 0}
     _init(test_domain)
 
+    client = test_domain.brokers["default"].get_connection()
+
     test_domain.process(AddBook(isbn="1", title="Dune"), priority=priority)
 
     _run_engine(test_domain)
-    client = test_domain.brokers["default"].get_connection()
-    assert client.xlen(stream) == 1
+    # The subscription trims entries it has handled, so the length can be 0.
+    assert client.xinfo_stream(stream)["entries-added"] == 1
     assert handled == ["Dune"]
     assert priorities == [priority]
 
 
 def test_a_sequential_handler_reads_the_partition_stream(test_domain):
     _init(test_domain, handler=SequentialHandler)
+    client = test_domain.brokers["default"].get_connection()
 
     test_domain.process(AddBook(isbn="978", title="Dune"))
 
     engine = _run_engine(test_domain)
-    client = test_domain.brokers["default"].get_connection()
     assert isinstance(_command_subscription(engine), PartitionedStreamSubscription)
     assert client.xlen(f"{COMMANDS}:978") == 1
     assert handled == ["Dune"]

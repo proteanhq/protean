@@ -225,6 +225,8 @@ class UnitOfWork:
     already loaded. On commit, the events raised on aggregates saved through
     ``add()`` are written to the outbox and dispatched to brokers and the event
     store. Events raised on an aggregate that was only read are not persisted.
+    The commit also writes an outbox row for each command submitted inside the
+    block that the server reads from the broker. A rollback drops these rows.
 
     In a domain with ``command_processing = "sync"``,
     ``domain.process(command, asynchronous=True)`` inside the block stores the

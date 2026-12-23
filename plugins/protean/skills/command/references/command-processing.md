@@ -109,6 +109,8 @@ Event Store --> Protean Server: Return command
 Protean Server --> Command Handler: Process command
 ```
 
+With `default_subscription_type = "stream"`, `domain.process()` also writes the command to the outbox. The outbox processor publishes it to the broker, and the server reads it there.
+
 ## Command Handler Association
 
 Commands are routed to handlers via the `@handle` decorator. `OrderCommandHandler` in the first block on this page routes `PlaceOrder` to `handle_place_order`. A command has exactly one handler, while an event can have several.

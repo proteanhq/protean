@@ -55,7 +55,10 @@ Three things happen, in order:
 **1. Event storage.** When an aggregate is saved through a repository,
 any events it raised are written to the outbox table *within the same
 transaction* as the aggregate state. If the transaction rolls back,
-both disappear together; if it commits, both are durable.
+both disappear together; if it commits, both are durable. An asynchronous
+command whose handler uses a stream subscription is written to the outbox too.
+Its row commits with the transaction that submitted the command. Outside a
+transaction, the row commits on its own before `domain.process()` returns.
 
 **2. Outbox processing.** The `OutboxProcessor` runs as part of the
 Engine, polling the outbox table, publishing each row to the configured

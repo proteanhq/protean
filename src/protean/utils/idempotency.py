@@ -102,7 +102,7 @@ class IdempotencyStore:
         """Record that the command under *idempotency_key* is stored for a worker.
 
         ``domain.process()`` treats an ``accepted`` entry as a duplicate and returns
-        *result*. The event store subscription still runs the handler, then
+        *result*. The command's subscription still runs the handler, then
         replaces the entry with a ``success`` entry. A worker can handle the
         command before this write lands. A ``success`` entry already under the
         key then keeps its status and takes *result*.

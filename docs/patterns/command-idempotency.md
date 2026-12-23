@@ -618,9 +618,9 @@ as if the first call had succeeded normally.
 **Layer 2 (Subscription)**: Had the endpoint passed `asynchronous=True` in a
 domain with `command_processing = "async"`, `domain.process()` would have cached
 `{status: "accepted", result: <position>}` and returned the position. The
-subscription picks up the command from the event store, reads the idempotency
-key from its metadata headers and checks Redis. The `accepted` entry does not
-stop it, so it invokes the handler and then changes the status to `success`.
+subscription picks up the command from the event store or the broker, reads the
+idempotency key from its metadata headers and checks Redis. The `accepted` entry
+does not stop it, so it invokes the handler and then changes the status to `success`.
 If the same command is delivered again, the subscription finds `success` and
 skips it.
 
