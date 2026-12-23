@@ -424,7 +424,7 @@ Two cases depend on a Pydantic base class, such as another element:
   the checks that field has.
 - When an element inherits a field and a plain mixin gives the same name a value,
   Pydantic 2.13 and later can drop the check and the field's other constraints.
-  Annotate the field again in the element's own class body to keep them.
+  Remove the value from the mixin to keep them.
 
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.
