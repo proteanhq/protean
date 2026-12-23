@@ -192,7 +192,7 @@ def test_a_reserved_name_that_starts_with_add_is_matched_exactly():
     assert helper_results == [None]
     assert cart._version == 1
 
-    # The reserved name itself is not a helper, so a use of its value raises.
+    # The reserved name itself is not a helper, so reading its length raises.
     cart._replaying = True
     try:
         with pytest.raises(AttributeError, match="add_on"):

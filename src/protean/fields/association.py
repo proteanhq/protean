@@ -54,8 +54,8 @@ def _repository_for(element_cls: Any) -> Any:
 
 # The child and attribute an association is writing as the child's link to its
 # parent. The write check for event-sourced aggregates lets this one write
-# through. The call that causes it (a constructor, a load, ``add_<name>`` or an
-# assignment to the association) passes that check or is exempt from it.
+# through, because the call that adds the child passes that check or is exempt
+# from it.
 _linking: ContextVar[tuple[Any, str] | None] = ContextVar("_linking", default=None)
 
 

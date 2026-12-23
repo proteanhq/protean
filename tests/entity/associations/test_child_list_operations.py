@@ -78,7 +78,7 @@ class Invoice(Aggregate):
     lines: list[InvoiceLine] = field(frozen=True)
 
 
-# The name of each invariant run, in order.
+# ``"pre"`` or ``"post"`` for each run of the two ``Order`` invariants that count.
 checks: list[str] = []
 
 
