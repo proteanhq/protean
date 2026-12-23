@@ -244,6 +244,7 @@ class TestHandlerMix:
             mod.FailedMatchGuardMixHandler,
             mod.AugmentedAssignmentMixHandler,
             mod.HandlerTypeMixHandler,
+            mod.SuppressMixHandler,
         ],
         ids=[
             "write-after-branch",
@@ -259,6 +260,7 @@ class TestHandlerMix:
             "failed-match-guard",
             "augmented-assignment",
             "earlier-handler-type",
+            "suppressed-exception",
         ],
     )
     def test_writes_that_can_share_a_run_are_reported(self, handler):

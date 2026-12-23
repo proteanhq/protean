@@ -42,11 +42,16 @@ class _Flow:
 
 
 def find_write_pairs(
-    method: FunctionNode, writes_by_call: dict[ast.Call, int]
+    method: FunctionNode,
+    writes_by_call: dict[ast.Call, int],
+    suppressing_calls: frozenset[ast.Call] = frozenset(),
 ) -> tuple[tuple[int, int], ...]:
-    """Return source-index pairs that can occur before a normal method exit."""
+    """Return source-index pairs that can occur before a normal method exit.
+
+    ``suppressing_calls`` holds the ``contextlib.suppress(...)`` calls of the method.
+    """
     try:
-        flow = _RunWalker(writes_by_call).walk(method)
+        flow = _RunWalker(writes_by_call, suppressing_calls).walk(method)
     except (_AnalysisLimit, RecursionError):
         writes = sorted(set(writes_by_call.values()))
         return tuple(
@@ -61,8 +66,13 @@ def find_write_pairs(
 class _RunWalker:
     """Perform a forward may-analysis of one method body."""
 
-    def __init__(self, writes_by_call: dict[ast.Call, int]) -> None:
+    def __init__(
+        self,
+        writes_by_call: dict[ast.Call, int],
+        suppressing_calls: frozenset[ast.Call] = frozenset(),
+    ) -> None:
         self._writes_by_call = writes_by_call
+        self._suppressing_calls = suppressing_calls
         self._depth = 0
 
     def walk(self, method: FunctionNode) -> _Flow:
@@ -117,9 +127,20 @@ class _RunWalker:
         if isinstance(statement, ast.Continue):
             return _Flow(continue_=state)
         if isinstance(statement, NESTED_SCOPES):
-            exception = state if _definition_can_raise(statement) else None
-            return _Flow(normal=state, exception=exception)
+            return self._walk_definition(statement, state)
         return self._walk_simple_statement(statement, state)
+
+    def _walk_definition(self, statement: ast.stmt, state: _State) -> _Flow:
+        if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return _Flow(normal=state, exception=state)
+        # Annotations are left out: a ``__future__`` import or a newer Python
+        # leaves them unevaluated, and the walk sees neither.
+        arguments = statement.args
+        flow = self._walk_expressions(
+            (*statement.decorator_list, *arguments.defaults, *arguments.kw_defaults),
+            state,
+        )
+        return _with_implicit_exception(flow) if statement.decorator_list else flow
 
     def _walk_simple_statement(self, statement: ast.stmt, state: _State) -> _Flow:
         if isinstance(statement, ast.Assign):
@@ -195,21 +216,30 @@ class _RunWalker:
         return _merge_flows(result, _Flow(normal=remaining))
 
     def _walk_with(self, statement: ast.With | ast.AsyncWith, state: _State) -> _Flow:
-        current = state
-        exception: _State | None = None
-        for item in statement.items:
-            context = self._walk_expression(item.context_expr, current)
-            current = cast("_State", context.normal)
-            exception = _join_states(exception, context.exception, current)
-            target = self._walk_expressions((item.optional_vars,), current)
-            current = cast("_State", target.normal)
-            exception = _join_states(exception, target.exception)
-        body = self._walk_block(statement.body, current)
-        # The context manager's exit can raise however the body finishes.
-        exception = _join_states(
-            exception, body.normal, body.returned, body.break_, body.continue_
+        return self._walk_with_items(statement.items, statement.body, state)
+
+    def _walk_with_items(
+        self, items: list[ast.withitem], body: list[ast.stmt], state: _State
+    ) -> _Flow:
+        if not items:
+            return self._walk_block(body, state)
+        item, *inner_items = items
+        context = self._walk_expression(item.context_expr, state)
+        entered = cast("_State", context.normal)
+        target = self._walk_expressions((item.optional_vars,), entered)
+        inner = _merge_flows(
+            self._walk_with_items(inner_items, body, cast("_State", target.normal)),
+            _Flow(exception=target.exception),
         )
-        return _merge_flows(body, _Flow(exception=exception))
+        entry = _Flow(exception=_join_states(context.exception, entered))
+        if item.context_expr in self._suppressing_calls:
+            # An exception that ``suppress`` stops continues after the block.
+            return _merge_flows(entry, inner, _Flow(normal=inner.exception))
+        # The context manager's exit can raise however the body finishes.
+        exit_exception = _join_states(
+            inner.normal, inner.returned, inner.break_, inner.continue_
+        )
+        return _merge_flows(entry, inner, _Flow(exception=exit_exception))
 
     def _walk_loop(
         self, statement: ast.For | ast.AsyncFor | ast.While, state: _State
@@ -227,10 +257,10 @@ class _RunWalker:
         while True:
             body_entry = head
             if isinstance(statement, ast.While):
-                test = self._walk_expression(statement.test, head)
-                exceptions = _join_states(exceptions, test.exception, test.normal)
-                body_entry = cast("_State", test.normal)
                 if not _is_true_constant(statement.test):
+                    test = self._walk_expression(statement.test, head)
+                    exceptions = _join_states(exceptions, test.exception, test.normal)
+                    body_entry = cast("_State", test.normal)
                     exhausted = _join_states(exhausted, body_entry)
             else:
                 exhausted = _join_states(exhausted, head)
@@ -353,7 +383,8 @@ class _RunWalker:
             exits,
             _Flow(
                 normal=handled_normal,
-                exception=_join_states(unmatched, handled_exception),
+                # The rest of a group can leave after a handler finishes.
+                exception=_join_states(unmatched, handled_normal, handled_exception),
             ),
         )
 
@@ -543,15 +574,6 @@ class _RunWalker:
             )
             body = self._walk_expressions(elements, current)
         return body.normal, skipped, _join_states(exception, body.exception)
-
-
-def _definition_can_raise(statement: ast.stmt) -> bool:
-    """Return whether running a nested definition evaluates any expression."""
-    if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return True
-    return bool(statement.decorator_list or statement.returns) or any(
-        isinstance(node, ast.expr) for node in ast.walk(statement.args)
-    )
 
 
 def _is_true_constant(test: ast.expr) -> bool:

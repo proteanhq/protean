@@ -85,6 +85,7 @@ def mixed_view():
         mixed.BareExceptHandler,
         mixed.AugmentedAssignmentMixHandler,
         mixed.HandlerTypeMixHandler,
+        mixed.SuppressMixHandler,
         mixed.FlowCoverageHandler,
     )
     for handler in handlers:
@@ -253,6 +254,7 @@ class TestRepositoryWritePairs:
             mixed.FailedMatchGuardMixHandler,
             mixed.AugmentedAssignmentMixHandler,
             mixed.HandlerTypeMixHandler,
+            mixed.SuppressMixHandler,
         ],
         ids=[
             "write-after-branch",
@@ -268,6 +270,7 @@ class TestRepositoryWritePairs:
             "failed-match-guard",
             "augmented-assignment",
             "earlier-handler-type",
+            "suppressed-exception",
         ],
     )
     def test_one_normal_run_has_the_mixed_pair(self, mixed_view, handler):
@@ -322,6 +325,10 @@ class TestRepositoryWritePairs:
             "guarded_wildcard_falls_through",
             "endless_loop_breaks",
             "function_default_exception",
+            "function_decorator_exception",
+            "suppress_through_module",
+            "suppress_stops_inner_exit",
+            "except_star_leaves_rest_of_group",
             "for_target_write",
             "with_target_write",
         ],
@@ -355,6 +362,10 @@ class TestRepositoryWritePairs:
             "endless_loop_skips_else",
             "wildcard_pattern_cannot_raise",
             "plain_function_cannot_raise",
+            "literal_default_cannot_raise",
+            "suppress_inside_other_manager",
+            "other_manager_lets_exception_out",
+            "endless_loop_test_cannot_raise",
         ],
     )
     def test_additional_shapes_have_no_mixed_pair(self, mixed_view, method):

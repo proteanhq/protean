@@ -49,6 +49,9 @@ _PROCESS_FQNS = frozenset(f"{root}.process" for root in _CURRENT_DOMAIN_FQNS)
 #: methods (``get``, ``find_by`` and the rest) write nothing.
 _WRITE_METHOD = "add"
 
+#: The context manager that stops an exception of its ``with`` block.
+_SUPPRESS_FQN = "contextlib.suppress"
+
 #: The ``process()`` parameter that chooses when the handler runs, and its
 #: position after the command.
 _ASYNCHRONOUS = "asynchronous"
@@ -320,9 +323,10 @@ class BehavioralView:
             writes = tuple(grouped.get(method.name, ()))
             if not writes:
                 continue
+            body_calls = _calls_in_body(method.node)
             calls = {
                 (call.lineno, call.col_offset): call
-                for call in _calls_in_body(method.node)
+                for call in body_calls
                 if isinstance(call.func, ast.Attribute)
                 and call.func.attr == _WRITE_METHOD
             }
@@ -330,7 +334,11 @@ class BehavioralView:
             for index, write in enumerate(writes):
                 call = calls[(write.location.line, write.location.col)]
                 writes_by_call[call] = index
-            pairs = find_write_pairs(method.node, writes_by_call)
+            scope = self._resolver.method_scope(entry.module, method.node)
+            suppressing_calls = frozenset(
+                call for call in body_calls if scope.resolve(call.func) == _SUPPRESS_FQN
+            )
+            pairs = find_write_pairs(method.node, writes_by_call, suppressing_calls)
             result[method.name] = tuple(
                 (writes[first], writes[second]) for first, second in pairs
             )

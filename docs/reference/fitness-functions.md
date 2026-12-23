@@ -658,7 +658,8 @@ the method does not catch.
 The rule does not evaluate conditions, except that a `while True:` loop ends
 only at a `break`. It does not resolve exception types either. It assumes
 that an exception can miss every named handler, `except BaseException:`
-included. A bare `except:` catches every exception of its `try` body. An
+included, and every `contextlib.suppress(...)`. No other context manager stops
+an exception. A bare `except:` catches every exception of its `try` body. An
 exception raised in a handler, in the `else` or `finally` block, or while a
 handler's type is evaluated still leaves the `try`. The rule assumes that a
 call or a name lookup in any of those places can raise.

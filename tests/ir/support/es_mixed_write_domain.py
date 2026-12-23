@@ -7,6 +7,9 @@ handlers and subscribers it needs, so one domain never holds two handlers of
 one command.
 """
 
+import contextlib
+from contextlib import suppress
+
 import protean
 from protean import (
     Aggregate,
@@ -589,6 +592,17 @@ class HandlerTypeMixHandler(EventHandler, part_of=Account):
             pass
         except TypeError:
             current_domain.repository_for(Account).add(Account(name=event.name))
+
+
+class SuppressMixHandler(EventHandler, part_of=Account):
+    """Positive: ``suppress`` stops the exception between the two writes."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        with suppress(ValueError):
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+            raise ValueError
+        current_domain.repository_for(Account).add(Account(name=event.name))
 
 
 class FlowCoverageHandler(EventHandler, part_of=Account):
@@ -1196,6 +1210,82 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
                 return value
 
         except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def literal_default_cannot_raise(self, flag):
+        """Negative: a literal default and an annotation raise nothing."""
+        try:
+
+            def nested(value: int = 1, *, other: str = "x") -> None:
+                return None
+
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def function_decorator_exception(self, flag):
+        """Positive: applying a decorator can raise."""
+        try:
+
+            @flag
+            def nested():
+                return None
+
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def suppress_through_module(self, flag):
+        """Positive: ``contextlib.suppress`` stops the exception between the writes."""
+        with contextlib.suppress(SomeError):
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            raise SomeError
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def suppress_stops_inner_exit(self, flag):
+        """Positive: ``suppress`` stops an exception of a later context manager."""
+        with suppress(SomeError), flag:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            raise SomeError
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def suppress_inside_other_manager(self, flag):
+        """Negative: ``suppress`` does not stop an earlier manager's exceptions."""
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+        with flag, suppress(SomeError):
+            return
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def other_manager_lets_exception_out(self, flag):
+        """Negative: a context manager other than ``suppress`` stops nothing."""
+        with flag.suppress(SomeError):
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            raise SomeError
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def except_star_leaves_rest_of_group(self, flag):
+        """Positive: the rest of a group leaves after an ``except*`` handler finishes."""
+        try:
+            try:
+                flag()
+            except* ValueError:
+                try:
+                    current_domain.repository_for(Account).add(Account(name="a"))
+                except:  # noqa: E722
+                    flag = None
+        except* TypeError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def endless_loop_test_cannot_raise(self, flag):
+        """Negative: ``True`` as a loop test raises nothing."""
+        try:
+            while True:
+                try:
+                    current_domain.repository_for(Account).add(Account(name="a"))
+                    break
+                except:  # noqa: E722, S112
+                    continue
+        except ValueError:
             current_domain.repository_for(Customer).add(Customer(name="c"))
 
     def for_target_write(self, flag):
