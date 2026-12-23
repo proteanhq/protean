@@ -1,13 +1,20 @@
 # ADR: Release Workflow and Breaking Change Policy
 
-| Field | Value |
-|-------|-------|
-| **Status** | Accepted |
-| **Date** | 2026-03-11 |
-| **Last updated** | 2026-12-21 (before 1.0, a minor release may change a Stable name without a deprecation period) |
-| **Author** | Subhash Bhushan |
-| **Applies to** | Protean Framework |
-| **Supersedes** | None |
+**Status:** Accepted
+
+> Amended December 2026, see the amendments on patch releases in
+> [Section 6](#6-pre-10-vs-post-10) and in Tier 2, the silent correctness bug
+> exception, the SQLAlchemy precedent and "What hardens at 1.0".
+
+**Date:** 2026-03-11
+
+**Last updated:** 2026-12-22 (before 1.0, a patch release may carry a defect fix that changes documented behavior)
+
+**Author:** Subhash Bhushan
+
+**Applies to:** Protean Framework
+
+**Supersedes:** None
 
 ---
 
@@ -157,6 +164,8 @@ class MyAggregate(BaseAggregate):
 
 Each step is a separate release, so a user who sets the flag when warned is never surprised. The maintainer picks the number of releases between the steps by judging how widely users rely on the behavior. No fixed number applies. Before 1.0, a minor release may change documented behavior without this sequence, as Section 6 states.
 
+*Amended (December 2026, #2993): before 1.0, a patch release may also carry a defect fix that changes documented behavior without this sequence, as Section 6 states.*
+
 ### Tier 3: Structural Breaks
 
 **What they are:** Changes to persistence formats, event schemas, serialization conventions, or configuration structures that affect stored data or deployed infrastructure. For a framework with an event store, this is the highest-consequence category.
@@ -240,6 +249,10 @@ a field declaration that accepts a bound the IR cannot write, are two examples.
 The fix raises in the next minor release, and it ships with an entry in that
 release's migration guide. A raise at runtime meets condition 2 when its
 message names the fix.
+
+*Amended (December 2026, #2993): before 1.0, a silent correctness fix may
+also ship in a patch release. Its upgrade step then goes in the migration guide
+for that minor, under the patch version, as Section 6 states.*
 
 This exception has been applied to two changes. For multi-worker event-store
 double-processing (#1089), the server now refuses to start, with an
@@ -358,6 +371,8 @@ A change where the user runs steps against existing state, such as a column conv
 
 The policies in this ADR apply to the current pre-1.0 phase, with one exception. Before 1.0, a minor release may change a Stable name, signature or documented behavior without a deprecation period or a behavior flag, and the migration guide for that release lists each such change and its fix. Protean deprecates a name first where a shim is practical, and every deprecation keeps the two-minor window from Section 2. The contract below applies from 1.0. No release or date is set for 1.0. The goal is to build the habits and tooling now, so that the process is mature by 1.0.
 
+*Amended (December 2026, #2993): a second pre-1.0 exception covers patch releases. Before 1.0, a patch release may carry a defect fix that changes documented behavior. The changelog marks each such entry **Breaking**, and the migration guide for that minor gives the upgrade step under the patch version. Only the latest minor line receives patches, so holding such a fix for the next minor would leave every user on the defect until then.*
+
 ### The post-1.0 model: deprecation-managed, not strict SemVer
 
 At 1.0 Protean adopts a **deprecation-managed** model for the 1.x series, in the style of Django, Rails, and SQLAlchemy rather than strict semantic versioning.
@@ -411,6 +426,8 @@ Its upgrade mechanism is the one adopted here, almost exactly:
 
 We follow SQLAlchemy's version scheme: **breaking changes ship in minors**, patches change no API, and majors are reserved for a categorical shift. We differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean's minors come every quarter, so Protean keeps a deprecated name for two minors.
 
+*Amended (December 2026, #2993): for Protean, "patches change no API" applies from 1.0. Before 1.0, the patch exception in Section 6 applies. The quarter is the target date for each minor, as Release Cadence states. The 2026 minors did not all ship on it.*
+
 The one place we promise **more** is the contract itself. SQLAlchemy accepts "some risk of non-backwards compatibility" in a minor even outside previously-deprecated APIs. We do not: a minor may remove a deprecated API, but it may not break code that was running warning-free. We can afford the stricter promise because our public API is smaller and younger, and because the per-deprecation removal targets make the promise checkable.
 
 An earlier draft of this section reserved removals for "cleanup releases" and fixed a two-minor survival window. The cleanup release was dropped as a distinction without a difference: it was a minor that had been announced, and writing it down produced a contradiction between this ADR and the reference page within a day. The two-minor window was dropped as redundant with the removal version each deprecation declares, and later restored. A declared version can still be the next minor, and only a floor protects a user who skips a release.
@@ -419,7 +436,7 @@ An earlier draft of this section reserved removals for "cleanup releases" and fi
 
 The taxonomy and its three exceptions (operational defaults, silent correctness bugs, security fixes) carry over unchanged, as do the invariant that a removal is never in the same release as its deprecation and the two-minor window. Two items are already in force: the guarantees specification is part of the API, apart from the section `docs/reference/guarantees.md` marks Interim, and `docs/reference/stable-surface.md` enumerates the public surface in three tiers. Three things become stricter:
 
-- **The pre-1.0 exception ends**: A Stable name, signature or documented behavior changes only through deprecation or a behavior flag.
+- **The pre-1.0 exception ends**: A Stable name, signature or documented behavior changes only through deprecation or a behavior flag. *Amended (December 2026, #2993): the patch exception in Section 6 ends at 1.0 too.*
 - **Tier 3 migration tooling becomes mandatory** where it was optional before. A persistence or event-schema change ships with a migration or it does not ship.
 - **A deprecation may not ship without a `protean check` rule that detects it**: The warning and the detector ship in the same release, so the mechanical upgrade path exists from the moment the deprecation does.
 

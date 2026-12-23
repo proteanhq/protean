@@ -208,8 +208,9 @@ Work through these:
 - **Is a pre-1.0 framework acceptable for your commitment?** Protean's public
   surface changes only under a written [versioning policy](versioning-policy.md).
   Before 1.0, that policy lets a minor release change a Stable API without a
-  deprecation period, and a few promises are still marked interim. Weigh that
-  against how long-lived your system needs to be.
+  deprecation period. It also lets a patch release carry a defect fix that
+  changes documented behavior. A few promises are still marked interim. Weigh
+  that against how long-lived your system needs to be.
 
 For the thinking behind these boundaries, see the
 [philosophy](../concepts/philosophy/index.md), which applies the same test to

@@ -4,6 +4,8 @@
 
 > Amended November 2026, see the amendment to rung 1.
 
+> Amended December 2026, see the amendment on snapshots.
+
 **Date:** September 2026
 
 ## Context
@@ -140,6 +142,13 @@ default still constructs, since the default fills the gap.) The ladder settles
 what "the same treatment events get" means, so the snapshot fix (#1362) can
 align a snapshot with the rung that matches its change.
 
+*Amended (December 2026, #2991): the snapshot gap is closed. Since 0.18.0
+(#1362), a load that finds a snapshot the current class cannot construct
+discards the snapshot, logs a warning and rebuilds the aggregate from its event
+stream, where all three mechanisms apply. See
+[Snapshots and schema changes](../guides/change-state/snapshots.md#snapshots-and-schema-changes).
+`create_snapshot` is in `src/protean/infra/event_store.py`.*
+
 ### Reserved names on an event-sourced aggregate
 
 Removing a field from an event-sourced aggregate is its own rung. The three
@@ -186,6 +195,9 @@ recovering it. Rung 3 rewrites a store and belongs to operators, so a long chain
 becomes a migration project.
 
 The snapshot gap is not fixed here. #1362 tracks that work.
+
+*Amended (December 2026, #2991): #1362 shipped in 0.18.0, see the amendment
+under "What this means for snapshots".*
 
 ## Alternatives Considered
 

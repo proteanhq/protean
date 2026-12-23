@@ -1,11 +1,12 @@
 # ADR-0008: Centralized Telemetry Gateway and TraceParent Bridging
 
-| Field | Value |
-|-------|-------|
-| **Status** | Accepted |
-| **Date** | 2026-03-16 |
-| **Author** | Subhash Bhushan |
-| **Epic** | 6.1 OpenTelemetry Integration (#742) |
+**Status:** Accepted
+
+**Date:** 2026-03-16
+
+**Author:** Subhash Bhushan
+
+**Epic:** 6.1 OpenTelemetry Integration (#742)
 
 ## Context
 

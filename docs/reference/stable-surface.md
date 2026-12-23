@@ -40,8 +40,9 @@ name sooner, in the release that carries the fix.
 
 Before 1.0, a minor release may also change a Stable name, signature or
 documented behaviour without a deprecation period, as the
-[versioning policy](versioning-policy.md#the-contract) states. Every
-deprecation still keeps the two-minor window.
+[versioning policy](versioning-policy.md#the-contract) states. A patch release
+may carry a defect fix that changes documented behaviour. Every deprecation
+still keeps the two-minor window.
 
 **Provisional.** Usable, documented, and supported, but may change in a minor
 release with a changelog notice and no deprecation period. These are extension
@@ -57,8 +58,8 @@ disappears.
 
 | Tier | May change in a patch | May change in a minor | Warned first |
 |------|----------------------|----------------------|--------------|
-| Stable | No | From 1.0, only through deprecation. Before 1.0, yes, with a migration-guide entry | From 1.0, yes, in at least two earlier minor releases, naming the removal version. Before 1.0, not guaranteed |
-| Provisional | No | Yes, with a changelog notice | Not guaranteed |
+| Stable | From 1.0, only in a security fix. Before 1.0, also in a defect fix that changes documented behaviour, with a migration-guide entry | From 1.0, only through deprecation. Before 1.0, yes, with a migration-guide entry | From 1.0, yes, in at least two earlier minor releases, naming the removal version. Before 1.0, not guaranteed |
+| Provisional | From 1.0, no. Before 1.0, only a defect fix that changes documented behaviour, with a migration-guide entry | Yes, with a changelog notice | Not guaranteed |
 | Internal | Yes | Yes | No |
 
 ---

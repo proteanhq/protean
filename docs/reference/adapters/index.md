@@ -81,7 +81,7 @@ Current Implementations:
 
 - Memory: Default in-memory event store, with no external dependencies.
 - [Message DB](./eventstore/message-db.md): An event store on PostgreSQL with the Message DB extension. Extra: `message-db`.
-- [SQL](./eventstore/sql.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record, [ADR-0048](../../adr/0048-sql-event-store.md), has the status Proposed.
+- [SQL](./eventstore/sql.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record is [ADR-0048](../../adr/0048-sql-event-store.md).
 
 ---
 

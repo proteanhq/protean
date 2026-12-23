@@ -22,7 +22,8 @@ the latest minor is the supported path for picking up fixes. Each minor follows
 the tiered breaking-change policy in
 [ADR-0004](docs/adr/0004-release-workflow-and-breaking-change-policy.md).
 Before 1.0, a minor release may change a Stable API without a deprecation
-period, and its migration guide lists each such change and its fix.
+period, and a patch release may carry a defect fix that changes documented
+behavior. The migration guide for that minor lists each such change and its fix.
 
 ## Verifying a release
 
