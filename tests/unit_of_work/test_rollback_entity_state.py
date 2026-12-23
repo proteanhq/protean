@@ -8,7 +8,7 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import HasMany, HasOne, String
+from protean.fields import Auto, HasMany, HasOne, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
 
@@ -42,6 +42,15 @@ class TicketTouched(Event, part_of=Ticket):
     title: String()
 
 
+class Cart(Aggregate):
+    items = HasMany(f"{_MODULE}.Item")
+
+
+class Item(Entity, part_of=Cart):
+    number = Auto(identifier=True, default=None)
+    name: String(default="i")
+
+
 class Tally(Aggregate):
     name: String(default="t")
 
@@ -58,6 +67,8 @@ def register_elements(test_domain):
     test_domain.register(Note)
     test_domain.register(Ticket)
     test_domain.register(TicketTouched)
+    test_domain.register(Cart)
+    test_domain.register(Item)
     test_domain.register(Tally)
     test_domain.init(traverse=False)
 
@@ -426,6 +437,51 @@ class TestRetryAfterRollback:
         _add(order)
 
         assert sorted(line.name for line in _stored(Line)) == ["a", "b", "c2"]
+
+
+class TestChildThatGetsItsIdentifierAfterItIsAdded:
+    """A tracker keys a child with no identifier by ``None``, and keeps that key when the child gets one."""
+
+    def _stored_cart(self):
+        cart = Cart()
+        _add(cart)
+        return current_domain.repository_for(Cart).get(cart.id)
+
+    def _add_item(self, cart):
+        item = Item(name="i1")
+        assert item.number is None
+        cart.add_items(item)
+        item.number = "I-1"
+        return item
+
+    def test_item_added_and_removed_between_two_saves_is_never_stored(self):
+        cart = self._stored_cart()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            item = self._add_item(cart)
+            _add(cart)
+            cart.remove_items(item)
+            _add(cart)
+            raise RuntimeError("abort")
+
+        _add(cart)
+
+        assert _stored(Item) == []
+
+    def test_item_updated_by_a_second_save_is_stored_once(self):
+        cart = self._stored_cart()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            item = self._add_item(cart)
+            _add(cart)
+            item.name = "i2"
+            cart.add_items(item)
+            _add(cart)
+            raise RuntimeError("abort")
+
+        _add(cart)
+
+        assert [stored.name for stored in _stored(Item)] == ["i2"]
 
 
 class TestOtherWrites:

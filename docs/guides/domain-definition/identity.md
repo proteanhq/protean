@@ -248,6 +248,10 @@ In [2]: first.entry_number, second.entry_number
 Out[2]: (1, 2)
 ```
 
+An event-sourced aggregate and its entities refuse `unique=True`, so declare the
+number without it there. See
+[Enforcing uniqueness](fields.md#enforcing-uniqueness).
+
 Protean calls the function when it builds an object that gets no number. The
 object holds its identifier and its number before the first save, and an event
 it raises can carry both.

@@ -83,13 +83,13 @@ class Signup(Aggregate):
     created_at = DateTime(auto_now_add=True, frozen=True)
 
 
-class StampedInvoice(Aggregate):
-    issued_at = DateTime(auto_now_add=True)
+class StampedLine(Entity, part_of=Cart):
+    added_at = DateTime(auto_now_add=True)
     channel: str = field(default="web", frozen=True)
 
     @invariant.post
-    def switch_channel_once_issued(self):
-        if self.issued_at is not None and self.channel == "web":
+    def switch_channel_once_added(self):
+        if self.added_at is not None and self.channel == "web":
             self.channel = "store"
 
 
@@ -106,7 +106,7 @@ def register_elements(test_domain):
         GuardedAccount,
         Receipt,
         Signup,
-        StampedInvoice,
+        StampedLine,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -302,13 +302,15 @@ class TestSavePath:
         assert exc.value.messages == {"created_at": FROZEN}
 
     def test_a_save_fill_lets_no_other_frozen_field_through(self, test_domain):
-        invoice = StampedInvoice()
+        line = StampedLine()
 
+        # An entity saved on its own runs its invariants inside the stamp's own
+        # write. A save of an aggregate runs them after the stamp.
         with pytest.raises(ValidationError) as exc:
-            test_domain.repository_for(StampedInvoice).add(invoice)
+            test_domain.repository_for(StampedLine)._dao.save(line)
 
         assert exc.value.messages == {"channel": FROZEN}
-        assert invoice.channel == "web"
+        assert line.channel == "web"
 
     def test_auto_now_with_frozen_raises_at_class_creation(self):
         with pytest.raises(ValidationError) as exc:

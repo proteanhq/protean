@@ -4,7 +4,7 @@ import datetime
 import decimal
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import Enum as _Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Never
 
 from protean.exceptions import IncorrectUsageError
 from protean.fields.spec import _UNSET, FieldSpec, field
@@ -167,7 +167,7 @@ def Identifier(  # pyright: ignore[reportRedeclaration]
 
 def Auto(  # pyright: ignore[reportRedeclaration]
     *,
-    increment: Any = _UNSET,
+    increment: Never = _UNSET,  # type: ignore[assignment]
     identifier: bool = False,
     identity_strategy: str | None = None,
     identity_function: str | Callable[..., Any] | None = None,
@@ -197,7 +197,9 @@ def Auto(  # pyright: ignore[reportRedeclaration]
             "`Auto()` does not accept `increment`, because no database assigns "
             "a field's value. Declare a sequence number as "
             "`field(default_factory=..., unique=True)`, with a function that "
-            "returns the next number."
+            "returns the next number. Leave `unique=True` out on an "
+            "event-sourced aggregate, its entities and a value object, which "
+            "refuse it."
         )
     kwargs["required"] = False
     kwargs["identifier"] = identifier
@@ -405,6 +407,7 @@ if TYPE_CHECKING:
 
     def Auto(  # type: ignore[misc]
         *,
+        increment: Never = ...,
         identifier: bool = False,
         identity_strategy: str | None = None,
         identity_function: str | Callable[..., Any] | None = None,

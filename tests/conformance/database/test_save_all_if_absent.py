@@ -12,7 +12,7 @@ from protean.core.aggregate import atomic_change
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import Auto, Identifier, String
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities
 from protean.utils import occ_trace
@@ -31,6 +31,11 @@ class RawKeyedRow(Aggregate):
 
 class UniqueFieldKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
     email: String(max_length=50, unique=True)
+
+
+class UnnumberedRow(Aggregate):
+    row_no = Auto(identifier=True, default=None)
+    code: String(max_length=50)
 
 
 class Shipment(Aggregate):
@@ -76,6 +81,12 @@ class UniqueFieldKeyRowModel(
     pass
 
 
+class UnnumberedRowModel(
+    DatabaseModel, part_of=UnnumberedRow, schema_name="batch_unnumbered_row"
+):
+    pass
+
+
 class ShipmentModel(DatabaseModel, part_of=Shipment, schema_name="batch_shipment"):
     pass
 
@@ -94,6 +105,8 @@ def register_elements(test_domain):
     test_domain.register(RawKeyedRowModel)
     test_domain.register(UniqueFieldKeyRow)
     test_domain.register(UniqueFieldKeyRowModel)
+    test_domain.register(UnnumberedRow)
+    test_domain.register(UnnumberedRowModel)
     test_domain.register(Shipment)
     test_domain.register(ShipmentModel)
     test_domain.register(ShipmentDispatched)
@@ -301,7 +314,9 @@ class TestSaveAllIfAbsentAtomicity:
     ):
         raw_dao = _dao(test_domain, RawKeyedRow)
         raw_dao.save(RawKeyedRow(token="t1"))
-        rows = [KeyedRow(key_a="m1", key_b="b"), KeyedRow(key_a="m2", key_b="b")]
+        # A row with no key sends no unique-field query, so the flush before the
+        # batch's savepoint is the first to run the duplicate.
+        rows = [UnnumberedRow(code="a"), UnnumberedRow(code="b")]
 
         with (
             caplog.at_level(logging.ERROR, logger="protean.infra.dao"),
@@ -309,7 +324,7 @@ class TestSaveAllIfAbsentAtomicity:
             UnitOfWork(),
         ):
             raw_dao.save(RawKeyedRow(token="t1"))
-            _dao(test_domain)._save_all_if_absent(rows)
+            _dao(test_domain, UnnumberedRow)._save_all_if_absent(rows)
 
         assert [(row._version, row.state_.is_persisted) for row in rows] == [
             (-1, False),

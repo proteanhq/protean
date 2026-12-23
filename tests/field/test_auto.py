@@ -111,8 +111,14 @@ class TestIncrementIsRemoved:
             {"increment": True},
             {"identifier": True, "increment": True},
             {"increment": False},
+            {"increment": None},
         ],
-        ids=["increment", "increment-identifier", "increment-false"],
+        ids=[
+            "increment",
+            "increment-identifier",
+            "increment-false",
+            "increment-none",
+        ],
     )
     def test_a_field_with_increment_raises_and_names_the_replacement(self, arguments):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -120,7 +126,9 @@ class TestIncrementIsRemoved:
             class Ticket(Aggregate):
                 number = Auto(**arguments)
 
-        assert "field(default_factory=..., unique=True)" in str(exc.value)
+        message = str(exc.value)
+        assert "field(default_factory=..., unique=True)" in message
+        assert "Leave `unique=True` out on an event-sourced aggregate" in message
 
     def test_a_positional_argument_raises(self):
         with pytest.raises(TypeError):

@@ -1,3 +1,4 @@
+import json
 import typing
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal as PyDecimal
@@ -20,7 +21,7 @@ from protean.fields.simple import (
     Status,
     String,
 )
-from protean.ir import load_schema
+from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
 
 from .elements import (
@@ -716,8 +717,11 @@ def test_an_auto_field_entry_holds_no_increment_key():
 
 
 @pytest.mark.no_test_domain
-def test_the_schema_defines_no_increment_property():
-    definitions = [d for d in load_schema()["$defs"].values() if "properties" in d]
+@pytest.mark.parametrize("version", ["0.4.0", "0.5.0"])
+def test_the_schema_defines_no_increment_property(version):
+    path = SCHEMA_PATH.parent.parent / f"v{version}" / "schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    definitions = [d for d in schema["$defs"].values() if "properties" in d]
 
     assert definitions
     assert [d for d in definitions if "increment" in d["properties"]] == []

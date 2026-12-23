@@ -454,7 +454,8 @@ Protean ignores `required=True` on an `Auto` field.
 `Auto` takes keyword arguments only. Declare a sequence number as
 `field(default_factory=..., unique=True)`, as
 [Add a sequence number](../../guides/domain-definition/identity.md#add-a-sequence-number)
-shows.
+shows. Leave out `unique=True` on an event-sourced aggregate, its entities and a
+value object, which refuse it.
 
 **Optional Arguments**
 

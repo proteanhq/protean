@@ -351,8 +351,9 @@ own with a function that returns the next number:
 --8<-- "patterns/creating-identities-early/005/domain.py:sequence"
 ```
 
-The invoice has its identity and its number at construction, so commands and
-events can carry both. The counter in the example lives in one process. In
+The invoice has its identity and its number at construction, so its events and
+every later command can carry both. The command that creates the invoice can
+carry only the identity, because the number does not exist yet. The counter in the example lives in one process. In
 production, read the next number from a source every process shares, such as a
 database sequence.
 
