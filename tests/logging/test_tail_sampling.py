@@ -923,7 +923,26 @@ class TestDirectStructlogEventSampling:
         assert len(lines) == 1
         assert lines[0]["status"] == "[REDACTED]"
 
-    @pytest.mark.parametrize("name", ["protean.access", "protean.access.http"])
+    @pytest.mark.parametrize(
+        ("level", "fields", "rule"),
+        [
+            (logging.ERROR, {"status": "slow", "message_type": "PayNow"}, "error"),
+            (logging.INFO, {"status": "slow", "message_type": "PayNow"}, "slow"),
+            (logging.INFO, {"message_type": "PayNow"}, "critical_stream"),
+            (logging.INFO, {}, "random"),
+        ],
+    )
+    def test_first_matching_rule_wins(self, level, fields, rule):
+        records = self._records(1.0)
+
+        structlog.get_logger("protean.access").log(level, "probe.event", **fields)
+        logging.getLogger("protean.access").log(level, "probe.event", extra=fields)
+
+        assert [record.sampling_rule for record in records] == [rule, rule]
+
+    @pytest.mark.parametrize(
+        "name", ["protean.access", "protean.access.http", "protean.access.custom"]
+    )
     def test_plain_event_dropped_at_zero_rate(self, name):
         records = self._records(0.0)
 
@@ -951,12 +970,19 @@ class TestDirectStructlogEventSampling:
 
         assert records == []
 
-    def test_application_keyword_cannot_bypass_sampling(self):
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"sampling_decision": "mine"},
+            {"sampling_decision": "mine", "sampling_rule": "manual"},
+            {"sampling_decision": "mine", "sampling_rate": 0.25},
+            {"sampling_rule": "manual", "sampling_rate": 0.25},
+        ],
+    )
+    def test_application_keyword_cannot_bypass_sampling(self, fields):
         records = self._records(0.0)
 
-        structlog.get_logger("protean.access").info(
-            "probe.event", sampling_decision="mine"
-        )
+        structlog.get_logger("protean.access").info("probe.event", **fields)
 
         assert records == []
 

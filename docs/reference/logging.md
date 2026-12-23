@@ -76,11 +76,18 @@ Sampling applies to the `protean.access` and `protean.access.http` loggers.
 A stdlib record on any other logger, including one nested under
 `protean.access`, reaches the handlers unsampled. A `structlog.get_logger()`
 event on `protean.access` or a logger under it is sampled once, in the structlog
-chain, unless it already carries `sampling_decision`.
+chain. The two exceptions are a logger with an old processor chain and an event
+that already carries `sampling_decision`.
+
+Create and bind your loggers after `domain.configure_logging()` runs. A logger
+keeps its old processor chain when your code binds it before that call, or first
+uses it between an earlier `configure_logging()` call and that call. Sampling can
+then drop its slow events, its failed events below level `ERROR`, and its events
+that match `critical_streams`.
 
 Leave `sampling_decision` for Protean to set. When your code sets it on a
 `structlog.get_logger()` event, the output holds only the sampling fields you set,
-and the logger decides whether to keep the event:
+and the logger's name determines which events are kept:
 
 | Logger | Event kept |
 |--------|------------|
