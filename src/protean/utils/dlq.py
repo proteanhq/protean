@@ -293,16 +293,20 @@ def collect_dlq_streams(domain: Domain) -> list[str]:
     )
 
 
-def collect_dlq_stream_brokers(domain: Domain) -> list[tuple[str, str]]:
+def collect_dlq_stream_brokers(
+    domain: Domain, stream_category: str | None = None
+) -> list[tuple[str, str]]:
     """Return each DLQ stream paired with the name of the broker that holds it.
 
     Each pair appears once, in discovery order. A stream name appears once per broker
-    that holds it.
+    that holds it. With ``stream_category``, only the DLQ streams of the subscriptions
+    on that category are returned.
     """
     return list(
         dict.fromkeys(
             (stream, info.broker_name)
             for info in discover_subscriptions(domain)
+            if stream_category is None or info.stream_category == stream_category
             for stream in info.dlq_streams
         )
     )

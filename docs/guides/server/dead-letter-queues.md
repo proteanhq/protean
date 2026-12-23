@@ -22,8 +22,7 @@ on it:
 | `event_store`, the default | The event stays in the event store. The subscription records its position as `Exhausted` in its `failed-*` stream | [`protean eventstore dlq`](../../reference/cli/data/eventstore-dlq.md) |
 
 A subscriber always has a broker subscription. `protean subscriptions status`
-shows the type of every other handler. `protean dlq` reads the `default` broker
-only, so it does not show the DLQ of a subscriber that names another broker. For an event-store subscription, go to
+shows the type of every other handler. For an event-store subscription, go to
 [Fix and replay an event store
 position](#fix-and-replay-an-event-store-position).
 
@@ -72,15 +71,18 @@ process. That broker gives each entry a UUID. On Redis Streams the DLQ ID is the
 stream entry ID, such as `1708768400000-0`.
 
 `list` cuts an ID after 16 characters. When an ID ends in `...`, get the full
-one from the Observatory's
-[`GET /api/dlq`](../../reference/server/observability.md#dlq-messages-get-apidlq),
-or from the broker in `protean shell`:
+one from the broker in `protean shell`. For a subscriber that names another
+broker, use that name in place of `default`:
 
 ```python
 # fragment
 for entry in domain.brokers["default"].dlq_list(["library::book:dlq"]):
     print(entry.dlq_id)
 ```
+
+For a stream on the `default` broker, the Observatory's
+[`GET /api/dlq`](../../reference/server/observability.md#dlq-messages-get-apidlq)
+also returns the full ID.
 
 Stream and broker subscriptions write no failure reason, so the column shows
 `unknown`. For a stream subscription, the exception text is in the
@@ -295,6 +297,9 @@ Every `protean dlq` operation has an equivalent in the
 - Replay a single message or all messages for a subscription.
 - Purge messages for a subscription.
 
+The tab and the REST endpoints read the `default` broker only. For a subscriber
+that names another broker, use `protean dlq`.
+
 The tab auto-refreshes every 5 seconds, so a long-running incident
 shows up in near-real-time without re-running `dlq list`.
 
@@ -400,7 +405,7 @@ For the full option reference, see
 
 | Condition | Behavior |
 |---|---|
-| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate `protean dlq` process cannot see a running worker's entries. |
+| Broker doesn't support DLQ | Every command skips a stream on such a broker and prints its name. When no selected stream is on a broker with DLQ support, the command aborts with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate `protean dlq` process cannot see a running worker's entries. |
 | Subscription not found | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions status`. |
 | DLQ message not found | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs. |
 | No DLQ messages | `list` prints "No DLQ messages found", nothing to do. |

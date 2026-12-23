@@ -667,6 +667,20 @@ class TestCollectDLQBrokers:
             ("testdlqbrokers::orders:dlq", "external"),
         ]
 
+    def test_a_stream_category_selects_only_its_own_streams(self, domain):
+        domain.register(WebhookSub)
+        domain.init(traverse=False)
+
+        assert collect_dlq_stream_brokers(domain, "testdlqbrokers::orders") == [
+            ("testdlqbrokers::orders:dlq", "default"),
+            ("testdlqbrokers::orders:backfill:dlq", "default"),
+            ("testdlqbrokers::orders:dlq", "external"),
+        ]
+        assert collect_dlq_stream_brokers(domain, "webhooks") == [
+            ("webhooks:dlq", "default")
+        ]
+        assert collect_dlq_stream_brokers(domain, "testdlqbrokers::other") == []
+
     def test_a_stream_name_on_two_brokers_is_listed_once(self, domain):
         assert collect_dlq_streams(domain) == [
             "testdlqbrokers::orders:dlq",
