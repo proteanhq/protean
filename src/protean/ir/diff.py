@@ -15,11 +15,17 @@ import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from protean.exceptions import ConfigurationError
 from protean.ir.generators.avro import has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
+from protean.ir.stored_names import (
+    StoredElement,
+    StoredNameDiff,
+    StoredRename,
+    compare_stored_names,
+)
 from protean.utils import _require_version_string
 from protean.utils.upcasting import missing_upcaster_source_versions
 
@@ -30,6 +36,103 @@ AvroVerdict = Literal["FULL", "BACKWARD", "FORWARD", "NONE"]
 # ``.v2`` in ``"Ordering.OrderPlaced.v2"``. The rest of the string is the base.
 # The runtime registers each upcaster chain under the base.
 _VERSION_SUFFIX = re.compile(r"\.v\d+$")
+
+# The first schema version whose IR records ``nullable``, stored names and the
+# type a value is stored as. It never moves with ``SCHEMA_VERSION``.
+_STORED_FORM_VERSION = (0, 5, 0)
+
+# The type that an IR from ``_STORED_FORM_VERSION`` on records for a field that
+# an older IR gave the key's type.
+_STORED_FORM_TYPES = {"Text": "String", "Status": "String", "Identifier": "String"}
+
+# The type an identity of type ``Identifier`` is stored as, by the
+# ``identity_type`` of its domain.
+_IDENTITY_TYPES = {"string": "String", "integer": "Integer", "uuid": "UUID"}
+
+
+@dataclass(frozen=True)
+class _VersionRules:
+    """How to read the left IR's fields, given the schema version of both IRs."""
+
+    left_records_stored_form: bool
+    right_records_stored_form: bool
+    identity_type: str | None
+
+    @classmethod
+    def between(cls, left: Mapping[str, Any], right: Mapping[str, Any]) -> Self:
+        """Return the rules for comparing the *left* IR with the *right* one."""
+        return cls(
+            left_records_stored_form=_records_stored_form(left),
+            right_records_stored_form=_records_stored_form(right),
+            identity_type=_as_mapping(left.get("domain")).get("identity_type"),
+        )
+
+    @property
+    def compare_stored_names(self) -> bool:
+        """Return whether both IRs record stored names."""
+        return self.left_records_stored_form and self.right_records_stored_form
+
+    def left_field(self, left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+        """Return *left* in the form the right IR would record it in.
+
+        Two IRs on the same side of ``_STORED_FORM_VERSION`` compare as they
+        are. A key that one of the two IRs could not record takes the value
+        *right* has, so it compares equal.
+        """
+        if self.left_records_stored_form == self.right_records_stored_form:
+            return left
+        read = dict(left)
+        _copy_key(right, read, "nullable")
+        _copy_key(right, read, "content_nullable")
+        if self.left_records_stored_form:
+            return read
+        read["type"] = self._stored_form_type(left)
+        if _nullability_is_known(left):
+            read["nullable"] = _is_optional(left)
+        return read
+
+    def _stored_form_type(self, field: dict[str, Any]) -> Any:
+        recorded = field.get("type")
+        if recorded == "Identifier" and field.get("identifier"):
+            return _IDENTITY_TYPES.get(self.identity_type or "string", recorded)
+        return _STORED_FORM_TYPES.get(recorded or "", recorded)
+
+
+def _records_stored_form(ir: Mapping[str, Any]) -> bool:
+    """Return whether *ir* is at or past ``_STORED_FORM_VERSION``.
+
+    An IR with no ``ir_version``, or one that cannot be ordered, is older.
+    """
+    try:
+        version = _parse_version_tuple(str(ir.get("ir_version") or "0"))
+        return version >= _STORED_FORM_VERSION
+    except TypeError:
+        return False
+
+
+def _copy_key(source: dict[str, Any], target: dict[str, Any], key: str) -> None:
+    target.pop(key, None)
+    if key in source:
+        target[key] = source[key]
+
+
+def _nullability_is_known(field: dict[str, Any]) -> bool:
+    """Return whether an older IR's entry shows if the field accepts ``None``.
+
+    The older IR records ``str = "new"`` and ``str | None = "new"`` the same
+    way, and a ``ValueObjectList`` the same way whether it is required or not.
+    """
+    if "default" in field:
+        return False
+    return field.get("kind") != "value_object_list" or bool(field.get("required"))
+
+
+def _is_optional(field: dict[str, Any]) -> bool:
+    return (
+        not field.get("required")
+        and not field.get("identifier")
+        and field.get("kind") not in {"has_many", "reference"}
+    )
 
 
 def diff_ir(
@@ -90,6 +193,7 @@ def diff_ir(
     result["contracts"] = _diff_contracts(
         left.get("contracts", {}),
         right.get("contracts", {}),
+        _VersionRules.between(left, right),
         current_version=current_version,
     )
     result["diagnostics"] = _diff_diagnostics(
@@ -594,6 +698,7 @@ class _ContractChanges:
 def _diff_contracts(
     left_contracts: dict[str, Any],
     right_contracts: dict[str, Any],
+    rules: _VersionRules,
     current_version: str | None = None,
 ) -> dict[str, Any]:
     """Diff the contracts section and detect breaking changes.
@@ -625,6 +730,7 @@ def _diff_contracts(
             event_fqn,
             left_by_fqn[event_fqn],
             right_by_fqn[event_fqn],
+            rules,
             current_version,
             changes,
         )
@@ -691,6 +797,7 @@ def _diff_contract_event(
     event_fqn: str,
     left_evt: dict[str, Any],
     right_evt: dict[str, Any],
+    rules: _VersionRules,
     current_version: str | None,
     changes: _ContractChanges,
 ) -> None:
@@ -727,7 +834,7 @@ def _diff_contract_event(
             left_type,
             old_name,
             new_name,
-            left_fields[old_name],
+            rules.left_field(left_fields[old_name], right_fields[new_name]),
             right_fields[new_name],
             changes,
         )
@@ -737,7 +844,7 @@ def _diff_contract_event(
             event_fqn,
             left_type,
             field_name,
-            left_fields[field_name],
+            rules.left_field(left_fields[field_name], right_fields[field_name]),
             right_fields[field_name],
             changes,
         )
@@ -786,6 +893,8 @@ def _rename_change_detail(
         return f"Decimal shape change ({_decimal_shape_delta(old_field, new_field)})"
     if change == "content_type":
         return f"value type change {_content_type_delta(old_field, new_field)}"
+    if change == "non_nullable":
+        return f"change that {_nullability_loss(old_field, new_field)}"
     return None
 
 
@@ -806,7 +915,37 @@ def _field_change_detail(
         return f"Decimal shape changed ({_decimal_shape_delta(old_field, new_field)})"
     if change == "content_type":
         return f"value type changed {_content_type_delta(old_field, new_field)}"
+    if change == "non_nullable":
+        return _nullability_loss(old_field, new_field)
     return None
+
+
+def _nullability_loss(old_field: dict[str, Any], new_field: dict[str, Any]) -> str:
+    if _drops_none(old_field, new_field, "nullable"):
+        return "no longer accepts None"
+    return "no longer accepts None as an item"
+
+
+def _contract_shape_break(
+    change: str | None, old_field: dict[str, Any], new_field: dict[str, Any]
+) -> dict[str, Any]:
+    """Return the ``type``, ``left`` and ``right`` keys of a field's contract entry."""
+    if change != "non_nullable":
+        return {
+            "type": "contract_field_type_changed",
+            "left": _shape_type(old_field),
+            "right": _shape_type(new_field),
+        }
+    key = (
+        "nullable"
+        if _drops_none(old_field, new_field, "nullable")
+        else "content_nullable"
+    )
+    return {
+        "type": "contract_field_made_non_nullable",
+        "left": old_field.get(key),
+        "right": new_field.get(key),
+    }
 
 
 def _classify_contract_rename(
@@ -824,12 +963,10 @@ def _classify_contract_rename(
     if detail is not None:
         changes.breaking.append(
             {
-                "type": "contract_field_type_changed",
+                **_contract_shape_break(change, old_field, new_field),
                 "fqn": event_fqn,
                 "field": old_name,
                 "renamed_to": new_name,
-                "left": _shape_type(old_field),
-                "right": _shape_type(new_field),
                 "message": (
                     f"Field '{old_name}' renamed to '{new_name}' with a {detail} "
                     f"in published event '{left_type}'"
@@ -861,18 +998,15 @@ def _classify_contract_field_change(
     changes: _ContractChanges,
 ) -> None:
     """Record a field present on both sides when its shape changed."""
-    detail = _field_change_detail(
-        _field_change_kind(old_field, new_field), old_field, new_field
-    )
+    change = _field_change_kind(old_field, new_field)
+    detail = _field_change_detail(change, old_field, new_field)
     if detail is None:
         return
     changes.breaking.append(
         {
-            "type": "contract_field_type_changed",
+            **_contract_shape_break(change, old_field, new_field),
             "fqn": event_fqn,
             "field": field_name,
-            "left": _shape_type(old_field),
-            "right": _shape_type(new_field),
             "message": (
                 f"Field '{field_name}' {detail} in published event '{left_type}'"
             ),
@@ -1049,9 +1183,11 @@ class CompatibilityChange:
     backward_safe: bool | None = None
     forward_safe: bool | None = None
     # The field the entry is about. Only the change types about one field set
-    # it: ``field_removed``, ``field_type_changed`` (the old name, for a rename),
-    # ``required_field_added`` and ``reservation_removed``. Every other change
-    # type leaves it ``None``. A per-field mitigation uses it to match one
+    # it: ``field_removed``, ``field_type_changed``, ``field_made_nullable``,
+    # ``field_made_non_nullable`` and ``stored_name_changed`` (the old name, for
+    # a rename), ``required_field_added`` and ``reservation_removed``. A
+    # ``stored_name_changed`` about a table name leaves it ``None``, as does
+    # every other change type. A per-field mitigation uses it to match one
     # removal when an element removes several fields and reserves only some. The
     # text output uses it to match a report change to the published-contract
     # entry for the same field.
@@ -1082,6 +1218,12 @@ _AVRO_CHANGE_SAFETY: dict[str, tuple[bool, bool]] = {
     # this safe. Avro resolves two ``decimal`` types only when precision and
     # scale both match, so its verdict differs from the report's.
     "field_precision_widened": (False, False),
+    # Avro reads a plain type as a union with ``null``, and never the reverse.
+    "field_made_nullable": (True, False),
+    "field_made_non_nullable": (False, True),
+    # An Avro schema names each field by its domain name. A rename that moves the
+    # stored name sets both values per change.
+    "stored_name_changed": (True, True),
     "type_string_changed": (False, False),
     # Visibility flips change the publication contract and leave the payload
     # bytes unchanged, so they are neutral for Avro decode. They remain breaking
@@ -1205,9 +1347,10 @@ def classify_changes(
     Classifies the persisted elements in the ``clusters``, ``projections`` and
     ``value_objects`` sections of *diff_result*: aggregates, entities, value
     objects, commands, events, database models and projections. Handlers,
-    repositories, application services and flows are not classified. Replay
-    hazards on an event-sourced aggregate are read from *left_ir* and
-    *right_ir*.
+    repositories, application services and flows are not classified. The fields
+    present on both sides, the stored names and the replay hazards of an
+    event-sourced aggregate are read from *left_ir* and *right_ir*, because the
+    diff cannot show a break that leaves an entry unchanged.
 
     The rules, and the deprecation, upcaster and ``reserved`` refinements that
     downgrade a break to safe, are listed in the compatibility reference
@@ -1234,10 +1377,15 @@ def classify_changes(
 
     report = CompatibilityReport()
 
-    _classify_clusters(diff_result.get("clusters", {}), report, current_version)
-    _classify_projections(diff_result.get("projections", {}), report, current_version)
-    _classify_unplaced_value_objects(
-        diff_result.get("value_objects", {}), report, current_version
+    comparison = _Comparison.of(left_ir, right_ir, current_version)
+    _classify_clusters(diff_result.get("clusters", {}), report, comparison)
+    _classify_projections(diff_result.get("projections", {}), report, comparison)
+    _classify_section(
+        diff_result.get("value_objects", {}),
+        (left_ir.get("value_objects", {}), right_ir.get("value_objects", {})),
+        "VALUE_OBJECT",
+        report,
+        comparison,
     )
     # Replay hazards come from the two IRs and never from the diff. They depend
     # on the aggregate's state on both sides, such as whether it is event-sourced
@@ -1257,6 +1405,7 @@ def classify_changes(
 
 # The report change type that names the same break as each contract field entry.
 _CONTRACT_TO_REPORT_CHANGE: dict[str, str] = {
+    "contract_field_made_non_nullable": "field_made_non_nullable",
     "contract_field_type_changed": "field_type_changed",
     "contract_required_field_added": "required_field_added",
     "contract_field_removed": "field_removed",
@@ -1321,6 +1470,7 @@ def _type_string_base(entry: dict[str, Any]) -> str:
 # version bump, such as a visibility flip or the removal of the element.
 _UPCASTER_MITIGATABLE = frozenset(
     {
+        "field_made_non_nullable",
         "field_removed",
         "field_type_changed",
         "required_field_added",
@@ -1339,7 +1489,8 @@ def _apply_upcaster_mitigation(
     An upcaster chain covers the bump when it reaches the event's new
     ``__version__`` from every prior version. The chain then transforms stored
     old-version payloads to the new shape. The payload changes in that bump are
-    then safe: field removals, type changes, required-field additions and the
+    then safe: field removals, type changes, dropped ``None`` values,
+    required-field additions and the
     ``__type__`` version-string bump. Only those change types are
     downgraded. An unrelated change such as a public-to-internal visibility flip
     stays breaking. Each downgraded change moves to ``safe_changes`` with
@@ -1784,52 +1935,136 @@ def _reservation_hazards(
     ]
 
 
-def _classify_clusters(
-    clusters_diff: dict[str, Any],
-    report: CompatibilityReport,
-    current_version: str | None = None,
-) -> None:
-    _classify_added_and_removed(clusters_diff, "AGGREGATE", report)
+@dataclass(frozen=True)
+class _Comparison:
+    """What classifying an element needs besides its two entries."""
 
-    for cluster_fqn, cluster_delta in clusters_diff.get("changed", {}).items():
-        agg_delta = cluster_delta.get("aggregate", {})
-        if agg_delta:
-            _classify_element_delta(
-                agg_delta, cluster_fqn, "AGGREGATE", report, current_version
-            )
+    rules: _VersionRules
+    current_version: str | None
+    left_clusters: dict[str, Any]
+    right_clusters: dict[str, Any]
+    left_projections: dict[str, Any]
+    right_projections: dict[str, Any]
+    left_models: dict[str, dict[str, Any]]
+    right_models: dict[str, dict[str, Any]]
+    left_value_objects: dict[str, Any]
+    right_value_objects: dict[str, Any]
 
-        for section in _PERSISTED_CLUSTER_SUBSECTIONS:
-            _classify_persisted_section(cluster_delta, section, report, current_version)
+    @classmethod
+    def of(
+        cls,
+        left_ir: dict[str, Any],
+        right_ir: dict[str, Any],
+        current_version: str | None,
+    ) -> Self:
+        """Return the comparison of two IRs."""
+        return cls(
+            rules=_VersionRules.between(left_ir, right_ir),
+            current_version=current_version,
+            left_clusters=left_ir.get("clusters", {}),
+            right_clusters=right_ir.get("clusters", {}),
+            left_projections=left_ir.get("projections", {}),
+            right_projections=right_ir.get("projections", {}),
+            left_models=_models_by_element(left_ir),
+            right_models=_models_by_element(right_ir),
+            left_value_objects=_value_objects_by_fqn(left_ir),
+            right_value_objects=_value_objects_by_fqn(right_ir),
+        )
 
-
-def _classify_persisted_section(
-    group_delta: dict[str, Any],
-    section: str,
-    report: CompatibilityReport,
-    current_version: str | None = None,
-) -> None:
-    """Classify the added, removed and changed elements of one section."""
-    section_diff = group_delta.get(section, {})
-    if not section_diff:
-        return
-    element_type = _SECTION_TO_ELEMENT_TYPE[section]
-    _classify_added_and_removed(section_diff, element_type, report)
-    for fqn, element_delta in section_diff.get("changed", {}).items():
-        _classify_element_delta(
-            element_delta, fqn, element_type, report, current_version
+    def stored_names(
+        self, fqn: str, left: dict[str, Any], right: dict[str, Any]
+    ) -> StoredNameDiff | None:
+        """Compare the stored names of a saved element, when both IRs record them."""
+        if not self.rules.compare_stored_names:
+            return None
+        return compare_stored_names(
+            StoredElement(left, self.left_models.get(fqn, {}), self.left_value_objects),
+            StoredElement(
+                right, self.right_models.get(fqn, {}), self.right_value_objects
+            ),
         )
 
 
-def _classify_unplaced_value_objects(
-    section_diff: dict[str, Any],
-    report: CompatibilityReport,
-    current_version: str | None = None,
+def _models_by_element(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return the database models of each element, keyed by the element's FQN.
+
+    A model that records no ``element`` is left out.
+    """
+    models: dict[str, dict[str, Any]] = {}
+    for section in ("clusters", "projections"):
+        for group in ir.get(section, {}).values():
+            for fqn, model in group.get("database_models", {}).items():
+                element = model.get("element")
+                if element is not None:
+                    models.setdefault(element, {})[fqn] = model
+    return models
+
+
+def _value_objects_by_fqn(ir: dict[str, Any]) -> dict[str, Any]:
+    value_objects = dict(ir.get("value_objects", {}))
+    for cluster in ir.get("clusters", {}).values():
+        value_objects.update(cluster.get("value_objects", {}))
+    return value_objects
+
+
+def _is_event_sourced(cluster: dict[str, Any]) -> bool:
+    options = cluster.get("aggregate", {}).get("options", {})
+    return bool(options.get("is_event_sourced"))
+
+
+def _classify_clusters(
+    clusters_diff: dict[str, Any], report: CompatibilityReport, comparison: _Comparison
 ) -> None:
-    """Classify the top-level ``value_objects`` section as a cluster's."""
-    _classify_added_and_removed(section_diff, "VALUE_OBJECT", report)
-    for fqn, element_delta in section_diff.get("changed", {}).items():
-        _classify_element_delta(
-            element_delta, fqn, "VALUE_OBJECT", report, current_version
+    _classify_added_and_removed(clusters_diff, "AGGREGATE", report)
+
+    changed = clusters_diff.get("changed", {})
+    for fqn in sorted(comparison.left_clusters.keys() & comparison.right_clusters):
+        delta = changed.get(fqn, {})
+        left, right = comparison.left_clusters[fqn], comparison.right_clusters[fqn]
+        # An event-sourced aggregate saves events, so no stored name applies.
+        saved = not (_is_event_sourced(left) or _is_event_sourced(right))
+        _classify_element(
+            delta.get("aggregate", {}),
+            (left.get("aggregate", {}), right.get("aggregate", {})),
+            _Subject(fqn, "AGGREGATE", saved),
+            report,
+            comparison,
+        )
+        for section in _PERSISTED_CLUSTER_SUBSECTIONS:
+            _classify_section(
+                delta.get(section, {}),
+                (left.get(section, {}), right.get(section, {})),
+                _SECTION_TO_ELEMENT_TYPE[section],
+                report,
+                comparison,
+                saved=saved and section == "entities",
+            )
+
+
+def _classify_section(
+    section_diff: dict[str, Any],
+    entries: tuple[dict[str, Any], dict[str, Any]],
+    element_type: str,
+    report: CompatibilityReport,
+    comparison: _Comparison,
+    *,
+    saved: bool = False,
+) -> None:
+    """Classify the added, removed and common elements of one section.
+
+    *entries* holds the section in the left and the right IR. *saved* states
+    whether a repository saves the section's elements as records.
+    """
+    _classify_added_and_removed(section_diff, element_type, report)
+    changed = section_diff.get("changed", {})
+    left, right = entries
+    for fqn in sorted(left.keys() & right.keys()):
+        _classify_element(
+            changed.get(fqn, {}),
+            (left[fqn], right[fqn]),
+            _Subject(fqn, element_type, saved),
+            report,
+            comparison,
         )
 
 
@@ -1861,50 +2096,67 @@ def _classify_added_and_removed(
 def _classify_projections(
     projections_diff: dict[str, Any],
     report: CompatibilityReport,
-    current_version: str | None = None,
+    comparison: _Comparison,
 ) -> None:
-    for fqn in projections_diff.get("added", {}):
-        report.safe_changes.append(
-            CompatibilityChange(
-                severity="safe",
-                element_fqn=fqn,
-                change_type="element_added",
-                message=f"PROJECTION '{fqn}' was added",
-            )
-        )
+    _classify_added_and_removed(projections_diff, "PROJECTION", report)
 
-    for fqn in projections_diff.get("removed", {}):
-        report.breaking_changes.append(
-            CompatibilityChange(
-                severity="breaking",
-                element_fqn=fqn,
-                change_type="element_removed",
-                message=f"PROJECTION '{fqn}' was removed",
-            )
+    changed = projections_diff.get("changed", {})
+    for fqn in sorted(
+        comparison.left_projections.keys() & comparison.right_projections
+    ):
+        delta = changed.get(fqn, {})
+        left = comparison.left_projections[fqn]
+        right = comparison.right_projections[fqn]
+        _classify_element(
+            delta.get("projection", {}),
+            (left.get("projection", {}), right.get("projection", {})),
+            _Subject(fqn, "PROJECTION", saved=True),
+            report,
+            comparison,
         )
-
-    for proj_fqn, proj_delta in projections_diff.get("changed", {}).items():
-        proj_element_delta = proj_delta.get("projection", {})
-        if proj_element_delta:
-            _classify_element_delta(
-                proj_element_delta, proj_fqn, "PROJECTION", report, current_version
-            )
-        _classify_persisted_section(
-            proj_delta, "database_models", report, current_version
+        _classify_section(
+            delta.get("database_models", {}),
+            (left.get("database_models", {}), right.get("database_models", {})),
+            "DATABASE_MODEL",
+            report,
+            comparison,
         )
 
 
-def _classify_element_delta(
+@dataclass(frozen=True)
+class _Subject:
+    """The element a change is about."""
+
+    fqn: str
+    element_type: str
+    # Whether a repository saves the element as a record.
+    saved: bool
+
+
+def _classify_element(
     element_delta: dict[str, Any],
-    fqn: str,
-    element_type: str,
+    entries: tuple[dict[str, Any], dict[str, Any]],
+    subject: _Subject,
     report: CompatibilityReport,
-    current_version: str | None = None,
+    comparison: _Comparison,
 ) -> None:
-    _classify_field_changes(
-        element_delta.get("fields", {}), fqn, element_type, report, current_version
+    """Classify an element present on both sides, from its entry in each IR."""
+    left, right = entries
+    stored = (
+        comparison.stored_names(subject.fqn, left, right) if subject.saved else None
     )
-    _classify_attribute_changes(element_delta.get("attributes", {}), fqn, report)
+    _classify_field_changes(
+        (left.get("fields", {}), right.get("fields", {})),
+        subject,
+        stored,
+        report,
+        comparison,
+    )
+    if stored is not None:
+        _classify_stored_names(stored, subject, report)
+    _classify_attribute_changes(
+        element_delta.get("attributes", {}), subject.fqn, report
+    )
 
 
 def _detect_field_renames(
@@ -1926,7 +2178,7 @@ def _detect_field_renames(
     return renames
 
 
-def _has_static_default(field: dict[str, Any]) -> bool:
+def _has_static_default(field: Mapping[str, Any]) -> bool:
     """Return whether *field* carries a default Avro can emit as a schema default.
 
     A callable default (the ``<callable>`` IR sentinel) is not emittable, and
@@ -1935,44 +2187,60 @@ def _has_static_default(field: dict[str, Any]) -> bool:
     return has_emittable_default(field)
 
 
-def _removal_forward_safe(old_field: dict[str, Any]) -> bool:
+def _removal_forward_safe(old_field: Mapping[str, Any]) -> bool:
     """Return whether removing or renaming *old_field* keeps forward compatibility.
 
-    New data lacks the old field. An old-schema reader can decode it only when
-    the field was optional or carried a static default. Avro encodes identifier
-    fields as required (see ``generators/avro.py``). The function counts them as
-    required too.
+    New data lacks the old field, so an old-schema reader has to fill it.
     """
-    is_required = old_field.get("required") or old_field.get("identifier")
-    return not is_required or _has_static_default(old_field)
+    return _absence_is_readable(old_field)
+
+
+def _absence_is_readable(field: Mapping[str, Any]) -> bool:
+    """Return whether an Avro reader can decode data that lacks *field*.
+
+    The field must be optional or carry a static default. Avro encodes
+    identifier fields as required (see ``generators/avro.py``). The function
+    counts them as required too.
+    """
+    is_required = field.get("required") or field.get("identifier")
+    return not is_required or _has_static_default(field)
 
 
 def _classify_field_changes(
-    fields_diff: dict[str, Any],
-    fqn: str,
-    element_type: str,
+    fields: tuple[dict[str, Any], dict[str, Any]],
+    subject: _Subject,
+    stored: StoredNameDiff | None,
     report: CompatibilityReport,
-    current_version: str | None = None,
+    comparison: _Comparison,
 ) -> None:
-    added = fields_diff.get("added", {})
-    removed = fields_diff.get("removed", {})
+    """Classify the renamed, added, removed and common fields of one element."""
+    left_fields, right_fields = fields
+    fqn, element_type = subject.fqn, subject.element_type
+    added = {n: right_fields[n] for n in sorted(right_fields.keys() - left_fields)}
+    removed = {n: left_fields[n] for n in sorted(left_fields.keys() - right_fields)}
 
-    # The alias covers old payloads, so a declared rename is safe. The
-    # classifier skips the removal and the addition that the diff holds for
+    # The alias covers old payloads, so a declared rename on a message is safe.
+    # A saved record is read by its stored name, so ``stored`` decides there.
+    # The classifier skips the removal and the addition that the diff holds for
     # the old and new names. The rename is breaking when it also changes the
     # field type, a Dict or List value type, or a Decimal field's precision or
-    # scale in a breaking way. Old payloads cannot satisfy such a change.
-    renames = _detect_field_renames(added, removed)
+    # scale in a breaking way, or drops ``None``. Old payloads cannot satisfy
+    # such a change.
+    if stored is None:
+        renames = _detect_field_renames(added, removed)
+    else:
+        renames = {old: rename.new_name for old, rename in stored.renames.items()}
     renamed_new = set(renames.values())
     for old_name, new_name in renames.items():
+        new_field = added[new_name]
+        old_field = comparison.rules.left_field(removed[old_name], new_field)
+        if stored is not None and stored.renames[old_name].stored:
+            _classify_stored_rename(
+                stored.renames[old_name], old_field, new_field, subject, report
+            )
+            continue
         _classify_field_rename(
-            old_name,
-            new_name,
-            removed[old_name],
-            added[new_name],
-            fqn,
-            element_type,
-            report,
+            old_name, new_name, old_field, new_field, fqn, element_type, report
         )
 
     for field_name, field_dict in added.items():
@@ -1982,20 +2250,114 @@ def _classify_field_changes(
             report, _field_addition_change(field_name, field_dict, fqn, element_type)
         )
 
-    for field_name in removed:
+    for field_name, field_dict in removed.items():
         if field_name in renames:
             continue
         _record_change(
             report,
             _field_removal_change(
-                field_name, removed[field_name], fqn, element_type, current_version
+                field_name,
+                field_dict,
+                fqn,
+                element_type,
+                comparison.current_version,
             ),
         )
 
-    for field_name, field_changes in fields_diff.get("changed", {}).items():
-        change = _field_delta_change(field_name, field_changes, fqn, element_type)
+    for field_name in sorted(left_fields.keys() & right_fields.keys()):
+        new_field = right_fields[field_name]
+        change = _field_shape_change(
+            field_name,
+            comparison.rules.left_field(left_fields[field_name], new_field),
+            new_field,
+            fqn,
+            element_type,
+        )
         if change is not None:
             _record_change(report, change)
+
+
+def _classify_stored_rename(
+    rename: StoredRename,
+    old_field: dict[str, Any],
+    new_field: dict[str, Any],
+    subject: _Subject,
+    report: CompatibilityReport,
+) -> None:
+    """Record the rename of a saved field, and beside it a change of the field's shape.
+
+    ``_classify_stored_names`` records each stored name the rename changes.
+    """
+    if rename.kept:
+        report.safe_changes.append(_kept_rename_change(rename, subject))
+    shape = _field_shape_change(
+        rename.old_name, old_field, new_field, subject.fqn, subject.element_type
+    )
+    if shape is not None:
+        _record_change(report, shape)
+
+
+def _kept_rename_change(rename: StoredRename, subject: _Subject) -> CompatibilityChange:
+    """Return the safe entry of a rename that keeps the stored name."""
+    return CompatibilityChange(
+        severity="safe",
+        element_fqn=subject.fqn,
+        change_type="field_renamed",
+        message=(
+            f"Field '{rename.old_name}' renamed to '{rename.new_name}' in "
+            f"{subject.element_type} '{subject.fqn}' (its stored name is unchanged)"
+        ),
+        backward_safe=_rename_backward_safe(rename),
+        forward_safe=_removal_forward_safe(rename.old_field),
+    )
+
+
+def _rename_backward_safe(rename: StoredRename) -> bool:
+    """Return whether an Avro reader on the new schema can decode old data.
+
+    The emitted schema holds an alias only for a declared rename. A new reader
+    fills any other new name from its default.
+    """
+    return rename.declared or _absence_is_readable(rename.new_field)
+
+
+def _rename_that_moved(
+    stored: StoredNameDiff, field_name: str | None
+) -> StoredRename | None:
+    """Return the rename of the field at *field_name* that no database model keeps.
+
+    *field_name* is the field's old path, such as ``name`` or ``address__city``.
+    """
+    for old_name, rename in stored.renames.items():
+        if field_name == old_name or (field_name or "").startswith(f"{old_name}__"):
+            return None if rename.kept else rename
+    return None
+
+
+def _classify_stored_names(
+    stored: StoredNameDiff, subject: _Subject, report: CompatibilityReport
+) -> None:
+    """Record each changed stored name, and each value object attribute that keeps its own."""
+    for rename in stored.attribute_renames:
+        report.safe_changes.append(_kept_rename_change(rename, subject))
+    for change in stored.changes:
+        message = f"{change.detail} in {subject.element_type} '{subject.fqn}'"
+        if change.model is not None:
+            message += f" under database model '{change.model}'"
+        # A rename that a model keeps has its own ``field_renamed`` entry, which
+        # carries its Avro safety. Any other rename has only this entry.
+        moved = _rename_that_moved(stored, change.field_name)
+        report.breaking_changes.append(
+            CompatibilityChange(
+                severity="breaking",
+                element_fqn=subject.fqn,
+                change_type="stored_name_changed",
+                message=message,
+                field_name=change.field_name,
+                backward_safe=_rename_backward_safe(moved) if moved else None,
+                forward_safe=_removal_forward_safe(moved.old_field) if moved else None,
+            )
+        )
 
 
 def _record_change(report: CompatibilityReport, change: CompatibilityChange) -> None:
@@ -2023,7 +2385,7 @@ def _classify_field_rename(
             CompatibilityChange(
                 severity="breaking",
                 element_fqn=fqn,
-                change_type="field_type_changed",
+                change_type=_shape_break_type(change),
                 message=(
                     f"Field '{old_name}' renamed to '{new_name}' with a {detail} "
                     f"in {element_type} '{fqn}'"
@@ -2051,6 +2413,8 @@ def _classify_field_rename(
         report.safe_changes.append(
             _precision_widened_change(new_name, old_field, new_field, fqn, element_type)
         )
+    elif change == "nullable":
+        report.safe_changes.append(_made_nullable_change(old_name, fqn, element_type))
 
 
 def _field_addition_change(
@@ -2145,31 +2509,52 @@ def _field_removal_change(
     )
 
 
-def _field_delta_change(
-    field_name: str, field_changes: dict[str, Any], fqn: str, element_type: str
+def _field_shape_change(
+    field_name: str,
+    left: dict[str, Any],
+    right: dict[str, Any],
+    fqn: str,
+    element_type: str,
 ) -> CompatibilityChange | None:
-    """Rate a changed field from its attribute delta.
+    """Rate what a field holds on each side.
 
-    Returns a breaking change, a safe change for a widened Decimal, or
-    ``None`` when the delta needs no entry in the report.
+    Returns a breaking change, a safe change for a widened Decimal or a field
+    that starts to accept ``None``, or ``None`` when the report needs no entry.
     """
-    # The delta holds only the keys that differ. A key left out is equal on both
-    # sides. Comparing the delta alone therefore gives the same answer as
-    # comparing the full fields.
-    left = {k: v.get("left") for k, v in field_changes.items()}
-    right = {k: v.get("right") for k, v in field_changes.items()}
     change = _field_change_kind(left, right)
     if change == "decimal_widened":
         return _precision_widened_change(field_name, left, right, fqn, element_type)
+    if change == "nullable":
+        return _made_nullable_change(field_name, fqn, element_type)
     detail = _field_change_detail(change, left, right)
     if detail is None:
         return None
     return CompatibilityChange(
         severity="breaking",
         element_fqn=fqn,
-        change_type="field_type_changed",
+        change_type=_shape_break_type(change),
         message=f"Field '{field_name}' {detail} in {element_type} '{fqn}'",
         field_name=field_name,
+    )
+
+
+def _shape_break_type(change: str | None) -> str:
+    """Return the change type that reports a breaking result of ``_field_change_kind``."""
+    if change == "non_nullable":
+        return "field_made_non_nullable"
+    return "field_type_changed"
+
+
+def _made_nullable_change(
+    field_name: str, fqn: str, element_type: str
+) -> CompatibilityChange:
+    return CompatibilityChange(
+        severity="safe",
+        element_fqn=fqn,
+        change_type="field_made_nullable",
+        message=f"Field '{field_name}' now accepts None in {element_type} '{fqn}'",
+        field_name=field_name,
+        forward_safe=False,
     )
 
 
@@ -2179,13 +2564,12 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
     Returns ``"type"`` when the ``type`` differs, ``"content_type"`` when a
     collection field's item or value type is added, changed or removed,
     ``"decimal_breaking"`` or ``"decimal_widened"`` when only a Decimal
-    field's precision or scale differs (see ``_classify_decimal_shape``), and
-    ``None`` otherwise. Both the compatibility report and the
-    published-contract check call this, so they agree on which field changes
-    break old payloads. It accepts full field dicts or a field delta: only
-    Decimal fields carry ``precision`` and ``scale``, only collection
-    fields carry ``content_type``, and a key absent from both sides
-    compares equal.
+    field's precision or scale differs (see ``_classify_decimal_shape``),
+    ``"non_nullable"`` or ``"nullable"`` when only what accepts ``None`` differs
+    (see ``_classify_nullability``), and ``None`` otherwise. Both the
+    compatibility report and the published-contract check call this, so they
+    agree on which field changes break old payloads. Both pass the left field
+    through ``_VersionRules.left_field`` first.
     """
     if _shape_type(left) != _shape_type(right):
         return "type"
@@ -2195,8 +2579,26 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
         return "content_type"
     shape = _classify_decimal_shape(left, right)
     if shape is None:
-        return None
+        return _classify_nullability(left, right)
     return "decimal_widened" if shape == "widened" else "decimal_breaking"
+
+
+def _drops_none(left: dict[str, Any], right: dict[str, Any], key: str) -> bool:
+    return bool(left.get(key)) and not right.get(key)
+
+
+def _classify_nullability(left: dict[str, Any], right: dict[str, Any]) -> str | None:
+    """Compare ``nullable`` and ``content_nullable`` of two field dicts.
+
+    Returns ``"non_nullable"`` when either key is dropped, else ``"nullable"``
+    when either is added, else ``None``.
+    """
+    keys = ("nullable", "content_nullable")
+    if any(_drops_none(left, right, key) for key in keys):
+        return "non_nullable"
+    if any(_drops_none(right, left, key) for key in keys):
+        return "nullable"
+    return None
 
 
 _VALUE_OBJECT_COLLECTION_TYPES = {

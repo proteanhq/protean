@@ -282,6 +282,37 @@ The CLI reference lists the [exit codes](../reference/cli/ir.md#protean-ir-diff)
 including how `strictness` changes them. The command also prints an Avro
 compatibility verdict, and the same section defines each verdict.
 
+#### Rename a field of a saved aggregate, entity or projection
+
+A repository reads each saved record by its stored names. When you rename a
+field, its column gets the new name too, and `protean ir diff` reports a
+breaking `stored_name_changed`. You can clear it in one of two ways:
+
+- **Keep the old column.** Give the renamed field its old stored name in a
+  [database model](change-state/database-models.md#renaming-a-stored-column).
+  The command then reports a safe `field_renamed`.
+- **Move the data.** Rename the column in a database migration, and
+  [land the change as a deliberate break](#landing-a-deliberate-breaking-change).
+
+A new `schema_name` on a database model gives the table a new name, and the
+command reports it as `stored_name_changed` too.
+
+#### Stop a field from accepting `None`
+
+When you change a field from <code>str &#124; None</code> to `str`, a stored
+record or message that holds `None` no longer loads. The command reports a
+breaking `field_made_non_nullable`. Fill the empty values in stored records
+before you deploy. For an event, bump `__version__` and
+[register an upcaster](evolving-events.md#bump-the-version-and-write-upcasters)
+that gives the field a value.
+
+#### Compare with a baseline from an older Protean
+
+A baseline from before IR schema v0.5.0 holds no stored names, so the command
+cannot report a changed column against it. Regenerate the baseline before you
+rename a field. The reference lists
+[what the command compares with an older IR](../reference/compatibility/index.md#comparing-with-an-older-ir).
+
 For the full CLI reference, see [`protean ir`](../reference/cli/ir.md).
 
 ---

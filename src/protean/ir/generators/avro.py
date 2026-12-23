@@ -18,7 +18,7 @@ Conventions:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -53,7 +53,7 @@ def _avro_name(element: dict[str, Any], fqn: str) -> str:
     return element.get("name", "") or short_name(fqn)
 
 
-def _scalar_avro_type(field: dict[str, Any]) -> Any:
+def _scalar_avro_type(field: Mapping[str, Any]) -> Any:
     """Return the Avro type of a scalar or auto IR field, without the optional union."""
     ir_type = field.get("type", "")
     if field.get("kind") == "auto" or ir_type == "Auto":
@@ -121,7 +121,7 @@ def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
     return unscaled_int.to_bytes(length, "big", signed=True).decode("latin-1")
 
 
-def _required_field_default(field: dict[str, Any], avro_type: Any) -> Any:
+def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
     """Return the Avro default for a required IR field, or ``_NO_DEFAULT``."""
     if "default" not in field or field["default"] == "<callable>":
         return _NO_DEFAULT
@@ -130,7 +130,7 @@ def _required_field_default(field: dict[str, Any], avro_type: Any) -> Any:
     return field["default"]
 
 
-def has_emittable_default(field: dict[str, Any]) -> bool:
+def has_emittable_default(field: Mapping[str, Any]) -> bool:
     """Return whether the Avro schema gives a required ``field`` a default.
 
     The compatibility classifier calls this function. Its verdict then matches the

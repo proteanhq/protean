@@ -114,6 +114,16 @@ _PARITY_CASES = {
         {"amount": Decimal(precision=19, scale=2)},
         set(),
     ),
+    "none-dropped": (
+        {"note": String()},
+        {"note": String(required=True)},
+        {"note"},
+    ),
+    "none-added": (
+        {"note": String(required=True)},
+        {"note": String()},
+        set(),
+    ),
     "required-added-without-default": (
         {},
         {"note": String(required=True)},
@@ -283,6 +293,130 @@ class TestSameNameFieldChanges:
         ]
 
 
+def _with_note(left_note: dict, right_note: dict, left_version: str = "0.5.0"):
+    """Return two built IRs whose published event records ``note`` as given."""
+    irs = _build(note=String()), _build(note=String())
+    for ir, note, version in zip(
+        irs, (left_note, right_note), (left_version, "0.5.0"), strict=True
+    ):
+        ir["ir_version"] = version
+        ir["contracts"]["events"][0]["fields"]["note"] = note
+        (cluster,) = ir["clusters"].values()
+        cluster["events"][EVENT_FQN]["fields"]["note"] = note
+        # ``account_id`` and ``name`` stay out of the comparison across versions.
+        ir["contracts"]["events"][0]["fields"].pop("account_id")
+        cluster["events"][EVENT_FQN]["fields"].pop("account_id")
+        cluster["aggregate"]["fields"] = {}
+    return irs
+
+
+class TestNullabilityContractEntry:
+    def test_a_dropped_none_gives_its_own_entry(self):
+        left, right = _build(note=String()), _build(note=String(required=True))
+
+        assert _contract_breaks(left, right) == [
+            {
+                "type": "contract_field_made_non_nullable",
+                "fqn": EVENT_FQN,
+                "field": "note",
+                "left": True,
+                "right": None,
+                "message": (
+                    f"Field 'note' no longer accepts None in published event "
+                    f"'{EVENT_TYPE}'"
+                ),
+            }
+        ]
+
+    def test_a_rename_that_drops_none_gives_one_entry(self):
+        left = _build(note=String())
+        right = _build(remark=String(required=True, renamed_from="note"))
+
+        (entry,) = _contract_breaks(left, right)
+        assert entry["type"] == "contract_field_made_non_nullable"
+        assert (entry["field"], entry["renamed_to"]) == ("note", "remark")
+        assert (entry["left"], entry["right"]) == (True, None)
+        assert "no longer accepts None" in entry["message"]
+
+    def test_a_dropped_none_on_the_items_gives_the_item_values(self):
+        items = {"kind": "list", "content_type": "String", "nullable": True}
+        left, right = _with_note({**items, "content_nullable": True}, items)
+
+        (entry,) = _contract_breaks(left, right)
+        assert entry["type"] == "contract_field_made_non_nullable"
+        assert (entry["left"], entry["right"]) == (True, None)
+        assert "as an item" in entry["message"]
+
+    def test_an_added_none_gives_no_entry(self):
+        left, right = _build(note=String(required=True)), _build(note=String())
+
+        assert _contract_breaks(left, right) == []
+        assert diff_ir(left, right)["summary"]["has_breaking_changes"] is False
+
+
+class TestContractAcrossIRVersions:
+    def test_a_type_stored_the_same_way_exits_3(self, tmp_path):
+        left, right = _with_note(
+            {"kind": "text", "type": "Text"},
+            {"kind": "standard", "type": "String", "nullable": True},
+            "0.4.0",
+        )
+
+        result = _diff_cli(tmp_path, left, right, "--format", "json")
+        assert result.exit_code == 3
+        contracts = json.loads(result.output)["contracts"]
+        assert contracts.get("breaking_changes", []) == []
+
+    def test_a_field_with_an_equal_entry_that_drops_none_prints_and_exits_1(
+        self, tmp_path
+    ):
+        """The older entry means ``None`` is accepted, and the newer one refuses it."""
+        note = {"kind": "standard", "type": "String"}
+        left, right = _with_note(note, note, "0.4.0")
+        assert diff_ir(left, right)["summary"]["has_changes"] is False
+
+        result = _diff_cli(tmp_path, left, right)
+        assert result.exit_code == 1
+        assert "No changes detected" not in result.output
+        section = _breaking_section(result.output)
+        assert section.count("Field 'note' no longer accepts None") == 1
+
+    def test_warn_prints_the_break_and_exits_0(self, tmp_path, monkeypatch):
+        note = {"kind": "standard", "type": "String"}
+        left, right = _with_note(note, note, "0.4.0")
+        config = tmp_path / ".protean" / "config.toml"
+        config.parent.mkdir()
+        config.write_text('[compatibility]\nstrictness = "warn"\n', encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+
+        result = _diff_cli(tmp_path, left, right)
+        assert result.exit_code == 0
+        output = " ".join(result.output.split())
+        assert "Field 'note' no longer accepts None" in output
+
+    @pytest.mark.parametrize(
+        ("strictness", "passes"), [("strict", False), ("warn", True)]
+    )
+    def test_the_hook_reports_a_break_between_equal_entries(
+        self, tmp_path, monkeypatch, isolated_git, capsys, strictness, passes
+    ):
+        note = {"kind": "standard", "type": "String"}
+        left, right = _with_note(note, note, "0.4.0")
+        commit_ir(tmp_path, left)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("protean.cli.hooks._load_live_ir", lambda _module: right)
+
+        result = _check_compat_single(
+            "shop.py",
+            Path(".protean"),
+            base="HEAD",
+            config=CompatConfig(strictness=strictness),
+        )
+        assert result is passes
+        err = " ".join(capsys.readouterr().err.split())
+        assert "Field 'note' no longer accepts None" in err
+
+
 class TestAddedFields:
     def test_a_required_field_without_a_default_is_a_contract_break(self):
         result = diff_ir(_build(), _build(note=String(required=True)))
@@ -341,6 +475,11 @@ class TestReportFieldName:
                 {"count": Decimal(scale=4, renamed_from="qty")},
                 ("field_type_changed", "qty"),
             ),
+            (
+                {"note": String()},
+                {"note": String(required=True)},
+                ("field_made_non_nullable", "note"),
+            ),
             ({}, {"note": String(required=True)}, ("required_field_added", "note")),
         ],
         ids=[
@@ -348,6 +487,7 @@ class TestReportFieldName:
             "same-name-shape-change",
             "rename-with-type-change",
             "rename-with-shape-change",
+            "none-dropped",
             "required-field-added",
         ],
     )
@@ -418,6 +558,14 @@ class TestTextOutputPrintsEachBreakOnce:
         assert "Breaking Changes (1):" in output
         assert output.count("renamed to 'total' with a Decimal shape change") == 1
         assert f"in published event '{EVENT_TYPE}'" in output
+
+    def test_a_dropped_none_prints_once(self, tmp_path):
+        left, right = _build(note=String()), _build(note=String(required=True))
+
+        result = _diff_cli(tmp_path, left, right)
+        assert result.exit_code == 1
+        section = _breaking_section(result.output)
+        assert section.count("no longer accepts None") == 1
 
     def test_a_required_field_added_prints_once(self, tmp_path):
         result = _diff_cli(tmp_path, _build(), _build(note=String(required=True)))

@@ -2276,6 +2276,10 @@ class IRBuilder:
         if doc:
             entry["description"] = doc
 
+        served = getattr(cls.meta_, "part_of", None)
+        if isinstance(served, type):
+            entry["element"] = fqn(served)
+
         entry["element_type"] = "DATABASE_MODEL"
         entry["fqn"] = fqn(cls)
 
@@ -2291,7 +2295,7 @@ class IRBuilder:
         entry["name"] = cls.__name__
 
         # A projection's model has no aggregate, so it names its projection.
-        owner = self._resolve_aggregate_cls(cls) or getattr(cls.meta_, "part_of", None)
+        owner = self._resolve_aggregate_cls(cls) or served
         if isinstance(owner, type):
             entry["part_of"] = fqn(owner)
 
