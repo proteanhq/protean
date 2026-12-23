@@ -242,13 +242,19 @@ class TestDeadLetterQueues:
         ch17 = load_example("guides/getting-started/tutorial/ch17/domain.py")
         with ch17.domain.domain_context():
             repo = ch17.domain.repository_for(ch17.Book)
-            with_isbn = ch17.Book(title="1984", author="George Orwell", isbn="978045x")
+            with_isbn = ch17.Book(
+                title="1984",
+                author="George Orwell",
+                isbn="978045x",
+                price=ch17.Money(amount=14.99),
+            )
             without_isbn = ch17.Book(title="Brave New World", author="Aldous Huxley")
             repo.add(with_isbn)
             repo.add(without_isbn)
 
             reports = ch17.domain.repository_for(ch17.BookReport)
             assert reports.get(with_isbn.id).isbn == "978045X"
+            assert reports.get(with_isbn.id).price == 14.99
             assert reports.get(without_isbn.id).isbn == ""
 
     def test_the_bug_fails_on_a_book_without_an_isbn(self, tmp_path):

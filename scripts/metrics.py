@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Recompute the numbers on `docs/community/quality.md`.
 
-That page declares itself the single source of truth for Protean's test metrics,
+That page declares itself the single source of truth for Protean's test metrics
+and commit counts,
 and every other surface is supposed to quote a round figure and link to it. This
 script is the other half of that promise: one command to refresh the one page,
 so the numbers are cheap to keep honest.
@@ -18,6 +19,7 @@ import contextlib
 import io
 import os
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -96,6 +98,28 @@ def _lines(root: Path) -> int:
     )
 
 
+def git(*args: str) -> str:
+    """Return the output of a git command run in this repository."""
+    return subprocess.run(
+        ["git", *args], cwd=REPO, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def project_history(commit: str) -> dict[str, str]:
+    """Return the Project History figures for *commit*, keyed by their label on the page.
+
+    The clone needs the full history. A shallow clone gives lower counts.
+    """
+    since_2024 = "--since=2024-01-01T00:00:00Z"
+    return {
+        "Total commits": f"{int(git('rev-list', '--count', commit)):,}",
+        "Commits since Jan 2024": (
+            f"{int(git('rev-list', '--count', since_2024, commit)):,}"
+        ),
+        "Commit authors": f"{len(git('shortlog', '-sn', commit).splitlines()):,}",
+    }
+
+
 def main() -> None:
     tests_dir, src_dir = REPO / "tests", REPO / "src" / "protean"
     tally = _collect()
@@ -131,6 +155,10 @@ def main() -> None:
             f"\n  ({tally.deselected} deselected by marker; `tests/support` excluded as "
             f"fixtures, not tests)"
         )
+    commit = git("rev-parse", "origin/main")
+    print(f"\n  Project History at commit {commit}")
+    for label, value in project_history(commit).items():
+        print(f"    {label:<24}{value}")
     print(
         "\nOther pages quote a round figure and link here. "
         "tests/test_metrics_are_single_sourced.py enforces that."

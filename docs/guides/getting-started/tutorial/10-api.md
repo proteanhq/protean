@@ -25,6 +25,12 @@ Create `bookshelf/api.py`:
 --8<-- "guides/getting-started/tutorial/bookshelf/api.py:app_setup"
 ```
 
+FastAPI runs `lifespan` once for each server process. The code before `yield`
+initializes the domain when Uvicorn starts the app, and `domain.close()` releases
+its connections when Uvicorn stops. `protean server` (Chapter 12) imports every
+module of the package and calls `init()` itself, so `api.py` makes no `init()`
+call at import.
+
 `DomainContextMiddleware` ensures every request runs inside the correct
 domain context. `register_exception_handlers()` maps domain exceptions
 (like `ObjectNotFoundError`, `ValidationError`) to standard HTTP error

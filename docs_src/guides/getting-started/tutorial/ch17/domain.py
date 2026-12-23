@@ -1,18 +1,31 @@
 """Chapter 17: the ``BookReportHandler`` from Chapter 15, storing ISBNs in upper case."""
 
-from protean import Aggregate, Domain, EventHandler, Projection, handle
+from protean import (
+    Aggregate,
+    Domain,
+    EventHandler,
+    Projection,
+    ValueObject,
+    handle,
+)
 from protean.fields import Float, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
 domain.config["event_processing"] = "sync"
 
 
+class Money(ValueObject):
+    currency: String(max_length=3, default="USD")
+    amount: Float(required=True)
+
+
 class Book(Aggregate, fact_events=True):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)
-    price: Float(default=0.0)
+    price = ValueObjectField(Money)
 
 
 class BookReport(Projection):
@@ -32,19 +45,20 @@ class BookReportHandler(EventHandler, part_of=Book):
             return
 
         repo = current_domain.repository_for(BookReport)
+        price = event.price.amount if event.price else None
 
         try:
             report = repo.get(event.id)
             report.title = event.title
             report.author = event.author
-            report.price = event.price
+            report.price = price
             report.isbn = (event.isbn or "").upper()  # isbn is optional
         except Exception:
             report = BookReport(
                 book_id=event.id,
                 title=event.title,
                 author=event.author,
-                price=event.price,
+                price=price,
                 isbn=(event.isbn or "").upper(),  # isbn is optional
             )
 

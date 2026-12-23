@@ -336,7 +336,7 @@ Auto-generated documentation from source code docstrings.
 Architectural theory and the building blocks of domain-driven systems.
 
 - [Concepts](./concepts/index.md): The foundational ideas, architectural patterns, design decisions, and internals behind Protean.
-- [Comparisons](./concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Comparisons](./concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon Framework and Marten.
 
 ### Foundations
 

@@ -22,8 +22,8 @@ For step-by-step instructions, see [Guides](../guides/index.md).
 
     ---
 
-    How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing`
-    library, Axon Framework and Marten.
+    How Protean compares with FastAPI and SQLAlchemy, Django, the
+    `eventsourcing` library, KurrentDB, Axon Framework and Marten.
 
     [:material-arrow-right-box: Comparisons](comparisons.md)
 
