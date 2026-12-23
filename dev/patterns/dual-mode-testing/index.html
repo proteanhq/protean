@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -3514,44 +3516,28 @@ the base configuration, replacing the adapter providers. Leftover keys like
 <code>database_uri</code> and <code>URI</code> remain but are harmlessly ignored by memory adapters.</p>
 <h3 id="3-the-protean-env-pytest-option">3. The <code>--protean-env</code> Pytest Option</h3>
 <p>Protean's pytest plugin registers a <code>--protean-env</code> CLI option (default:
-<code>test</code>) that sets <code>PROTEAN_ENV</code> before test collection. Domain instances read
-<code>domain.toml</code> at construction time, and pytest imports domain modules during
-collection, so the overlay that the option names applies to every domain:</p>
+<code>test</code>) that sets <code>PROTEAN_ENV</code> before pytest loads <code>conftest.py</code>. Domain
+instances read <code>domain.toml</code> at construction time, so the overlay that the
+option names applies to a domain imported in a <code>conftest.py</code> or a test module:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Real adapters (default)</span>
 pytest<span class="w">                            </span><span class="c1"># PROTEAN_ENV=test</span>
 
 <span class="c1"># Memory adapters</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory<span class="w">       </span><span class="c1"># PROTEAN_ENV=memory</span>
 </code></pre></div>
-<p>Test code and <code>conftest.py</code> stay the same in both modes. The plugin sets
-<code>PROTEAN_ENV</code> only when it is unset, so a <code>PROTEAN_ENV</code> already set in your
-shell wins over the option and over its <code>test</code> default. Run
-<code>unset PROTEAN_ENV</code> before <code>pytest --protean-env</code>.</p>
+<p>Test code and <code>conftest.py</code> stay the same in both modes. The option replaces a
+<code>PROTEAN_ENV</code> already set in your shell. A plain <code>pytest</code> keeps the shell's
+value, as the
+<a href="../../reference/testing/pytest-plugin/#cli-options">plugin reference</a>
+describes.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
 <h3 id="step-1-add-the-memory-overlay-to-domaintoml">Step 1: Add the <code>[memory]</code> Overlay to <code>domain.toml</code></h3>
-<p>Append to your existing <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># ──────────────────────────────────────────────</span>
-<span class="c1"># Memory overrides (PROTEAN_ENV=memory)</span>
-<span class="c1"># Fast in-memory adapters for quick test feedback.</span>
-<span class="c1"># No Docker, PostgreSQL, Redis, or Message DB required.</span>
-<span class="c1"># ──────────────────────────────────────────────</span>
-<span class="k">[memory]</span>
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-
-<span class="k">[memory.databases.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
-
-<span class="k">[memory.event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
-
-<span class="k">[memory.brokers.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
-</code></pre></div>
-<p>If your application has multiple bounded contexts, add this block to each
-domain's <code>domain.toml</code>. The block is identical across domains since memory
-adapters need no domain-specific configuration.</p>
+<p>Append the <code>[memory]</code> section of the <a href="#2-environment-overlays-in-domaintoml">overlay file</a>
+above to your existing <code>domain.toml</code>.</p>
+<p>If your application has multiple bounded contexts, add the section to each
+domain's <code>domain.toml</code>. It is identical across domains, because memory adapters
+need no domain-specific configuration.</p>
 <h3 id="step-2-run-tests-in-memory-mode">Step 2: Run Tests in Memory Mode</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># All tests, in-memory</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory

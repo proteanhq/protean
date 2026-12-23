@@ -2084,6 +2084,8 @@
       
         
       
+        
+      
     
     
     
@@ -2693,6 +2695,7 @@ All business logic stays in the domain layer.</p>
 </code></pre></div>
 <p>Create <code>bookshelf/api.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">asynccontextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
@@ -2706,9 +2709,18 @@ All business logic stays in the domain layer.</p>
     <span class="n">register_exception_handlers</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>  <span class="c1"># traverse=True by default: scans bookshelf/ for elements</span>
 
-<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Bookshelf API"</span><span class="p">)</span>
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lifespan</span><span class="p">(</span><span class="n">app</span><span class="p">:</span> <span class="n">FastAPI</span><span class="p">):</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>  <span class="c1"># traverse=True by default: scans bookshelf/ for elements</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Bookshelf API"</span><span class="p">,</span> <span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
 
 <span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span>
     <span class="n">DomainContextMiddleware</span><span class="p">,</span>
@@ -2716,6 +2728,11 @@ All business logic stays in the domain layer.</p>
 <span class="p">)</span>
 <span class="n">register_exception_handlers</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
 </code></pre></div>
+<p>FastAPI runs <code>lifespan</code> once for each server process. The code before <code>yield</code>
+initializes the domain when Uvicorn starts the app, and <code>domain.close()</code> releases
+its connections when Uvicorn stops. <code>protean server</code> (Chapter 12) imports every
+module of the package and calls <code>init()</code> itself, so <code>api.py</code> makes no <code>init()</code>
+call at import.</p>
 <p><code>DomainContextMiddleware</code> ensures every request runs inside the correct
 domain context. <code>register_exception_handlers()</code> maps domain exceptions
 (like <code>ObjectNotFoundError</code>, <code>ValidationError</code>) to standard HTTP error
@@ -2882,7 +2899,8 @@ far, domain logic, command flows, and API endpoints.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
 <summary>bookshelf/api.py after chapter 10</summary>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">asynccontextmanager</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
@@ -2895,9 +2913,18 @@ far, domain logic, command flows, and API endpoints.</p>
     <span class="n">register_exception_handlers</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>  <span class="c1"># traverse=True by default: scans bookshelf/ for elements</span>
 
-<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Bookshelf API"</span><span class="p">)</span>
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lifespan</span><span class="p">(</span><span class="n">app</span><span class="p">:</span> <span class="n">FastAPI</span><span class="p">):</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>  <span class="c1"># traverse=True by default: scans bookshelf/ for elements</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Bookshelf API"</span><span class="p">,</span> <span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
 
 <span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span>
     <span class="n">DomainContextMiddleware</span><span class="p">,</span>

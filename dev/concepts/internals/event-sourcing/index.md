@@ -364,7 +364,7 @@ Builds a `CausationNode` tree for an entire correlation group. Returns the root 
 
 `CausationNode` is a dataclass with: `message_id`, `message_type`, `kind` (`"EVENT"` or `"COMMAND"`), `stream`, `time` (from `isoformat()`, or `str()` when the stored value has no `isoformat()`), `global_position`, and `children`. The Observatory builds the same tree from the same function and then fills in `handler`, `duration_ms` and `delta_ms`.
 
-See [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md) for the practical guide with code examples, and [`protean events trace`](https://docs.proteanhq.com/dev/reference/cli/data/events/#protean-events-trace) for the CLI command.
+See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) for the practical guide with code examples, and [`protean events trace`](https://docs.proteanhq.com/dev/reference/cli/data/events/#protean-events-trace) for the CLI command.
 
 ## Projection rebuilding
 

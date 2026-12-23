@@ -2082,8 +2082,6 @@
       
         
       
-        
-      
     
     
     
@@ -2270,34 +2268,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4607,6 +4577,8 @@
       
         
       
+        
+      
     
     
     
@@ -5745,31 +5717,12 @@ position of the event in its stream.</p>
 processed later by the Protean server; when <code>false</code>, event handlers are
 invoked immediately during the same execution flow.</p>
 <h4 id="correlation_id"><code>correlation_id</code></h4>
-<p>A string identifier that is constant across an entire causal chain of messages.
-Every command and event spawned from a single business operation shares the same
-<code>correlation_id</code>. It answers: <em>"Which business operation does this message
-belong to?"</em></p>
-<p>The <code>correlation_id</code> is typically generated at the earliest entry point (often
-the API gateway or frontend) and passed into <code>domain.process()</code>. If no external
-ID is provided, Protean auto-generates one (UUID4 hex, 32 characters).</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Pass an external correlation ID</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-    <span class="n">PlaceOrder</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-123"</span><span class="p">),</span>
-    <span class="n">correlation_id</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">[</span><span class="s2">"X-Correlation-ID"</span><span class="p">],</span>
-<span class="p">)</span>
-</code></pre></div>
-<p>See <a href="../../domain-behavior/message-tracing/">Message Tracing</a> for details on
-how correlation IDs propagate through the system.</p>
+<p>A string that every command and event of one business operation shares. See
+<a href="../../observability/correlation-and-causation/">Correlation and causation IDs</a>.</p>
 <h4 id="causation_id"><code>causation_id</code></h4>
-<p>The message ID (<code>headers.id</code>) of the immediate parent message that caused this
-one. It answers: <em>"What directly triggered this message?"</em></p>
-<p>For example, when a command handler raises an event, the event's <code>causation_id</code>
-is the command's <code>headers.id</code>. When an event handler dispatches a new command,
-that command's <code>causation_id</code> is the event's <code>headers.id</code>. Root messages (the
-first command in a chain) have <code>causation_id = None</code>.</p>
-<p>Together with <code>correlation_id</code>, <code>causation_id</code> lets you reconstruct the full
-causation tree for any business operation.</p>
+<p>The message ID (<code>headers.id</code>) of the message that directly caused this one, or
+<code>None</code> for the first message in a chain. See
+<a href="../../observability/correlation-and-causation/#propagation-rules">Propagation rules</a>.</p>
 <h2 id="payload">Payload</h2>
 <p>The payload is a dictionary of key-value pairs that convey the information
 about the event.</p>
@@ -6115,7 +6068,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 </ul>
 <p><strong>Guides:</strong></p>
 <ul>
-<li><a href="../../domain-behavior/message-tracing/">Message Tracing</a>: Track the full causal chain of commands and events with correlation and causation IDs.</li>
+<li><a href="../../observability/correlation-and-causation/">Correlation and Causation IDs</a>: Track the full causal chain of commands and events.</li>
 <li><a href="../../consume-state/event-upcasting/">Event Upcasting</a>: Transforming old event payloads to current schemas.</li>
 </ul>
 <p><strong>Patterns:</strong></p>

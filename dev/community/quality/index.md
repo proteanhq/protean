@@ -220,9 +220,11 @@ ______________________________________________________________________
 | Metric                 | Value         |
 | ---------------------- | ------------- |
 | First commit           | July 15, 2018 |
-| Total commits          | 1,619         |
-| Commits since Jan 2024 | 647           |
-| Contributors           | 14            |
+| Total commits          | 2,857         |
+| Commits since Jan 2024 | 1,885         |
+| Commit authors         | 15            |
+
+`scripts/metrics.py` counted these at commit [`30bffa958`](https://github.com/proteanhq/protean/commit/30bffa95838c12d413fc67ac6209346d52941f3f). The author count is the number of names that `git shortlog -sn` prints. It includes automated accounts such as Dependabot. `tests/test_metrics_are_single_sourced.py` counts again at that commit, and fails when the table differs. It skips the comparison in a shallow clone, which lacks the history. CI uses shallow clones, so run the test in a full clone after you change these figures.
 
 ______________________________________________________________________
 
@@ -242,4 +244,4 @@ ______________________________________________________________________
 
 ______________________________________________________________________
 
-*`scripts/metrics.py` produced the Test Suite figures, last updated in October 2026. These figures are the total, the Test Breakdown, the test-to-code ratio, and the Core vs. Integration and Infrastructure Coverage tables. Code Quality and Codebase Structure are from March 2026.*
+*`scripts/metrics.py` produced the Test Suite figures, last updated in October 2026. These figures are the total, the Test Breakdown, the test-to-code ratio, and the Core vs. Integration and Infrastructure Coverage tables. The script also produced the Project History counts, in December 2026. Code Quality and Codebase Structure are from March 2026.*

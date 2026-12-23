@@ -8,7 +8,7 @@ Reusable pytest fixtures and `conftest.py` recipes for Protean projects. A well-
 
 Protean ships with a pytest plugin that is **automatically activated** when Protean is installed and needs no configuration. The plugin provides:
 
-- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before test collection (default: `test`), so `domain.toml` environment overlays are applied when Domain instances are constructed at import time. The plugin sets the variable only when it is unset: a `PROTEAN_ENV` already set in your shell wins over the option and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
+- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before pytest loads `conftest.py` (default: `test`), so `domain.toml` environment overlays are applied when Domain instances are constructed at import time. The option replaces a `PROTEAN_ENV` already set in your shell. Without the option, the shell's value applies.
 - **Standard markers**: Registers `domain`, `application`, `integration`, `slow`, and `bdd` markers so `--strict-markers` accepts them without an error.
 
 ### `DomainFixture`
@@ -22,13 +22,7 @@ Import it from `protean.integrations.pytest`:
 from protean.integrations.pytest import DomainFixture
 ```
 
-`DomainFixture` provides three methods:
-
-| Method             | What It Does                                                                                                                                 |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setup()`          | Calls `domain.init()`, creates database schema via `domain.setup_database()`, and warns about any broker that does not answer a ping         |
-| `teardown()`       | Drops database schema via `domain.drop_database()`, then closes the domain                                                                   |
-| `domain_context()` | Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store |
+[`DomainFixture`](https://docs.proteanhq.com/dev/api/testing/#domainfixture) has three methods: `setup()`, `teardown()` and `domain_context()`. The API page describes each one.
 
 `teardown()` drops the tables of the configured database
 
@@ -114,19 +108,11 @@ The session-scoped `app_fixture` initializes the domain **once** for the entire 
 
 Use `domain.toml` for test configuration
 
-Instead of setting `event_processing` and `command_processing` in code, you can define a `[test]` section in your `domain.toml`:
-
-```
-[test]
-event_processing = "sync"
-command_processing = "sync"
-```
-
-The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
+Instead of setting `event_processing` and `command_processing` in code, you can set both to `"sync"` in a `[test]` overlay. See [the overlays in `domain.toml`](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml). The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
 
 ### Integration-Ready conftest.py
 
-For projects that test against both in-memory and real infrastructure, `tests/conftest.py` picks the database from an environment variable:
+For projects that test against both in-memory and real infrastructure, `tests/conftest.py` picks the database from an environment variable. Use this recipe when you need to switch one adapter at a time. To switch every adapter at once, use [dual-mode testing](#dual-mode-testing):
 
 ```
 # fragment
@@ -153,6 +139,18 @@ def app_fixture():
             "database_uri": "sqlite:///test.db",
         }
     # Default: in-memory (no override needed)
+
+    if "REDIS_URL" in os.environ:
+        domain.config["brokers"]["default"] = {
+            "provider": "redis",
+            "URI": os.environ["REDIS_URL"],
+        }
+
+    if "MESSAGE_DB_URL" in os.environ:
+        domain.config["event_store"] = {
+            "provider": "message_db",
+            "database_uri": os.environ["MESSAGE_DB_URL"],
+        }
 
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
@@ -198,6 +196,10 @@ def test_the_provider_follows_test_db():
     provider = domain.databases["default"].config["provider"]
     assert provider == os.environ.get("TEST_DB", "memory")
 ```
+
+Set `REDIS_URL` to run the broker on Redis, and `MESSAGE_DB_URL` to run the event store on Message DB. Each works alone or together with `TEST_DB`.
+
+`DomainFixture` clears each of them after every test, so point every URL at a server used only for tests.
 
 ## Element classes in tests
 
@@ -311,60 +313,7 @@ def test_user_is_persisted(user_repo):
 
 ### Shared BDD Steps
 
-Steps that appear across multiple feature files belong in `conftest.py`. pytest-bdd discovers step definitions defined there automatically.
-
-```
-# fragment
-# tests/bdd/conftest.py
-from pytest_bdd import given
-
-
-@given("the domain is initialized")
-def domain_initialized():
-    """The root conftest has already initialized the domain."""
-```
-
-The domain is already initialized by the root `conftest.py` via `DomainFixture`. BDD-level conftest files only need to define shared steps.
-
-Put domain-specific shared steps in the `conftest.py` of their own directory, such as `tests/bdd/ordering/conftest.py`:
-
-```
-# fragment
-# tests/bdd/ordering/conftest.py
-from myapp import domain
-from myapp.models import Book, Customer, Inventory, Money
-from pytest_bdd import given, parsers
-
-
-@given(
-    parsers.parse('a customer "{name}"'),
-    target_fixture="customer",
-)
-def existing_customer(name):
-    customer = Customer(name=name)
-    domain.repository_for(Customer).add(customer)
-    return customer
-
-
-@given(
-    parsers.parse('a book "{title}" with {stock:d} copies in stock'),
-    target_fixture="book",
-)
-def book_in_stock(title, stock):
-    book = Book(title=title, author="Test Author", price=Money(amount=15.99))
-    domain.repository_for(Book).add(book)
-    inventory = Inventory(book_id=book.id, title=title, quantity=stock)
-    domain.repository_for(Inventory).add(inventory)
-    return book
-```
-
-These steps are available to all test modules under `tests/bdd/ordering/` without re-definition. The step hierarchy follows pytest's `conftest.py` discovery:
-
-```
-tests/bdd/conftest.py             -> steps available everywhere
-tests/bdd/ordering/conftest.py    -> steps available in ordering/ tests
-tests/bdd/registration/conftest.py -> steps available in registration/ tests
-```
+Steps that several feature files use go in a `conftest.py`. See [Shared steps in `conftest.py`](https://docs.proteanhq.com/dev/guides/testing/application-tests/#shared-steps-in-conftestpy).
 
 ### Custom Domain Configuration
 
@@ -500,25 +449,9 @@ pytest --protean-env memory
 pytest
 ```
 
-This works by activating different `domain.toml` environment overlays. Add a `[memory]` section to your `domain.toml` that overrides all adapter providers to their in-memory equivalents:
+This works by activating different `domain.toml` environment overlays. Add a `[memory]` overlay that names the in-memory provider for each adapter. The [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) pattern has the TOML.
 
-```
-# In your domain.toml
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.event_store]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
-```
-
-Because `--protean-env` applies before test collection, a single `conftest.py` works for both modes, with no per-directory overrides. The option takes effect only when `PROTEAN_ENV` is unset in your shell. A value already set there wins, so run `unset PROTEAN_ENV` first. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
+Because `--protean-env` applies before pytest loads `conftest.py`, a single `conftest.py` works for both modes, with no per-directory overrides. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
 
 See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup, CI configuration, and multi-domain guidance.
 
@@ -539,13 +472,7 @@ pytest tests/integration/
 
 ### By Gherkin Tag
 
-```
-# Run only scenarios tagged @ordering
-pytest tests/bdd/ -m ordering
-
-# Run smoke tests, skip slow scenarios
-pytest tests/bdd/ -m "smoke and not slow"
-```
+Gherkin tags become pytest markers, so `-m` selects scenarios. See [Using tags for selective execution](https://docs.proteanhq.com/dev/guides/testing/application-tests/#using-tags-for-selective-execution).
 
 ### By Keyword
 

@@ -52,6 +52,14 @@ For an explanation of *why* Protean works as it does, see [Concepts](https://doc
 
   [Subscription Types](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md) [Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md) [Multi-Worker](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md) [Observability](https://docs.proteanhq.com/dev/reference/server/observability/index.md)
 
+- **Exceptions**
+
+  ______________________________________________________________________
+
+  Every public exception, what raises it, and what to do about it.
+
+  [Exceptions](https://docs.proteanhq.com/dev/reference/exceptions/index.md)
+
 - **Adapters**
 
   ______________________________________________________________________

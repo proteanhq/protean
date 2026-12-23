@@ -201,6 +201,10 @@ The reason this lives in the adapter is that slow-query semantics depend on the 
 
 Decision point 4 first said a filter attached to `protean.access` applies to `protean.access.http` too. Python runs a logger's filters only for records logged on that logger, so HTTP wide events reached the root handlers unsampled, and the structlog `TailSamplingProcessor` raised `DropEvent` out of the request. `Domain.configure_logging` now attaches a `TailSamplingFilter` to both loggers. `TailSamplingProcessor` also returns unchanged every stdlib record that `ProcessorFormatter` runs through `foreign_pre_chain`. A stdlib record on another logger under `protean.access` then reaches the handlers unsampled, and no logging call raises `DropEvent` (#2673). The two-layer decision is unchanged.
 
+## Amendment (December 2026): no format environment variable
+
+Decision point 6 names a `PROTEAN_LOG_FORMAT` environment variable in the precedence chain. Protean reads no such variable. `PROTEAN_LOG_LEVEL` is the only environment variable that overrides a single logging setting, and the format comes from a keyword argument, `domain.toml` or the environment default. The rest of the precedence chain is unchanged.
+
 ## References
 
 - Epic 6.6: Logging Overhaul (#912), design decisions and sub-issue breakdown

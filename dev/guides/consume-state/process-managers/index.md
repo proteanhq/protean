@@ -434,4 +434,4 @@ See also
 
 - [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md): Building resilient process managers with idempotency, compensation, and timeout handling.
 
-**Related guide:** [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): Correlation and causation IDs that thread through process manager workflows, plus the programmatic causation chain API.
+**Related guide:** [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): The IDs that thread through process manager workflows, plus the programmatic causation chain API.

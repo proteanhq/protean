@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -2722,6 +2724,8 @@
       
         
       
+        
+      
     
     
     
@@ -2771,6 +2775,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../exceptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -6051,7 +6083,7 @@ eventstore prune</code> deleted and no snapshot covers it.</p>
           <tr class="doc-section-item">
             <td>
               <span class="doc-raises-annotation">
-                  <code><span title="protean.exceptions.ValidationError">ValidationError</span></code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.exceptions.ValidationError&lt;/code&gt;" href="../../exceptions/#protean.exceptions.ValidationError">ValidationError</a></code>
               </span>
             </td>
             <td class="doc-raises-details">
@@ -6277,7 +6309,7 @@ or <code>protean eventstore prune</code> has trimmed its stream.</p>
           <tr class="doc-section-item">
             <td>
               <span class="doc-raises-annotation">
-                  <code><span title="protean.exceptions.ValidationError">ValidationError</span></code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.exceptions.ValidationError&lt;/code&gt;" href="../../exceptions/#protean.exceptions.ValidationError">ValidationError</a></code>
               </span>
             </td>
             <td class="doc-raises-details">
@@ -7115,8 +7147,71 @@ the invariants it checks.</p>
 
 </div><hr />
 <h2 id="causationnode">CausationNode</h2>
-<p>Tree node used by <code>build_causation_tree()</code> to represent the causation
-hierarchy of messages sharing a <code>correlation_id</code>.</p>
+<p>Tree node that <code>build_causation_tree()</code> returns. Each node is one message
+from the group that shares a <code>correlation_id</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>message_id</code></td>
+<td><code>str</code></td>
+<td>The message's <code>headers.id</code></td>
+</tr>
+<tr>
+<td><code>message_type</code></td>
+<td><code>str</code></td>
+<td>The message's type string, such as <code>Shipping.OrderPlaced.v1</code></td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>str</code></td>
+<td><code>"EVENT"</code> or <code>"COMMAND"</code></td>
+</tr>
+<tr>
+<td><code>stream</code></td>
+<td><code>str</code></td>
+<td>The stream name</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td><code>str &#124; None</code></td>
+<td>Write timestamp from <code>isoformat()</code>, or from <code>str()</code> when the stored value has no <code>isoformat()</code></td>
+</tr>
+<tr>
+<td><code>global_position</code></td>
+<td><code>int &#124; None</code></td>
+<td>Global position in the event store</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td><code>list[CausationNode]</code></td>
+<td>Messages caused by this message, in <code>global_position</code> order</td>
+</tr>
+<tr>
+<td><code>handler</code></td>
+<td><code>str &#124; None</code></td>
+<td>Handler that processed the message</td>
+</tr>
+<tr>
+<td><code>duration_ms</code></td>
+<td><code>float &#124; None</code></td>
+<td>How long the handler took, in milliseconds</td>
+</tr>
+<tr>
+<td><code>delta_ms</code></td>
+<td><code>float &#124; None</code></td>
+<td>Time since the parent message, in milliseconds</td>
+</tr>
+</tbody>
+</table>
+<p><code>build_causation_tree()</code> leaves <code>handler</code>, <code>duration_ms</code> and <code>delta_ms</code> as
+<code>None</code>. The Observatory fills them in.</p>
 
 
 <div class="doc doc-object doc-class">

@@ -220,6 +220,8 @@ dlq_retention_hours = 24      # Shorter — faster cleanup for payments
 dlq_alert_threshold = 5       # Tighter — page early on payment failures
 ```
 
+Handlers on the same stream category share one DLQ stream, so give each of them the same values.
+
 For the full option reference, see [Configuration: DLQ Maintenance](https://docs.proteanhq.com/dev/reference/configuration/#dlq-maintenance).
 
 ______________________________________________________________________

@@ -57,7 +57,7 @@ provider = "redis"
 URI = "${REDIS_URL|redis://localhost:6379/1}"
 ```
 
-`${REDIS_URL|...}` reads the Redis URI from the `REDIS_URL` environment variable, and uses the value after `|` when it is not set. The two defaults pick a separate Redis database for each broker. When `REDIS_URL` is set, both brokers connect to the URI it holds.
+See [Environment variables](https://docs.proteanhq.com/dev/reference/configuration/#environment-variables) for the `${NAME|default}` syntax. The two defaults pick a separate Redis database for each broker. When `REDIS_URL` is set, both brokers connect to the URI it holds.
 
 Each broker configuration must specify:
 
@@ -130,7 +130,7 @@ with domain.domain_context():
 
 Messages are typically consumed through Subscribers. A subscriber is a class with a `__call__` method that receives the message as a dict. Register subscribers before you initialize the domain.
 
-By default, a published message waits for the message processing engine (see below). With `message_processing = "sync"`, the inline broker delivers each message to its subscribers as soon as it is published. The examples on this page use that setting:
+By default, a published message waits for the [server](https://docs.proteanhq.com/dev/guides/server/index.md), which reads messages from the brokers and passes them to subscribers. With `message_processing = "sync"`, the inline broker delivers each message to its subscribers as soon as it is published. The examples on this page use that setting:
 
 ```
 from protean import Domain, Subscriber
@@ -183,26 +183,6 @@ with domain.domain_context():
 
 After the first publish, the subscriber above has recorded `user@example.com`.
 
-## Message Processing Engine
-
-Protean includes a built-in message processing engine that consumes messages from brokers:
-
-```
-# Start the message processing engine
-protean server
-
-# With specific domain
-protean server --domain path.to.domain
-```
-
-The engine automatically:
-
-- Discovers all registered subscribers
-- Manages consumer groups
-- Handles message acknowledgment
-- Implements retry logic based on broker capabilities
-- Provides graceful shutdown
-
 ## Error Handling
 
 `publish` rejects an empty message with a `ValidationError` before it reaches the broker:
@@ -240,9 +220,7 @@ with domain.domain_context():
     print(f"Details: {health['details']}")  # broker-specific
 ```
 
-## Configuring a broker
-
-1. **A default broker is required**: Even if it's just the inline broker for development
+## Operating guidance
 
 1. **Check capabilities before using features**: Not all brokers support all features
 

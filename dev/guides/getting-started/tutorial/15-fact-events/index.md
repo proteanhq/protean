@@ -6,10 +6,10 @@ The marketing team wants a reporting dashboard showing current book information.
 
 So far, our events have been **delta events**. They describe *what changed*:
 
-| Event              | Content                               |
-| ------------------ | ------------------------------------- |
-| `BookAdded`        | `book_id`, `title`, `author`, `price` |
-| `BookPriceUpdated` | `book_id`, `new_price`                |
+| Event              | Content                                      |
+| ------------------ | -------------------------------------------- |
+| `BookAdded`        | `book_id`, `title`, `author`, `price_amount` |
+| `BookPriceUpdated` | `book_id`, `new_price`                       |
 
 A consumer processing `BookPriceUpdated` only knows the new price, not the title, author, or any other field. To build a complete picture, it must process every event from the beginning.
 
@@ -23,40 +23,40 @@ Every time a Book is persisted, Protean automatically generates a fact event wit
 
 ## Enabling Fact Events
 
-Add `fact_events=True` to the `Book` class in `bookshelf/models.py`:
+Add `fact_events=True` to the `Book` class in `bookshelf/models.py`. The rest of the class stays as it is:
 
 ```
-class Book(Aggregate, fact_events=True):
+# fragment
+class Book(
+    Aggregate,
+    fact_events=True,
+    indexes=[
+        Index("author"),
+        Index("isbn", unique=True),
+    ],
+):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)
-    price: Float(default=0.0)
+    price = ValueObjectField(Money)
     description: Text()
 
-    @classmethod
-    def add_to_catalog(cls, title, author, isbn=None, price=0.0, description=""):
-        book = cls(
-            title=title,
-            author=author,
-            isbn=isbn,
-            price=price,
-            description=description,
-        )
-        book.raise_(
+    def add_to_catalog(self):
+        self.raise_(
             BookAdded(
-                book_id=book.id,
-                title=book.title,
-                author=book.author,
-                price=price,
+                book_id=self.id,
+                title=self.title,
+                author=self.author,
+                price_amount=self.price.amount if self.price else 0,
             )
         )
-        return book
 
     def update_price(self, new_price: float):
-        self.price = new_price
+        self.price = Money(amount=new_price)
+        self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
 ```
 
-You need no other change. Protean now generates a `BookFactEvent` automatically whenever a Book is persisted.
+Protean now generates a `BookFactEvent` whenever a Book is persisted.
 
 ## Building a Report Projection
 
@@ -77,11 +77,28 @@ class BookReport(Projection):
     isbn: String(max_length=13)
 ```
 
-## Consuming Fact Events
-
-Protean writes each fact event to its own event store stream, `bookshelf::book-fact-<id>`, beside the book's delta events in `bookshelf::book-<id>`. The server delivers both kinds on the `bookshelf::book` stream category, so an event handler that is part of `Book` receives delta events and fact events. The handler below skips the delta events. Add it to `bookshelf/handlers.py`:
+Create its table:
 
 ```
+$ protean db setup --domain bookshelf
+Database tables created successfully.
+```
+
+## Consuming Fact Events
+
+Protean writes each fact event to its own event store stream, `bookshelf::book-fact-<id>`, beside the book's delta events in `bookshelf::book-<id>`. The server delivers both kinds on the `bookshelf::book` stream category, so an event handler that is part of `Book` receives delta events and fact events. The handler below skips the delta events.
+
+Import the projection at the top of `bookshelf/handlers.py`:
+
+```
+# fragment
+from bookshelf.projections import BookReport
+```
+
+Then add the handler to the same file:
+
+```
+# fragment
 class BookReportHandler(EventHandler, part_of=Book):
     """Consumes fact events to maintain the BookReport projection.
 
@@ -100,44 +117,47 @@ class BookReportHandler(EventHandler, part_of=Book):
             return
 
         repo = current_domain.repository_for(BookReport)
+        price = event.price.amount if event.price is not None else None
 
         try:
             report = repo.get(event.id)
             report.title = event.title
             report.author = event.author
-            report.price = event.price
+            report.price = price
             report.isbn = event.isbn or ""  # isbn is optional
         except Exception:
             report = BookReport(
                 book_id=event.id,
                 title=event.title,
                 author=event.author,
-                price=event.price,
+                price=price,
                 isbn=event.isbn or "",  # isbn is optional
             )
 
         repo.add(report)
 ```
 
-The handler receives the complete state and can overwrite the projection. It does not need to track deltas.
+The handler receives the complete state and can overwrite the projection. It does not need to track deltas. `Book` holds its price as a `Money` value object, so `event.price` is a `Money` too, and the handler stores its `amount` in the projection's `price` field.
 
 ## Verifying
 
-The Full Source runs this check when you run it as a script:
+The Full Source below holds only the elements this chapter uses, in one file. It runs this check when you run it as a script:
 
 ```
+# fragment
 if __name__ == "__main__":
     with domain.domain_context():
         book_repo = domain.repository_for(Book)
 
         # Add a book: triggers both the BookAdded event and a fact event
         print("=== Adding a Book ===")
-        gatsby = Book.add_to_catalog(
+        gatsby = Book(
             title="The Great Gatsby",
             author="F. Scott Fitzgerald",
             isbn="9780743273565",
-            price=12.99,
+            price=Money(amount=12.99),
         )
+        gatsby.add_to_catalog()
         book_repo.add(gatsby)
 
         # Update price: triggers a new fact event with complete state
@@ -151,11 +171,11 @@ if __name__ == "__main__":
         print(f"\nFact events in stream: {len(fact_messages)}")
         for msg in fact_messages:
             event = msg.to_domain_object()
-            print(f"  Title: {event.title}, Price: ${event.price}")
+            print(f"  Title: {event.title}, Price: ${event.price.amount}")
 
         assert len(fact_messages) == 2  # One per state change
         last_fact = fact_messages[-1].to_domain_object()
-        assert last_fact.price == 15.99
+        assert last_fact.price.amount == 15.99
         assert last_fact.title == "The Great Gatsby"
 
         print("\nAll checks passed!")
@@ -174,7 +194,7 @@ That completes Part III. The bookstore now runs asynchronously, validates invent
 
 ## Full Source
 
-bookshelf.py after chapter 15
+Chapter 15 in one file
 
 ```
 """Chapter 15: Fact Events and the Reporting Pipeline
@@ -187,49 +207,68 @@ that only need the latest state rather than reconstructing it from individual
 domain events.
 """
 
-from protean import Aggregate, Domain, Event, EventHandler, Projection, handle
+from protean import (
+    Aggregate,
+    Domain,
+    Event,
+    EventHandler,
+    Index,
+    Projection,
+    ValueObject,
+    handle,
+)
 from protean.fields import Float, Identifier, String, Text
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 
 
+class Money(ValueObject):
+    currency: String(max_length=3, default="USD")
+    amount: Float(required=True)
+
+
 class BookAdded(Event, part_of="Book"):
     book_id: Identifier(required=True)
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
-    price: Float()
+    price_amount: Float()
 
 
-class Book(Aggregate, fact_events=True):
+class BookPriceUpdated(Event, part_of="Book"):
+    book_id: Identifier(required=True)
+    new_price: Float(required=True)
+
+
+class Book(
+    Aggregate,
+    fact_events=True,
+    indexes=[
+        Index("author"),
+        Index("isbn", unique=True),
+    ],
+):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)
-    price: Float(default=0.0)
+    price = ValueObjectField(Money)
     description: Text()
 
-    @classmethod
-    def add_to_catalog(cls, title, author, isbn=None, price=0.0, description=""):
-        book = cls(
-            title=title,
-            author=author,
-            isbn=isbn,
-            price=price,
-            description=description,
-        )
-        book.raise_(
+    def add_to_catalog(self):
+        self.raise_(
             BookAdded(
-                book_id=book.id,
-                title=book.title,
-                author=book.author,
-                price=price,
+                book_id=self.id,
+                title=self.title,
+                author=self.author,
+                price_amount=self.price.amount if self.price else 0,
             )
         )
-        return book
 
     def update_price(self, new_price: float):
-        self.price = new_price
+        self.price = Money(amount=new_price)
+        self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
 
 
 
@@ -268,19 +307,20 @@ class BookReportHandler(EventHandler, part_of=Book):
             return
 
         repo = current_domain.repository_for(BookReport)
+        price = event.price.amount if event.price is not None else None
 
         try:
             report = repo.get(event.id)
             report.title = event.title
             report.author = event.author
-            report.price = event.price
+            report.price = price
             report.isbn = event.isbn or ""  # isbn is optional
         except Exception:
             report = BookReport(
                 book_id=event.id,
                 title=event.title,
                 author=event.author,
-                price=event.price,
+                price=price,
                 isbn=event.isbn or "",  # isbn is optional
             )
 
@@ -298,12 +338,13 @@ if __name__ == "__main__":
 
         # Add a book: triggers both the BookAdded event and a fact event
         print("=== Adding a Book ===")
-        gatsby = Book.add_to_catalog(
+        gatsby = Book(
             title="The Great Gatsby",
             author="F. Scott Fitzgerald",
             isbn="9780743273565",
-            price=12.99,
+            price=Money(amount=12.99),
         )
+        gatsby.add_to_catalog()
         book_repo.add(gatsby)
 
         # Update price: triggers a new fact event with complete state
@@ -317,11 +358,11 @@ if __name__ == "__main__":
         print(f"\nFact events in stream: {len(fact_messages)}")
         for msg in fact_messages:
             event = msg.to_domain_object()
-            print(f"  Title: {event.title}, Price: ${event.price}")
+            print(f"  Title: {event.title}, Price: ${event.price.amount}")
 
         assert len(fact_messages) == 2  # One per state change
         last_fact = fact_messages[-1].to_domain_object()
-        assert last_fact.price == 15.99
+        assert last_fact.price.amount == 15.99
         assert last_fact.title == "The Great Gatsby"
 
         print("\nAll checks passed!")

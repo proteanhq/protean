@@ -1231,7 +1231,22 @@ ______________________________________________________________________
 
 ## CausationNode
 
-Tree node used by `build_causation_tree()` to represent the causation hierarchy of messages sharing a `correlation_id`.
+Tree node that `build_causation_tree()` returns. Each node is one message from the group that shares a `correlation_id`.
+
+| Attribute         | Type                  | Description                                                  |
+| ----------------- | --------------------- | ------------------------------------------------------------ |
+| `message_id`      | `str`                 | The message's `headers.id`                                   |
+| `message_type`    | `str`                 | The message's type string, such as `Shipping.OrderPlaced.v1` |
+| `kind`            | `str`                 | `"EVENT"` or `"COMMAND"`                                     |
+| `stream`          | `str`                 | The stream name                                              |
+| `time`            | \`str                 | None\`                                                       |
+| `global_position` | \`int                 | None\`                                                       |
+| `children`        | `list[CausationNode]` | Messages caused by this message, in `global_position` order  |
+| `handler`         | \`str                 | None\`                                                       |
+| `duration_ms`     | \`float               | None\`                                                       |
+| `delta_ms`        | \`float               | None\`                                                       |
+
+`build_causation_tree()` leaves `handler`, `duration_ms` and `delta_ms` as `None`. The Observatory fills them in.
 
 One message in a causation tree, with the messages it caused as `children`.
 

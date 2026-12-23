@@ -64,6 +64,14 @@ For conceptual explanations, see [Concepts](https://docs.proteanhq.com/dev/conce
 
   ______________________________________________________________________
 
-  Event-sourcing test DSL.
+  Event-sourcing test DSL and `DomainFixture`.
 
   [Testing](https://docs.proteanhq.com/dev/api/testing/index.md)
+
+- **Exceptions**
+
+  ______________________________________________________________________
+
+  The validation error and its messages.
+
+  [Exceptions](https://docs.proteanhq.com/dev/api/exceptions/index.md)

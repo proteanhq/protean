@@ -1765,8 +1765,6 @@
       
         
       
-        
-      
     
     
     
@@ -1953,34 +1951,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4290,6 +4260,8 @@
       
         
       
+        
+      
     
     
     
@@ -4904,10 +4876,10 @@ what it supports. The right workflow is:</p>
 runs the same tests against both memory and real infrastructure in CI.</p>
 <hr />
 <h2 id="database">Database</h2>
-<p>The database persists aggregate state. Every Protean application needs exactly
-one <code>default</code> database. You can register additional named databases for
-aggregates that you want to store in a different database (search indices,
-reporting stores).</p>
+<p>The database persists aggregate state. A domain always has a <code>default</code> database.
+When your configuration does not name one, it uses the memory provider. You can
+register additional named databases for aggregates that you want to store in a
+different database (search indices, reporting stores).</p>
 <table>
 <thead>
 <tr>

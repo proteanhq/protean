@@ -1628,8 +1628,6 @@
       
         
       
-        
-      
     
     
     
@@ -1816,34 +1814,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4155,6 +4125,8 @@
       
         
       
+        
+      
     
     
     
@@ -4778,17 +4750,15 @@ layer. Integration tests verify that everything works together.</p>
 <li><strong>Always cover:</strong> Aggregates, entities, value objects, invariants, domain
   services, commands, command handlers, event handlers, application services,
   projections, projectors.</li>
-<li><strong>Exclude from coverage targets:</strong> Configuration files (<code>domain.toml</code>),
-  framework setup, adapter wiring, <code>__init__.py</code> files, and infrastructure
-  bootstrapping code.</li>
+<li><strong>Exclude from coverage targets:</strong> Framework setup, adapter wiring,
+  <code>__init__.py</code> files, and infrastructure bootstrapping code.</li>
 </ul>
 <h2 id="pytest-plugin-and-domainfixture">Pytest Plugin and <code>DomainFixture</code></h2>
 <p>Protean ships with a <strong>pytest plugin</strong> that is automatically activated when
 Protean is installed. It sets <code>PROTEAN_ENV</code> from the <code>--protean-env</code> option
-before test collection (so <code>domain.toml</code> environment overlays are applied) and
-registers standard test-category markers. The plugin sets <code>PROTEAN_ENV</code> only
-when it is unset, so a value already set in your shell wins over the option.
-Run <code>unset PROTEAN_ENV</code> before <code>pytest --protean-env</code>.</p>
+before pytest loads <code>conftest.py</code> (so <code>domain.toml</code> environment overlays are
+applied) and registers standard test-category markers. The option replaces a
+<code>PROTEAN_ENV</code> already set in your shell.</p>
 <p>Protean also provides <code>DomainFixture</code>, a test lifecycle manager that
 initializes the domain, sets up and tears down the database schema, and after
 each test clears the data in the database providers, the brokers and the event

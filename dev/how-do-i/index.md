@@ -4,15 +4,15 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## Get Started
 
-| I want to...                                                  | Guide                                                                                          |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Decide whether Protean is a good fit for my system            | [Applicability Charter](https://docs.proteanhq.com/dev/reference/applicability/index.md)       |
-| Install Protean and its extras                                | [Installation](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md)    |
-| Compare Protean with FastAPI, `eventsourcing`, Axon or Marten | [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)                    |
-| See Protean working in under 20 lines                         | [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)        |
-| Build a full domain in 5 minutes                              | [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md)        |
-| Follow a guided tutorial from scratch                         | [Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md)            |
-| Build an event-sourced application step by step               | [Fidelis tutorial](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/index.md) |
+| I want to...                                                                     | Guide                                                                                          |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Decide whether Protean is a good fit for my system                               | [Applicability Charter](https://docs.proteanhq.com/dev/reference/applicability/index.md)       |
+| Install Protean and its extras                                                   | [Installation](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md)    |
+| Compare Protean with FastAPI, Django, `eventsourcing`, KurrentDB, Axon or Marten | [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)                    |
+| See Protean working in under 20 lines                                            | [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)        |
+| Build a full domain in 5 minutes                                                 | [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md)        |
+| Follow a guided tutorial from scratch                                            | [Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md)            |
+| Build an event-sourced application step by step                                  | [Fidelis tutorial](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/index.md) |
 
 ## Model My Domain
 
@@ -45,21 +45,22 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## Add Business Rules
 
-| I want to...                                                         | Guide                                                                                                   |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Understand how Protean keeps domain objects always valid             | [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/index.md)     |
-| Validate field values                                                | [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md)               |
-| Enforce business invariants                                          | [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                 |
-| Change aggregate state safely                                        | [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md) |
-| Enforce allowed state transitions on a field                         | [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) |
-| Raise domain events from an aggregate                                | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)         |
-| Trace the full causal chain of commands and events                   | [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md)       |
-| Inject tenant, user, or request context into every event and command | [Message Enrichment](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)               |
-| Implement multi-tenancy in an event-driven system                    | [Multi-Tenancy](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)                         |
-| Isolate data by tenant with row-level filtering                      | [Multi-Tenancy](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)                         |
-| Coordinate logic across multiple aggregates                          | [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md)       |
-| Handle domain exceptions in endpoints and handlers                   | [Error Handling](https://docs.proteanhq.com/dev/guides/domain-behavior/error-handling/index.md)         |
-| Model an aggregate's lifecycle as a state machine                    | [Aggregate State Machines](https://docs.proteanhq.com/dev/patterns/aggregate-state-machines/index.md)   |
+| I want to...                                                         | Guide                                                                                                                   |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Understand how Protean keeps domain objects always valid             | [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/index.md)                     |
+| Validate field values                                                | [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md)                               |
+| Enforce business invariants                                          | [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                                 |
+| Change aggregate state safely                                        | [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md)                 |
+| Enforce allowed state transitions on a field                         | [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md)                 |
+| Raise domain events from an aggregate                                | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)                         |
+| Trace the full causal chain of commands and events                   | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) |
+| Inject tenant, user, or request context into every event and command | [Message Enrichment](https://docs.proteanhq.com/dev/patterns/message-enrichment/index.md)                               |
+| Implement multi-tenancy in an event-driven system                    | [Multi-Tenancy](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)                                         |
+| Isolate data by tenant with row-level filtering                      | [Multi-Tenancy](https://docs.proteanhq.com/dev/patterns/multi-tenancy/index.md)                                         |
+| Coordinate logic across multiple aggregates                          | [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md)                       |
+| Handle domain exceptions in endpoints and handlers                   | [Error Handling](https://docs.proteanhq.com/dev/guides/domain-behavior/error-handling/index.md)                         |
+| Look up what raises an exception and what to do                      | [Exceptions](https://docs.proteanhq.com/dev/reference/exceptions/index.md)                                              |
+| Model an aggregate's lifecycle as a state machine                    | [Aggregate State Machines](https://docs.proteanhq.com/dev/patterns/aggregate-state-machines/index.md)                   |
 
 ## Handle Requests and Change State
 
@@ -89,29 +90,29 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## React to State Changes
 
-| I want to...                                                           | Guide                                                                                                                                     |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Run side effects when an event fires                                   | [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md)                                             |
-| Call an external system from a handler without holding the transaction | [Calling External Systems from Handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/index.md)         |
-| Coordinate a multi-step process across aggregates                      | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                         |
-| Correlate events to a running process                                  | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                         |
-| Design a PM for production (idempotency, compensation, timeouts)       | [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)               |
-| Build a read-optimized view from events                                | [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)                                                   |
-| Decide how many projections to create and what each should contain     | [Projection Granularity](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md)                                         |
-| Handle the delay between writing and reading in CQRS                   | [Eventual Consistency in UIs](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md)                               |
-| Define an event handler that maintains a projection                    | [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)                                                     |
-| Process a query and return results                                     | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                             |
-| Dispatch a named read intent                                           | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                             |
-| Treat projection rebuilds as a deployment operation                    | [Projection Rebuilds as Deployment](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md)                   |
-| Rebuild a projection from historical events                            | [`protean projection rebuild`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md)                                     |
-| Check whether a projection is up to date (staleness, lag)              | [`protean projection status`](https://docs.proteanhq.com/dev/reference/cli/data/projection/#protean-projection-status)                    |
-| Listen to messages from an external broker                             | [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md)                                                   |
-| Use fact events for cross-context integration                          | [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md)             |
-| Publish events to external brokers for other bounded contexts          | [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md)                                  |
-| Follow the causal chain of a business operation                        | [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md)                                         |
-| Traverse causation chains programmatically                             | [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/#traversing-the-causation-chain-programmatically) |
-| Serialize events to CloudEvents v1.0 for external systems              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md)                                  |
-| Consume CloudEvents from external systems                              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#consuming-cloudevents)                    |
+| I want to...                                                           | Guide                                                                                                                                                 |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run side effects when an event fires                                   | [Event Handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md)                                                         |
+| Call an external system from a handler without holding the transaction | [Calling External Systems from Handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/index.md)                     |
+| Coordinate a multi-step process across aggregates                      | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                                     |
+| Correlate events to a running process                                  | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)                                                     |
+| Design a PM for production (idempotency, compensation, timeouts)       | [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)                           |
+| Build a read-optimized view from events                                | [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)                                                               |
+| Decide how many projections to create and what each should contain     | [Projection Granularity](https://docs.proteanhq.com/dev/patterns/projection-granularity/index.md)                                                     |
+| Handle the delay between writing and reading in CQRS                   | [Eventual Consistency in UIs](https://docs.proteanhq.com/dev/patterns/eventual-consistency-in-uis/index.md)                                           |
+| Define an event handler that maintains a projection                    | [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md)                                                                 |
+| Process a query and return results                                     | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                                         |
+| Dispatch a named read intent                                           | [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)                                                         |
+| Treat projection rebuilds as a deployment operation                    | [Projection Rebuilds as Deployment](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/index.md)                               |
+| Rebuild a projection from historical events                            | [`protean projection rebuild`](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md)                                                 |
+| Check whether a projection is up to date (staleness, lag)              | [`protean projection status`](https://docs.proteanhq.com/dev/reference/cli/data/projection/#protean-projection-status)                                |
+| Listen to messages from an external broker                             | [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md)                                                               |
+| Use fact events for cross-context integration                          | [Fact Events as Integration Contracts](https://docs.proteanhq.com/dev/patterns/fact-events-as-integration-contracts/index.md)                         |
+| Publish events to external brokers for other bounded contexts          | [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md)                                              |
+| Follow the causal chain of a business operation                        | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)                               |
+| Traverse causation chains programmatically                             | [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#traversing-the-chain-programmatically) |
+| Serialize events to CloudEvents v1.0 for external systems              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/index.md)                                              |
+| Consume CloudEvents from external systems                              | [CloudEvents Interoperability](https://docs.proteanhq.com/dev/guides/consume-state/cloudevents/#consuming-cloudevents)                                |
 
 ## Set Up and Configure
 
@@ -268,6 +269,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Evolve an event safely from v1 to vN           | [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md)                                |
 | Rename an event field without breaking readers | [Evolving Events, Rename a field](https://docs.proteanhq.com/dev/guides/evolving-events/#rename-a-field-with-renamed_from) |
+| Deprecate a field before removing it           | [Fields, Deprecating a field](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#deprecating-a-field)         |
 | Deprecate and supersede an old event           | [Evolving Events, Deprecate](https://docs.proteanhq.com/dev/guides/evolving-events/#deprecate-and-supersede-an-old-event)  |
 | Transform old event schemas during replay      | [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md)                            |
 | Check schema compatibility before shipping     | [Compatibility Checking](https://docs.proteanhq.com/dev/guides/compatibility-checking/index.md)                            |

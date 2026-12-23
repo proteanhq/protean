@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
-  <title>18. Monitoring Health - Protean</title>
+  <title>18. Monitoring Subscription Health - Protean</title>
 
     
       <link rel="stylesheet" href="../../../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="18. Monitoring Health - Protean">
+    <meta property="og:title" content="18. Monitoring Subscription Health - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/18-monitoring-health/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="18. Monitoring Health - Protean">
+    <meta name="twitter:title" content="18. Monitoring Subscription Health - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              18. Monitoring Health
+              18. Monitoring Subscription Health
             
           </span>
         </div>
@@ -1650,7 +1650,7 @@
   <span class="md-ellipsis">
     
   
-    18. Monitoring Health
+    18. Monitoring Subscription Health
   
 
     
@@ -1668,7 +1668,7 @@
   <span class="md-ellipsis">
     
   
-    18. Monitoring Health
+    18. Monitoring Subscription Health
   
 
     
@@ -1712,23 +1712,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="The Observatory">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#observatory-api-endpoints" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Observatory API Endpoints
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -2003,6 +1986,8 @@
       
         
           
+        
+      
         
       
         
@@ -2493,23 +2478,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="The Observatory">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#observatory-api-endpoints" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Observatory API Endpoints
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2726,58 +2694,17 @@ INFO:<span class="w">     </span>Uvicorn<span class="w"> </span>running<span cla
 </code></pre></div>
 <p>The Observatory provides:</p>
 <ul>
-<li><strong>Live message traces</strong>: A real-time stream of <code>handler.started</code>,
-  <code>handler.completed</code>, <code>handler.failed</code>, <code>message.acked</code>,
-  <code>message.dlq</code> events via Server-Sent Events.</li>
-<li><strong>Subscription status</strong>: The same data as the CLI, auto-refreshing
-  every 5 seconds.</li>
+<li><strong>Live message traces</strong>: A real-time stream of
+  <a href="../../../../reference/server/observability/#event-types">trace events</a>.</li>
+<li><strong>Subscription status</strong>: The same data as the CLI, refreshed while the page is
+  open.</li>
 <li><strong>DLQ management</strong>: Inspect, replay, and purge directly from the
   web interface.</li>
 <li><strong>Stream health</strong>: Queue depths per stream.</li>
 </ul>
-<h3 id="observatory-api-endpoints">Observatory API Endpoints</h3>
-<table>
-<thead>
-<tr>
-<th>Endpoint</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>GET /</code></td>
-<td>Dashboard</td>
-</tr>
-<tr>
-<td><code>GET /stream</code></td>
-<td>SSE real-time trace stream</td>
-</tr>
-<tr>
-<td><code>GET /api/health</code></td>
-<td>Health check</td>
-</tr>
-<tr>
-<td><code>GET /api/subscriptions</code></td>
-<td>Subscription status</td>
-</tr>
-<tr>
-<td><code>GET /api/traces</code></td>
-<td>Recent trace history</td>
-</tr>
-<tr>
-<td><code>GET /api/streams</code></td>
-<td>Stream information</td>
-</tr>
-<tr>
-<td><code>GET /api/outbox</code></td>
-<td>Outbox status</td>
-</tr>
-<tr>
-<td><code>GET /metrics</code></td>
-<td>Prometheus metrics</td>
-</tr>
-</tbody>
-</table>
+<p>The dashboard reads a REST API that you can call too. The
+<a href="../../../../reference/server/observability/#endpoints">Observability reference</a>
+lists every endpoint.</p>
 <h2 id="prometheus-metrics">Prometheus Metrics</h2>
 <p>The Observatory exposes Prometheus-compatible metrics at <code>/metrics</code>. These are
 the lines for the <code>ComplianceAlertHandler</code> after the server has processed the
@@ -2788,13 +2715,13 @@ protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler"
 protean_subscription_status{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 1
 </code></pre></div>
 <p><code>protean_subscription_status</code> is 1 when the subscription is <code>ok</code> and 0
-otherwise.</p>
-<p>These metrics can be scraped by Grafana, Datadog, or any Prometheus-
-compatible monitoring tool. Set alerts on:</p>
-<ul>
-<li><code>protean_subscription_consumer_lag &gt; 100</code>: Handler falling behind</li>
-<li><code>protean_subscription_dlq_depth &gt; 0</code>: Failed messages accumulating</li>
-</ul>
+otherwise. The
+<a href="../../../../reference/server/observability/#prometheus-metrics-get-metrics">metrics reference</a>
+lists every metric.</p>
+<p>Any Prometheus-compatible tool can scrape them. Alert when the lag of a handler
+stays high or its dead-letter queue is not empty. The
+<a href="../../../server/monitoring/#monitoring-subscription-lag">monitoring guide</a> has
+an alert rule to start from.</p>
 <h2 id="trace-events">Trace Events</h2>
 <p>The engine emits a structured trace event at each stage of message
 processing: when a handler starts, completes or fails, when a message is

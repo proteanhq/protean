@@ -92,19 +92,20 @@ The payload shows the cause: the fact event carries `"isbn": null`.
                return
 
            repo = current_domain.repository_for(BookReport)
+           price = event.price.amount if event.price is not None else None
 
            try:
                report = repo.get(event.id)
                report.title = event.title
                report.author = event.author
-               report.price = event.price
+               report.price = price
                report.isbn = (event.isbn or "").upper()  # isbn is optional
            except Exception:
                report = BookReport(
                    book_id=event.id,
                    title=event.title,
                    author=event.author,
-                   price=event.price,
+                   price=price,
                    isbn=(event.isbn or "").upper(),  # isbn is optional
                )
 

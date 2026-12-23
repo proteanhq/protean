@@ -35,10 +35,6 @@ As soon as you install `DomainContextMiddleware`, every HTTP request produces a 
 }
 ```
 
-Known issue: the correlation ID is empty with Protean's own logging setup
-
-The middleware writes the wide event after the request's domain context has closed. The correlation filter that `domain.init()` installs on the log handlers then finds no correlation ID and sets `correlation_id` to `""`. The `request_id` field is not affected. A logging setup without Protean's correlation filter keeps the ID shown above.
-
 The HTTP wide event's log level matches the response severity: INFO for 2xx/3xx, WARNING for 4xx, and ERROR for 5xx or unhandled exceptions. A 5xx event carries `error_type` and `error_message` plus the inlined traceback under `exception`.
 
 An unhandled exception is still logged when no wide event records it. That happens when `enabled = false`, when the path is in `exclude_paths`, or when writing the wide event fails. The middleware then logs `Unhandled error in <METHOD> <path>` at ERROR level, with the traceback, on the `protean.integrations.fastapi.middleware` logger.
@@ -88,14 +84,7 @@ log_request_headers = false
 log_response_headers = false
 ```
 
-| Key                    | Default | Effect                                                                                         |
-| ---------------------- | ------- | ---------------------------------------------------------------------------------------------- |
-| `enabled`              | `true`  | Master switch. Set to `false` to suppress HTTP wide events entirely.                           |
-| `exclude_paths`        | `[]`    | Paths (exact match) that never emit. Use for liveness probes and high-volume health endpoints. |
-| `log_request_headers`  | `false` | Include the full request headers dict. Redaction still applies to tokens and cookies.          |
-| `log_response_headers` | `false` | Include the full response headers dict. Redaction still applies.                               |
-
-See the [reference](https://docs.proteanhq.com/dev/reference/logging/#logginghttp) for full schema details.
+The [reference](https://docs.proteanhq.com/dev/reference/logging/#logginghttp) gives the type, the default and the effect of each key.
 
 ### Override per-middleware
 
@@ -176,7 +165,7 @@ ______________________________________________________________________
 
 ## Correlate HTTP and domain events
 
-Every HTTP response echoes `X-Request-ID` back to the caller, even a 500 response that Protean generates for an unhandled exception. Query your log aggregator by that value to get every log line for a single request:
+Every HTTP response echoes `X-Request-ID` back to the caller, even a 500 response that Protean generates for an unhandled exception. Query your log aggregator by that value to get every wide event of a single request:
 
 ```
 {logger=~"protean.access.*"}
@@ -184,7 +173,11 @@ Every HTTP response echoes `X-Request-ID` back to the caller, even a 500 respons
   | request_id="req-7a2b4f"
 ```
 
-One HTTP event plus every domain event emitted during the same request. If your incoming client already sends `X-Request-ID`, the middleware reuses it (truncated to 200 characters for safety); otherwise it generates a hex UUID.
+One HTTP event plus every domain event emitted during the same request, in the domain context that the middleware opened. A handler that the Protean server runs later belongs to no request, so its event has no `request_id`. When a command of the request raised the event it handles, query by that command's `correlation_id` to find it. A domain event that includes a `request_id` bound by your code keeps your value.
+
+The HTTP event's `correlation_id` is the value of the `X-Correlation-ID` response header.
+
+If your incoming client already sends `X-Request-ID`, the middleware reuses it (truncated to 200 characters for safety); otherwise it generates a hex UUID.
 
 For multi-service setups, pass through `X-Correlation-ID` as well: the middleware extracts it first, falling back to `X-Request-ID`. See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) for how the IDs propagate across services.
 

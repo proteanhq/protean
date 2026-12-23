@@ -68,55 +68,13 @@ ______________________________________________________________________
 
 Protean provides `DomainFixture` (from `protean.integrations.pytest`) that encapsulates the pattern described above. `DomainFixture` initializes the domain, creates the schema, and drops the schema. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.
 
-```
-from protean.integrations.pytest import DomainFixture
-```
-
-| Method             | What It Does                                                                                                                                 |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setup()`          | Calls `domain.init()` and creates database schema via `domain.setup_database()`                                                              |
-| `teardown()`       | Drops database schema via `domain.drop_database()`, then closes the domain                                                                   |
-| `domain_context()` | Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store |
-
-`teardown()` drops the tables of the configured database
-
-`teardown()` drops the tables of whatever database the test configuration names. When `domain.toml` has no `[test]` overlay, the base configuration applies, and a test run drops the tables of your development database. Point the `[test]` overlay at a database used only for tests.
-
-With `DomainFixture`, you get the session-scoped schema lifecycle and per-test data cleanup from two fixtures in `tests/conftest.py`:
-
-```
-# fragment
-import pytest
-from orderdesk import domain
-
-from protean.integrations.pytest import DomainFixture
-
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()  # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    with app_fixture.domain_context():  # resets all data on exit
-        yield
-```
-
-The recipes below show how to apply `DomainFixture` to various scenarios.
+[`DomainFixture`](https://docs.proteanhq.com/dev/api/testing/#domainfixture) in the API reference describes each method. `teardown()` drops the tables of whatever database the test configuration names, so read [the warning in the fixtures guide](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) before you point it at a database.
 
 ______________________________________________________________________
 
 ## Applying the Pattern
 
-### Recipe 1: In-Memory Only
+### In-Memory Only
 
 The simplest configuration. No schema management is needed because in-memory adapters have no persistent schema. In `tests/conftest.py`:
 
@@ -126,7 +84,6 @@ import pytest
 from orderdesk import domain
 
 from protean.integrations.pytest import DomainFixture
-
 
 
 @pytest.fixture(scope="session")
@@ -178,293 +135,16 @@ def test_the_domain_runs_events_and_commands_in_process():
 
 ______________________________________________________________________
 
-### Recipe 2: Single Real Database
+### Other Setups
 
-When testing against PostgreSQL, SQLite, or Elasticsearch, `DomainFixture` handles schema creation and teardown automatically. In `tests/conftest.py`:
+The fixtures guide has a `conftest.py` for each of these:
 
-```
-# fragment
-import pytest
-
-from protean.integrations.pytest import DomainFixture
-
-from orderdesk import domain
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    """Create schema once for the entire test session."""
-    domain.config["databases"]["default"] = {
-        "provider": "postgresql",
-        "database_uri": "postgresql://postgres:postgres@localhost:5432/orderdesk_test",
-    }
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()    # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    """Reset data after every test."""
-    with app_fixture.domain_context():  # resets all data on exit
-        yield
-```
-
-`DomainFixture.setup()` calls `domain.init()` and creates tables for every configured provider. `teardown()` drops them. `domain_context()` resets data after each test. Schema creation happens once; data cleanup happens hundreds of times, but it is fast because it only truncates.
-
-______________________________________________________________________
-
-### Recipe 3: Switch Between In-Memory and Real Database
+- [Pick the infrastructure per run](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#integration-ready-conftestpy): One environment variable selects the database, and can bring in a real broker and event store with it.
+- [Separate unit and integration folders](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#custom-domain-configuration): The unit tests stay in memory, and the integration folder overrides the adapters.
 
 Prefer `--protean-env` for whole-suite switching
 
-To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag takes effect only when `PROTEAN_ENV` is unset: a value already set in your shell wins, so run `unset PROTEAN_ENV` first. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
-
-The recipe below is useful when you need to switch individual adapters independently or control adapter selection per-directory. Use an environment variable to control which adapter runs, in `tests/conftest.py`:
-
-```
-# fragment
-import os
-
-import pytest
-from orderdesk import domain
-
-from protean.integrations.pytest import DomainFixture
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    """Configure and initialize the domain for the test session."""
-    db_provider = os.environ.get("TEST_DB", "memory")
-
-    if db_provider == "postgresql":
-        domain.config["databases"]["default"] = {
-            "provider": "postgresql",
-            "database_uri": os.environ["DATABASE_URL"],
-        }
-    elif db_provider == "sqlite":
-        domain.config["databases"]["default"] = {
-            "provider": "sqlite",
-            "database_uri": "sqlite:///test.db",
-        }
-    # Default: in-memory (no config override needed)
-
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()
-    yield fixture
-    fixture.teardown()
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    """Reset data after every test, regardless of adapter."""
-    with app_fixture.domain_context():
-        yield
-```
-
-A test can read which provider the run uses. With `TEST_DB=sqlite`, the test below proves the run reached SQLite:
-
-```
-# fragment
-import os
-
-from orderdesk import Order, domain
-
-
-def test_the_provider_follows_test_db():
-    provider = domain.databases["default"].config["provider"]
-    assert provider == os.environ.get("TEST_DB", "memory")
-
-
-# Each test starts by checking the table is empty, so whichever runs second
-# fails if data leaked from the first. On SQLite the first query also fails
-# if setup() did not create the table.
-def test_first_order_round_trips():
-    repo = domain.repository_for(Order)
-    assert repo.query.all().total == 0
-    order = Order(customer_id="c1", total=100.0)
-    repo.add(order)
-    assert repo.get(order.id).total == 100.0
-
-
-def test_second_order_round_trips():
-    repo = domain.repository_for(Order)
-    assert repo.query.all().total == 0
-    order = Order(customer_id="c2", total=250.0)
-    repo.add(order)
-    assert repo.get(order.id).total == 250.0
-```
-
-Run from the command line:
-
-```
-# Fast local development (in-memory)
-pytest tests/
-
-# Integration tests against PostgreSQL
-TEST_DB=postgresql DATABASE_URL=postgresql://localhost/orderdesk_test pytest tests/
-
-# Integration tests against SQLite
-TEST_DB=sqlite pytest tests/
-```
-
-______________________________________________________________________
-
-### Recipe 4: Full Infrastructure (Database + Broker + Event Store)
-
-Production systems often use a real database, a message broker, and an event store. `DomainFixture` manages all three automatically. In `tests/conftest.py`:
-
-```
-# fragment
-import os
-
-import pytest
-
-from protean.integrations.pytest import DomainFixture
-
-from orderdesk import domain
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    """Set up all infrastructure for the test session."""
-    if os.environ.get("TEST_INFRA") == "full":
-        domain.config["databases"]["default"] = {
-            "provider": "postgresql",
-            "database_uri": os.environ["DATABASE_URL"],
-        }
-        domain.config["brokers"]["default"] = {
-            "provider": "redis",
-            "URI": os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
-        }
-        domain.config["event_store"] = {
-            "provider": "message_db",
-            "database_uri": os.environ["MESSAGE_DB_URL"],
-        }
-
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()    # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    """Reset data across all infrastructure after every test."""
-    with app_fixture.domain_context():  # resets providers, brokers, event store
-        yield
-```
-
-```
-# In-memory only
-pytest tests/
-
-# Full infrastructure
-TEST_INFRA=full \
-  DATABASE_URL=postgresql://localhost/orderdesk_test \
-  MESSAGE_DB_URL=postgresql://localhost/message_store \
-  pytest tests/
-```
-
-______________________________________________________________________
-
-### Recipe 5: Separate Unit and Integration Fixtures
-
-For larger projects, separate `conftest.py` files allow unit tests to run with in-memory adapters while integration tests use real infrastructure, without environment variables.
-
-```
-tests/
-├── conftest.py              # Shared: domain init with in-memory adapters
-├── unit/
-│   └── test_order.py        # Uses in-memory adapters from root conftest
-└── integration/
-    ├── conftest.py           # Override: real database config
-    └── test_order_persistence.py
-```
-
-Root conftest (in-memory), in `tests/conftest.py`:
-
-```
-# fragment
-import pytest
-from orderdesk import domain
-
-from protean.integrations.pytest import DomainFixture
-
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()  # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    with app_fixture.domain_context():  # resets all data on exit
-        yield
-```
-
-Integration conftest (real database), in `tests/integration/conftest.py`:
-
-```
-# fragment
-import pytest
-
-from protean.integrations.pytest import DomainFixture
-
-from orderdesk import domain
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    """Override root conftest for integration tests."""
-    domain.config["databases"]["default"] = {
-        "provider": "postgresql",
-        "database_uri": "postgresql://postgres:postgres@localhost:5432/orderdesk_test",
-    }
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()    # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    """Reset data after each integration test."""
-    with app_fixture.domain_context():  # resets providers, brokers, event store
-        yield
-```
-
-Run selectively:
-
-```
-# Fast unit tests only
-pytest tests/unit/
-
-# Integration tests only (requires running services)
-pytest tests/integration/
-```
-
-Run the two folders in separate pytest runs. Both conftests change the same `domain` object. So in a single `pytest tests/` run, the unit tests that run after the integration tests keep the integration fixture's database setting.
+To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag replaces a `PROTEAN_ENV` already set in your shell. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
 
 ______________________________________________________________________
 

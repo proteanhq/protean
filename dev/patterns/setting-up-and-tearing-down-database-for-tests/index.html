@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -2295,10 +2297,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#recipe-1-in-memory-only" class="md-nav__link">
+  <a href="#in-memory-only" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Recipe 1: In-Memory Only
+        In-Memory Only
       
     </span>
   </a>
@@ -2306,43 +2308,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#recipe-2-single-real-database" class="md-nav__link">
+  <a href="#other-setups" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Recipe 2: Single Real Database
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#recipe-3-switch-between-in-memory-and-real-database" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Recipe 3: Switch Between In-Memory and Real Database
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#recipe-4-full-infrastructure-database-broker-event-store" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Recipe 4: Full Infrastructure (Database + Broker + Event Store)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#recipe-5-separate-unit-and-integration-fixtures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Recipe 5: Separate Unit and Integration Fixtures
+        Other Setups
       
     </span>
   </a>
@@ -3263,10 +3232,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#recipe-1-in-memory-only" class="md-nav__link">
+  <a href="#in-memory-only" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Recipe 1: In-Memory Only
+        In-Memory Only
       
     </span>
   </a>
@@ -3274,43 +3243,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#recipe-2-single-real-database" class="md-nav__link">
+  <a href="#other-setups" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Recipe 2: Single Real Database
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#recipe-3-switch-between-in-memory-and-real-database" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Recipe 3: Switch Between In-Memory and Real Database
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#recipe-4-full-infrastructure-database-broker-event-store" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Recipe 4: Full Infrastructure (Database + Broker + Event Store)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#recipe-5-separate-unit-and-integration-fixtures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Recipe 5: Separate Unit and Integration Fixtures
+        Other Setups
       
     </span>
   </a>
@@ -3562,73 +3498,20 @@ Session end:     drop schema for all providers
 <hr />
 <h2 id="domainfixture-the-recommended-approach"><code>DomainFixture</code>: The Recommended Approach</h2>
 <p>Protean provides <code>DomainFixture</code> (from <code>protean.integrations.pytest</code>) that encapsulates the pattern described above. <code>DomainFixture</code> initializes the domain, creates the schema, and drops the schema. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-</code></pre></div>
-<table>
-<thead>
-<tr>
-<th>Method</th>
-<th>What It Does</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>setup()</code></td>
-<td>Calls <code>domain.init()</code> and creates database schema via <code>domain.setup_database()</code></td>
-</tr>
-<tr>
-<td><code>teardown()</code></td>
-<td>Drops database schema via <code>domain.drop_database()</code>, then closes the domain</td>
-</tr>
-<tr>
-<td><code>domain_context()</code></td>
-<td>Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store</td>
-</tr>
-</tbody>
-</table>
-<div class="admonition warning">
-<p class="admonition-title"><code>teardown()</code> drops the tables of the configured database</p>
-<p><code>teardown()</code> drops the tables of whatever database the test configuration
-names. When <code>domain.toml</code> has no <code>[test]</code> overlay, the base configuration
-applies, and a test run drops the tables of your development database.
-Point the <code>[test]</code> overlay at a database used only for tests.</p>
-</div>
-<p>With <code>DomainFixture</code>, you get the session-scoped schema lifecycle and per-test data cleanup from two fixtures in <code>tests/conftest.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-
-    <span class="n">fixture</span> <span class="o">=</span> <span class="n">DomainFixture</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">setup</span><span class="p">()</span>  <span class="c1"># domain.init() + create schema</span>
-    <span class="k">yield</span> <span class="n">fixture</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">teardown</span><span class="p">()</span>  <span class="c1"># drop schema</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ctx</span><span class="p">(</span><span class="n">app_fixture</span><span class="p">):</span>
-    <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>  <span class="c1"># resets all data on exit</span>
-        <span class="k">yield</span>
-</code></pre></div>
-<p>The recipes below show how to apply <code>DomainFixture</code> to various scenarios.</p>
+<p><a href="../../api/testing/#domainfixture"><code>DomainFixture</code></a> in the API reference describes
+each method. <code>teardown()</code> drops the tables of whatever database the test
+configuration names, so read
+<a href="../../guides/testing/fixtures-and-patterns/#domainfixture">the warning in the fixtures guide</a>
+before you point it at a database.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
-<h3 id="recipe-1-in-memory-only">Recipe 1: In-Memory Only</h3>
+<h3 id="in-memory-only">In-Memory Only</h3>
 <p>The simplest configuration. No schema management is needed because in-memory adapters have no persistent schema. In <code>tests/conftest.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
 
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
@@ -3674,271 +3557,25 @@ Point the <code>[test]</code> overlay at a database used only for tests.</p>
     <span class="k">assert</span> <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"sync"</span>
 </code></pre></div>
 <hr />
-<h3 id="recipe-2-single-real-database">Recipe 2: Single Real Database</h3>
-<p>When testing against PostgreSQL, SQLite, or Elasticsearch, <code>DomainFixture</code> handles schema creation and teardown automatically. In <code>tests/conftest.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
-<span class="w">    </span><span class="sd">"""Create schema once for the entire test session."""</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"databases"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"postgresql"</span><span class="p">,</span>
-        <span class="s2">"database_uri"</span><span class="p">:</span> <span class="s2">"postgresql://postgres:postgres@localhost:5432/orderdesk_test"</span><span class="p">,</span>
-    <span class="p">}</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-
-    <span class="n">fixture</span> <span class="o">=</span> <span class="n">DomainFixture</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">setup</span><span class="p">()</span>    <span class="c1"># domain.init() + create schema</span>
-    <span class="k">yield</span> <span class="n">fixture</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">teardown</span><span class="p">()</span>  <span class="c1"># drop schema</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ctx</span><span class="p">(</span><span class="n">app_fixture</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Reset data after every test."""</span>
-    <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>  <span class="c1"># resets all data on exit</span>
-        <span class="k">yield</span>
-</code></pre></div>
-<p><code>DomainFixture.setup()</code> calls <code>domain.init()</code> and creates tables for every
-configured provider. <code>teardown()</code> drops them. <code>domain_context()</code> resets data
-after each test. Schema creation happens once; data cleanup happens hundreds of
-times, but it is fast because it only truncates.</p>
-<hr />
-<h3 id="recipe-3-switch-between-in-memory-and-real-database">Recipe 3: Switch Between In-Memory and Real Database</h3>
+<h3 id="other-setups">Other Setups</h3>
+<p>The fixtures guide has a <code>conftest.py</code> for each of these:</p>
+<ul>
+<li><a href="../../guides/testing/fixtures-and-patterns/#integration-ready-conftestpy">Pick the infrastructure per run</a>:
+  One environment variable selects the database, and can bring in a real broker
+  and event store with it.</li>
+<li><a href="../../guides/testing/fixtures-and-patterns/#custom-domain-configuration">Separate unit and integration folders</a>:
+  The unit tests stay in memory, and the integration folder overrides the
+  adapters.</li>
+</ul>
 <div class="admonition tip">
 <p class="admonition-title">Prefer <code>--protean-env</code> for whole-suite switching</p>
 <p>To switch every adapter between in-memory and real infrastructure at
 once, Protean's <code>--protean-env</code> flag is simpler than manual environment
 variables. Define a <code>[memory]</code> overlay in <code>domain.toml</code> and run
-<code>pytest --protean-env memory</code>. The flag takes effect only when
-<code>PROTEAN_ENV</code> is unset: a value already set in your shell wins, so run
-<code>unset PROTEAN_ENV</code> first. See <a href="../dual-mode-testing/">Dual-Mode Testing</a>
-for the full setup.</p>
+<code>pytest --protean-env memory</code>. The flag replaces a <code>PROTEAN_ENV</code> already
+set in your shell. See <a href="../dual-mode-testing/">Dual-Mode Testing</a> for the
+full setup.</p>
 </div>
-<p>The recipe below is useful when you need to switch individual adapters
-independently or control adapter selection per-directory. Use an environment
-variable to control which adapter runs, in <code>tests/conftest.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
-<span class="w">    </span><span class="sd">"""Configure and initialize the domain for the test session."""</span>
-    <span class="n">db_provider</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"TEST_DB"</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">db_provider</span> <span class="o">==</span> <span class="s2">"postgresql"</span><span class="p">:</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"databases"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"postgresql"</span><span class="p">,</span>
-            <span class="s2">"database_uri"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"DATABASE_URL"</span><span class="p">],</span>
-        <span class="p">}</span>
-    <span class="k">elif</span> <span class="n">db_provider</span> <span class="o">==</span> <span class="s2">"sqlite"</span><span class="p">:</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"databases"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"sqlite"</span><span class="p">,</span>
-            <span class="s2">"database_uri"</span><span class="p">:</span> <span class="s2">"sqlite:///test.db"</span><span class="p">,</span>
-        <span class="p">}</span>
-    <span class="c1"># Default: in-memory (no config override needed)</span>
-
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-
-    <span class="n">fixture</span> <span class="o">=</span> <span class="n">DomainFixture</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">setup</span><span class="p">()</span>
-    <span class="k">yield</span> <span class="n">fixture</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">teardown</span><span class="p">()</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ctx</span><span class="p">(</span><span class="n">app_fixture</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Reset data after every test, regardless of adapter."""</span>
-    <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-        <span class="k">yield</span>
-</code></pre></div>
-<p>A test can read which provider the run uses. With <code>TEST_DB=sqlite</code>, the test below proves the run reached SQLite:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">Order</span><span class="p">,</span> <span class="n">domain</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">test_the_provider_follows_test_db</span><span class="p">():</span>
-    <span class="n">provider</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">databases</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"provider"</span><span class="p">]</span>
-    <span class="k">assert</span> <span class="n">provider</span> <span class="o">==</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"TEST_DB"</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">)</span>
-
-
-<span class="c1"># Each test starts by checking the table is empty, so whichever runs second</span>
-<span class="c1"># fails if data leaked from the first. On SQLite the first query also fails</span>
-<span class="c1"># if setup() did not create the table.</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">test_first_order_round_trips</span><span class="p">():</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mi">0</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="mf">100.0</span><span class="p">)</span>
-    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mf">100.0</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">test_second_order_round_trips</span><span class="p">():</span>
-    <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mi">0</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"c2"</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="mf">250.0</span><span class="p">)</span>
-    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mf">250.0</span>
-</code></pre></div>
-<p>Run from the command line:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Fast local development (in-memory)</span>
-pytest<span class="w"> </span>tests/
-
-<span class="c1"># Integration tests against PostgreSQL</span>
-<span class="nv">TEST_DB</span><span class="o">=</span>postgresql<span class="w"> </span><span class="nv">DATABASE_URL</span><span class="o">=</span>postgresql://localhost/orderdesk_test<span class="w"> </span>pytest<span class="w"> </span>tests/
-
-<span class="c1"># Integration tests against SQLite</span>
-<span class="nv">TEST_DB</span><span class="o">=</span>sqlite<span class="w"> </span>pytest<span class="w"> </span>tests/
-</code></pre></div>
-<hr />
-<h3 id="recipe-4-full-infrastructure-database-broker-event-store">Recipe 4: Full Infrastructure (Database + Broker + Event Store)</h3>
-<p>Production systems often use a real database, a message broker, and an event store. <code>DomainFixture</code> manages all three automatically. In <code>tests/conftest.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
-<span class="w">    </span><span class="sd">"""Set up all infrastructure for the test session."""</span>
-    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"TEST_INFRA"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"full"</span><span class="p">:</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"databases"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"postgresql"</span><span class="p">,</span>
-            <span class="s2">"database_uri"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"DATABASE_URL"</span><span class="p">],</span>
-        <span class="p">}</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"brokers"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"redis"</span><span class="p">,</span>
-            <span class="s2">"URI"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"REDIS_URL"</span><span class="p">,</span> <span class="s2">"redis://localhost:6379/0"</span><span class="p">),</span>
-        <span class="p">}</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_store"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"message_db"</span><span class="p">,</span>
-            <span class="s2">"database_uri"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"MESSAGE_DB_URL"</span><span class="p">],</span>
-        <span class="p">}</span>
-
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-
-    <span class="n">fixture</span> <span class="o">=</span> <span class="n">DomainFixture</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">setup</span><span class="p">()</span>    <span class="c1"># domain.init() + create schema</span>
-    <span class="k">yield</span> <span class="n">fixture</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">teardown</span><span class="p">()</span>  <span class="c1"># drop schema</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ctx</span><span class="p">(</span><span class="n">app_fixture</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Reset data across all infrastructure after every test."""</span>
-    <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>  <span class="c1"># resets providers, brokers, event store</span>
-        <span class="k">yield</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="c1"># In-memory only</span>
-pytest<span class="w"> </span>tests/
-
-<span class="c1"># Full infrastructure</span>
-<span class="nv">TEST_INFRA</span><span class="o">=</span>full<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="nv">DATABASE_URL</span><span class="o">=</span>postgresql://localhost/orderdesk_test<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="nv">MESSAGE_DB_URL</span><span class="o">=</span>postgresql://localhost/message_store<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>pytest<span class="w"> </span>tests/
-</code></pre></div>
-<hr />
-<h3 id="recipe-5-separate-unit-and-integration-fixtures">Recipe 5: Separate Unit and Integration Fixtures</h3>
-<p>For larger projects, separate <code>conftest.py</code> files allow unit tests to run with in-memory
-adapters while integration tests use real infrastructure, without environment
-variables.</p>
-<div class="highlight"><pre><span></span><code>tests/
-├── conftest.py              # Shared: domain init with in-memory adapters
-├── unit/
-│   └── test_order.py        # Uses in-memory adapters from root conftest
-└── integration/
-    ├── conftest.py           # Override: real database config
-    └── test_order_persistence.py
-</code></pre></div>
-<p>Root conftest (in-memory), in <code>tests/conftest.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-
-    <span class="n">fixture</span> <span class="o">=</span> <span class="n">DomainFixture</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">setup</span><span class="p">()</span>  <span class="c1"># domain.init() + create schema</span>
-    <span class="k">yield</span> <span class="n">fixture</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">teardown</span><span class="p">()</span>  <span class="c1"># drop schema</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ctx</span><span class="p">(</span><span class="n">app_fixture</span><span class="p">):</span>
-    <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>  <span class="c1"># resets all data on exit</span>
-        <span class="k">yield</span>
-</code></pre></div>
-<p>Integration conftest (real database), in <code>tests/integration/conftest.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">orderdesk</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
-<span class="w">    </span><span class="sd">"""Override root conftest for integration tests."""</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"databases"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"postgresql"</span><span class="p">,</span>
-        <span class="s2">"database_uri"</span><span class="p">:</span> <span class="s2">"postgresql://postgres:postgres@localhost:5432/orderdesk_test"</span><span class="p">,</span>
-    <span class="p">}</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-
-    <span class="n">fixture</span> <span class="o">=</span> <span class="n">DomainFixture</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">setup</span><span class="p">()</span>    <span class="c1"># domain.init() + create schema</span>
-    <span class="k">yield</span> <span class="n">fixture</span>
-    <span class="n">fixture</span><span class="o">.</span><span class="n">teardown</span><span class="p">()</span>  <span class="c1"># drop schema</span>
-
-
-<span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">_ctx</span><span class="p">(</span><span class="n">app_fixture</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Reset data after each integration test."""</span>
-    <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>  <span class="c1"># resets providers, brokers, event store</span>
-        <span class="k">yield</span>
-</code></pre></div>
-<p>Run selectively:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Fast unit tests only</span>
-pytest<span class="w"> </span>tests/unit/
-
-<span class="c1"># Integration tests only (requires running services)</span>
-pytest<span class="w"> </span>tests/integration/
-</code></pre></div>
-<p>Run the two folders in separate pytest runs. Both conftests change the same
-<code>domain</code> object. So in a single <code>pytest tests/</code> run, the unit tests that run
-after the integration tests keep the integration fixture's database setting.</p>
 <hr />
 <h2 id="common-anti-patterns">Common Anti-Patterns</h2>
 <h3 id="no-data-reset">No Data Reset</h3>

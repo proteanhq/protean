@@ -1628,8 +1628,6 @@
       
         
       
-        
-      
     
     
     
@@ -1816,34 +1814,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4257,6 +4227,8 @@
       
         
       
+        
+      
     
     
     
@@ -4827,105 +4799,15 @@ SSE stream, and Prometheus metrics endpoint:</p>
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="n">observatory</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">port</span><span class="o">=</span><span class="mi">9000</span><span class="p">)</span>
 </code></pre></div>
-<p>The Observatory exposes:</p>
-<table>
-<thead>
-<tr>
-<th>Endpoint</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>GET /</code></td>
-<td>Live HTML dashboard</td>
-</tr>
-<tr>
-<td><code>GET /stream</code></td>
-<td>SSE real-time trace events (filterable)</td>
-</tr>
-<tr>
-<td><code>GET /api/health</code></td>
-<td>Broker health, version, memory, ops/sec</td>
-</tr>
-<tr>
-<td><code>GET /api/outbox</code></td>
-<td>Outbox message counts per domain</td>
-</tr>
-<tr>
-<td><code>GET /api/streams</code></td>
-<td>Stream lengths and consumer groups</td>
-</tr>
-<tr>
-<td><code>GET /api/stats</code></td>
-<td>Outbox status, stream message counts and stream names</td>
-</tr>
-<tr>
-<td><code>GET /api/subscriptions</code></td>
-<td>Subscription lag, pending, DLQ per handler</td>
-</tr>
-<tr>
-<td><code>GET /metrics</code></td>
-<td>Prometheus text exposition format</td>
-</tr>
-</tbody>
-</table>
+<p>The <a href="../../../reference/server/observability/#endpoints">endpoint reference</a>
+lists every page, API route and stream, with their parameters. The Observatory
+has no authentication, so read
+<a href="../../../reference/cli/runtime/observatory/#security">Security</a> before you
+reach it from another machine.</p>
 <h2 id="key-metrics">Key metrics</h2>
-<p>Monitor these metrics in production (available at <code>/metrics</code>). The two
-<code>protean_stream_*</code> gauges appear only when telemetry is disabled or the
-<code>opentelemetry-exporter-prometheus</code> package is not installed. With OpenTelemetry, the exporter names the operations
-gauge <code>protean_broker_ops_per_sec_per_second</code>. See
-<a href="../opentelemetry/">OpenTelemetry Integration</a> for what each path emits.</p>
-<table>
-<thead>
-<tr>
-<th>Metric</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>protean_broker_up</code></td>
-<td>Broker health (1=up, 0=down)</td>
-</tr>
-<tr>
-<td><code>protean_outbox_pending_count</code></td>
-<td>Pending outbox messages, per domain</td>
-</tr>
-<tr>
-<td><code>protean_stream_messages_total</code></td>
-<td>Total messages across all streams</td>
-</tr>
-<tr>
-<td><code>protean_stream_pending</code></td>
-<td>In-flight (unacknowledged) messages</td>
-</tr>
-<tr>
-<td><code>protean_broker_ops_per_sec</code></td>
-<td>Broker operations per second</td>
-</tr>
-<tr>
-<td><code>protean_broker_memory_bytes</code></td>
-<td>Broker memory usage</td>
-</tr>
-<tr>
-<td><code>protean_subscription_consumer_lag</code></td>
-<td>Per-subscription lag behind stream head</td>
-</tr>
-<tr>
-<td><code>protean_subscription_pending_messages</code></td>
-<td>Per-subscription unacknowledged messages</td>
-</tr>
-<tr>
-<td><code>protean_subscription_dlq_depth</code></td>
-<td>Per-subscription dead letter queue depth</td>
-</tr>
-<tr>
-<td><code>protean_projection_staleness_seconds</code></td>
-<td>Per-projection seconds behind source events</td>
-</tr>
-</tbody>
-</table>
+<p>Scrape <code>/metrics</code> in production. The
+<a href="../../../reference/server/observability/#prometheus-metrics-get-metrics">metrics reference</a>
+lists every metric, and says which ones change when OpenTelemetry is on.</p>
 <h2 id="monitoring-subscription-lag">Monitoring subscription lag</h2>
 <p>Check if subscriptions are falling behind from the CLI without starting the
 Observatory:</p>

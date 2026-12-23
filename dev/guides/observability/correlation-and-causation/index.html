@@ -1628,8 +1628,6 @@
       
         
       
-        
-      
     
     
     
@@ -1816,34 +1814,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -3574,34 +3544,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Structured logging setup">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#manual-wiring-when-auto-configuration-is-disabled" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Manual wiring when auto-configuration is disabled
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#safe-when-no-context-is-active" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Safe when no context is active
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -4513,6 +4455,8 @@
       
         
       
+        
+      
     
     
     
@@ -5211,34 +5155,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Structured logging setup">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#manual-wiring-when-auto-configuration-is-disabled" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Manual wiring when auto-configuration is disabled
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#safe-when-no-context-is-active" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Safe when no context is active
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -5325,9 +5241,7 @@
 <p><span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
 <p>Every command and event in Protean carries two tracing identifiers
 (<code>correlation_id</code> and <code>causation_id</code>) that let you reconstruct the full causal
-history of any business operation. This guide covers how the IDs are generated,
-how they propagate, how to supply them from external callers, and how every
-observability layer (logging, OTEL, Observatory) uses them.</p>
+history of any business operation.</p>
 <h2 id="the-out-of-the-box-guarantee">The out-of-the-box guarantee</h2>
 <p>Protean generates and propagates correlation and causation IDs automatically.
 No opt-in configuration, no manual wiring. The moment you call
@@ -5535,6 +5449,10 @@ tree's label; the <code>causation_id</code> links define the edges:</p>
 </tr>
 </tbody>
 </table>
+<p>Before it invokes a command handler or an event handler, Protean stores the
+handled message in <code>g.message_in_context</code>. Every message that the handler
+creates takes its IDs from there, so synchronous and asynchronous processing
+produce the same chain.</p>
 <h3 id="where-the-ids-live">Where the IDs live</h3>
 <p>Both IDs are stored in <code>DomainMeta</code>, the domain-specific section of message
 metadata:</p>
@@ -5553,7 +5471,7 @@ metadata:</p>
     <span class="k">return</span> <span class="n">event_ids</span><span class="p">,</span> <span class="n">message_ids</span>
 </code></pre></div>
 <h3 id="traversing-the-chain-programmatically">Traversing the chain programmatically</h3>
-<p>The event store provides three methods for causation chain traversal:</p>
+<p>The event store has three methods that follow the chain:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">traverse</span><span class="p">(</span><span class="n">some_message</span><span class="p">,</span> <span class="n">command_message</span><span class="p">):</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span>
 
@@ -5565,12 +5483,22 @@ metadata:</p>
     <span class="n">effects</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">trace_effects</span><span class="p">(</span><span class="n">command_message</span><span class="p">)</span>
     <span class="c1"># Returns downstream events/commands in chronological order</span>
 
+    <span class="c1"># Find only the messages the command caused directly</span>
+    <span class="n">direct</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">trace_effects</span><span class="p">(</span><span class="n">command_message</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
     <span class="c1"># Build the full tree for a correlation ID</span>
     <span class="n">root</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">build_causation_tree</span><span class="p">(</span><span class="s2">"ext-123"</span><span class="p">)</span>
     <span class="c1"># Returns a CausationNode with .children recursively populated</span>
 
-    <span class="k">return</span> <span class="n">chain</span><span class="p">,</span> <span class="n">effects</span><span class="p">,</span> <span class="n">root</span>
+    <span class="k">return</span> <span class="n">chain</span><span class="p">,</span> <span class="n">effects</span><span class="p">,</span> <span class="n">direct</span><span class="p">,</span> <span class="n">root</span>
 </code></pre></div>
+<p><code>trace_causation()</code> and <code>trace_effects()</code> take a <code>Message</code> or a message ID
+string, such as <code>"myapp::order-abc123-0.1"</code>. <code>trace_causation()</code> returns the
+root command first and the message you passed last. <code>trace_effects()</code> orders
+the effects by <code>global_position</code> and leaves out the message you passed.
+<code>build_causation_tree()</code> returns the root
+<a href="../../../api/ports/event-store/#causationnode"><code>CausationNode</code></a>, or <code>None</code> when
+no message has that correlation ID.</p>
 <p>To get the whole chain in causal order, call <code>domain.correlation_trace()</code>. It
 wraps <code>build_causation_tree()</code> and flattens the tree into a depth-first,
 pre-order list (each parent appears before its effects):</p>
@@ -5607,6 +5535,28 @@ classes themselves (their <code>__type__</code> is used):</p>
 <p><code>assert_chain()</code> raises <code>AssertionError</code> with the expected and actual sequences
 when the length or any type does not match. You can check an end-to-end
 causation flow in a single assertion.</p>
+<p>The <a href="../../testing/event-sourcing-tests/">test DSL</a> takes a <code>correlation_id</code>
+too. Pass the same ID to each <code>process()</code> call to group the commands under one
+business operation. Each call starts its own causation chain, so the command it
+processes has <code>causation_id=None</code>. <code>Order</code> in this example is an event-sourced
+aggregate:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">given</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">place_and_reserve</span><span class="p">():</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">given</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+        <span class="n">PlaceOrder</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="p">[{</span><span class="s2">"sku"</span><span class="p">:</span> <span class="s2">"BOOK-1"</span><span class="p">,</span> <span class="s2">"qty"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}]),</span>
+        <span class="n">correlation_id</span><span class="o">=</span><span class="s2">"checkout-42"</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">events</span><span class="o">.</span><span class="n">types</span> <span class="o">==</span> <span class="p">[</span><span class="n">OrderPlaced</span><span class="p">]</span>
+
+    <span class="c1"># Group the next command under the same correlation_id</span>
+    <span class="n">result</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+        <span class="n">ReserveInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">result</span><span class="o">.</span><span class="n">aggregate</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+        <span class="n">correlation_id</span><span class="o">=</span><span class="s2">"checkout-42"</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">result</span>
+</code></pre></div>
 <h3 id="cli-inspection">CLI inspection</h3>
 <p>Follow a causal chain from the terminal:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Tree view (default) -- shows parent-child causation structure</span>
@@ -5615,17 +5565,21 @@ protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w
 <span class="c1"># Flat table view -- chronological list with trace columns</span>
 protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w"> </span><span class="s2">"ext-123"</span><span class="w"> </span>--flat<span class="w"> </span>--domain<span class="o">=</span>myapp
 </code></pre></div>
+<p><a href="../../../reference/cli/data/events/"><code>protean events</code></a> describes the command's
+options and output, and the <code>--trace</code> flag that adds both IDs to
+<code>protean events read</code> and <code>protean events search</code>.</p>
 <hr />
 <h2 id="service-boundary-handling">Service boundary handling</h2>
 <p>When one Protean service consumes events from another via subscribers, the
 correlation chain must be preserved across the boundary. Protean handles
 this automatically.</p>
 <h3 id="automatic-bridging-in-subscribers">Automatic bridging in subscribers</h3>
-<p>When the server processes an incoming broker message, it extracts the
-<code>correlation_id</code> from the message's <code>metadata.domain.correlation_id</code> and
-sets it on the processing context. If the external message has no correlation
-ID, the server generates a fresh UUID, so the chain within the consuming
-service is still fully traced.</p>
+<p>When the server processes an incoming broker message, it reads the
+correlation ID from <code>metadata.domain.correlation_id</code>, then from
+<code>metadata.correlation_id</code>, then from a top-level <code>correlation_id</code>. It sets the
+first ID it finds on the processing context. If the external message has no
+correlation ID, the server generates a fresh UUID, so the chain within the
+consuming service is still fully traced.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PaymentSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"payments"</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
         <span class="c1"># The correlation_id from the source service is already in context.</span>
@@ -5741,47 +5695,10 @@ not available at the point of emission.</p>
 <a href="../../../reference/server/observability/#event-types">event types</a>.</p>
 <hr />
 <h2 id="structured-logging-setup">Structured logging setup</h2>
-<p><code>Domain.init()</code> auto-configures logging and installs the correlation
-integrations: <code>ProteanCorrelationFilter</code> on the root logger and on each of its handlers, and <code>protean_correlation_processor</code> on the structlog pipeline.
-Every log record emitted during message processing includes <code>correlation_id</code>
-and <code>causation_id</code> fields. You do not need to wire anything by hand.</p>
-<p>For the full setup, config keys, and the wide event schema, see the
-<a href="../../server/logging/">Logging guide</a> and the
-<a href="../../../reference/logging/">Logging reference</a>.</p>
-<h3 id="manual-wiring-when-auto-configuration-is-disabled">Manual wiring when auto-configuration is disabled</h3>
-<p>When <code>PROTEAN_NO_AUTO_LOGGING=1</code> is set, or when the framework is embedded
-in an application that manages its own logging, wire the integrations
-explicitly:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProteanCorrelationFilter</span>
-
-<span class="k">for</span> <span class="n">handler</span> <span class="ow">in</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">()</span><span class="o">.</span><span class="n">handlers</span><span class="p">:</span>
-    <span class="n">handler</span><span class="o">.</span><span class="n">addFilter</span><span class="p">(</span><span class="n">ProteanCorrelationFilter</span><span class="p">())</span>
-</code></pre></div>
-<p>Attach the filter to each handler on the root logger. A filter on a logger
-runs only for records logged on that logger, so a filter on the root logger
-misses records from child loggers such as <code>logging.getLogger("myapp.orders")</code>.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">structlog</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">protean_correlation_processor</span>
-
-<span class="n">structlog</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span>
-    <span class="n">processors</span><span class="o">=</span><span class="p">[</span>
-        <span class="n">protean_correlation_processor</span><span class="p">,</span>
-        <span class="n">structlog</span><span class="o">.</span><span class="n">dev</span><span class="o">.</span><span class="n">ConsoleRenderer</span><span class="p">(),</span>
-    <span class="p">]</span>
-<span class="p">)</span>
-</code></pre></div>
-<h3 id="safe-when-no-context-is-active">Safe when no context is active</h3>
-<p>Both integrations check for an active domain context and a
-<code>g.message_in_context</code> before reading IDs. When no context is available (e.g.,
-during startup or in a background thread), both fields default to <code>""</code> so
-formatters never raise <code>KeyError</code>. When no message is in scope, both
-integrations fall back to <code>g.correlation_id</code> / <code>g.causation_id</code>.
-<code>g.correlation_id</code> and <code>g.causation_id</code> are the documented extension point for
-HTTP middleware, CLI commands, and background jobs that need logs tagged before
-any domain message exists.</p>
+<p><code>Domain.init()</code> configures logging so that every log record emitted while
+Protean processes a message carries <code>correlation_id</code> and <code>causation_id</code>. To add
+the fields to a logging setup of your own, see
+<a href="../../server/logging/#disable-auto-configuration">Disable auto-configuration</a>.</p>
 <hr />
 <h2 id="summary">Summary</h2>
 <table>
@@ -5842,7 +5759,6 @@ any domain message exists.</p>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><strong>Pattern:</strong> <a href="../../../patterns/message-tracing/">Message Tracing in Event-Driven Systems</a>: Design considerations, format decisions, and multi-service strategies.</p>
-<p><strong>Guide:</strong> <a href="../../domain-behavior/message-tracing/">Message Tracing</a>: How-to guide for setting up tracing, accessing trace IDs, and using the test DSL.</p>
 <p><strong>Guide:</strong> <a href="../../server/opentelemetry/">OpenTelemetry Integration</a>: Full span catalog, metrics, APM setup, and TraceParent propagation.</p>
 <p><strong>Guide:</strong> <a href="../../server/logging/">Logging</a>: Configure logging, enrich wide events, and disable auto-configuration.</p>
 <p><strong>Reference:</strong> <a href="../../../reference/logging/">Logging</a>: <code>[logging]</code> config keys, framework logger catalog, event schemas, redaction, trace-context fields.</p>

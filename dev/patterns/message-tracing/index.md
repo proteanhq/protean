@@ -1,6 +1,6 @@
 # Message Tracing in Event-Driven Systems
 
-In event-driven architectures, a single user action often triggers a cascade of commands and events across multiple aggregates and services. Without tracing, debugging a production issue means manually piecing together log entries, database records, and event store messages. Two simple metadata fields (`correlation_id` and `causation_id`) solve this by threading through every message in the chain.
+Message tracing records two metadata fields on every command and event: `correlation_id` names the business operation a message belongs to, and `causation_id` names the message that caused it. In an event-driven system one user action often triggers a chain of commands and events across several aggregates and services. The two fields let you rebuild that chain without joining log entries, database records and event store messages by hand.
 
 ## The Problem
 
@@ -199,83 +199,7 @@ The domain metadata carries `correlation_id` and `causation_id`. When OpenTeleme
 
 ## Protean's Implementation
 
-Protean implements this pattern automatically. No opt-in required.
-
-### Automatic Propagation
-
-Trace context flows through all message construction paths via `g.message_in_context`:
-
-1. **`domain.process(command)`**: Generates or accepts `correlation_id`, sets `causation_id = None` (root command)
-1. **Command handler raises events**: Events inherit `correlation_id` from the command, `causation_id` = command's `headers.id`
-1. **Event handler dispatches commands**: New commands inherit `correlation_id` from the event, `causation_id` = event's `headers.id`
-
-These rules hold in both sync and async processing modes. Each event handler runs with its event as the message in context.
-
-### Outbox Denormalization
-
-The outbox stores `correlation_id` and `causation_id` as indexed columns alongside the full message metadata. This enables efficient queries:
-
-```
-# fragment
-# Find all messages from a business operation
-outbox_repo.find_by_correlation_id("a1b2c3d4...")
-
-# Find all messages caused by a specific parent
-outbox_repo.find_by_causation_id("myapp::order-abc123-0.1")
-```
-
-### Causation Chain API
-
-The event store provides methods to traverse causation chains programmatically:
-
-```
-def explain(event_message, command_message, correlation_id: str):
-    store = domain.event_store
-
-    # Walk UP from a message to the root command
-    chain = store.trace_causation(event_message)
-    # Returns [root_command, ..., target_message]
-
-    # Walk DOWN from a command to find all its effects
-    effects = store.trace_effects(command_message)
-    # Returns downstream events/commands in chronological order
-
-    # Build the full tree for a correlation ID
-    root = store.build_causation_tree(correlation_id)
-    # Returns a CausationNode with .children recursively populated
-
-    return chain, effects, root
-```
-
-These methods answer the three debugging questions directly:
-
-1. **"Which user request caused this?"**: `trace_causation()` walks up to the root
-1. **"What was the immediate trigger?"**: Check `causation_id` on the message
-1. **"What other effects did that request produce?"**: `trace_effects()` walks down
-
-### CLI Inspection
-
-The `protean events` CLI supports tracing with both tree and flat views:
-
-```
-# Show trace IDs alongside events
-protean events read "myapp::order-abc123" --trace
-
-# Follow a full causal chain (tree view, default)
-protean events trace "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
-
-# Flat table view for chronological listing
-protean events trace "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6" --flat
-```
-
-The tree view reconstructs parent-child relationships from `causation_id` links:
-
-```
-CMD App.PlaceOrder.v1 (7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b) @ 2026-02-22 10:30:00
-├── EVT App.OrderPlaced.v1 (myapp::order-abc123-0.1) @ 2026-02-22 10:30:00
-│   └── CMD App.ReserveInventory.v1 (3e8d1c6b-5a4f-4b2e-9d7c-0f1a2b3c4d5e) @ 2026-02-22 10:30:01
-│       └── EVT App.InventoryReserved.v1 (myapp::inventory-inv456-0.1) @ 2026-02-22 10:30:02
-```
+Protean sets both IDs on every command and event it creates, in synchronous and asynchronous processing. [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) has the propagation rules, the event store methods that walk a chain up and down, and the test helpers that check one. [`protean events trace`](https://docs.proteanhq.com/dev/reference/cli/data/events/#protean-events-trace) prints a chain in the terminal.
 
 ## When to Use External Correlation IDs
 
@@ -306,49 +230,7 @@ class PaymentSubscriber(Subscriber, stream="payments"):
         )
 ```
 
-With the forwarded `correlation_id`, you can follow one causal chain across service boundaries. When the Engine delivers a broker message, it already puts the message's `correlation_id` in context before it calls the subscriber. So a command the subscriber processes picks up that `correlation_id`. Passing it explicitly keeps the link when the subscriber runs some other way, such as a direct call in a test or a script. The Engine looks for the ID at `metadata.domain.correlation_id`, then `metadata.correlation_id`, then a top-level `correlation_id`. A message with none of these starts a new chain with a generated ID.
-
-## Testing Trace Propagation
-
-Protean's test DSL runs a command through `given(...).process()` and records the events it raised, with their trace metadata:
-
-```
-from protean.testing import given
-
-
-def place_order_with_generated_ids():
-    result = given(Order).process(
-        PlaceOrder(customer_id="cust-1", items=[{"sku": "BOOK-1", "qty": 2}])
-    )
-    assert result.events.types == [OrderPlaced]
-
-    # Verify correlation_id was generated
-    corr_id = result.events[0]._metadata.domain.correlation_id
-    assert corr_id is not None
-    assert len(corr_id) == 32  # UUID4 hex
-
-    # Verify causation chain
-    assert result.events[0]._metadata.domain.causation_id is not None
-    return result
-```
-
-For multi-step chains, pass the correlation ID to the next `process()` call explicitly:
-
-```
-def reserve_in_the_same_operation(result):
-    corr_id = result.events[0]._metadata.domain.correlation_id
-    first_cause = result.events[0]._metadata.domain.causation_id
-
-    result2 = result.process(
-        ReserveInventory(order_id=result.aggregate.id),
-        correlation_id=corr_id,
-    )
-
-    # Same correlation_id, different causation_id
-    assert result2.events[0]._metadata.domain.correlation_id == corr_id
-    assert result2.events[0]._metadata.domain.causation_id != first_cause
-    return result2
-```
+With the forwarded `correlation_id`, you can follow one causal chain across service boundaries. When the Engine delivers a broker message, it already puts the message's `correlation_id` in context before it calls the subscriber. So a command the subscriber processes picks up that `correlation_id`. Passing it explicitly keeps the link when the subscriber runs some other way, such as a direct call in a test or a script. [Automatic bridging in subscribers](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#automatic-bridging-in-subscribers) says where the Engine looks for the ID.
 
 ## Key Takeaways
 
@@ -363,9 +245,7 @@ ______________________________________________________________________
 
 Related reading
 
-**Complete guide:** [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): End-to-end guide covering HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service propagation.
-
-**Guide:** [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): How-to guide with code examples for setting up tracing.
+**Guide:** [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Supply, read, trace and test the IDs, and see them in HTTP headers, OTEL spans, the Observatory and logs.
 
 **Reference:** [`protean events trace`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md): CLI command for following causal chains.
 

@@ -2,7 +2,7 @@
 
 Applies to: DDD · CQRS · Event Sourcing
 
-You can configure Protean through the Domain object in multiple ways.
+You can configure Protean in two ways: pass a dictionary to the Domain object, or write a configuration file.
 
 Protean ignores a top-level key or table it does not know, and gives no warning. A `[broker]` table, for example, is dropped, because the key is `brokers`. Protean reads the overlay table that `PROTEAN_ENV` names in full, unknown keys included.
 
@@ -14,7 +14,7 @@ Pass a configuration dictionary when initializing the Domain object:
 domain = Domain(config={"identity_type": "uuid", "event_processing": "sync"})
 ```
 
-With `config`, Protean reads no configuration file. It merges the dictionary over the default configuration and applies the `PROTEAN_ENV` overlay described in [Multiple Environments](#multiple-environments). It leaves `${VAR}` placeholders as literal text, because it substitutes them only in a configuration file.
+With `config`, Protean reads no configuration file. It merges the dictionary over the default configuration and applies the `PROTEAN_ENV` overlay described in [Multiple Environments](#multiple-environments). It leaves `${VAR}` placeholders as literal text. See [Environment variables](#environment-variables).
 
 ## Configuration Files
 
@@ -102,6 +102,30 @@ exporter = "otlp"
 endpoint = "http://otel-collector:4317"
 ```
 
+## Environment variables
+
+A string value in a configuration file can take its content from environment variables:
+
+```
+[databases.default]
+provider = "postgresql"
+database_uri = "postgresql://${DB_USER|postgres}@${DB_HOST|localhost}:5432/myapp"
+
+[production.databases.default]
+database_uri = "${DATABASE_URL}"
+```
+
+- `${NAME}`: Protean replaces the placeholder with the value of `NAME`. When `NAME` is unset, loading the file raises `ConfigurationError`.
+- `${NAME|default}`: Protean uses the text after `|` when `NAME` is unset. A variable set to an empty string counts as set.
+
+One string can hold several placeholders mixed with other text. Protean replaces placeholders in tables, nested tables and lists of strings.
+
+Protean applies the `PROTEAN_ENV` overlay first and then replaces the placeholders. A placeholder in an overlay that is not active raises nothing.
+
+The result is always a string. A key that needs a number or a boolean gets the text, so set one from the environment only where the key's description says it takes a string.
+
+Only a configuration file is substituted. In a dictionary passed as `config`, `${NAME}` stays as literal text.
+
 ## Basic Configuration Parameters
 
 ### `debug`
@@ -174,7 +198,7 @@ Default: `async`
 
 Note
 
-The `protean new` scaffold writes an explicit `command_processing = "sync"` override into the generated `domain.toml` (see the sample above), which is why new projects behave synchronously by default. The framework default, absent any override, is `async`.
+The `domain.toml` that `protean new` generates sets `command_processing = "sync"`, so a new project processes commands synchronously. The framework default is `async`.
 
 ### `command_default_timeout`
 
@@ -194,7 +218,7 @@ Default: `async`
 
 Note
 
-The `protean new` scaffold writes an explicit `event_processing = "sync"` override into the generated `domain.toml` (see the sample above), which is why new projects behave synchronously by default. The framework default, absent any override, is `async`.
+The `domain.toml` that `protean new` generates sets `event_processing = "sync"`, so a new project processes events synchronously. The framework default is `async`.
 
 ### `message_processing`
 
@@ -288,7 +312,7 @@ SQLAlchemy providers (`postgresql`, `mssql`, `mysql`) accept pool tuning keys di
 | `pool_recycle`      | unset   | Recycle connections older than N seconds                                                                                   |
 | `null_sort_indexes` | `true`  | Build a sort index for each declared `Index` on an optional field (SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server) |
 
-Setting `pool_size` below `5` makes `Domain.init()` log a `LOW_POOL_SIZE` warning (suppressed when `PROTEAN_ENV` is `development` or `testing`). `protean check` does not report it.
+Setting `pool_size` below `5` makes `Domain.init()` log a `LOW_POOL_SIZE` warning (suppressed when `PROTEAN_ENV` is `development`, `test` or `testing`). `protean check` does not report it.
 
 Read more in [Adapters → Database](https://docs.proteanhq.com/dev/reference/adapters/database/index.md) or the full catalogue in [Server Hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/#connection-pools).
 
@@ -460,9 +484,7 @@ subscription_type = "event_store"
 profile = "projection"
 ```
 
-Known issue: per-handler DLQ overrides have no effect yet
-
-The subscription config Protean builds for a handler does not carry `dlq_retention_hours` or `dlq_alert_threshold`, so the engine applies the `[server.dlq]` values to every handler. The `dlq_retention_hours` and `dlq_alert_threshold` keys under `OrderEventHandler` above are not read.
+`Domain.init()` logs a warning for a key directly under `[server]`, or in a `[server.subscriptions.<HandlerName>]` section, that Protean does not read. The key has no effect.
 
 #### Subscription Profiles
 
@@ -498,8 +520,6 @@ Per-subscription overrides are available on each handler's `[server.subscription
 | --------------------- | ---- | ------- | ----------- |
 | `dlq_retention_hours` | int  | None    | inherit     |
 | `dlq_alert_threshold` | int  | None    | inherit     |
-
-These two keys have no effect yet. See the known issue under [`server`](#server).
 
 For the operational workflow (discover, inspect, replay, purge) see [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md).
 
@@ -774,44 +794,6 @@ Protean has a default configuration that uses the memory and inline providers. C
 
 ### Testing Overlays
 
-A common use of environment overlays is **dual-mode testing**, running the same test suite against in-memory adapters for speed and real infrastructure for confidence. Define a `[test]` overlay (the default for `pytest`) and a `[memory]` overlay, then switch from the command line:
+A common use of environment overlays is **dual-mode testing**, running the same test suite against in-memory adapters for speed and real infrastructure for confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups. [Environment overlays in `domain.toml`](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) has the complete file.
 
-```
-# Base configuration (development)
-[databases.default]
-provider = "postgresql"
-database_uri = "postgresql://localhost/myapp_local"
-
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-# Test overlay: separate database, sync processing
-[test]
-event_processing = "sync"
-command_processing = "sync"
-
-[test.databases.default]
-database_uri = "postgresql://localhost/myapp_test"
-
-# Memory overlay: all in-memory adapters, no Docker needed
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.event_store]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
-```
-
-```
-pytest --protean-env memory   # Fast — in-memory, no infrastructure
-pytest                        # Thorough — real adapters (PROTEAN_ENV=test)
-```
-
-Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the `--protean-env` option (default: `test`), unless the shell already set it. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.
+Protean's pytest plugin sets `PROTEAN_ENV` before pytest loads `conftest.py`, via the [`--protean-env` option](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/#cli-options). See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.

@@ -326,6 +326,32 @@ The attribute on the aggregate stays `name`, but the persisted field is `full_na
 
 ______________________________________________________________________
 
+## Deprecating a field
+
+Mark a field as deprecated before you remove it. `since` is the version of your application that deprecates the field, and `removal` is the version that will remove it:
+
+```
+class Customer(Aggregate):
+    email: String(required=True, max_length=254)
+    phone: String(max_length=20)
+    fax: String(max_length=20, deprecated={"since": "2.1", "removal": "2.3"})
+```
+
+Write both versions as strings. `removal` is optional, and `deprecated="2.1"` is the short form for a field with no removal version. The field keeps working, so existing code can read and write `fax`.
+
+[`protean check`](https://docs.proteanhq.com/dev/reference/cli/check/index.md) reports the field as `DEPRECATED_FIELD`:
+
+```
+$ protean check --domain accounts.py --level info
+...
+    · DEPRECATED_FIELD: Field `Customer.fax` is deprecated since v2.1, scheduled
+for removal in v2.3
+```
+
+The finding has the `info` level. It fails the check only when [`[lint].level`](https://docs.proteanhq.com/dev/reference/configuration/#lint) is `"info"`. [Compatibility Checking](https://docs.proteanhq.com/dev/reference/compatibility/index.md) describes how a removal at or after the `removal` version counts as expected. To retire an event, see [Evolving Events](https://docs.proteanhq.com/dev/guides/evolving-events/#deprecate-and-supersede-an-old-event).
+
+______________________________________________________________________
+
 ## Introspecting fields
 
 To see what's declared on an element (during debugging, or inside a custom behaviour) use the helpers in `protean.utils.reflection`:

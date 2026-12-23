@@ -85,7 +85,7 @@ ______________________________________________________________________
 
   ______________________________________________________________________
 
-  [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md) sets Protean beside FastAPI with SQLAlchemy, the `eventsourcing` library, Axon and Marten. [Choose a path](https://docs.proteanhq.com/dev/guides/pathways/index.md) lists the Protean elements that Domain-Driven Design, CQRS and event sourcing each use.
+  [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md) sets Protean beside FastAPI with SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon and Marten. [Choose a path](https://docs.proteanhq.com/dev/guides/pathways/index.md) lists the Protean elements that Domain-Driven Design, CQRS and event sourcing each use.
 
 - **Using an AI assistant**
 
@@ -105,33 +105,12 @@ The [applicability charter](https://docs.proteanhq.com/dev/reference/applicabili
 
 ______________________________________________________________________
 
-## Quality
+## Facts you can check
 
-- **20,000+ tests**
-
-  ______________________________________________________________________
-
-  About three lines of test per line of code. Every pull request runs PostgreSQL, Redis and each adapter it touches. Every merge to `main` runs every [CI backing service](https://docs.proteanhq.com/dev/community/quality/#at-a-glance).
-
-- **Zero lint violations**
-
-  ______________________________________________________________________
-
-  Clean Ruff linting and formatting, enforced on every commit through pre-commit hooks.
-
-- **A-grade maintainability**
-
-  ______________________________________________________________________
-
-  95% of source files score in the highest maintainability tier, at an average cyclomatic complexity of 3.38.
-
-- **Adapters**
-
-  ______________________________________________________________________
-
-  Databases, message brokers, event stores and caches, each tested on every supported Python version. The [adapters reference](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists them.
-
-[Full quality report](https://docs.proteanhq.com/dev/community/quality/index.md)
+- **Guarantees**: The [guarantees reference](https://docs.proteanhq.com/dev/reference/guarantees/index.md) states what Protean promises for each store, with the known exceptions.
+- **Model-checked protocols**: Four protocols have TLA+ specifications in the repository. [How the guarantees are checked](https://docs.proteanhq.com/dev/reference/guarantees/#how-the-guarantees-are-checked) names them and says what the model checker covers.
+- **CI database matrix**: The [test matrix](https://docs.proteanhq.com/dev/community/quality/#test-matrix) lists the databases, brokers and Python versions that CI runs, and when.
+- **Coverage floor**: The [pipeline steps](https://docs.proteanhq.com/dev/community/quality/#pipeline-steps) give the coverage that CI requires of each pull request and of `main`.
 
 ______________________________________________________________________
 

@@ -87,7 +87,7 @@ provider = "postgresql"
 database_uri = "${DATABASE_URL|postgresql://postgres:postgres@localhost:5432/reports}"
 ```
 
-`${ELASTICSEARCH_HOST|...}` and `${DATABASE_URL|...}` read the host and the URI from those environment variables, and use the value after `|` when a variable is not set.
+See [Environment variables](https://docs.proteanhq.com/dev/reference/configuration/#environment-variables) for the `${NAME|default}` syntax.
 
 Each database configuration must specify:
 
@@ -286,9 +286,7 @@ The `isnull` lookup resolves to `IS NULL` / `IS NOT NULL` predicates (or the ada
 
 Providers may register additional lookups beyond this required set.
 
-## Choosing and configuring a provider
-
-1. **A default database is required**, even if it is only the memory provider for development.
+## Operating guidance
 
 1. **Start with in-memory, switch later**: Develop and test with the memory provider, then switch to a production database by changing configuration only.
 

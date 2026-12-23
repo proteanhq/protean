@@ -243,7 +243,7 @@ ______________________________________________________________________
 
 Related
 
-- [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): How `correlation_id` and `causation_id` flow through causal chains.
+- [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): How `correlation_id` and `causation_id` flow through causal chains.
 - [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): How to attach custom metadata to events and commands.
 - [Consuming Events from Other Domains](https://docs.proteanhq.com/dev/patterns/consuming-events-from-other-domains/index.md): The subscriber / anti-corruption layer pattern.
 - [CloudEvents as a Boundary Contract](https://docs.proteanhq.com/dev/patterns/cloudevents-interoperability/index.md): When and why to use CloudEvents at system boundaries.

@@ -829,6 +829,8 @@
       
         
       
+        
+      
     
     
     
@@ -1860,6 +1862,17 @@
     <span class="md-ellipsis">
       
         Repository
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Schema
       
     </span>
   </a>
@@ -3099,6 +3112,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#unit-of-work" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3569,7 +3593,7 @@ alphabetically within each group. Use the sidebar to jump to any term.</p>
 <p><a href="../reference/applicability/">Learn more →</a></p>
 <h3 id="intermediate-representation-ir">Intermediate Representation (IR)</h3>
 <p>A JSON document that Protean builds from a domain. It describes every element, its fields, the relationships between elements, and the handlers that process each command and event. Protean's tools read the IR to generate documentation and to detect breaking changes between two versions of a domain.</p>
-<p><a href="../concepts/internals/ir-specification/">Learn more →</a> | <strong>See also</strong>: <a href="#domain">Domain</a></p>
+<p><a href="../concepts/internals/ir-specification/">Learn more →</a> | <strong>See also</strong>: <a href="#domain">Domain</a>, <a href="#schema">Schema</a></p>
 <hr />
 <h2 id="domain-driven-design">Domain-Driven Design</h2>
 <h3 id="analysis-model">Analysis Model</h3>
@@ -3757,13 +3781,21 @@ initialization wires them together.</p>
 <p><a href="../guides/change-state/retrieve-aggregates/">Learn more →</a> | <strong>See also</strong>: <a href="#repository">Repository</a>, <a href="#data-access-object-dao">Data Access Object (DAO)</a></p>
 <h3 id="database-model">Database Model</h3>
 <p>A persistence-technology-specific data schema that maps domain elements to their storage representation. Database models translate between domain objects and the underlying storage format (relational tables, document structures, etc.). In Protean, database models are declared as a subclass of <code>DatabaseModel</code>.</p>
-<p><a href="../guides/change-state/persist-aggregates/">Learn more →</a> | <strong>See also</strong>: <a href="#repository">Repository</a>, <a href="#provider">Provider</a></p>
+<p><a href="../guides/change-state/persist-aggregates/">Learn more →</a> | <strong>See also</strong>: <a href="#repository">Repository</a>, <a href="#provider">Provider</a>, <a href="#schema">Schema</a></p>
 <h3 id="projector">Projector</h3>
 <p>A specialized handler responsible for keeping projections up to date by listening to domain events and applying the corresponding changes to projection data. Projectors work exclusively with projections, translating domain events into read model updates. In Protean, projectors are declared as a subclass of <code>Projector</code>.</p>
 <p><a href="../guides/consume-state/projections/">Learn more →</a> | <strong>See also</strong>: <a href="#projection">Projection</a>, <a href="#event-handler">Event Handler</a></p>
 <h3 id="repository">Repository</h3>
 <p>An abstraction that encapsulates the storage, retrieval, and search behavior for aggregates. Repositories provide a collection-like interface that isolates domain logic from the details of data storage, so the persistence mechanism can be swapped without affecting the domain model.</p>
 <p><a href="../guides/change-state/persist-aggregates/">Learn more →</a> | <strong>See also</strong>: <a href="#aggregate">Aggregate</a>, <a href="#custom-repository">Custom Repository</a>, <a href="#unit-of-work">Unit of Work</a></p>
+<h3 id="schema">Schema</h3>
+<p>The word has three meanings in Protean:</p>
+<ul>
+<li><strong>Database schema</strong>: The tables and indexes that a provider with the <code>SCHEMA_MANAGEMENT</code> capability stores data in, where <code>schema_name</code> on a database model names the table, <a href="../reference/cli/data/database/"><code>protean db setup</code> and <code>protean db drop</code></a> create and remove them, and, on a relational database, <a href="../guides/compose-a-domain/schema-migrations/">migrations</a> change them.</li>
+<li><strong>Element schema</strong>: The JSON Schema, Avro or Protobuf description of one element's fields, which <a href="../reference/cli/schema/"><code>protean schema generate</code></a> writes and which <a href="../guides/evolving-events/">changes as events evolve</a>.</li>
+<li><strong>IR schema</strong>: The <a href="../concepts/internals/ir-specification/">structure of the IR document</a> itself, which the document names in its <code>$schema</code> key and whose version, <code>SCHEMA_VERSION</code> in the code, it carries in <code>ir_version</code>.</li>
+</ul>
+<p><strong>See also</strong>: <a href="#database-model">Database Model</a>, <a href="#intermediate-representation-ir">Intermediate Representation (IR)</a></p>
 <h3 id="unit-of-work">Unit of Work</h3>
 <p>A pattern that groups all changes made to aggregates within a single business operation into an atomic transaction. The unit of work tracks changes, coordinates persistence, and ensures that either all changes are committed or none are. In Protean, the unit of work is managed automatically via a context manager.</p>
 <p><a href="../guides/change-state/unit-of-work/">Learn more →</a> | <strong>See also</strong>: <a href="#repository">Repository</a>, <a href="#transaction-boundary">Transaction Boundary</a></p>
@@ -3822,7 +3854,7 @@ Protean's reactive layer is built on this principle.</p>
 <hr />
 <h2 id="server-messaging">Server &amp; Messaging</h2>
 <h3 id="consumer-group">Consumer Group</h3>
-<p>A mechanism that allows multiple instances of an application to process messages from the same stream in parallel, with each message delivered to exactly one consumer in the group. Consumer groups provide automatic load balancing and fault tolerance. In Protean, consumer groups are used by <code>StreamSubscription</code> via Redis Streams.</p>
+<p>A mechanism that allows multiple instances of an application to process messages from the same stream in parallel. Each message goes to one consumer in the group at a time. If a consumer crashes before it acknowledges a message, the message is delivered again, so a handler can receive it more than once. Consumer groups provide automatic load balancing and fault tolerance. In Protean, consumer groups are used by <code>StreamSubscription</code> via Redis Streams.</p>
 <p><a href="../reference/server/subscription-types/">Learn more →</a> | <strong>See also</strong>: <a href="#subscription">Subscription</a>, <a href="#engine">Engine</a></p>
 <h3 id="dead-letter-queue">Dead Letter Queue</h3>
 <p>A dedicated stream for failed messages: Protean moves a message there after the message exhausts all retry attempts. Dead letter queues preserve failed messages along with error metadata, enabling debugging, analysis, and manual reprocessing.</p>

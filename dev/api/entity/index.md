@@ -441,3 +441,76 @@ def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
     bind_fields(new_obj)
     return new_obj
 ```
+
+## invariant
+
+`@invariant.pre` and `@invariant.post` mark methods of an aggregate, an entity, a value object or a domain service. See [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) for usage.
+
+Decorators that mark a method as a pre or post invariant.
+
+## pre
+
+```
+pre(func: Callable[..., Any] | None = None, *, code: DiagnosticCode | str | None = None) -> Callable[..., Any]
+```
+
+Mark a method as a pre-condition invariant.
+
+Use it bare as `@invariant.pre`, or pass `code` to set the diagnostic code of a failure: `@invariant.pre(code=...)`. Without `code`, a failure in an aggregate, entity or domain service carries the default `INVARIANT_PRE_FAILED`.
+
+Source code in `src/protean/core/entity.py`
+
+```
+@staticmethod
+def pre(
+    func: Callable[..., Any] | None = None,
+    *,
+    code: DiagnosticCode | str | None = None,
+) -> Callable[..., Any]:
+    """Mark a method as a pre-condition invariant.
+
+    Use it bare as ``@invariant.pre``, or pass ``code`` to set the
+    diagnostic code of a failure: ``@invariant.pre(code=...)``. Without
+    ``code``, a failure in an aggregate, entity or domain service carries
+    the default ``INVARIANT_PRE_FAILED``.
+    """
+
+    def decorate(f: Callable[..., Any]) -> Callable[..., Any]:
+        return _mark_invariant(f, "pre", code)
+
+    return decorate(func) if func is not None else decorate
+```
+
+## post
+
+```
+post(func: Callable[..., Any] | None = None, *, code: DiagnosticCode | str | None = None) -> Callable[..., Any]
+```
+
+Mark a method as a post-condition invariant.
+
+Use it bare as `@invariant.post`, or pass `code` to set the diagnostic code of a failure: `@invariant.post(code=...)`. Without `code`, a failure in an aggregate, entity or domain service carries the default `INVARIANT_POST_FAILED`. A failure in a value object carries `VALUE_OBJECT_INVARIANT_FAILED`.
+
+Source code in `src/protean/core/entity.py`
+
+```
+@staticmethod
+def post(
+    func: Callable[..., Any] | None = None,
+    *,
+    code: DiagnosticCode | str | None = None,
+) -> Callable[..., Any]:
+    """Mark a method as a post-condition invariant.
+
+    Use it bare as ``@invariant.post``, or pass ``code`` to set the
+    diagnostic code of a failure: ``@invariant.post(code=...)``. Without
+    ``code``, a failure in an aggregate, entity or domain service carries
+    the default ``INVARIANT_POST_FAILED``. A failure in a value object
+    carries ``VALUE_OBJECT_INVARIANT_FAILED``.
+    """
+
+    def decorate(f: Callable[..., Any]) -> Callable[..., Any]:
+        return _mark_invariant(f, "post", code)
+
+    return decorate(func) if func is not None else decorate
+```

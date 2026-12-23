@@ -1628,8 +1628,6 @@
       
         
       
-        
-      
     
     
     
@@ -1816,34 +1814,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4340,6 +4310,8 @@
       
         
       
+        
+      
     
     
     
@@ -4980,11 +4952,10 @@
 <code>domain.init()</code>, every log line from framework internals, your handler code,
 and the SQLAlchemy adapter goes through the same <code>structlog</code> pipeline, as JSON
 in production and as colored console output in development.</p>
-<p>The tasks operators and application developers do most often are below. For
-the full schema of every framework event and every config key, see
-the <a href="../../../reference/logging/">Logging reference</a>. For the design rationale
-behind the wide event pattern, see
-<a href="../../../concepts/observability/logging/">Logging concepts</a>.</p>
+<p>The <a href="../../../reference/logging/">Logging reference</a> lists every framework event
+and every config key. <a href="../../../concepts/observability/logging/">Logging
+concepts</a> explains the design of the
+wide event pattern.</p>
 <hr />
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
@@ -4997,50 +4968,10 @@ sensible level and format, and installs correlation injection so every log
 record is queryable by <code>correlation_id</code>. When <code>telemetry.enabled = true</code>,
 Protean additionally injects OpenTelemetry <code>trace_id</code>, <code>span_id</code>, and
 <code>trace_flags</code> so logs line up with traces in your APM tool.</p>
-<p>The default level and format depend on the environment. Protean reads
-<code>PROTEAN_ENV</code>, then <code>ENV</code>, then <code>ENVIRONMENT</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Environment</th>
-<th>Level</th>
-<th>Format</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>development</code></td>
-<td><code>DEBUG</code></td>
-<td>colored console</td>
-</tr>
-<tr>
-<td><code>production</code>, <code>staging</code></td>
-<td><code>INFO</code></td>
-<td>JSON</td>
-</tr>
-<tr>
-<td><code>test</code></td>
-<td><code>WARNING</code></td>
-<td>colored console</td>
-</tr>
-<tr>
-<td>unset, or any other value</td>
-<td><code>INFO</code></td>
-<td>colored console</td>
-</tr>
-</tbody>
-</table>
-<p>With no environment variable set, a script or a REPL session logs at <code>INFO</code>,
-so <code>domain.init()</code> writes no <code>DEBUG</code> lines. At <code>INFO</code>, Protean holds
-<code>protean.core</code> and <code>protean.adapters</code> at <code>WARNING</code>, so their <code>INFO</code> lines, such
-as <code>Executing use case</code>, do not show either. To see the framework's <code>DEBUG</code>
-lines, do one of these:</p>
-<ul>
-<li>set <code>PROTEAN_ENV=development</code></li>
-<li>set <code>PROTEAN_LOG_LEVEL=DEBUG</code></li>
-<li>pass the global flag before the command: <code>protean --log-level DEBUG &lt;command&gt;</code></li>
-<li>set <code>level = "DEBUG"</code> under <code>[logging]</code> in <code>domain.toml</code></li>
-</ul>
+<p>The default level and format depend on the
+<a href="../../../reference/logging/#environment-defaults">environment</a>. To see the
+framework's <code>DEBUG</code> lines, set <code>PROTEAN_ENV=development</code> or pass the global flag
+before the command: <code>protean --log-level DEBUG &lt;command&gt;</code>.</p>
 <p>To log from application code:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_logger</span>
 
@@ -5054,28 +4985,9 @@ logs?</a> for the
 rationale.</p>
 <h3 id="what-a-wide-event-looks-like">What a wide event looks like</h3>
 <p>When a command handler runs, Protean emits one wide event on the
-<code>protean.access</code> logger. Under <code>PROTEAN_ENV=production</code> the renderer is
-JSON:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"event"</span><span class="p">:</span><span class="w"> </span><span class="s2">"access.handler_completed"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"level"</span><span class="p">:</span><span class="w"> </span><span class="s2">"info"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"logger"</span><span class="p">:</span><span class="w"> </span><span class="s2">"protean.access"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"timestamp"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-04-23T10:15:32.418912Z"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"command"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"message_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Orders.PlaceOrder.v1"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"aggregate"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Order"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"aggregate_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ord-9b1c"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"events_raised"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"OrderPlaced"</span><span class="p">],</span>
-<span class="w">  </span><span class="nt">"events_raised_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"repo_operations"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"loads"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"saves"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"uow_outcome"</span><span class="p">:</span><span class="w"> </span><span class="s2">"committed"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"handler"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PlaceOrderHandler.handle_place_order"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">14.27</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"correlation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"req-abc-123"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"causation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span>
-<span class="p">}</span>
-</code></pre></div>
+<code>protean.access</code> logger. Under <code>PROTEAN_ENV=production</code> the renderer writes
+<a href="../../../reference/logging/#sample-rendered-output">one JSON object</a> with the
+handler, the aggregate, the events raised, the duration and the outcome.</p>
 <p>When a handler fails, Protean sets the level to <code>error</code> and <code>status</code> to
 <code>"failed"</code>, and keeps the traceback:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -5122,28 +5034,13 @@ the subcommand:</p>
 protean<span class="w"> </span>--log-format<span class="w"> </span>json<span class="w"> </span>server
 protean<span class="w"> </span>--log-config<span class="w"> </span>./logging.json<span class="w"> </span>server<span class="w">      </span><span class="c1"># full dictConfig JSON</span>
 </code></pre></div>
-<p><code>--log-level</code> and <code>--log-format</code> override only the level and the format. The
-rest of <code>[logging]</code> still applies, so redaction, <code>per_logger</code> levels, and the
-correlation filter stay in place while you raise the verbosity.</p>
-<p><code>--log-config</code> applies the supplied JSON via <code>logging.config.dictConfig()</code>,
-and <code>server</code> and <code>observatory</code> then skip the domain's <code>[logging]</code> section. The
-correlation filter is still installed on the root logger and on each handler
-your <code>dictConfig</code> puts on it. Add the redaction filter to your <code>dictConfig</code>
-yourself if you need it. If your application adds a handler to the root logger
-after logging is configured, add the filters to that handler yourself. The
-same goes for handlers your <code>dictConfig</code> puts on named loggers, and for child
-loggers that set <code>propagate = False</code>: their records never reach the root
-logger's handlers. A later call to <code>protean.utils.logging.configure_logging()</code>
-without <code>dict_config</code> replaces the root handlers and leaves the new ones
-without the correlation filter; call <code>Domain.configure_logging()</code> again to
-attach it. If your
-<code>dictConfig</code> leaves the root logger without handlers, <code>Domain.init()</code> applies <code>[logging]</code>
-anyway.</p>
-<p>The <code>--debug</code> flag on <code>protean server</code> and <code>protean observatory</code> was removed in
-v0.17.0. Use <code>protean --log-level DEBUG server</code> instead. The flag works the same
-way for multi-worker (<code>--workers N</code>) and <code>--reload</code> runs: <code>--log-level</code>,
-<code>--log-format</code> and <code>--log-config</code> reach every worker process, and each worker
-applies them the way the parent does.</p>
+<p><code>--log-level</code> and <code>--log-format</code> change only the level and the format, and the
+rest of <code>[logging]</code> still applies. <code>--log-config</code> replaces <code>[logging]</code>, so your
+file has to declare the redaction filter itself. The
+<a href="../../../reference/logging/#domainconfigure_logging">reference</a> lists the
+handlers that need a filter from you.</p>
+<p>The <a href="../../../reference/logging/#cli-flags">CLI flags reference</a> gives the
+accepted values and says how each command and worker process applies the flags.</p>
 <hr />
 <h2 id="override-programmatically">Override programmatically</h2>
 <p>When <code>domain.toml</code> does not fit your case (tests, one-off scripts, embedded
@@ -5236,22 +5133,12 @@ you debug) and samples the happy path at a configurable rate.</p>
 <span class="n">always_keep_slow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">     </span><span class="c1"># status="slow"</span>
 <span class="n">critical_streams</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"*.Payment*"</span><span class="p">,</span><span class="w"> </span><span class="s2">"*.Auth*"</span><span class="p">]</span><span class="w">   </span><span class="c1"># fnmatch globs on message_type</span>
 </code></pre></div>
-<p>Every kept event carries three metadata fields so log aggregators can
-compute accurate throughput from sampled data:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"event"</span><span class="p">:</span><span class="w"> </span><span class="s2">"access.handler_completed"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"sampling_decision"</span><span class="p">:</span><span class="w"> </span><span class="s2">"kept"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"sampling_rule"</span><span class="p">:</span><span class="w"> </span><span class="s2">"random"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"sampling_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.05</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>To reconstruct the true count: <code>actual_count = sampled_count / sampling_rate</code>.</p>
-<p>Rules apply in order; first match wins: <code>always_keep_errors</code> →
-<code>always_keep_slow</code> → <code>critical_streams</code> → random sampling at <code>default_rate</code>.
-See the <a href="../../../reference/logging/#loggingsampling">reference</a>
-for per-key details and the
+<p>Every kept event carries the rule that kept it and the rate of that rule, so a
+log aggregator can compute the true count from sampled data. The
+<a href="../../../reference/logging/#loggingsampling">reference</a> has the order of the
+rules, the formula and the metadata fields. The
 <a href="../../../concepts/observability/logging/#tail-sampling-keep-what-matters-at-scale">concept page</a>
-for why tail sampling beats head sampling.</p>
+says why tail sampling beats head sampling.</p>
 <div class="admonition warning">
 <p class="admonition-title">Keep the safety defaults on</p>
 <p>Setting <code>always_keep_errors = false</code> or <code>always_keep_slow = false</code>
@@ -5312,6 +5199,19 @@ manually:</p>
 logger runs only for records logged on that logger, so a filter on the root
 logger misses records from child loggers such as
 <code>logging.getLogger("myapp.orders")</code>.</p>
+<p>To add the same fields to the events of your own structlog pipeline, put
+<code>protean_correlation_processor</code> in its processor chain:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">structlog</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">protean_correlation_processor</span>
+
+<span class="n">structlog</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span>
+    <span class="n">processors</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">protean_correlation_processor</span><span class="p">,</span>
+        <span class="n">structlog</span><span class="o">.</span><span class="n">dev</span><span class="o">.</span><span class="n">ConsoleRenderer</span><span class="p">(),</span>
+    <span class="p">]</span>
+<span class="p">)</span>
+</code></pre></div>
 <p><code>Domain.init()</code> also detects a pre-configured root logger (handlers already
 attached) and skips its auto-configuration in that case, so in many
 embedded setups no env var is needed.</p>

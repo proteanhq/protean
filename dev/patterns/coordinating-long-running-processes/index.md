@@ -567,7 +567,7 @@ Related reading
 **Guides:**
 
 - [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md): Defining and configuring PMs.
-- [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): Correlation and causation IDs for end-to-end traceability, with programmatic causation chain traversal.
+- [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): IDs for end-to-end traceability, with programmatic causation chain traversal.
 
 **Related patterns:**
 

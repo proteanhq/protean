@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -3826,7 +3828,7 @@ and so on.</p>
 <li>"What's the p99 latency for premium users on the checkout endpoint?"</li>
 <li>"Which feature-flag cohort shows the highest error rate?"</li>
 </ul>
-<p>…without joining log lines or re-running the query over a dozen thin events.</p>
+<p>The query needs no join and runs once.</p>
 <h3 id="designing-fields-for-queryability">Designing fields for queryability</h3>
 <p>The practical insight: <strong>choose log fields by asking "what questions will
 operators ask at 3 AM?"</strong> not "what is my code doing right now." With fields
@@ -3871,10 +3873,9 @@ for why this bridge is preferred over mass-migrating every internal
 module to structlog.</p>
 <hr />
 <h2 id="how-protean-builds-wide-events-automatically">How Protean builds wide events automatically</h2>
-<p>No other Python framework can auto-populate domain fields like
-<code>aggregate</code>, <code>events_raised</code>, or <code>uow_outcome</code> because no other framework
-models those concepts at the framework layer. Protean builds the wide
-event from two sources:</p>
+<p>Protean knows the aggregate, the events it raised and the outcome of the Unit
+of Work, because each of them is a framework concept. It builds the wide event
+from two sources:</p>
 <ul>
 <li><strong>A framework layer</strong>, always present with no code required, handler
   identity, duration, aggregate, events raised, repository operations, UoW
@@ -3976,38 +3977,23 @@ that first before trimming fields out of the wide event.</p>
 </tr>
 <tr>
 <td>Multi-worker hygiene</td>
-<td>N/A (single process)</td>
+<td>Left to the process manager, such as gunicorn</td>
 <td>Manual</td>
 <td>Built-in <code>QueueHandler</code> / <code>QueueListener</code> in <code>--workers N</code> mode</td>
 </tr>
 </tbody>
 </table>
-<p>The gap Protean closes is the domain-aware one: aggregate, events raised,
-UoW outcome. No other Python framework can populate those automatically
-because no other framework models them. The commodity features
-(structured logs, dictConfig, correlation filter) are also on by default, where
-Django and FastAPI leave them to the operator.</p>
+<p>Protean fills in the domain fields: aggregate, events raised and UoW outcome.
+The commodity features (structured logs, dictConfig, correlation filter) are
+also on by default, where Django and FastAPI leave them to the operator.</p>
 <hr />
 <h2 id="the-four-sources-of-context">The four sources of context</h2>
-<p>Every resolved setting comes from one of four places. The precedence,
-from highest to lowest:</p>
-<ol>
-<li><strong>Explicit keyword arguments</strong> to <code>Domain.configure_logging()</code>. Keyword
-   arguments from the caller override every other source.</li>
-<li><strong>The <code>PROTEAN_LOG_LEVEL</code> environment variable</strong>, for the level only.
-   Useful for container orchestration.</li>
-<li><strong><code>domain.toml [logging]</code> section</strong>: The declarative settings that operators
-   tune during deployment.</li>
-<li><strong>Environment-based defaults</strong>: <code>PROTEAN_ENV</code> (falling back to <code>ENV</code>, then
-   <code>ENVIRONMENT</code>) chooses the defaults. <code>production</code> and <code>staging</code> pick INFO +
-   JSON, <code>development</code> picks DEBUG + console, and <code>test</code> picks WARNING +
-   console. With no environment variable set, or any other value, Protean
-   picks INFO + console.</li>
-</ol>
-<p><code>protean.utils.logging.configure_logging()</code>, called directly, does not read
-<code>domain.toml</code>. A <code>dict_config=</code> argument skips the level and format resolution
-and applies the dict as given.</p>
-<p>Precedence table: <a href="../../../reference/logging/#precedence">logging reference</a>.</p>
+<p>Every resolved setting comes from one of four places: a keyword argument to
+<code>Domain.configure_logging()</code>, an environment variable, the <code>[logging]</code> section
+of <code>domain.toml</code>, or a default chosen by the environment. The caller's argument
+wins, and the environment default applies when nothing else sets a value.</p>
+<p>The <a href="../../../reference/logging/#precedence">precedence list</a> in the logging
+reference gives the order and says which settings each source can set.</p>
 <hr />
 <h2 id="how-correlation-propagates-to-logs">How correlation propagates to logs</h2>
 <p>The <code>ProteanCorrelationFilter</code> (stdlib) and <code>protean_correlation_processor</code>
@@ -4069,14 +4055,11 @@ Authentication tokens belong in a vault, not a best-effort log filter.</p>
 typically 4096 on Linux, 512 on BSD. A structured JSON log record easily
 exceeds either. Without coordination, concurrent worker output interleaves
 mid-record, and the resulting lines are unparseable.</p>
-<p><code>protean server --workers N</code> (with <code>N &gt; 1</code>) solves this the way Python's stdlib
-recommends. Each worker installs a <code>QueueHandler</code> as its sole root handler. The
-supervisor runs a <code>QueueListener</code>, which drains the queue and forwards records
-to the supervisor's real handlers. Records cross the process boundary through a
-<code>multiprocessing.Queue</code>, which preserves record integrity.</p>
-<p>The listener is stopped in a <code>finally</code> block on shutdown so buffered records
-are flushed before the supervisor exits. Single-worker mode is unchanged, no
-queue overhead.</p>
+<p>With <code>protean server --workers N</code> (<code>N &gt; 1</code>), one process writes the log. Each
+worker puts its records on a <code>multiprocessing.Queue</code>, which preserves record
+integrity, and the supervisor writes them. See
+<a href="../../../reference/logging/#multi-worker-logging">Multi-worker logging</a> for the
+handlers involved.</p>
 <hr />
 <h2 id="two-layers-of-wide-events">Two layers of wide events</h2>
 <p>Protean emits wide events at <strong>two</strong> layers, deliberately kept as separate
@@ -4149,27 +4132,20 @@ exactly the events you most want at exactly the wrong moment: a 2 % head sample
 drops 98 % of your production errors.</p>
 <p>Protean uses <strong>tail sampling</strong>: it decides to keep or drop an event after the
 unit of work completes. At that point, <code>status</code>, <code>duration_ms</code>, and
-<code>message_type</code> are known. Operators specify rules:</p>
-<ol>
-<li><strong>Always keep errors</strong>: <code>status="failed"</code> or level &gt;= <code>ERROR</code>.</li>
-<li><strong>Always keep slow requests</strong>: <code>status="slow"</code>.</li>
-<li><strong>Always keep critical message types</strong>: Glob match on <code>message_type</code>,
-   for when a whole family of operations (Payment*, Auth*) must be
-   kept regardless of outcome.</li>
-<li><strong>Random sample the rest</strong> at <code>default_rate</code>.</li>
-</ol>
-<p>Rules run in order, first match wins. Every surviving event carries three
-metadata fields (<code>sampling_decision</code>, <code>sampling_rule</code>, <code>sampling_rate</code>) so
-downstream aggregators can compute accurate throughput (<code>actual_count =
-sampled_count / sampling_rate</code>). Without those fields, sampled logs report a
-lower volume than the real one, with no sign that the count is sampled.</p>
+<code>message_type</code> are known. Rules that you set keep every error, every slow
+request and every message type you call critical, whatever the outcome. The rest
+are sampled at random.</p>
+<p>Every kept event says which rule kept it and at what rate, so an aggregator can
+compute the true volume. Without those fields, sampled logs report a lower
+volume than the real one, with no sign that the count is sampled. The
+<a href="../../../reference/logging/#loggingsampling">reference</a> has the rule order, the
+formula and the config keys.</p>
 <p>The safety defaults (<code>always_keep_errors=true</code>, <code>always_keep_slow=true</code>) exist
 because a careless <code>default_rate=0.001</code> with the safety flags unset would drop
 the error and slow-request events you need for debugging. Operators can turn
 them off, but an operator who never sets them still keeps errors and
 slow requests.</p>
-<p>To enable tail sampling, see the <a href="../../../guides/server/logging/#control-wide-event-volume-with-tail-sampling">logging guide</a>.
-For the config schema, see the <a href="../../../reference/logging/#loggingsampling">reference</a>.</p>
+<p>To enable tail sampling, see the <a href="../../../guides/server/logging/#control-wide-event-volume-with-tail-sampling">logging guide</a>.</p>
 <hr />
 <h2 id="what-protean-deliberately-does-not-do">What Protean deliberately does not do</h2>
 <p>Some capabilities that adjacent frameworks ship with are out of scope for

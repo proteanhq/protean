@@ -49,12 +49,7 @@ Domain Model                    Enrichment Layer               Message Store
 └─────────────────┘             └──────────────────┘          └──────────────┘
 ```
 
-The enrichment layer sits between the domain model and the message store:
-
-1. **Enrichers are registered once** during domain initialization. They are plain callables, no base class, no decorator protocol.
-1. **Enrichers read from ambient context** (Protean's `g`, which is a thread-local/request-scoped namespace) rather than from the event payload or aggregate state. This keeps the domain model unaware of operational concerns.
-1. **Protean merges enriched data into `metadata.extensions`**, a dict on the message's metadata that is persisted alongside headers, envelope, and domain meta. Extensions survive serialization, round-trip through the event store, and are available to every downstream handler.
-1. **Downstream handlers access extensions via `message.metadata.extensions`** or `event._metadata.extensions`. They never see cross-cutting data mixed into the event's business fields.
+Enrichers read from ambient context (Protean's `g`), so neither the event payload nor the aggregate has to carry operational data. Handlers read the result from `metadata.extensions`. [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) shows how to write and register an enricher.
 
 The result: the domain model stays clean. Every event and command automatically carries the operational context that infrastructure needs. Adding a new cross-cutting concern means registering one enricher, not updating every event class.
 
@@ -97,56 +92,7 @@ class TenantContextMiddleware:
 
 ### Registering Enrichers
 
-With tenant context available in `g`, register enrichers that inject it into every event and command. Do this during domain setup, before `domain.init()`:
-
-```
-# domain.py -- Domain initialization with enrichers
-
-from protean import Domain
-from protean.utils.globals import g
-
-domain = Domain(name="SaasApp")
-
-
-# --- Event enrichers ---
-
-
-@domain.event_enricher
-def enrich_event_with_tenant(event, aggregate):
-    """Inject tenant context into every domain event."""
-    return {
-        "tenant_id": getattr(g, "tenant_id", None),
-    }
-
-
-@domain.event_enricher
-def enrich_event_with_audit(event, aggregate):
-    """Inject user and request context for audit trails."""
-    return {
-        "user_id": getattr(g, "user_id", None),
-        "request_id": getattr(g, "request_id", None),
-    }
-
-
-# --- Command enrichers ---
-
-
-@domain.command_enricher
-def enrich_command_with_tenant(command):
-    """Inject tenant context into every command."""
-    return {
-        "tenant_id": getattr(g, "tenant_id", None),
-    }
-
-
-@domain.command_enricher
-def enrich_command_with_audit(command):
-    """Inject user and request context into every command."""
-    return {
-        "user_id": getattr(g, "user_id", None),
-        "request_id": getattr(g, "request_id", None),
-    }
-```
+With tenant context in `g`, register enrichers that copy `tenant_id`, `user_id` and `request_id` into every event and command, as [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration) shows.
 
 ### Clean Domain Model
 
@@ -314,43 +260,7 @@ This lets you correlate domain events with infrastructure spans in tools like Ja
 
 ### Functional Registration
 
-The decorator form (`@domain.event_enricher`) is convenient when enrichers are defined alongside the domain. For enrichers defined in separate modules or registered conditionally, use the functional form:
-
-```
-# enrichers.py -- reusable enrichers for multiple domains
-
-from protean.utils.globals import g
-
-
-def tenant_enricher(event, aggregate):
-    return {"tenant_id": getattr(g, "tenant_id", None)}
-
-
-def audit_enricher(event, aggregate):
-    return {
-        "user_id": getattr(g, "user_id", None),
-        "request_id": getattr(g, "request_id", None),
-    }
-
-
-def tenant_command_enricher(command):
-    return {"tenant_id": getattr(g, "tenant_id", None)}
-```
-
-```
-# domain.py -- register the enrichers from enrichers.py
-from protean import Domain
-from saasapp.enrichers import (
-    audit_enricher,
-    tenant_command_enricher,
-    tenant_enricher,
-)
-
-domain = Domain(name="SaasApp")
-domain.register_event_enricher(tenant_enricher)
-domain.register_event_enricher(audit_enricher)
-domain.register_command_enricher(tenant_command_enricher)
-```
+For enrichers that you define in a separate module or register conditionally, call the [`register_*` methods](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#registration) in place of the decorators.
 
 ### Stamping Fields on the Aggregate
 
@@ -358,45 +268,7 @@ Command and event enrichers add to message metadata. To set fields on the aggreg
 
 ### Testing with Enrichers
 
-Because enrichers read from `g`, tests that need enriched metadata must set up the global context. Tests that only care about business logic can ignore enrichers entirely. They just get empty extensions:
-
-```
-class TestOrderPlacement:
-    def test_business_logic_without_enrichment(self, test_domain):
-        """Enrichers run but produce None values -- harmless."""
-        order = Order(
-            customer_id="cust-1",
-            total=99.99,
-        )
-        order.add_item(product_id="prod-1", quantity=2, price=49.99)
-        order.place()
-
-        assert order.status == "placed"
-        assert len(order._events) == 1
-        assert isinstance(order._events[0], OrderPlaced)
-
-    def test_enrichment_with_tenant_context(self, test_domain):
-        """Set up g to verify enrichers populate extensions."""
-        g.tenant_id = "acme-corp"
-        g.user_id = "user-42"
-        g.request_id = "req-abc-123"
-
-        order = Order(
-            customer_id="cust-1",
-            total=99.99,
-        )
-        order.add_item(product_id="prod-1", quantity=2, price=49.99)
-        order.place()
-
-        event = order._events[0]
-        assert event._metadata.extensions["tenant_id"] == "acme-corp"
-        assert event._metadata.extensions["user_id"] == "user-42"
-        assert event._metadata.extensions["request_id"] == "req-abc-123"
-
-        # Business payload is clean
-        assert not hasattr(event, "tenant_id")
-        assert not hasattr(event, "user_id")
-```
+A test that checks enriched metadata sets the values on `g` first and then reads the event's [extensions](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/#accessing-extensions).
 
 ### End-to-End: Multi-Tenant SaaS
 
@@ -544,4 +416,4 @@ Related reading
 **Guides:**
 
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How events are raised and enriched.
-- [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): Correlation and causation IDs.
+- [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Trace the messages of one business operation.

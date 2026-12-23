@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -2195,10 +2197,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#level-1-domain-unit-tests" class="md-nav__link">
+  <a href="#level-1-domain-model-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 1: Domain unit tests
+        Level 1: Domain model tests
       
     </span>
   </a>
@@ -2206,10 +2208,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-2-sync-flow-tests" class="md-nav__link">
+  <a href="#level-2-application-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 2: Sync flow tests
+        Level 2: Application tests
       
     </span>
   </a>
@@ -2217,10 +2219,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-3-async-e2e-tests" class="md-nav__link">
+  <a href="#level-3-integration-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 3: Async E2E tests
+        Level 3: Integration tests
       
     </span>
   </a>
@@ -2278,10 +2280,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-1-domain-unit-tests_1" class="md-nav__link">
+  <a href="#test-the-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 1: Domain unit tests
+        Test the aggregate
       
     </span>
   </a>
@@ -2289,10 +2291,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-2-sync-flow-tests_1" class="md-nav__link">
+  <a href="#test-the-synchronous-flow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 2: Sync flow tests
+        Test the synchronous flow
       
     </span>
   </a>
@@ -2300,10 +2302,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-3-async-e2e-tests_1" class="md-nav__link">
+  <a href="#test-the-asynchronous-flow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 3: Async E2E tests
+        Test the asynchronous flow
       
     </span>
   </a>
@@ -2372,10 +2374,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#skipping-e2e-tests-entirely" class="md-nav__link">
+  <a href="#skipping-levels-2-and-3-entirely" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Skipping E2E tests entirely
+        Skipping Levels 2 and 3 entirely
       
     </span>
   </a>
@@ -3213,10 +3215,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#level-1-domain-unit-tests" class="md-nav__link">
+  <a href="#level-1-domain-model-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 1: Domain unit tests
+        Level 1: Domain model tests
       
     </span>
   </a>
@@ -3224,10 +3226,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-2-sync-flow-tests" class="md-nav__link">
+  <a href="#level-2-application-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 2: Sync flow tests
+        Level 2: Application tests
       
     </span>
   </a>
@@ -3235,10 +3237,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-3-async-e2e-tests" class="md-nav__link">
+  <a href="#level-3-integration-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 3: Async E2E tests
+        Level 3: Integration tests
       
     </span>
   </a>
@@ -3296,10 +3298,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-1-domain-unit-tests_1" class="md-nav__link">
+  <a href="#test-the-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 1: Domain unit tests
+        Test the aggregate
       
     </span>
   </a>
@@ -3307,10 +3309,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-2-sync-flow-tests_1" class="md-nav__link">
+  <a href="#test-the-synchronous-flow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 2: Sync flow tests
+        Test the synchronous flow
       
     </span>
   </a>
@@ -3318,10 +3320,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#level-3-async-e2e-tests_1" class="md-nav__link">
+  <a href="#test-the-asynchronous-flow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Level 3: Async E2E tests
+        Test the asynchronous flow
       
     </span>
   </a>
@@ -3390,10 +3392,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#skipping-e2e-tests-entirely" class="md-nav__link">
+  <a href="#skipping-levels-2-and-3-entirely" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Skipping E2E tests entirely
+        Skipping Levels 2 and 3 entirely
       
     </span>
   </a>
@@ -3537,9 +3539,9 @@ unreliable tests that erode trust in the suite.</p>
 <hr />
 <h2 id="the-pattern">The Pattern</h2>
 <p>Test event-driven flows at three levels. Each level trades speed for
-realism. Most teams need all three, but the middle level covers the
-majority of integration needs.</p>
-<h3 id="level-1-domain-unit-tests">Level 1: Domain unit tests</h3>
+realism. Most teams need all three, but the middle level covers most
+event chains.</p>
+<h3 id="level-1-domain-model-tests">Level 1: Domain model tests</h3>
 <p>Test aggregates, value objects, and domain services directly. No handlers,
 no repositories, no event processing infrastructure.</p>
 <div class="highlight"><pre><span></span><code>Aggregate -&gt; call method -&gt; assert state + assert _events
@@ -3549,7 +3551,7 @@ pattern. It verifies that business logic produces the correct state and raises
 the correct events. It does <strong>not</strong> verify that events reach their handlers or
 that projections update.</p>
 <p><strong>Use for:</strong> Business rules, invariants, state transitions, event payloads.</p>
-<h3 id="level-2-sync-flow-tests">Level 2: Sync flow tests</h3>
+<h3 id="level-2-application-tests">Level 2: Application tests</h3>
 <p>Set <code>event_processing = "sync"</code> in the domain configuration. With sync
 processing, event handlers and projectors fire <strong>inline</strong> during the Unit of
 Work commit, in the same thread, in the same process, with no async machinery.</p>
@@ -3571,14 +3573,30 @@ assert on projection state immediately:</p>
 <span class="k">assert</span> <span class="n">dashboard</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"placed"</span>
 </code></pre></div>
 <p><strong>Use for:</strong> Verifying the full command-to-projection chain, handler wiring,
-event routing, projection correctness. This is your primary integration
-testing tool.</p>
-<h3 id="level-3-async-e2e-tests">Level 3: Async E2E tests</h3>
-<p>Use <code>Engine(domain, test_mode=True)</code> for tests that exercise the actual
-async processing infrastructure. The engine's <code>run()</code> method in test mode
+event routing, projection correctness. Most tests of event chains belong at this
+level.</p>
+<h3 id="level-3-integration-tests">Level 3: Integration tests</h3>
+<p>Set <code>event_processing = "async"</code> for tests that exercise the actual async
+processing infrastructure, and drive the flow with <code>process_and_wait</code> from
+<code>protean.testing</code>. It processes the command, runs the engine until no work is
+left, and returns the events that the command's chain raised:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">outcome</span> <span class="o">=</span> <span class="n">process_and_wait</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">(</span><span class="o">...</span><span class="p">),</span> <span class="n">domain</span><span class="p">)</span>
+
+<span class="k">assert</span> <span class="n">OrderPlaced</span> <span class="ow">in</span> <span class="n">outcome</span><span class="o">.</span><span class="n">events</span>
+<span class="n">dashboard</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderDashboard</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ord-123"</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">dashboard</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"placed"</span>
+</code></pre></div>
+<p>When the test sends the command itself, or waits for a later step of the chain,
+use <code>drain(domain, until=...)</code>. It runs the engine until the condition holds or
+<code>max_cycles</code> passes have run.
+<a href="../../guides/testing/integration-tests/#driving-flows-with-process_and_wait">Driving flows with <code>process_and_wait</code></a>
+covers both helpers.</p>
+<p>Both helpers run <code>Engine(domain, test_mode=True)</code>. Use the engine directly only
+when a test needs one engine pass and nothing around it. In test mode, <code>run()</code>
 starts every subscription, lets them process messages until none of them finds
-more work, then performs a graceful shutdown. Messages that handlers raise
-along the way are processed too. No <code>time.sleep()</code> guesswork.</p>
+more work, and then shuts down. It also processes the messages that handlers
+raise along the way.</p>
 <p>Test mode stops waiting after about a second if some subscription keeps
 finding work, for example while it retries a failing handler. A partitioned
 stream subscription cannot report that it is idle, so when one is present, test
@@ -3594,15 +3612,6 @@ both delays to 0:</p>
 <span class="k">[brokers.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
 <span class="n">retry_delay</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">engine</span> <span class="o">=</span> <span class="n">Engine</span><span class="p">(</span><span class="n">domain</span><span class="p">,</span> <span class="n">test_mode</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="n">engine</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
-
-<span class="c1"># Engine has processed all pending messages</span>
-<span class="n">view</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderDashboard</span><span class="p">)</span>
-<span class="n">dashboard</span> <span class="o">=</span> <span class="n">view</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ord-123"</span><span class="p">)</span>
-<span class="k">assert</span> <span class="n">dashboard</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"placed"</span>
 </code></pre></div>
 <p><strong>Use for:</strong> Subscription configuration, priority lane routing, error handling
 paths (<code>handle_error</code> overrides), broker integration, outbox processing. Reserve
@@ -3680,7 +3689,7 @@ Level 3 for tests that <strong>cannot</strong> be verified with sync processing.
 </tr>
 </tbody>
 </table>
-<p>Level 2 covers most integration needs. It runs at unit-test speed because
+<p>Level 2 covers most event chains. It runs at unit-test speed because
 there is no event loop, no network, and no async coordination. Reserve Level 3
 for the small number of tests that truly need the async Engine.</p>
 <hr />
@@ -3846,7 +3855,7 @@ provides a per-test context. <code>DomainFixture</code> resets the data after ea
     <span class="k">with</span> <span class="n">app_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="k">yield</span>
 </code></pre></div>
-<h3 id="level-1-domain-unit-tests_1">Level 1: Domain unit tests</h3>
+<h3 id="test-the-aggregate">Test the aggregate</h3>
 <p>Test the aggregate's business logic and event raising directly:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ecommerce.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Order</span><span class="p">,</span> <span class="n">OrderPlaced</span>
@@ -3884,7 +3893,7 @@ provides a per-test context. <code>DomainFixture</code> resets the data after ea
 </code></pre></div>
 <p>These tests run in microseconds. They verify that <code>Order.place()</code> produces
 the correct state and the correct event payload.</p>
-<h3 id="level-2-sync-flow-tests_1">Level 2: Sync flow tests</h3>
+<h3 id="test-the-synchronous-flow">Test the synchronous flow</h3>
 <p>Test the full command-to-projection chain with sync processing:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ecommerce.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Inventory</span><span class="p">,</span> <span class="n">OrderDashboard</span><span class="p">,</span> <span class="n">PlaceOrder</span><span class="p">,</span> <span class="n">domain</span>
@@ -3940,16 +3949,21 @@ the correct state and the correct event payload.</p>
 <p>These tests verify the <strong>wiring</strong>: commands reach handlers, events reach
 projectors, and projections reflect the correct state. They run at near
 unit-test speed because sync processing has no async overhead.</p>
-<h3 id="level-3-async-e2e-tests_1">Level 3: Async E2E tests</h3>
+<h3 id="test-the-asynchronous-flow">Test the asynchronous flow</h3>
 <p>Test the async engine for scenarios that require the full infrastructure. The
 <code>async_events</code> fixture switches event processing to async for one test and
 back to sync afterwards:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ecommerce.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Inventory</span><span class="p">,</span> <span class="n">Order</span><span class="p">,</span> <span class="n">OrderDashboard</span><span class="p">,</span> <span class="n">PlaceOrder</span><span class="p">,</span> <span class="n">domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ecommerce.domain</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Inventory</span><span class="p">,</span>
+    <span class="n">OrderDashboard</span><span class="p">,</span>
+    <span class="n">OrderPlaced</span><span class="p">,</span>
+    <span class="n">PlaceOrder</span><span class="p">,</span>
+    <span class="n">domain</span><span class="p">,</span>
+<span class="p">)</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ObjectNotFoundError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.server.engine</span><span class="w"> </span><span class="kn">import</span> <span class="n">Engine</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">drain</span><span class="p">,</span> <span class="n">process_and_wait</span>
 
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span>
@@ -3962,42 +3976,48 @@ back to sync afterwards:</p>
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">usefixtures</span><span class="p">(</span><span class="s2">"async_events"</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">TestOrderFlowAsync</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Level 3: Test with the real async Engine in test mode."""</span>
+<span class="w">    </span><span class="sd">"""Level 3: Run the async engine through the testing helpers."""</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">test_full_async_flow</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Command -&gt; handler -&gt; event -&gt; engine processes -&gt; projection updated."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_process_and_wait_runs_the_whole_chain</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span>
             <span class="n">Inventory</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span> <span class="n">available_quantity</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
         <span class="p">)</span>
 
-        <span class="c1"># Submit the command (sync command processing, async event processing)</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+        <span class="n">outcome</span> <span class="o">=</span> <span class="n">process_and_wait</span><span class="p">(</span>
             <span class="n">PlaceOrder</span><span class="p">(</span>
                 <span class="n">order_id</span><span class="o">=</span><span class="s2">"ord-async-001"</span><span class="p">,</span>
                 <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-123"</span><span class="p">,</span>
                 <span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span>
                 <span class="n">total</span><span class="o">=</span><span class="mf">75.00</span><span class="p">,</span>
-            <span class="p">)</span>
+            <span class="p">),</span>
+            <span class="n">domain</span><span class="p">,</span>
         <span class="p">)</span>
 
-        <span class="c1"># Nothing has processed the event yet</span>
-        <span class="n">view</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderDashboard</span><span class="p">)</span>
-        <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ObjectNotFoundError</span><span class="p">):</span>
-            <span class="n">view</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ord-async-001"</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="n">outcome</span><span class="o">.</span><span class="n">succeeded</span>
+        <span class="k">assert</span> <span class="n">OrderPlaced</span> <span class="ow">in</span> <span class="n">outcome</span><span class="o">.</span><span class="n">events</span>
 
-        <span class="c1"># Run the engine in test mode until every subscription is idle</span>
-        <span class="n">engine</span> <span class="o">=</span> <span class="n">Engine</span><span class="p">(</span><span class="n">domain</span><span class="p">,</span> <span class="n">test_mode</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">engine</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
-
-        <span class="c1"># After engine.run() completes, all pending events have been processed</span>
-        <span class="n">dashboard</span> <span class="o">=</span> <span class="n">view</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ord-async-001"</span><span class="p">)</span>
-
+        <span class="n">dashboard</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderDashboard</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ord-async-001"</span><span class="p">)</span>
         <span class="k">assert</span> <span class="n">dashboard</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"placed"</span>
         <span class="k">assert</span> <span class="n">dashboard</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mf">75.00</span>
 
-        <span class="c1"># Also verify the aggregate was persisted through the chain</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ord-async-001"</span><span class="p">)</span>
-        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"placed"</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_drain_waits_for_a_condition</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">inventories</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
+        <span class="n">inventories</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Inventory</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span> <span class="n">available_quantity</span><span class="o">=</span><span class="mi">10</span><span class="p">))</span>
+
+        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">PlaceOrder</span><span class="p">(</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="s2">"ord-async-002"</span><span class="p">,</span>
+                <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-123"</span><span class="p">,</span>
+                <span class="n">product_id</span><span class="o">=</span><span class="s2">"prod-1"</span><span class="p">,</span>
+                <span class="n">total</span><span class="o">=</span><span class="mf">75.00</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="c1"># Nothing has processed the event yet.</span>
+        <span class="k">assert</span> <span class="n">inventories</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prod-1"</span><span class="p">)</span><span class="o">.</span><span class="n">available_quantity</span> <span class="o">==</span> <span class="mi">10</span>
+
+        <span class="n">drain</span><span class="p">(</span><span class="n">domain</span><span class="p">,</span> <span class="n">until</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">inventories</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prod-1"</span><span class="p">)</span><span class="o">.</span><span class="n">available_quantity</span> <span class="o">&lt;</span> <span class="mi">10</span><span class="p">)</span>
+
+        <span class="k">assert</span> <span class="n">inventories</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prod-1"</span><span class="p">)</span><span class="o">.</span><span class="n">available_quantity</span> <span class="o">==</span> <span class="mi">9</span>
 </code></pre></div>
 <h3 id="testing-error-handling-paths">Testing error handling paths</h3>
 <p>Level 3 is essential for testing <code>handle_error()</code> overrides. A handler that
@@ -4089,6 +4109,7 @@ so the domain claims no folder. The fixture closes the domain after each test:</
 lanes on. The test processes the command with <code>Priority.LOW</code> and checks that
 the event went to the backfill stream and not the primary one:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.server.engine</span><span class="w"> </span><span class="kn">import</span> <span class="n">Engine</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span>
 
 
@@ -4153,8 +4174,8 @@ the event went to the backfill stream and not the primary one:</p>
 </code></pre></div>
 <p><strong>Why it's wrong:</strong> The sleep duration is a guess. Too short and tests are
 flaky. Too long and the suite is slow.</p>
-<p><strong>Fix:</strong> Use Level 2 (sync processing) or Level 3 (<code>Engine(test_mode=True)</code>)
-for deterministic execution.</p>
+<p><strong>Fix:</strong> Use Level 2 (sync processing), or <code>process_and_wait</code> and <code>drain</code> in
+Level 3.</p>
 <h3 id="testing-handlers-without-the-full-chain">Testing handlers without the full chain</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># WRONG: Testing a handler with a manually constructed event.</span>
@@ -4173,8 +4194,8 @@ for deterministic execution.</p>
 <p><strong>Why it's wrong:</strong> The test misses the wiring. A misconfigured <code>part_of</code> or
 stream category means the handler is never invoked in production, but this
 test would still pass.</p>
-<p><strong>Fix:</strong> Use Level 2 sync flow tests to verify the full chain.</p>
-<h3 id="skipping-e2e-tests-entirely">Skipping E2E tests entirely</h3>
+<p><strong>Fix:</strong> Use Level 2 application tests to verify the full chain.</p>
+<h3 id="skipping-levels-2-and-3-entirely">Skipping Levels 2 and 3 entirely</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># WRONG: "Our unit tests cover everything."</span>
 <span class="c1"># No Level 2 or Level 3 tests exist. The team discovers in production</span>
@@ -4184,7 +4205,7 @@ test would still pass.</p>
 <p><strong>Why it's wrong:</strong> Unit tests cannot verify that components are wired
 together correctly. Registration, stream routing, and projection mapping
 only surface when the full chain runs.</p>
-<p><strong>Fix:</strong> Add Level 2 sync flow tests for every command-to-projection path.</p>
+<p><strong>Fix:</strong> Add Level 2 application tests for every command-to-projection path.</p>
 <h3 id="mixing-async-and-sync-in-the-same-test">Mixing async and sync in the same test</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># WRONG: Sending a command synchronously but expecting async event processing.</span>
@@ -4208,9 +4229,9 @@ mode (Level 3) after dispatching the command.</p>
 <thead>
 <tr>
 <th>Aspect</th>
-<th>Level 1: Domain unit</th>
-<th>Level 2: Sync flow</th>
-<th>Level 3: Async E2E</th>
+<th>Level 1: Domain model</th>
+<th>Level 2: Application</th>
+<th>Level 3: Integration</th>
 </tr>
 </thead>
 <tbody>
@@ -4224,7 +4245,7 @@ mode (Level 3) after dispatching the command.</p>
 <td><strong>Processing mode</strong></td>
 <td>None (direct calls)</td>
 <td><code>event_processing = "sync"</code></td>
-<td><code>Engine(test_mode=True)</code></td>
+<td><code>event_processing = "async"</code></td>
 </tr>
 <tr>
 <td><strong>Speed</strong></td>
@@ -4260,7 +4281,7 @@ mode (Level 3) after dispatching the command.</p>
 <td><strong>Typical assertion</strong></td>
 <td><code>order.status</code>, <code>order._events</code></td>
 <td><code>domain.view_for(P).get(id)</code></td>
-<td><code>domain.view_for(P).get(id)</code> after <code>engine.run()</code></td>
+<td><code>domain.view_for(P).get(id)</code> after <code>process_and_wait()</code></td>
 </tr>
 </tbody>
 </table>

@@ -48,7 +48,7 @@ That one log line answers:
 - "What's the p99 latency for premium users on the checkout endpoint?"
 - "Which feature-flag cohort shows the highest error rate?"
 
-…without joining log lines or re-running the query over a dozen thin events.
+The query needs no join and runs once.
 
 ### Designing fields for queryability
 
@@ -77,7 +77,7 @@ ______________________________________________________________________
 
 ## How Protean builds wide events automatically
 
-No other Python framework can auto-populate domain fields like `aggregate`, `events_raised`, or `uow_outcome` because no other framework models those concepts at the framework layer. Protean builds the wide event from two sources:
+Protean knows the aggregate, the events it raised and the outcome of the Unit of Work, because each of them is a framework concept. It builds the wide event from two sources:
 
 - **A framework layer**, always present with no code required, handler identity, duration, aggregate, events raised, repository operations, UoW outcome, correlation, and (when telemetry is enabled) trace context. See the [reference](https://docs.proteanhq.com/dev/reference/logging/#proteanaccess) for the exhaustive field list.
 - **An application layer**, whatever the handler binds via `bind_event_context()`, user tier, order total, feature flags, tenant plan.
@@ -111,33 +111,26 @@ ______________________________________________________________________
 
 ## How Protean's logging differs from Django and FastAPI
 
-| Feature                             | Django               | FastAPI (ASGI + uvicorn)              | Protean                                                         |
-| ----------------------------------- | -------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| Structured logs by default          | No (stdlib messages) | No (uvicorn access log is plain-text) | Yes (`structlog` pipeline on by default)                        |
-| Wide event per request              | No                   | No                                    | Yes (`protean.access`)                                          |
-| Domain context in logs              | Manual               | Manual                                | Auto (aggregate, events, UoW outcome, correlation)              |
-| Correlation ID in logs              | Manual               | Manual                                | Auto                                                            |
-| OpenTelemetry trace context in logs | Manual               | Manual                                | Auto when `telemetry.enabled = true`                            |
-| `dictConfig` support                | Yes                  | Yes                                   | Yes (via `--log-config` or `dict_config=`)                      |
-| Redaction                           | Manual               | Manual                                | Built-in processor with default keys                            |
-| Multi-worker hygiene                | N/A (single process) | Manual                                | Built-in `QueueHandler` / `QueueListener` in `--workers N` mode |
+| Feature                             | Django                                        | FastAPI (ASGI + uvicorn)              | Protean                                                         |
+| ----------------------------------- | --------------------------------------------- | ------------------------------------- | --------------------------------------------------------------- |
+| Structured logs by default          | No (stdlib messages)                          | No (uvicorn access log is plain-text) | Yes (`structlog` pipeline on by default)                        |
+| Wide event per request              | No                                            | No                                    | Yes (`protean.access`)                                          |
+| Domain context in logs              | Manual                                        | Manual                                | Auto (aggregate, events, UoW outcome, correlation)              |
+| Correlation ID in logs              | Manual                                        | Manual                                | Auto                                                            |
+| OpenTelemetry trace context in logs | Manual                                        | Manual                                | Auto when `telemetry.enabled = true`                            |
+| `dictConfig` support                | Yes                                           | Yes                                   | Yes (via `--log-config` or `dict_config=`)                      |
+| Redaction                           | Manual                                        | Manual                                | Built-in processor with default keys                            |
+| Multi-worker hygiene                | Left to the process manager, such as gunicorn | Manual                                | Built-in `QueueHandler` / `QueueListener` in `--workers N` mode |
 
-The gap Protean closes is the domain-aware one: aggregate, events raised, UoW outcome. No other Python framework can populate those automatically because no other framework models them. The commodity features (structured logs, dictConfig, correlation filter) are also on by default, where Django and FastAPI leave them to the operator.
+Protean fills in the domain fields: aggregate, events raised and UoW outcome. The commodity features (structured logs, dictConfig, correlation filter) are also on by default, where Django and FastAPI leave them to the operator.
 
 ______________________________________________________________________
 
 ## The four sources of context
 
-Every resolved setting comes from one of four places. The precedence, from highest to lowest:
+Every resolved setting comes from one of four places: a keyword argument to `Domain.configure_logging()`, an environment variable, the `[logging]` section of `domain.toml`, or a default chosen by the environment. The caller's argument wins, and the environment default applies when nothing else sets a value.
 
-1. **Explicit keyword arguments** to `Domain.configure_logging()`. Keyword arguments from the caller override every other source.
-1. **The `PROTEAN_LOG_LEVEL` environment variable**, for the level only. Useful for container orchestration.
-1. **`domain.toml [logging]` section**: The declarative settings that operators tune during deployment.
-1. **Environment-based defaults**: `PROTEAN_ENV` (falling back to `ENV`, then `ENVIRONMENT`) chooses the defaults. `production` and `staging` pick INFO + JSON, `development` picks DEBUG + console, and `test` picks WARNING + console. With no environment variable set, or any other value, Protean picks INFO + console.
-
-`protean.utils.logging.configure_logging()`, called directly, does not read `domain.toml`. A `dict_config=` argument skips the level and format resolution and applies the dict as given.
-
-Precedence table: [logging reference](https://docs.proteanhq.com/dev/reference/logging/#precedence).
+The [precedence list](https://docs.proteanhq.com/dev/reference/logging/#precedence) in the logging reference gives the order and says which settings each source can set.
 
 ______________________________________________________________________
 
@@ -179,9 +172,7 @@ ______________________________________________________________________
 
 stdout writes from separate processes are not atomic beyond `PIPE_BUF` bytes, typically 4096 on Linux, 512 on BSD. A structured JSON log record easily exceeds either. Without coordination, concurrent worker output interleaves mid-record, and the resulting lines are unparseable.
 
-`protean server --workers N` (with `N > 1`) solves this the way Python's stdlib recommends. Each worker installs a `QueueHandler` as its sole root handler. The supervisor runs a `QueueListener`, which drains the queue and forwards records to the supervisor's real handlers. Records cross the process boundary through a `multiprocessing.Queue`, which preserves record integrity.
-
-The listener is stopped in a `finally` block on shutdown so buffered records are flushed before the supervisor exits. Single-worker mode is unchanged, no queue overhead.
+With `protean server --workers N` (`N > 1`), one process writes the log. Each worker puts its records on a `multiprocessing.Queue`, which preserves record integrity, and the supervisor writes them. See [Multi-worker logging](https://docs.proteanhq.com/dev/reference/logging/#multi-worker-logging) for the handlers involved.
 
 ______________________________________________________________________
 
@@ -223,18 +214,13 @@ ______________________________________________________________________
 
 Wide events are rich and expensive. At volume, storing one per message can outgrow your log backend's budget. But the naive fix is **head sampling**, which decides at request entry whether to log the request. Head sampling loses exactly the events you most want at exactly the wrong moment: a 2 % head sample drops 98 % of your production errors.
 
-Protean uses **tail sampling**: it decides to keep or drop an event after the unit of work completes. At that point, `status`, `duration_ms`, and `message_type` are known. Operators specify rules:
+Protean uses **tail sampling**: it decides to keep or drop an event after the unit of work completes. At that point, `status`, `duration_ms`, and `message_type` are known. Rules that you set keep every error, every slow request and every message type you call critical, whatever the outcome. The rest are sampled at random.
 
-1. **Always keep errors**: `status="failed"` or level >= `ERROR`.
-1. **Always keep slow requests**: `status="slow"`.
-1. **Always keep critical message types**: Glob match on `message_type`, for when a whole family of operations (Payment\*, Auth\*) must be kept regardless of outcome.
-1. **Random sample the rest** at `default_rate`.
-
-Rules run in order, first match wins. Every surviving event carries three metadata fields (`sampling_decision`, `sampling_rule`, `sampling_rate`) so downstream aggregators can compute accurate throughput (`actual_count = sampled_count / sampling_rate`). Without those fields, sampled logs report a lower volume than the real one, with no sign that the count is sampled.
+Every kept event says which rule kept it and at what rate, so an aggregator can compute the true volume. Without those fields, sampled logs report a lower volume than the real one, with no sign that the count is sampled. The [reference](https://docs.proteanhq.com/dev/reference/logging/#loggingsampling) has the rule order, the formula and the config keys.
 
 The safety defaults (`always_keep_errors=true`, `always_keep_slow=true`) exist because a careless `default_rate=0.001` with the safety flags unset would drop the error and slow-request events you need for debugging. Operators can turn them off, but an operator who never sets them still keeps errors and slow requests.
 
-To enable tail sampling, see the [logging guide](https://docs.proteanhq.com/dev/guides/server/logging/#control-wide-event-volume-with-tail-sampling). For the config schema, see the [reference](https://docs.proteanhq.com/dev/reference/logging/#loggingsampling).
+To enable tail sampling, see the [logging guide](https://docs.proteanhq.com/dev/guides/server/logging/#control-wide-event-volume-with-tail-sampling).
 
 ______________________________________________________________________
 

@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://docs.proteanhq.com/dev/community/quality/">
       
       
-        <link rel="prev" href="../contributing/mutation-testing/">
+        <link rel="prev" href="../contributing/telemetry/">
       
       
       
@@ -825,6 +825,8 @@
       
         
       
+        
+      
     
     
     
@@ -1261,6 +1263,8 @@
       
         
       
+        
+      
     
     
     
@@ -1438,6 +1442,34 @@
     
   
     Mutation Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding telemetry
   
 
     
@@ -2584,18 +2616,26 @@ pip<span class="w"> </span>install<span class="w"> </span>protean<span class="o"
 </tr>
 <tr>
 <td>Total commits</td>
-<td>1,619</td>
+<td>2,857</td>
 </tr>
 <tr>
 <td>Commits since Jan 2024</td>
-<td>647</td>
+<td>1,885</td>
 </tr>
 <tr>
-<td>Contributors</td>
-<td>14</td>
+<td>Commit authors</td>
+<td>15</td>
 </tr>
 </tbody>
 </table>
+<p><code>scripts/metrics.py</code> counted these at commit
+<a href="https://github.com/proteanhq/protean/commit/30bffa95838c12d413fc67ac6209346d52941f3f"><code>30bffa958</code></a>.
+The author count is the number of names that <code>git shortlog -sn</code> prints. It
+includes automated accounts such as Dependabot.
+<code>tests/test_metrics_are_single_sourced.py</code> counts again at that commit, and
+fails when the table differs. It skips the comparison in a shallow clone, which
+lacks the history. CI uses shallow clones, so run the test in a full clone after
+you change these figures.</p>
 <hr />
 <h2 id="tools-and-practices">Tools and Practices</h2>
 <table>
@@ -2645,7 +2685,7 @@ pip<span class="w"> </span>install<span class="w"> </span>protean<span class="o"
 </tbody>
 </table>
 <hr />
-<p><em><code>scripts/metrics.py</code> produced the Test Suite figures, last updated in October 2026. These figures are the total, the Test Breakdown, the test-to-code ratio, and the Core vs. Integration and Infrastructure Coverage tables. Code Quality and Codebase Structure are from March 2026.</em></p>
+<p><em><code>scripts/metrics.py</code> produced the Test Suite figures, last updated in October 2026. These figures are the total, the Test Breakdown, the test-to-code ratio, and the Core vs. Integration and Infrastructure Coverage tables. The script also produced the Project History counts, in December 2026. Code Quality and Codebase Structure are from March 2026.</em></p>
 
 
 
@@ -2683,7 +2723,7 @@ pip<span class="w"> </span>install<span class="w"> </span>protean<span class="o"
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../contributing/mutation-testing/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Mutation Testing">
+          <a href="../contributing/telemetry/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Adding telemetry">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2693,7 +2733,7 @@ pip<span class="w"> </span>install<span class="w"> </span>protean<span class="o"
                 Previous
               </span>
               <div class="md-ellipsis">
-                Mutation Testing
+                Adding telemetry
               </div>
             </div>
           </a>

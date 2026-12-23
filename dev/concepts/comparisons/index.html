@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="How Protean compares with FastAPI and SQLAlchemy, the eventsourcing library, Axon Framework and Marten.">
+        <meta name="description" content="How Protean compares with FastAPI and SQLAlchemy, Django, the eventsourcing library, KurrentDB, Axon Framework and Marten.">
       
       
       
@@ -68,11 +68,11 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
     <meta property="og:title" content="Comparisons - Protean">
-    <meta property="og:description" content="How Protean compares with FastAPI and SQLAlchemy, the eventsourcing library, Axon Framework and Marten.">
+    <meta property="og:description" content="How Protean compares with FastAPI and SQLAlchemy, Django, the eventsourcing library, KurrentDB, Axon Framework and Marten.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/concepts/comparisons/">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Comparisons - Protean">
-    <meta name="twitter:description" content="How Protean compares with FastAPI and SQLAlchemy, the eventsourcing library, Axon Framework and Marten.">
+    <meta name="twitter:description" content="How Protean compares with FastAPI and SQLAlchemy, Django, the eventsourcing library, KurrentDB, Axon Framework and Marten.">
   
 
   </head>
@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -1034,6 +1036,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#fastapi-with-sqlalchemy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1045,10 +1058,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#django" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Django
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-eventsourcing-library" class="md-nav__link">
     <span class="md-ellipsis">
       
         The eventsourcing library
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kurrentdb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KurrentDB
       
     </span>
   </a>
@@ -3378,6 +3413,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#fastapi-with-sqlalchemy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3389,10 +3435,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#django" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Django
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-eventsourcing-library" class="md-nav__link">
     <span class="md-ellipsis">
       
         The eventsourcing library
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kurrentdb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KurrentDB
       
     </span>
   </a>
@@ -3460,8 +3528,91 @@
 
 <h1 id="comparisons">Comparisons</h1>
 <p>Protean is an opinionated Python framework for building event-driven
-applications with Domain-Driven Design. Four other systems provide some of the same building blocks: FastAPI
-with SQLAlchemy, the <code>eventsourcing</code> library, Axon Framework and Marten.</p>
+applications with Domain-Driven Design. FastAPI with SQLAlchemy, Django, the
+<code>eventsourcing</code> library, KurrentDB, Axon Framework and Marten each provide some
+of the same building blocks.</p>
+<hr />
+<h2 id="summary">Summary</h2>
+<p>"None documented" means that the linked documentation describes no such feature.
+The linked pages were checked in December 2026.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Language</th>
+<th>License</th>
+<th>Event store</th>
+<th>Unit of work</th>
+<th>Projections</th>
+<th>Process managers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Protean</strong></td>
+<td>Python</td>
+<td><a href="https://github.com/proteanhq/protean/blob/main/LICENSE">Apache 2.0</a></td>
+<td><a href="../../reference/adapters/eventstore/">In memory, MessageDB or a SQL database</a></td>
+<td><a href="../../guides/change-state/unit-of-work/">Yes</a></td>
+<td><a href="../building-blocks/projections/">Yes</a></td>
+<td><a href="../building-blocks/process-managers/">Yes</a></td>
+</tr>
+<tr>
+<td><strong>FastAPI with SQLAlchemy</strong></td>
+<td><a href="https://fastapi.tiangolo.com/">Python</a></td>
+<td><a href="https://github.com/fastapi/fastapi/blob/master/LICENSE">MIT</a> and <a href="https://github.com/sqlalchemy/sqlalchemy/blob/main/LICENSE">MIT</a></td>
+<td>None documented (<a href="https://fastapi.tiangolo.com/features/">FastAPI</a>, <a href="https://docs.sqlalchemy.org/en/20/contents.html">SQLAlchemy</a>)</td>
+<td><a href="https://docs.sqlalchemy.org/en/20/orm/session_basics.html#what-does-the-session-do">SQLAlchemy <code>Session</code></a></td>
+<td>None documented (<a href="https://fastapi.tiangolo.com/features/">FastAPI</a>, <a href="https://docs.sqlalchemy.org/en/20/contents.html">SQLAlchemy</a>)</td>
+<td>None documented (<a href="https://fastapi.tiangolo.com/features/">FastAPI</a>, <a href="https://docs.sqlalchemy.org/en/20/contents.html">SQLAlchemy</a>)</td>
+</tr>
+<tr>
+<td><strong>Django</strong></td>
+<td><a href="https://www.djangoproject.com/">Python</a></td>
+<td><a href="https://github.com/django/django/blob/main/LICENSE">BSD</a></td>
+<td><a href="https://docs.djangoproject.com/en/stable/contents/">None documented</a></td>
+<td><a href="https://docs.djangoproject.com/en/stable/contents/">None documented</a>. <a href="https://docs.djangoproject.com/en/stable/topics/db/transactions/#django.db.transaction.atomic"><code>atomic()</code></a> groups queries in a transaction</td>
+<td><a href="https://docs.djangoproject.com/en/stable/contents/">None documented</a></td>
+<td><a href="https://docs.djangoproject.com/en/stable/contents/">None documented</a></td>
+</tr>
+<tr>
+<td><strong><code>eventsourcing</code></strong></td>
+<td><a href="https://pypi.org/project/eventsourcing/">Python</a></td>
+<td><a href="https://github.com/pyeventsourcing/eventsourcing/blob/main/LICENSE">BSD</a></td>
+<td><a href="https://eventsourcing.readthedocs.io/en/stable/topics/persistence.html">In memory, SQLite or PostgreSQL</a>, and others through extensions</td>
+<td><a href="https://eventsourcing.readthedocs.io/en/stable/topics/application.html"><code>Application.save()</code></a> records the events of several aggregates together</td>
+<td><a href="https://eventsourcing.readthedocs.io/en/stable/topics/projection.html">Yes</a></td>
+<td><a href="https://eventsourcing.readthedocs.io/en/stable/topics/system.html">Process applications</a>, each with a <code>policy()</code></td>
+</tr>
+<tr>
+<td><strong>KurrentDB</strong></td>
+<td><a href="https://docs.kurrent.io/server/latest/quick-start/">Clients for Python, Node.js, Java, .NET, Go and Rust</a></td>
+<td><a href="https://docs.kurrent.io/server/latest/quick-start/">Kurrent License v1</a>, which the OSI has not approved</td>
+<td><a href="https://docs.kurrent.io/server/latest/quick-start/">KurrentDB is the event store</a></td>
+<td><a href="https://docs.kurrent.io/server/latest/features/">None documented</a>. <a href="https://docs.kurrent.io/clients/python/v1.3/appending-events.html"><code>multi_append_to_stream()</code></a> appends to several streams atomically</td>
+<td><a href="https://docs.kurrent.io/server/latest/features/projections/">In the server, built in or written in JavaScript</a></td>
+<td><a href="https://docs.kurrent.io/server/latest/features/">None documented</a></td>
+</tr>
+<tr>
+<td><strong>Axon Framework 5.4</strong></td>
+<td><a href="https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/">Java and Kotlin, on the JVM</a></td>
+<td><a href="https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/">Apache 2.0</a>, with commercial modules in Axoniq Framework</td>
+<td><a href="https://docs.axoniq.io/axon-framework-reference/5.4/events/infrastructure/">In memory or JPA</a>. Axon Server and PostgreSQL storage need Axoniq Framework</td>
+<td><a href="https://docs.axoniq.io/axon-framework-reference/5.4/messaging-concepts/processing-context/">Yes</a></td>
+<td><a href="https://docs.axoniq.io/axon-framework-5-getting-started/5.4/implement-read-model/">Event handlers</a> update read models</td>
+<td><a href="https://docs.axoniq.io/saga-guide/5.4/">Written as event handlers</a>, or <a href="https://docs.axoniq.io/axon-framework-reference/5.4/workflows/">Workflows</a> in Axoniq Framework</td>
+</tr>
+<tr>
+<td><strong>Marten</strong></td>
+<td><a href="https://martendb.io/">.NET</a></td>
+<td><a href="https://github.com/JasperFx/marten/blob/master/LICENSE">MIT</a></td>
+<td><a href="https://martendb.io/">PostgreSQL</a></td>
+<td><a href="https://martendb.io/documents/sessions#unit-of-work-mechanics"><code>IDocumentSession</code></a></td>
+<td><a href="https://martendb.io/events/projections/">Yes</a></td>
+<td><a href="https://wolverinefx.net/guide/durability/marten/sagas.html">Sagas in Wolverine</a>, a separate library</td>
+</tr>
+</tbody>
+</table>
 <hr />
 <h2 id="fastapi-with-sqlalchemy">FastAPI with SQLAlchemy</h2>
 <p>FastAPI is a
@@ -3487,6 +3638,26 @@ when you need a different layout.</p>
 <a href="../../reference/adapters/">Adapters</a> for the list. A FastAPI
 application calls a Protean domain through the
 <a href="../../guides/fastapi/">FastAPI integration</a>.</p>
+<p>Choose FastAPI with SQLAlchemy instead when your API mostly reads and writes
+rows and has few business rules.</p>
+<hr />
+<h2 id="django">Django</h2>
+<p>Django is a
+<a href="https://www.djangoproject.com/">high-level Python web framework</a>, under a BSD
+license. It includes an
+<a href="https://docs.djangoproject.com/en/stable/ref/contrib/admin/">admin interface</a>
+generated from your models. Each model
+<a href="https://docs.djangoproject.com/en/stable/topics/db/models/">maps to a single database table</a>.
+Django
+<a href="https://docs.djangoproject.com/en/stable/topics/db/transactions/">commits each query to the database</a>
+unless a transaction is active, and <code>atomic()</code> opens a transaction. Saving a
+model
+<a href="https://docs.djangoproject.com/en/stable/ref/models/instances/#validating-objects">does not call its <code>full_clean()</code> validation</a>.</p>
+<p>A Protean aggregate checks its fields and invariants on every change, so an
+invalid aggregate cannot be saved. Protean has no admin interface, templates or
+user accounts.</p>
+<p>Choose Django instead when you need server-rendered pages, user accounts and an
+admin interface over database tables.</p>
 <hr />
 <h2 id="the-eventsourcing-library">The <code>eventsourcing</code> library</h2>
 <p><code>eventsourcing</code> is
@@ -3501,6 +3672,7 @@ and takes
 <a href="https://eventsourcing.readthedocs.io/en/stable/topics/application.html#snapshotting">snapshots</a>.
 The library stores events in memory, in
 <a href="https://eventsourcing.readthedocs.io/en/stable/topics/persistence.html#postgres-module">SQLite or in PostgreSQL</a>.
+Extension projects add other stores, such as KurrentDB and DynamoDB.
 A <a href="https://eventsourcing.readthedocs.io/en/stable/topics/projection.html">projection runner</a>
 processes events into views. A
 <a href="https://eventsourcing.readthedocs.io/en/stable/topics/system.html">system of process applications</a>
@@ -3515,27 +3687,50 @@ Projectors update <a href="../building-blocks/projections/">projections</a>.
 <a href="../building-blocks/process-managers/">Process managers</a> coordinate work
 across aggregates. The <a href="../async-processing/">server</a> processes
 commands and events in the background.</p>
+<p>Choose <code>eventsourcing</code> instead when every aggregate is event-sourced and you
+want a library that you assemble into your own application structure.</p>
+<hr />
+<h2 id="kurrentdb">KurrentDB</h2>
+<p>KurrentDB is an event database,
+<a href="https://github.com/kurrent-io/KurrentDB">formerly named EventStoreDB</a>. Its
+source is available under the
+<a href="https://docs.kurrent.io/server/latest/quick-start/">Kurrent License v1, which is not an OSI-approved open source license</a>.
+Some features need a license key. Applications in any language with a client
+<a href="https://docs.kurrent.io/clients/python/v1.3/appending-events.html">append events to streams</a>,
+and an append can require that the stream is at an expected revision. The server
+runs <a href="https://docs.kurrent.io/server/latest/features/projections/">projections</a>,
+which are built in or written in JavaScript, and
+<a href="https://docs.kurrent.io/server/latest/features/persistent-subscriptions.html">persistent subscriptions</a>
+deliver events to groups of consumers.</p>
+<p>KurrentDB stores events, and your application supplies the domain model.
+Protean supplies the domain model and stores its events through an
+<a href="../../reference/adapters/eventstore/">event store adapter</a>. Protean has
+no KurrentDB adapter.</p>
+<p>Choose KurrentDB instead when services in several languages share one event
+store and each service has its own domain code.</p>
 <hr />
 <h2 id="axon-framework">Axon Framework</h2>
 <p>Axon Framework is
-<a href="https://github.com/AxonFramework/AxonFramework">a framework for building evolutionary, event-driven microservice systems</a>
-on the JVM, under the Apache License 2.0. AxonIQ
+<a href="https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/">an open source framework for message-driven, event-sourced applications</a>
+on the JVM. This section describes version 5.4. Axon Framework is under the
+Apache License 2.0. Its vendor
 <a href="https://docs.axoniq.io/axon-framework-reference/5.4/framework-comparison/">sells additional modules as a separate commercial product</a>,
-Axoniq Framework. Axon Framework
+Axoniq Framework.</p>
+<p>Axon Framework
 <a href="https://docs.axoniq.io/axon-framework-reference/5.4/spring-boot-integration/">integrates with Spring Boot</a>.
-In Axon, <a href="https://docs.axoniq.io/axon-framework-reference/5.4/commands/">commands are messages</a>
-that express an intent to change state.</p>
-<p>The Axon Framework 4 reference documents
-<a href="https://docs.axoniq.io/axon-framework-reference/4.12/axon-framework-commands/modeling/aggregate/">aggregates</a>,
-<a href="https://docs.axoniq.io/axon-framework-reference/4.12/events/event-handlers/">event handlers</a>,
-<a href="https://docs.axoniq.io/axon-framework-reference/4.12/sagas/">sagas</a> for
-long-running business transactions, a
-<a href="https://docs.axoniq.io/axon-framework-reference/4.12/messaging-concepts/unit-of-work/">unit of work</a>
-and <a href="https://docs.axoniq.io/axon-framework-reference/4.12/tuning/event-snapshots/#_snapshotting">snapshots</a>.
-Axon stores events in
-<a href="https://docs.axoniq.io/axon-server-reference/v2026.1/">Axon Server</a>, an event
-store and message delivery system. Axon can also store events in a
-<a href="https://docs.axoniq.io/axon-framework-reference/4.12/events/infrastructure/#JpaEventStorageEngine">JPA data source</a>.</p>
+<a href="https://docs.axoniq.io/axon-framework-reference/5.4/commands/">Commands are messages</a>
+that express an intent to change state, and
+<a href="https://docs.axoniq.io/axon-framework-reference/5.4/events/event-handlers/">event handlers</a>
+react to events. A
+<a href="https://docs.axoniq.io/axon-framework-reference/5.4/messaging-concepts/processing-context/">processing context</a>
+makes the processing of a message atomic. Axon Framework stores events
+<a href="https://docs.axoniq.io/axon-framework-reference/5.4/events/infrastructure/">in memory or in a JPA data source</a>.
+Axoniq Framework adds storage in Axon Server and PostgreSQL.
+In Axon Framework, you write a
+<a href="https://docs.axoniq.io/saga-guide/5.4/">process manager as an event handler</a>.
+<a href="https://docs.axoniq.io/axon-framework-reference/5.4/workflows/">Workflows</a>
+also coordinate long-running processes. They are part of Axoniq Framework and
+need a license for production use.</p>
 <p>Protean has the same building blocks in Python. It has aggregates, commands,
 command handlers, events and event handlers. It also has a
 <a href="../../guides/change-state/unit-of-work/">unit of work</a>,
@@ -3546,6 +3741,8 @@ long-running processes.</p>
 through its broker port. Each port has an in-memory adapter for tests and
 development, and adapters for real services, listed in
 <a href="../../reference/adapters/">Adapters</a>.</p>
+<p>Choose Axon Framework instead when your team builds on the JVM, or needs
+commercial support from the vendor.</p>
 <hr />
 <h2 id="marten">Marten</h2>
 <p>Marten is a
@@ -3576,6 +3773,8 @@ projectors in the same process when <a href="../../reference/configuration/#even
 processing</a> is set to
 <code>sync</code>. The <a href="../async-processing/">server</a> runs them when event
 processing is <code>async</code>.</p>
+<p>Choose Marten instead when your application is on .NET and PostgreSQL is its
+only database.</p>
 <hr />
 <h2 id="related-reading">Related reading</h2>
 <ul>

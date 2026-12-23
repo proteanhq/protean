@@ -434,11 +434,17 @@ $ rm bookshelf.py
 
 With a package structure, Protean discovers all domain elements by scanning the package.
 
-`bookshelf/__init__.py` only creates the domain. The code that starts the application imports `domain` from the package and calls `init()` once. In the next chapter, that is the API module:
+`bookshelf/__init__.py` only creates the domain. The process that runs the application calls `init()` once, when it starts. The `protean` commands call it for you. In the next chapter, the API calls it in the function that FastAPI runs at startup, called the lifespan:
 
 ```
 # fragment
-domain.init()  # traverse=True by default: scans bookshelf/ for elements
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    domain.init()  # traverse=True by default: scans bookshelf/ for elements
+    try:
+        yield
+    finally:
+        domain.close()
 ```
 
 `domain.init()` finds every `Aggregate`, `Command`, `Event` and other element class declared in any module of the `bookshelf/` package.

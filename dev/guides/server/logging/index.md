@@ -2,7 +2,7 @@
 
 Protean ships with structured logging that configures itself. When you call `domain.init()`, every log line from framework internals, your handler code, and the SQLAlchemy adapter goes through the same `structlog` pipeline, as JSON in production and as colored console output in development.
 
-The tasks operators and application developers do most often are below. For the full schema of every framework event and every config key, see the [Logging reference](https://docs.proteanhq.com/dev/reference/logging/index.md). For the design rationale behind the wide event pattern, see [Logging concepts](https://docs.proteanhq.com/dev/concepts/observability/logging/index.md).
+The [Logging reference](https://docs.proteanhq.com/dev/reference/logging/index.md) lists every framework event and every config key. [Logging concepts](https://docs.proteanhq.com/dev/concepts/observability/logging/index.md) explains the design of the wide event pattern.
 
 ______________________________________________________________________
 
@@ -17,21 +17,7 @@ domain.init()  # auto-configures logging
 
 That is the whole setup. `Domain.init()` auto-detects `PROTEAN_ENV`, picks a sensible level and format, and installs correlation injection so every log record is queryable by `correlation_id`. When `telemetry.enabled = true`, Protean additionally injects OpenTelemetry `trace_id`, `span_id`, and `trace_flags` so logs line up with traces in your APM tool.
 
-The default level and format depend on the environment. Protean reads `PROTEAN_ENV`, then `ENV`, then `ENVIRONMENT`:
-
-| Environment               | Level     | Format          |
-| ------------------------- | --------- | --------------- |
-| `development`             | `DEBUG`   | colored console |
-| `production`, `staging`   | `INFO`    | JSON            |
-| `test`                    | `WARNING` | colored console |
-| unset, or any other value | `INFO`    | colored console |
-
-With no environment variable set, a script or a REPL session logs at `INFO`, so `domain.init()` writes no `DEBUG` lines. At `INFO`, Protean holds `protean.core` and `protean.adapters` at `WARNING`, so their `INFO` lines, such as `Executing use case`, do not show either. To see the framework's `DEBUG` lines, do one of these:
-
-- set `PROTEAN_ENV=development`
-- set `PROTEAN_LOG_LEVEL=DEBUG`
-- pass the global flag before the command: `protean --log-level DEBUG <command>`
-- set `level = "DEBUG"` under `[logging]` in `domain.toml`
+The default level and format depend on the [environment](https://docs.proteanhq.com/dev/reference/logging/#environment-defaults). To see the framework's `DEBUG` lines, set `PROTEAN_ENV=development` or pass the global flag before the command: `protean --log-level DEBUG <command>`.
 
 To log from application code:
 
@@ -46,29 +32,7 @@ Keyword arguments become structured fields in JSON output and colored key-value 
 
 ### What a wide event looks like
 
-When a command handler runs, Protean emits one wide event on the `protean.access` logger. Under `PROTEAN_ENV=production` the renderer is JSON:
-
-```
-{
-  "event": "access.handler_completed",
-  "level": "info",
-  "logger": "protean.access",
-  "timestamp": "2026-04-23T10:15:32.418912Z",
-  "kind": "command",
-  "message_type": "Orders.PlaceOrder.v1",
-  "aggregate": "Order",
-  "aggregate_id": "ord-9b1c",
-  "events_raised": ["OrderPlaced"],
-  "events_raised_count": 1,
-  "repo_operations": {"loads": 0, "saves": 1},
-  "uow_outcome": "committed",
-  "handler": "PlaceOrderHandler.handle_place_order",
-  "duration_ms": 14.27,
-  "status": "ok",
-  "correlation_id": "req-abc-123",
-  "causation_id": ""
-}
-```
+When a command handler runs, Protean emits one wide event on the `protean.access` logger. Under `PROTEAN_ENV=production` the renderer writes [one JSON object](https://docs.proteanhq.com/dev/reference/logging/#sample-rendered-output) with the handler, the aggregate, the events raised, the duration and the outcome.
 
 When a handler fails, Protean sets the level to `error` and `status` to `"failed"`, and keeps the traceback:
 
@@ -122,11 +86,9 @@ protean --log-format json server
 protean --log-config ./logging.json server      # full dictConfig JSON
 ```
 
-`--log-level` and `--log-format` override only the level and the format. The rest of `[logging]` still applies, so redaction, `per_logger` levels, and the correlation filter stay in place while you raise the verbosity.
+`--log-level` and `--log-format` change only the level and the format, and the rest of `[logging]` still applies. `--log-config` replaces `[logging]`, so your file has to declare the redaction filter itself. The [reference](https://docs.proteanhq.com/dev/reference/logging/#domainconfigure_logging) lists the handlers that need a filter from you.
 
-`--log-config` applies the supplied JSON via `logging.config.dictConfig()`, and `server` and `observatory` then skip the domain's `[logging]` section. The correlation filter is still installed on the root logger and on each handler your `dictConfig` puts on it. Add the redaction filter to your `dictConfig` yourself if you need it. If your application adds a handler to the root logger after logging is configured, add the filters to that handler yourself. The same goes for handlers your `dictConfig` puts on named loggers, and for child loggers that set `propagate = False`: their records never reach the root logger's handlers. A later call to `protean.utils.logging.configure_logging()` without `dict_config` replaces the root handlers and leaves the new ones without the correlation filter; call `Domain.configure_logging()` again to attach it. If your `dictConfig` leaves the root logger without handlers, `Domain.init()` applies `[logging]` anyway.
-
-The `--debug` flag on `protean server` and `protean observatory` was removed in v0.17.0. Use `protean --log-level DEBUG server` instead. The flag works the same way for multi-worker (`--workers N`) and `--reload` runs: `--log-level`, `--log-format` and `--log-config` reach every worker process, and each worker applies them the way the parent does.
+The [CLI flags reference](https://docs.proteanhq.com/dev/reference/logging/#cli-flags) gives the accepted values and says how each command and worker process applies the flags.
 
 ______________________________________________________________________
 
@@ -229,20 +191,7 @@ always_keep_slow = true     # status="slow"
 critical_streams = ["*.Payment*", "*.Auth*"]   # fnmatch globs on message_type
 ```
 
-Every kept event carries three metadata fields so log aggregators can compute accurate throughput from sampled data:
-
-```
-{
-  "event": "access.handler_completed",
-  "sampling_decision": "kept",
-  "sampling_rule": "random",
-  "sampling_rate": 0.05
-}
-```
-
-To reconstruct the true count: `actual_count = sampled_count / sampling_rate`.
-
-Rules apply in order; first match wins: `always_keep_errors` → `always_keep_slow` → `critical_streams` → random sampling at `default_rate`. See the [reference](https://docs.proteanhq.com/dev/reference/logging/#loggingsampling) for per-key details and the [concept page](https://docs.proteanhq.com/dev/concepts/observability/logging/#tail-sampling-keep-what-matters-at-scale) for why tail sampling beats head sampling.
+Every kept event carries the rule that kept it and the rate of that rule, so a log aggregator can compute the true count from sampled data. The [reference](https://docs.proteanhq.com/dev/reference/logging/#loggingsampling) has the order of the rules, the formula and the metadata fields. The [concept page](https://docs.proteanhq.com/dev/concepts/observability/logging/#tail-sampling-keep-what-matters-at-scale) says why tail sampling beats head sampling.
 
 Keep the safety defaults on
 
@@ -299,6 +248,21 @@ for handler in logging.getLogger().handlers:
 ```
 
 Attach the correlation filter to each handler on the root logger. A filter on a logger runs only for records logged on that logger, so a filter on the root logger misses records from child loggers such as `logging.getLogger("myapp.orders")`.
+
+To add the same fields to the events of your own structlog pipeline, put `protean_correlation_processor` in its processor chain:
+
+```
+import structlog
+
+from protean.integrations.logging import protean_correlation_processor
+
+structlog.configure(
+    processors=[
+        protean_correlation_processor,
+        structlog.dev.ConsoleRenderer(),
+    ]
+)
+```
 
 `Domain.init()` also detects a pre-configured root logger (handlers already attached) and skips its auto-configuration in that case, so in many embedded setups no env var is needed.
 

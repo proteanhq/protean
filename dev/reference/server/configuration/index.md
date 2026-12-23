@@ -174,10 +174,6 @@ Each default below is the value a handler gets in a domain with no `[server]` se
 | `circuit_breaker_threshold`     | int   | 10      | Consecutive handler failures that trip the circuit breaker OPEN                                                                                                                                                                                                                                                                                        |
 | `circuit_breaker_reset_seconds` | float | 60      | Seconds an OPEN breaker waits before a single HALF_OPEN probe. Must be > 0 and finite (`inf`/`nan` are rejected)                                                                                                                                                                                                                                       |
 
-Known issue: per-handler DLQ overrides have no effect yet
-
-Protean builds the subscription config for a handler without `dlq_retention_hours` or `dlq_alert_threshold`. The engine therefore applies the `[server.dlq]` values to every handler.
-
 See [Server Hardening → Circuit breaker](https://docs.proteanhq.com/dev/reference/server/hardening/#circuit-breaker) for the state machine, the metric, and the trace events. See [Tuning subscriptions](https://docs.proteanhq.com/dev/guides/server/tuning-subscriptions/index.md) for how to choose values for the subscription options on this page.
 
 ### EventStoreSubscription Options
@@ -247,6 +243,8 @@ The options combine with priority:
 1. `subscription_config` values override everything
 1. `subscription_type` sets the subscription type, even when the profile names another type
 1. `subscription_profile` provides base defaults
+
+`Domain.init()` logs a warning for a `subscription_config` key that is not an option on this page. The key has no effect.
 
 ### 2. Domain Configuration File
 

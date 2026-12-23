@@ -1628,8 +1628,6 @@
       
         
       
-        
-      
     
     
     
@@ -1816,34 +1814,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4563,6 +4533,8 @@
       
         
       
+        
+      
     
     
     
@@ -5430,12 +5402,11 @@ boilerplate out of them.</p>
 <p>Protean ships with a pytest plugin that is <strong>automatically activated</strong> when
 Protean is installed and needs no configuration. The plugin provides:</p>
 <ul>
-<li><strong><code>--protean-env</code> CLI option</strong>: Sets <code>PROTEAN_ENV</code> before test collection
-  (default: <code>test</code>), so <code>domain.toml</code> environment overlays are applied when
-  Domain instances are constructed at import time. The plugin sets the
-  variable only when it is unset: a <code>PROTEAN_ENV</code> already set in your shell
-  wins over the option and over its <code>test</code> default. Run <code>unset PROTEAN_ENV</code>
-  before <code>pytest --protean-env</code>.</li>
+<li><strong><code>--protean-env</code> CLI option</strong>: Sets <code>PROTEAN_ENV</code> before pytest loads
+  <code>conftest.py</code> (default: <code>test</code>), so <code>domain.toml</code> environment overlays are
+  applied when Domain instances are constructed at import time. The option
+  replaces a <code>PROTEAN_ENV</code> already set in your shell. Without the option, the
+  shell's value applies.</li>
 <li><strong>Standard markers</strong>: Registers <code>domain</code>, <code>application</code>, <code>integration</code>,
   <code>slow</code>, and <code>bdd</code> markers so <code>--strict-markers</code> accepts them without
   an error.</li>
@@ -5449,29 +5420,8 @@ providers, the brokers and the event store. Caches keep their data.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
 </code></pre></div>
-<p><code>DomainFixture</code> provides three methods:</p>
-<table>
-<thead>
-<tr>
-<th>Method</th>
-<th>What It Does</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>setup()</code></td>
-<td>Calls <code>domain.init()</code>, creates database schema via <code>domain.setup_database()</code>, and warns about any broker that does not answer a ping</td>
-</tr>
-<tr>
-<td><code>teardown()</code></td>
-<td>Drops database schema via <code>domain.drop_database()</code>, then closes the domain</td>
-</tr>
-<tr>
-<td><code>domain_context()</code></td>
-<td>Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store</td>
-</tr>
-</tbody>
-</table>
+<p><a href="../../../api/testing/#domainfixture"><code>DomainFixture</code></a> has three methods:
+<code>setup()</code>, <code>teardown()</code> and <code>domain_context()</code>. The API page describes each one.</p>
 <div class="admonition warning">
 <p class="admonition-title"><code>teardown()</code> drops the tables of the configured database</p>
 <p><code>teardown()</code> drops the tables of whatever database the test configuration
@@ -5560,18 +5510,17 @@ class in the domain's folder and wires them automatically.</p>
 <div class="admonition tip">
 <p class="admonition-title">Use <code>domain.toml</code> for test configuration</p>
 <p>Instead of setting <code>event_processing</code> and <code>command_processing</code> in code,
-you can define a <code>[test]</code> section in your <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[test]</span>
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-</code></pre></div>
-<p>The pytest plugin sets <code>PROTEAN_ENV=test</code> by default, so these overrides
+you can set both to <code>"sync"</code> in a <code>[test]</code> overlay. See
+<a href="../../../patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml">the overlays in <code>domain.toml</code></a>.
+The pytest plugin sets <code>PROTEAN_ENV=test</code> by default, so these overrides
 are applied when the domain is constructed. A <code>PROTEAN_ENV</code> already set in
 your shell wins over that default.</p>
 </div>
 <h3 id="integration-ready-conftestpy">Integration-Ready conftest.py</h3>
 <p>For projects that test against both in-memory and real infrastructure,
-<code>tests/conftest.py</code> picks the database from an environment variable:</p>
+<code>tests/conftest.py</code> picks the database from an environment variable. Use this
+recipe when you need to switch one adapter at a time. To switch every adapter
+at once, use <a href="#dual-mode-testing">dual-mode testing</a>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 
@@ -5596,6 +5545,18 @@ your shell wins over that default.</p>
             <span class="s2">"database_uri"</span><span class="p">:</span> <span class="s2">"sqlite:///test.db"</span><span class="p">,</span>
         <span class="p">}</span>
     <span class="c1"># Default: in-memory (no override needed)</span>
+
+    <span class="k">if</span> <span class="s2">"REDIS_URL"</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">:</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"brokers"</span><span class="p">][</span><span class="s2">"default"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"redis"</span><span class="p">,</span>
+            <span class="s2">"URI"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"REDIS_URL"</span><span class="p">],</span>
+        <span class="p">}</span>
+
+    <span class="k">if</span> <span class="s2">"MESSAGE_DB_URL"</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">:</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_store"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"message_db"</span><span class="p">,</span>
+            <span class="s2">"database_uri"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"MESSAGE_DB_URL"</span><span class="p">],</span>
+        <span class="p">}</span>
 
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
@@ -5638,6 +5599,10 @@ in <code>TEST_DB</code> fails the run instead of quietly falling back to memory:
     <span class="n">provider</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">databases</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"provider"</span><span class="p">]</span>
     <span class="k">assert</span> <span class="n">provider</span> <span class="o">==</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"TEST_DB"</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">)</span>
 </code></pre></div>
+<p>Set <code>REDIS_URL</code> to run the broker on Redis, and <code>MESSAGE_DB_URL</code> to run the event
+store on Message DB. Each works alone or together with <code>TEST_DB</code>.</p>
+<p><code>DomainFixture</code> clears each of them after every test, so point every
+URL at a server used only for tests.</p>
 <h2 id="element-classes-in-tests">Element classes in tests</h2>
 <p>An application's tests use <code>DomainFixture</code> on the application's domain.
 <code>init()</code> registers every element class in the domain's folder, so the tests
@@ -5737,56 +5702,8 @@ runs second fails if data leaks between tests:</p>
     <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">users</span><span class="o">.</span><span class="n">items</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
 </code></pre></div>
 <h3 id="shared-bdd-steps">Shared BDD Steps</h3>
-<p>Steps that appear across multiple feature files belong in <code>conftest.py</code>.
-pytest-bdd discovers step definitions defined there automatically.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># tests/bdd/conftest.py</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pytest_bdd</span><span class="w"> </span><span class="kn">import</span> <span class="n">given</span>
-
-
-<span class="nd">@given</span><span class="p">(</span><span class="s2">"the domain is initialized"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">domain_initialized</span><span class="p">():</span>
-<span class="w">    </span><span class="sd">"""The root conftest has already initialized the domain."""</span>
-</code></pre></div>
-<p>The domain is already initialized by the root <code>conftest.py</code> via
-<code>DomainFixture</code>. BDD-level conftest files only need to define shared steps.</p>
-<p>Put domain-specific shared steps in the <code>conftest.py</code> of their own directory,
-such as <code>tests/bdd/ordering/conftest.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># tests/bdd/ordering/conftest.py</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">myapp</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">myapp.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Book</span><span class="p">,</span> <span class="n">Customer</span><span class="p">,</span> <span class="n">Inventory</span><span class="p">,</span> <span class="n">Money</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pytest_bdd</span><span class="w"> </span><span class="kn">import</span> <span class="n">given</span><span class="p">,</span> <span class="n">parsers</span>
-
-
-<span class="nd">@given</span><span class="p">(</span>
-    <span class="n">parsers</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="s1">'a customer "</span><span class="si">{name}</span><span class="s1">"'</span><span class="p">),</span>
-    <span class="n">target_fixture</span><span class="o">=</span><span class="s2">"customer"</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">existing_customer</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
-    <span class="n">customer</span> <span class="o">=</span> <span class="n">Customer</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">customer</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">customer</span>
-
-
-<span class="nd">@given</span><span class="p">(</span>
-    <span class="n">parsers</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="s1">'a book "</span><span class="si">{title}</span><span class="s1">" with </span><span class="si">{stock:d}</span><span class="s1"> copies in stock'</span><span class="p">),</span>
-    <span class="n">target_fixture</span><span class="o">=</span><span class="s2">"book"</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">book_in_stock</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="n">stock</span><span class="p">):</span>
-    <span class="n">book</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Test Author"</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">15.99</span><span class="p">))</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
-    <span class="n">inventory</span> <span class="o">=</span> <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">stock</span><span class="p">)</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">book</span>
-</code></pre></div>
-<p>These steps are available to all test modules under
-<code>tests/bdd/ordering/</code> without re-definition. The step hierarchy follows
-pytest's <code>conftest.py</code> discovery:</p>
-<div class="highlight"><pre><span></span><code>tests/bdd/conftest.py             -&gt; steps available everywhere
-tests/bdd/ordering/conftest.py    -&gt; steps available in ordering/ tests
-tests/bdd/registration/conftest.py -&gt; steps available in registration/ tests
-</code></pre></div>
+<p>Steps that several feature files use go in a <code>conftest.py</code>. See
+<a href="../application-tests/#shared-steps-in-conftestpy">Shared steps in <code>conftest.py</code></a>.</p>
 <h3 id="custom-domain-configuration">Custom Domain Configuration</h3>
 <p>Override specific configuration for a subset of tests using a separate
 <code>DomainFixture</code> in that directory's <code>conftest.py</code>:</p>
@@ -5923,27 +5840,13 @@ pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
 pytest
 </code></pre></div>
 <p>This works by activating different <code>domain.toml</code> environment overlays. Add a
-<code>[memory]</code> section to your <code>domain.toml</code> that overrides all adapter providers
-to their in-memory equivalents:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># In your domain.toml</span>
-<span class="k">[memory]</span>
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
-
-<span class="k">[memory.databases.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
-
-<span class="k">[memory.event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
-
-<span class="k">[memory.brokers.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
-</code></pre></div>
-<p>Because <code>--protean-env</code> applies before test collection, a single <code>conftest.py</code>
-works for both modes, with no per-directory overrides. The option takes effect
-only when <code>PROTEAN_ENV</code> is unset in your shell. A value already set there wins,
-so run <code>unset PROTEAN_ENV</code> first. The "Integration-Ready conftest" recipe above
-still works, but <code>--protean-env</code> is the cleaner approach for most projects.</p>
+<code>[memory]</code> overlay that names the in-memory provider for each adapter. The
+<a href="../../../patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml">Dual-Mode Testing</a>
+pattern has the TOML.</p>
+<p>Because <code>--protean-env</code> applies before pytest loads <code>conftest.py</code>, a single
+<code>conftest.py</code> works for both modes, with no per-directory overrides. The
+"Integration-Ready conftest" recipe above still works, but <code>--protean-env</code> is
+the cleaner approach for most projects.</p>
 <p>See the <a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> pattern for
 the complete setup, CI configuration, and multi-domain guidance.</p>
 <h2 id="running-tests-selectively">Running Tests Selectively</h2>
@@ -5958,12 +5861,8 @@ pytest<span class="w"> </span>tests/bdd/
 pytest<span class="w"> </span>tests/integration/
 </code></pre></div>
 <h3 id="by-gherkin-tag">By Gherkin Tag</h3>
-<div class="highlight"><pre><span></span><code><span class="c1"># Run only scenarios tagged @ordering</span>
-pytest<span class="w"> </span>tests/bdd/<span class="w"> </span>-m<span class="w"> </span>ordering
-
-<span class="c1"># Run smoke tests, skip slow scenarios</span>
-pytest<span class="w"> </span>tests/bdd/<span class="w"> </span>-m<span class="w"> </span><span class="s2">"smoke and not slow"</span>
-</code></pre></div>
+<p>Gherkin tags become pytest markers, so <code>-m</code> selects scenarios. See
+<a href="../application-tests/#using-tags-for-selective-execution">Using tags for selective execution</a>.</p>
 <h3 id="by-keyword">By Keyword</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># Run tests matching a pattern</span>
 pytest<span class="w"> </span>tests/<span class="w"> </span>-k<span class="w"> </span><span class="s2">"test_order"</span>

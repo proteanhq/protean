@@ -68,106 +68,28 @@ ______________________________________________________________________
 
 ## Environment variable substitution
 
-Use `${VAR_NAME}` syntax in TOML values. Provide a default with `${VAR_NAME|default_value}`:
+Keep connection strings and secrets out of the file. `${NAME}` in a string value reads the environment variable `NAME`:
 
 ```
 [production.databases.default]
 provider = "postgresql"
-database_uri = "${DATABASE_URL|postgresql://localhost:5432/myapp}"
-
-[production.caches.default]
-provider = "redis"
-URI = "${REDIS_URL|redis://localhost:6379/2}"
-TTL = 300
+database_uri = "${DATABASE_URL}"
 ```
 
-Protean raises `ConfigurationError` at startup if a required variable is missing and no default is provided.
+Protean refuses to start when `DATABASE_URL` is unset. See [Environment variables](https://docs.proteanhq.com/dev/reference/configuration/#environment-variables) for defaults and the other rules.
 
 ______________________________________________________________________
 
 ## Adapter selection
 
-### Databases
+Each adapter reference page has the TOML for its providers and the options they take:
 
-```
-# In-memory (default, no external dependencies)
-[databases.default]
-provider = "memory"
-```
+- [Database](https://docs.proteanhq.com/dev/reference/adapters/database/#configuration): Memory, PostgreSQL, SQLite, MySQL, MSSQL and Elasticsearch.
+- [Broker](https://docs.proteanhq.com/dev/reference/adapters/broker/#configuration): Inline, Redis Streams and Redis Pub/Sub.
+- [Event store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/#configuration): Memory, Message DB and SQL.
+- [Cache](https://docs.proteanhq.com/dev/reference/adapters/cache/#configuration): Memory and Redis.
 
-```
-# PostgreSQL
-[databases.default]
-provider = "postgresql"
-database_uri = "postgresql://user:pass@host:5432/db"
-```
-
-```
-# SQLite
-[databases.default]
-provider = "sqlite"
-database_uri = "sqlite:///path/to/db.sqlite3"
-```
-
-```
-# Elasticsearch
-[databases.default]
-provider = "elasticsearch"
-database_uri = { hosts = ["localhost"] }
-```
-
-### Brokers
-
-```
-# Inline (synchronous, no external service)
-[brokers.default]
-provider = "inline"
-```
-
-```
-# Redis Streams (ordered, consumer groups, DLQ support)
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-```
-
-```
-# Redis Pub/Sub (simple fan-out)
-[brokers.default]
-provider = "redis_pubsub"
-URI = "redis://localhost:6379/0"
-```
-
-### Event stores
-
-```
-# In-memory (default)
-[event_store]
-provider = "memory"
-```
-
-```
-# Message DB (production, requires PostgreSQL + Message DB extension)
-[event_store]
-provider = "message_db"
-database_uri = "postgresql://message_store@localhost:5433/message_store"
-```
-
-### Caches
-
-```
-# In-memory (default)
-[caches.default]
-provider = "memory"
-```
-
-```
-# Redis
-[caches.default]
-provider = "redis"
-URI = "redis://localhost:6379/2"
-TTL = 300
-```
+[Choose Adapters](https://docs.proteanhq.com/dev/guides/compose-a-domain/choosing-adapters/index.md) compares the providers.
 
 ______________________________________________________________________
 
@@ -195,39 +117,9 @@ ______________________________________________________________________
 
 ## Dual-mode testing
 
-Define a `[memory]` overlay so the same test suite runs against both in-memory and real adapters:
+A `[memory]` overlay lets the same test suite run against both in-memory and real adapters. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the overlay, the commands and the CI configuration.
 
-```
-# Fast tests: PROTEAN_ENV=memory
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
-
-[memory.event_store]
-provider = "memory"
-```
-
-Switch from the command line:
-
-```
-# PROTEAN_ENV=memory: in-memory adapters, no Docker
-pytest --protean-env memory
-
-# PROTEAN_ENV=test: base configuration plus the [test] overlay
-pytest
-```
-
-With the `domain.toml` above, plain `pytest` also runs on the memory database, the inline broker and the memory event store. The base configuration names those adapters, and the `[test]` overlay changes no provider. To run plain `pytest` against real adapters with this file, name them in the `[test]` overlay. [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) shows a configuration that names real adapters in the base and points `[test]` at a separate database.
-
-The plugin sets `PROTEAN_ENV` only when it is unset, so a value already set in your shell wins over `--protean-env` and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
-
-See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the complete setup and CI configuration.
+`--protean-env` replaces a `PROTEAN_ENV` already set in your shell. Without the option, the shell's value applies, as the [plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/#cli-options) describes.
 
 ______________________________________________________________________
 

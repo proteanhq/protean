@@ -91,7 +91,7 @@ provider = "message_db"
 database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 ```
 
-`${MESSAGE_DB_URL|...}` reads the URI from the `MESSAGE_DB_URL` environment variable, and uses the value after `|` when it is not set.
+See [Environment variables](https://docs.proteanhq.com/dev/reference/configuration/#environment-variables) for the `${NAME|default}` syntax.
 
 ### Configuration Options
 
@@ -251,7 +251,7 @@ with domain.domain_context():
 
 Here `chain` holds the `Deposit` command and then the `Deposited` event, and `effects` holds the `Deposited` event.
 
-See [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md) for the full guide.
+See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) for the full guide.
 
 ## Monitoring
 

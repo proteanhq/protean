@@ -29,15 +29,7 @@ exporter = "otlp"             # "otlp" (default) or "console"
 endpoint = "http://localhost:4317"  # OTLP collector endpoint (optional)
 ```
 
-### Configuration keys
-
-| Key                   | Type   | Default     | Description                                                    |
-| --------------------- | ------ | ----------- | -------------------------------------------------------------- |
-| `enabled`             | bool   | `false`     | Master switch for all OTel instrumentation                     |
-| `service_name`        | string | domain name | Populates the `service.name` resource attribute                |
-| `exporter`            | string | `"otlp"`    | Span and metric exporter: `"otlp"` or `"console"`              |
-| `endpoint`            | string | SDK default | OTLP collector endpoint (gRPC)                                 |
-| `resource_attributes` | table  | `{}`        | Additional OTel resource attributes merged into the `Resource` |
+Only `enabled` is required. The [configuration reference](https://docs.proteanhq.com/dev/reference/configuration/#telemetry) lists every key with its default.
 
 ### Resource attributes
 
@@ -55,15 +47,7 @@ enabled = true
 
 These attributes appear on every span and metric exported by the domain.
 
-## Zero-overhead guarantee
-
-When telemetry is disabled (the default) or the `opentelemetry` packages are not installed, all instrumentation is a no-op:
-
-1. **No imports at module level**: The `opentelemetry` package is imported lazily inside `src/protean/utils/telemetry.py` and only when enabled.
-1. **No-op fallbacks**: `domain.tracer` and `domain.meter` return lightweight no-op objects (`_NoOpTracer`, `_NoOpMeter`) whose methods do nothing.
-1. **Context managers still work**: Every `with tracer.start_as_current_span()` call works identically whether real or no-op, so instrumented code never needs conditional guards.
-
-The rest of the codebase never imports `opentelemetry` directly. All OTel calls go through `protean.utils.telemetry`.
+With telemetry off, or without the `opentelemetry` packages, the instrumentation does nothing.
 
 ______________________________________________________________________
 
@@ -216,48 +200,7 @@ ______________________________________________________________________
 
 When telemetry is enabled, Protean records domain-operation metrics through OTel counters and histograms. These are created lazily per domain via the `DomainMetrics` class.
 
-### Command, handler, Unit of Work and outbox metrics
-
-The subscription, engine, dead-letter queue and infrastructure metrics are in the [hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/#opentelemetry-metrics).
-
-#### Counters
-
-| Metric name                   | Unit           | Description                                         |
-| ----------------------------- | -------------- | --------------------------------------------------- |
-| `protean.command.processed`   | `{command}`    | Commands processed                                  |
-| `protean.command.expired`     | `{command}`    | Commands rejected because their deadline had passed |
-| `protean.handler.invocations` | `{invocation}` | Handler invocations                                 |
-| `protean.handler.retried`     | `{retry}`      | Handler transient-failure retries                   |
-| `protean.uow.commits`         | `{commit}`     | UoW commits                                         |
-| `protean.outbox.published`    | `{message}`    | Outbox messages published                           |
-| `protean.outbox.failed`       | `{message}`    | Outbox publish failures                             |
-
-#### Histograms
-
-| Metric name                     | Unit      | Description                       |
-| ------------------------------- | --------- | --------------------------------- |
-| `protean.command.duration`      | `s`       | Command processing latency        |
-| `protean.handler.duration`      | `s`       | Handler execution latency         |
-| `protean.uow.events_per_commit` | `{event}` | Events gathered per UoW commit    |
-| `protean.outbox.latency`        | `s`       | Time from outbox write to publish |
-
-### Metric labels
-
-Different metrics carry different label sets:
-
-| Metric                          | Labels                                                   |
-| ------------------------------- | -------------------------------------------------------- |
-| `protean.command.processed`     | `command_type`, `status` (`ok`, `error`, `enqueued`)     |
-| `protean.command.expired`       | `command_type`                                           |
-| `protean.command.duration`      | `command_type`, `status`                                 |
-| `protean.handler.invocations`   | `handler_name`, `handler_type`, `status` (`ok`, `error`) |
-| `protean.handler.retried`       | `handler_name`, `handler_type`, `exception`              |
-| `protean.handler.duration`      | `handler_name`, `handler_type`, `status`                 |
-| `protean.uow.commits`           | *(none)*                                                 |
-| `protean.uow.events_per_commit` | *(none)*                                                 |
-| `protean.outbox.published`      | *(none)*                                                 |
-| `protean.outbox.failed`         | *(none)*                                                 |
-| `protean.outbox.latency`        | *(none)*                                                 |
+The [hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/#opentelemetry-metrics) lists every instrument with its unit and labels.
 
 ______________________________________________________________________
 
@@ -340,15 +283,9 @@ instrument_app(app, domain, excluded_urls="metrics,stream,api/health")
 
 ______________________________________________________________________
 
-## `/metrics` endpoint convergence
+## The `/metrics` endpoint
 
-The Observatory's `/metrics` endpoint (Prometheus text exposition format) can serve OTel metrics. When telemetry is enabled and `opentelemetry-exporter-prometheus` is installed:
-
-1. A `PrometheusMetricReader` is attached to the domain's `MeterProvider`
-1. All OTel counters, histograms, and infrastructure gauges are served via `prometheus_client.generate_latest()`
-1. Infrastructure metrics (outbox, broker health, subscription lag, database pools, broker pools and projection staleness) are registered as `ObservableGauge` callbacks on the OTel meter
-
-When telemetry is disabled, or the `opentelemetry-exporter-prometheus` package is not installed, the endpoint falls back to the original hand-rolled Prometheus implementation. It serves the outbox, broker, subscription, pool and projection gauges. It also serves the stream and per-consumer gauges, which the OTel path does not register. It serves none of the OTel counters and histograms. The two paths differ on broker gauges in two places. The OTel exporter adds the unit to the operations gauge and names it `protean_broker_ops_per_sec_per_second`. When the domain has no default broker, or the broker's health check raises an error, the OTel broker gauges report 0. The fallback then leaves out the broker and stream gauges. The fallback reads the per-consumer gauges from the first domain with a Redis broker, so it leaves them out only when no domain has one or Redis cannot be read. No configuration change is needed. The endpoint picks between the two implementations automatically.
+With telemetry on and `opentelemetry-exporter-prometheus` installed, the Observatory's `/metrics` endpoint serves the OpenTelemetry metrics in the Prometheus format. The [metrics reference](https://docs.proteanhq.com/dev/reference/server/observability/#prometheus-metrics-get-metrics) says which metrics each path serves.
 
 ______________________________________________________________________
 
@@ -358,7 +295,7 @@ Protean offers two complementary observability paths:
 
 |                    | Observatory                                                               | OpenTelemetry                                    |
 | ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------ |
-| **Audience**       | Developer running `protean server` locally                                | Ops team shipping telemetry to Grafana/Datadog   |
+| **Audience**       | Developer or operator who watches one deployment                          | Ops team shipping telemetry to Grafana/Datadog   |
 | **Infrastructure** | Zero-config (Redis already present)                                       | Requires collector + backend + visualization     |
 | **Data model**     | Flat `MessageTrace` events in time-ordered stream                         | Parent-child span trees with context propagation |
 | **Query patterns** | XRANGE by handler/stream/time window                                      | TraceQL/PromQL in external tool                  |
@@ -367,7 +304,7 @@ Protean offers two complementary observability paths:
 
 ### When to use which
 
-- **Observatory**: Local development and debugging. Real-time SSE dashboard, REST API for trace history, zero configuration beyond a Redis default broker. The Observatory has no authentication, so it binds to `127.0.0.1` by default. See [Security](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/#security) before exposing it on a network.
+- **Observatory**: Debugging and live operations. Real-time SSE dashboard, REST API for trace history, zero configuration beyond a Redis default broker. The Observatory has no authentication, so it binds to `127.0.0.1` by default. See [Security](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/#security) before you scrape its metrics from another machine or expose it on a network.
 - **OpenTelemetry**: Production monitoring. Vendor-agnostic spans and metrics exported to your APM platform. Distributed tracing across service boundaries.
 
 They share instrumentation callsites but have independent emission paths. Both can run simultaneously without interference. The Observatory's trace emitter and OTel spans are emitted from the same code points in the Engine and handlers.
@@ -456,101 +393,10 @@ Spans and metrics are printed to stdout.
 
 ______________________________________________________________________
 
-## Contributor conventions
-
-When adding new instrumentation to Protean, follow these established patterns to keep the telemetry codebase consistent.
-
-### Import rule
-
-Never import `opentelemetry` outside of `src/protean/utils/telemetry.py`. All OTEL interaction must go through the gateway module's public API. If you need a new OTEL capability (e.g., span links, baggage), add a helper to `telemetry.py` and call that helper from your instrumented code.
-
-See [ADR-0008](https://docs.proteanhq.com/dev/adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/index.md) for the rationale.
-
-### Adding a new span
-
-Use this pattern at every instrumented callsite:
-
-```
-from protean.utils.telemetry import get_tracer, set_span_error
-
-def cache_get(key: str) -> str:
-    tracer = get_tracer(domain)  # or self._domain.tracer, current_domain.tracer
-
-    with tracer.start_as_current_span(
-        "protean.cache.get",
-        record_exception=False,
-        set_status_on_exception=False,
-    ) as span:
-        span.set_attribute("protean.cache.key", key)
-        try:
-            return _cache[key]  # the actual work
-        except Exception as exc:
-            set_span_error(span, exc)
-            raise
-```
-
-Key rules:
-
-- **Span name**: `protean.<subsystem>.<operation>` (e.g., `protean.cache.get`, `protean.broker.publish`).
-- **Attribute prefix**: `protean.<subsystem>.<attribute>` (e.g., `protean.cache.key`, `protean.broker.stream`).
-- **Always disable automatic exception recording** with `record_exception=False, set_status_on_exception=False`. Then call `set_span_error(span, exc)` explicitly in your exception handler. This gives precise control over what gets recorded and keeps the `StatusCode` import centralized in the gateway module.
-- **Never import** `StatusCode`, `Status`, or any `opentelemetry` symbol in the instrumented file. Use `set_span_error()` instead.
-
-### Why explicit error recording?
-
-OTEL's default behavior records every exception that escapes the span's context manager, including exceptions that are expected and handled upstream (e.g., `ObjectNotFoundError` in a repository `get` that returns `None`). By disabling automatic recording and calling `set_span_error()` only in the appropriate `except` block, Protean ensures:
-
-1. Only genuine failures are marked as errors in traces.
-1. The `StatusCode.ERROR` import stays in `telemetry.py`, preserving the import boundary.
-1. Exception messages and stack traces are attached at the point where the error is best understood, not where it happens to propagate.
-
-### Adding a new metric
-
-Metrics are defined as a fixed set of instruments in the `DomainMetrics` class (`src/protean/utils/telemetry.py`). To add a new metric:
-
-1. **Add the instrument** to `DomainMetrics.__init__()`:
-
-   ```
-   # fragment
-   self.my_new_counter = meter.create_counter(
-       name="protean.subsystem.metric_name",
-       unit="{item}",          # OTEL unit string
-       description="What this measures",
-   )
-   ```
-
-1. **Record at the callsite** using `get_domain_metrics()`:
-
-   ```
-   # fragment
-   from protean.utils.telemetry import get_domain_metrics
-
-   metrics = get_domain_metrics(domain)
-   metrics.my_new_counter.add(1, {"label_name": label_value})
-   ```
-
-Key rules:
-
-- **Metric name**: `protean.<subsystem>.<metric>` (e.g., `protean.cache.hits`).
-- **Units**: Use OTEL conventions, `"s"` for seconds, `"{item}"` for counts, `"By"` for bytes.
-- **Labels at recording time**, not at creation time. The instrument is created once; labels are passed with each `.add()` or `.record()` call.
-- **Counters** for events that happened (commands processed, messages published). **Histograms** for distributions (latency, batch sizes).
-- The `DomainMetrics` instance is **cached per domain**, created on first access via `get_domain_metrics(domain)` and cleared on `shutdown_telemetry()`. Never create instruments outside this class.
-
-### Adding TraceParent propagation to a new message pathway
-
-If you add a new message pathway (e.g., a new subscription type or a new way commands enter the system), ensure trace continuity:
-
-- **On message creation**: Call `inject_traceparent_from_context()` and store the result in the message's `MessageHeaders.traceparent`.
-- **On message arrival**: Call `extract_context_from_traceparent(msg.metadata.headers.traceparent)` and pass the result as `context=` to `start_as_current_span()`.
-
-If you skip either the injection on message creation or the extraction on message arrival, the distributed trace breaks at that boundary. See the three existing injection/extraction points in [ADR-0008](https://docs.proteanhq.com/dev/adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/index.md) for reference.
-
-______________________________________________________________________
-
 ## Next steps
 
 - [Observability reference](https://docs.proteanhq.com/dev/reference/server/observability/index.md): Full Observatory API, trace events, and Prometheus metric reference
 - [Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md): Observatory setup, key metrics, alerting
 - [FastAPI Integration](https://docs.proteanhq.com/dev/guides/fastapi/index.md): Domain context middleware and exception handlers
 - [Engine Architecture](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md): How the engine manages subscriptions and lifecycle
+- [Adding telemetry](https://docs.proteanhq.com/dev/community/contributing/telemetry/index.md): Conventions for a contributor who adds a span or a metric

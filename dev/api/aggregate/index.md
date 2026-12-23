@@ -167,3 +167,30 @@ def from_events(cls, events: list[Any]) -> typing.Self:
     aggregate._disable_invariant_checks = False
     return aggregate
 ```
+
+## atomic_change
+
+See [Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) for usage. [`invariant`](https://docs.proteanhq.com/dev/api/entity/#invariant) declares the checks that the block turns off.
+
+Context manager that turns off invariant checks on an aggregate inside the block.
+
+On exit, the block checks each status field of the aggregate and of its child entities, from the field's value at entry to its value at exit. Batched changes, and the `@apply` handlers of an event-sourced aggregate, then count as one transition.
+
+When the checks on exit fail, the aggregate, its child entities, and the children linked inside the block go back to their state from block entry. Events raised inside the block are discarded, and `_version` and `_event_position` go back to their values from block entry. An exception raised by the block body does not undo the block's changes.
+
+A save of the aggregate, or of one of its entities, inside the block raises `IncorrectUsageError`. So does a `UnitOfWork` commit after `repository.add()` saved the aggregate. Save and commit after the block exits. When the error leaves the block and the exit check also fails, the block undoes its changes and raises the `IncorrectUsageError`. `DAO.delete()`, `DAO.update_all()` and `DAO.delete_all()` run no such check, so a row deleted inside the block stays deleted when the exit check fails.
+
+| PARAMETER   | DESCRIPTION                                                               |
+| ----------- | ------------------------------------------------------------------------- |
+| `aggregate` | The aggregate whose invariant checks the block turns off. **TYPE:** `Any` |
+
+Source code in `src/protean/core/aggregate.py`
+
+```
+def __init__(self, aggregate: Any) -> None:
+    self.aggregate = aggregate
+    self._entity_snapshots: list[_EntitySnapshot] = []
+    self._event_mark: tuple[int, int, int] = (0, 0, 0)
+    self._checks_were_disabled = False
+    self._stamps: tuple[_ApplyRun, dict[int, Any]] | None = None
+```

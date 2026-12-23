@@ -1178,6 +1178,8 @@
       
         
       
+        
+      
     
     
     
@@ -1851,7 +1853,7 @@ need by what you're trying to accomplish.</p>
 <td><a href="../guides/getting-started/installation/">Installation</a></td>
 </tr>
 <tr>
-<td>Compare Protean with FastAPI, <code>eventsourcing</code>, Axon or Marten</td>
+<td>Compare Protean with FastAPI, Django, <code>eventsourcing</code>, KurrentDB, Axon or Marten</td>
 <td><a href="../concepts/comparisons/">Comparisons</a></td>
 </tr>
 <tr>
@@ -2014,7 +2016,7 @@ need by what you're trying to accomplish.</p>
 </tr>
 <tr>
 <td>Trace the full causal chain of commands and events</td>
-<td><a href="../guides/domain-behavior/message-tracing/">Message Tracing</a></td>
+<td><a href="../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a></td>
 </tr>
 <tr>
 <td>Inject tenant, user, or request context into every event and command</td>
@@ -2035,6 +2037,10 @@ need by what you're trying to accomplish.</p>
 <tr>
 <td>Handle domain exceptions in endpoints and handlers</td>
 <td><a href="../guides/domain-behavior/error-handling/">Error Handling</a></td>
+</tr>
+<tr>
+<td>Look up what raises an exception and what to do</td>
+<td><a href="../reference/exceptions/">Exceptions</a></td>
 </tr>
 <tr>
 <td>Model an aggregate's lifecycle as a state machine</td>
@@ -2238,11 +2244,11 @@ need by what you're trying to accomplish.</p>
 </tr>
 <tr>
 <td>Follow the causal chain of a business operation</td>
-<td><a href="../guides/domain-behavior/message-tracing/">Message Tracing</a></td>
+<td><a href="../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a></td>
 </tr>
 <tr>
 <td>Traverse causation chains programmatically</td>
-<td><a href="../guides/domain-behavior/message-tracing/#traversing-the-causation-chain-programmatically">Message Tracing</a></td>
+<td><a href="../guides/observability/correlation-and-causation/#traversing-the-chain-programmatically">Correlation and Causation IDs</a></td>
 </tr>
 <tr>
 <td>Serialize events to CloudEvents v1.0 for external systems</td>
@@ -2812,6 +2818,10 @@ need by what you're trying to accomplish.</p>
 <tr>
 <td>Rename an event field without breaking readers</td>
 <td><a href="../guides/evolving-events/#rename-a-field-with-renamed_from">Evolving Events, Rename a field</a></td>
+</tr>
+<tr>
+<td>Deprecate a field before removing it</td>
+<td><a href="../guides/domain-definition/fields/#deprecating-a-field">Fields, Deprecating a field</a></td>
 </tr>
 <tr>
 <td>Deprecate and supersede an old event</td>

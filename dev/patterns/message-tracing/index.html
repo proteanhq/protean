@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -1709,56 +1711,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Protean&#39;s Implementation">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#automatic-propagation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Automatic Propagation
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#outbox-denormalization" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Outbox Denormalization
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#causation-chain-api" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Causation Chain API
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#cli-inspection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CLI Inspection
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1777,17 +1729,6 @@
     <span class="md-ellipsis">
       
         Multi-Service Tracing
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#testing-trace-propagation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing Trace Propagation
       
     </span>
   </a>
@@ -3209,56 +3150,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Protean&#39;s Implementation">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#automatic-propagation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Automatic Propagation
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#outbox-denormalization" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Outbox Denormalization
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#causation-chain-api" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Causation Chain API
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#cli-inspection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CLI Inspection
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3277,17 +3168,6 @@
     <span class="md-ellipsis">
       
         Multi-Service Tracing
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#testing-trace-propagation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing Trace Propagation
       
     </span>
   </a>
@@ -3375,12 +3255,12 @@
 
 
 <h1 id="message-tracing-in-event-driven-systems">Message Tracing in Event-Driven Systems</h1>
-<p>In event-driven architectures, a single user action often triggers a cascade of
-commands and events across multiple aggregates and services. Without tracing,
-debugging a production issue means manually piecing together log entries,
-database records, and event store messages. Two simple metadata fields
-(<code>correlation_id</code> and <code>causation_id</code>) solve this by threading through every
-message in the chain.</p>
+<p>Message tracing records two metadata fields on every command and event:
+<code>correlation_id</code> names the business operation a message belongs to, and
+<code>causation_id</code> names the message that caused it. In an event-driven system one
+user action often triggers a chain of commands and events across several
+aggregates and services. The two fields let you rebuild that chain without
+joining log entries, database records and event store messages by hand.</p>
 <h2 id="the-problem">The Problem</h2>
 <p>Consider an e-commerce checkout: placing an order triggers payment processing,
 inventory reservation, and shipping notification. If the shipping notification
@@ -3613,72 +3493,13 @@ You cannot store <code>causation_id</code> in <code>TraceParent.parent_id</code>
 ID is a stream-based string or a 36-character UUID4, and
 <code>TraceParent.parent_id</code> takes a 16-hex-char span ID.</p>
 <h2 id="proteans-implementation">Protean's Implementation</h2>
-<p>Protean implements this pattern automatically. No opt-in required.</p>
-<h3 id="automatic-propagation">Automatic Propagation</h3>
-<p>Trace context flows through all message construction paths via
-<code>g.message_in_context</code>:</p>
-<ol>
-<li><strong><code>domain.process(command)</code></strong>: Generates or accepts <code>correlation_id</code>,
-   sets <code>causation_id = None</code> (root command)</li>
-<li><strong>Command handler raises events</strong>: Events inherit <code>correlation_id</code> from
-   the command, <code>causation_id</code> = command's <code>headers.id</code></li>
-<li><strong>Event handler dispatches commands</strong>: New commands inherit
-   <code>correlation_id</code> from the event, <code>causation_id</code> = event's <code>headers.id</code></li>
-</ol>
-<p>These rules hold in both sync and async processing modes. Each event handler
-runs with its event as the message in context.</p>
-<h3 id="outbox-denormalization">Outbox Denormalization</h3>
-<p>The outbox stores <code>correlation_id</code> and <code>causation_id</code> as indexed columns
-alongside the full message metadata. This enables efficient queries:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Find all messages from a business operation</span>
-<span class="n">outbox_repo</span><span class="o">.</span><span class="n">find_by_correlation_id</span><span class="p">(</span><span class="s2">"a1b2c3d4..."</span><span class="p">)</span>
-
-<span class="c1"># Find all messages caused by a specific parent</span>
-<span class="n">outbox_repo</span><span class="o">.</span><span class="n">find_by_causation_id</span><span class="p">(</span><span class="s2">"myapp::order-abc123-0.1"</span><span class="p">)</span>
-</code></pre></div>
-<h3 id="causation-chain-api">Causation Chain API</h3>
-<p>The event store provides methods to traverse causation chains programmatically:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">explain</span><span class="p">(</span><span class="n">event_message</span><span class="p">,</span> <span class="n">command_message</span><span class="p">,</span> <span class="n">correlation_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">event_store</span>
-
-    <span class="c1"># Walk UP from a message to the root command</span>
-    <span class="n">chain</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">trace_causation</span><span class="p">(</span><span class="n">event_message</span><span class="p">)</span>
-    <span class="c1"># Returns [root_command, ..., target_message]</span>
-
-    <span class="c1"># Walk DOWN from a command to find all its effects</span>
-    <span class="n">effects</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">trace_effects</span><span class="p">(</span><span class="n">command_message</span><span class="p">)</span>
-    <span class="c1"># Returns downstream events/commands in chronological order</span>
-
-    <span class="c1"># Build the full tree for a correlation ID</span>
-    <span class="n">root</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">build_causation_tree</span><span class="p">(</span><span class="n">correlation_id</span><span class="p">)</span>
-    <span class="c1"># Returns a CausationNode with .children recursively populated</span>
-
-    <span class="k">return</span> <span class="n">chain</span><span class="p">,</span> <span class="n">effects</span><span class="p">,</span> <span class="n">root</span>
-</code></pre></div>
-<p>These methods answer the three debugging questions directly:</p>
-<ol>
-<li><strong>"Which user request caused this?"</strong>: <code>trace_causation()</code> walks up to the root</li>
-<li><strong>"What was the immediate trigger?"</strong>: Check <code>causation_id</code> on the message</li>
-<li><strong>"What other effects did that request produce?"</strong>: <code>trace_effects()</code> walks down</li>
-</ol>
-<h3 id="cli-inspection">CLI Inspection</h3>
-<p>The <code>protean events</code> CLI supports tracing with both tree and flat views:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Show trace IDs alongside events</span>
-protean<span class="w"> </span>events<span class="w"> </span><span class="nb">read</span><span class="w"> </span><span class="s2">"myapp::order-abc123"</span><span class="w"> </span>--trace
-
-<span class="c1"># Follow a full causal chain (tree view, default)</span>
-protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w"> </span><span class="s2">"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"</span>
-
-<span class="c1"># Flat table view for chronological listing</span>
-protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w"> </span><span class="s2">"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"</span><span class="w"> </span>--flat
-</code></pre></div>
-<p>The tree view reconstructs parent-child relationships from <code>causation_id</code> links:</p>
-<div class="highlight"><pre><span></span><code>CMD App.PlaceOrder.v1 (7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b) @ 2026-02-22 10:30:00
-├── EVT App.OrderPlaced.v1 (myapp::order-abc123-0.1) @ 2026-02-22 10:30:00
-│   └── CMD App.ReserveInventory.v1 (3e8d1c6b-5a4f-4b2e-9d7c-0f1a2b3c4d5e) @ 2026-02-22 10:30:01
-│       └── EVT App.InventoryReserved.v1 (myapp::inventory-inv456-0.1) @ 2026-02-22 10:30:02
-</code></pre></div>
+<p>Protean sets both IDs on every command and event it creates, in synchronous and
+asynchronous processing.
+<a href="../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>
+has the propagation rules, the event store methods that walk a chain up and
+down, and the test helpers that check one.
+<a href="../../reference/cli/data/events/#protean-events-trace"><code>protean events trace</code></a>
+prints a chain in the terminal.</p>
 <h2 id="when-to-use-external-correlation-ids">When to Use External Correlation IDs</h2>
 <p><strong>Always prefer external IDs when available.</strong> If your API gateway or frontend
 generates request IDs, pass them through as <code>correlation_id</code>. This gives you
@@ -3711,47 +3532,8 @@ service boundaries. When the Engine delivers a broker message, it already puts
 the message's <code>correlation_id</code> in context before it calls the subscriber. So a
 command the subscriber processes picks up that <code>correlation_id</code>. Passing it
 explicitly keeps the link when the subscriber runs some other way, such as a
-direct call in a test or a script. The Engine looks for the ID at
-<code>metadata.domain.correlation_id</code>, then <code>metadata.correlation_id</code>, then a
-top-level <code>correlation_id</code>. A message with none of these starts a new chain
-with a generated ID.</p>
-<h2 id="testing-trace-propagation">Testing Trace Propagation</h2>
-<p>Protean's test DSL runs a command through <code>given(...).process()</code> and records
-the events it raised, with their trace metadata:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">given</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">place_order_with_generated_ids</span><span class="p">():</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="n">given</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-        <span class="n">PlaceOrder</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="p">[{</span><span class="s2">"sku"</span><span class="p">:</span> <span class="s2">"BOOK-1"</span><span class="p">,</span> <span class="s2">"qty"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}])</span>
-    <span class="p">)</span>
-    <span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">events</span><span class="o">.</span><span class="n">types</span> <span class="o">==</span> <span class="p">[</span><span class="n">OrderPlaced</span><span class="p">]</span>
-
-    <span class="c1"># Verify correlation_id was generated</span>
-    <span class="n">corr_id</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">correlation_id</span>
-    <span class="k">assert</span> <span class="n">corr_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-    <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">corr_id</span><span class="p">)</span> <span class="o">==</span> <span class="mi">32</span>  <span class="c1"># UUID4 hex</span>
-
-    <span class="c1"># Verify causation chain</span>
-    <span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">causation_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="n">result</span>
-</code></pre></div>
-<p>For multi-step chains, pass the correlation ID to the next <code>process()</code> call
-explicitly:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">reserve_in_the_same_operation</span><span class="p">(</span><span class="n">result</span><span class="p">):</span>
-    <span class="n">corr_id</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">correlation_id</span>
-    <span class="n">first_cause</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">causation_id</span>
-
-    <span class="n">result2</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-        <span class="n">ReserveInventory</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">result</span><span class="o">.</span><span class="n">aggregate</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
-        <span class="n">correlation_id</span><span class="o">=</span><span class="n">corr_id</span><span class="p">,</span>
-    <span class="p">)</span>
-
-    <span class="c1"># Same correlation_id, different causation_id</span>
-    <span class="k">assert</span> <span class="n">result2</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">correlation_id</span> <span class="o">==</span> <span class="n">corr_id</span>
-    <span class="k">assert</span> <span class="n">result2</span><span class="o">.</span><span class="n">events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">causation_id</span> <span class="o">!=</span> <span class="n">first_cause</span>
-    <span class="k">return</span> <span class="n">result2</span>
-</code></pre></div>
+direct call in a test or a script. <a href="../../guides/observability/correlation-and-causation/#automatic-bridging-in-subscribers">Automatic bridging in subscribers</a>
+says where the Engine looks for the ID.</p>
 <h2 id="key-takeaways">Key Takeaways</h2>
 <ul>
 <li><strong><code>correlation_id</code></strong> groups all messages from one business operation.
@@ -3768,8 +3550,7 @@ explicitly:</p>
 <hr />
 <div class="admonition tip">
 <p class="admonition-title">Related reading</p>
-<p><strong>Complete guide:</strong> <a href="../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>: End-to-end guide covering HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service propagation.</p>
-<p><strong>Guide:</strong> <a href="../../guides/domain-behavior/message-tracing/">Message Tracing</a>: How-to guide with code examples for setting up tracing.</p>
+<p><strong>Guide:</strong> <a href="../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>: Supply, read, trace and test the IDs, and see them in HTTP headers, OTEL spans, the Observatory and logs.</p>
 <p><strong>Reference:</strong> <a href="../../reference/cli/data/events/"><code>protean events trace</code></a>: CLI command for following causal chains.</p>
 <p><strong>Internals:</strong> <a href="../../concepts/internals/event-sourcing/#causation-chain-traversal">Causation Chain Traversal</a>: Algorithm details for <code>trace_causation</code>, <code>trace_effects</code>, and <code>build_causation_tree</code>.</p>
 <p><strong>Related patterns:</strong></p>

@@ -111,7 +111,7 @@ When `PROTEAN_ENV=memory`, the `[memory]` section is deep-merged on top of the b
 
 ### 3. The `--protean-env` Pytest Option
 
-Protean's pytest plugin registers a `--protean-env` CLI option (default: `test`) that sets `PROTEAN_ENV` before test collection. Domain instances read `domain.toml` at construction time, and pytest imports domain modules during collection, so the overlay that the option names applies to every domain:
+Protean's pytest plugin registers a `--protean-env` CLI option (default: `test`) that sets `PROTEAN_ENV` before pytest loads `conftest.py`. Domain instances read `domain.toml` at construction time, so the overlay that the option names applies to a domain imported in a `conftest.py` or a test module:
 
 ```
 # Real adapters (default)
@@ -121,7 +121,7 @@ pytest                            # PROTEAN_ENV=test
 pytest --protean-env memory       # PROTEAN_ENV=memory
 ```
 
-Test code and `conftest.py` stay the same in both modes. The plugin sets `PROTEAN_ENV` only when it is unset, so a `PROTEAN_ENV` already set in your shell wins over the option and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
+Test code and `conftest.py` stay the same in both modes. The option replaces a `PROTEAN_ENV` already set in your shell. A plain `pytest` keeps the shell's value, as the [plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/#cli-options) describes.
 
 ______________________________________________________________________
 
@@ -129,29 +129,9 @@ ______________________________________________________________________
 
 ### Step 1: Add the `[memory]` Overlay to `domain.toml`
 
-Append to your existing `domain.toml`:
+Append the `[memory]` section of the [overlay file](#2-environment-overlays-in-domaintoml) above to your existing `domain.toml`.
 
-```
-# ──────────────────────────────────────────────
-# Memory overrides (PROTEAN_ENV=memory)
-# Fast in-memory adapters for quick test feedback.
-# No Docker, PostgreSQL, Redis, or Message DB required.
-# ──────────────────────────────────────────────
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.event_store]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
-```
-
-If your application has multiple bounded contexts, add this block to each domain's `domain.toml`. The block is identical across domains since memory adapters need no domain-specific configuration.
+If your application has multiple bounded contexts, add the section to each domain's `domain.toml`. It is identical across domains, because memory adapters need no domain-specific configuration.
 
 ### Step 2: Run Tests in Memory Mode
 

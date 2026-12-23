@@ -354,7 +354,7 @@ async def create_order(request: Request, payload: dict):
 
 `DomainContextMiddleware` already uses the `X-Correlation-ID` header, or `X-Request-ID` when that is missing, as the default correlation ID. Pass `correlation_id` yourself when the ID comes from somewhere else, or when it must win over an `X-Correlation-ID` header.
 
-See [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md) for the full guide.
+See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) for the full guide.
 
 ______________________________________________________________________
 

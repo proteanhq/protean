@@ -267,28 +267,11 @@ A boolean flag indicating whether the event should be processed asynchronously (
 
 #### `correlation_id`
 
-A string identifier that is constant across an entire causal chain of messages. Every command and event spawned from a single business operation shares the same `correlation_id`. It answers: *"Which business operation does this message belong to?"*
-
-The `correlation_id` is typically generated at the earliest entry point (often the API gateway or frontend) and passed into `domain.process()`. If no external ID is provided, Protean auto-generates one (UUID4 hex, 32 characters).
-
-```
-# fragment
-# Pass an external correlation ID
-domain.process(
-    PlaceOrder(customer_id="cust-123"),
-    correlation_id=request.headers["X-Correlation-ID"],
-)
-```
-
-See [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md) for details on how correlation IDs propagate through the system.
+A string that every command and event of one business operation shares. See [Correlation and causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md).
 
 #### `causation_id`
 
-The message ID (`headers.id`) of the immediate parent message that caused this one. It answers: *"What directly triggered this message?"*
-
-For example, when a command handler raises an event, the event's `causation_id` is the command's `headers.id`. When an event handler dispatches a new command, that command's `causation_id` is the event's `headers.id`. Root messages (the first command in a chain) have `causation_id = None`.
-
-Together with `correlation_id`, `causation_id` lets you reconstruct the full causation tree for any business operation.
+The message ID (`headers.id`) of the message that directly caused this one, or `None` for the first message in a chain. See [Propagation rules](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#propagation-rules).
 
 ## Payload
 
@@ -598,7 +581,7 @@ See also
 
 **Guides:**
 
-- [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): Track the full causal chain of commands and events with correlation and causation IDs.
+- [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Track the full causal chain of commands and events.
 - [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md): Transforming old event payloads to current schemas.
 
 **Patterns:**

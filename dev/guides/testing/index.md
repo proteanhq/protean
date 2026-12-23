@@ -30,11 +30,11 @@ Each layer tests more of the application than the layer before it. Domain model 
 The goal is **100% test coverage** on all business logic:
 
 - **Always cover:** Aggregates, entities, value objects, invariants, domain services, commands, command handlers, event handlers, application services, projections, projectors.
-- **Exclude from coverage targets:** Configuration files (`domain.toml`), framework setup, adapter wiring, `__init__.py` files, and infrastructure bootstrapping code.
+- **Exclude from coverage targets:** Framework setup, adapter wiring, `__init__.py` files, and infrastructure bootstrapping code.
 
 ## Pytest Plugin and `DomainFixture`
 
-Protean ships with a **pytest plugin** that is automatically activated when Protean is installed. It sets `PROTEAN_ENV` from the `--protean-env` option before test collection (so `domain.toml` environment overlays are applied) and registers standard test-category markers. The plugin sets `PROTEAN_ENV` only when it is unset, so a value already set in your shell wins over the option. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
+Protean ships with a **pytest plugin** that is automatically activated when Protean is installed. It sets `PROTEAN_ENV` from the `--protean-env` option before pytest loads `conftest.py` (so `domain.toml` environment overlays are applied) and registers standard test-category markers. The option replaces a `PROTEAN_ENV` already set in your shell.
 
 Protean also provides `DomainFixture`, a test lifecycle manager that initializes the domain, sets up and tears down the database schema, and after each test clears the data in the database providers, the brokers and the event store. Caches keep their data. See [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md) for full details and recipes.
 

@@ -2011,6 +2011,8 @@
       
         
       
+        
+      
     
     
     
@@ -2631,7 +2633,7 @@ complete, current book state.</p>
 <tbody>
 <tr>
 <td><code>BookAdded</code></td>
-<td><code>book_id</code>, <code>title</code>, <code>author</code>, <code>price</code></td>
+<td><code>book_id</code>, <code>title</code>, <code>author</code>, <code>price_amount</code></td>
 </tr>
 <tr>
 <td><code>BookPriceUpdated</code></td>
@@ -2661,38 +2663,38 @@ state</em> of the aggregate after each change:</p>
 <p>Every time a Book is persisted, Protean automatically generates a fact
 event with the full state.</p>
 <h2 id="enabling-fact-events">Enabling Fact Events</h2>
-<p>Add <code>fact_events=True</code> to the <code>Book</code> class in <code>bookshelf/models.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+<p>Add <code>fact_events=True</code> to the <code>Book</code> class in <code>bookshelf/models.py</code>. The rest
+of the class stays as it is:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"author"</span><span class="p">),</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"isbn"</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="p">],</span>
+<span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
-    <span class="n">price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">price</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
 
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">add_to_catalog</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">author</span><span class="p">,</span> <span class="n">isbn</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">""</span><span class="p">):</span>
-        <span class="n">book</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span>
-            <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span>
-            <span class="n">author</span><span class="o">=</span><span class="n">author</span><span class="p">,</span>
-            <span class="n">isbn</span><span class="o">=</span><span class="n">isbn</span><span class="p">,</span>
-            <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
-            <span class="n">description</span><span class="o">=</span><span class="n">description</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">book</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add_to_catalog</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">BookAdded</span><span class="p">(</span>
-                <span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-                <span class="n">title</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
-                <span class="n">author</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
-                <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
+                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">title</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
+                <span class="n">author</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
+                <span class="n">price_amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
-        <span class="k">return</span> <span class="n">book</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">update_price</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">new_price</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">new_price</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="n">new_price</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">BookPriceUpdated</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">))</span>
 </code></pre></div>
-<p>You need no other change. Protean now generates a <code>BookFactEvent</code> automatically
-whenever a Book is persisted.</p>
+<p>Protean now generates a <code>BookFactEvent</code> whenever a Book is persisted.</p>
 <h2 id="building-a-report-projection">Building a Report Projection</h2>
 <p>The marketing dashboard needs a <code>BookReport</code> projection populated from
 fact events. Add it to <code>bookshelf/projections.py</code>:</p>
@@ -2709,14 +2711,23 @@ fact events. Add it to <code>bookshelf/projections.py</code>:</p>
     <span class="n">price</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
 </code></pre></div>
+<p>Create its table:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+Database<span class="w"> </span>tables<span class="w"> </span>created<span class="w"> </span>successfully.
+</code></pre></div>
 <h2 id="consuming-fact-events">Consuming Fact Events</h2>
 <p>Protean writes each fact event to its own event store stream,
 <code>bookshelf::book-fact-&lt;id&gt;</code>, beside the book's delta events in
 <code>bookshelf::book-&lt;id&gt;</code>. The server delivers both kinds on the <code>bookshelf::book</code>
 stream category, so an event handler that is part of <code>Book</code> receives delta
-events and fact events. The handler below skips the delta events. Add it to
-<code>bookshelf/handlers.py</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookReportHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+events and fact events. The handler below skips the delta events.</p>
+<p>Import the projection at the top of <code>bookshelf/handlers.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.projections</span><span class="w"> </span><span class="kn">import</span> <span class="n">BookReport</span>
+</code></pre></div>
+<p>Then add the handler to the same file:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BookReportHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Consumes fact events to maintain the BookReport projection.</span>
 
 <span class="sd">    Each fact event contains the complete current state, so we simply</span>
@@ -2734,40 +2745,46 @@ events and fact events. The handler below skips the delta events. Add it to
             <span class="k">return</span>
 
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">BookReport</span><span class="p">)</span>
+        <span class="n">price</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
             <span class="n">report</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">title</span>
             <span class="n">report</span><span class="o">.</span><span class="n">author</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">author</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">price</span>
             <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># isbn is optional</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">BookReport</span><span class="p">(</span>
                 <span class="n">book_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
                 <span class="n">title</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
                 <span class="n">author</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
-                <span class="n">price</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="p">,</span>
+                <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
                 <span class="n">isbn</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>  <span class="c1"># isbn is optional</span>
             <span class="p">)</span>
 
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 </code></pre></div>
 <p>The handler receives the complete state and can overwrite the projection. It
-does not need to track deltas.</p>
+does not need to track deltas. <code>Book</code> holds its price as a <code>Money</code> value object,
+so <code>event.price</code> is a <code>Money</code> too, and the handler stores its <code>amount</code> in the
+projection's <code>price</code> field.</p>
 <h2 id="verifying">Verifying</h2>
-<p>The Full Source runs this check when you run it as a script:</p>
-<div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+<p>The Full Source below holds only the elements this chapter uses, in one file.
+It runs this check when you run it as a script:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="n">book_repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span>
 
         <span class="c1"># Add a book: triggers both the BookAdded event and a fact event</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"=== Adding a Book ==="</span><span class="p">)</span>
-        <span class="n">gatsby</span> <span class="o">=</span> <span class="n">Book</span><span class="o">.</span><span class="n">add_to_catalog</span><span class="p">(</span>
+        <span class="n">gatsby</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span>
             <span class="n">title</span><span class="o">=</span><span class="s2">"The Great Gatsby"</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="s2">"F. Scott Fitzgerald"</span><span class="p">,</span>
             <span class="n">isbn</span><span class="o">=</span><span class="s2">"9780743273565"</span><span class="p">,</span>
-            <span class="n">price</span><span class="o">=</span><span class="mf">12.99</span><span class="p">,</span>
+            <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">),</span>
         <span class="p">)</span>
+        <span class="n">gatsby</span><span class="o">.</span><span class="n">add_to_catalog</span><span class="p">()</span>
         <span class="n">book_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">gatsby</span><span class="p">)</span>
 
         <span class="c1"># Update price: triggers a new fact event with complete state</span>
@@ -2781,11 +2798,11 @@ does not need to track deltas.</p>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Fact events in stream: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">fact_messages</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">fact_messages</span><span class="p">:</span>
             <span class="n">event</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">to_domain_object</span><span class="p">()</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Title: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">, Price: $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Title: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">, Price: $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">fact_messages</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span>  <span class="c1"># One per state change</span>
         <span class="n">last_fact</span> <span class="o">=</span> <span class="n">fact_messages</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">to_domain_object</span><span class="p">()</span>
-        <span class="k">assert</span> <span class="n">last_fact</span><span class="o">.</span><span class="n">price</span> <span class="o">==</span> <span class="mf">15.99</span>
+        <span class="k">assert</span> <span class="n">last_fact</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="o">==</span> <span class="mf">15.99</span>
         <span class="k">assert</span> <span class="n">last_fact</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"The Great Gatsby"</span>
 
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>
@@ -2806,7 +2823,7 @@ feeds a marketing dashboard. In the next chapter, we will enter
 production operations, starting with message tracing.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>bookshelf.py after chapter 15</summary>
+<summary>Chapter 15 in one file</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 15: Fact Events and the Reporting Pipeline</span>
 
 <span class="sd">Demonstrates how fact events provide a snapshot of aggregate state after every</span>
@@ -2817,49 +2834,68 @@ production operations, starting with message tracing.</p>
 <span class="sd">domain events.</span>
 <span class="sd">"""</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">EventHandler</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">handle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">Domain</span><span class="p">,</span>
+    <span class="n">Event</span><span class="p">,</span>
+    <span class="n">EventHandler</span><span class="p">,</span>
+    <span class="n">Index</span><span class="p">,</span>
+    <span class="n">Projection</span><span class="p">,</span>
+    <span class="n">ValueObject</span><span class="p">,</span>
+    <span class="n">handle</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Book"</span><span class="p">):</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">price</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">price_amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BookPriceUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Book"</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">new_price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"author"</span><span class="p">),</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"isbn"</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="p">],</span>
+<span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
-    <span class="n">price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">price</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
 
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">add_to_catalog</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">author</span><span class="p">,</span> <span class="n">isbn</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">""</span><span class="p">):</span>
-        <span class="n">book</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span>
-            <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span>
-            <span class="n">author</span><span class="o">=</span><span class="n">author</span><span class="p">,</span>
-            <span class="n">isbn</span><span class="o">=</span><span class="n">isbn</span><span class="p">,</span>
-            <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
-            <span class="n">description</span><span class="o">=</span><span class="n">description</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">book</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add_to_catalog</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">BookAdded</span><span class="p">(</span>
-                <span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-                <span class="n">title</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
-                <span class="n">author</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
-                <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
+                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">title</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
+                <span class="n">author</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
+                <span class="n">price_amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
-        <span class="k">return</span> <span class="n">book</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">update_price</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">new_price</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">new_price</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="n">new_price</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">BookPriceUpdated</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">))</span>
 
 
 
@@ -2898,19 +2934,20 @@ production operations, starting with message tracing.</p>
             <span class="k">return</span>
 
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">BookReport</span><span class="p">)</span>
+        <span class="n">price</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
             <span class="n">report</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">title</span>
             <span class="n">report</span><span class="o">.</span><span class="n">author</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">author</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">price</span>
             <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># isbn is optional</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">BookReport</span><span class="p">(</span>
                 <span class="n">book_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
                 <span class="n">title</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
                 <span class="n">author</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
-                <span class="n">price</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="p">,</span>
+                <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
                 <span class="n">isbn</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>  <span class="c1"># isbn is optional</span>
             <span class="p">)</span>
 
@@ -2928,12 +2965,13 @@ production operations, starting with message tracing.</p>
 
         <span class="c1"># Add a book: triggers both the BookAdded event and a fact event</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"=== Adding a Book ==="</span><span class="p">)</span>
-        <span class="n">gatsby</span> <span class="o">=</span> <span class="n">Book</span><span class="o">.</span><span class="n">add_to_catalog</span><span class="p">(</span>
+        <span class="n">gatsby</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span>
             <span class="n">title</span><span class="o">=</span><span class="s2">"The Great Gatsby"</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="s2">"F. Scott Fitzgerald"</span><span class="p">,</span>
             <span class="n">isbn</span><span class="o">=</span><span class="s2">"9780743273565"</span><span class="p">,</span>
-            <span class="n">price</span><span class="o">=</span><span class="mf">12.99</span><span class="p">,</span>
+            <span class="n">price</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">),</span>
         <span class="p">)</span>
+        <span class="n">gatsby</span><span class="o">.</span><span class="n">add_to_catalog</span><span class="p">()</span>
         <span class="n">book_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">gatsby</span><span class="p">)</span>
 
         <span class="c1"># Update price: triggers a new fact event with complete state</span>
@@ -2947,11 +2985,11 @@ production operations, starting with message tracing.</p>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Fact events in stream: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">fact_messages</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">fact_messages</span><span class="p">:</span>
             <span class="n">event</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">to_domain_object</span><span class="p">()</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Title: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">, Price: $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Title: </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">, Price: $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">fact_messages</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span>  <span class="c1"># One per state change</span>
         <span class="n">last_fact</span> <span class="o">=</span> <span class="n">fact_messages</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">to_domain_object</span><span class="p">()</span>
-        <span class="k">assert</span> <span class="n">last_fact</span><span class="o">.</span><span class="n">price</span> <span class="o">==</span> <span class="mf">15.99</span>
+        <span class="k">assert</span> <span class="n">last_fact</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="o">==</span> <span class="mf">15.99</span>
         <span class="k">assert</span> <span class="n">last_fact</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"The Great Gatsby"</span>
 
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>

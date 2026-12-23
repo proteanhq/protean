@@ -2200,6 +2200,8 @@
       
         
       
+        
+      
     
     
     
@@ -3312,11 +3314,18 @@ refers only to the package:</p>
 <h2 id="domain-auto-discovery">Domain Auto-Discovery</h2>
 <p>With a package structure, Protean discovers all domain elements
 by scanning the package.</p>
-<p><code>bookshelf/__init__.py</code> only creates the domain. The code that starts the
-application imports <code>domain</code> from the package and calls <code>init()</code> once. In the
-next chapter, that is the API module:</p>
+<p><code>bookshelf/__init__.py</code> only creates the domain. The process that runs the
+application calls <code>init()</code> once, when it starts. The <code>protean</code> commands call it
+for you. In the next chapter, the API calls it in the function that FastAPI runs
+at startup, called the lifespan:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>  <span class="c1"># traverse=True by default: scans bookshelf/ for elements</span>
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lifespan</span><span class="p">(</span><span class="n">app</span><span class="p">:</span> <span class="n">FastAPI</span><span class="p">):</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>  <span class="c1"># traverse=True by default: scans bookshelf/ for elements</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 </code></pre></div>
 <p><code>domain.init()</code> finds every <code>Aggregate</code>, <code>Command</code>, <code>Event</code> and other element
 class declared in any module of the <code>bookshelf/</code> package.</p>

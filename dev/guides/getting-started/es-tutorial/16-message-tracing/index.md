@@ -143,15 +143,7 @@ def trace(
     return chain, effects, tree
 ```
 
-The `CausationNode` tree structure contains:
-
-- `message_id`: The message's unique identifier
-- `message_type`: The event or command type string
-- `kind`: `"EVENT"` or `"COMMAND"`
-- `stream`: The stream the message was written to
-- `time`: When it was written, from `isoformat()`
-- `global_position`: Its position across the whole event store
-- `children`: List of `CausationNode` children
+Each node in the tree is a [`CausationNode`](https://docs.proteanhq.com/dev/api/ports/event-store/#causationnode).
 
 ## Automatic Propagation
 

@@ -2,7 +2,7 @@
 
 CQRS ES
 
-Every command and event in Protean carries two tracing identifiers (`correlation_id` and `causation_id`) that let you reconstruct the full causal history of any business operation. This guide covers how the IDs are generated, how they propagate, how to supply them from external callers, and how every observability layer (logging, OTEL, Observatory) uses them.
+Every command and event in Protean carries two tracing identifiers (`correlation_id` and `causation_id`) that let you reconstruct the full causal history of any business operation.
 
 ## The out-of-the-box guarantee
 
@@ -194,6 +194,8 @@ PlaceOrder [corr=ext-123, cause=None]                <-- root command
 | Command handler raises event                    | Inherited from command            | Command's `headers.id` |
 | Event handler dispatches new command            | Inherited from event              | Event's `headers.id`   |
 
+Before it invokes a command handler or an event handler, Protean stores the handled message in `g.message_in_context`. Every message that the handler creates takes its IDs from there, so synchronous and asynchronous processing produce the same chain.
+
 ### Where the IDs live
 
 Both IDs are stored in `DomainMeta`, the domain-specific section of message metadata:
@@ -216,7 +218,7 @@ def trace_ids(event, message):
 
 ### Traversing the chain programmatically
 
-The event store provides three methods for causation chain traversal:
+The event store has three methods that follow the chain:
 
 ```
 def traverse(some_message, command_message):
@@ -230,12 +232,17 @@ def traverse(some_message, command_message):
     effects = store.trace_effects(command_message)
     # Returns downstream events/commands in chronological order
 
+    # Find only the messages the command caused directly
+    direct = store.trace_effects(command_message, recursive=False)
+
     # Build the full tree for a correlation ID
     root = store.build_causation_tree("ext-123")
     # Returns a CausationNode with .children recursively populated
 
-    return chain, effects, root
+    return chain, effects, direct, root
 ```
+
+`trace_causation()` and `trace_effects()` take a `Message` or a message ID string, such as `"myapp::order-abc123-0.1"`. `trace_causation()` returns the root command first and the message you passed last. `trace_effects()` orders the effects by `global_position` and leaves out the message you passed. `build_causation_tree()` returns the root [`CausationNode`](https://docs.proteanhq.com/dev/api/ports/event-store/#causationnode), or `None` when no message has that correlation ID.
 
 To get the whole chain in causal order, call `domain.correlation_trace()`. It wraps `build_causation_tree()` and flattens the tree into a depth-first, pre-order list (each parent appears before its effects):
 
@@ -275,6 +282,27 @@ def check_order_chain(correlation_id):
 
 `assert_chain()` raises `AssertionError` with the expected and actual sequences when the length or any type does not match. You can check an end-to-end causation flow in a single assertion.
 
+The [test DSL](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) takes a `correlation_id` too. Pass the same ID to each `process()` call to group the commands under one business operation. Each call starts its own causation chain, so the command it processes has `causation_id=None`. `Order` in this example is an event-sourced aggregate:
+
+```
+from protean.testing import given
+
+
+def place_and_reserve():
+    result = given(Order).process(
+        PlaceOrder(customer_id="cust-1", items=[{"sku": "BOOK-1", "qty": 2}]),
+        correlation_id="checkout-42",
+    )
+    assert result.events.types == [OrderPlaced]
+
+    # Group the next command under the same correlation_id
+    result.process(
+        ReserveInventory(order_id=result.aggregate.id),
+        correlation_id="checkout-42",
+    )
+    return result
+```
+
 ### CLI inspection
 
 Follow a causal chain from the terminal:
@@ -287,6 +315,8 @@ protean events trace "ext-123" --domain=myapp
 protean events trace "ext-123" --flat --domain=myapp
 ```
 
+[`protean events`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md) describes the command's options and output, and the `--trace` flag that adds both IDs to `protean events read` and `protean events search`.
+
 ______________________________________________________________________
 
 ## Service boundary handling
@@ -295,7 +325,7 @@ When one Protean service consumes events from another via subscribers, the corre
 
 ### Automatic bridging in subscribers
 
-When the server processes an incoming broker message, it extracts the `correlation_id` from the message's `metadata.domain.correlation_id` and sets it on the processing context. If the external message has no correlation ID, the server generates a fresh UUID, so the chain within the consuming service is still fully traced.
+When the server processes an incoming broker message, it reads the correlation ID from `metadata.domain.correlation_id`, then from `metadata.correlation_id`, then from a top-level `correlation_id`. It sets the first ID it finds on the processing context. If the external message has no correlation ID, the server generates a fresh UUID, so the chain within the consuming service is still fully traced.
 
 ```
 class PaymentSubscriber(Subscriber, stream="payments"):
@@ -376,41 +406,7 @@ ______________________________________________________________________
 
 ## Structured logging setup
 
-`Domain.init()` auto-configures logging and installs the correlation integrations: `ProteanCorrelationFilter` on the root logger and on each of its handlers, and `protean_correlation_processor` on the structlog pipeline. Every log record emitted during message processing includes `correlation_id` and `causation_id` fields. You do not need to wire anything by hand.
-
-For the full setup, config keys, and the wide event schema, see the [Logging guide](https://docs.proteanhq.com/dev/guides/server/logging/index.md) and the [Logging reference](https://docs.proteanhq.com/dev/reference/logging/index.md).
-
-### Manual wiring when auto-configuration is disabled
-
-When `PROTEAN_NO_AUTO_LOGGING=1` is set, or when the framework is embedded in an application that manages its own logging, wire the integrations explicitly:
-
-```
-import logging
-
-from protean.integrations.logging import ProteanCorrelationFilter
-
-for handler in logging.getLogger().handlers:
-    handler.addFilter(ProteanCorrelationFilter())
-```
-
-Attach the filter to each handler on the root logger. A filter on a logger runs only for records logged on that logger, so a filter on the root logger misses records from child loggers such as `logging.getLogger("myapp.orders")`.
-
-```
-import structlog
-
-from protean.integrations.logging import protean_correlation_processor
-
-structlog.configure(
-    processors=[
-        protean_correlation_processor,
-        structlog.dev.ConsoleRenderer(),
-    ]
-)
-```
-
-### Safe when no context is active
-
-Both integrations check for an active domain context and a `g.message_in_context` before reading IDs. When no context is available (e.g., during startup or in a background thread), both fields default to `""` so formatters never raise `KeyError`. When no message is in scope, both integrations fall back to `g.correlation_id` / `g.causation_id`. `g.correlation_id` and `g.causation_id` are the documented extension point for HTTP middleware, CLI commands, and background jobs that need logs tagged before any domain message exists.
+`Domain.init()` configures logging so that every log record emitted while Protean processes a message carries `correlation_id` and `causation_id`. To add the fields to a logging setup of your own, see [Disable auto-configuration](https://docs.proteanhq.com/dev/guides/server/logging/#disable-auto-configuration).
 
 ______________________________________________________________________
 
@@ -435,8 +431,6 @@ ______________________________________________________________________
 See also
 
 **Pattern:** [Message Tracing in Event-Driven Systems](https://docs.proteanhq.com/dev/patterns/message-tracing/index.md): Design considerations, format decisions, and multi-service strategies.
-
-**Guide:** [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): How-to guide for setting up tracing, accessing trace IDs, and using the test DSL.
 
 **Guide:** [OpenTelemetry Integration](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md): Full span catalog, metrics, APM setup, and TraceParent propagation.
 

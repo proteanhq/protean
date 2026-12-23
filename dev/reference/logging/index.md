@@ -128,6 +128,8 @@ When `level` is empty and `PROTEAN_LOG_LEVEL` is unset, Protean picks a default 
 
 Only an explicit `development` environment selects `DEBUG`. To see the framework's `DEBUG` lines with no environment set, set `PROTEAN_ENV=development` or `PROTEAN_LOG_LEVEL=DEBUG`, pass the global flag as `protean --log-level DEBUG <command>`, or set `level = "DEBUG"` under `[logging]` in `domain.toml`.
 
+At `INFO`, Protean holds the `protean.core` and `protean.adapters` loggers at `WARNING`, so their `INFO` lines, such as `Executing use case`, do not show.
+
 ______________________________________________________________________
 
 ## CLI flags
@@ -183,7 +185,7 @@ configure_logging(
 )
 ```
 
-Installs handlers, configures structlog, and puts a `ProcessorFormatter` on each handler. The formatter renders `get_logger()` events and stdlib `logging.getLogger()` records with the same renderer. Its `foreign_pre_chain` adds the logger name, level and timestamp to a stdlib record.
+Installs handlers, configures structlog, and puts a `ProcessorFormatter` on each handler. The formatter renders `get_logger()` events and stdlib `logging.getLogger()` records with the same renderer. Its `foreign_pre_chain` adds the logger name, level and timestamp to a stdlib record. A direct call does not read `domain.toml`.
 
 | Parameter          | Type             | Default | Description              |
 | ------------------ | ---------------- | ------- | ------------------------ |
@@ -212,6 +214,13 @@ Merges `domain.toml [logging]` with explicit kwargs, calls `configure_logging()`
 - `OTelTraceContextFilter` + `protean_otel_processor` when `telemetry.enabled = true`
 
 Idempotent, calling it again replaces handlers and de-duplicates filters.
+
+The filters go on the handlers the root logger has at the time of the call. Add them yourself to these handlers:
+
+- a handler your application adds to the root logger afterwards
+- a handler your `dictConfig` puts on a named logger or on a logger that sets `propagate = False`
+
+The file you pass to `--log-config` has to declare `ProteanRedactionFilter` itself when you need redaction, because the flag passes no `redact` list. A later direct call to `configure_logging()` replaces the root handlers and leaves the new ones without the correlation filter. Call `Domain.configure_logging()` again to attach it.
 
 ### `get_logger`
 
@@ -299,23 +308,24 @@ One wide event per handled command, event, query, or projector invocation.
 
 Emitted once per successful or slow handler execution.
 
-| Field                  | Type                           | Notes                                                                               |
-| ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------- |
-| `kind`                 | \`"command"                    | "event"                                                                             |
-| `message_type`         | `str`                          | e.g. `"Orders.PlaceOrder.v1"`. Uses `__type__` when set, else `__class__.__name__`. |
-| `message_id`           | `str`                          | Message envelope id; `""` when the message has no envelope headers.                 |
-| `aggregate`            | `str`                          | Aggregate class name; `""` for handlers without a `part_of`.                        |
-| `aggregate_id`         | `str`                          | Extracted from the message stream when deducible; `""` otherwise.                   |
-| `events_raised`        | `list[str]`                    | Event class names raised during the handler.                                        |
-| `events_raised_count`  | `int`                          | `len(events_raised)`.                                                               |
-| `repo_operations`      | `{"loads": int, "saves": int}` | Repository load / save counts.                                                      |
-| `uow_outcome`          | \`"committed"                  | "rolled_back"                                                                       |
-| `handler`              | `str`                          | `"ClassName.method"`.                                                               |
-| `duration_ms`          | `float`                        | Handler duration, rounded to 2 decimals.                                            |
-| `status`               | \`"ok"                         | "slow"                                                                              |
-| `error_type`           | \`str                          | None\`                                                                              |
-| `error_message`        | \`str                          | None\`                                                                              |
-| **Application fields** | any                            | Everything passed to `bind_event_context()` in the handler.                         |
+| Field                  | Type                           | Notes                                                                                                                                                                                                                                                               |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                 | \`"command"                    | "event"                                                                                                                                                                                                                                                             |
+| `message_type`         | `str`                          | e.g. `"Orders.PlaceOrder.v1"`. Uses `__type__` when set, else `__class__.__name__`.                                                                                                                                                                                 |
+| `message_id`           | `str`                          | Message envelope id; `""` when the message has no envelope headers.                                                                                                                                                                                                 |
+| `aggregate`            | `str`                          | Aggregate class name; `""` for handlers without a `part_of`.                                                                                                                                                                                                        |
+| `aggregate_id`         | `str`                          | Extracted from the message stream when deducible; `""` otherwise.                                                                                                                                                                                                   |
+| `events_raised`        | `list[str]`                    | Event class names raised during the handler.                                                                                                                                                                                                                        |
+| `events_raised_count`  | `int`                          | `len(events_raised)`.                                                                                                                                                                                                                                               |
+| `repo_operations`      | `{"loads": int, "saves": int}` | Repository load / save counts.                                                                                                                                                                                                                                      |
+| `uow_outcome`          | \`"committed"                  | "rolled_back"                                                                                                                                                                                                                                                       |
+| `handler`              | `str`                          | `"ClassName.method"`.                                                                                                                                                                                                                                               |
+| `duration_ms`          | `float`                        | Handler duration, rounded to 2 decimals.                                                                                                                                                                                                                            |
+| `status`               | \`"ok"                         | "slow"                                                                                                                                                                                                                                                              |
+| `error_type`           | \`str                          | None\`                                                                                                                                                                                                                                                              |
+| `error_message`        | \`str                          | None\`                                                                                                                                                                                                                                                              |
+| `request_id`           | `str`                          | The `request_id` of the HTTP request in progress, as on [`protean.access.http`](#proteanaccesshttp). Present only when the handler runs in the domain context that `DomainContextMiddleware` opened. A `request_id` that the application bound for this event wins. |
+| **Application fields** | any                            | Everything passed to `bind_event_context()` in the handler.                                                                                                                                                                                                         |
 
 #### `access.handler_failed`
 
@@ -382,7 +392,7 @@ Emitted on responses with status `< 500`.
 | `route_name`                | `str`            | FastAPI route name, `""` when no route matched.                                                                                                                                             |
 | `route_pattern`             | `str`            | FastAPI route pattern (e.g. `"/orders/{id}"`).                                                                                                                                              |
 | `request_id`                | `str`            | Value of the incoming `X-Request-ID` header or an auto-generated hex (max 200 chars).                                                                                                       |
-| `correlation_id`            | `str`            | Resolved correlation ID (header, used domain correlation, or auto-generated). Empty when no domain context.                                                                                 |
+| `correlation_id`            | `str`            | The correlation ID in the `X-Correlation-ID` response header: the ID the last command used, or else the request header's ID or an auto-generated one. Empty when no domain context.         |
 | `commands_dispatched`       | `list[str]`      | Type names of commands processed by `domain.process()` during the request, in dispatch order.                                                                                               |
 | `commands_dispatched_count` | `int`            | `len(commands_dispatched)`.                                                                                                                                                                 |
 | `client_ip`                 | `str`            | First hop of `X-Forwarded-For`, else direct peer, else `""`.                                                                                                                                |

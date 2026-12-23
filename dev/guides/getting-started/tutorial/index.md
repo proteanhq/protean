@@ -1,6 +1,6 @@
 # Tutorial: Building Bookshelf
 
-We build **Bookshelf**, a complete online bookstore, with Protean. By the end, we will have a production-ready application with aggregates, value objects, commands, events, projections, a FastAPI web layer, async background processing, external integrations, operational tooling, and tests.
+We build **Bookshelf**, an online bookstore, with Protean. The tutorial starts with one aggregate in one file and ends with a tested package that has a web API, a PostgreSQL database and background processing.
 
 ## What We Will Build
 
@@ -16,6 +16,25 @@ We build **Bookshelf**, a complete online bookstore, with Protean. By the end, w
 - **Domain services** for cross-aggregate business logic
 - **External integrations** via subscribers
 - **Production operations**: Message tracing, dead-letter queues, monitoring, and priority lanes
+
+## The Tests We Will Write
+
+By the end, we will have these test files. Chapter 11 creates the first seven files. Chapters 13, 14 and 20 each add one.
+
+| What we build                                 | Chapters | Test file                        |
+| --------------------------------------------- | -------- | -------------------------------- |
+| The `Money` value object                      | 2        | `tests/test_value_objects.py`    |
+| The `Order` aggregate and its business rules  | 3–4      | `tests/test_invariants.py`       |
+| The `AddBook` command and its handler         | 5        | `tests/test_commands.py`         |
+| Events, and the inventory that reacts to them | 6        | `tests/test_events.py`           |
+| The `BookCatalog` projection                  | 7        | `tests/test_projections.py`      |
+| The FastAPI endpoints                         | 10       | `tests/test_api.py`              |
+| An order from the catalog to confirmation     | 11       | `tests/test_integration.py`      |
+| The order fulfillment domain service          | 13       | `tests/test_domain_services.py`  |
+| The subscriber for the distributor's messages | 14       | `tests/test_subscribers.py`      |
+| The process manager for order fulfillment     | 20       | `tests/test_process_managers.py` |
+
+These tests run in memory. We run the parts from the other chapters by hand: PostgreSQL, the background server, fact events, message tracing, dead-letter queues, monitoring, priority lanes and the storefront queries.
 
 ## The five parts
 

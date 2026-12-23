@@ -1628,8 +1628,6 @@
       
         
       
-        
-      
     
     
     
@@ -1816,34 +1814,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4301,6 +4271,8 @@
       
         
       
+        
+      
     
     
     
@@ -4910,8 +4882,8 @@ why subscriptions work the way they do, see
 <p>A profile is a named bundle of subscription settings. Naming one is the shortest
 way to change how a handler consumes, and it is usually enough:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
-<span class="k">[server]</span>
-<span class="n">subscription_profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"batch"</span>
+<span class="k">[server.subscriptions.OrderReportProjector]</span>
+<span class="n">profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"batch"</span>
 </code></pre></div>
 <p>Five profiles ship with Protean:</p>
 <table>
@@ -4944,15 +4916,15 @@ way to change how a handler consumes, and it is usually enough:</p>
 </tr>
 </tbody>
 </table>
-<p>Set it per handler when only one needs it:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[server.subscriptions.OrderReportProjector]</span>
-<span class="n">subscription_profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"batch"</span>
-</code></pre></div>
+<p>Name the profile under each handler that needs it. A built-in profile named in
+<code>default_subscription_profile</code> under <code>[server]</code> changes nothing, because the
+server-level defaults override it. See the
+<a href="../../../reference/server/configuration/#custom-profiles">caveat</a>.</p>
 <h2 id="override-one-setting">Override one setting</h2>
 <p>You do not need a custom profile to change a single value. Handler-level keys
 win over the profile:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.subscriptions.NotificationHandler]</span>
-<span class="n">subscription_profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"fast"</span>
+<span class="n">profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"fast"</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">25</span><span class="w">          </span><span class="c1"># everything else stays as `fast` sets it</span>
 </code></pre></div>
 <p>Reach for a <strong>custom profile</strong> only when the same combination is wanted by
@@ -4963,7 +4935,7 @@ several handlers:</p>
 <span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
 
 <span class="k">[server.subscriptions.OrderReportProjector]</span>
-<span class="n">subscription_profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"reporting"</span>
+<span class="n">profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"reporting"</span>
 </code></pre></div>
 <p>A custom profile inherits from a built-in, not from another custom profile.
 The full resolution order is in the

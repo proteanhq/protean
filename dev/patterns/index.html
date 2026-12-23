@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -3234,7 +3236,7 @@ them, while a system that only uses DDD terminology does not.</p>
 <li>
 <p><strong><a href="testing-domain-logic-in-isolation/">Testing Domain Logic in Isolation</a></strong>:
   Test aggregates, value objects, and domain services directly, without
-  handlers, repositories, or infrastructure. Domain unit tests should be the
+  handlers, repositories, or infrastructure. Domain model tests should be the
   majority of your test suite.</p>
 </li>
 <li>
@@ -3245,9 +3247,9 @@ them, while a system that only uses DDD terminology does not.</p>
 </li>
 <li>
 <p><strong><a href="testing-event-driven-flows/">Test Event-Driven Flows End-to-End</a></strong>:
-  Three testing levels for event chains: domain unit tests for business logic,
-  sync flow tests for wiring verification, and async E2E tests with the Engine
-  in test mode for subscription and priority lane validation.</p>
+  Three testing levels for event chains: domain model tests for business logic,
+  application tests with sync processing for the wiring, and integration tests
+  with the async engine for subscriptions and priority lanes.</p>
 </li>
 <li>
 <p><strong><a href="setting-up-and-tearing-down-database-for-tests/">Setting Up and Tearing Down Databases</a></strong>:

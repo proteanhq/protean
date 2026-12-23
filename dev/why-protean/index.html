@@ -708,10 +708,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#1-the-domain-compiler" class="md-nav__link">
+  <a href="#1-the-always-valid-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. The domain compiler
+        1. The always-valid domain
       
     </span>
   </a>
@@ -719,10 +719,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-the-always-valid-domain" class="md-nav__link">
+  <a href="#2-progressive-architecture" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. The always-valid domain
+        2. Progressive architecture
       
     </span>
   </a>
@@ -730,10 +730,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-progressive-architecture" class="md-nav__link">
+  <a href="#3-the-domain-compiler" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Progressive architecture
+        3. The domain compiler
       
     </span>
   </a>
@@ -1004,6 +1004,8 @@
       
         
           
+        
+      
         
       
         
@@ -1475,10 +1477,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#1-the-domain-compiler" class="md-nav__link">
+  <a href="#1-the-always-valid-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. The domain compiler
+        1. The always-valid domain
       
     </span>
   </a>
@@ -1486,10 +1488,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-the-always-valid-domain" class="md-nav__link">
+  <a href="#2-progressive-architecture" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. The always-valid domain
+        2. Progressive architecture
       
     </span>
   </a>
@@ -1497,10 +1499,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-progressive-architecture" class="md-nav__link">
+  <a href="#3-the-domain-compiler" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Progressive architecture
+        3. The domain compiler
       
     </span>
   </a>
@@ -1576,32 +1578,7 @@ logic. A few months later the drawing and the code describe different systems.</
 write it in Python as you drew it, and the framework takes care of the rest.</p>
 <p>Four capabilities make that work.</p>
 <hr />
-<h2 id="1-the-domain-compiler">1. The domain compiler</h2>
-<p>Most frameworks treat your domain classes as configuration for database tables or
-API schemas. Protean treats them as a <strong>complete, inspectable specification</strong> of
-your system.</p>
-<p>When you define aggregates, entities, value objects, commands, events, and
-handlers, Protean builds an Intermediate Representation (IR). The IR is a
-portable JSON structure of your whole domain topology: element types,
-relationships, field schemas, event flows, handler wiring, and cluster
-boundaries.</p>
-<div class="highlight"><pre><span></span><code><span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-<span class="c1"># Define your domain elements...</span>
-
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
-<span class="n">ir</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">to_ir</span><span class="p">()</span>
-</code></pre></div>
-<p>The IR is what everything else builds on: architecture documentation, API spec
-generation, contract testing, schema registries, and visual domain exploration.
-Your domain model is not only runtime code. It is a machine-readable
-specification that tools can analyze, compare, and generate from.</p>
-<p><strong>What this means for you.</strong> Define your domain once in Python. Derive
-documentation, API specs, and contracts from it. Detect breaking changes before
-they ship.</p>
-<p><a href="../concepts/internals/ir-specification/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> IR Specification</a></p>
-<hr />
-<h2 id="2-the-always-valid-domain">2. The always-valid domain</h2>
+<h2 id="1-the-always-valid-domain">1. The always-valid domain</h2>
 <p>In most frameworks, validation is something you opt into. You call <code>validate()</code>,
 <code>clean()</code>, or <code>is_valid()</code>, and between those calls your objects can hold any
 state at all. Miss a check and invalid data spreads quietly.</p>
@@ -1670,7 +1647,7 @@ invariant checks inside the block and runs them when the block exits. See
 <a href="../concepts/philosophy/always-valid/#batching-changes-with-atomic_change">Batching changes with <code>atomic_change</code></a>.</p>
 <p><a href="../concepts/philosophy/always-valid/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> The Always-Valid Domain</a></p>
 <hr />
-<h2 id="3-progressive-architecture">3. Progressive architecture</h2>
+<h2 id="2-progressive-architecture">2. Progressive architecture</h2>
 <p>Ambitious systems rarely arrive fully formed, and you do not need to decide your
 final architecture on day one. You add CQRS or event sourcing to each aggregate
 where you need it. An early prototype grows into the product instead of being
@@ -1739,6 +1716,79 @@ commands and projections, and a third is event-sourced, all in the same domain,
 the same codebase, and the same test suite.</p>
 <p><a href="../guides/pathways/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> Choose a Path</a></p>
 <hr />
+<h2 id="3-the-domain-compiler">3. The domain compiler</h2>
+<p>Most frameworks treat your domain classes as configuration for database tables or
+API schemas. Protean treats them as a <strong>complete, inspectable specification</strong> of
+your system.</p>
+<p>When you define aggregates, entities, value objects, commands, events, and
+handlers, Protean builds an Intermediate Representation (IR). The IR is a
+portable JSON structure of your whole domain topology: element types,
+relationships, field schemas, event flows, handler wiring, and cluster
+boundaries.</p>
+<p>This domain has one aggregate and one event:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Ordering"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">total</span><span class="p">))</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p><code>to_ir()</code> returns the IR of an initialized domain:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+<span class="n">ir</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">to_ir</span><span class="p">()</span>
+</code></pre></div>
+<p>This excerpt is part of the entry for <code>OrderPlaced</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"__type__"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Ordering.OrderPlaced.v1"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"__version__"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"element_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EVENT"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"fields"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"standard"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"min_length"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"String"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"standard"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Float"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>protean ir diff</code> compares the domain with an IR you saved earlier. It lists
+each breaking change and exits with status 1, so a CI job can stop the release.
+After you remove <code>total</code> from <code>OrderPlaced</code>, it prints:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--domain<span class="w"> </span>ordering
+...
+Breaking<span class="w"> </span>Changes<span class="w"> </span><span class="o">(</span><span class="m">1</span><span class="o">)</span>:
+<span class="w">  </span>!<span class="w"> </span>Field<span class="w"> </span><span class="s1">'total'</span><span class="w"> </span>removed<span class="w"> </span>from<span class="w"> </span>EVENT<span class="w"> </span><span class="s1">'ordering.OrderPlaced'</span>
+...
+</code></pre></div>
+<p><a href="../guides/compatibility-checking/">Compatibility checking</a> shows how to save
+the IR and run the check in CI.</p>
+<p>The IR is what everything else builds on: architecture documentation, API spec
+generation, contract testing, schema registries, and visual domain exploration.
+Your domain model is not only runtime code. It is a machine-readable
+specification that tools can analyze, compare, and generate from.</p>
+<p><strong>What this means for you.</strong> Define your domain once in Python. Derive
+documentation, API specs, and contracts from it. Detect breaking changes before
+they ship.</p>
+<p><a href="../concepts/internals/ir-specification/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> IR Specification</a></p>
+<hr />
 <h2 id="4-infrastructure-portability">4. Infrastructure portability</h2>
 <p>Your domain model should know nothing about databases, message brokers, or
 caches. In Protean, infrastructure is <strong>configuration</strong>.</p>
@@ -1794,7 +1844,7 @@ promises.</p>
 <h2 id="related-reading">Related reading</h2>
 <ul>
 <li><a href="../reference/applicability/">Applicability charter</a>: The systems Protean is built for, and the ones it is not.</li>
-<li><a href="../concepts/comparisons/">Comparisons</a>: How Protean compares with FastAPI and SQLAlchemy, the <code>eventsourcing</code> library, Axon Framework and Marten.</li>
+<li><a href="../concepts/comparisons/">Comparisons</a>: How Protean compares with FastAPI and SQLAlchemy, Django, the <code>eventsourcing</code> library, KurrentDB, Axon Framework and Marten.</li>
 <li><a href="../reference/guarantees/">Consistency and delivery guarantees</a>: What Protean promises for each store.</li>
 </ul>
 

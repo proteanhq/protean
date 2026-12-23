@@ -72,7 +72,7 @@ protean_subscription_consumer_lag{domain="bookshelf",handler="OrderEventHandler"
 ...
 ```
 
-Connect this to Prometheus and Grafana for production dashboards and alerting.
+The [metrics reference](https://docs.proteanhq.com/dev/reference/server/observability/#prometheus-metrics-get-metrics) lists every metric. Connect the endpoint to Prometheus and Grafana for production dashboards and alerting.
 
 ## Setting Up Alerts
 

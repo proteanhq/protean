@@ -1787,7 +1787,7 @@
   <span class="md-ellipsis">
     
   
-    18. Monitoring Health
+    18. Monitoring Subscription Health
   
 
     
@@ -2008,6 +2008,8 @@
       
         
           
+        
+      
         
       
         
@@ -2788,16 +2790,8 @@ Found<span class="w"> </span><span class="m">1</span><span class="w"> </span>eve
 
     <span class="k">return</span> <span class="n">chain</span><span class="p">,</span> <span class="n">effects</span><span class="p">,</span> <span class="n">tree</span>
 </code></pre></div>
-<p>The <code>CausationNode</code> tree structure contains:</p>
-<ul>
-<li><code>message_id</code>: The message's unique identifier</li>
-<li><code>message_type</code>: The event or command type string</li>
-<li><code>kind</code>: <code>"EVENT"</code> or <code>"COMMAND"</code></li>
-<li><code>stream</code>: The stream the message was written to</li>
-<li><code>time</code>: When it was written, from <code>isoformat()</code></li>
-<li><code>global_position</code>: Its position across the whole event store</li>
-<li><code>children</code>: List of <code>CausationNode</code> children</li>
-</ul>
+<p>Each node in the tree is a
+<a href="../../../../api/ports/event-store/#causationnode"><code>CausationNode</code></a>.</p>
 <h2 id="automatic-propagation">Automatic Propagation</h2>
 <p>Correlation IDs propagate automatically through the system:</p>
 <ol>

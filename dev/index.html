@@ -931,6 +931,8 @@
       
         
       
+        
+      
     
     
     
@@ -1393,10 +1395,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#quality" class="md-nav__link">
+  <a href="#facts-you-can-check" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Quality
+        Facts you can check
       
     </span>
   </a>
@@ -1461,9 +1463,7 @@ where you need them.</p>
 <p><a href="https://github.com/proteanhq/protean/"><img alt="Python" src="assets/external/img.shields.io/pypi/pyversions/protean.3ef80b83.svg"></a>
 <a href="https://pypi.org/project/protean/"><img alt="Release" src="assets/external/img.shields.io/pypi/v/protean.230b2553.svg"></a>
 <a href="https://github.com/proteanhq/protean/actions/workflows/ci.yml"><img alt="Build Status" src="assets/external/github.com/proteanhq/protean/actions/workflows/ci.yml/badge.svg"></a>
-<a href="https://codecov.io/gh/proteanhq/protean"><img alt="Coverage" src="assets/external/codecov.io/gh/proteanhq/protean/graph/badge.6b92be7a.svg"></a>
-<a href="community/quality/"><img alt="Tests" src="assets/external/img.shields.io/badge/tests-20,000+-brightgreen.svg"></a>
-<a href="https://docs.proteanhq.com/community/quality/"><img alt="Maintainability" src="assets/external/img.shields.io/badge/maintainability-A-brightgreen.svg"></a></p>
+<a href="https://codecov.io/gh/proteanhq/protean"><img alt="Coverage" src="assets/external/codecov.io/gh/proteanhq/protean/graph/badge.6b92be7a.svg"></a></p>
 <hr />
 <h2 id="example">Example</h2>
 <p>A blog <code>Post</code> aggregate publishes itself and raises an event. A command
@@ -1539,7 +1539,8 @@ adds an event handler and a read-optimized projection, and runs it in memory.</p
 <p><strong><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m21 9-4-4v3h-7v2h7v3M7 11l-4 4 4 4v-3h7v-2H7z"/></svg></span> Coming from another framework</strong></p>
 <hr />
 <p><a href="concepts/comparisons/">Comparisons</a> sets Protean beside FastAPI with
-SQLAlchemy, the <code>eventsourcing</code> library, Axon and Marten.
+SQLAlchemy, Django, the <code>eventsourcing</code> library, KurrentDB, Axon and
+Marten.
 <a href="guides/pathways/">Choose a path</a> lists the Protean elements
 that Domain-Driven Design, CQRS and event sourcing each use.</p>
 </li>
@@ -1571,38 +1572,18 @@ it covers.</p>
 <p>The <a href="reference/applicability/">applicability charter</a> describes the
 systems Protean is built for and the systems it does not suit.</p>
 <hr />
-<h2 id="quality">Quality</h2>
-<div class="grid cards">
+<h2 id="facts-you-can-check">Facts you can check</h2>
 <ul>
-<li>
-<p><strong><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 2v2h1v14a4 4 0 0 0 4 4 4 4 0 0 0 4-4V4h1V2zm4 14c-.6 0-1-.4-1-1s.4-1 1-1 1 .4 1 1-.4 1-1 1m2-4c-.6 0-1-.4-1-1s.4-1 1-1 1 .4 1 1-.4 1-1 1m1-5h-4V4h4z"/></svg></span> 20,000+ tests</strong></p>
-<hr />
-<p>About three lines of test per line of code. Every pull request runs
-PostgreSQL, Redis and each adapter it touches. Every merge to <code>main</code> runs
-every <a href="community/quality/#at-a-glance">CI backing service</a>.</p>
-</li>
-<li>
-<p><strong><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m23 12-2.44-2.78.34-3.68-3.61-.82-1.89-3.18L12 3 8.6 1.54 6.71 4.72l-3.61.81.34 3.68L1 12l2.44 2.78-.34 3.69 3.61.82 1.89 3.18L12 21l3.4 1.46 1.89-3.18 3.61-.82-.34-3.68zm-13 5-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9z"/></svg></span> Zero lint violations</strong></p>
-<hr />
-<p>Clean Ruff linting and formatting, enforced on every commit through
-pre-commit hooks.</p>
-</li>
-<li>
-<p><strong><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m16 11.78 4.24-7.33 1.73 1-5.23 9.05-6.51-3.75L5.46 19H22v2H2V3h2v14.54L9.5 8z"/></svg></span> A-grade maintainability</strong></p>
-<hr />
-<p>95% of source files score in the highest maintainability tier, at an average
-cyclomatic complexity of 3.38.</p>
-</li>
-<li>
-<p><strong><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M22 13.5c0 1.76-1.3 3.22-3 3.46V20a2 2 0 0 1-2 2h-3.8v-.3a2.7 2.7 0 0 0-2.7-2.7c-1.5 0-2.7 1.21-2.7 2.7v.3H4a2 2 0 0 1-2-2v-3.8h.3C3.79 16.2 5 15 5 13.5s-1.21-2.7-2.7-2.7H2V7a2 2 0 0 1 2-2h3.04c.24-1.7 1.7-3 3.46-3s3.22 1.3 3.46 3H17a2 2 0 0 1 2 2v3.04c1.7.24 3 1.7 3 3.46M17 15h1.5a1.5 1.5 0 0 0 1.5-1.5 1.5 1.5 0 0 0-1.5-1.5H17V7h-5V5.5A1.5 1.5 0 0 0 10.5 4 1.5 1.5 0 0 0 9 5.5V7H4v2.12c1.76.68 3 2.38 3 4.38s-1.25 3.7-3 4.38V20h2.12a4.7 4.7 0 0 1 4.38-3c2 0 3.7 1.25 4.38 3H17z"/></svg></span> Adapters</strong></p>
-<hr />
-<p>Databases, message brokers, event stores and caches, each tested on every
-supported Python version. The <a href="reference/adapters/">adapters reference</a>
-lists them.</p>
-</li>
+<li><strong>Guarantees</strong>: The <a href="reference/guarantees/">guarantees reference</a> states
+  what Protean promises for each store, with the known exceptions.</li>
+<li><strong>Model-checked protocols</strong>: Four protocols have TLA+ specifications in the
+  repository. <a href="reference/guarantees/#how-the-guarantees-are-checked">How the guarantees are checked</a>
+  names them and says what the model checker covers.</li>
+<li><strong>CI database matrix</strong>: The <a href="community/quality/#test-matrix">test matrix</a>
+  lists the databases, brokers and Python versions that CI runs, and when.</li>
+<li><strong>Coverage floor</strong>: The <a href="community/quality/#pipeline-steps">pipeline steps</a>
+  give the coverage that CI requires of each pull request and of <code>main</code>.</li>
 </ul>
-</div>
-<p><a class="md-button" href="community/quality/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> Full quality report</a></p>
 <hr />
 <h2 id="documentation-map">Documentation map</h2>
 <ul>

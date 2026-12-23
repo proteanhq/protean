@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
-  <title>18. Monitoring Health - Protean</title>
+  <title>18. Monitoring Subscription Health - Protean</title>
 
     
       <link rel="stylesheet" href="../../../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="18. Monitoring Health - Protean">
+    <meta property="og:title" content="18. Monitoring Subscription Health - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/guides/getting-started/tutorial/18-monitoring/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="18. Monitoring Health - Protean">
+    <meta name="twitter:title" content="18. Monitoring Subscription Health - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              18. Monitoring Health
+              18. Monitoring Subscription Health
             
           </span>
         </div>
@@ -1208,7 +1208,7 @@
   <span class="md-ellipsis">
     
   
-    18. Monitoring Health
+    18. Monitoring Subscription Health
   
 
     
@@ -1226,7 +1226,7 @@
   <span class="md-ellipsis">
     
   
-    18. Monitoring Health
+    18. Monitoring Subscription Health
   
 
     
@@ -1989,6 +1989,8 @@
       
         
       
+        
+      
     
     
     
@@ -2644,8 +2646,9 @@ protean_subscription_consumer_lag<span class="o">{</span><span class="nv">domain
 protean_subscription_consumer_lag<span class="o">{</span><span class="nv">domain</span><span class="o">=</span><span class="s2">"bookshelf"</span>,handler<span class="o">=</span><span class="s2">"OrderEventHandler"</span>,stream<span class="o">=</span><span class="s2">"bookshelf::order"</span>,type<span class="o">=</span><span class="s2">"stream"</span><span class="o">}</span><span class="w"> </span><span class="m">0</span>
 ...
 </code></pre></div>
-<p>Connect this to Prometheus and Grafana for production dashboards and
-alerting.</p>
+<p>The <a href="../../../../reference/server/observability/#prometheus-metrics-get-metrics">metrics reference</a>
+lists every metric. Connect the endpoint to Prometheus and Grafana for
+production dashboards and alerting.</p>
 <h2 id="setting-up-alerts">Setting Up Alerts</h2>
 <p>A basic Prometheus alert for subscription lag:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">groups</span><span class="p">:</span>

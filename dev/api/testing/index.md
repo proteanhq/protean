@@ -2,9 +2,9 @@
 
 Test helpers for domains, exported from `protean.testing`. The `given` function is the entry point for most tests: it drives the full command pipeline (command to handler to aggregate to events) and returns a result you assert against.
 
-See the [testing guide](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) for how these fit together. The [pytest plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md) covers the `--protean-env` and `--update-snapshots` options, the registered markers and the query-shape assertions, and [`DomainFixture`](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) sets up a domain for tests.
+See the [testing guide](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) for how these fit together. The [pytest plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md) covers the `--protean-env` and `--update-snapshots` options, the registered markers and the query-shape assertions.
 
-Everything on this page is in `protean.testing.__all__`. Anything not on this page is internal, whatever its name suggests.
+Everything on this page is in `protean.testing.__all__`, except [`DomainFixture`](#domainfixture), which is in `protean.integrations.pytest`. A name in `protean.testing` that this page does not list is internal.
 
 ## Entry point
 
@@ -1480,4 +1480,165 @@ def get_generic_test_dir() -> Path:
         "To run conformance tests, install Protean from source: "
         "pip install -e 'protean[dev]' or use a source checkout."
     )
+```
+
+## DomainFixture
+
+`DomainFixture` sets up a domain for a test suite and clears its data after each test. [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) has the `conftest.py` recipes.
+
+Set up, activate, reset and tear down a Protean domain for tests.
+
+| PARAMETER | DESCRIPTION                               |
+| --------- | ----------------------------------------- |
+| `domain`  | The domain under test. **TYPE:** `Domain` |
+
+Example, in `conftest.py`::
+
+```
+import pytest
+from protean.integrations.pytest import DomainFixture
+
+@pytest.fixture(scope="session")
+def identity_fixture():
+    from identity.domain import identity
+    fixture = DomainFixture(identity)
+    fixture.setup()
+    yield fixture
+    fixture.teardown()
+
+@pytest.fixture(autouse=True)
+def _ctx(identity_fixture):
+    with identity_fixture.domain_context():
+        yield
+```
+
+Source code in `src/protean/integrations/pytest/testbed.py`
+
+```
+def __init__(self, domain: Domain) -> None:
+    self.domain = domain
+```
+
+## setup
+
+```
+setup() -> None
+```
+
+Initialize the domain, check its brokers, and create its database schema.
+
+`domain.init()` registers all domain elements. The method then pings every configured broker once and emits a `UserWarning` for each one that does not answer. The warning names the broker and its URI, with any password replaced by `***`. When the broker has no URI, the warning names the broker's provider. The warning also names the provider when the URI cannot be shown without risking part of the password. Last, the method creates database tables for every configured provider.
+
+The method still returns normally after a warning, so tests that never touch the broker keep running. Run pytest with `-W error::UserWarning` to make the warning fatal.
+
+Source code in `src/protean/integrations/pytest/testbed.py`
+
+```
+def setup(self) -> None:
+    """Initialize the domain, check its brokers, and create its database schema.
+
+    ``domain.init()`` registers all domain elements. The method then pings every
+    configured broker once and emits a ``UserWarning`` for each one that does
+    not answer. The warning names the broker and its URI, with any password
+    replaced by ``***``. When the broker has no URI, the warning names the
+    broker's provider. The warning also names the provider when the URI cannot
+    be shown without risking part of the password. Last, the method creates
+    database tables for every configured provider.
+
+    The method still returns normally after a warning, so tests that never
+    touch the broker keep running. Run pytest with ``-W error::UserWarning`` to
+    make the warning fatal.
+    """
+    self.domain.init()
+    with self.domain.domain_context():
+        # Ping before creating the schema: under ``-W error`` the warning
+        # raises, and a raise here must leave no tables for teardown().
+        for name, broker in self.domain.brokers.items():
+            if not broker.ping():
+                warnings.warn(
+                    f"{_describe_broker(name, broker)} did not answer a "
+                    "ping. Tests that publish to it will fail, and the "
+                    "per-test reset cannot clear it.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
+        self.domain.setup_database()
+```
+
+## teardown
+
+```
+teardown() -> None
+```
+
+Drop the database schema of every configured provider, then close the domain.
+
+Closing releases the domain's folder, so a later fixture can build a new `Domain` on the same folder.
+
+Source code in `src/protean/integrations/pytest/testbed.py`
+
+```
+def teardown(self) -> None:
+    """Drop the database schema of every configured provider, then close the domain.
+
+    Closing releases the domain's folder, so a later fixture can build a
+    new ``Domain`` on the same folder.
+    """
+    try:
+        with self.domain.domain_context():
+            self.domain.drop_database()
+    finally:
+        self.domain.close()
+```
+
+## domain_context
+
+```
+domain_context() -> Iterator[Domain]
+```
+
+Push the domain context for one test, then reset the data stores and pop.
+
+Inside the block, `current_domain` resolves to this domain. On exit, the method resets all data in this fixture's domain (its providers, brokers and event store), then pops the context. The context is popped even when a reset raises.
+
+A test that leaves another domain's context pushed still fails with `AssertionError: Popped wrong domain context`. Before the method raises that error, it pops the leaked contexts and this fixture's context. Later tests then start from the stack this fixture found.
+
+Source code in `src/protean/integrations/pytest/testbed.py`
+
+```
+@contextmanager
+def domain_context(self) -> Iterator[Domain]:
+    """Push the domain context for one test, then reset the data stores and pop.
+
+    Inside the block, ``current_domain`` resolves to this domain. On exit, the
+    method resets all data in this fixture's domain (its providers, brokers and
+    event store), then pops the context. The context is popped even when a
+    reset raises.
+
+    A test that leaves another domain's context pushed still fails with
+    ``AssertionError: Popped wrong domain context``. Before the method raises
+    that error, it pops the leaked contexts and this fixture's context. Later
+    tests then start from the stack this fixture found.
+    """
+    ctx = self.domain.domain_context()
+    ctx.push()
+
+    try:
+        yield self.domain
+    finally:
+        try:
+            for provider in self.domain.databases.values():
+                provider.clear()
+
+            for broker in self.domain.brokers.values():
+                broker.clear()
+
+            self.domain._require_event_store().clear()
+        finally:
+            try:
+                ctx.pop()
+            except AssertionError:
+                _pop_through(ctx)
+                raise
 ```

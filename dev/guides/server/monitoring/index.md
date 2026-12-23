@@ -20,35 +20,11 @@ if __name__ == "__main__":
     observatory.run(port=9000)
 ```
 
-The Observatory exposes:
-
-| Endpoint                 | Description                                           |
-| ------------------------ | ----------------------------------------------------- |
-| `GET /`                  | Live HTML dashboard                                   |
-| `GET /stream`            | SSE real-time trace events (filterable)               |
-| `GET /api/health`        | Broker health, version, memory, ops/sec               |
-| `GET /api/outbox`        | Outbox message counts per domain                      |
-| `GET /api/streams`       | Stream lengths and consumer groups                    |
-| `GET /api/stats`         | Outbox status, stream message counts and stream names |
-| `GET /api/subscriptions` | Subscription lag, pending, DLQ per handler            |
-| `GET /metrics`           | Prometheus text exposition format                     |
+The [endpoint reference](https://docs.proteanhq.com/dev/reference/server/observability/#endpoints) lists every page, API route and stream, with their parameters. The Observatory has no authentication, so read [Security](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/#security) before you reach it from another machine.
 
 ## Key metrics
 
-Monitor these metrics in production (available at `/metrics`). The two `protean_stream_*` gauges appear only when telemetry is disabled or the `opentelemetry-exporter-prometheus` package is not installed. With OpenTelemetry, the exporter names the operations gauge `protean_broker_ops_per_sec_per_second`. See [OpenTelemetry Integration](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md) for what each path emits.
-
-| Metric                                  | Description                                 |
-| --------------------------------------- | ------------------------------------------- |
-| `protean_broker_up`                     | Broker health (1=up, 0=down)                |
-| `protean_outbox_pending_count`          | Pending outbox messages, per domain         |
-| `protean_stream_messages_total`         | Total messages across all streams           |
-| `protean_stream_pending`                | In-flight (unacknowledged) messages         |
-| `protean_broker_ops_per_sec`            | Broker operations per second                |
-| `protean_broker_memory_bytes`           | Broker memory usage                         |
-| `protean_subscription_consumer_lag`     | Per-subscription lag behind stream head     |
-| `protean_subscription_pending_messages` | Per-subscription unacknowledged messages    |
-| `protean_subscription_dlq_depth`        | Per-subscription dead letter queue depth    |
-| `protean_projection_staleness_seconds`  | Per-projection seconds behind source events |
+Scrape `/metrics` in production. The [metrics reference](https://docs.proteanhq.com/dev/reference/server/observability/#prometheus-metrics-get-metrics) lists every metric, and says which ones change when OpenTelemetry is on.
 
 ## Monitoring subscription lag
 

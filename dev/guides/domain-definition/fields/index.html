@@ -1647,6 +1647,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#deprecating-a-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecating a field
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#introspecting-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1808,8 +1819,6 @@
       
         
           
-        
-      
         
       
         
@@ -2014,34 +2023,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4351,6 +4332,8 @@
       
         
       
+        
+      
     
     
     
@@ -4907,6 +4890,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#deprecating-a-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecating a field
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#introspecting-fields" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5352,6 +5346,32 @@ schema:</p>
 <p>The attribute on the aggregate stays <code>name</code>, but the persisted field is
 <code>full_name</code>. Domain code reads and writes <code>person.name</code>. Reflection helpers
 that describe storage, such as <code>attributes()</code>, list the field as <code>full_name</code>.</p>
+<hr />
+<h2 id="deprecating-a-field">Deprecating a field</h2>
+<p>Mark a field as deprecated before you remove it. <code>since</code> is the version of your
+application that deprecates the field, and <code>removal</code> is the version that will
+remove it:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
+    <span class="n">phone</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">fax</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">deprecated</span><span class="o">=</span><span class="p">{</span><span class="s2">"since"</span><span class="p">:</span> <span class="s2">"2.1"</span><span class="p">,</span> <span class="s2">"removal"</span><span class="p">:</span> <span class="s2">"2.3"</span><span class="p">})</span>
+</code></pre></div>
+<p>Write both versions as strings. <code>removal</code> is optional, and
+<code>deprecated="2.1"</code> is the short form for a field with no removal version. The
+field keeps working, so existing code can read and write <code>fax</code>.</p>
+<p><a href="../../../reference/cli/check/"><code>protean check</code></a> reports the field as
+<code>DEPRECATED_FIELD</code>:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>check<span class="w"> </span>--domain<span class="w"> </span>accounts.py<span class="w"> </span>--level<span class="w"> </span>info
+...
+<span class="w">    </span>·<span class="w"> </span>DEPRECATED_FIELD:<span class="w"> </span>Field<span class="w"> </span><span class="sb">`</span>Customer.fax<span class="sb">`</span><span class="w"> </span>is<span class="w"> </span>deprecated<span class="w"> </span>since<span class="w"> </span>v2.1,<span class="w"> </span>scheduled
+<span class="k">for</span><span class="w"> </span>removal<span class="w"> </span><span class="k">in</span><span class="w"> </span>v2.3
+</code></pre></div>
+<p>The finding has the <code>info</code> level. It fails the check only when
+<a href="../../../reference/configuration/#lint"><code>[lint].level</code></a> is <code>"info"</code>.
+<a href="../../../reference/compatibility/">Compatibility Checking</a> describes how a
+removal at or after the <code>removal</code> version counts as expected. To retire an event,
+see
+<a href="../../evolving-events/#deprecate-and-supersede-an-old-event">Evolving Events</a>.</p>
 <hr />
 <h2 id="introspecting-fields">Introspecting fields</h2>
 <p>To see what's declared on an element (during debugging, or inside a custom

@@ -18,6 +18,7 @@ Create `bookshelf/api.py`:
 
 ```
 # fragment
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -31,9 +32,18 @@ from protean.integrations.fastapi import (
     register_exception_handlers,
 )
 
-domain.init()  # traverse=True by default: scans bookshelf/ for elements
 
-app = FastAPI(title="Bookshelf API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    domain.init()  # traverse=True by default: scans bookshelf/ for elements
+    try:
+        yield
+    finally:
+        domain.close()
+
+
+
+app = FastAPI(title="Bookshelf API", lifespan=lifespan)
 
 app.add_middleware(
     DomainContextMiddleware,
@@ -41,6 +51,8 @@ app.add_middleware(
 )
 register_exception_handlers(app)
 ```
+
+FastAPI runs `lifespan` once for each server process. The code before `yield` initializes the domain when Uvicorn starts the app, and `domain.close()` releases its connections when Uvicorn stops. `protean server` (Chapter 12) imports every module of the package and calls `init()` itself, so `api.py` makes no `init()` call at import.
 
 `DomainContextMiddleware` ensures every request runs inside the correct domain context. `register_exception_handlers()` maps domain exceptions (like `ObjectNotFoundError`, `ValidationError`) to standard HTTP error responses (404, 400, etc.).
 
@@ -217,6 +229,7 @@ In the next chapter, we will add tests for everything we have built so far, doma
 bookshelf/api.py after chapter 10
 
 ```
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -230,9 +243,18 @@ from protean.integrations.fastapi import (
     register_exception_handlers,
 )
 
-domain.init()  # traverse=True by default: scans bookshelf/ for elements
 
-app = FastAPI(title="Bookshelf API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    domain.init()  # traverse=True by default: scans bookshelf/ for elements
+    try:
+        yield
+    finally:
+        domain.close()
+
+
+
+app = FastAPI(title="Bookshelf API", lifespan=lifespan)
 
 app.add_middleware(
     DomainContextMiddleware,

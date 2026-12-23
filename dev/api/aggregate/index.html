@@ -827,6 +827,8 @@
       
         
       
+        
+      
     
     
     
@@ -1248,6 +1250,28 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;from_events
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#atomic_change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        atomic_change
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.atomic_change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;atomic_change
       
     </span>
   </a>
@@ -2016,6 +2040,8 @@
       
         
       
+        
+      
     
     
     
@@ -2065,6 +2091,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../exceptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -2335,6 +2389,28 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;from_events
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#atomic_change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        atomic_change
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean.atomic_change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;atomic_change
       
     </span>
   </a>
@@ -2839,6 +2915,109 @@ the identity.</p>
     </div>
 
 </div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="atomic_change">atomic_change</h2>
+<p>See <a href="../../guides/domain-behavior/invariants/#atomic-changes">Atomic Changes</a> for usage.
+<a href="../entity/#invariant"><code>invariant</code></a> declares the checks that the block turns off.</p>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<a id="protean.atomic_change"></a>
+    <div class="doc doc-contents first">
+
+
+
+        <p>Context manager that turns off invariant checks on an aggregate inside the block.</p>
+<p>On exit, the block checks each status field of the aggregate and of its
+child entities, from the field's value at entry to its value at exit.
+Batched changes, and the <code>@apply</code> handlers of an event-sourced
+aggregate, then count as one transition.</p>
+<p>When the checks on exit fail, the aggregate, its child entities, and the
+children linked inside the block go back to their state from block entry.
+Events raised inside the block are discarded, and <code>_version</code> and
+<code>_event_position</code> go back to their values from block entry.
+An exception raised by the block body does not undo the block's changes.</p>
+<p>A save of the aggregate, or of one of its entities, inside the block
+raises <code>IncorrectUsageError</code>. So does a <code>UnitOfWork</code> commit after
+<code>repository.add()</code> saved the aggregate. Save and commit after the block
+exits. When the error leaves the block and the exit check also fails, the
+block undoes its changes and raises the <code>IncorrectUsageError</code>.
+<code>DAO.delete()</code>, <code>DAO.update_all()</code> and <code>DAO.delete_all()</code> run
+no such check, so a row deleted inside the block stays deleted when the
+exit check fails.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">PARAMETER</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>aggregate</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>The aggregate whose invariant checks the block turns off.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="typing.Any">Any</span></code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+                  <details class="mkdocstrings-source">
+                    <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1119</span>
+<span class="normal">1120</span>
+<span class="normal">1121</span>
+<span class="normal">1122</span>
+<span class="normal">1123</span>
+<span class="normal">1124</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">aggregate</span> <span class="o">=</span> <span class="n">aggregate</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_entity_snapshots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_EntitySnapshot</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_event_mark</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_checks_were_disabled</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_stamps</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">_ApplyRun</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</code></pre></div></td></tr></table></div>
+                  </details>
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
 
 
 

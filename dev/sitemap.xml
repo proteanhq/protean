@@ -277,6 +277,10 @@
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/api/exceptions/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/api/handlers/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
@@ -382,6 +386,10 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/community/contributing/setup/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/community/contributing/telemetry/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
@@ -774,10 +782,6 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/</loc>
-         <lastmod>2026-12-23</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
@@ -1342,6 +1346,10 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/reference/applicability/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/exceptions/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>

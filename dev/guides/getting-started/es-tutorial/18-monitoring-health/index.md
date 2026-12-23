@@ -77,23 +77,12 @@ INFO:     Uvicorn running on http://127.0.0.1:9000 (Press CTRL+C to quit)
 
 The Observatory provides:
 
-- **Live message traces**: A real-time stream of `handler.started`, `handler.completed`, `handler.failed`, `message.acked`, `message.dlq` events via Server-Sent Events.
-- **Subscription status**: The same data as the CLI, auto-refreshing every 5 seconds.
+- **Live message traces**: A real-time stream of [trace events](https://docs.proteanhq.com/dev/reference/server/observability/#event-types).
+- **Subscription status**: The same data as the CLI, refreshed while the page is open.
 - **DLQ management**: Inspect, replay, and purge directly from the web interface.
 - **Stream health**: Queue depths per stream.
 
-### Observatory API Endpoints
-
-| Endpoint                 | Description                |
-| ------------------------ | -------------------------- |
-| `GET /`                  | Dashboard                  |
-| `GET /stream`            | SSE real-time trace stream |
-| `GET /api/health`        | Health check               |
-| `GET /api/subscriptions` | Subscription status        |
-| `GET /api/traces`        | Recent trace history       |
-| `GET /api/streams`       | Stream information         |
-| `GET /api/outbox`        | Outbox status              |
-| `GET /metrics`           | Prometheus metrics         |
+The dashboard reads a REST API that you can call too. The [Observability reference](https://docs.proteanhq.com/dev/reference/server/observability/#endpoints) lists every endpoint.
 
 ## Prometheus Metrics
 
@@ -106,12 +95,9 @@ protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler"
 protean_subscription_status{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 1
 ```
 
-`protean_subscription_status` is 1 when the subscription is `ok` and 0 otherwise.
+`protean_subscription_status` is 1 when the subscription is `ok` and 0 otherwise. The [metrics reference](https://docs.proteanhq.com/dev/reference/server/observability/#prometheus-metrics-get-metrics) lists every metric.
 
-These metrics can be scraped by Grafana, Datadog, or any Prometheus- compatible monitoring tool. Set alerts on:
-
-- `protean_subscription_consumer_lag > 100`: Handler falling behind
-- `protean_subscription_dlq_depth > 0`: Failed messages accumulating
+Any Prometheus-compatible tool can scrape them. Alert when the lag of a handler stays high or its dead-letter queue is not empty. The [monitoring guide](https://docs.proteanhq.com/dev/guides/server/monitoring/#monitoring-subscription-lag) has an alert rule to start from.
 
 ## Trace Events
 

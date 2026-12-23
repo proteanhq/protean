@@ -1628,8 +1628,6 @@
       
         
       
-        
-      
     
     
     
@@ -1816,34 +1814,6 @@
     
   
     Raising Events
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../domain-behavior/message-tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Message Tracing
   
 
     
@@ -4313,6 +4283,8 @@
       
         
       
+        
+      
     
     
     
@@ -4967,14 +4939,6 @@ produces a wide event like this (production JSON renderer):</p>
 <span class="w">  </span><span class="nt">"user_agent"</span><span class="p">:</span><span class="w"> </span><span class="s2">"MyApp/2.3 (iOS 17.2)"</span>
 <span class="p">}</span>
 </code></pre></div>
-<div class="admonition warning">
-<p class="admonition-title">Known issue: the correlation ID is empty with Protean's own logging setup</p>
-<p>The middleware writes the wide event after the request's domain context
-has closed. The correlation filter that <code>domain.init()</code> installs on the
-log handlers then finds no correlation ID and sets <code>correlation_id</code> to
-<code>""</code>. The <code>request_id</code> field is not affected. A logging setup without
-Protean's correlation filter keeps the ID shown above.</p>
-</div>
 <p>The HTTP wide event's log level matches the response severity: INFO for
 2xx/3xx, WARNING for 4xx, and ERROR for 5xx or unhandled exceptions. A 5xx
 event carries <code>error_type</code> and <code>error_message</code> plus the inlined traceback under
@@ -5017,39 +4981,8 @@ pre-configured at INFO by <code>Domain.configure_logging()</code>.</p>
 <span class="n">log_request_headers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 <span class="n">log_response_headers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 </code></pre></div>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Default</th>
-<th>Effect</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>enabled</code></td>
-<td><code>true</code></td>
-<td>Master switch. Set to <code>false</code> to suppress HTTP wide events entirely.</td>
-</tr>
-<tr>
-<td><code>exclude_paths</code></td>
-<td><code>[]</code></td>
-<td>Paths (exact match) that never emit. Use for liveness probes and high-volume health endpoints.</td>
-</tr>
-<tr>
-<td><code>log_request_headers</code></td>
-<td><code>false</code></td>
-<td>Include the full request headers dict. Redaction still applies to tokens and cookies.</td>
-</tr>
-<tr>
-<td><code>log_response_headers</code></td>
-<td><code>false</code></td>
-<td>Include the full response headers dict. Redaction still applies.</td>
-</tr>
-</tbody>
-</table>
-<p>See the <a href="../../../reference/logging/#logginghttp">reference</a> for full
-schema details.</p>
+<p>The <a href="../../../reference/logging/#logginghttp">reference</a> gives the type, the
+default and the effect of each key.</p>
 <h3 id="override-per-middleware">Override per-middleware</h3>
 <p>Explicit constructor arguments on <code>DomainContextMiddleware</code> override the
 domain config for that middleware instance:</p>
@@ -5126,14 +5059,21 @@ for why.</p>
 <hr />
 <h2 id="correlate-http-and-domain-events">Correlate HTTP and domain events</h2>
 <p>Every HTTP response echoes <code>X-Request-ID</code> back to the caller, even a 500 response that Protean generates for an unhandled exception.
-Query your log aggregator by that value to get every log line for a single
+Query your log aggregator by that value to get every wide event of a single
 request:</p>
 <div class="highlight"><pre><span></span><code>{logger=~"protean.access.*"}
   | json
   | request_id="req-7a2b4f"
 </code></pre></div>
-<p>One HTTP event plus every domain event emitted during the same request.
-If your incoming client already sends <code>X-Request-ID</code>, the middleware
+<p>One HTTP event plus every domain event emitted during the same request, in the
+domain context that the middleware opened. A handler that the Protean server runs
+later belongs to no request, so its event has no <code>request_id</code>. When a command of
+the request raised the event it handles, query by that command's
+<code>correlation_id</code> to find it. A domain event that includes a <code>request_id</code> bound by
+your code keeps your value.</p>
+<p>The HTTP event's <code>correlation_id</code> is the value of the <code>X-Correlation-ID</code> response
+header.</p>
+<p>If your incoming client already sends <code>X-Request-ID</code>, the middleware
 reuses it (truncated to 200 characters for safety); otherwise it
 generates a hex UUID.</p>
 <p>For multi-service setups, pass through <code>X-Correlation-ID</code> as well: the

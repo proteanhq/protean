@@ -18,16 +18,13 @@ Protean ships with a pytest plugin and `DomainFixture` that handles initializati
 
 ```
 import pytest
+from bookshelf import domain
 
 from protean.integrations.pytest import DomainFixture
 
 
 @pytest.fixture(scope="session")
 def app_fixture():
-    # pytest loads this file before the Protean plugin sets PROTEAN_ENV, so the
-    # domain is imported here, after the plugin has run.
-    from bookshelf import domain  # noqa: PLC0415
-
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
 
@@ -78,7 +75,7 @@ def test_cannot_modify_shipped_order():
 
 ### Testing Value Objects
 
-Value object tests should focus on domain behavior, equality semantics and any custom logic:
+Value object tests should focus on domain behavior and any custom logic:
 
 ```
 from bookshelf.models import Money

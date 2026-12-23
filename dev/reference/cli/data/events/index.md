@@ -227,7 +227,7 @@ Found 5 event(s) for correlation ID 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6'
 
 The tree view is most useful for debugging because it shows causal relationships in one view. The flat view is useful when you need to see exact positions and timestamps for every message.
 
-See [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md) for details on how correlation and causation IDs work, including the programmatic causation chain API.
+See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md) for details on how correlation and causation IDs work, including the programmatic causation chain API.
 
 ## `protean events catalog`
 

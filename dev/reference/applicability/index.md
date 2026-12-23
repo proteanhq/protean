@@ -76,6 +76,8 @@ ______________________________________________________________________
 
 Most business systems fall between the two extremes this page rules out. Ordinary web, API, and line-of-business backends, and SaaS products, are well within what Protean is built to handle. Protean is not designed for the two extremes: the lowest-latency work and the highest-volume data processing.
 
+Protean publishes no benchmarks. Measure throughput and latency on a slice of your own system, with the stores you plan to run.
+
 Protean is built for systems that grow in complexity, and its scaling model follows from that.
 
 - **The unit of consistency is one object and the data it owns**: You scale by keeping those small and splitting the data across many of them, rather than by locking large graphs of objects in one transaction.
@@ -97,7 +99,7 @@ ______________________________________________________________________
 - [Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md): Watch message processing in the Observatory dashboard.
 - [Dead-letter queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md): Inspect, replay and purge failed messages.
 - [Server hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Every hardening option and its default.
-- [`protean db`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md): Create the schema and generate, apply and revert migrations.
+- [`protean db migrate`](https://docs.proteanhq.com/dev/reference/cli/data/database/#protean-db-migrate): Write a migration for the model's changes. `protean db upgrade` applies it.
 
 ______________________________________________________________________
 
@@ -121,7 +123,7 @@ ______________________________________________________________________
 
 - [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md): Build and run a real slice in a few minutes.
 - [Why Protean?](https://docs.proteanhq.com/dev/why-protean/index.md): The four capabilities Protean is built around.
-- [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md): How Protean compares with FastAPI and SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon Framework and Marten.
 - [Consistency & delivery guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md): The exact promises per store.
 - [Versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md): What a version number promises, so you can plan upgrades.
 - [Stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md): Which parts of Protean the compatibility contract covers.

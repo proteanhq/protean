@@ -1406,6 +1406,8 @@
       
         
       
+        
+      
     
     
     
@@ -2331,7 +2333,7 @@ browser's search (<code>Ctrl+F</code> / <code>Cmd+F</code>) to find any topic.</
 <ul>
 <li><a href="../guides/getting-started/tutorial/16-message-tracing/">16. Message Tracing</a>: Track commands and events with correlation and causation IDs.</li>
 <li><a href="../guides/getting-started/tutorial/17-dead-letter-queues/">17. Dead Letter Queues</a>: Inspect, replay, and purge failed messages.</li>
-<li><a href="../guides/getting-started/tutorial/18-monitoring/">18. Monitoring Health</a>: Monitor subscription health with the Observatory dashboard.</li>
+<li><a href="../guides/getting-started/tutorial/18-monitoring/">18. Monitoring Subscription Health</a>: Monitor subscription health with the Observatory dashboard.</li>
 <li><a href="../guides/getting-started/tutorial/19-priority-lanes/">19. Priority Lanes</a>: Bulk imports without starving production traffic.</li>
 </ul>
 <p><strong>Part V: System Mastery</strong></p>
@@ -2373,7 +2375,7 @@ browser's search (<code>Ctrl+F</code> / <code>Cmd+F</code>) to find any topic.</
 <li><a href="../guides/getting-started/es-tutorial/15-fact-events/">15. Fact Events</a>: Emit the complete current state of an aggregate on every change.</li>
 <li><a href="../guides/getting-started/es-tutorial/16-message-tracing/">16. Message Tracing</a>: Follow the causal chain of a command through correlation and causation IDs.</li>
 <li><a href="../guides/getting-started/es-tutorial/17-dead-letter-queues/">17. Dead Letter Queues</a>: Find, diagnose, and replay messages that failed after retries.</li>
-<li><a href="../guides/getting-started/es-tutorial/18-monitoring-health/">18. Monitoring Health</a>: Watch subscription lag and failures before users report them.</li>
+<li><a href="../guides/getting-started/es-tutorial/18-monitoring-health/">18. Monitoring Subscription Health</a>: Watch subscription lag and failures before users report them.</li>
 <li><a href="../guides/getting-started/es-tutorial/19-priority-lanes/">19. Priority Lanes</a>: Run a bulk migration without starving production traffic.</li>
 </ul>
 <p><strong>Part V: Mastery</strong></p>
@@ -2449,8 +2451,7 @@ in detail.</p>
 <li><a href="../guides/domain-behavior/status-transitions/">Status Transitions</a>: Enforce lifecycle state machines with the Status field.</li>
 <li><a href="../guides/domain-behavior/raising-events/">Raising Events</a>: Notify other parts of the system through domain events.</li>
 <li><a href="../guides/domain-behavior/message-enrichment/">Message Enrichment</a>: Register hooks that add custom metadata to every event and command.</li>
-<li><a href="../guides/domain-behavior/message-tracing/">Message Tracing</a>: Track the full causal chain of commands and events with correlation and causation IDs, and traverse causation chains programmatically.</li>
-<li><a href="../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>: Complete guide to correlation and causation ID propagation across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.</li>
+<li><a href="../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>: Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.</li>
 <li><a href="../guides/observability/exploring-your-domain/">Explore Your Domain in the Observatory</a>: Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.</li>
 <li><a href="../guides/domain-behavior/domain-services/">Domain Services</a>: Complex domain logic that spans multiple aggregates.</li>
 <li><a href="../guides/domain-behavior/error-handling/">Error Handling</a>: Raise, propagate, and handle domain exceptions.</li>
@@ -2565,6 +2566,7 @@ in detail.</p>
 <li><a href="../guides/architecture-fitness-functions/">Architecture Fitness Functions</a>: Enforce DDD architectural decisions on every commit with <code>protean check</code>.</li>
 <li><a href="../reference/fitness-functions/">Fitness Function Catalog</a>: Every diagnostic rule, its rationale, and its fix.</li>
 <li><a href="../reference/init-diagnostics/">Init &amp; Runtime Diagnostics</a>: The coded exceptions raised at init and by runtime accessors, each with its rationale and fix.</li>
+<li><a href="../reference/exceptions/">Exceptions</a>: Every public exception, what raises it, and what to do about it.</li>
 </ul>
 <h3 id="test-your-application">Test Your Application</h3>
 <ul>
@@ -2606,14 +2608,15 @@ in detail.</p>
 <li><a href="../api/event-processing/">Event Processing</a>: Subscriber, ProcessManager and Upcaster.</li>
 <li><a href="../api/fields/">Fields</a>: All field types and FieldSpec.</li>
 <li><a href="../api/ports/">Ports</a>: Adapter interface contracts.</li>
-<li><a href="../api/testing/">Testing DSL</a>: Fluent test helpers for event-sourced aggregates.</li>
+<li><a href="../api/exceptions/">Exceptions API</a>: <code>ValidationError</code> and its messages.</li>
+<li><a href="../api/testing/">Testing DSL</a>: Fluent test helpers for event-sourced aggregates, and <code>DomainFixture</code>.</li>
 </ul>
 <hr />
 <h2 id="core-concepts">Core Concepts</h2>
 <p>Architectural theory and the building blocks of domain-driven systems.</p>
 <ul>
 <li><a href="../concepts/">Concepts</a>: The foundational ideas, architectural patterns, design decisions, and internals behind Protean.</li>
-<li><a href="../concepts/comparisons/">Comparisons</a>: How Protean compares with FastAPI and SQLAlchemy, the <code>eventsourcing</code> library, Axon Framework and Marten.</li>
+<li><a href="../concepts/comparisons/">Comparisons</a>: How Protean compares with FastAPI and SQLAlchemy, Django, the <code>eventsourcing</code> library, KurrentDB, Axon Framework and Marten.</li>
 </ul>
 <h3 id="foundations">Foundations</h3>
 <ul>
@@ -2756,7 +2759,7 @@ Protean supports but does not enforce.</p>
 <h3 id="testing-infrastructure">Testing &amp; Infrastructure</h3>
 <ul>
 <li><a href="../patterns/dual-mode-testing/">Dual-Mode Testing with Memory and Real Adapters</a>: Run the same tests against in-memory adapters or real infrastructure with <code>--protean-env</code>.</li>
-<li><a href="../patterns/testing-event-driven-flows/">Test Event-Driven Flows End-to-End</a>: Three testing levels for event chains: domain unit tests, sync flow tests, and async E2E tests with the Engine in test mode.</li>
+<li><a href="../patterns/testing-event-driven-flows/">Test Event-Driven Flows End-to-End</a>: Three testing levels for event chains: domain model tests, application tests with sync processing, and integration tests with the async engine.</li>
 <li><a href="../patterns/setting-up-and-tearing-down-database-for-tests/">Setting Up and Tearing Down Databases for Tests</a>: Set up and tear down the database schema separately from test data, for fast, isolated integration tests.</li>
 </ul>
 <h3 id="operations">Operations</h3>
@@ -2822,6 +2825,7 @@ Protean supports but does not enforce.</p>
 <li><a href="../community/contributing/testing/">Testing Protean</a>: Test strategy, fixtures, and running the suite.</li>
 <li><a href="../community/contributing/docstrings/">Writing Docstrings and Comments</a>: When Protean code gets a docstring or a comment, how each reads, and the ruff rules that check them.</li>
 <li><a href="../community/contributing/mutation-testing/">Mutation Testing</a>: Find under-asserted code paths with <code>make mutation</code> and close them with new tests.</li>
+<li><a href="../community/contributing/telemetry/">Adding Telemetry</a>: Conventions for adding a span or a metric to the framework.</li>
 </ul>
 
 

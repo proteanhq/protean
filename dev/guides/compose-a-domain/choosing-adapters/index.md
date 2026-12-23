@@ -20,7 +20,7 @@ ______________________________________________________________________
 
 ## Database
 
-The database persists aggregate state. Every Protean application needs exactly one `default` database. You can register additional named databases for aggregates that you want to store in a different database (search indices, reporting stores).
+The database persists aggregate state. A domain always has a `default` database. When your configuration does not name one, it uses the memory provider. You can register additional named databases for aggregates that you want to store in a different database (search indices, reporting stores).
 
 | Provider        | Best for                                                       | Trade-offs                                                                                                       |
 | --------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |

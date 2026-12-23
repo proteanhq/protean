@@ -1754,6 +1754,8 @@
       
         
       
+        
+      
     
     
     
@@ -2194,6 +2196,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-tests-we-will-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Tests We Will Write
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-five-parts" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2296,11 +2309,9 @@
 
 
 <h1 id="tutorial-building-bookshelf">Tutorial: Building Bookshelf</h1>
-<p>We build <strong>Bookshelf</strong>, a complete online bookstore, with Protean. By the end,
-we will have a production-ready application with aggregates, value objects,
-commands, events, projections, a FastAPI web
-layer, async background processing, external integrations, operational
-tooling, and tests.</p>
+<p>We build <strong>Bookshelf</strong>, an online bookstore, with Protean. The tutorial starts
+with one aggregate in one file and ends with a tested package that has a web
+API, a PostgreSQL database and background processing.</p>
 <h2 id="what-we-will-build">What We Will Build</h2>
 <ul>
 <li>A <strong>Book</strong> catalog with rich fields and value objects</li>
@@ -2317,6 +2328,73 @@ tooling, and tests.</p>
 <li><strong>Production operations</strong>: Message tracing, dead-letter queues,
   monitoring, and priority lanes</li>
 </ul>
+<h2 id="the-tests-we-will-write">The Tests We Will Write</h2>
+<p>By the end, we will have these test files. Chapter 11 creates
+the first seven files. Chapters 13, 14 and 20 each add one.</p>
+<table>
+<thead>
+<tr>
+<th>What we build</th>
+<th>Chapters</th>
+<th>Test file</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The <code>Money</code> value object</td>
+<td>2</td>
+<td><code>tests/test_value_objects.py</code></td>
+</tr>
+<tr>
+<td>The <code>Order</code> aggregate and its business rules</td>
+<td>3–4</td>
+<td><code>tests/test_invariants.py</code></td>
+</tr>
+<tr>
+<td>The <code>AddBook</code> command and its handler</td>
+<td>5</td>
+<td><code>tests/test_commands.py</code></td>
+</tr>
+<tr>
+<td>Events, and the inventory that reacts to them</td>
+<td>6</td>
+<td><code>tests/test_events.py</code></td>
+</tr>
+<tr>
+<td>The <code>BookCatalog</code> projection</td>
+<td>7</td>
+<td><code>tests/test_projections.py</code></td>
+</tr>
+<tr>
+<td>The FastAPI endpoints</td>
+<td>10</td>
+<td><code>tests/test_api.py</code></td>
+</tr>
+<tr>
+<td>An order from the catalog to confirmation</td>
+<td>11</td>
+<td><code>tests/test_integration.py</code></td>
+</tr>
+<tr>
+<td>The order fulfillment domain service</td>
+<td>13</td>
+<td><code>tests/test_domain_services.py</code></td>
+</tr>
+<tr>
+<td>The subscriber for the distributor's messages</td>
+<td>14</td>
+<td><code>tests/test_subscribers.py</code></td>
+</tr>
+<tr>
+<td>The process manager for order fulfillment</td>
+<td>20</td>
+<td><code>tests/test_process_managers.py</code></td>
+</tr>
+</tbody>
+</table>
+<p>These tests run in memory. We run the parts from the other chapters by hand:
+PostgreSQL, the background server, fact events, message tracing, dead-letter
+queues, monitoring, priority lanes and the storefront queries.</p>
 <h2 id="the-five-parts">The five parts</h2>
 <p>The tutorial has five parts. Read the chapters in order, because each chapter
 uses the concepts of the chapters before it.</p>

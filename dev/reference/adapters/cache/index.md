@@ -55,7 +55,9 @@ URI = "${REDIS_URL|redis://localhost:6379/2}"
 TTL = 300  # Default TTL in seconds
 ```
 
-`${REDIS_URL|...}` reads the URI from the `REDIS_URL` environment variable, and uses the value after `|` when it is not set.
+See [Environment variables](https://docs.proteanhq.com/dev/reference/configuration/#environment-variables) for the `${NAME|default}` syntax.
+
+Protean uses the `default` cache unless an element names another one. When the file defines no `default` cache, Protean provides one that uses the memory provider.
 
 ### Configuration Options
 
@@ -192,9 +194,8 @@ Some methods need a capability the adapter may not declare. On a cache without i
 
 An adapter implements the `CachePort` protocol from `protean.port.cache`. An adapter that declares `TTL` also subclasses `CacheTTLPort`, and one that declares `PATTERN_MATCH` also subclasses `CachePatternPort`. The [cache port API reference](https://docs.proteanhq.com/dev/api/ports/cache/index.md) lists the members of each, and [Write a Cache Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/cache/index.md) walks through a complete adapter.
 
-## Configuring a cache
+## Operating guidance
 
-1. **Rely on the `default` cache**: Protean uses it unless an element names another cache. When the file defines no `default` cache, Protean provides one that uses the memory provider.
 1. **Set appropriate TTLs**: Balance freshness against cache hit rate. Projections that change frequently need shorter TTLs.
 1. **Use Redis in production**: The memory cache is not suitable for multi-process deployments or when data must survive restarts.
 1. **Monitor cache health**: Use `cache.ping()` in your health check endpoints.

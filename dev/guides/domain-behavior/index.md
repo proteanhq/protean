@@ -42,7 +42,7 @@ Domain events record state changes worth telling the rest of the system about. A
 
 Protean tracks causal chains across commands and events, propagating correlation and causation IDs through each command-to-event chain. You can walk up to the root command, down to all its effects, or build the full causation tree in code. Enrichment hooks let you attach your own metadata, such as user context, tenant ID, or audit data, to every message. The event store persists this metadata in a `metadata.extensions` dict.
 
-[Learn more about message tracing →](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md)  |  [Learn more about message enrichment →](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md)
+[Learn more about message tracing →](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)  |  [Learn more about message enrichment →](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md)
 
 ### Domain Services
 

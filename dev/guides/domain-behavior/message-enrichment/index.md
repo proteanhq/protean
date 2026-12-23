@@ -4,7 +4,7 @@ CQRS ES
 
 In event-driven systems, every event and command often needs cross-cutting metadata that has nothing to do with the event's business payload: who performed the action, which tenant it belongs to, the originating IP address, or custom audit context. Without a central mechanism, developers must add this logic to every `raise_()` call, which is repetitive and easy to forget.
 
-**Message enrichment hooks** solve this by letting you register callables on the domain that automatically add custom metadata to every event and command. The enriched data is stored in `metadata.extensions`. A user-space dict that is persisted alongside all other metadata in the event store and survives serialization round-trips.
+**Message enrichment hooks** solve this by letting you register callables on the domain that automatically add custom metadata to every event and command. Protean stores the enriched data in `metadata.extensions`, a dict that is yours to fill. The event store saves it with the rest of the metadata, and it survives serialization round-trips.
 
 ## Event Enrichers
 
@@ -187,7 +187,7 @@ Event enrichers also run on [fact events](https://docs.proteanhq.com/dev/guides/
 1. **Keep enrichers fast**: They run synchronously inside `raise_()` for every event. Avoid I/O calls; prefer reading from thread-local context (like Flask's `g` or Protean's `g`).
 1. **Use enrichers for cross-cutting concerns only**: User context, tenant ID, request tracing, audit metadata. Don't use them for business logic that belongs in the aggregate or event itself.
 1. **Use `metadata.extensions` for querying**: The Outbox and event store persist extensions, making them available for filtering and correlation in downstream processing.
-1. **Combine with [message tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md)**: Enrichers complement correlation and causation IDs. Use correlation_id for causal chains and extensions for contextual metadata (who, where, why).
+1. **Combine with [message tracing](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md)**: Enrichers complement correlation and causation IDs. Use correlation_id for causal chains and extensions for contextual metadata (who, where, why).
 
 ______________________________________________________________________
 
@@ -195,7 +195,6 @@ See also
 
 **Related guides:**
 
-- [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): Correlation and causation IDs for distributed tracing, plus the programmatic causation chain API
-- [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Complete guide covering HTTP headers, OTEL spans, Observatory, logging, and cross-service propagation
+- [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Trace causal chains in code, HTTP headers, OTEL spans, the Observatory and logs
 - [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md): How aggregates raise domain events
 - [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md): Command processing via `domain.process()`
