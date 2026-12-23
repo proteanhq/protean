@@ -114,7 +114,7 @@ domain.init()
 
 Note
 
-The column names specified in the model should exactly match the attribute names of the Aggregate or Entity it represents.
+Each class attribute of the model takes the name of an attribute of the Aggregate or Entity it represents. A column stores under that attribute name unless it names another column, such as `name = sa.Column("full_name")`. See [Renaming a stored column](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
 
 ## Slow Query Detection
 

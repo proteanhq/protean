@@ -130,7 +130,7 @@ domain.init()
 
 Note
 
-Column names in the model must match the attribute names of the aggregate or entity they represent.
+Each class attribute of the model takes the name of an attribute of the aggregate or entity it represents. A column stores under that attribute name unless it names another column, such as `name = sa.Column("full_name")`. See [Renaming a stored column](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
 
 A column you declare in the model keeps the type you give it. Declare a timestamp column as `DATETIME2` (`sqlalchemy.dialects.mssql.DATETIME2`) to keep microseconds.
 

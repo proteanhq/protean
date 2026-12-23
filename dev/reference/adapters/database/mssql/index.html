@@ -6447,8 +6447,11 @@ same as for <a href="../postgresql/#sqlalchemy-model">PostgreSQL</a>.</p>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Column names in the model must match the attribute names of the aggregate
-or entity they represent.</p>
+<p>Each class attribute of the model takes the name of an attribute of the
+aggregate or entity it represents. A column stores under that attribute
+name unless it names another column, such as
+<code>name = sa.Column("full_name")</code>. See
+<a href="../../../../guides/change-state/database-models/#renaming-a-stored-column">Renaming a stored column</a>.</p>
 </div>
 <p>A column you declare in the model keeps the type you give it. Declare a
 timestamp column as <code>DATETIME2</code> (<code>sqlalchemy.dialects.mssql.DATETIME2</code>) to keep

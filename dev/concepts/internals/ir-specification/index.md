@@ -291,6 +291,8 @@ Event handlers carry an optional `sequential_by` too, with the same meaning and 
 
 `application_services`, `repositories`, and `database_models` carry base attributes plus `part_of`. Database models additionally carry `database` and `schema_name`. A database model that declares `Index.from_sql` entries carries an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and `name` when the declaration gives one. The aggregate, entity and projection entries list only portable indexes.
 
+A database model whose stored names differ from the defaults carries a `stored_names` map. Each key is a domain name, such as `name` or `address__street`, and each value is the stored name. The map holds only the entries that a rename, a `referenced_as` or a `via` changes, sorted by key, such as `{"name": "full_name"}`. The key is absent when no stored name differs.
+
 ### Method Edges
 
 Elements that own methods can carry a `method_edges` map (added in v0.2.0), keyed by method name. It records two behavioral edges the builder derives by reading method bodies:

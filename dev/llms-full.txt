@@ -3954,6 +3954,36 @@ class ArticleSearchModel(DatabaseModel, part_of=Article):
     # title and category use the default mapping
 ```
 
+### Renaming a stored column
+
+A model renames the stored column or document field of an attribute in the form its adapter reads. The model sets `database_type` to that adapter's database type:
+
+| Adapter                                            | Rename form                                                                |
+| -------------------------------------------------- | -------------------------------------------------------------------------- |
+| SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` or `name = orm.mapped_column("full_name")` |
+| Memory, Elasticsearch                              | `name = "full_name"`                                                       |
+
+The memory adapter keeps each record under its attribute names. A rename on a memory model changes only what `stored_names()` returns. An Elasticsearch filter or sort on a renamed field still names the attribute, so it matches no stored document field.
+
+```
+import sqlalchemy as sa
+
+
+class Customer(Aggregate):
+    name = String(max_length=50, required=True)
+    email = String(max_length=254)
+
+
+class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):
+    name = sa.Column("full_name")
+```
+
+A model declares a rename under a field name, a link attribute such as `order_id`, or the attribute of a value object field, such as `shipping_address_city`.
+
+A SQLAlchemy column that states no type takes the type and length of the field. A column takes `nullable` and `unique` from the field when the declaration leaves them out. A trait the column states wins. `sa.Column("full_name", sa.Text, nullable=True)` stores `TEXT` and accepts NULL. The column of an identifier field is always the primary key, even when it states `primary_key=False`. A column with no name, such as `sa.Column(sa.Text)`, renames nothing and takes no trait from the field. It keeps the SQLAlchemy defaults, so it accepts NULL unless it states `nullable=False`.
+
+`stored_names()` returns the stored name of each attribute, keyed by domain name. It reads no database. For the model above it returns `{"id": "id", "name": "full_name", "email": "email"}`. A value object attribute takes the key `<field>__<attribute>`, such as `shipping_address__city`. A `HasMany` or `HasOne` field and `_version` have no entry. A model whose `part_of` is a class name answers after `domain.init()`.
+
 ______________________________________________________________________
 
 ## Class keywords
@@ -4006,9 +4036,15 @@ ______________________________________________________________________
 
 ## Validation rules
 
-- Model fields **must be a subset** of the aggregate's fields. Defining a field that doesn't exist on the aggregate raises `IncorrectUsageError`.
+- Each name a model declares must be a field of the aggregate or a stored attribute, such as `shipping_address_city` or `order_id`. Any other name raises `IncorrectUsageError`.
 - A model can have fewer fields than the aggregate (partial mapping).
-- A model cannot add fields not present on the aggregate.
+- Registration raises `IncorrectUsageError` when a model renames an attribute and leaves `database_type` unset.
+- Registration raises `IncorrectUsageError` when a model renames a field that sets `referenced_as` or a link that `via` names, gives two attributes one stored name, or renames an attribute to an empty name. `domain.init()` runs the check again once each child entity has its links.
+- Registration raises `IncorrectUsageError` when a model renames a field that stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference` field, or a value object field. Rename the attribute the field stores, such as `order_id` or `shipping_address_city`.
+- Registration raises `IncorrectUsageError` when a model for an aggregate renames an attribute to the name the adapter stores `_version` under: `_version` on SQLAlchemy and memory, `entity_version` on Elasticsearch. An entity or a projection stores no `_version`, so the check skips its model.
+- Registration raises `IncorrectUsageError` when an Elasticsearch model renames an attribute to the name of an Elasticsearch metadata field, such as `_version`, `_id` or `_source`.
+- Registration raises `IncorrectUsageError` when a SQLAlchemy model declares a string, such as `name = "full_name"`. Use `sa.Column("full_name")`.
+- Registration raises `IncorrectUsageError` when a model inherits a rename string from a database model it subclasses. Declare the attribute again on the class the domain registers. That class cannot store an attribute under the name of the base's string, such as `email = "name"` when the base declares `name = "full_name"`.
 - A projection stored in a cache takes no database model. A model for one raises `IncorrectUsageError`. Registration raises when the model names the projection as a class and the projection already has its cache. `domain.init()` raises in every other case.
 
 ______________________________________________________________________
@@ -44980,6 +45016,8 @@ The provider implements these members:
 
 The provider class also sets `database_type`, a short name for the database, such as `"postgresql"`. A repository or a database model that a user registers with `database_type="..."` serves only the providers with that `database_type`. `Domain.init()` raises `ConfigurationError` when a repository or a database model names a `database_type` that no registered adapter has. An entry point in the `protean.databases` group that registered no class also counts, under its entry-point name.
 
+The provider class also sets `database_model_class` to the base class of its database models, such as `MemoryModel`. The class is a `DatabaseModel` subclass. Protean asks it which attributes a user's database model renames, with no connection open. The database registry raises `ConfigurationError` for a provider class that leaves `database_model_class` unset.
+
 The constructor takes `(name, domain, config)`, where `name` is the database's name in the domain configuration and `config` is its `[databases.<name>]` table. The Protocol's constructor does not store them, so the adapter sets `name`, `domain` and `config` itself.
 
 `dao_for(entity_cls, model_cls)` returns a new DAO for the entity. The DAO's constructor takes `(provider, entity_cls, database_model_cls)` and sets those three attributes and `schema_name`, the table or index that holds the entity's rows. The DAO implements these members:
@@ -44993,7 +45031,7 @@ The constructor takes `(name, domain, config)`, where `name` is the database's n
 
 Each DAO member that touches stored rows takes the session as its first argument. The DAO runs the operation in that session and leaves the session open. It never commits, rolls back or closes it. The DAO of a store with no transactions ignores the session and writes at once, as the Elasticsearch adapter does.
 
-`model_for(entity_cls, model_cls=None)` returns the database model class for the entity. When `model_cls` is `None`, it builds a model from the entity's fields. Otherwise it adds the adapter's internals to the user's model. It caches the class for each entity. The model class subclasses the `DatabaseModel` base, importable from `protean`, and implements `from_entity`. The base implements `to_entity` and `to_records`. Its `_entity_to_dict()` helper converts an entity to a flat dictionary for `from_entity`. The dictionary holds each value object's shadow fields and each `Reference` as its id. It leaves out `HasOne` and `HasMany` associations.
+`model_for(entity_cls, model_cls=None)` returns the database model class for the entity. When `model_cls` is `None`, it builds a model from the entity's fields. Otherwise it adds the adapter's internals to the user's model. It caches the class for each entity. The model class subclasses the `DatabaseModel` base, importable from `protean`, and implements `from_entity`. The base implements `to_entity`, `to_records` and `stored_names`. `stored_names` returns the stored name of each attribute, keyed by domain name. Its `_entity_to_dict()` helper converts an entity to a flat dictionary for `from_entity`. The dictionary holds each value object's shadow fields and each `Reference` as its id. It leaves out `HasOne` and `HasMany` associations.
 
 Each lookup class subclasses `LookupPort`. Its constructor sets `source`, `target` and `database_model_cls`. Its `lookup_name` is the name a filter uses after `__`. The provider class subclasses `RegisterLookupMixin`, from `protean.utils.query`, before the Port. The mixin implements `get_lookup` and `get_lookups`. Its `register_lookup` class method registers a lookup class on the provider. Every provider registers the [required lookups](https://docs.proteanhq.com/dev/reference/adapters/database/#required-lookups). The database registry raises `ConfigurationError` for a provider class that lacks one of them.
 
@@ -45056,7 +45094,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from protean import Domain
-from protean.adapters.database.memory import MemoryDatabase
+from protean.adapters.database.memory import MemoryDatabase, MemoryModel
 from protean.infra import databases
 from protean.port.dao import DAOPort
 from protean.port.database import (
@@ -45079,6 +45117,9 @@ class DelegatingDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     # Selects the memory database models and repositories and the raw-query
     # language. Your adapter uses its own database's name.
     database_type = "memory"
+    # The base class of the provider's database models. The registry refuses a
+    # provider without one. Your adapter names its own model class.
+    database_model_class = MemoryModel
 
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
         self.name = name
@@ -50899,6 +50940,8 @@ Event handlers carry an optional `sequential_by` too, with the same meaning and 
 ### Other Cluster Elements
 
 `application_services`, `repositories`, and `database_models` carry base attributes plus `part_of`. Database models additionally carry `database` and `schema_name`. A database model that declares `Index.from_sql` entries carries an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and `name` when the declaration gives one. The aggregate, entity and projection entries list only portable indexes.
+
+A database model whose stored names differ from the defaults carries a `stored_names` map. Each key is a domain name, such as `name` or `address__street`, and each value is the stored name. The map holds only the entries that a rename, a `referenced_as` or a `via` changes, sorted by key, such as `{"name": "full_name"}`. The key is absent when no stored name differs.
 
 ### Method Edges
 
@@ -80765,7 +80808,7 @@ domain.init()
 
 Note
 
-Column names in the model must match the attribute names of the aggregate or entity they represent.
+Each class attribute of the model takes the name of an attribute of the aggregate or entity it represents. A column stores under that attribute name unless it names another column, such as `name = sa.Column("full_name")`. See [Renaming a stored column](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
 
 A column you declare in the model keeps the type you give it. Declare a timestamp column as `DATETIME2` (`sqlalchemy.dialects.mssql.DATETIME2`) to keep microseconds.
 
@@ -81021,7 +81064,7 @@ domain.init()
 
 Note
 
-Column names in the model must match the attribute names of the aggregate or entity they represent.
+Each class attribute of the model takes the name of an attribute of the aggregate or entity it represents. A column stores under that attribute name unless it names another column, such as `name = sa.Column("full_name")`. See [Renaming a stored column](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
 
 ## Slow query detection
 
@@ -81185,7 +81228,7 @@ with domain.domain_context():
 
 Note
 
-The column names specified in the model should exactly match the attribute names of the Aggregate or Entity it represents.
+Each class attribute of the model takes the name of an attribute of the Aggregate or Entity it represents. A column stores under that attribute name unless it names another column, such as `name = sa.Column("full_name")`. See [Renaming a stored column](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
 
 ## Raw Queries
 
@@ -81374,7 +81417,7 @@ domain.init()
 
 Note
 
-The column names specified in the model should exactly match the attribute names of the Aggregate or Entity it represents.
+Each class attribute of the model takes the name of an attribute of the Aggregate or Entity it represents. A column stores under that attribute name unless it names another column, such as `name = sa.Column("full_name")`. See [Renaming a stored column](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column).
 
 ## Slow Query Detection
 
@@ -95758,7 +95801,13 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 
 1. **Install Protean 0.19.**
 
-1. **Run `protean upgrade` on your source.** `protean upgrade <path>` rewrites the 0.18 forms, such as field functions, and prints a finding for each rewrite to review. The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md) lists the rewrites. Then run `protean upgrade --check <path> --domain <module>` for the readiness checks.
+1. **Run `protean upgrade` on your source.** `protean upgrade <path>` rewrites the 0.18 forms, such as field functions, and prints a finding for each rewrite to review. The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md) lists the rewrites. Then run `protean upgrade --check <path> --domain <module>` for the readiness checks. `protean upgrade` has no rewrite for these database changes, so fix each one by hand:
+
+   - [A database class names its model class](#a-database-class-names-its-model-class)
+   - [A rename on a database model needs `database_type`](#a-rename-on-a-database-model-needs-database_type)
+   - [A string attribute on a memory or Elasticsearch model renames its field](#a-string-attribute-on-a-memory-or-elasticsearch-model-renames-its-field)
+   - [A string attribute on a SQLAlchemy model is refused](#a-string-attribute-on-a-sqlalchemy-model-is-refused)
+   - [A renamed SQL column takes NOT NULL and UNIQUE from its field](#a-renamed-sql-column-takes-not-null-and-unique-from-its-field)
 
 1. **Regenerate `.protean/ir.json`.** Several changes alter the IR, and `protean ir check` reports a committed baseline as stale:
 
@@ -95851,6 +95900,11 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **A projection's `order_by` option sorts its queries**                                   | A projection query with no `order_by()` call sorts by the projection's `order_by` option. `domain.init()` raises `IncorrectUsageError` for an `order_by` value that is not a tuple or list, or names no field or attribute. It also raises for an entry that names a value object, `List` or `Dict` field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so `offset()` pages can repeat or skip them.                                                              | Remove the option, or call `order_by()` on a query that needs another order. Pass a tuple, such as `order_by=("n",)`, in place of a string. For a value object field, name one of its columns, such as `address_street`. Add the identifier as the last key, such as `order_by=("status", "id")`, to page through the rows in a stable order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **An in-place change to a `List` or `Dict` field is saved**                              | On an aggregate or entity, an in-place change such as `order.tags.append("rush")` marks the entity changed, and the next save stores it. A change that breaks a field rule or an invariant raises `ValidationError`. An in-place change inside an invariant runs the invariants again. An invariant that makes such a change on every run repeats until Python's recursion limit stops it. `type(order.tags) is list` returns `False`, because the field holds a subclass of `list` or `dict`. | Wrap a series of changes that passes only as a whole in `atomic_change`. Move an in-place change out of an invariant into the method that changes the aggregate. Use `isinstance()` in place of `type(...) is list` or `type(...) is dict` checks on these fields.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **A custom SQL column receives a typed dict in its JSON form**                           | A custom database model maps a `dict[str, T]` field to its own column type, such as a `TypeDecorator`. The column type now receives `datetime.time`, `datetime.date`, `datetime.datetime`, `datetime.timedelta`, `decimal.Decimal`, `bytes`, `uuid.UUID` and Enum values as text or the Enum's value. A column type that calls a method of the Python value, such as `isoformat()`, fails on save.                                                                                             | Remove the custom column type, or make it take the [JSON forms](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A database class names its model class**                                               | `databases.get()` raises `ConfigurationError` for a database class that sets no `database_model_class`, and the domain cannot use it. A class that subclasses a built-in database class inherits the attribute.                                                                                                                                                                                                                                                                                | Set `database_model_class` to the model class of the adapter, such as `MemoryModel` for a class that delegates to `MemoryDatabase`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **A rename on a database model needs `database_type`**                                   | Registering a database model that declares `name = sa.Column("full_name")` or `name = "full_name"` with `database_type` unset raises `IncorrectUsageError`. The message names the model, the attribute and `database_type`.                                                                                                                                                                                                                                                                    | Set `database_type` to the database type the rename serves.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A string attribute on a memory or Elasticsearch model renames its field**              | On a model with `database_type="memory"` or `"elasticsearch"`, a class attribute such as `name = "full_name"` sets the stored name that `stored_names()` reports for the field `name`. Elasticsearch stores the value under `full_name`. The memory adapter keeps the value under `name`. Registration removes the attribute from the class.                                                                                                                                                   | Remove each string attribute that is not meant as a rename.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A string attribute on a SQLAlchemy model is refused**                                  | Registering a model with a SQLAlchemy `database_type` that declares a class attribute such as `name = "full_name"` raises `IncorrectUsageError`. The message names the model and the `sa.Column("full_name")` form.                                                                                                                                                                                                                                                                            | Remove the string attribute, or rename the column with `name = sa.Column("full_name")`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **A renamed SQL column takes NOT NULL and UNIQUE from its field**                        | On a SQLAlchemy model, `name = sa.Column("full_name", sa.String(50))` creates a NOT NULL column when the field `name` is required, and a UNIQUE one when the field is unique. In 0.18 the column accepted NULL and duplicates. An existing table keeps its constraints until you migrate it. A column that states `nullable` or `unique` keeps what it states.                                                                                                                                 | To keep the 0.18 column, declare `name = sa.Column("full_name", sa.String(50), nullable=True, unique=False)`. To take the constraints, first fill the NULL values and remove the duplicates in the column. Then, on a database under schema migrations, run `protean db migrate`, review the migration it generates, and run `protean db upgrade`. On any other database, add the constraints with your own SQL.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### IR and schemas
 
@@ -95874,6 +95928,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **JSON Schema `$defs` keys are fully qualified names**                                    | Each `$defs` key in the JSON Schema from `protean schema show` and `generate_schemas()` is the referenced element's fully qualified name, such as `billing.Address`, and each `$ref` points to `#/$defs/<FQN>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Look up `$defs` entries by fully qualified name. Regenerate committed schemas with `protean schema generate` and register them with every registry that holds the old ones.                                                                                                                                                                                                                                                                                                                                                                        |
 | **The IR keeps the type of list choices**                                                 | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a field declares its choices as a list of values that are not all strings. The IR keeps each choice's type and sorts the choices by value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **The IR follows a handler's helpers for `invokes` edges**                                | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a handler calls an aggregate method through a module-level function or a private method called on `self`. The IR records those `invokes` edges under the calling handler method.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **The IR records the stored names of a database model**                                   | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a database model renames a field, or its aggregate, entity or projection has a field that sets `referenced_as` or a link that a `HasMany` or `HasOne` field names with `via`. The IR entry of each such database model gains a `stored_names` map of attribute to stored name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **The IR keeps a Pydantic `gt` or `lt` bound exclusive**                                  | The IR writes a Pydantic `gt` bound as `greater_than` and an `lt` bound as `less_than`. Generated JSON Schema writes them as `exclusiveMinimum` and `exclusiveMaximum`, except on a `Decimal` field. `ResolvedField.min_value` and `max_value` stay `None` for them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)) and the schemas generated from it. Read `ResolvedField.greater_than` or `less_than` for these bounds. Write `field(greater_than=0)` in place of `Annotated[int, Field(gt=0)]`.                                                                                                                                                                                                                                                                                                     |
 
 ### CLI
@@ -101268,6 +101323,69 @@ Source code in `src/protean/core/database_model.py`
 @abstractmethod
 def from_entity(cls, entity: Any) -> Any:
     """Convert an entity, aggregate or projection into a database model instance."""
+```
+
+## stored_names
+
+```
+stored_names() -> dict[str, str]
+```
+
+Return the stored name of each attribute the model stores, keyed by domain name.
+
+A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent, which another field of the parent reads, is keyed by its own name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
+
+| RAISES                | DESCRIPTION                                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | part_of, or the value object of one of its fields, is still a name, which domain.init() resolves, or the model inherits a rename string.  |
+| `ConfigurationError`  | The model declares an attribute, and the adapter of its database_type fails to load or no registered adapter provides that database_type. |
+
+Source code in `src/protean/core/database_model.py`
+
+```
+@classmethod
+def stored_names(cls) -> dict[str, str]:
+    """Return the stored name of each attribute the model stores, keyed by domain name.
+
+    A field is keyed by its name, a ``Reference`` link by
+    ``<field>_<linked attribute>``, such as ``order_id``, and a value
+    object's attribute by ``<field>__<attribute>``. A link keeps that key
+    when ``referenced_as``, or ``via`` on the parent's field, names it
+    otherwise. A second link to the same parent, which another field of
+    the parent reads, is keyed by its own name. ``_version`` has no entry.
+    Each value is the rename the model declares in its adapter's form,
+    else the field's ``referenced_as``, else the attribute name. The
+    method opens no connection.
+
+    Raises:
+        IncorrectUsageError: ``part_of``, or the value object of one of
+            its fields, is still a name, which ``domain.init()`` resolves,
+            or the model inherits a rename string.
+        ConfigurationError: The model declares an attribute, and the
+            adapter of its ``database_type`` fails to load or no
+            registered adapter provides that ``database_type``.
+    """
+    part_of = cls.meta_.part_of
+    if isinstance(part_of, str):
+        raise IncorrectUsageError(
+            f"Database Model `{cls.__name__}` has `part_of` `{part_of}`, "
+            f"which `domain.init()` resolves. Call `stored_names()` after "
+            f"`domain.init()`."
+        )
+    unresolved = unresolved_value_objects(part_of)
+    if unresolved:
+        field_name, value_object_name = next(iter(sorted(unresolved.items())))
+        raise IncorrectUsageError(
+            f"Database Model `{cls.__name__}` stores "
+            f"`{part_of.__name__}.{field_name}`, whose value object "
+            f"`{value_object_name}` `domain.init()` resolves. Call "
+            f"`stored_names()` after `domain.init()`."
+        )
+    renames = _model_renames(cls)
+    return {
+        key: renames.get(key, entry.attribute)
+        for key, entry in _stored_name_entries(part_of).items()
+    }
 ```
 
 ## to_entity
@@ -110978,6 +111096,14 @@ database_type: str
 
 A short identifier for the database, such as `"memory"`, `"elasticsearch"` or one of the SQLAlchemy dialect names.
 
+## database_model_class
+
+```
+database_model_class: type[BaseDatabaseModel]
+```
+
+The base class of the provider's database models. It reads the rename form of a declared database model with no connection.
+
 ## capabilities
 
 ```
@@ -112063,6 +112189,33 @@ def to_records(cls, items: list[Any], fields: list[str]) -> "list[Record]":
     """Return one read-only `Record` per storage record in `items`, in order.
 
     Each `Record` holds only the attributes named in `fields`.
+    """
+```
+
+## stored_names
+
+```
+stored_names() -> dict[str, str]
+```
+
+Return the stored name of each attribute the model stores, keyed by domain name.
+
+A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent is keyed by its own name. `_version` has no entry.
+
+Source code in `src/protean/port/database.py`
+
+```
+@classmethod
+@abstractmethod
+def stored_names(cls) -> dict[str, str]:
+    """Return the stored name of each attribute the model stores, keyed by domain name.
+
+    A field is keyed by its name, a `Reference` link by
+    `<field>_<linked attribute>`, such as `order_id`, and a value object's
+    attribute by `<field>__<attribute>`. A link keeps that key when
+    `referenced_as`, or `via` on the parent's field, names it otherwise. A
+    second link to the same parent is keyed by its own name. `_version`
+    has no entry.
     """
 ```
 

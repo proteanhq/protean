@@ -66,6 +66,69 @@ def from_entity(cls, entity: Any) -> Any:
     """Convert an entity, aggregate or projection into a database model instance."""
 ```
 
+## stored_names
+
+```
+stored_names() -> dict[str, str]
+```
+
+Return the stored name of each attribute the model stores, keyed by domain name.
+
+A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent, which another field of the parent reads, is keyed by its own name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
+
+| RAISES                | DESCRIPTION                                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | part_of, or the value object of one of its fields, is still a name, which domain.init() resolves, or the model inherits a rename string.  |
+| `ConfigurationError`  | The model declares an attribute, and the adapter of its database_type fails to load or no registered adapter provides that database_type. |
+
+Source code in `src/protean/core/database_model.py`
+
+```
+@classmethod
+def stored_names(cls) -> dict[str, str]:
+    """Return the stored name of each attribute the model stores, keyed by domain name.
+
+    A field is keyed by its name, a ``Reference`` link by
+    ``<field>_<linked attribute>``, such as ``order_id``, and a value
+    object's attribute by ``<field>__<attribute>``. A link keeps that key
+    when ``referenced_as``, or ``via`` on the parent's field, names it
+    otherwise. A second link to the same parent, which another field of
+    the parent reads, is keyed by its own name. ``_version`` has no entry.
+    Each value is the rename the model declares in its adapter's form,
+    else the field's ``referenced_as``, else the attribute name. The
+    method opens no connection.
+
+    Raises:
+        IncorrectUsageError: ``part_of``, or the value object of one of
+            its fields, is still a name, which ``domain.init()`` resolves,
+            or the model inherits a rename string.
+        ConfigurationError: The model declares an attribute, and the
+            adapter of its ``database_type`` fails to load or no
+            registered adapter provides that ``database_type``.
+    """
+    part_of = cls.meta_.part_of
+    if isinstance(part_of, str):
+        raise IncorrectUsageError(
+            f"Database Model `{cls.__name__}` has `part_of` `{part_of}`, "
+            f"which `domain.init()` resolves. Call `stored_names()` after "
+            f"`domain.init()`."
+        )
+    unresolved = unresolved_value_objects(part_of)
+    if unresolved:
+        field_name, value_object_name = next(iter(sorted(unresolved.items())))
+        raise IncorrectUsageError(
+            f"Database Model `{cls.__name__}` stores "
+            f"`{part_of.__name__}.{field_name}`, whose value object "
+            f"`{value_object_name}` `domain.init()` resolves. Call "
+            f"`stored_names()` after `domain.init()`."
+        )
+    renames = _model_renames(cls)
+    return {
+        key: renames.get(key, entry.attribute)
+        for key, entry in _stored_name_entries(part_of).items()
+    }
+```
+
 ## to_entity
 
 ```

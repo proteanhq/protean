@@ -2380,6 +2380,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#renaming-a-stored-column" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Renaming a stored column
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4758,6 +4769,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#renaming-a-stored-column" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Renaming a stored column
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4928,6 +4950,61 @@ mapping for each field the model leaves out:</p>
     <span class="n">body</span> <span class="o">=</span> <span class="n">ESText</span><span class="p">(</span><span class="n">analyzer</span><span class="o">=</span><span class="s2">"english"</span><span class="p">)</span>  <span class="c1"># Override only this field</span>
     <span class="c1"># title and category use the default mapping</span>
 </code></pre></div>
+<h3 id="renaming-a-stored-column">Renaming a stored column</h3>
+<p>A model renames the stored column or document field of an attribute in the
+form its adapter reads. The model sets <code>database_type</code> to that adapter's
+database type:</p>
+<table>
+<thead>
+<tr>
+<th>Adapter</th>
+<th>Rename form</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL)</td>
+<td><code>name = sa.Column("full_name")</code> or <code>name = orm.mapped_column("full_name")</code></td>
+</tr>
+<tr>
+<td>Memory, Elasticsearch</td>
+<td><code>name = "full_name"</code></td>
+</tr>
+</tbody>
+</table>
+<p>The memory adapter keeps each record under its attribute names. A rename on a
+memory model changes only what <code>stored_names()</code> returns. An Elasticsearch
+filter or sort on a renamed field still names the attribute, so it matches no
+stored document field.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sa</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">email</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerModel</span><span class="p">(</span><span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span> <span class="n">database_type</span><span class="o">=</span><span class="s2">"sqlite"</span><span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"full_name"</span><span class="p">)</span>
+</code></pre></div>
+<p>A model declares a rename under a field name, a link attribute such as
+<code>order_id</code>, or the attribute of a value object field, such as
+<code>shipping_address_city</code>.</p>
+<p>A SQLAlchemy column that states no type takes the type and length of the
+field. A column takes <code>nullable</code> and <code>unique</code> from the field when the
+declaration leaves them out. A trait the column states wins.
+<code>sa.Column("full_name", sa.Text, nullable=True)</code> stores <code>TEXT</code> and accepts
+NULL. The column of an identifier field is always the primary key, even when
+it states <code>primary_key=False</code>. A column with no name, such as <code>sa.Column(sa.Text)</code>, renames
+nothing and takes no trait from the field. It keeps the SQLAlchemy defaults, so
+it accepts NULL unless it states <code>nullable=False</code>.</p>
+<p><code>stored_names()</code> returns the stored name of each attribute, keyed by domain
+name. It reads no database. For the model above it returns
+<code>{"id": "id", "name": "full_name", "email": "email"}</code>. A value object
+attribute takes the key <code>&lt;field&gt;__&lt;attribute&gt;</code>, such as
+<code>shipping_address__city</code>. A <code>HasMany</code> or <code>HasOne</code> field and <code>_version</code> have
+no entry. A model whose <code>part_of</code> is a class name answers after
+<code>domain.init()</code>.</p>
 <hr />
 <h2 id="class-keywords">Class keywords</h2>
 <p>The <a href="../../../reference/domain-elements/element-bases/#database-model"><code>DatabaseModel</code></a>
@@ -4974,10 +5051,34 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
 <hr />
 <h2 id="validation-rules">Validation rules</h2>
 <ul>
-<li>Model fields <strong>must be a subset</strong> of the aggregate's fields. Defining
-  a field that doesn't exist on the aggregate raises <code>IncorrectUsageError</code>.</li>
+<li>Each name a model declares must be a field of the aggregate or a stored
+  attribute, such as <code>shipping_address_city</code> or <code>order_id</code>. Any other name
+  raises <code>IncorrectUsageError</code>.</li>
 <li>A model can have fewer fields than the aggregate (partial mapping).</li>
-<li>A model cannot add fields not present on the aggregate.</li>
+<li>Registration raises <code>IncorrectUsageError</code> when a model renames an attribute
+  and leaves <code>database_type</code> unset.</li>
+<li>Registration raises <code>IncorrectUsageError</code> when a model renames a field that
+  sets <code>referenced_as</code> or a link that <code>via</code> names, gives two attributes one
+  stored name, or renames an attribute to an empty name. <code>domain.init()</code> runs
+  the check again once each child entity has its links.</li>
+<li>Registration raises <code>IncorrectUsageError</code> when a model renames a field that
+  stores no attribute of its own name: a <code>HasMany</code>, <code>HasOne</code> or <code>Reference</code>
+  field, or a value object field. Rename the attribute the field stores, such
+  as <code>order_id</code> or <code>shipping_address_city</code>.</li>
+<li>Registration raises <code>IncorrectUsageError</code> when a model for an aggregate
+  renames an attribute to the name the adapter stores <code>_version</code> under:
+  <code>_version</code> on SQLAlchemy and memory, <code>entity_version</code> on Elasticsearch. An
+  entity or a projection stores no <code>_version</code>, so the check skips its model.</li>
+<li>Registration raises <code>IncorrectUsageError</code> when an Elasticsearch model renames
+  an attribute to the name of an Elasticsearch metadata field, such as
+  <code>_version</code>, <code>_id</code> or <code>_source</code>.</li>
+<li>Registration raises <code>IncorrectUsageError</code> when a SQLAlchemy model declares a
+  string, such as <code>name = "full_name"</code>. Use <code>sa.Column("full_name")</code>.</li>
+<li>Registration raises <code>IncorrectUsageError</code> when a model inherits a rename
+  string from a database model it subclasses. Declare the attribute again on
+  the class the domain registers. That class cannot store an attribute under
+  the name of the base's string, such as <code>email = "name"</code> when the base
+  declares <code>name = "full_name"</code>.</li>
 <li>A projection stored in a cache takes no database model. A model for
   one raises <code>IncorrectUsageError</code>. Registration raises when the model
   names the projection as a class and the projection already has its

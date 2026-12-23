@@ -5417,6 +5417,12 @@ attributes plus <code>part_of</code>. Database models additionally carry <code>d
 an <code>indexes</code> list. Each entry holds <code>raw: true</code>, <code>dialect</code> and <code>ddl</code>, and
 <code>name</code> when the declaration gives one. The aggregate, entity and projection
 entries list only portable indexes.</p>
+<p>A database model whose stored names differ from the defaults carries a
+<code>stored_names</code> map. Each key is a domain name, such as <code>name</code> or
+<code>address__street</code>, and each value is the stored name. The map holds only the
+entries that a rename, a <code>referenced_as</code> or a <code>via</code> changes, sorted by key,
+such as <code>{"name": "full_name"}</code>. The key is absent when no stored name
+differs.</p>
 <h3 id="method-edges">Method Edges</h3>
 <p>Elements that own methods can carry a <code>method_edges</code> map (added in v0.2.0),
 keyed by method name. It records two behavioral edges the builder derives by

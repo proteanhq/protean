@@ -6577,8 +6577,11 @@ generates internally, allowing you full customization.</p>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>The column names specified in the model should exactly match the attribute
-names of the Aggregate or Entity it represents.</p>
+<p>Each class attribute of the model takes the name of an attribute of the
+Aggregate or Entity it represents. A column stores under that attribute
+name unless it names another column, such as
+<code>name = sa.Column("full_name")</code>. See
+<a href="../../../../guides/change-state/database-models/#renaming-a-stored-column">Renaming a stored column</a>.</p>
 </div>
 <h2 id="raw-queries">Raw Queries</h2>
 <p>Use the <code>raw()</code> method to execute SQL directly:</p>

@@ -31,6 +31,14 @@ database_type: str
 
 A short identifier for the database, such as `"memory"`, `"elasticsearch"` or one of the SQLAlchemy dialect names.
 
+## database_model_class
+
+```
+database_model_class: type[BaseDatabaseModel]
+```
+
+The base class of the provider's database models. It reads the rename form of a declared database model with no connection.
+
 ## capabilities
 
 ```
@@ -1116,6 +1124,33 @@ def to_records(cls, items: list[Any], fields: list[str]) -> "list[Record]":
     """Return one read-only `Record` per storage record in `items`, in order.
 
     Each `Record` holds only the attributes named in `fields`.
+    """
+```
+
+## stored_names
+
+```
+stored_names() -> dict[str, str]
+```
+
+Return the stored name of each attribute the model stores, keyed by domain name.
+
+A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent is keyed by its own name. `_version` has no entry.
+
+Source code in `src/protean/port/database.py`
+
+```
+@classmethod
+@abstractmethod
+def stored_names(cls) -> dict[str, str]:
+    """Return the stored name of each attribute the model stores, keyed by domain name.
+
+    A field is keyed by its name, a `Reference` link by
+    `<field>_<linked attribute>`, such as `order_id`, and a value object's
+    attribute by `<field>__<attribute>`. A link keeps that key when
+    `referenced_as`, or `via` on the parent's field, names it otherwise. A
+    second link to the same parent is keyed by its own name. `_version`
+    has no entry.
     """
 ```
 

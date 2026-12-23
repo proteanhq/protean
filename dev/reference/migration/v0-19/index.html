@@ -7373,7 +7373,16 @@ upgrade. Then look up each error you meet in the change tables.</p>
    the 0.18 forms, such as field functions, and prints a finding for each
    rewrite to review. The <a href="../../cli/upgrade/"><code>protean upgrade</code> reference</a>
    lists the rewrites. Then run <code>protean upgrade --check &lt;path&gt; --domain
-   &lt;module&gt;</code> for the readiness checks.</li>
+   &lt;module&gt;</code> for the readiness checks.
+   <code>protean upgrade</code> has no rewrite for these database changes, so fix each one
+   by hand:<ul>
+<li><a href="#a-database-class-names-its-model-class">A database class names its model class</a></li>
+<li><a href="#a-rename-on-a-database-model-needs-database_type">A rename on a database model needs <code>database_type</code></a></li>
+<li><a href="#a-string-attribute-on-a-memory-or-elasticsearch-model-renames-its-field">A string attribute on a memory or Elasticsearch model renames its field</a></li>
+<li><a href="#a-string-attribute-on-a-sqlalchemy-model-is-refused">A string attribute on a SQLAlchemy model is refused</a></li>
+<li><a href="#a-renamed-sql-column-takes-not-null-and-unique-from-its-field">A renamed SQL column takes NOT NULL and UNIQUE from its field</a></li>
+</ul>
+</li>
 <li>
 <p><strong>Regenerate <code>.protean/ir.json</code>.</strong> Several changes alter the IR, and
    <code>protean ir check</code> reports a committed baseline as stale:</p>
@@ -7679,6 +7688,31 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>A custom database model maps a <code>dict[str, T]</code> field to its own column type, such as a <code>TypeDecorator</code>. The column type now receives <code>datetime.time</code>, <code>datetime.date</code>, <code>datetime.datetime</code>, <code>datetime.timedelta</code>, <code>decimal.Decimal</code>, <code>bytes</code>, <code>uuid.UUID</code> and Enum values as text or the Enum's value. A column type that calls a method of the Python value, such as <code>isoformat()</code>, fails on save.</td>
 <td>Remove the custom column type, or make it take the <a href="../../fields/simple-fields/#json-forms">JSON forms</a>.</td>
 </tr>
+<tr>
+<td><strong id="a-database-class-names-its-model-class">A database class names its model class</strong></td>
+<td><code>databases.get()</code> raises <code>ConfigurationError</code> for a database class that sets no <code>database_model_class</code>, and the domain cannot use it. A class that subclasses a built-in database class inherits the attribute.</td>
+<td>Set <code>database_model_class</code> to the model class of the adapter, such as <code>MemoryModel</code> for a class that delegates to <code>MemoryDatabase</code>.</td>
+</tr>
+<tr>
+<td><strong id="a-rename-on-a-database-model-needs-database_type">A rename on a database model needs <code>database_type</code></strong></td>
+<td>Registering a database model that declares <code>name = sa.Column("full_name")</code> or <code>name = "full_name"</code> with <code>database_type</code> unset raises <code>IncorrectUsageError</code>. The message names the model, the attribute and <code>database_type</code>.</td>
+<td>Set <code>database_type</code> to the database type the rename serves.</td>
+</tr>
+<tr>
+<td><strong id="a-string-attribute-on-a-memory-or-elasticsearch-model-renames-its-field">A string attribute on a memory or Elasticsearch model renames its field</strong></td>
+<td>On a model with <code>database_type="memory"</code> or <code>"elasticsearch"</code>, a class attribute such as <code>name = "full_name"</code> sets the stored name that <code>stored_names()</code> reports for the field <code>name</code>. Elasticsearch stores the value under <code>full_name</code>. The memory adapter keeps the value under <code>name</code>. Registration removes the attribute from the class.</td>
+<td>Remove each string attribute that is not meant as a rename.</td>
+</tr>
+<tr>
+<td><strong id="a-string-attribute-on-a-sqlalchemy-model-is-refused">A string attribute on a SQLAlchemy model is refused</strong></td>
+<td>Registering a model with a SQLAlchemy <code>database_type</code> that declares a class attribute such as <code>name = "full_name"</code> raises <code>IncorrectUsageError</code>. The message names the model and the <code>sa.Column("full_name")</code> form.</td>
+<td>Remove the string attribute, or rename the column with <code>name = sa.Column("full_name")</code>.</td>
+</tr>
+<tr>
+<td><strong id="a-renamed-sql-column-takes-not-null-and-unique-from-its-field">A renamed SQL column takes NOT NULL and UNIQUE from its field</strong></td>
+<td>On a SQLAlchemy model, <code>name = sa.Column("full_name", sa.String(50))</code> creates a NOT NULL column when the field <code>name</code> is required, and a UNIQUE one when the field is unique. In 0.18 the column accepted NULL and duplicates. An existing table keeps its constraints until you migrate it. A column that states <code>nullable</code> or <code>unique</code> keeps what it states.</td>
+<td>To keep the 0.18 column, declare <code>name = sa.Column("full_name", sa.String(50), nullable=True, unique=False)</code>. To take the constraints, first fill the NULL values and remove the duplicates in the column. Then, on a database under schema migrations, run <code>protean db migrate</code>, review the migration it generates, and run <code>protean db upgrade</code>. On any other database, add the constraints with your own SQL.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="ir-and-schemas">IR and schemas</h3>
@@ -7779,6 +7813,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="the-ir-follows-a-handlers-helpers-for-invokes-edges">The IR follows a handler's helpers for <code>invokes</code> edges</strong></td>
 <td><code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale, and the <code>protean-check-staleness</code> hook fails, when a handler calls an aggregate method through a module-level function or a private method called on <code>self</code>. The IR records those <code>invokes</code> edges under the calling handler method.</td>
+<td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
+</tr>
+<tr>
+<td><strong id="the-ir-records-the-stored-names-of-a-database-model">The IR records the stored names of a database model</strong></td>
+<td><code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale, and the <code>protean-check-staleness</code> hook fails, when a database model renames a field, or its aggregate, entity or projection has a field that sets <code>referenced_as</code> or a link that a <code>HasMany</code> or <code>HasOne</code> field names with <code>via</code>. The IR entry of each such database model gains a <code>stored_names</code> map of attribute to stored name.</td>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
 </tr>
 <tr>

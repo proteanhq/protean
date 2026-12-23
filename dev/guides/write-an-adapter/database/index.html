@@ -4914,6 +4914,11 @@ registers with <code>database_type="..."</code> serves only the providers with t
 repository or a database model names a <code>database_type</code> that no registered
 adapter has. An entry point in the <code>protean.databases</code> group that registered
 no class also counts, under its entry-point name.</p>
+<p>The provider class also sets <code>database_model_class</code> to the base class of its
+database models, such as <code>MemoryModel</code>. The class is a <code>DatabaseModel</code>
+subclass. Protean asks it which attributes a user's database model renames,
+with no connection open. The database registry raises <code>ConfigurationError</code>
+for a provider class that leaves <code>database_model_class</code> unset.</p>
 <p>The constructor takes <code>(name, domain, config)</code>, where <code>name</code> is the
 database's name in the domain configuration and <code>config</code> is its
 <code>[databases.&lt;name&gt;]</code> table. The Protocol's constructor does not store them,
@@ -4941,7 +4946,9 @@ the entity. When <code>model_cls</code> is <code>None</code>, it builds a model 
 fields. Otherwise it adds the adapter's internals to the user's model. It
 caches the class for each entity. The model class subclasses the
 <code>DatabaseModel</code> base, importable from <code>protean</code>, and implements
-<code>from_entity</code>. The base implements <code>to_entity</code> and <code>to_records</code>. Its
+<code>from_entity</code>. The base implements <code>to_entity</code>, <code>to_records</code> and
+<code>stored_names</code>. <code>stored_names</code> returns the stored name of each attribute,
+keyed by domain name. Its
 <code>_entity_to_dict()</code> helper converts an entity to a flat dictionary for
 <code>from_entity</code>. The dictionary holds each value object's shadow fields and
 each <code>Reference</code> as its id. It leaves out <code>HasOne</code> and <code>HasMany</code>
@@ -5094,7 +5101,7 @@ example forwards every call to the memory database:</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.adapters.database.memory</span><span class="w"> </span><span class="kn">import</span> <span class="n">MemoryDatabase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.adapters.database.memory</span><span class="w"> </span><span class="kn">import</span> <span class="n">MemoryDatabase</span><span class="p">,</span> <span class="n">MemoryModel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.infra</span><span class="w"> </span><span class="kn">import</span> <span class="n">databases</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.port.dao</span><span class="w"> </span><span class="kn">import</span> <span class="n">DAOPort</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.port.database</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -5117,6 +5124,9 @@ example forwards every call to the memory database:</p>
     <span class="c1"># Selects the memory database models and repositories and the raw-query</span>
     <span class="c1"># language. Your adapter uses its own database's name.</span>
     <span class="n">database_type</span> <span class="o">=</span> <span class="s2">"memory"</span>
+    <span class="c1"># The base class of the provider's database models. The registry refuses a</span>
+    <span class="c1"># provider without one. Your adapter names its own model class.</span>
+    <span class="n">database_model_class</span> <span class="o">=</span> <span class="n">MemoryModel</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">domain</span><span class="p">:</span> <span class="s2">"Domain"</span><span class="p">,</span> <span class="n">config</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>

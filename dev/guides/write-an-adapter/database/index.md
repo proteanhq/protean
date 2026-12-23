@@ -30,6 +30,8 @@ The provider implements these members:
 
 The provider class also sets `database_type`, a short name for the database, such as `"postgresql"`. A repository or a database model that a user registers with `database_type="..."` serves only the providers with that `database_type`. `Domain.init()` raises `ConfigurationError` when a repository or a database model names a `database_type` that no registered adapter has. An entry point in the `protean.databases` group that registered no class also counts, under its entry-point name.
 
+The provider class also sets `database_model_class` to the base class of its database models, such as `MemoryModel`. The class is a `DatabaseModel` subclass. Protean asks it which attributes a user's database model renames, with no connection open. The database registry raises `ConfigurationError` for a provider class that leaves `database_model_class` unset.
+
 The constructor takes `(name, domain, config)`, where `name` is the database's name in the domain configuration and `config` is its `[databases.<name>]` table. The Protocol's constructor does not store them, so the adapter sets `name`, `domain` and `config` itself.
 
 `dao_for(entity_cls, model_cls)` returns a new DAO for the entity. The DAO's constructor takes `(provider, entity_cls, database_model_cls)` and sets those three attributes and `schema_name`, the table or index that holds the entity's rows. The DAO implements these members:
@@ -43,7 +45,7 @@ The constructor takes `(name, domain, config)`, where `name` is the database's n
 
 Each DAO member that touches stored rows takes the session as its first argument. The DAO runs the operation in that session and leaves the session open. It never commits, rolls back or closes it. The DAO of a store with no transactions ignores the session and writes at once, as the Elasticsearch adapter does.
 
-`model_for(entity_cls, model_cls=None)` returns the database model class for the entity. When `model_cls` is `None`, it builds a model from the entity's fields. Otherwise it adds the adapter's internals to the user's model. It caches the class for each entity. The model class subclasses the `DatabaseModel` base, importable from `protean`, and implements `from_entity`. The base implements `to_entity` and `to_records`. Its `_entity_to_dict()` helper converts an entity to a flat dictionary for `from_entity`. The dictionary holds each value object's shadow fields and each `Reference` as its id. It leaves out `HasOne` and `HasMany` associations.
+`model_for(entity_cls, model_cls=None)` returns the database model class for the entity. When `model_cls` is `None`, it builds a model from the entity's fields. Otherwise it adds the adapter's internals to the user's model. It caches the class for each entity. The model class subclasses the `DatabaseModel` base, importable from `protean`, and implements `from_entity`. The base implements `to_entity`, `to_records` and `stored_names`. `stored_names` returns the stored name of each attribute, keyed by domain name. Its `_entity_to_dict()` helper converts an entity to a flat dictionary for `from_entity`. The dictionary holds each value object's shadow fields and each `Reference` as its id. It leaves out `HasOne` and `HasMany` associations.
 
 Each lookup class subclasses `LookupPort`. Its constructor sets `source`, `target` and `database_model_cls`. Its `lookup_name` is the name a filter uses after `__`. The provider class subclasses `RegisterLookupMixin`, from `protean.utils.query`, before the Port. The mixin implements `get_lookup` and `get_lookups`. Its `register_lookup` class method registers a lookup class on the provider. Every provider registers the [required lookups](https://docs.proteanhq.com/dev/reference/adapters/database/#required-lookups). The database registry raises `ConfigurationError` for a provider class that lacks one of them.
 
@@ -106,7 +108,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from protean import Domain
-from protean.adapters.database.memory import MemoryDatabase
+from protean.adapters.database.memory import MemoryDatabase, MemoryModel
 from protean.infra import databases
 from protean.port.dao import DAOPort
 from protean.port.database import (
@@ -129,6 +131,9 @@ class DelegatingDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     # Selects the memory database models and repositories and the raw-query
     # language. Your adapter uses its own database's name.
     database_type = "memory"
+    # The base class of the provider's database models. The registry refuses a
+    # provider without one. Your adapter names its own model class.
+    database_model_class = MemoryModel
 
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
         self.name = name
