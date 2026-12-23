@@ -154,9 +154,38 @@ class TestGoingAsync:
         assert result.exit_code == 0
 
 
+@pytest.mark.parametrize("chapter", ["ch14", "ch15", "ch21"])
+def test_import_keeps_the_processing_modes_from_domain_toml(chapter, tmp_path):
+    shutil.copy(TUTORIAL_SRC / chapter / "domain.py", tmp_path / "bookshelf.py")
+    (tmp_path / "domain.toml").write_text(
+        'event_processing = "async"\ncommand_processing = "async"\n'
+    )
+
+    bookshelf = load_example("bookshelf.py", root=tmp_path)
+
+    assert bookshelf.domain.config["event_processing"] == "async"
+    assert bookshelf.domain.config["command_processing"] == "async"
+
+
+def test_ch15_demo_builds_its_report_without_a_server(tmp_path):
+    script = tmp_path / "bookshelf.py"
+    shutil.copy(TUTORIAL_SRC / "ch15" / "domain.py", script)
+    (tmp_path / "domain.toml").write_text('event_processing = "async"\n')
+
+    demo = runpy.run_path(str(script), run_name="__main__")
+    domain = demo["domain"]
+    try:
+        with domain.domain_context():
+            report = domain.repository_for(demo["BookReport"]).get(demo["gatsby"].id)
+    finally:
+        domain.close()
+
+    assert report.price == 15.99
+
+
 class TestSubscribers:
     @pytest.fixture
-    def ch14(self, tmp_path):
+    def ch14(self, tmp_path, monkeypatch):
         """Load a copy of Chapter 14 from its own folder.
 
         ``test_tutorial.py`` loads the chapter at import and holds its folder
@@ -165,6 +194,8 @@ class TestSubscribers:
         copy = tmp_path / "ch14" / "domain.py"
         copy.parent.mkdir()
         shutil.copy(TUTORIAL_SRC / "ch14" / "domain.py", copy)
+        (copy.parent / "domain.toml").write_text(_toml_fences("12-going-async.md")[0])
+        monkeypatch.setenv("PROTEAN_ENV", "test")
         return load_example("ch14/domain.py", root=tmp_path)
 
     def test_stock_replenished_webhook_restocks_by_book_id(self, ch14):

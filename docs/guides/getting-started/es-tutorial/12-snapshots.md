@@ -54,7 +54,8 @@ or to optimize specific aggregates:
 
 ## CLI Commands
 
-Save the Full Source below as `fidelis.py` and run it. It opens one account:
+Save the Full Source below as `fidelis.py` and run it. It opens one account.
+The script sets `snapshot_threshold` to 5 for its own run only:
 
 ```shell
 $ python fidelis.py
