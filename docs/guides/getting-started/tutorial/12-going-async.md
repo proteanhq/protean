@@ -192,10 +192,12 @@ returns without running the handler:
 ```
 
 Protean stores a queued command in the event store, in the aggregate's command
-stream. With `default_subscription_type = "stream"`, the server reads commands
-from Redis Streams, and nothing publishes a queued command there. The server
-therefore never runs a command queued with this configuration, so this
-tutorial keeps `command_processing = "sync"`.
+stream. With `default_subscription_type = "stream"`, Protean also writes the
+command to the outbox. The outbox processor publishes the command to Redis
+Streams, and the server runs the command handler.
+
+This tutorial keeps `command_processing = "sync"`. The API then runs the
+command handler itself, and a client learns at once when a command fails.
 
 ## Verifying Async Processing
 

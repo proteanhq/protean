@@ -40,6 +40,7 @@ from protean.utils.telemetry import (
 
 if TYPE_CHECKING:
     from protean.core.aggregate import BaseAggregate
+    from protean.core.command import BaseCommand
     from protean.domain import Domain
     from protean.port.database import SessionProtocol
     from protean.utils.outbox import Outbox, OutboxRepository
@@ -224,6 +225,8 @@ class UnitOfWork:
     already loaded. On commit, the events raised on aggregates saved through
     ``add()`` are written to the outbox and dispatched to brokers and the event
     store. Events raised on an aggregate that was only read are not persisted.
+    The commit also writes an outbox row for each command submitted inside the
+    block that the server reads from the broker. A rollback drops these rows.
 
     In a domain with ``command_processing = "sync"``,
     ``domain.process(command, asynchronous=True)`` inside the block stores the
@@ -300,6 +303,24 @@ class UnitOfWork:
         # in a sync domain. Each runs once this transaction has committed, in
         # its own UnitOfWork. A rollback discards them.
         self._deferred_commands: list[Callable[[], None]] = []
+
+        # Commands processed inside this transaction that the engine reads from
+        # the broker. The commit saves an outbox row for each. A rollback
+        # discards them.
+        self._queued_commands: list[BaseCommand] = []
+
+        # The provider whose outbox gets each queued command's row, by command
+        # id.
+        self._queued_command_providers: dict[str, str] = {}
+
+        # The providers whose session this commit has committed. One database can
+        # commit before another fails, and its rows are then not saved again.
+        self._committed_providers: set[str] = set()
+
+        # The ids of the commands whose rows could not be saved although the
+        # commit stands. The after-commit callbacks then leave their idempotency
+        # keys unrecorded, so a repeat of the key submits the command again.
+        self._lost_command_ids: set[str] = set()
 
         # Results of commands processed inside this transaction, by idempotency
         # key, with None for a deferred command. Their keys reach the
@@ -784,8 +805,9 @@ class UnitOfWork:
         Takes this UnitOfWork off the context stack, as a commit does.
         """
         # ``commit()`` refused every DAO write beside the appended events, so
-        # the sessions hold only outbox rows. Reconciliation rebuilds them from
-        # the events.
+        # the sessions hold only outbox rows. Reconciliation rebuilds the rows
+        # of the events, and ``_resave_queued_commands`` saves those of the
+        # commands.
         logger.error("uow.commit_failed", exc_info=exc)
         if _uow_stack.top is self:
             _uow_stack.pop()
@@ -801,6 +823,35 @@ class UnitOfWork:
             except Exception:
                 logger.exception("uow.session_close_failed")
         self._sessions = {}
+        self._resave_queued_commands()
+
+    def _resave_queued_commands(self) -> None:
+        """Save again the queued commands' outbox rows that no database committed.
+
+        Each provider's rows get a transaction of their own. When one fails, logs
+        its command ids and adds them to ``_lost_command_ids``.
+        """
+        # Reconciliation cannot rebuild these rows: a stored command with no row
+        # may also come from a transaction that rolled back.
+        unsaved: defaultdict[str, list[BaseCommand]] = defaultdict(list)
+        for command in self._queued_commands:
+            provider_name = self._queued_command_providers[command._metadata.headers.id]
+            if provider_name not in self._committed_providers:
+                unsaved[provider_name].append(command)
+
+        for provider_name, commands in unsaved.items():
+            command_ids = [command._metadata.headers.id for command in commands]
+            try:
+                with UnitOfWork() as uow:
+                    uow._queued_commands.extend(commands)
+                    uow._queued_command_providers.update(
+                        dict.fromkeys(command_ids, provider_name)
+                    )
+            except Exception:
+                self._lost_command_ids.update(command_ids)
+                logger.exception(
+                    "uow.queued_commands_lost", extra={"command_ids": command_ids}
+                )
 
     def _run_post_commit_work(
         self, span: Any, all_events: defaultdict[str, list[Any]]
@@ -966,6 +1017,10 @@ class UnitOfWork:
         self._after_publish = []
         self._before_commit = []
         self._deferred_commands = []
+        self._queued_commands = []
+        self._queued_command_providers = {}
+        self._committed_providers = set()
+        self._lost_command_ids = set()
         self._pending_idempotency_results = {}
         self._state_undo = _StateUndo()
         self._in_progress = False
@@ -1071,36 +1126,36 @@ class UnitOfWork:
 
     @staticmethod
     def _extract_partition_key(
-        event: Any, partition_keys: dict[str, str], backfill_suffix: str
+        message: Any, partition_keys: dict[str, str], backfill_suffix: str
     ) -> str | None:
-        """Return the validated partition key for ``event``, or ``None``.
+        """Return the validated partition key for ``message``, or ``None``.
 
-        For a partitioned category, reads the key field off the event, converts
+        For a partitioned category, reads the key field off the message, converts
         it to a string and validates it (see ADR-0028).
 
         Args:
-            event: The domain event being written to the outbox.
+            message: The event or command being written to the outbox.
             partition_keys: The domain's ``stream_category -> field`` map.
             backfill_suffix: The configured reserved backfill suffix.
 
         Returns:
-            The validated partition key, or ``None`` when the event's category
+            The validated partition key, or ``None`` when the message's category
             is not in ``partition_keys``.
 
         Raises:
             ValidationError: If the key value is unsafe to route. The error
                 fails the caller's transaction, so no outbox row is written
-                for the event.
+                for the message.
         """
         from protean.utils.outbox import invalid_partition_key_reason  # noqa: PLC0415
 
-        domain_meta = event._metadata.domain if event._metadata else None
+        domain_meta = message._metadata.domain if message._metadata else None
         category = domain_meta.stream_category if domain_meta else None
         if not category or category not in partition_keys:
             return None
 
         field = partition_keys[category]
-        raw = getattr(event, field, None)
+        raw = getattr(message, field, None)
         partition_key = str(raw) if raw is not None else None
 
         reason = invalid_partition_key_reason(partition_key, backfill_suffix)
@@ -1203,13 +1258,15 @@ class _OutboxSettings(NamedTuple):
 def _build_outbox_rows(
     uow: UnitOfWork, all_events: defaultdict[str, list[Any]]
 ) -> list[tuple["OutboxRepository", "Outbox"]]:
-    """Build the outbox rows for the events of ``uow`` and run their pre-persist hooks.
+    """Build the outbox rows of ``uow`` and run their pre-persist hooks.
 
-    Returns no rows when the domain has no outbox. Opens a session for a
-    provider that has events but no session yet.
+    The rows are for its events and its queued commands. Returns no rows when the
+    domain has no outbox. Opens a session for a provider that has rows but no
+    session yet.
     """
     from protean.utils.outbox import (  # noqa: PLC0415
         DEFAULT_TARGET_BROKER,
+        _outbox_provider_names,
         backfill_suffix_from_config,
     )
 
@@ -1239,23 +1296,55 @@ def _build_outbox_rows(
         backfill_suffix=backfill_suffix_from_config(uow.domain.config),
     )
 
-    # The loop runs over providers with events, because an event-sourced
-    # aggregate joins the identity map without opening a session. The event
-    # store holds its state.
+    # The providers come from the events and the commands, never from the open
+    # sessions, because an event-sourced aggregate joins the identity map without
+    # opening one. ``_gather_events`` adds a provider only when it has events.
+    messages = {provider: list(events) for provider, events in all_events.items()}
+    if uow._queued_commands:
+        written = {*all_events, *uow._written}
+        # Only these providers have a processor that publishes the row.
+        written.intersection_update(_outbox_provider_names(uow.domain))
+        for command in uow._queued_commands:
+            provider_name = uow._queued_command_providers.setdefault(
+                command._metadata.headers.id,
+                _command_provider(command, written, settings),
+            )
+            messages.setdefault(provider_name, []).append(command)
+
     outbox_rows: list[tuple[OutboxRepository, Outbox]] = []
-    # ``_gather_events`` adds a provider only when it has events.
-    for provider_name, events in all_events.items():
-        outbox_rows.extend(_provider_outbox_rows(uow, provider_name, events, settings))
+    for provider_name, provider_messages in messages.items():
+        outbox_rows.extend(
+            _provider_outbox_rows(uow, provider_name, provider_messages, settings)
+        )
     return outbox_rows
+
+
+def _command_provider(
+    command: "BaseCommand", written: set[str], settings: _OutboxSettings
+) -> str:
+    """Return the provider whose outbox gets the row of ``command``.
+
+    ``written`` holds the providers that the transaction writes to.
+    """
+    own: str = command.meta_.part_of.meta_.database
+    # Each provider commits on its own. A row on a provider that the transaction
+    # writes to anyway commits or rolls back with those writes. The rows of one
+    # partition key need one table to keep their order, so a partitioned command
+    # stays with its aggregate.
+    domain_meta = command._metadata.domain
+    category = domain_meta.stream_category if domain_meta else None
+    if not written or own in written or category in settings.partition_keys:
+        return own
+    return min(written)
 
 
 def _provider_outbox_rows(
     uow: UnitOfWork,
     provider_name: str,
-    events: list[Any],
+    messages: list[Any],
     settings: _OutboxSettings,
 ) -> list[tuple["OutboxRepository", "Outbox"]]:
-    """Build the outbox rows for one provider's events, in event order."""
+    """Build the outbox rows for one provider's events and commands, in order."""
     # An event-sourced aggregate makes no DAO call, so its provider may have
     # no session yet.
     if provider_name not in uow._sessions:
@@ -1263,62 +1352,68 @@ def _provider_outbox_rows(
 
     outbox_repo = uow.domain._get_outbox_repo(provider_name)
 
-    # ``sequence_number`` holds each event's position in this provider's part
+    # ``sequence_number`` holds each message's position in this provider's part
     # of the commit. Rows with equal priority and equal ``created_at`` then
-    # claim in event order. Each provider has its own outbox table, so the
+    # claim in that order. Each provider has its own outbox table, so the
     # count starts at 0 per provider. An event's rows for external brokers
     # share its number.
     rows: list[tuple[OutboxRepository, Outbox]] = []
-    for sequence_number, event in enumerate(events):
-        for outbox_message in _outbox_rows_for_event(
-            uow, event, sequence_number, settings
+    for sequence_number, message in enumerate(messages):
+        for outbox_message in _outbox_rows_for_message(
+            uow, message, sequence_number, settings
         ):
             outbox_repo._dao.apply_pre_persist_hooks(outbox_message)
             rows.append((outbox_repo, outbox_message))
     return rows
 
 
-def _outbox_rows_for_event(
-    uow: UnitOfWork, event: Any, sequence_number: int, settings: _OutboxSettings
+def _outbox_rows_for_message(
+    uow: UnitOfWork, message: Any, sequence_number: int, settings: _OutboxSettings
 ) -> Iterator["Outbox"]:
-    """Yield the internal outbox row for ``event``, then one per external broker.
+    """Yield the internal outbox row for an event or command, then one per external broker.
 
-    Only a published event gets external rows. Every row carries the same
-    message, trace and partition fields. Each row has its own ``id`` and
-    ``created_at``, and its own ``target_broker``.
+    Only a published event gets external rows. A command's row takes the priority
+    of the command, and an event's row takes the priority of the commit. Every
+    row carries the same message, trace and partition fields. Each row has its
+    own ``id`` and ``created_at``, and its own ``target_broker``.
     """
     from protean.utils.outbox import Outbox  # noqa: PLC0415
 
     correlation_id = None
     causation_id = None
     stream_category = None
-    if event._metadata and event._metadata.domain:
-        correlation_id = event._metadata.domain.correlation_id
-        causation_id = event._metadata.domain.causation_id
-        stream_category = event._metadata.domain.stream_category
+    priority = settings.priority
+    if message._metadata and message._metadata.domain:
+        correlation_id = message._metadata.domain.correlation_id
+        causation_id = message._metadata.domain.causation_id
+        stream_category = message._metadata.domain.stream_category
+        if message._metadata.domain.kind == "COMMAND":
+            priority = message._metadata.domain.priority
 
-    # The engine routes events by partition key for per-key sequential
+    # The engine routes messages by partition key for per-key sequential
     # processing. The key is validated here, in the caller's transaction, so a
     # bad value fails the caller's operation and never enters the outbox
     # (ADR-0028). A category without partitioning leaves it None.
     partition_key = uow._extract_partition_key(
-        event, settings.partition_keys, settings.backfill_suffix
+        message, settings.partition_keys, settings.backfill_suffix
     )
 
     # A published event also gets a row for each external broker. A separate
     # OutboxProcessor processes each of those rows.
     target_brokers = [settings.internal_broker]
-    if settings.external_brokers and getattr(event.__class__.meta_, "published", False):
+    if settings.external_brokers and getattr(
+        message.__class__.meta_, "published", False
+    ):
         target_brokers.extend(settings.external_brokers)
 
     for target_broker in target_brokers:
         yield Outbox.create_message(
-            message_id=event._metadata.headers.id,
-            stream_name=event._metadata.headers.stream,
-            message_type=event._metadata.headers.type,
-            data=event.payload,
-            metadata=event._metadata,
-            priority=settings.priority,
+            message_id=message._metadata.headers.id,
+            stream_name=message._metadata.headers.stream,
+            message_type=message._metadata.headers.type,
+            data=message.payload,
+            metadata=message._metadata,
+            priority=priority,
             correlation_id=correlation_id,
             causation_id=causation_id,
             sequence_number=sequence_number,
@@ -1398,6 +1493,7 @@ def _commit_sessions(uow: UnitOfWork) -> None:
     ordered = sorted(uow._sessions.items(), key=lambda item: item[0] != "default")
     for provider_name, session in ordered:
         uow.domain.databases[provider_name]._commit(session)
+        uow._committed_providers.add(provider_name)
         # ``dropped_rows`` is an optional part of the session contract.
         uow._dropped_rows.update(getattr(session, "dropped_rows", ()))
         uow._advance_next_versions(provider_name)

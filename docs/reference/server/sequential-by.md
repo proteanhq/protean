@@ -14,20 +14,18 @@ you use `sequential_by`, read
 [Designing for Concurrent Event Processing](../../patterns/designing-for-concurrent-event-processing.md):
 most concurrency problems have a simpler structural fix.
 
-!!! note "Events on the Redis broker; command handlers still inert"
+!!! note "The broker decides whether `sequential_by` has an effect"
     The Redis broker advertises `STREAM_PARTITIONING`, so `sequential_by` is
-    fully active there for **event handlers**, **projectors** and **process
-    managers**: the
-    publisher routes each event to its partition stream, and the consumer
-    described under [How the consumer enforces ordering](#how-the-consumer-enforces-ordering)
+    fully active there for **event handlers**, **projectors**, **process
+    managers** and **command handlers**. The publisher routes each event or
+    asynchronous command to its partition stream. The consumer described under [How the consumer enforces ordering](#how-the-consumer-enforces-ordering)
     owns and serially drains each partition across engine instances.
 
-    Commands do not currently go through the outbox at all. A command handler
-    dispatches synchronously and never produces an outbox row, so it has no
-    `stream_category` and nothing to partition. You can declare `sequential_by`
-    on a **command handler**, and Protean checks it at registration (field
-    existence, one key per category). But the check has no runtime effect until
-    command publishing exists.
+    On a **command handler**, `sequential_by` orders the commands that the
+    server reads from the broker. It has no effect on a command that the
+    calling process handles, or on one that the server reads from the event
+    store. `domain.process()` raises `ValidationError` and stores nothing when
+    the key of a command for the broker cannot name a partition.
 
     The **inline** broker does not advertise `STREAM_PARTITIONING`. There
     `sequential_by` is an accepted no-op (inline already processes messages in
@@ -39,9 +37,7 @@ most concurrency problems have a simpler structural fix.
 ## Declaring the key
 
 On an **event handler**, **projector** or **command handler**, `sequential_by`
-is the name of a direct field on the event or command payload. The event-handler
-and projector cases have a runtime effect today. The command-handler case does
-not, see the note above.
+is the name of a direct field on the event or command payload.
 
 ```python
 --8<-- "reference/server/sequential-by/001/domain.py:order_model"

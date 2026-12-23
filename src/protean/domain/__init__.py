@@ -668,6 +668,8 @@ class Domain:
         # live.
         self._handler_configurator.validate_sequential_by()
 
+        self._command_processor.forget_subscription_types()
+
     def init(self, traverse: bool = True) -> None:
         """Load the domain's elements, validate them, and initialize its adapters.
 
@@ -2698,7 +2700,9 @@ class Domain:
 
         The command is handled synchronously when ``asynchronous`` is ``False``
         or when the ``command_processing`` config is ``"sync"``. Otherwise the
-        engine handles it later.
+        engine handles it later. When the engine reads the command from the
+        broker, the command also goes through the outbox. Its row is saved with
+        the active unit of work, so a rollback means it is never handled.
 
         With ``command_processing`` set to ``"sync"``, Protean defers an
         asynchronous command that a caller processes inside an active unit of
@@ -2746,6 +2750,14 @@ class Domain:
                 idempotency key was already processed.
             CommandExpiredError: If the deadline has passed when a synchronous
                 handler is about to run.
+            ValidationError: If the command goes through the outbox and its
+                ``sequential_by`` value cannot name a partition. Nothing is
+                stored.
+            TransactionError: If the command goes through the outbox, no unit
+                of work is active, and its outbox row cannot be saved. The
+                command is then stored and never handled. After the commit of
+                another domain's unit of work, this failure is only logged, as
+                ``uow.queued_commands_lost``.
         """
         return self._command_processor.process(
             command,

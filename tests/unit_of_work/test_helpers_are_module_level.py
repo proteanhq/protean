@@ -12,7 +12,7 @@ HELPERS = [
     "_warn_multiple_aggregate_types",
     "_build_outbox_rows",
     "_provider_outbox_rows",
-    "_outbox_rows_for_event",
+    "_outbox_rows_for_message",
     "_flush_sessions",
     "_append_events",
     "_save_outbox_rows",

@@ -389,14 +389,14 @@ class Outbox(BaseAggregate):
             causation_id: The ``headers.id`` of the message that caused this one.
             max_retries: The number of failed attempts after which the row is
                 abandoned.
-            sequence_number: The event's position within its commit. Orders rows
+            sequence_number: The message's position within its commit. Orders rows
                 that share ``priority`` and ``created_at``.
             target_broker: The broker the row is published to. Defaults to
                 ``"default"``, whatever the configured internal broker is.
             partition_key: The key that routes the row to its partition
                 (ADR-0028), or ``None`` for a category without one. The caller
                 checks it with ``invalid_partition_key_reason`` first.
-            stream_category: The event's ``metadata.domain.stream_category``.
+            stream_category: The message's ``metadata.domain.stream_category``.
                 ``claim_batch`` groups partitioned rows by it.
         """
         return cls(
@@ -1502,8 +1502,8 @@ def _outbox_provider_names(domain: Any) -> list[str]:
     its ``database`` option. Event-sourced aggregates count. Abstract aggregates
     and the framework's internal elements do not.
     """
-    # The unit of work writes outbox rows only to the providers of the
-    # aggregates it persists, so a provider no aggregate names would get a
+    # The unit of work writes outbox rows only to providers that an aggregate
+    # names, so a provider no aggregate names would get a
     # processor that polls an empty table. An abstract aggregate is skipped
     # because a concrete subclass does not inherit its ``database``.
     used = {
@@ -1523,7 +1523,7 @@ def _resolve_outboxed_event_class(
 ) -> "type[BaseEvent] | None":
     """Return the event class the unit of work writes outbox rows for *message* as, or ``None``.
 
-    ``None`` means the unit of work writes no row for *message* in
+    ``None`` means reconciliation writes no row for *message* in
     *provider_name*'s outbox. A message qualifies when its type string resolves
     in this domain's registry to an event that is ``part_of`` an aggregate on
     *provider_name*. An older event version resolves through the upcaster chain
@@ -1688,7 +1688,7 @@ def reconcile_outbox(
     The function also skips:
 
     - another domain's events in a shared store,
-    - commands,
+    - commands, because a stored command with no row can come from a rollback,
     - process manager transition events,
     - events of aggregates on other providers, and
     - foreign types mapped with ``register_external_event``.

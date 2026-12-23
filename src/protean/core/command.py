@@ -149,8 +149,9 @@ class BaseCommand(BaseMessageType):
 
         headers = _command_headers(self.__class__.__type__, incoming)
 
-        # Metadata from ``_enrich_command()`` carries ``sequence_id``,
-        # ``asynchronous`` and ``priority``. The new metadata keeps these values.
+        # Metadata from ``_enrich_command()`` carries ``stream_category``,
+        # ``sequence_id``, ``asynchronous`` and ``priority``. The new metadata
+        # keeps these values.
         existing_domain = (
             incoming.domain if incoming and hasattr(incoming, "domain") else None
         )
@@ -228,8 +229,14 @@ def _command_headers(type_: str, incoming: Metadata | None) -> MessageHeaders:
 def _enriched_domain_fields(existing_domain: DomainMeta | None) -> dict[str, Any]:
     """Return the domain fields `_enrich_command()` set, or their defaults."""
     if existing_domain is None:
-        return {"sequence_id": None, "asynchronous": True, "priority": 0}
+        return {
+            "stream_category": None,
+            "sequence_id": None,
+            "asynchronous": True,
+            "priority": 0,
+        }
     return {
+        "stream_category": existing_domain.stream_category,
         "sequence_id": getattr(existing_domain, "sequence_id", None),
         "asynchronous": getattr(existing_domain, "asynchronous", True),
         "priority": existing_domain.priority,

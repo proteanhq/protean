@@ -237,11 +237,28 @@ Passing `asynchronous=False` handles a command at once in an `"async"` domain.
 
 ### How Asynchronous Processing Works
 
-Asynchronous commands processing in Protean uses a server/engine component that:
+`domain.process()` stores an asynchronous command in the event store. The
+Protean server runs its handler later. The server reads the command from the
+place that
+[`default_subscription_type`](../../reference/server/configuration.md) names:
 
-1. Creates subscriptions for command handlers to listen to their respective command streams
-2. Polls the event store for new commands that haven't been processed yet
-3. Dispatches those commands to the appropriate handlers
+- `event_store`: The server polls the event store for new commands.
+- `stream`: `domain.process()` also writes the command to the
+  [outbox](../../concepts/async-processing/outbox.md). The outbox processor
+  publishes the command to the broker, and the server reads it there.
+
+With `stream`, a command submitted inside a Unit of Work reaches the outbox
+when the Unit of Work commits. After a rollback, the server never runs the
+command. Outside a Unit of Work, `domain.process()` writes to the outbox before
+it returns. When that write fails, `domain.process()` raises
+`TransactionError`, and the server never runs the stored command. Submit the
+command again.
+
+A command handler can select its own subscription type. Select `stream` for a
+command handler only in a domain whose `default_subscription_type` is
+`"stream"`. That setting turns on the outbox. In any other domain, the server
+never receives the handler's asynchronous commands.
+[Issue 3043](https://github.com/proteanhq/protean/issues/3043) tracks this limit.
 
 To run the Protean server for processing asynchronous commands, use the CLI:
 
@@ -250,8 +267,6 @@ protean server --domain path/to/domain.py
 ```
 
 See [CLI documentation](../../reference/cli/index.md) for more details about the server command and other available CLI options.
-
-The server continually polls the event store for new commands that have the `asynchronous` flag set to `True` in their metadata. When found, it dispatches them to the appropriate handlers, keeping track of processed commands to avoid duplicate processing.
 
 ## Deadlines and Timeouts
 
@@ -372,6 +387,8 @@ sequenceDiagram
 
 ### Asynchronous Command Flow
 
+With an `event_store` subscription:
+
 ```mermaid
 sequenceDiagram
   autonumber
@@ -386,6 +403,25 @@ sequenceDiagram
   Protean Server->>Command Handler: Process command
   Command Handler->>Command Handler: Process command
   Protean Server->>Event Store: Update processed position
+```
+
+With a `stream` subscription:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  API Controller->>Domain: command object (asynchronous=True)
+  Domain->>Event Store: Store command with asynchronous=True
+  Domain->>Outbox: Write command
+  Domain-->>API Controller: Acknowledge receipt (return immediately)
+
+  Note over Protean Server: Later, asynchronously...
+
+  Protean Server->>Outbox: Poll for unpublished messages
+  Protean Server->>Broker: Publish command
+  Broker-->>Protean Server: Deliver command
+  Protean Server->>Command Handler: Process command
+  Protean Server->>Broker: Acknowledge command
 ```
 
 ## Immutability

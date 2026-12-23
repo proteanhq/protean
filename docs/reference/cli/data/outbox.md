@@ -39,11 +39,14 @@ Elasticsearch, the aggregate row can be saved while its outbox row is lost.
 That change did happen, and its event stays unpublished.
 
 The command also skips messages that never get outbox rows in this provider:
-another domain's events in a shared store, commands, process manager transition
-events, and events of aggregates on other providers. A rebuilt row carries the
-same `partition_key` the original commit would have set. `reconcile` is the
-manual form of the [automatic startup sweep](#automatic-startup-sweep). Run it
-after a suspected crash, or from a cron job as a periodic safety net.
+another domain's events in a shared store, process manager transition events,
+and events of aggregates on other providers. The command skips every stored
+domain command too. A domain command with no outbox row can come from a
+transaction that rolled back, and the server must not run it. A rebuilt row
+carries the same `partition_key` the original commit would have set.
+`reconcile` is the manual form of the
+[automatic startup sweep](#automatic-startup-sweep). Run it after a suspected
+crash, or from a cron job as a periodic safety net.
 
 ```bash
 # Reconcile the default provider's outbox

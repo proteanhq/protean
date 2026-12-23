@@ -32,9 +32,9 @@ server --workers N` (with `N > 1`) refuses to start and names the offending
 handlers. Resolve it by running a single worker, switching those handlers to
 stream subscriptions (`subscription_type = "stream"`), or passing
 `--allow-event-store-multiworker` to override (accepting that events will be
-double-processed). Do not switch a command handler that runs asynchronous
-commands: they are stored in the event store and never published to the broker,
-so a stream subscription never receives them.
+double-processed). Switch a command handler that runs asynchronous
+commands only in a domain whose `default_subscription_type` is `"stream"`. In
+any other domain, a stream subscription never receives those commands.
 
 This check is **per-process**: it only sees the workers within a single
 `protean server` invocation. It cannot detect a second

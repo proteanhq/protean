@@ -638,6 +638,12 @@ failures use `logger.exception(...)` so stack traces are preserved.
 | `uow.commit_failed` | ERROR (exc) | |
 | `uow.rollback_successful` | DEBUG | |
 | `uow.rollback_failed` | ERROR (exc) | |
+| `uow.queued_commands_lost` | ERROR (exc) | `command_ids` |
+
+`uow.queued_commands_lost` names the asynchronous commands whose outbox rows
+could not be saved after the transaction committed. The server does not run
+these commands. Submit them again. The `protean.domain.command_processor`
+logger writes the same event when the Unit of Work belongs to another domain.
 
 ---
 

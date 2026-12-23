@@ -11,6 +11,7 @@ from protean.port.broker import LeaseLostError
 from protean.utils.eventing import Message
 from protean.utils.telemetry import get_domain_metrics
 
+from .command_idempotency import handle_once
 from .stream_subscription import StreamSubscription
 
 if TYPE_CHECKING:
@@ -635,8 +636,8 @@ class PartitionedStreamSubscription(StreamSubscription):
             "stream": stream,
         }
         start = time.monotonic()
-        is_successful = await self.engine.handle_message(
-            self.handler, message, worker_id=owned.consumer_name
+        is_successful = await handle_once(
+            self.engine, self.handler, message, worker_id=owned.consumer_name
         )
         metrics.subscription_processing_duration.record(time.monotonic() - start, attrs)
         metrics.subscription_messages_processed.add(

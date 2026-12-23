@@ -160,7 +160,7 @@ def test_command_metadata(test_domain):
                 "fqn": fqn(Login),
                 "kind": "COMMAND",
                 "origin_stream": None,
-                "stream_category": None,
+                "stream_category": "test::user:command",
                 "version": 1,
                 "sequence_id": None,
                 "asynchronous": True,

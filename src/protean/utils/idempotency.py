@@ -15,8 +15,8 @@ ERROR = "error"
 class IdempotencyStore:
     """Store the outcome of each command in Redis under its idempotency key.
 
-    ``domain.process()`` uses the store for submission-level deduplication and
-    ``EventStoreSubscription`` for subscription-level deduplication. Each entry is a
+    ``domain.process()`` uses the store for submission-level deduplication, and the
+    engine's subscriptions use it for subscription-level deduplication. Each entry is a
     JSON payload under ``idempotency:{key}`` that expires after its TTL.
 
     Every check and record operation does nothing when ``redis_url`` is None. Those
@@ -102,7 +102,7 @@ class IdempotencyStore:
         """Record that the command under *idempotency_key* is stored for a worker.
 
         ``domain.process()`` treats an ``accepted`` entry as a duplicate and returns
-        *result*. The event store subscription still runs the handler, then
+        *result*. The command's subscription still runs the handler, then
         replaces the entry with a ``success`` entry. A worker can handle the
         command before this write lands. A ``success`` entry already under the
         key then keeps its status and takes *result*.

@@ -4,14 +4,22 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard
 from uuid import uuid4
 
 from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.unit_of_work import _uow_stack, run_after_commit
+from protean.core.command_handler import (
+    BaseCommandHandler,
+    derive_command_stream_category,
+)
+from protean.core.unit_of_work import (
+    UnitOfWork,
+    _uow_stack,
+    run_after_commit,
+)
 from protean.exceptions import (
     CommandExpiredError,
     DuplicateCommandError,
@@ -32,8 +40,9 @@ from protean.utils.eventing import (
     ensure_utc,
     new_correlation_id,
 )
-from protean.utils.globals import g
+from protean.utils.globals import _domain_context_stack, g
 from protean.utils.idempotency import ACCEPTED, SUCCESS
+from protean.utils.outbox import backfill_suffix_from_config
 from protean.utils.processing import current_priority, processing_priority
 from protean.utils.reflection import id_field
 from protean.utils.telemetry import (
@@ -46,7 +55,6 @@ from protean.utils.telemetry import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from protean.core.unit_of_work import UnitOfWork
     from protean.domain import Domain
     from protean.utils.idempotency import IdempotencyStore
 
@@ -139,7 +147,7 @@ def _record_async_idempotency(
 ) -> None:
     """Record ``key`` as ``accepted``, with ``position`` as its result.
 
-    The status differs from ``success``, so the event store subscription still
+    The status differs from ``success``, so the command's subscription still
     runs the handler for the command. A position of ``None`` means the event
     store holds the command until the active unit of work commits, so the key
     is recorded after that commit. A rollback leaves the key unrecorded, and a
@@ -331,6 +339,12 @@ class CommandProcessor:
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
+        # Whether the engine reads each command stream category from the broker.
+        self._reads_from_broker: dict[str, bool] = {}
+
+    def forget_subscription_types(self) -> None:
+        """Resolve each command subscription's type again on its next use."""
+        self._reads_from_broker.clear()
 
     def _default_deadline_for(self, command: BaseCommand) -> datetime | None:
         """Return the default deadline for ``command``, or ``None`` when none is set.
@@ -406,6 +420,7 @@ class CommandProcessor:
                 version=command._metadata.domain.version
                 if command._metadata.domain
                 else getattr(command._metadata, "version", 1),
+                stream_category=derive_command_stream_category(command.meta_.part_of),
                 sequence_id=None,
                 asynchronous=asynchronous,
                 priority=priority,
@@ -446,7 +461,9 @@ class CommandProcessor:
 
         The command is handled synchronously when ``asynchronous`` is ``False``
         or when the ``command_processing`` config is ``"sync"``. Otherwise the
-        engine handles it later.
+        engine handles it later. When the engine reads the command from the
+        broker, the command also goes through the outbox. Its row is saved with
+        the active unit of work, so a rollback means it is never handled.
 
         With ``command_processing`` set to ``"sync"``, Protean defers an
         asynchronous command that a caller processes inside an active unit of
@@ -497,6 +514,14 @@ class CommandProcessor:
                 idempotency key was already processed or accepted for a worker.
             CommandExpiredError: If the deadline has passed when a synchronous
                 handler is about to run.
+            ValidationError: If the command goes through the outbox and its
+                ``sequential_by`` value cannot name a partition. Nothing is
+                stored.
+            TransactionError: If the command goes through the outbox, no unit
+                of work is active, and its outbox row cannot be saved. The
+                command is then stored and never handled. After the commit of
+                another domain's unit of work, this failure is only logged, as
+                ``uow.queued_commands_lost``.
         """
         domain = self._domain
         tracer = domain.tracer
@@ -563,37 +588,183 @@ class CommandProcessor:
             if will_handle_sync:
                 raise_if_expired(cmd_meta.headers, command_type, metrics)
 
-            position = domain._require_event_store().append(command_with_metadata)
-
-            if handler_class is not None:
-                # `asynchronous=True` inside a transaction means "outside my
-                # transaction": run the command once the caller commits, in its
-                # own unit of work, so a conflict there never re-runs the caller.
-                outer_uow = _uow_stack.top
-                if asynchronous and outer_uow is not None:
-                    self._defer(
-                        outer_uow,
-                        command_with_metadata,
-                        handler_class,
-                        idempotency_key,
-                        resolved_priority,
-                    )
-                    return None
-
-                return self._run_handler(
-                    command_with_metadata,
-                    handler_class,
-                    span,
-                    idempotency_key,
-                    resolved_priority,
-                    process_start,
+            if handler_class is None:
+                return self._leave_to_engine(
+                    command_with_metadata, idempotency_key, process_start
                 )
 
-            self._record_metrics(command_type, "enqueued", process_start)
+            domain._require_event_store().append(command_with_metadata)
 
-            _record_async_idempotency(store, idempotency_key, position)
+            # `asynchronous=True` inside a transaction means "outside my
+            # transaction": run the command once the caller commits, in its
+            # own unit of work, so a conflict there never re-runs the caller.
+            outer_uow = _uow_stack.top
+            if asynchronous and outer_uow is not None:
+                self._defer(
+                    outer_uow,
+                    command_with_metadata,
+                    handler_class,
+                    idempotency_key,
+                    resolved_priority,
+                )
+                return None
 
-            return position
+            return self._run_handler(
+                command_with_metadata,
+                handler_class,
+                span,
+                idempotency_key,
+                resolved_priority,
+                process_start,
+            )
+
+    def _leave_to_engine(
+        self, command: BaseCommand, idempotency_key: str | None, process_start: float
+    ) -> int | None:
+        """Store an enriched command for the engine and return its stream position.
+
+        Also gives the command an outbox row when the engine reads the command's
+        stream category from the broker.
+
+        Raises:
+            ValidationError: If the command's ``sequential_by`` value cannot name
+                a partition. Nothing is stored.
+        """
+        domain = self._domain
+        needs_outbox_row = self._needs_outbox_row(command)
+        if needs_outbox_row:
+            # The commit reads the key again for the row. An invalid key is
+            # refused here, while the event store does not hold the command yet.
+            UnitOfWork._extract_partition_key(
+                command,
+                domain._partition_keys,
+                backfill_suffix_from_config(domain.config),
+            )
+
+        position = domain._require_event_store().append(command)
+
+        if needs_outbox_row:
+            self._queue_outbox_row(command, idempotency_key, position)
+        else:
+            _record_async_idempotency(
+                domain.idempotency_store, idempotency_key, position
+            )
+
+        self._record_metrics(command.__class__.__type__, "enqueued", process_start)
+
+        return position
+
+    def _needs_outbox_row(self, command: BaseCommand) -> bool:
+        """Return whether the engine gets ``command`` from the broker, through the outbox."""
+        domain_meta = command._metadata.domain
+        if domain_meta is None or not domain_meta.asynchronous:
+            return False
+        if not self._domain.has_outbox:
+            return False
+
+        category = derive_command_stream_category(command.meta_.part_of)
+        if category not in self._reads_from_broker:
+            self._reads_from_broker[category] = self._resolves_to_stream(category)
+        return self._reads_from_broker[category]
+
+    def _resolves_to_stream(self, category: str) -> bool:
+        """Return whether the subscription on a command stream category is a stream subscription.
+
+        The engine resolves one subscription per category, from the first handler
+        registered for it. With no handler in this domain, the server defaults
+        decide, because the handler runs in another process.
+        """
+        # A module-level import is circular: the server package imports the domain.
+        from protean.server.engine import CommandDispatcher  # noqa: PLC0415
+        from protean.server.subscription.config_resolver import (  # noqa: PLC0415
+            ConfigResolver,
+        )
+        from protean.server.subscription.profiles import (  # noqa: PLC0415
+            SubscriptionType,
+        )
+
+        handler_cls = next(
+            (
+                record.cls
+                for record in self._domain.registry.command_handlers.values()
+                if record.cls.meta_.stream_category == category
+            ),
+            BaseCommandHandler,
+        )
+        # The engine subscribes a dispatcher, and the settings under
+        # ``server.subscriptions`` are looked up by the subscriber's name.
+        dispatcher = CommandDispatcher(category, {}, handler_cls)
+        config = ConfigResolver(self._domain).resolve(
+            dispatcher, stream_category=category
+        )
+        return config.subscription_type == SubscriptionType.STREAM
+
+    def _queue_outbox_row(
+        self, command: BaseCommand, idempotency_key: str | None, position: int | None
+    ) -> None:
+        """Save the outbox row of ``command`` with the active unit of work, or at once.
+
+        The idempotency key is recorded as ``accepted`` only once the row is
+        saved. A repeat of the key then submits a lost command again.
+
+        Raises:
+            TransactionError: If no unit of work is active and the row cannot be
+                saved. The event store then holds a command that the engine
+                never gets.
+        """
+        store = self._domain.idempotency_store
+        key = idempotency_key if store.is_active else None
+
+        def accept_key() -> None:
+            if key:
+                store.record_accepted(key, position)
+
+        outer_uow = _uow_stack.top
+        if outer_uow is None:
+            self._save_outbox_row(command)
+            accept_key()
+            return
+
+        if key:
+            outer_uow._pending_idempotency_results[key] = position
+
+        if outer_uow._started_in is self._domain:
+            outer_uow._queued_commands.append(command)
+
+            def accept_key_of_saved_row() -> None:
+                if command._metadata.headers.id not in outer_uow._lost_command_ids:
+                    accept_key()
+
+            run_after_commit(accept_key_of_saved_row)
+            return
+
+        # A unit of work of another domain writes to that domain's databases, so
+        # this domain saves the row on its own once that one has committed. The
+        # caller's work then stands, so a failure here is logged.
+        def save_row_and_accept_key() -> None:
+            try:
+                self._save_outbox_row(command)
+            except Exception:
+                logger.exception(
+                    "uow.queued_commands_lost",
+                    extra={"command_ids": [command._metadata.headers.id]},
+                )
+            else:
+                accept_key()
+
+        run_after_commit(save_row_and_accept_key)
+
+    def _save_outbox_row(self, command: BaseCommand) -> None:
+        # The end of a context runs the application's teardown functions, so a
+        # context of this domain that is already active stays in use.
+        active = _domain_context_stack.top
+        context = (
+            nullcontext()
+            if active is not None and active.domain is self._domain
+            else self._domain.domain_context()
+        )
+        with context, UnitOfWork() as uow:
+            uow._queued_commands.append(command)
 
     def _handles_in_process(self, asynchronous: bool) -> bool:
         """Return whether this process handles the command.

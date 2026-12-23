@@ -21,9 +21,9 @@ from protean.utils import checkpoint_trace, fqn, recovery_trace
 from protean.utils.backoff import AdaptiveBackoff
 from protean.utils.dlq import failed_positions_stream, recovery_checkpoint_stream
 from protean.utils.eventing import Message, MessageType, Metadata
-from protean.utils.idempotency import SUCCESS
 
 from . import BaseSubscription
+from .command_idempotency import is_handled, record_handled
 
 if TYPE_CHECKING:
     from protean.infra.event_store import EventStore
@@ -1378,7 +1378,6 @@ class _ReceivedMessage(NamedTuple):
     message_type: str
     message_id: str
     short_id: str
-    idempotency_key: str | None
 
 
 def _received_message(
@@ -1393,7 +1392,6 @@ def _received_message(
         message_type=metadata.headers.type or "unknown",
         message_id=message_id,
         short_id=message_id[:8],
-        idempotency_key=metadata.headers.idempotency_key if metadata.headers else None,
     )
 
 
@@ -1429,22 +1427,18 @@ async def _skip_handled_message(
         await subscription.update_read_position(position)
         return _HandledSkip.INLINE
 
-    # Only ``success`` means the command was handled. An ``accepted`` key
-    # belongs to a command that waits for this handler.
-    if received.idempotency_key and idempotency_store.is_active:
-        existing = idempotency_store.check(received.idempotency_key)
-        if existing and existing.get("status") == SUCCESS:
-            logger.info(
-                f"[{subscription.subscriber_class_name}] "
-                f"{received.message_type} (ID: {received.short_id}...): "
-                f"already processed (idempotent)"
-            )
-            # An idempotent skip is a non-failed advance (already handled),
-            # the same HandleOk transition the spec models. Emit before the
-            # cursor write so a durable flush lands after it in the log.
-            recovery_trace.record(action="handle_ok", position=position)
-            await subscription.update_read_position(position)
-            return _HandledSkip.IDEMPOTENT
+    if is_handled(idempotency_store, received.message):
+        logger.info(
+            f"[{subscription.subscriber_class_name}] "
+            f"{received.message_type} (ID: {received.short_id}...): "
+            f"already processed (idempotent)"
+        )
+        # An idempotent skip is a non-failed advance (already handled),
+        # the same HandleOk transition the spec models. Emit before the
+        # cursor write so a durable flush lands after it in the log.
+        recovery_trace.record(action="handle_ok", position=position)
+        await subscription.update_read_position(position)
+        return _HandledSkip.IDEMPOTENT
 
     return _HandledSkip.NOT_SKIPPED
 
@@ -1487,24 +1481,9 @@ async def _handle_and_advance(
             f"[{subscription.subscriber_class_name}] "
             f"Completed {received.message_type} (ID: {received.short_id}..., pos: {position})"
         )
-        _record_handled(idempotency_store, received.message)
+        record_handled(idempotency_store, received.message)
 
     return is_successful
-
-
-def _record_handled(idempotency_store: Any, message: Message) -> None:
-    """Record the message's idempotency key as ``success`` once the engine handled it.
-
-    With no ``accepted`` or ``success`` entry under the key, the result is the
-    message's stream position.
-    """
-    metadata = message.metadata
-    headers = metadata.headers if metadata else None
-    key = headers.idempotency_key if headers else None
-    if metadata is None or not key or not idempotency_store.is_active:
-        return
-    position = metadata.event_store.position if metadata.event_store else None
-    idempotency_store.record_handled(key, position)
 
 
 async def _record_handler_failure(
@@ -1678,7 +1657,7 @@ async def _retry_recovered_message(
         logger.info(
             f"[{subscription.subscriber_class_name}] Recovered position {position}"
         )
-        _record_handled(subscription.engine.domain.idempotency_store, message)
+        record_handled(subscription.engine.domain.idempotency_store, message)
         await subscription._write_recovery_status(
             position,
             FailedPositionStatus.RESOLVED,

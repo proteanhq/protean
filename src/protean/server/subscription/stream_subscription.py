@@ -20,6 +20,7 @@ from protean.utils.eventing import Message
 from protean.utils.telemetry import get_domain_metrics
 
 from . import BaseSubscription
+from .command_idempotency import handle_once
 from .profiles import _BLOCKING_TIMEOUT_ERROR, CircuitBreakerState
 
 if TYPE_CHECKING:
@@ -725,8 +726,8 @@ class StreamSubscription(BaseSubscription):
             )
 
             msg_start = time.monotonic()
-            is_successful = await self.engine.handle_message(
-                self.handler, message, worker_id=self.subscription_id
+            is_successful = await handle_once(
+                self.engine, self.handler, message, worker_id=self.subscription_id
             )
             elapsed = time.monotonic() - msg_start
 

@@ -327,9 +327,8 @@ start a second worker while one is registered. The operator can override this
 with `acknowledge_event_store_risk`. If the domain cannot be classified at
 startup, the check lets the workers start. To scale an event handler, projector
 or process manager across workers, use a stream subscription with Redis consumer
-groups. A command handler that runs asynchronous commands has to stay on an
-event-store subscription, because those commands are never published to the
-broker.
+groups. A command handler that runs asynchronous commands can use one when the
+domain's `default_subscription_type` is `"stream"`.
 
 ---
 
