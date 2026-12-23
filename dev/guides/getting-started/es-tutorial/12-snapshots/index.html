@@ -2707,7 +2707,8 @@ or to optimize specific aggregates:</p>
     <span class="k">return</span> <span class="n">created</span><span class="p">,</span> <span class="n">count</span>
 </code></pre></div>
 <h2 id="cli-commands">CLI Commands</h2>
-<p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens one account:</p>
+<p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens one account.
+The script sets <code>snapshot_threshold</code> to 5 for its own run only:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
 Account<span class="w"> </span>opened:<span class="w"> </span>1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776
 Made<span class="w"> </span><span class="m">7</span><span class="w"> </span>deposits<span class="w"> </span>of<span class="w"> </span><span class="nv">$100</span><span class="w"> </span>each
@@ -2986,9 +2987,6 @@ point.</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
-<span class="c1"># Set a low snapshot threshold for demonstration</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"snapshot_threshold"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">5</span>
-
 
 <span class="k">def</span><span class="w"> </span><span class="nf">snapshot_accounts</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
@@ -3007,6 +3005,8 @@ point.</p>
     <span class="c1"># The demo runs its handlers inline, so it needs no server.</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+    <span class="c1"># Set a low snapshot threshold for demonstration</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"snapshot_threshold"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">5</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="c1"># Open an account</span>
         <span class="n">account_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
@@ -3030,9 +3030,10 @@ point.</p>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"Made 7 deposits of $100 each"</span><span class="p">)</span>
 
         <span class="c1"># At this point, 8 events exist (1 open + 7 deposits).</span>
-        <span class="c1"># With snapshot_threshold=5, a snapshot can be created.</span>
+        <span class="c1"># With snapshot_threshold=5, the load during the fifth deposit wrote a</span>
+        <span class="c1"># snapshot of the first 5 events.</span>
 
-        <span class="c1"># Create a snapshot programmatically</span>
+        <span class="c1"># create_snapshot() writes a snapshot whatever the threshold</span>
         <span class="n">created</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">create_snapshot</span><span class="p">(</span><span class="n">Account</span><span class="p">,</span> <span class="n">account_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Snapshot created: </span><span class="si">{</span><span class="n">created</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 

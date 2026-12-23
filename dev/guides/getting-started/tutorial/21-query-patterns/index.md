@@ -248,7 +248,6 @@ from protean.fields import Boolean, Float, Identifier, Integer, String
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
-domain.config["event_processing"] = "sync"
 
 
 class Book(Aggregate):

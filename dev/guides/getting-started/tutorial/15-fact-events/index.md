@@ -146,6 +146,8 @@ The Full Source below holds only the elements this chapter uses, in one file. It
 ```
 # fragment
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
     with domain.domain_context():
         book_repo = domain.repository_for(Book)
 
@@ -222,7 +224,6 @@ from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 domain = Domain()
-domain.config["event_processing"] = "sync"
 
 
 class Money(ValueObject):
@@ -333,6 +334,8 @@ domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
     with domain.domain_context():
         book_repo = domain.repository_for(Book)
 

@@ -157,8 +157,6 @@ from protean.fields import Float, Identifier, Integer, String
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
-domain.config["command_processing"] = "sync"
-domain.config["event_processing"] = "sync"
 
 
 class Book(Aggregate):

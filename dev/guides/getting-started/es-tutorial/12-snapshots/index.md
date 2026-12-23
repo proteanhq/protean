@@ -52,7 +52,7 @@ def snapshot_accounts(account_id: str) -> tuple[bool, int]:
 
 ## CLI Commands
 
-Save the Full Source below as `fidelis.py` and run it. It opens one account:
+Save the Full Source below as `fidelis.py` and run it. It opens one account. The script sets `snapshot_threshold` to 5 for its own run only:
 
 ```
 $ python fidelis.py
@@ -321,9 +321,6 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
-# Set a low snapshot threshold for demonstration
-domain.config["snapshot_threshold"] = 5
-
 
 def snapshot_accounts(account_id: str) -> tuple[bool, int]:
     with domain.domain_context():
@@ -342,6 +339,8 @@ if __name__ == "__main__":
     # The demo runs its handlers inline, so it needs no server.
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
+    # Set a low snapshot threshold for demonstration
+    domain.config["snapshot_threshold"] = 5
     with domain.domain_context():
         # Open an account
         account_id = domain.process(
@@ -365,9 +364,10 @@ if __name__ == "__main__":
         print("Made 7 deposits of $100 each")
 
         # At this point, 8 events exist (1 open + 7 deposits).
-        # With snapshot_threshold=5, a snapshot can be created.
+        # With snapshot_threshold=5, the load during the fifth deposit wrote a
+        # snapshot of the first 5 events.
 
-        # Create a snapshot programmatically
+        # create_snapshot() writes a snapshot whatever the threshold
         created = domain.create_snapshot(Account, account_id)
         print(f"\nSnapshot created: {created}")
 
