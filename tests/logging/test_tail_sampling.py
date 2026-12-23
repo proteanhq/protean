@@ -956,6 +956,24 @@ class TestHttpWideEventSampling:
         assert len(_http_lines(output, "new.logger")) == 1
         assert _http_lines(output, "old.logger") == []
 
+    def test_event_kept_by_an_old_sampling_chain_passes_the_new_filter(
+        self, capsys, monkeypatch
+    ):
+        # The session fixture turns structlog's logger cache off.
+        monkeypatch.setattr(structlog, "configure", structlog.configure.__wrapped__)
+        used_before = structlog.get_logger("protean.access")
+        _sampled_http_domain("HttpFirstFull", {"enabled": True, "default_rate": 1.0})
+        used_before.info("first.event")
+        _sampled_http_domain("HttpThenZero", {"enabled": True, "default_rate": 0.0})
+
+        used_before.info("old.logger")
+        structlog.get_logger("protean.access").info("new.logger")
+
+        captured = capsys.readouterr()
+        output = captured.out + captured.err
+        assert len(_http_lines(output, "old.logger")) == 1
+        assert _http_lines(output, "new.logger") == []
+
     def test_later_zero_rate_call_drops_http_wide_event(self, capsys):
         _sampled_http_domain("HttpFirstFull", {"enabled": True, "default_rate": 1.0})
         domain = _sampled_http_domain(

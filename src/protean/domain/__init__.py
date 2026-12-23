@@ -3245,8 +3245,7 @@ class Domain:
         #
         # Logging configuration is process-wide. ``configure_logging`` rebuilt the
         # structlog chain from this call's settings, so the filters are rebuilt
-        # from them too. A structlog logger that logged or was bound before this
-        # call keeps its earlier chain.
+        # from them too.
         for logger in (access_logger, http_access_logger):
             filters = [
                 f for f in logger.filters if not isinstance(f, TailSamplingFilter)
