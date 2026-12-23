@@ -599,6 +599,108 @@ class TestRenameConflicts:
         assert "`name`" in message
         assert "`_version`" in message
 
+    @pytest.mark.parametrize(
+        "database_type, declared",
+        [
+            ("memory", ""),
+            ("elasticsearch", ""),
+            ("sqlite", sa.Column("")),
+            ("sqlite", orm.mapped_column("")),
+        ],
+        ids=["memory", "search", "column", "mapped-column"],
+    )
+    def test_an_empty_stored_name_is_refused(
+        self, test_domain, database_type, declared
+    ):
+        CustomerModel = type(
+            "CustomerModel",
+            (DatabaseModel,),
+            {"name": declared},
+            part_of=Customer,
+            database_type=database_type,
+        )
+        with pytest.raises(IncorrectUsageError) as exc:
+            CustomerModel.stored_names()
+        assert "empty name" in str(exc.value)
+
+        test_domain.register(Customer)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(CustomerModel)
+        assert str(exc.value) == (
+            "Database Model `CustomerModel` renames `name` to an empty name. "
+            "Give `name` a stored name of at least one character."
+        )
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    "database_type, rename",
+    [("memory", str), ("elasticsearch", str), ("sqlite", sa.Column)],
+    ids=["memory", "search", "sqlite"],
+)
+class TestRenamesOfAChildAreCheckedOnceItsLinksAreWired:
+    """``domain.init()`` names a child's links after its model registers."""
+
+    @staticmethod
+    def _register(domain, database_type, **declared):
+        class Worker(Entity):
+            name: str
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="lead_id")
+            backup: Worker | None = field(default=None, via="backup_id")
+
+        WorkerModel = type(
+            "WorkerModel",
+            (DatabaseModel,),
+            declared,
+            part_of=Worker,
+            database_type=database_type,
+        )
+        domain.register(Person)
+        domain.register(Worker, part_of=Person)
+        domain.register(WorkerModel)
+        return WorkerModel
+
+    def test_a_rename_to_the_name_of_an_added_link_is_refused(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(fresh_domain, database_type, name=rename("backup_id"))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` stores `name` and `backup_id` under the "
+            "same name `backup_id`. Give each attribute its own stored name."
+        )
+
+    def test_a_rename_of_a_link_that_via_names_is_refused(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(fresh_domain, database_type, person_id=rename("person_ref"))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        message = str(exc.value)
+        assert "`person_id`" in message
+        assert "`person_ref`" in message
+        assert "`lead_id`" in message
+
+    def test_a_rename_with_no_conflict_is_kept(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(fresh_domain, database_type, name=rename("full_name"))
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "full_name",
+            "person_id": "lead_id",
+            "backup_id": "backup_id",
+        }
+
 
 @pytest.fixture
 def uninstalled_adapter() -> Iterator[None]:

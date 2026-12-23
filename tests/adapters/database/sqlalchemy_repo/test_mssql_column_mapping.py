@@ -572,3 +572,83 @@ class TestAssociationKeyColumnOnSqlServer:
             "CREATE INDEX ix_rack ON bin (rack_id)"
         ]
         assert "ix_rack" in self.model_index_names("uuid", field_name)
+
+
+class Coupon(Aggregate):
+    code: String(unique=True, max_length=None)
+
+
+def coupon_table(declared, provider_cls=MssqlDatabase, uri=MSSQL_URI):
+    """Return the table built from a model that declares ``code`` as ``declared``."""
+
+    class CouponModel(
+        DatabaseModel, part_of=Coupon, database_type=provider_cls.database_type
+    ):
+        code = declared
+
+    domain = index_domain(Coupon, [CouponModel])
+    config = {"provider": provider_cls.database_type, "database_uri": uri}
+    if provider_cls is MssqlDatabase:
+        config["module"] = stub_dbapi()
+    try:
+        provider = provider_cls(name="sql", domain=domain, config=config)
+        with domain.domain_context():
+            return provider.model_for(Coupon, CouponModel).__table__
+    finally:
+        domain.close()
+
+
+@pytest.mark.parametrize(
+    "provider_cls, uri",
+    [(MssqlDatabase, MSSQL_URI), (MysqlDatabase, MYSQL_URI)],
+    # The ids ``mssql`` and ``mysql`` match the markers that skip a test
+    # without its server.
+    ids=["sql-server", "my-sql"],
+)
+class TestARenamedKeyColumn:
+    """The key-column check reads the traits the renaming column states."""
+
+    def test_a_stated_length_is_accepted(self, provider_cls, uri):
+        declared = Column("coupon_code", sa_types.String(50))
+
+        column = coupon_table(declared, provider_cls, uri).c["coupon_code"]
+
+        assert column.type.length == 50
+        assert column.unique is True
+
+    def test_a_column_that_states_it_is_not_unique_is_accepted(self, provider_cls, uri):
+        declared = Column("coupon_code", unique=False)
+
+        column = coupon_table(declared, provider_cls, uri).c["coupon_code"]
+
+        assert column.unique is False
+
+    def test_a_column_that_states_neither_is_refused(self, provider_cls, uri):
+        with pytest.raises(IncorrectUsageError) as exc:
+            coupon_table(Column("coupon_code"), provider_cls, uri)
+
+        assert "Field 'code' on 'Coupon'" in str(exc.value)
+        assert "max_length" in str(exc.value)
+
+
+def test_a_stated_not_null_list_column_stores_none_as_json_null():
+    class Basket(Aggregate):
+        items: List()
+
+    class BasketModel(DatabaseModel, part_of=Basket, database_type="mysql"):
+        items = Column("item_list", nullable=False)
+
+    domain = index_domain(Basket, [BasketModel])
+    try:
+        provider = MysqlDatabase(
+            name="sql",
+            domain=domain,
+            config={"provider": "mysql", "database_uri": MYSQL_URI},
+        )
+        with domain.domain_context():
+            column = provider.model_for(Basket, BasketModel).__table__.c["item_list"]
+    finally:
+        domain.close()
+
+    assert column.nullable is False
+    assert column.type.none_as_null is False

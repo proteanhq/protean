@@ -638,7 +638,8 @@ class Domain:
         self._check_database_models_target_databases()
 
         # A model whose target names a value object by a string waited for
-        # the value object to resolve above.
+        # the value object to resolve above. A model registered earlier was
+        # checked before ``wire_child_links`` named its target's links.
         self._register_deferred_stored_names()
 
         self._assign_aggregate_clusters()
@@ -1558,7 +1559,7 @@ class Domain:
                 check_target_takes_database_model(model_cls, location="Domain.init")
 
     def _register_deferred_stored_names(self) -> None:
-        """Check the fields and read the renames of each model that registration deferred."""
+        """Read the renames of each model that registration deferred, and recheck the others."""
         for models in self._database_models.values():
             for model_cls in models.values():
                 check_fields_and_register_stored_names(model_cls)

@@ -1063,15 +1063,20 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
             return 0
 
         script_lines = []
-        params = {}
+        params: dict[str, _Any] = {}
         attrs = attributes(self.entity_cls)
         # ``from_entity`` writes each attribute under its stored name.
         stored = stored_names_by_attribute(self.database_model_cls)
-        for attribute_name, field_value in values.items():
-            field_name = stored.get(attribute_name, _document_field(attribute_name))
-            param_name = f"new_{field_name}"
-            script_lines.append(f"ctx._source.{field_name} = params.{param_name}")
-            params[param_name] = _es_stored_field_value(
+        for position, (attribute_name, field_value) in enumerate(values.items()):
+            # A stored name such as ``full-name`` is no Painless identifier, so
+            # the script reads each name from its parameters.
+            script_lines.append(
+                f"ctx._source[params.field_{position}] = params.value_{position}"
+            )
+            params[f"field_{position}"] = stored.get(
+                attribute_name, _document_field(attribute_name)
+            )
+            params[f"value_{position}"] = _es_stored_field_value(
                 attrs.get(attribute_name), field_value
             )
 

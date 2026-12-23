@@ -523,7 +523,8 @@ def _checked_identity_field(
     Returns ``None`` for an abstract element, an element of an event-sourced
     aggregate, an element with no identifier, an identifier the database
     assigns, and an element whose custom database model for ``provider``
-    declares the identity column.
+    declares the identity column. A column that only renames the identity
+    takes the field's type, so its field is checked.
     """
     meta = element_cls.meta_
     cluster = getattr(meta, "aggregate_cluster", None) or element_cls
@@ -546,7 +547,9 @@ def _checked_identity_field(
     if (
         custom_model is not None
         and attribute_name is not None
-        and isinstance(vars(custom_model).get(attribute_name), Column)
+        and _declares_column_type(
+            vars(custom_model).get(attribute_name), attribute_name
+        )
     ):
         return None
 
@@ -2613,19 +2616,17 @@ def _refuse_mssql_unbounded_key(
         )
 
 
-def _build_column(
+def _derived_column_type(
     field_obj: typing.Any,
+    col_args: dict[str, typing.Any],
     attribute_name: str,
     entity_cls: typing.Any,
     dialect_name: str,
-    required: bool,
-) -> Column[typing.Any]:
-    """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
+) -> typing.Any:
+    """Return the column type ``dialect_name`` stores ``field_obj`` in.
 
-    ``field_obj`` is the field itself, already unwrapped from any
-    ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
-    The column is NOT NULL when ``required`` is true or the field is the
-    identifier.
+    ``col_args`` holds the ``primary_key``, ``nullable`` and ``unique`` of the
+    column.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -2642,19 +2643,6 @@ def _build_column(
 
     if not sa_type_cls:
         sa_type_cls = sa_types.String
-
-    col_args: dict[str, typing.Any] = {
-        "primary_key": field_obj.identifier,
-        # PostgreSQL, MySQL and SQL Server store a primary key as NOT NULL.
-        # SQLite accepts a NULL key unless the column says NOT NULL.
-        "nullable": not required and not field_obj.identifier,
-        "unique": field_obj.unique,
-    }
-    if field_obj.identifier:
-        # The database assigns a key only for ``Auto(increment=True)``. Left
-        # to SQLAlchemy's default, any integer key becomes IDENTITY on SQL
-        # Server, which rejects the value the domain supplies.
-        col_args["autoincrement"] = bool(getattr(field_obj, "increment", False))
 
     type_kwargs = _column_type_kwargs(
         field_obj, sa_type_cls, resolved_type, dialect_name
@@ -2703,10 +2691,56 @@ def _build_column(
         sa_type_cls = _StoredInterval
         type_kwargs["impl"] = mssql.DATETIME2()  # type: ignore[no-untyped-call]
 
-    column_type = _with_utc_storage(
+    return _with_utc_storage(
         sa_type_cls(*type_args, **type_kwargs),
         dialect_name=dialect_name,
         resolved_type=resolved_type,
+    )
+
+
+def _build_column(
+    field_obj: typing.Any,
+    attribute_name: str,
+    entity_cls: typing.Any,
+    dialect_name: str,
+    required: bool,
+    declared: Column[typing.Any] | None = None,
+) -> Column[typing.Any]:
+    """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
+
+    ``field_obj`` is the field itself, already unwrapped from any
+    ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
+    The column is NOT NULL when ``required`` is true or the field is the
+    identifier. The type, ``nullable`` and ``unique`` that ``declared`` states
+    replace the ones the field would give.
+
+    Raises:
+        IncorrectUsageError: The dialect cannot store the field as a key
+            column, and ``declared`` states no type.
+    """
+    col_args: dict[str, typing.Any] = {
+        "primary_key": field_obj.identifier,
+        # PostgreSQL, MySQL and SQL Server store a primary key as NOT NULL.
+        # SQLite accepts a NULL key unless the column says NOT NULL.
+        "nullable": not required and not field_obj.identifier,
+        "unique": field_obj.unique,
+    }
+    if field_obj.identifier:
+        # The database assigns a key only for ``Auto(increment=True)``. Left
+        # to SQLAlchemy's default, any integer key becomes IDENTITY on SQL
+        # Server, which rejects the value the domain supplies.
+        col_args["autoincrement"] = bool(getattr(field_obj, "increment", False))
+
+    if declared is not None:
+        if declared._user_defined_nullable is not NULL_UNSPECIFIED:
+            col_args["nullable"] = declared.nullable
+        if declared.unique is not None:
+            col_args["unique"] = declared.unique
+        if not isinstance(declared.type, sa_types.NullType):
+            return Column(declared.type, **col_args)
+
+    column_type = _derived_column_type(
+        field_obj, col_args, attribute_name, entity_cls, dialect_name
     )
     return Column(column_type, **col_args)
 
@@ -2734,13 +2768,15 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
         if isinstance(field_obj, _ShadowField):
             required = field_obj.stored_required
             field_obj = field_obj.field_obj
+        if declared is not None:
+            declared = _declared_column(declared)
         column = _build_column(
-            field_obj, attribute_name, entity_cls, dialect_name, required
+            field_obj, attribute_name, entity_cls, dialect_name, required, declared
         )
         if declared is None:
             setattr(model_cls, attribute_name, column)
         else:
-            _fill_unstated_traits(_declared_column(declared), column)
+            _fill_unstated_traits(declared, column)
 
 
 def _declared_column(value: typing.Any) -> typing.Any:
@@ -2752,6 +2788,15 @@ def _is_renaming_column(value: typing.Any, attribute_name: str) -> bool:
     """Return whether ``value`` is a ``Column`` or ``orm.mapped_column()`` whose name differs from ``attribute_name``."""
     column = _declared_column(value)
     return isinstance(column, Column) and column.name not in (None, attribute_name)
+
+
+def _declares_column_type(value: typing.Any, attribute_name: str) -> bool:
+    """Return whether ``value`` is a declared column that takes no type from the field."""
+    column = _declared_column(value)
+    return isinstance(column, Column) and not (
+        _is_renaming_column(value, attribute_name)
+        and isinstance(column.type, sa_types.NullType)
+    )
 
 
 def _fill_unstated_traits(
@@ -4271,13 +4316,14 @@ class SADatabase(
             # guard proves it is a class at runtime.
             return typing.cast(type, database_model_cls)
         else:
-            # SQLAlchemy assigns a ``Column`` to one table only, so the new class
-            # gets deep copies: https://stackoverflow.com/a/62528033/1858466
+            # SQLAlchemy assigns a ``Column``, or the one a ``MappedColumn``
+            # wraps, to one table only, so the new class gets deep copies:
+            # https://stackoverflow.com/a/62528033/1858466
             columns = copy.deepcopy(
                 {
                     key: value
                     for key, value in vars(database_model_cls).items()
-                    if isinstance(value, Column)
+                    if isinstance(value, (Column, orm.MappedColumn))
                 }
             )
 
@@ -4292,7 +4338,7 @@ class SADatabase(
                     "__weakref__",
                     "__annotations__",
                 ]
-                and not isinstance(value, Column)
+                and not isinstance(value, (Column, orm.MappedColumn))
             }
 
             custom_attrs = {**custom_attrs, **columns}

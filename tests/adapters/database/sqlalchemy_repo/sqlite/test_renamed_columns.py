@@ -4,10 +4,17 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import orm
 
-from protean import Aggregate, DatabaseModel, Entity, ValueObject
-from protean.fields import HasMany, Reference, String
+from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
+from protean.exceptions import ConfigurationError
+from protean.fields import Auto, HasMany, Reference, String
 from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
+
+SQLITE_CONFIG = {
+    "databases": {
+        "default": {"provider": "sqlite", "database_uri": "sqlite:///:memory:"}
+    }
+}
 
 
 class Customer(Aggregate):
@@ -236,3 +243,65 @@ class TestAMappedColumn:
         note = Note(name="Kit")
         test_domain.repository_for(Note).add(note)
         assert test_domain.repository_for(Note).get(note.id).name == "Kit"
+
+    @pytest.mark.no_test_domain
+    @pytest.mark.parametrize("stored_name", ["full_name", None])
+    def test_a_mapped_column_model_serves_a_second_domain(self, stored_name):
+        names = [stored_name] if stored_name else []
+
+        class NoteModel(DatabaseModel, part_of=Note, database_type="sqlite"):
+            name = orm.mapped_column(*names, sa.String(50))
+
+        tables = []
+        for domain_name in ("First", "Second"):
+            domain = Domain(name=domain_name, config=SQLITE_CONFIG)
+            try:
+                domain.register(Note)
+                domain.register(NoteModel)
+                domain.init(traverse=False)
+                with domain.domain_context():
+                    model = domain.repository_for(Note)._database_model
+                    tables.append(model.__table__)
+            finally:
+                domain.close()
+
+        first, second = tables
+        assert first is not second
+        assert (stored_name or "name") in first.c
+        assert (stored_name or "name") in second.c
+
+
+@pytest.mark.sqlite
+@pytest.mark.no_test_domain
+class TestTheIdentityCheck:
+    """A SQL integer column cannot hold an integer the ``uuid`` strategy generates."""
+
+    @staticmethod
+    def _init(declared):
+        class Ticket(Aggregate):
+            number = Auto(
+                identifier=True, identity_type="integer", identity_strategy="uuid"
+            )
+
+        class TicketModel(DatabaseModel, part_of=Ticket, database_type="sqlite"):
+            number = declared
+
+        domain = Domain(name="Tickets", config=SQLITE_CONFIG)
+        try:
+            domain.register(Ticket)
+            domain.register(TicketModel)
+            domain.init(traverse=False)
+        finally:
+            domain.close()
+
+    @pytest.mark.parametrize("column", [sa.Column, orm.mapped_column])
+    def test_a_column_that_states_its_type_is_not_checked(self, column):
+        self._init(column("ticket_no", sa.Numeric(40)))
+
+    @pytest.mark.parametrize("column", [sa.Column, orm.mapped_column])
+    def test_a_column_that_takes_the_fields_type_is_checked(self, column):
+        with pytest.raises(ConfigurationError) as exc:
+            self._init(column("ticket_no"))
+
+        assert "`Ticket`" in str(exc.value)
+        assert "integer identity under the `uuid`" in str(exc.value)
