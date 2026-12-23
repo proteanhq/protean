@@ -655,8 +655,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     # Set True only for the duration of an ``@apply`` handler during event
     # replay (by ``BaseAggregate._apply``). While set, ``__setattr__`` drops an
     # assignment to a reserved (removed) field name instead of raising, and
-    # ``BaseAggregate.__getattr__`` turns the ``add_``/``remove_`` helpers and
-    # the list calls of a reserved name into no-ops.
+    # ``BaseAggregate.__getattr__`` turns the ``add_``/``remove_`` helpers of a
+    # reserved name, and the list calls that add or remove a child, into no-ops.
     _replaying: bool = PrivateAttr(default=False)
 
     @override

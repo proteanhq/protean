@@ -128,7 +128,8 @@ class _DroppedChildList:
     do nothing.
 
     Raises:
-        AttributeError: An ``@apply`` method uses the name in another way.
+        AttributeError: An ``@apply`` method reads, compares or reorders the
+            list, or uses it as an operand.
     """
 
     __slots__ = ("_name",)
@@ -162,7 +163,11 @@ class _DroppedChildList:
     __eq__ = __ne__ = __lt__ = __le__ = __gt__ = __ge__ = __hash__ = _refuse
     __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = _refuse
     __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = _refuse
-    __mod__ = __rmod__ = __neg__ = __or__ = __ror__ = __and__ = __rand__ = _refuse
+    __mod__ = __rmod__ = __divmod__ = __rdivmod__ = __pow__ = __rpow__ = _refuse
+    __matmul__ = __rmatmul__ = __lshift__ = __rlshift__ = _refuse
+    __rshift__ = __rrshift__ = __xor__ = __rxor__ = _refuse
+    __or__ = __ror__ = __and__ = __rand__ = _refuse
+    __neg__ = __pos__ = __abs__ = __invert__ = _refuse
 
 
 def _next_event_identity(
@@ -621,10 +626,10 @@ class BaseAggregate(BaseEntity):
         the ``add_<name>`` or ``remove_<name>`` helper of a reserved
         association, along with any child entities it would have added. So are
         ``append``, ``extend``, ``+=``, ``remove``, ``pop``, ``clear`` and
-        ``del`` on a reserved name. Every other use of the name, and
-        ``get_one_from_<name>`` and ``filter_<name>``, raise. The live
-        ``raise_`` path does not set the flag, so a live write, list call or
-        helper call on a reserved name still raises.
+        ``del`` on a reserved name. A handler that reads, compares or reorders
+        the list raises, and so do ``get_one_from_<name>`` and
+        ``filter_<name>``. The live ``raise_`` path does not set the flag, so a
+        live write, list call or helper call on a reserved name still raises.
 
         ``_replaying`` gets its previous value back when the handler returns
         or raises, so a nested ``_apply`` leaves the outer handler in replay
@@ -662,7 +667,7 @@ class BaseAggregate(BaseEntity):
             # removed collection depends on it. A method the class itself
             # defines under such a name is found by normal lookup and still
             # runs. The reserved name itself returns a stand-in that drops the
-            # list calls that change a child list and refuses every other use.
+            # calls that add or remove a child and refuses to be read.
             #
             # The replay flag is read straight from the private-attribute dict,
             # not through ``getattr``, so a half-built instance (no

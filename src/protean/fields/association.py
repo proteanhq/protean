@@ -838,8 +838,9 @@ class HasMany(Association):
         assert self.field_name is not None
         held = getattr(instance, self.field_name)
 
-        # The constructor reports a child given twice with the parent's other
-        # errors, through the field's rules.
+        # The rules of an annotated field report a child given twice to the
+        # constructor, with the parent's other errors. A field declared with
+        # ``HasMany`` has no rules, and its constructor accepts the child twice.
         if instance._initialized:
             _refuse_duplicates(self, instance, values)
         _refuse_held_identities(self, instance, held, values)

@@ -207,9 +207,9 @@ A database stores no order for the entities. `insert()`, `sort()`,
 `NotSupportedError`. Add an entity with `append()`, and read the entities in
 order with `sorted(post.comments, key=...)`.
 
-An entity sits in the list once. Adding an entity that the list holds raises
-`IncorrectUsageError`. Adding or assigning another object with the identity of
-an entity in the list raises it too. Change the entity in the list instead.
+`append()`, `extend()` and `+=` raise `IncorrectUsageError` for an entity that
+the list holds. Those three and an assignment raise it for another object with
+the identity of an entity in the list. Change the entity in the list instead.
 
 To make several changes and run the invariants once at the end, wrap the calls
 in [`atomic_change`](../domain-behavior/invariants.md).
