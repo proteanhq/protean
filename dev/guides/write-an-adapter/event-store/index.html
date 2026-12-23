@@ -4985,39 +4985,21 @@ table in Protean's <code>pyproject.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[project.entry-points.</span><span class="s2">"protean.event_stores"</span><span class="k">]</span>
 <span class="n">delegating_memory</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"delegating_event_store:register"</span>
 </code></pre></div>
-<p>After you edit <code>pyproject.toml</code>, run <code>uv sync --all-extras --all-groups</code>.
-The installed package then lists the new entry point.</p>
-<p>The example module also calls <code>register()</code> when it is imported, so a test run
-can load it with <code>-p delegating_event_store</code>. Leave that call out of your
-adapter.</p>
-<p>When the store needs an optional extra, such as a client library, put
-<code>register()</code> in <code>src/protean/adapters/event_store/__init__.py</code>, as Message DB
-does, and point the entry point at it. The registry stores the class's dotted
-path, so registering the name does not import the client library. Without the
-extra, looking up the name then fails on the missing module instead of
-reporting an unknown event store.</p>
+<p>Then follow the shared steps in
+<a href="../#register-an-adapter">Register an adapter</a>.</p>
 <h2 id="run-the-conformance-suite">Run the conformance suite</h2>
-<p>The event-store conformance suite checks the adapter against the Port and
-against each flag it declares. Run it from a source checkout of Protean. The
-suite is in <code>tests/conformance/event_store/</code>. The wheel that
-<code>pip install protean</code> fetches does not include the <code>tests/</code> folder.</p>
+<p>The suite is in <code>tests/conformance/event_store/</code>. Run it from a
+source checkout, as
+<a href="../#run-the-conformance-suite">Run the conformance suite</a> describes:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--port<span class="w"> </span>event_store<span class="w"> </span>--provider<span class="w"> </span>&lt;name&gt;
 </code></pre></div>
-<p><code>&lt;name&gt;</code> is the name <code>register()</code> uses. The command prints a row for the
-tests that need no flag and a row for each flag the adapter declares. Each
-flag the adapter does not declare shows as <code>SKIP (not declared)</code>. When the
-store needs a connection URI or other settings, pass <code>--uri</code> or <code>--config</code>.
-The suite deletes every message after each test, so point it only at a test
+<p>The suite deletes every message after each test, so point it only at a test
 database.</p>
-<p>The command finds the adapter through its entry point, so the adapter must be
-installed. The example is not installed, so its test run puts the example's
-folder on <code>PYTHONPATH</code> and loads the module as a pytest plugin:</p>
+<p>This command runs the suite against the example:</p>
 <div class="highlight"><pre><span></span><code><span class="nv">PYTHONPATH</span><span class="o">=</span>docs_src/guides/write-an-adapter/event-store<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/conformance/event_store<span class="w"> </span>-p<span class="w"> </span>delegating_event_store<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--port<span class="w"> </span>event_store<span class="w"> </span>--adapter<span class="w"> </span>delegating_memory
 </code></pre></div>
-<p><a href="../../../reference/testing/conformance/#cli-protean-test-test-adapter">Adapter Conformance Testing</a>
-lists every option of the command.</p>
 <h2 id="configure-it-in-domaintoml">Configure it in <code>domain.toml</code></h2>
 <p>A domain selects the adapter by its registered name in the <code>[event_store]</code>
 table:</p>

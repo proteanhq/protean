@@ -2,8 +2,6 @@
 
 DDD CQRS ES
 
-Repositories are how aggregates reach the database. Here is how to save one, what a transaction does around it, how events are published on the way out, and how updates differ from inserts.
-
 Aggregates are saved into the configured database using `add` method of the repository.
 
 ```
@@ -40,9 +38,7 @@ Out[2]: {'name': 'John Doe', 'email': 'john.doe@localhost', 'id': '1', '_version
 
 ## Transaction
 
-The `add` method is enclosed in a [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md) context by default. Changes are committed to the persistence store when the Unit of Work context exits.
-
-The following calls are equivalent in behavior:
+`add` runs in a Unit of Work, and [Who creates the UoW?](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#who-creates-the-uow) shows which one. The following calls are equivalent in behavior:
 
 ```
 # Version 1
@@ -56,46 +52,6 @@ with domain.domain_context():
     with UnitOfWork():
         domain.repository_for(Person).add(person)
 ```
-
-Changes across the aggregate cluster are therefore committed as a single transaction, when the underlying database supports transactions.
-
-```
-from protean import Aggregate, Domain, Entity
-from protean.fields import Float, HasMany, String, Text
-
-domain = Domain()
-
-
-class Post(Aggregate):
-    title: String(required=True, max_length=100)
-    body: Text()
-    comments = HasMany("Comment")
-
-
-class Comment(Entity, part_of=Post):
-    content: String(required=True, max_length=50)
-    rating: Float(max_value=5)
-
-
-domain.init()
-with domain.domain_context():
-    post = Post(
-        id="1",
-        title="A Great Post",
-        body="This is the body of a great post",
-        comments=[
-            Comment(id="1", content="Amazing!", rating=5.0),
-            Comment(id="2", content="Great!", rating=4.5),
-        ],
-    )
-
-    # This persists one `Post` record and two `Comment` records
-    domain.repository_for(Post).add(post)
-```
-
-Note
-
-A single transaction is especially useful in ***Relational databases*** because each entity is a separate table.
 
 ## Events
 

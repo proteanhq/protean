@@ -1400,67 +1400,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="How Protean Supports This">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#the-valueobject-field" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The ValueObject Field
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#immutability-is-enforced" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Immutability Is Enforced
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#no-identity-allowed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        No Identity Allowed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#equality-by-value" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Equality by Value
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#invariants-on-value-objects" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Invariants on Value Objects
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3406,67 +3345,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="How Protean Supports This">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#the-valueobject-field" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The ValueObject Field
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#immutability-is-enforced" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Immutability Is Enforced
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#no-identity-allowed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        No Identity Allowed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#equality-by-value" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Equality by Value
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#invariants-on-value-objects" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Invariants on Value Objects
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -4021,64 +3899,15 @@ duration. Without it, these operations would be scattered across handlers
 and utility functions.</p>
 <hr />
 <h2 id="how-protean-supports-this">How Protean Supports This</h2>
-<h3 id="the-valueobject-field">The <code>ValueObject</code> Field</h3>
-<p>Protean's <code>ValueObject</code> association field embeds a value object directly inside
-an aggregate or entity:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">shipping_address</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
-</code></pre></div>
-<p>The value object is stored as part of the aggregate's data. When the aggregate
-is persisted, the value object's fields are persisted alongside it. When loaded,
-the value object is reconstructed automatically.</p>
-<h3 id="immutability-is-enforced">Immutability Is Enforced</h3>
-<p>Protean enforces immutability on value objects. After construction, fields
-cannot be changed:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">change_email</span><span class="p">():</span>
-    <span class="n">email</span> <span class="o">=</span> <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="s2">"user@example.com"</span><span class="p">)</span>
-    <span class="n">email</span><span class="o">.</span><span class="n">address</span> <span class="o">=</span> <span class="s2">"other@example.com"</span>  <span class="c1"># Raises IncorrectUsageError</span>
-</code></pre></div>
-<p>To "change" a value object, you replace it entirely:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">move_customer</span><span class="p">(</span><span class="n">customer</span><span class="p">):</span>
-    <span class="n">customer</span><span class="o">.</span><span class="n">shipping_address</span> <span class="o">=</span> <span class="n">Address</span><span class="p">(</span>
-        <span class="n">street</span><span class="o">=</span><span class="s2">"789 Pine St"</span><span class="p">,</span>
-        <span class="n">city</span><span class="o">=</span><span class="s2">"Oakland"</span><span class="p">,</span>
-        <span class="n">state</span><span class="o">=</span><span class="s2">"CA"</span><span class="p">,</span>
-        <span class="n">postal_code</span><span class="o">=</span><span class="s2">"94607"</span><span class="p">,</span>
-        <span class="n">country</span><span class="o">=</span><span class="s2">"US"</span><span class="p">,</span>
-    <span class="p">)</span>
-</code></pre></div>
-<p>This aligns with the DDD principle: value objects are replaced, not mutated.</p>
-<h3 id="no-identity-allowed">No Identity Allowed</h3>
-<p>Protean explicitly rejects identifier fields on value objects:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="nb">id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># Raises IncorrectUsageError</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
-</code></pre></div>
-<p>This enforces the distinction between entities (which have identity) and value
-objects (which are defined by their attributes).</p>
-<h3 id="equality-by-value">Equality by Value</h3>
-<p>Two value objects with the same attributes are equal:</p>
-<div class="highlight"><pre><span></span><code><span class="n">money1</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">100.0</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
-<span class="n">money2</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">100.0</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
-
-<span class="k">assert</span> <span class="n">money1</span> <span class="o">==</span> <span class="n">money2</span>  <span class="c1"># True: same attributes, same value object</span>
-</code></pre></div>
-<p>This is automatic in Protean. You don't need to implement <code>__eq__</code>.</p>
-<h3 id="invariants-on-value-objects">Invariants on Value Objects</h3>
-<p>Value objects support <code>@invariant.post</code>, just like aggregates:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Percentage</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">value</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">must_be_between_zero_and_hundred</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="mi">0</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span> <span class="o">&lt;=</span> <span class="mi">100</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"value"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Percentage must be between 0 and 100"</span><span class="p">]})</span>
-</code></pre></div>
-<p>The invariant fires at construction time. An invalid <code>Percentage</code> cannot exist.</p>
+<p>The value objects guide shows each mechanic:</p>
+<ul>
+<li><a href="../../guides/domain-definition/value-objects/#embedding-value-objects">Embedding value objects</a>: Hold a value object in an aggregate or entity.</li>
+<li><a href="../../guides/domain-definition/value-objects/#immutability">Immutability</a>: What happens when code assigns to a field after construction.</li>
+<li><a href="../../guides/domain-definition/value-objects/#replacing-fields">Replacing fields</a>: Build a changed copy.</li>
+<li><a href="../../guides/domain-definition/value-objects/#identity">Identity</a>: Why an identifier field is refused.</li>
+<li><a href="../../guides/domain-definition/value-objects/#equality">Equality</a>: How two value objects compare.</li>
+<li><a href="../../guides/domain-definition/value-objects/#invariants">Invariants</a>: Rules that a value object checks at construction.</li>
+</ul>
 <hr />
 <h2 id="the-validation-shift">The Validation Shift</h2>
 <p>When you introduce value objects, you move the format validation from the

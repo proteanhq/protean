@@ -5282,12 +5282,8 @@ GDPR right-to-erasure compliance), you can access the underlying DAO directly:</
 operation. Use it only when the domain model does not apply (e.g., cleaning up
 test data).</p>
 <h2 id="transactions-and-unit-of-work">Transactions and Unit of Work</h2>
-<p>Every call to <code>repository.add()</code> participates in the enclosing <a href="../unit-of-work/">Unit of
-Work</a>. Inside a command handler or <code>@use_case</code> method, this
-happens automatically. Changes are committed when the handler completes, or
-rolled back if an exception is raised.</p>
-<p>Outside a handler (e.g., in a shell session or script), <code>add()</code> creates a
-temporary UoW, commits immediately, and discards it.</p>
+<p>Every call to <code>repository.add()</code> runs in a Unit of Work, and
+<a href="../unit-of-work/#who-creates-the-uow">Who creates the UoW?</a> shows which one.</p>
 <h2 id="when-to-define-a-custom-repository">When to define a custom repository</h2>
 <p>Define a custom repository when you need to:</p>
 <ul>
@@ -5306,13 +5302,6 @@ temporary UoW, commits immediately, and discards it.</p>
 <li>One-off queries in command handlers or application services, consider adding
   a named method to a custom repository instead.</li>
 </ul>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Keep repositories thin. They should contain query logic, not business
-logic. If a retrieval method starts making decisions or enforcing rules,
-that logic belongs in the aggregate or a
-<a href="../../domain-behavior/domain-services/">domain service</a>.</p>
-</div>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

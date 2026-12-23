@@ -207,7 +207,7 @@ In [3]: order.total_amount = 140.0
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
 
-Validation runs on every assignment because `__setattr__` intercepts every field assignment and runs the full pre-check → validate → post-check cycle. See [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/#how-it-works) for the complete mechanism.
+Validation runs on every assignment because `__setattr__` intercepts every field assignment and runs the full pre-check → validate → post-check cycle. See [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) for the complete mechanism.
 
 ### Entity-to-Root Delegation
 
@@ -390,7 +390,8 @@ See also
 
 - [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md): Field-level constraints (Layer 1).
 - [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforcing state machine rules with the `Status` field.
-- [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): The `__setattr__` mechanism that triggers invariants.
+- [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Changing state through methods on the aggregate.
+- [How assignments are checked](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works): The `__setattr__` mechanism that triggers invariants.
 - [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Cross-aggregate invariants in domain services.
 
 **Patterns:** [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md): Choosing the right layer for each kind of validation rule.

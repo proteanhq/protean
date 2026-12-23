@@ -211,7 +211,7 @@ Each event handler invocation runs in its own UoW context. With async command pr
 
 This is the natural architecture: aggregates are modified one at a time, events carry information between them, and failures are contained.
 
-Events are delivered at least once, so the same `OrderPlaced` can arrive twice. The command carries the order id, and the inventory command handler returns without changes when it has already applied that order.
+The same `OrderPlaced` can arrive twice, so the inventory command handler returns without changes when it has already applied that order, as [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md) describes.
 
 ______________________________________________________________________
 

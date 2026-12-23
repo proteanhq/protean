@@ -152,7 +152,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md): HasOne, HasMany, and Reference fields for relationships.
 - [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md): Shared field arguments like `required`, `default`, and `description`.
 - [Custom Fields](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md): Build a field over a Python type that has no built-in factory.
-- [Identity Reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Identity strategies, types, and per-field customization.
+- [Identity Reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Identity strategies, types, generated values and errors.
 - [Indexes Reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md): The `Index` API, options, dialect support matrix, and `Index.from_sql` escape hatch.
 
 ### Add Rules and Behavior
@@ -317,7 +317,7 @@ Auto-generated documentation from source code docstrings.
 - [Services](https://docs.proteanhq.com/dev/api/services/index.md): ApplicationService and DomainService.
 - [Repository](https://docs.proteanhq.com/dev/api/repository/index.md): Repository base class.
 - [UnitOfWork](https://docs.proteanhq.com/dev/api/unit-of-work/index.md): Transaction boundary.
-- [QuerySet](https://docs.proteanhq.com/dev/api/queryset/index.md): Chainable query builder.
+- [QuerySet](https://docs.proteanhq.com/dev/api/queryset/index.md): Chainable query builder, and the `ResultSet` it returns.
 - [DatabaseModel](https://docs.proteanhq.com/dev/api/database-model/index.md): Database model base class.
 - [Read Models](https://docs.proteanhq.com/dev/api/read-models/index.md): Projection and Projector.
 - [Event Processing](https://docs.proteanhq.com/dev/api/event-processing/index.md): Subscriber, ProcessManager and Upcaster.
@@ -349,7 +349,7 @@ Architectural theory and the building blocks of domain-driven systems.
 ### Architecture Patterns
 
 - [Architecture Patterns](https://docs.proteanhq.com/dev/concepts/architecture/index.md): The three architectural approaches Protean supports, each building on the previous one.
-- [Domain-Driven Design](https://docs.proteanhq.com/dev/concepts/architecture/ddd/index.md): Tactical elements and their roles in the DDD pattern.
+- [Domain-Driven Design](https://docs.proteanhq.com/dev/concepts/architecture/ddd/index.md): The core DDD pattern, with a workflow diagram.
 - [CQRS](https://docs.proteanhq.com/dev/concepts/architecture/cqrs/index.md): Separating read and write responsibilities.
 - [Event Sourcing](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md): Deriving state from replaying event sequences.
 - [Choosing an Aggregate's Storage](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md): When to event-source an aggregate and when to store its current state.

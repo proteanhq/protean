@@ -4577,6 +4577,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#relevant-patterns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Relevant patterns
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4704,97 +4715,97 @@ pathway page is a curated reading list for the architecture you choose.</p>
 </thead>
 <tbody>
 <tr>
-<td>Aggregates</td>
+<td><a href="../../concepts/building-blocks/aggregates/">Aggregates</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Entities</td>
+<td><a href="../../concepts/building-blocks/entities/">Entities</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Value Objects</td>
+<td><a href="../../concepts/building-blocks/value-objects/">Value Objects</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Domain Services</td>
+<td><a href="../../concepts/building-blocks/domain-services/">Domain Services</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Repositories</td>
+<td><a href="../../concepts/building-blocks/repositories/">Repositories</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Application Services</td>
+<td><a href="../../concepts/building-blocks/application-services/">Application Services</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Commands</td>
+<td><a href="../../concepts/building-blocks/commands/">Commands</a></td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Command Handlers</td>
+<td><a href="../../concepts/building-blocks/command-handlers/">Command Handlers</a></td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Events</td>
+<td><a href="../../concepts/building-blocks/events/">Events</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Event Handlers</td>
+<td><a href="../../concepts/building-blocks/event-handlers/">Event Handlers</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Subscribers</td>
+<td><a href="../../concepts/building-blocks/subscribers/">Subscribers</a></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Projections</td>
+<td><a href="../../concepts/building-blocks/projections/">Projections</a></td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Projectors</td>
+<td><a href="../../concepts/building-blocks/projectors/">Projectors</a></td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Queries</td>
+<td><a href="../../concepts/building-blocks/queries/">Queries</a></td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Query Handlers</td>
+<td><a href="../../concepts/building-blocks/query-handlers/">Query Handlers</a></td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
-<td>Process Managers</td>
+<td><a href="../../concepts/building-blocks/process-managers/">Process Managers</a></td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;">✓</td>
 <td style="text-align: center;">✓</td>
@@ -4808,6 +4819,112 @@ pathway page is a curated reading list for the architecture you choose.</p>
 </tbody>
 </table>
 <p>✓ = the pathway's reading order covers this element. An empty cell means that pathway does not cover it, and you can still add the element to a domain on that path.</p>
+<h2 id="relevant-patterns">Relevant patterns</h2>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>What It Covers</th>
+<th style="text-align: center;">DDD</th>
+<th style="text-align: center;">CQRS</th>
+<th style="text-align: center;">Event Sourcing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../patterns/design-small-aggregates/">Design Small Aggregates</a></td>
+<td>Keep aggregates focused and performant</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/encapsulate-state-changes/">Encapsulate State Changes</a></td>
+<td>Protect aggregate internals with controlled mutation</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/replace-primitives-with-value-objects/">Replace Primitives with Value Objects</a></td>
+<td>Use rich types instead of raw strings and numbers</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/validation-layering/">Validation Layering</a></td>
+<td>Apply validation at the right layer</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/thin-handlers-rich-domain/">Thin Handlers, Rich Domain</a></td>
+<td>Keep handlers lean, push logic into the domain model</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/testing-domain-logic-in-isolation/">Testing Domain Logic in Isolation</a></td>
+<td>Test domain rules without infrastructure</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/organize-by-domain-concept/">Organize by Domain Concept</a></td>
+<td>Structure your project around business concepts</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/creating-identities-early/">Creating Identities Early</a></td>
+<td>Generate aggregate IDs before persistence</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/command-idempotency/">Command Idempotency</a></td>
+<td>Ensure commands can be safely retried</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/design-events-for-consumers/">Design Events for Consumers</a></td>
+<td>Shape events around downstream needs</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/idempotent-event-handlers/">Idempotent Event Handlers</a></td>
+<td>Handle duplicate events gracefully</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/coordinating-long-running-processes/">Coordinating Long-Running Processes</a></td>
+<td>Manage multi-step workflows with process managers</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td><a href="../../patterns/event-versioning-and-evolution/">Event Versioning and Evolution</a></td>
+<td>Evolve event schemas over time</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+</tr>
+</tbody>
+</table>
+<p>✓ = the pattern addresses a concern of that pathway.</p>
 
 
 

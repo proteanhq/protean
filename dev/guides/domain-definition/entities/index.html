@@ -5185,38 +5185,10 @@ yourself. Creating an entity marks it as <em>new</em>; modifying an attribute ma
 as <em>changed</em>; removing it from a collection marks it as <em>destroyed</em>; persisting
 the aggregate marks surviving entities as <em>persisted</em>.</p>
 <h2 id="raising-events-from-entities">Raising Events from Entities</h2>
-<p>Entities can raise domain events using the <code>raise_()</code> method, just like
-aggregates. However, the event is always registered on the <strong>aggregate root</strong>,
-not on the entity itself. The root is the owner of the event stream.</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">number</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderItemQuantityChanged</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">product_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">new_quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">product_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">update_quantity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">new_qty</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">quantity</span> <span class="o">=</span> <span class="n">new_qty</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
-            <span class="n">OrderItemQuantityChanged</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_owner</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
-                <span class="n">product_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">product_name</span><span class="p">,</span>
-                <span class="n">new_quantity</span><span class="o">=</span><span class="n">new_qty</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-</code></pre></div>
-<p>The event must be associated with the aggregate (<code>part_of=Order</code>), not
-with the entity. <code>self._owner</code> is the entity's parent, which is the aggregate
-only when the entity is a direct child. Once the entity belongs to an
-aggregate, <code>self._root</code> is always that aggregate.</p>
+<p>An entity can call <code>raise_()</code>, and Protean registers the event on the aggregate
+root, as
+<a href="../../domain-behavior/raising-events/#raising-events-from-entities">Raising Events from Entities</a>
+shows.</p>
 <h2 id="invariants">Invariants</h2>
 <p>Entities support the same invariant mechanism as aggregates. Use
 <code>@invariant.post</code> to enforce rules that must always hold:</p>
@@ -5237,9 +5209,9 @@ alongside aggregate-level invariants. Both must pass for the aggregate cluster
 to be in a valid state. See the <a href="../../domain-behavior/invariants/">Invariants</a>
 guide for details.</p>
 <h2 id="defaults-from-other-fields">Defaults from other fields</h2>
-<p>When a field's default depends on other field values, compute it in a
-factory classmethod named after the domain action. The factory computes
-the value only when the caller passes <code>None</code>, and returns <code>cls(...)</code>:</p>
+<p>Compute a default that depends on other fields in a factory classmethod, by the
+rule in <a href="../aggregates/#defaults-from-other-fields">Defaults from other fields</a>
+in the aggregates guide:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
 
 
@@ -5267,10 +5239,7 @@ the value only when the caller passes <code>None</code>, and returns <code>cls(.
         <span class="p">)</span>
 </code></pre></div>
 <p><code>OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))</code>
-sets <code>line_total</code> to <code>Decimal("7.5")</code>. A <code>line_total</code> that the caller passes
-stays. Field validation and invariants check the computed value like any
-other argument. See <a href="../aggregates/#defaults-from-other-fields">Defaults from other fields</a>
-in the aggregates guide.</p>
+sets <code>line_total</code> to <code>Decimal("7.5")</code>.</p>
 <h2 id="persistence">Persistence</h2>
 <p>Entities are always persisted as part of their parent aggregate's
 transaction. On every provider, each entity type gets its own table or index,

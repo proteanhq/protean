@@ -3665,285 +3665,34 @@ Layer 4: Handler/Service Guards   →  Contextual rules, authorization
 </code></pre></div>
 <p>Each layer checks a different kind of rule. A layer relies on the
 lower-numbered layers and adds the checks they don't cover.</p>
-<p>Let's build up an Order domain step by step to see each layer in action.</p>
 <hr />
 <h2 id="layer-1-field-constraints">Layer 1: Field constraints</h2>
-<p>The simplest layer. Declare types, ranges, required-ness, and allowed values
-directly on the field. Protean enforces them on construction and on every
-assignment.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"AlwaysValidFields"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">status</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">product_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mf">0.01</span><span class="p">)</span>
-</code></pre></div>
-<p>These constraints catch the most basic errors immediately:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">show_field_checks</span><span class="p">():</span>
-    <span class="c1"># Missing required field → ValidationError</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">Order</span><span class="p">()</span>  <span class="c1"># customer_id is required</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>  <span class="c1"># {'customer_id': ['is required']}</span>
-
-    <span class="c1"># Type violation → ValidationError</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="s2">"abc"</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>  <span class="c1"># {'quantity': ['Input should be a valid integer, ...']}</span>
-
-    <span class="c1"># Range violation → ValidationError</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>  <span class="c1"># quantity must be &gt;= 1</span>
-
-    <span class="c1"># Even after construction, assignments are checked</span>
-    <span class="n">item</span> <span class="o">=</span> <span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">item</span><span class="o">.</span><span class="n">unit_price</span> <span class="o">=</span> <span class="o">-</span><span class="mf">5.0</span>  <span class="c1"># min_value is 0.01</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>  <span class="c1"># {'unit_price': ['Input should be greater than ...']}</span>
-</code></pre></div>
-<p>Field constraints are <strong>declarative</strong>, visible right in the field definition,
-enforced automatically, never forgotten.</p>
-<p><strong>What belongs here:</strong> Type checks, required-ness, string length limits,
-numeric ranges, enumerated choices.</p>
-<p><strong>What doesn't:</strong> Business rules, format patterns for domain concepts,
-cross-field validation.</p>
+<p>Declare types, ranges, required-ness, and allowed values on the field. Protean
+enforces them on construction and on every assignment. The pattern page shows
+<a href="../../../patterns/validation-layering/#layer-1-field-constraints">which rules belong in Layer 1</a>.</p>
 <hr />
 <h2 id="layer-2-value-object-invariants">Layer 2: Value object invariants</h2>
-<p>Some concepts deserve their own validation. An email address isn't just a
-string. It has structure. A monetary amount isn't just a float. It has a
-currency and rules about sign. When a concept has internal rules, wrap it in a
-<strong>value object</strong> with invariants.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">String</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"AlwaysValidValueObjects"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
-
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">amount_must_be_non_negative</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">amount</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Amount cannot be negative"</span><span class="p">]})</span>
-
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">currency_must_be_recognized</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="n">valid</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"USD"</span><span class="p">,</span> <span class="s2">"EUR"</span><span class="p">,</span> <span class="s2">"GBP"</span><span class="p">,</span> <span class="s2">"JPY"</span><span class="p">,</span> <span class="s2">"CAD"</span><span class="p">}</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">currency</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">valid</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"currency"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Unrecognized currency: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">currency</span><span class="si">}</span><span class="s2">"</span><span class="p">]}</span>
-            <span class="p">)</span>
-</code></pre></div>
-<p>Now use the <code>Money</code> value object in the Order:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">status</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>
-<span class="hll">    <span class="n">total</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
-</span>    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">product_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mf">0.01</span><span class="p">)</span>
-</code></pre></div>
-<p>The <code>Money</code> value object validates itself at construction. If someone tries to
-create <code>Money(amount=-5, currency="XYZ")</code>, the invariants fire immediately, before the value ever reaches the
-aggregate.</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">show_money_checks</span><span class="p">():</span>
-    <span class="c1"># Invalid at construction → ValidationError</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=-</span><span class="mi">5</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>  <span class="c1"># {'amount': ['Amount cannot be negative']}</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"XYZ"</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>  <span class="c1"># {'currency': ['Unrecognized currency: XYZ']}</span>
-
-    <span class="c1"># The value object checks itself while it is built, before the assignment</span>
-    <span class="c1"># runs. Here the currency field's max_length rejects "FAKE".</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">total</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"FAKE"</span><span class="p">)</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>  <span class="c1"># {'currency': ['String should have at most 3 characters']}</span>
-</code></pre></div>
-<p>Value object invariants are <strong>context-free</strong>. An <code>Email</code> is either valid or
-not, regardless of which aggregate uses it. This eliminates duplication. The
-format rule is defined in one place and reused everywhere.</p>
-<p><strong>What belongs here:</strong> Format patterns (email, phone, SKU), internal
-consistency (end date after start date), concept-level rules (non-negative
-money).</p>
-<p><strong>What doesn't:</strong> Business rules about how the value is used in context
-("discount cannot exceed order total").</p>
+<p>When a concept such as an email address or a monetary amount has rules of its
+own, wrap it in a value object with invariants. The value object checks itself at
+construction, before the value reaches an aggregate, and every aggregate that
+uses it gets the same rules. The pattern page shows
+<a href="../../../patterns/validation-layering/#layer-2-value-object-invariants">which rules belong in Layer 2</a>.</p>
 <hr />
 <h2 id="layer-3-aggregate-invariants">Layer 3: Aggregate invariants</h2>
-<p>Business rules that span multiple fields or entities within the aggregate.
-These rules define what makes an Order <em>valid</em> as a business concept: beyond
-having fields of the right types, the Order must be internally consistent.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"AlwaysValidAggregates"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">status</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
-
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">must_have_items_when_placed</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="s2">"draft"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"items"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Order must have at least one item"</span><span class="p">]})</span>
-
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">total_must_match_items</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">total</span><span class="p">:</span>
-            <span class="n">expected</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">quantity</span> <span class="o">*</span> <span class="n">item</span><span class="o">.</span><span class="n">unit_price</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">)</span>
-            <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">total</span><span class="o">.</span><span class="n">amount</span> <span class="o">-</span> <span class="n">expected</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">0.01</span><span class="p">:</span>
-                <span class="n">message</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"Total </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">total</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2"> does not match items total </span><span class="si">{</span><span class="n">expected</span><span class="si">}</span><span class="s2">"</span>
-                <span class="p">)</span>
-                <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"total"</span><span class="p">:</span> <span class="p">[</span><span class="n">message</span><span class="p">]})</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">product_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">unit_price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mf">0.01</span><span class="p">)</span>
-</code></pre></div>
-<p>These invariants run automatically:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">show_invariant_checks</span><span class="p">():</span>
-    <span class="c1"># After construction</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">Order</span><span class="p">(</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
-            <span class="n">status</span><span class="o">=</span><span class="s2">"confirmed"</span><span class="p">,</span>  <span class="c1"># not draft, but no items → ValidationError</span>
-        <span class="p">)</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">[</span><span class="s2">"items"</span><span class="p">])</span>  <span class="c1"># ['Order must have at least one item']</span>
-
-    <span class="c1"># After every field assignment</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"confirmed"</span>  <span class="c1"># triggers post-invariants → checks items</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">[</span><span class="s2">"items"</span><span class="p">])</span>  <span class="c1"># ['Order must have at least one item']</span>
-
-    <span class="c1"># Recursively through child entities</span>
-    <span class="n">order</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">))</span>
-    <span class="c1"># Post-invariants run on the aggregate root, checking all rules</span>
-    <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"confirmed"</span>  <span class="c1"># Now valid: the order has an item</span>
-    <span class="k">return</span> <span class="n">order</span>
-</code></pre></div>
+<p>Business rules that span multiple fields or entities within the aggregate
+define what makes the aggregate valid as a business concept. Protean runs them on
+construction and on every assignment. The pattern page shows
+<a href="../../../patterns/validation-layering/#layer-3-aggregate-invariants">which rules belong in Layer 3</a>.</p>
 <h3 id="batching-changes-with-atomic_change">Batching changes with <code>atomic_change</code></h3>
-<p>Sometimes multiple changes are individually invalid but collectively valid.
-Protean provides <code>atomic_change</code> for this:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.aggregate</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_change</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">change_total_and_items</span><span class="p">():</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
-        <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
-        <span class="n">total</span><span class="o">=</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">),</span>
-        <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)],</span>
-    <span class="p">)</span>
-
-    <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">total</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">120.0</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>  <span class="c1"># Would fail alone</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Gadget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">unit_price</span><span class="o">=</span><span class="mf">25.0</span><span class="p">))</span>
-    <span class="c1"># Invariants checked ONCE on exit -- both changes valid together</span>
-    <span class="k">return</span> <span class="n">order</span>
-</code></pre></div>
-<p>Inside the block, invariant checks are suspended. A pre-check runs on entry
-and a post-check runs on exit. If the final state is invalid, a
-<code>ValidationError</code> is raised.</p>
-<p><strong>What belongs here:</strong> Cross-field consistency, state machine guards,
-collection rules ("at least one item"), aggregate-level business rules.</p>
-<p><strong>What doesn't:</strong> Authorization checks, cross-aggregate constraints,
-context-dependent rules.</p>
+<p><code>atomic_change</code> holds the invariant checks until the end of a block, for changes
+that are valid only together. See
+<a href="../../../guides/domain-behavior/invariants/#atomic-changes">Atomic Changes</a>.</p>
 <hr />
 <h2 id="layer-4-handler-and-service-guards">Layer 4: Handler and service guards</h2>
 <p>Some rules depend on context: who is making the request, what time it is,
 what state other aggregates are in. You write these rules in command handlers,
-application services, or domain services, outside the aggregate.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">handle</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">CancelOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">cancelled_by</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">cancelled_by_role</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">reason</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">CancelOrder</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">cancel_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">CancelOrder</span><span class="p">):</span>
-        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
-
-        <span class="c1"># Guard: authorization</span>
-        <span class="k">if</span> <span class="p">(</span>
-            <span class="n">command</span><span class="o">.</span><span class="n">cancelled_by_role</span> <span class="o">!=</span> <span class="s2">"admin"</span>
-            <span class="ow">and</span> <span class="n">command</span><span class="o">.</span><span class="n">cancelled_by</span> <span class="o">!=</span> <span class="n">order</span><span class="o">.</span><span class="n">customer_id</span>
-        <span class="p">):</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"authorization"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Only the customer or an admin can cancel"</span><span class="p">]}</span>
-            <span class="p">)</span>
-
-        <span class="c1"># Guard: time-based business rule</span>
-        <span class="k">if</span> <span class="n">order</span><span class="o">.</span><span class="n">placed_at</span><span class="p">:</span>
-            <span class="n">hours</span> <span class="o">=</span> <span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span> <span class="o">-</span> <span class="n">order</span><span class="o">.</span><span class="n">placed_at</span><span class="p">)</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()</span> <span class="o">/</span> <span class="mi">3600</span>
-            <span class="k">if</span> <span class="n">hours</span> <span class="o">&gt;</span> <span class="mi">24</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                    <span class="p">{</span><span class="s2">"timing"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Orders cannot be cancelled after 24 hours"</span><span class="p">]}</span>
-                <span class="p">)</span>
-
-        <span class="c1"># Delegate to aggregate (which has its own Layer 3 invariants)</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">cancel</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>
-        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-</code></pre></div>
-<p><strong>What belongs here:</strong> Authorization ("only admins can..."), time-based rules,
-cross-aggregate constraints, external state checks.</p>
-<p><strong>What doesn't:</strong> Field validation, value format rules, single-aggregate
-business rules. Those belong in lower layers where they protect <em>every</em> code
-path, not just the handler.</p>
+application services, or domain services, outside the aggregate. The pattern page
+shows <a href="../../../patterns/validation-layering/#layer-4-handler-and-service-guards">which rules belong in Layer 4</a>.</p>
 <hr />
 <h2 id="how-it-works">How it works</h2>
 <p>Protean enforces the always-valid guarantee by intercepting every
@@ -3957,9 +3706,11 @@ implementation does more than set a field:</p>
 <li><strong>The field is set.</strong></li>
 <li><strong>Post-invariants</strong> (<code>@invariant.post</code>) run on the aggregate root: the rules
    that must hold <em>after</em> the change.</li>
+<li><strong>An entity saved before is marked as changed</strong>, so the next <code>add()</code> writes it.</li>
 </ol>
-<p>If any step fails, the change is rolled back. The aggregate stays in its
-previous valid state.</p>
+<p>If step 1 or 2 fails, the assignment never takes effect. If step 4 fails, the
+field goes back to its previous value. In each case Protean raises
+<code>ValidationError</code> and the aggregate stays in its previous valid state.</p>
 <p>This enforcement is <strong>recursive</strong>. When invariants run on the aggregate root,
 Protean also walks all associated entities (via <code>HasOne</code> and <code>HasMany</code>) and
 runs their invariants too. A child entity deep within the cluster cannot
@@ -4001,7 +3752,7 @@ silently violate its own rules.</p>
 <p><strong>Invalid data is caught at the boundary</strong>: Field constraints on commands
   catch bad data before handlers even run. Value object invariants catch format
   errors at construction. Aggregate invariants catch business rule violations
-  immediately. Each layer pushes validation as early as possible.</p>
+  immediately.</p>
 </li>
 </ul>
 <hr />

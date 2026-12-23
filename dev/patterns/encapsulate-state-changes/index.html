@@ -4141,8 +4141,8 @@ its event stream. A replay starts from a blank aggregate, so the first event's
 handler sets every field. Here <code>open()</code> raises <code>AccountOpened</code>, and its handler
 sets <code>account_id</code> and <code>balance</code>.</p>
 <h3 id="the-atomic_change-context-manager">The <code>atomic_change</code> Context Manager</h3>
-<p>When multiple state changes must happen together without triggering intermediate
-invariant checks, Protean provides <code>atomic_change</code>:</p>
+<p><a href="../../guides/domain-behavior/invariants/#atomic-changes"><code>atomic_change</code></a> holds
+the invariant checks until its block ends:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">atomic_change</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Auto</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span>
@@ -4179,9 +4179,6 @@ invariant checks, Protean provides <code>atomic_change</code>:</p>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">total</span> <span class="o">!=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">line_total</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"total"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Total must match the order items"</span><span class="p">]})</span>
 </code></pre></div>
-<p>Without <code>atomic_change</code>, emptying <code>items</code> would fail the
-<code>total_must_match_items</code> invariant before the new items and total are in
-place. Inside the block the checks wait until the block ends.</p>
 <p><code>restructure_order</code> is still an encapsulated method on the aggregate. The
 handler doesn't need to know about <code>atomic_change</code>. It calls
 <code>order.restructure_order(...)</code>, and the aggregate groups its changes with

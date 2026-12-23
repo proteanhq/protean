@@ -53,9 +53,6 @@ Create `.protean/config.toml` to customize behavior. All settings are optional. 
 strictness = "strict"  # "strict" | "warn" | "off"
 exclude = ["myapp.internal.LegacyEvent"]
 
-[compatibility.deprecation]
-min_versions_before_removal = 3
-
 [staleness]
 enabled = true
 ```

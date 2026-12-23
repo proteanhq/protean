@@ -3741,9 +3741,9 @@ event handler can retry, and if it ultimately fails, the system can raise a
 compensating event or alert for manual intervention.</p>
 <p>This is the natural architecture: aggregates are modified one at a time, events
 carry information between them, and failures are contained.</p>
-<p>Events are delivered at least once, so the same <code>OrderPlaced</code> can arrive
-twice. The command carries the order id, and the inventory command handler
-returns without changes when it has already applied that order.</p>
+<p>The same <code>OrderPlaced</code> can arrive twice, so the inventory command handler returns
+without changes when it has already applied that order, as
+<a href="../idempotent-event-handlers/">Idempotent Event Handlers</a> describes.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
 <h3 id="the-money-transfer-example">The Money Transfer Example</h3>

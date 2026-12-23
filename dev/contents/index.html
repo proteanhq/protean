@@ -2439,7 +2439,7 @@ in detail.</p>
 <li><a href="../reference/fields/association-fields/">Association Fields</a>: HasOne, HasMany, and Reference fields for relationships.</li>
 <li><a href="../reference/fields/arguments/">Common Arguments</a>: Shared field arguments like <code>required</code>, <code>default</code>, and <code>description</code>.</li>
 <li><a href="../reference/fields/custom-fields/">Custom Fields</a>: Build a field over a Python type that has no built-in factory.</li>
-<li><a href="../reference/domain-elements/identity/">Identity Reference</a>: Identity strategies, types, and per-field customization.</li>
+<li><a href="../reference/domain-elements/identity/">Identity Reference</a>: Identity strategies, types, generated values and errors.</li>
 <li><a href="../reference/domain-elements/indexes/">Indexes Reference</a>: The <code>Index</code> API, options, dialect support matrix, and <code>Index.from_sql</code> escape hatch.</li>
 </ul>
 <h3 id="add-rules-and-behavior">Add Rules and Behavior</h3>
@@ -2602,7 +2602,7 @@ in detail.</p>
 <li><a href="../api/services/">Services</a>: ApplicationService and DomainService.</li>
 <li><a href="../api/repository/">Repository</a>: Repository base class.</li>
 <li><a href="../api/unit-of-work/">UnitOfWork</a>: Transaction boundary.</li>
-<li><a href="../api/queryset/">QuerySet</a>: Chainable query builder.</li>
+<li><a href="../api/queryset/">QuerySet</a>: Chainable query builder, and the <code>ResultSet</code> it returns.</li>
 <li><a href="../api/database-model/">DatabaseModel</a>: Database model base class.</li>
 <li><a href="../api/read-models/">Read Models</a>: Projection and Projector.</li>
 <li><a href="../api/event-processing/">Event Processing</a>: Subscriber, ProcessManager and Upcaster.</li>
@@ -2632,7 +2632,7 @@ in detail.</p>
 <h3 id="architecture-patterns">Architecture Patterns</h3>
 <ul>
 <li><a href="../concepts/architecture/">Architecture Patterns</a>: The three architectural approaches Protean supports, each building on the previous one.</li>
-<li><a href="../concepts/architecture/ddd/">Domain-Driven Design</a>: Tactical elements and their roles in the DDD pattern.</li>
+<li><a href="../concepts/architecture/ddd/">Domain-Driven Design</a>: The core DDD pattern, with a workflow diagram.</li>
 <li><a href="../concepts/architecture/cqrs/">CQRS</a>: Separating read and write responsibilities.</li>
 <li><a href="../concepts/architecture/event-sourcing/">Event Sourcing</a>: Deriving state from replaying event sequences.</li>
 <li><a href="../concepts/architecture/architecture-decision/">Choosing an Aggregate's Storage</a>: When to event-source an aggregate and when to store its current state.</li>

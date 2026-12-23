@@ -115,11 +115,11 @@ Capabilities are organized into five tiers, plus a group of claim and delete fla
 
 **Tier 2: Data Integrity**
 
-| Flag                     | Description                                          |
-| ------------------------ | ---------------------------------------------------- |
-| `TRANSACTIONS`           | Real commit/rollback atomicity (database-level ACID) |
-| `SIMULATED_TRANSACTIONS` | Copy-on-write UoW semantics (no true rollback)       |
-| `OPTIMISTIC_LOCKING`     | Version-based concurrency control                    |
+| Flag                     | Description                                                |
+| ------------------------ | ---------------------------------------------------------- |
+| `TRANSACTIONS`           | Real commit/rollback atomicity (database-level ACID)       |
+| `SIMULATED_TRANSACTIONS` | Commit and rollback inside the process, with no durability |
+| `OPTIMISTIC_LOCKING`     | Version-based concurrency control                          |
 
 **Tier 3: Query Power**
 

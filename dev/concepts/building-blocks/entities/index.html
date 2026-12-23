@@ -1899,28 +1899,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#entities-can-contain-nested-entities-and-value-objects" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nested Objects
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#entity-graphs-should-be-kept-manageable" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nesting
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3594,28 +3572,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#entities-can-contain-nested-entities-and-value-objects" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nested Objects
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#entity-graphs-should-be-kept-manageable" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Nesting
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3730,10 +3686,11 @@ entity's attributes and remains constant throughout the entity's lifecycle.</p>
 This mutability is essential for modeling real-world objects that undergo
 various state changes.</p>
 <h3 id="entities-can-contain-other-entities-or-value-objects">Entities can contain other entities or value objects.</h3>
-<p>Entities can compose other entities and <a href="../value-objects/">value objects</a>,
-enabling the modeling of complex domain relationships. However, keep the
-composed structure manageable. Keep every composed object inside the boundaries
-of its aggregate.</p>
+<p>Entities can hold other entities and <a href="../value-objects/">value objects</a>, which
+form hierarchies inside the boundaries of the aggregate. The aggregate controls
+these nested objects as part of its lifecycle, and their values form part of the
+overall state of the entity. Keep the whole graph small. If an aggregate becomes
+too large, consider splitting it into smaller aggregates.</p>
 <h3 id="entities-enforce-business-rules">Entities enforce business rules.</h3>
 <p>Entities are responsible for ensuring that business rules and invariants are
 upheld within their scope. They encapsulate the logic necessary to maintain
@@ -3750,16 +3707,6 @@ checks. The entity can then end up in an invalid state.</p>
 <h3 id="entities-are-related-through-associations">Entities are related through associations.</h3>
 <p>Associations define how entities are connected. The aggregate typically
 controls these associations, so it can keep them consistent and intact.</p>
-<h3 id="entities-can-contain-nested-entities-and-value-objects">Entities can contain nested entities and value objects.</h3>
-<p>Entities can nest other entities and value objects to form hierarchical
-structures. The aggregate controls these nested objects as part of its
-lifecycle. Their values form part of the overall state of the entity.</p>
-<h3 id="entity-graphs-should-be-kept-manageable">Entity graphs should be kept manageable.</h3>
-<p>While entities can form complex graphs, it is crucial to maintain manageable
-structures to avoid excessive complexity. To ensure performance and
-manageability, entities should be part of aggregates that are appropriately
-sized. If an aggregate becomes too large, consider splitting it into smaller,
-more manageable aggregates.</p>
 <hr />
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using entities in Protean, see the guide:</p>

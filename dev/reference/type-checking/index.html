@@ -6072,12 +6072,8 @@ base's methods and properties, such as <code>raise_()</code>, <code>to_dict()</c
 without the plugin. The plugin adds what the base adds at runtime:</p>
 <ul>
 <li><code>.id</code>: the identifier of an aggregate, an entity or a projection, typed
-  <code>str</code>. At runtime, under the <code>uuid</code> strategy, a generated <code>id</code> holds a <code>str</code> under
-  <code>identity_type = "string"</code>, an <code>int</code> under <code>"integer"</code> and a <code>uuid.UUID</code>
-  under <code>"uuid"</code>. Protean converts a value the caller passes: UUID text
-  becomes a <code>uuid.UUID</code> under <code>"uuid"</code>, and a <code>uuid.UUID</code> becomes text under
-  <code>"string"</code>. See
-  <a href="../domain-elements/identity/#automatic-identity-field">Automatic Identity field</a>.</li>
+  <code>str</code>. The <a href="../domain-elements/identity/#identity-types">identity types table</a>
+  shows the value it holds at runtime.</li>
 <li>a keyword <code>__init__</code></li>
 <li><code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> for each <code>HasMany</code> field</li>
 </ul>

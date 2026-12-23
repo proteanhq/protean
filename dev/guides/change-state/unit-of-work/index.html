@@ -5213,42 +5213,11 @@ application service (<code>@use_case</code>) inside its UoW. The application ser
 joins the handler's transaction and does not commit independently. That is
 intended, so the whole use case stays atomic.</p>
 <h3 id="why-joining-not-independent-inner-transactions">Why joining, not independent inner transactions</h3>
-<p>Protean <strong>does not support independent inner transactions</strong>: a nested UoW
-cannot commit or roll back on its own, and there is no savepoint to partially
-roll back to. Protean leaves them out on purpose, for three reasons.</p>
-<p>Independent inner transactions are a real database tool. A savepoint lets an inner
-scope roll back on its own; a separate (suspend-and-new) transaction lets an inner
-scope commit even if the outer later rolls back. Protean's Unit of Work supports
-neither:</p>
-<ul>
-<li><strong>It is an infrastructure concern, not a domain one</strong>: A savepoint or a
-  sub-transaction is a persistence-layer mechanism. The domain-layer Unit of Work
-  exists to keep one aggregate consistent for one use case, and the aggregate is
-  the consistency boundary. Sub-transactions do not belong at that layer.</li>
-<li><strong>Uniformity across adapters</strong>: Not every adapter can offer savepoints or
-  sub-transactions: the Memory adapter has no savepoints and Elasticsearch has
-  no transactions at all. Exposing savepoints would make a Unit of Work behave
-  differently per adapter and break the "write once, run on any
-  adapter" promise.</li>
-<li><strong>Simplicity, and it keeps your design honest</strong>: There are no savepoint
-  stacks or partial-rollback rules to reason about, because a Unit of Work is
-  one transaction, all-or-nothing. And when you find yourself reaching for an
-  inner transaction, it is usually a signal to re-examine the aggregate
-  boundary rather than paper over it, which keeps the model sustainable as
-  it grows.</li>
-</ul>
-<p>Note that Protean does not <em>forbid</em> nesting. Raising an error would break
-legitimate composition, like an application service called from a command handler.
-A nested Unit of Work <em>joins</em> the outer one, so you get the correct
-single-transaction behavior automatically. You cannot express an independent
-inner commit. When you genuinely need the effect of an inner transaction, model
-it explicitly:</p>
-<ul>
-<li>for cross-aggregate coordination, raise a domain event and let a separate
-  handler (in its own UoW) react;</li>
-<li>for a durable side-effect that must survive a rollback (an audit record, say),
-  use the outbox or a write outside the UnitOfWork.</li>
-</ul>
+<p>A nested Unit of Work cannot commit or roll back on its own, and
+<a href="../../../adr/0027-unit-of-work-is-a-real-transaction/">ADR-0027</a> gives the
+reasons. To coordinate with another aggregate, raise a domain event and let a
+separate handler react in its own Unit of Work. Write a side effect that must
+survive a rollback, such as an audit record, outside the Unit of Work.</p>
 <p>If a nested Unit of Work fails, the whole transaction rolls back at commit,
 even when your code catches the error. A common case is a handler that calls
 <code>domain.process(..., asynchronous=False)</code>, catches the exception the inner
@@ -5257,8 +5226,6 @@ commit rolls everything back and raises that same exception, so the caller sees
 the real cause. An explicit <code>nested_uow.rollback()</code> with no exception does the
 same and raises <code>TransactionError</code>. To avoid this, let the exception propagate,
 or do the work that can fail outside the outer Unit of Work.</p>
-<p>See <a href="../../../adr/0027-unit-of-work-is-a-real-transaction/">ADR-0027</a> for the
-rationale.</p>
 <h2 id="what-happens-during-commit">What happens during commit</h2>
 <p>When the UoW commits (either at the end of a <code>with</code> block or via an explicit <code>uow.commit()</code>
 call) the following steps execute in order:</p>
@@ -5438,27 +5405,14 @@ three purposes:</p>
    provider, so the UoW can commit each provider's session independently.</li>
 </ol>
 <h2 id="one-transaction-one-aggregate">One transaction, one aggregate</h2>
-<p><strong>Never enclose updates to multiple aggregates in a single Unit of Work.</strong>
-Aggregates are consistency boundaries. Each transaction should modify at most
-one aggregate.</p>
-<p>Cross-aggregate state changes are coordinated through domain events and
-eventual consistency:</p>
-<ul>
-<li>
-<p><strong>Step 1:</strong> A command handler mutates and persists Aggregate A. The UoW
-  commits the changes and dispatches the events raised by Aggregate A.</p>
-</li>
-<li>
-<p><strong>Step 2:</strong> An event handler (running in its own UoW) reacts to the event,
-  loads Aggregate B, mutates it, and persists the changes.</p>
-</li>
-</ul>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/928978321050247b-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/928978321050247b-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
-
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/03fc0d61f38137fc-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/03fc0d61f38137fc-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
-
-<p>With this pattern, each aggregate is always persisted in its own transaction. A
-failed transaction therefore cannot leave one aggregate partly updated.</p>
+<p>A Unit of Work commits every aggregate that <code>add()</code> saved in it. When aggregates
+of more than one class raise events in one Unit of Work, the commit logs this warning:
+"Multiple aggregate types modified in a single UnitOfWork".</p>
+<p>The commit appends the events to the event store. A broker receives them through
+the outbox when the outbox is on.</p>
+<p>Change one aggregate in each Unit of Work.
+<a href="../../../patterns/one-aggregate-per-transaction/">One Aggregate Per Transaction</a>
+shows how to split a change that spans several aggregates.</p>
 <h2 id="multi-provider-sessions">Multi-provider sessions</h2>
 <p>When your domain uses multiple database providers (e.g., PostgreSQL for
 transactional data, Elasticsearch for search), the UoW manages a separate
@@ -5466,17 +5420,10 @@ session for each provider. At commit time, each provider's session is committed
 independently. This means that a failure in one provider's commit does not
 roll back another provider's already-committed changes.</p>
 <h2 id="database-transaction-capabilities">Database transaction capabilities</h2>
-<p>The UoW relies on the underlying database provider's transaction support.</p>
-<ul>
-<li><strong>Full transactions</strong> (e.g., PostgreSQL, SQLite): Changes are atomic, commit
-  succeeds entirely or rolls back entirely.</li>
-<li><strong>Simulated transactions</strong> (e.g., Memory adapter in tests): Rollback
-  discards the UoW's changes, and only commit writes them to the store. Commit
-  and rollback hold only within one process, and nothing is durable. A
-  debug-level log message notes this limitation.</li>
-<li><strong>No transaction support</strong>: The UoW logs a warning and proceeds. Changes are
-  persisted but not guaranteed to be atomic.</li>
-</ul>
+<p>The atomicity of a commit depends on the database provider. See
+<a href="../../../reference/guarantees/#aggregate-persistence">Aggregate persistence</a> for
+each adapter. On a provider that does not support transactions, such as
+Elasticsearch, the Unit of Work logs a warning and proceeds.</p>
 <h2 id="optimistic-concurrency">Optimistic concurrency</h2>
 <p>When the event store detects a version conflict during commit (another
 transaction modified the same aggregate stream), the UoW raises an
@@ -5541,7 +5488,7 @@ arrives as a <code>TransactionError</code>, with the <code>ExpectedVersionError<
 </ul>
 <p><strong>Error handling:</strong></p>
 <ul>
-<li><a href="../../server/error-handling/#version-conflict-auto-retry">Error Handling</a>: Automatic version conflict retry in async handlers.</li>
+<li><a href="../../server/error-handling/#version-conflict-auto-retry">Error Handling</a>: Automatic version conflict retry in a handler that is not nested in another Unit of Work.</li>
 <li><a href="../../../patterns/optimistic-concurrency-as-design-tool/">Optimistic Concurrency as a Design Tool</a>: Classify version conflicts by business meaning.</li>
 </ul>
 </div>

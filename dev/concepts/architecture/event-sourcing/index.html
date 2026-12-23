@@ -1551,6 +1551,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Sourcing
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -1567,6 +1585,36 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflow
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -3313,6 +3361,25 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflow
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -3384,99 +3451,14 @@
 <p>Event Sourcing is a pattern where the state of a system is derived by replaying
 a sequence of events, allowing complete reconstruction and auditing of past
 states.</p>
-<h1 id="elements">Elements</h1>
-<table>
-<thead>
-<tr>
-<th>Element</th>
-<th>Layer</th>
-<th>Purpose</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Application Service</td>
-<td>Application</td>
-<td>Orchestrates business operations by coordinating between the domain logic and infrastructure components.</td>
-</tr>
-<tr>
-<td>Commands</td>
-<td>Application</td>
-<td>Imperative messages that request a specific action or change in the system, typically altering the state of the application or domain.</td>
-</tr>
-<tr>
-<td>Command Handlers</td>
-<td>Application</td>
-<td>Components responsible for executing the business logic associated with a specific command, processing the command to perform the required action or state change.</td>
-</tr>
-<tr>
-<td>Aggregates</td>
-<td>Domain</td>
-<td>A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.</td>
-</tr>
-<tr>
-<td>Events</td>
-<td>Domain</td>
-<td>A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.</td>
-</tr>
-<tr>
-<td>Event Handlers</td>
-<td>Domain</td>
-<td>A component that listens for specific events and executes business logic in response to those events.</td>
-</tr>
-<tr>
-<td>Projections</td>
-<td>Reactive</td>
-<td>A read model built for queries and kept up to date from domain events.</td>
-</tr>
-<tr>
-<td>Projectors</td>
-<td>Reactive</td>
-<td>A component that handles domain events and updates the projection it maintains.</td>
-</tr>
-<tr>
-<td>Queries</td>
-<td>Reactive</td>
-<td>Messages that request data from a projection without changing state.</td>
-</tr>
-<tr>
-<td>Query Handlers</td>
-<td>Reactive</td>
-<td>Components that receive a query, read the projection and return the result.</td>
-</tr>
-<tr>
-<td>Repository</td>
-<td>Application</td>
-<td>A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns.</td>
-</tr>
-<tr>
-<td>Event Store</td>
-<td>Infrastructure</td>
-<td>A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.</td>
-</tr>
-</tbody>
-</table>
+<p><a href="../../../guides/pathways/#what-elements-do-i-need">What Elements Do I Need?</a>
+shows which elements Event Sourcing uses.</p>
 <h2 id="workflow">Workflow</h2>
 <p><img alt="Event Sourcing" src="../../../images/es-workflow.jpg" /></p>
-<p>This workflow emphasizes the Event Sourcing pattern, where each state change
-is captured as an event, enabling complete traceability and the ability to
-reconstruct the state of the system at any point in time.</p>
-<ol>
-<li><strong>Request</strong>: A client request is made to the system, which is received by the API layer.</li>
-<li><strong>Command</strong>: The API layer converts the request into a Command that describes the action to perform. The API layer then passes the Command to the Command Handler.</li>
-<li><strong>Command Handler</strong>: The Command Handler processes the Command, interacting with the Repository to retrieve the relevant Aggregate.</li>
-<li><strong>Hydrate</strong>: The Repository hydrates the Aggregate by reconstructing its state from past events stored in the Event Store.</li>
-<li><strong>Aggregate</strong>: The Command Handler invokes the appropriate method on the Aggregate to perform the required business operation.</li>
-<li><strong>Output</strong>: The business method calls <code>raise_()</code> to generate an Event that
-   describes the change. <code>raise_()</code> automatically invokes the corresponding
-   <code>@apply</code> handler to mutate the aggregate's state, the same one that runs
-   during event replay. Because both paths run the same handler, the live path
-   and the replay path always produce identical results.</li>
-<li><strong>Repository</strong>: The generated Event is passed back to the Repository, which is responsible for persisting the Event.</li>
-<li><strong>Event Store</strong>: The Repository saves the Event in the Event Store, ensuring that all changes in the domain are captured as a series of events.</li>
-<li><strong>Projector</strong>: A Projector handles the Event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same Event with side effects or a command to another Aggregate.</li>
-<li><strong>Query Handler</strong>: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.</li>
-</ol>
+<p>The Event Sourcing pathway describes the write side under
+<a href="../../../guides/pathways/event-sourcing/#request-flow">Request Flow</a>.</p>
+<p>A <a href="../../building-blocks/query-handlers/">query handler</a> answers read requests
+from a projection.</p>
 
 
 

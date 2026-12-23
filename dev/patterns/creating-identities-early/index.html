@@ -3668,10 +3668,9 @@ without asking any database.</p>
 query, no central coordinator.
 The aggregate reads the identity settings from the domain, so construct it
 inside <code>domain.domain_context()</code>.</p>
-<p>Declare no identity field and Protean adds a field named <code>id</code>. Under the
-<code>uuid</code> strategy, the value it generates is a <code>str</code> under
-<code>identity_type = "string"</code>, an <code>int</code> under <code>"integer"</code> and a <code>uuid.UUID</code> under
-<code>"uuid"</code>:</p>
+<p>Declare no identity field and Protean adds a field named <code>id</code>, whose Python value
+depends on the
+<a href="../../reference/domain-elements/identity/#identity-types">identity type</a>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Cart</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">()</span>
@@ -3701,9 +3700,12 @@ generated one. The same aggregate definition covers both.</p>
 <p>You configure identity in two places: a default for the domain, and an override
 per field.</p>
 <p>For the domain, in <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="n">identity_strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"uuid"</span><span class="w">    </span><span class="c1"># "uuid" (default) or "function"</span>
-<span class="n">identity_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"string"</span><span class="w">      </span><span class="c1"># "string" (default), "integer", or "uuid"</span>
+<div class="highlight"><pre><span></span><code><span class="n">identity_strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"uuid"</span><span class="w">    </span><span class="c1"># or "function"</span>
+<span class="n">identity_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"string"</span><span class="w">      </span><span class="c1"># or "integer" or "uuid"</span>
 </code></pre></div>
+<p>See <a href="../../reference/configuration/#identity_strategy"><code>identity_strategy</code></a>
+and <a href="../../reference/configuration/#identity_type"><code>identity_type</code></a> for the
+defaults.</p>
 <p>UUIDs are the default because anyone can generate one anywhere, in the client, in
 the API layer, in the handler, without checking with anything else. That is what
 makes early identity possible at all.</p>

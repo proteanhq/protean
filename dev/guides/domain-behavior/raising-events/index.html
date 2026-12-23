@@ -4903,8 +4903,8 @@ it), the events remain in memory and are never dispatched.</p>
 <h2 id="raising-events-from-entities">Raising Events from Entities</h2>
 <p>Any entity in the aggregate cluster can raise events. But the events are
 collected in the aggregate alone. Aggregates are also responsible for
-consuming events and performing state changes on underlying entities, as we
-will see in the future.</p>
+consuming events and performing state changes on underlying entities (see
+<a href="#es-raise-apply">below</a>).</p>
 <p>An entity that generates an event can reach its parent through the <code>_owner</code>
 property. <code>_owner</code> is the aggregate only when the entity is a direct child of
 the aggregate. Once the entity belongs to an aggregate, <code>_root</code> is always that
@@ -5175,7 +5175,7 @@ name.</p>
 <li><a href="../../consume-state/projections/">Projections</a>: Building read models from event streams.</li>
 <li><a href="../message-enrichment/">Message Enrichment</a>: Automatically add custom metadata (user context, tenant ID, audit data) to every event.</li>
 <li><a href="../../observability/correlation-and-causation/">Correlation and Causation IDs</a>: Follow causal chains of commands and events.</li>
-<li><a href="../../evolving-events/">Evolving Events Over Time</a>: Evolve an event safely over time. Raising a <strong>deprecated</strong> event (marked with <code>deprecated=</code>/<code>superseded_by=</code>) emits a <code>DeprecationWarning</code> at runtime that names its replacement.</li>
+<li><a href="../../evolving-events/">Evolving Events Over Time</a>: Evolve an event safely over time. Raising a <strong>deprecated</strong> event (marked with <code>deprecated=</code>/<code>superseded_by=</code>) emits a <a href="../../../reference/versioning-policy/#enforce-it-in-ci"><code>ProteanDeprecationWarning</code></a> at runtime that names its replacement.</li>
 </ul>
 <p><strong>Patterns:</strong></p>
 <ul>

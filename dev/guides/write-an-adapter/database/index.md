@@ -243,31 +243,27 @@ Protean calls `register()` through an entry point in the `protean.databases` gro
 delegating_memory = "delegating_provider:register"
 ```
 
-After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`. The installed package then lists the new entry point.
+Then follow the shared steps in [Register an adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/#register-an-adapter).
 
-The example module also calls `register()` when it is imported, so a test run can load it with `-p delegating_provider`. Leave that call out of your adapter.
-
-The PostgreSQL provider needs the `postgresql` extra, which installs SQLAlchemy, Alembic and psycopg. Its module imports SQLAlchemy at the top. When SQLAlchemy is not installed, loading the entry point raises `ImportError`, and Protean skips that entry point. A domain that names the provider then fails as for any unknown name. When SQLAlchemy is installed and no PostgreSQL driver is, the provider registers, and `domain.init()` raises `ConfigurationError` that names the extra to install.
+The PostgreSQL provider needs the `postgresql` extra, which installs SQLAlchemy, Alembic and psycopg. It registers in its own module, which imports SQLAlchemy at the top. When SQLAlchemy is not installed, loading the entry point raises `ImportError`, and Protean skips that entry point. A domain that names the provider then fails as for any unknown name. When SQLAlchemy is installed and no PostgreSQL driver is, the provider registers, and `domain.init()` raises `ConfigurationError` that names the extra to install.
 
 ## Run the conformance suite
 
-The database conformance suite checks the adapter against the Ports and against each flag it declares. Run it from a source checkout of Protean. The suite is in `tests/conformance/database/`. The wheel that `pip install protean` fetches does not include the `tests/` folder.
+The suite is in `tests/conformance/database/`. Run it from a source checkout, as [Run the conformance suite](https://docs.proteanhq.com/dev/guides/write-an-adapter/#run-the-conformance-suite) describes:
 
 ```
 protean test test-adapter --port database --provider <name>
 ```
 
-`<name>` is the name `register()` uses. The command prints a row for the tests that need no flag and a row for each flag the adapter declares. Each flag the adapter does not declare shows as `SKIP (not declared)`. When the database needs a connection URI or other settings, pass `--uri` or `--config`. The suite deletes every record after each test, so point it only at a test database.
+The suite deletes every record after each test, so point it only at a test database.
 
-The command finds the adapter through its entry point, so the adapter must be installed. The example is not installed, so its test run puts the example's folder on `PYTHONPATH` and loads the module as a pytest plugin:
+This command runs the suite against the example:
 
 ```
 PYTHONPATH=docs_src/guides/write-an-adapter/database \
     python -m pytest tests/conformance/database -p delegating_provider \
     --port database --adapter delegating_memory
 ```
-
-[Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#cli-protean-test-test-adapter) lists every option of the command.
 
 ## Configure it in `domain.toml`
 

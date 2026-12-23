@@ -5018,22 +5018,9 @@ and Event Handlers (which never return values). Application Services always
 execute synchronously, so the caller always receives the return value
 immediately.</p>
 <h2 id="unit-of-work">Unit of Work</h2>
-<p>Use case methods always execute within a <code>UnitOfWork</code> context, if the method completes
-successfully, all changes are committed; if an exception is raised, everything
-is rolled back.</p>
-<p>For details on how the Unit of Work pattern works, see the
-<a href="../unit-of-work/">Unit of Work</a> guide.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Change one aggregate per transaction. The Unit of Work does not enforce
-this design rule: it commits every aggregate it holds. When aggregates of
-more than one class raise events in one Unit of Work, it logs this warning:
-"Multiple aggregate types modified in a single UnitOfWork". See
-<a href="../unit-of-work/#one-transaction-one-aggregate">One transaction, one aggregate</a>. An Application Service method can load
-multiple aggregates to perform the business process, but should never
-persist more than one at a time. Event handlers should sync the other
-aggregates eventually, in response to domain events.</p>
-</div>
+<p>Each use case method runs in a Unit of Work, which commits every
+aggregate that <code>add()</code> saved in it. See
+<a href="../unit-of-work/#one-transaction-one-aggregate">One transaction, one aggregate</a>.</p>
 <h2 id="error-handling">Error Handling</h2>
 <p>Application Services handle errors differently from Command and Event
 Handlers. Because they execute synchronously with the caller always present,

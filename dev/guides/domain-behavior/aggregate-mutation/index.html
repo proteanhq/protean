@@ -4908,39 +4908,11 @@ ValidationError<span class="w">                           </span>Traceback<span 
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'_entity'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Balance cannot be below overdraft limit'</span><span class="o">]}</span>
 </span></code></pre></div>
 <h2 id="how-it-works">How It Works</h2>
-<p>Every field assignment on an aggregate or entity (<code>self.x = value</code>) is
-intercepted by <code>__setattr__</code>, which runs a full validation cycle:</p>
-<ol>
-<li><strong>Pre-invariants fire</strong>: <code>@invariant.pre</code> methods check whether the
-   current state allows the proposed change.</li>
-<li><strong>Protean validates the assignment</strong>: The field's type, constraints
-   (<code>required</code>, <code>max_length</code>, <code>choices</code>, etc.) are enforced. If validation
-   fails, a <code>ValidationError</code> is raised and the assignment never takes
-   effect.</li>
-<li><strong>Post-invariants fire</strong>: <code>@invariant.post</code> methods verify the aggregate
-   remains in a valid state after the change. If one fails, a
-   <code>ValidationError</code> is raised and the field goes back to its previous value.</li>
-<li><strong>The entity is marked as changed</strong>: Protean's internal <code>_EntityState</code>
-   tracks the mutation so the Unit of Work knows to persist it.</li>
-</ol>
-<p>Because <code>__setattr__</code> intercepts each field assignment, <strong>every individual
-assignment</strong> triggers the full invariant cycle. If you need to change multiple
-fields together (where intermediate states would be invalid), use
-<code>atomic_change</code>. This example uses the <code>Order</code>
-aggregate from the <a href="../invariants/">Invariants</a> guide:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_change</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">add_third_item</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-    <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">total_amount</span> <span class="o">=</span> <span class="mf">120.0</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span>
-            <span class="n">OrderItem</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"3"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">subtotal</span><span class="o">=</span><span class="mf">20.0</span><span class="p">)</span>
-        <span class="p">)</span>
-</code></pre></div>
-<p>Within <code>atomic_change</code>, pre-invariants fire on entry, individual assignment
-checks are suspended, and post-invariants fire on exit. See
-<a href="../invariants/#atomic-changes">Invariants, Atomic Changes</a> for details.</p>
+<p>Every field assignment on an aggregate or entity (<code>self.x = value</code>) runs the full
+cycle of checks that
+<a href="../../../concepts/philosophy/always-valid/#how-it-works">The Always-Valid Domain</a>
+describes. To change several fields whose intermediate states would be invalid,
+use <a href="../invariants/#atomic-changes"><code>atomic_change</code></a>.</p>
 <h3 id="identifier-immutability">Identifier Immutability</h3>
 <p>Identifier fields (marked with <code>identifier=True</code> or using the <code>Auto</code>/
 <code>Identifier</code> field type) cannot be changed once set. Attempting to reassign

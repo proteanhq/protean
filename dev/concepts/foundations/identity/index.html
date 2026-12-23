@@ -3558,13 +3558,15 @@ instances are interchangeable. They are equal if their attributes are equal,
 and there is no need to track "which one" you are working with.</p>
 <p>To choose between entity and value object, you often ask one question: does identity matter for the concept you are modeling? If you need to track a specific instance over time and distinguish it from other instances with the same attributes, it is an entity. If you only care about what something <em>is</em> rather than <em>which one</em> it is, it is a value object.</p>
 <h2 id="generate-identity-early">Generate Identity Early</h2>
-<p>A best practice in DDD is to generate identity at the point of creation, not at the database. When identity is assigned immediately, it is available for use in commands, events, and cross-aggregate references before the object is ever persisted. This eliminates an entire class of problems in distributed systems where objects need to be referenced before a round-trip to the database can occur.</p>
-<p>Protean generates identities on object creation by default, following this principle.</p>
+<p>Protean generates an identity when it creates the object, before any database
+save, for the reasons in
+<a href="../../../patterns/creating-identities-early/">Creating Identities Early</a>.</p>
 <h2 id="further-reading">Further Reading</h2>
 <ul>
 <li><a href="../../building-blocks/aggregates/">Aggregates</a>: Identity as the aggregate root's distinguishing property</li>
 <li><a href="../../building-blocks/value-objects/">Value Objects</a>: The identity-less counterpart</li>
-<li><a href="../../../reference/domain-elements/identity/">Identity Guide</a>: Protean-specific identity configuration and strategies</li>
+<li><a href="../../../guides/domain-definition/identity/">Identity guide</a>: How to name the identifier, choose its type and supply your own values</li>
+<li><a href="../../../reference/domain-elements/identity/">Identity reference</a>: Strategies, types, generated values and errors</li>
 <li><a href="../../../patterns/creating-identities-early/">Creating Identities Early</a>: The pattern in depth</li>
 </ul>
 

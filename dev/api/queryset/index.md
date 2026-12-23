@@ -559,6 +559,117 @@ def delete(self) -> int:
 
 ______________________________________________________________________
 
+## ResultSet
+
+The value that `QuerySet.all()` returns. `bool()` is true when the current page has items, `iter()` goes over those items, and `len()` counts them. `total` counts every match across all pages.
+
+The results of a DAO query, with pagination details.
+
+DAO query operations return a `ResultSet`, so the adapter's own data structures stay out of the domain layer.
+
+| PARAMETER | DESCRIPTION                                                       |
+| --------- | ----------------------------------------------------------------- |
+| `offset`  | The number of records skipped, counted from zero. **TYPE:** `int` |
+| `limit`   | The most records fetched. None means no limit. **TYPE:** \`int    |
+| `total`   | The number of records that match the query. **TYPE:** `int`       |
+| `items`   | The fetched records. **TYPE:** `list[Any]`                        |
+
+Source code in `src/protean/core/queryset.py`
+
+```
+def __init__(
+    self, offset: int, limit: int | None, total: int, items: list[Any]
+) -> None:
+    self.offset = offset
+    self.limit = limit
+    self.total = total
+    self.items = items
+```
+
+## has_prev
+
+```
+has_prev: bool
+```
+
+`True` when this page has items and starts after the first item (`offset > 0`).
+
+## has_next
+
+```
+has_next: bool
+```
+
+`True` when more pages exist after the current one.
+
+## page
+
+```
+page: int
+```
+
+The current page number, counted from 1. It is 1 when `limit` is `None`.
+
+## page_size
+
+```
+page_size: int | None
+```
+
+The number of items per page, the same as `limit`. `None` means no limit.
+
+## total_pages
+
+```
+total_pages: int
+```
+
+The number of pages: 0 when nothing matches, and 1 when `limit` is `None`.
+
+## first
+
+```
+first: Any | None
+```
+
+The first item, or `None` when there are no items.
+
+## last
+
+```
+last: Any | None
+```
+
+The last item, or `None` when there are no items.
+
+## to_dict
+
+```
+to_dict() -> dict[str, Any]
+```
+
+Return the items and their pagination details as a dict.
+
+Source code in `src/protean/core/queryset.py`
+
+```
+def to_dict(self) -> dict[str, Any]:
+    """Return the items and their pagination details as a dict."""
+    return {
+        "offset": self.offset,
+        "limit": self.limit,
+        "total": self.total,
+        "page": self.page,
+        "page_size": self.page_size,
+        "total_pages": self.total_pages,
+        "has_next": self.has_next,
+        "has_prev": self.has_prev,
+        "items": self.items,
+    }
+```
+
+______________________________________________________________________
+
 ## Record
 
 The read-only value type returned by [`QuerySet.only()`](#protean.core.queryset.QuerySet.only). A `Record` carries a projected subset of a single result's fields. It is not a domain entity: it has no behavior, runs no invariants, and cannot be persisted.

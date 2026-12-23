@@ -64,7 +64,7 @@ Events accumulate in `_events` until the aggregate is persisted. If an aggregate
 
 ## Raising Events from Entities
 
-Any entity in the aggregate cluster can raise events. But the events are collected in the aggregate alone. Aggregates are also responsible for consuming events and performing state changes on underlying entities, as we will see in the future.
+Any entity in the aggregate cluster can raise events. But the events are collected in the aggregate alone. Aggregates are also responsible for consuming events and performing state changes on underlying entities (see [below](#es-raise-apply)).
 
 An entity that generates an event can reach its parent through the `_owner` property. `_owner` is the aggregate only when the entity is a direct child of the aggregate. Once the entity belongs to an aggregate, `_root` is always that aggregate:
 
@@ -309,7 +309,7 @@ See also
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Building read models from event streams.
 - [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Automatically add custom metadata (user context, tenant ID, audit data) to every event.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Follow causal chains of commands and events.
-- [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md): Evolve an event safely over time. Raising a **deprecated** event (marked with `deprecated=`/`superseded_by=`) emits a `DeprecationWarning` at runtime that names its replacement.
+- [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md): Evolve an event safely over time. Raising a **deprecated** event (marked with `deprecated=`/`superseded_by=`) emits a [`ProteanDeprecationWarning`](https://docs.proteanhq.com/dev/reference/versioning-policy/#enforce-it-in-ci) at runtime that names its replacement.
 
 **Patterns:**
 

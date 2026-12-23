@@ -54,7 +54,7 @@ Read steps 1 to 3 of the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pa
 
 | Step | Guide                                                                                                   | What You'll Learn                                      |
 | ---- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1    | [Event Sourcing Concepts](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md) | Theory and workflow of event sourcing                  |
+| 1    | [Event Sourcing Concepts](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md) | What event sourcing is, with a workflow diagram        |
 | 2    | [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md)                       | Delta events vs. fact events                           |
 | 3    | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)         | How aggregates raise events and the `@apply` decorator |
 
@@ -90,23 +90,7 @@ To manage cross-aggregate workflows, evolve event schemas over time, and verify 
 
 ## Relevant Patterns
 
-These patterns complement the Event Sourcing approach. They span aggregate design, command and event handling, and event schema evolution:
-
-| Pattern                                                                                                                         | What It Covers                                       |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| [Design Small Aggregates](https://docs.proteanhq.com/dev/patterns/design-small-aggregates/index.md)                             | Keep aggregates focused and performant               |
-| [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md)                         | Protect aggregate internals with controlled mutation |
-| [Replace Primitives with Value Objects](https://docs.proteanhq.com/dev/patterns/replace-primitives-with-value-objects/index.md) | Use rich types instead of raw strings and numbers    |
-| [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md)                                     | Apply validation at the right layer                  |
-| [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md)                        | Keep handlers lean, push logic into the domain model |
-| [Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md)         | Test domain rules without infrastructure             |
-| [Organize by Domain Concept](https://docs.proteanhq.com/dev/patterns/organize-by-domain-concept/index.md)                       | Structure your project around business concepts      |
-| [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md)                         | Generate aggregate IDs before persistence            |
-| [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md)                                     | Ensure commands can be safely retried                |
-| [Design Events for Consumers](https://docs.proteanhq.com/dev/patterns/design-events-for-consumers/index.md)                     | Shape events around downstream needs                 |
-| [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md)                         | Handle duplicate events gracefully                   |
-| [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)     | Manage multi-step workflows with process managers    |
-| [Event Versioning and Evolution](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/index.md)               | Evolve event schemas over time                       |
+The Event Sourcing column of the [relevant patterns table](https://docs.proteanhq.com/dev/guides/pathways/#relevant-patterns) lists the patterns for this pathway.
 
 ## Key Concepts
 

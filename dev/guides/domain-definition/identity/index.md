@@ -65,7 +65,7 @@ ______________________________________________________________________
 
 ## Change the identity type
 
-Identities are strings by default. Switch the type domain-wide by setting `identity_type` in configuration:
+Switch the type domain-wide by setting `identity_type` in configuration:
 
 ```
 # domain.toml
@@ -75,19 +75,15 @@ identity_type = "uuid"          # a uuid.UUID object
 
 Supported types are `string`, `uuid`, and `integer`:
 
-| Type               | Generated value                                                               | Use when...                                                     |
-| ------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `string` (default) | `"9cf4ddc4-2919-..."`                                                         | You want portability across every adapter                       |
-| `uuid`             | `UUID("9cf4ddc4-...")` (a `uuid.UUID` object; stored in a native UUID column) | Your database has a native UUID column (e.g. PostgreSQL)        |
-| `integer`          | `154702789254628181...`                                                       | Your persistence layer requires integer ids (on SQL, see below) |
+| Type      | Generated value                                                               | Use when...                                                     |
+| --------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `string`  | `"9cf4ddc4-2919-..."`                                                         | You want portability across every adapter                       |
+| `uuid`    | `UUID("9cf4ddc4-...")` (a `uuid.UUID` object; stored in a native UUID column) | Your database has a native UUID column (e.g. PostgreSQL)        |
+| `integer` | `154702789254628181...`                                                       | Your persistence layer requires integer ids (on SQL, see below) |
 
-Under the `uuid` type, the added `id` and an `auto()` field annotated `uuid.UUID` hold a `uuid.UUID` object. An `auto()` field annotated `str`, an `Auto` field and an `Identifier` field hold the UUID's text. `to_dict()` writes the text.
+The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the Python value that each kind of field holds under each type.
 
-For the added `id`, you can pass the object or its text to the constructor and to a repository's `get()`. Compare the identity with a `UUID` or with `str(customer.id)`. An `auto()` field annotated `str` takes text in the constructor.
-
-The added `id` takes its form from the active domain's `identity_type` when Protean builds the object. Build and load objects inside `domain.domain_context()`. Outside a domain context, the added `id` keeps the value it is given.
-
-An `integer` identity under the default `uuid` strategy is a 128-bit number. The memory provider holds it, and Elasticsearch stores it as a string. On a SQL provider no integer column holds it, so `Domain.init()` raises `ConfigurationError`. There, pair `integer` with `identity_strategy = "function"`, or declare the identifier as `field(identifier=True, default_factory=...)` with a function that returns integers that fit the column. See the note under [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type).
+An `integer` identity on a SQL provider cannot use the default `uuid` strategy, as [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) describes.
 
 You can also override the type for a single aggregate without changing the domain default:
 
@@ -141,7 +137,7 @@ In [2]: event.to_dict()
 Out[2]: {'name': 'launch', 'id': 1718139167980, '_version': -1}
 ```
 
-Protean does not check the function's return value against `identity_type`. Make the function return the type you configured: a function that returns a string while `identity_type="integer"` gives the aggregate a string `id`.
+Make the function return the type you configured: a function that returns a string while `identity_type="integer"` gives the aggregate a string `id`.
 
 ### Per aggregate
 
@@ -303,16 +299,7 @@ ______________________________________________________________________
 
 ## Common errors
 
-| Exception             | When it occurs                                                                                                                                                                                                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NotSupportedError`   | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. Protean supports one identifier field per element. Enforce uniqueness across several attributes in the repository or a domain service.                   |
-| `ValidationError`     | The constructor gets no value for an identifier that generates none, such as `String(identifier=True, required=True)` or `field(identifier=True)` with no `default_factory`. `_create_new()` raises it for the `field()` form only.                                                                              |
-| `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created.                                                                                                                                    |
-| `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created.                                                                                                                          |
-| `ConfigurationError`  | `identity_strategy="function"` is configured but no `identity_function` was passed to `Domain(...)` or `Auto(...)`.                                                                                                                                                                                              |
-| `ConfigurationError`  | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field uses the function. An `Auto` field uses it when the field sets `identity_strategy="function"` and has no `identity_function`, `default` or `default_factory`. Raised by `Domain.init()`. |
-| `ConfigurationError`  | An unknown `identity_strategy` or `identity_type` value is set in configuration.                                                                                                                                                                                                                                 |
-| `ConfigurationError`  | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`.                                                                                                                                                                                       |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#errors) lists each exception that an identity declaration or setting raises.
 
 ______________________________________________________________________
 

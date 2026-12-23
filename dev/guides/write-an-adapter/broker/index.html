@@ -5039,36 +5039,24 @@ the <code>[project.entry-points."protean.brokers"]</code> table in Protean's
 <div class="highlight"><pre><span></span><code><span class="k">[project.entry-points.</span><span class="s2">"protean.brokers"</span><span class="k">]</span>
 <span class="n">delegating_inline</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"delegating_broker:register"</span>
 </code></pre></div>
-<p>After you edit <code>pyproject.toml</code>, run <code>uv sync --all-extras --all-groups</code>.
-The installed package then lists the new entry point.</p>
-<p>The example module also calls <code>register()</code> when it is imported, so a test run
-can load it with <code>-p delegating_broker</code>. Leave that call out of your adapter.</p>
-<p>The Redis broker needs an optional extra, the <code>redis</code> client library. Its
-module imports the library at the top, so loading the entry point raises
-<code>ImportError</code> when the extra is not installed, and Protean skips that entry
-point. A domain that names the broker then fails as for any unknown name.</p>
+<p>Then follow the shared steps in
+<a href="../#register-an-adapter">Register an adapter</a>.</p>
+<p>The Redis broker needs an optional extra, the <code>redis</code> client library. It
+registers in its own module, which imports the library at the top, so loading
+the entry point raises <code>ImportError</code> when the extra is not installed, and
+Protean skips that entry point. A domain that names the broker then fails as for any unknown name.</p>
 <h2 id="run-the-conformance-suite">Run the conformance suite</h2>
-<p>The broker conformance suite checks the adapter against the Port and against
-each flag it declares. Run it from a source checkout of Protean. The suite is
-in <code>tests/conformance/broker/</code>. The wheel that <code>pip install protean</code> fetches
-does not include the <code>tests/</code> folder.</p>
+<p>The suite is in <code>tests/conformance/broker/</code>. Run it from a source checkout, as
+<a href="../#run-the-conformance-suite">Run the conformance suite</a> describes:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--port<span class="w"> </span>broker<span class="w"> </span>--provider<span class="w"> </span>&lt;name&gt;
 </code></pre></div>
-<p><code>&lt;name&gt;</code> is the name <code>register()</code> uses. The command prints a row for the
-tests that need no flag and a row for each flag the adapter declares. Each
-flag the adapter does not declare shows as <code>SKIP (not declared)</code>. When the
-broker needs a connection URI or other settings, pass <code>--uri</code> or <code>--config</code>.
-The suite clears the broker after each test, so point it only at a broker
+<p>The suite clears the broker after each test, so point it only at a broker
 that holds nothing else.</p>
-<p>The command finds the adapter through its entry point, so the adapter must be
-installed. The example is not installed, so its test run puts the example's
-folder on <code>PYTHONPATH</code> and loads the module as a pytest plugin:</p>
+<p>This command runs the suite against the example:</p>
 <div class="highlight"><pre><span></span><code><span class="nv">PYTHONPATH</span><span class="o">=</span>docs_src/guides/write-an-adapter/broker<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/conformance/broker<span class="w"> </span>-p<span class="w"> </span>delegating_broker<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--port<span class="w"> </span>broker<span class="w"> </span>--adapter<span class="w"> </span>delegating_inline
 </code></pre></div>
-<p><a href="../../../reference/testing/conformance/#cli-protean-test-test-adapter">Adapter Conformance Testing</a>
-lists every option of the command.</p>
 <h2 id="configure-it-in-domaintoml">Configure it in <code>domain.toml</code></h2>
 <p>A domain selects the adapter by its registered name in a <code>[brokers.&lt;name&gt;]</code>
 table. Every domain that configures brokers has a <code>default</code> broker:</p>

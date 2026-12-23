@@ -7938,6 +7938,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Write the files with <code>write_schemas(domain.to_ir(), output_dir, fmt="protobuf")</code> or <code>protean schema generate --format protobuf</code>. Rename one of two classes that share a name.</td>
 </tr>
 <tr>
+<td><strong id="the-min_versions_before_removal-setting-is-deprecated">The <code>min_versions_before_removal</code> setting is deprecated</strong></td>
+<td>Loading a <code>.protean/config.toml</code> that sets <code>min_versions_before_removal</code> under <code>[compatibility.deprecation]</code> emits <code>RemovedInProtean021Warning</code>. The setting never had an effect. <code>CompatConfig(min_versions_before_removal=...)</code> raises <code>TypeError</code>, and reading the attribute raises <code>AttributeError</code>.</td>
+<td>Delete the key from <code>.protean/config.toml</code> and the argument from <code>CompatConfig()</code> calls. Set <code>removal</code> in <code>deprecated={...}</code> to the version in which the removal is due.</td>
+</tr>
+<tr>
 <td><strong id="avro-schemas-no-longer-mark-identifier-fields-as-uuid">Avro schemas no longer mark <code>Identifier</code> fields as <code>uuid</code></strong></td>
 <td>Generated Avro schemas write every <code>Identifier</code> field as a plain <code>string</code> with no <code>uuid</code> logical type. A schema registry sees a changed type, and Avro readers get a string.</td>
 <td>Re-register the schemas after you check the subject's compatibility mode. Parse the string into a UUID where code needs one.</td>

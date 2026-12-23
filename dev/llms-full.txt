@@ -1683,9 +1683,6 @@ Create `.protean/config.toml` to customize behavior. All settings are optional. 
 strictness = "strict"  # "strict" | "warn" | "off"
 exclude = ["myapp.internal.LegacyEvent"]
 
-[compatibility.deprecation]
-min_versions_before_removal = 3
-
 [staleness]
 enabled = true
 ```
@@ -3060,13 +3057,7 @@ This direct return capability distinguishes Application Services from both Comma
 
 ## Unit of Work
 
-Use case methods always execute within a `UnitOfWork` context, if the method completes successfully, all changes are committed; if an exception is raised, everything is rolled back.
-
-For details on how the Unit of Work pattern works, see the [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md) guide.
-
-Note
-
-Change one aggregate per transaction. The Unit of Work does not enforce this design rule: it commits every aggregate it holds. When aggregates of more than one class raise events in one Unit of Work, it logs this warning: "Multiple aggregate types modified in a single UnitOfWork". See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate). An Application Service method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Event handlers should sync the other aggregates eventually, in response to domain events.
+Each use case method runs in a Unit of Work, which commits every aggregate that `add()` saved in it. See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate).
 
 ## Error Handling
 
@@ -3289,7 +3280,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 ### Asynchronous Processing
 
-When commands are processed asynchronously (the default behavior), the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
+When commands are processed asynchronously, the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
 
 ```
 def submit_registration(command):
@@ -3302,15 +3293,7 @@ In asynchronous processing, commands are handled in the background by the Protea
 
 ### Configuring Default Processing Behavior
 
-The default command processing behavior can be configured in the domain's configuration:
-
-```
-# ...
-command_processing = "sync"  # or "async"
-# ...
-```
-
-When set to `"sync"`, every command is handled at once, except one submitted with `asynchronous=True` while a Unit of Work is active. That command runs after the Unit of Work commits, in its own Unit of Work. When set to `"async"`, commands are queued for the server unless submitted with `asynchronous=False`.
+See [Synchronous vs Asynchronous Processing](https://docs.proteanhq.com/dev/guides/change-state/commands/#synchronous-vs-asynchronous-processing) to set the mode for the whole domain.
 
 ## Idempotency in Handlers
 
@@ -3344,20 +3327,14 @@ For detailed patterns including natural idempotency, check-then-act, and event-s
 
 ## Unit of Work
 
-Each command handler method runs within a `UnitOfWork` context. If the method completes successfully, Protean commits all changes. If the method raises an exception, Protean rolls everything back.
-
-For details on how the Unit of Work pattern works, see the [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md) guide.
-
-Note
-
-Change one aggregate per transaction. The Unit of Work does not enforce this design rule: it commits every aggregate it holds. When aggregates of more than one class raise events in one Unit of Work, it logs this warning: "Multiple aggregate types modified in a single UnitOfWork". See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate). A Command Handler method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Other aggregates should be synced eventually through domain events.
+Each command handler method runs in a Unit of Work, which commits every aggregate that `add()` saved in it. See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate).
 
 ## Error Handling
 
 Error handling differs between synchronous and asynchronous command processing:
 
 - **Synchronous** (`asynchronous=False`): Exceptions raised in the handler propagate directly to the caller (the code that called `domain.process()`). The UoW is rolled back automatically. There is no `handle_error` hook. The caller is responsible for catching and handling the exception.
-- **Asynchronous** (default): The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery. See [Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for each subscription type's retries and its dead-letter queue.
+- **Asynchronous**: The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery. See [Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for each subscription type's retries and its dead-letter queue.
 
 ### The `handle_error` Method
 
@@ -3711,7 +3688,7 @@ In code:
 domain.config["command_processing"] = "sync"  # or "async"
 ```
 
-By default, Protean sets `command_processing` to `async` in the domain configuration.
+See [`command_processing`](https://docs.proteanhq.com/dev/reference/configuration/#command_processing) for the default.
 
 With `command_processing` set to `"sync"`, Protean itself handles every command that has a registered handler, even one submitted with `asynchronous=True`. Such a command is handled at once, unless a Unit of Work is active. Inside a handler, a `@use_case` method or a `with UnitOfWork():` block, `process` stores a command with a registered handler and returns `None`. The command runs after the caller commits. A command with no registered handler goes to the engine, and `process` returns its event store position. A `sql` event store that shares the `default` database holds that command until the caller commits, so `process` returns `None` for it too. See [Calling external systems from handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/#recording-the-result-of-a-call). Passing `asynchronous=False` handles a command at once in an `"async"` domain.
 
@@ -3787,7 +3764,7 @@ class PaymentCommandHandler(CommandHandler, part_of=Order):
 
 The behavior differs by processing mode, a deliberate asymmetry:
 
-|                       | Synchronous (`asynchronous=False`)                                                                                  | Asynchronous (default)                                                                                                                                          |
+|                       | Synchronous (`asynchronous=False`)                                                                                  | Asynchronous (`asynchronous=True`)                                                                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contract              | "Fail fast, caller decides"                                                                                         | "Don't run stale work"                                                                                                                                          |
 | On expiry             | `domain.process()` raises `CommandExpiredError` **to the caller**, before the command is written to the event store | The command was already stored and acknowledged; the engine **skips** it (read position advances, so it is **not** retried) and emits a `handler.skipped` trace |
@@ -4339,8 +4316,6 @@ See also
 
 DDD CQRS ES
 
-Repositories are how aggregates reach the database. Here is how to save one, what a transaction does around it, how events are published on the way out, and how updates differ from inserts.
-
 Aggregates are saved into the configured database using `add` method of the repository.
 
 ```
@@ -4377,9 +4352,7 @@ Out[2]: {'name': 'John Doe', 'email': 'john.doe@localhost', 'id': '1', '_version
 
 ## Transaction
 
-The `add` method is enclosed in a [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md) context by default. Changes are committed to the persistence store when the Unit of Work context exits.
-
-The following calls are equivalent in behavior:
+`add` runs in a Unit of Work, and [Who creates the UoW?](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#who-creates-the-uow) shows which one. The following calls are equivalent in behavior:
 
 ```
 # Version 1
@@ -4393,46 +4366,6 @@ with domain.domain_context():
     with UnitOfWork():
         domain.repository_for(Person).add(person)
 ```
-
-Changes across the aggregate cluster are therefore committed as a single transaction, when the underlying database supports transactions.
-
-```
-from protean import Aggregate, Domain, Entity
-from protean.fields import Float, HasMany, String, Text
-
-domain = Domain()
-
-
-class Post(Aggregate):
-    title: String(required=True, max_length=100)
-    body: Text()
-    comments = HasMany("Comment")
-
-
-class Comment(Entity, part_of=Post):
-    content: String(required=True, max_length=50)
-    rating: Float(max_value=5)
-
-
-domain.init()
-with domain.domain_context():
-    post = Post(
-        id="1",
-        title="A Great Post",
-        body="This is the body of a great post",
-        comments=[
-            Comment(id="1", content="Amazing!", rating=5.0),
-            Comment(id="2", content="Great!", rating=4.5),
-        ],
-    )
-
-    # This persists one `Post` record and two `Comment` records
-    domain.repository_for(Post).add(post)
-```
-
-Note
-
-A single transaction is especially useful in ***Relational databases*** because each entity is a separate table.
 
 ## Events
 
@@ -4865,9 +4798,7 @@ This is an intentional escape hatch. Protean does not recommend it as a domain o
 
 ## Transactions and Unit of Work
 
-Every call to `repository.add()` participates in the enclosing [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md). Inside a command handler or `@use_case` method, this happens automatically. Changes are committed when the handler completes, or rolled back if an exception is raised.
-
-Outside a handler (e.g., in a shell session or script), `add()` creates a temporary UoW, commits immediately, and discards it.
+Every call to `repository.add()` runs in a Unit of Work, and [Who creates the UoW?](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#who-creates-the-uow) shows which one.
 
 ## When to define a custom repository
 
@@ -4881,10 +4812,6 @@ You do **not** need a custom repository for:
 
 - Basic `add` and `get` operations: the default repository already provides these.
 - One-off queries in command handlers or application services, consider adding a named method to a custom repository instead.
-
-Note
-
-Keep repositories thin. They should contain query logic, not business logic. If a retrieval method starts making decisions or enforcing rules, that logic belongs in the aggregate or a [domain service](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md).
 
 ______________________________________________________________________
 
@@ -5687,30 +5614,7 @@ Returns the number of objects deleted.
 
 ## ResultSet
 
-The `.all()` method returns a `ResultSet` instance. This class prevents DAO-specific data structures from leaking into the domain layer.
-
-### Attributes
-
-- **`offset`**: The current offset (zero-indexed)
-- **`limit`**: The number of items requested
-- **`total`**: Total number of items matching the query (across all pages)
-- **`items`**: List of result entity objects in the current page
-
-### Properties
-
-- **`first`**: First item, or `None` if empty
-- **`last`**: Last item, or `None` if empty
-- **`has_next`**: `True` if more pages exist beyond the current one
-- **`has_prev`**: `True` if this page has items and is not the first page
-- **`page`**: Current page number (1-indexed)
-- **`page_size`**: Number of items per page (alias for `limit`; `None` when unlimited)
-- **`total_pages`**: Total number of pages (0 when no results)
-
-### Methods
-
-- **`to_dict()`**: Returns the result as a dictionary with `offset`, `limit`, `total`, `page`, `page_size`, `total_pages`, `has_next`, `has_prev`, and `items` keys.
-
-A ResultSet also supports `bool()` (truthy if items exist), `iter()` (iterate over items), and `len()` (number of items in the current page, not the total).
+The `.all()` method returns a `ResultSet` instance. This class prevents DAO-specific data structures from leaking into the domain layer. [`ResultSet`](https://docs.proteanhq.com/dev/api/queryset/#resultset) in the API reference lists its attributes, properties and methods.
 
 ```
 In [1]: result = repository.query.all()
@@ -6235,22 +6139,9 @@ Nesting happens most often through composition: a command handler calls an appli
 
 ### Why joining, not independent inner transactions
 
-Protean **does not support independent inner transactions**: a nested UoW cannot commit or roll back on its own, and there is no savepoint to partially roll back to. Protean leaves them out on purpose, for three reasons.
-
-Independent inner transactions are a real database tool. A savepoint lets an inner scope roll back on its own; a separate (suspend-and-new) transaction lets an inner scope commit even if the outer later rolls back. Protean's Unit of Work supports neither:
-
-- **It is an infrastructure concern, not a domain one**: A savepoint or a sub-transaction is a persistence-layer mechanism. The domain-layer Unit of Work exists to keep one aggregate consistent for one use case, and the aggregate is the consistency boundary. Sub-transactions do not belong at that layer.
-- **Uniformity across adapters**: Not every adapter can offer savepoints or sub-transactions: the Memory adapter has no savepoints and Elasticsearch has no transactions at all. Exposing savepoints would make a Unit of Work behave differently per adapter and break the "write once, run on any adapter" promise.
-- **Simplicity, and it keeps your design honest**: There are no savepoint stacks or partial-rollback rules to reason about, because a Unit of Work is one transaction, all-or-nothing. And when you find yourself reaching for an inner transaction, it is usually a signal to re-examine the aggregate boundary rather than paper over it, which keeps the model sustainable as it grows.
-
-Note that Protean does not *forbid* nesting. Raising an error would break legitimate composition, like an application service called from a command handler. A nested Unit of Work *joins* the outer one, so you get the correct single-transaction behavior automatically. You cannot express an independent inner commit. When you genuinely need the effect of an inner transaction, model it explicitly:
-
-- for cross-aggregate coordination, raise a domain event and let a separate handler (in its own UoW) react;
-- for a durable side-effect that must survive a rollback (an audit record, say), use the outbox or a write outside the UnitOfWork.
+A nested Unit of Work cannot commit or roll back on its own, and [ADR-0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md) gives the reasons. To coordinate with another aggregate, raise a domain event and let a separate handler react in its own Unit of Work. Write a side effect that must survive a rollback, such as an audit record, outside the Unit of Work.
 
 If a nested Unit of Work fails, the whole transaction rolls back at commit, even when your code catches the error. A common case is a handler that calls `domain.process(..., asynchronous=False)`, catches the exception the inner handler raised, and continues. When the outer block then ends normally, its commit rolls everything back and raises that same exception, so the caller sees the real cause. An explicit `nested_uow.rollback()` with no exception does the same and raises `TransactionError`. To avoid this, let the exception propagate, or do the work that can fail outside the outer Unit of Work.
-
-See [ADR-0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md) for the rationale.
 
 ## What happens during commit
 
@@ -6325,14 +6216,11 @@ Call `add()` after the last change. `add()` writes the aggregate as it is at tha
 
 ## One transaction, one aggregate
 
-**Never enclose updates to multiple aggregates in a single Unit of Work.** Aggregates are consistency boundaries. Each transaction should modify at most one aggregate.
+A Unit of Work commits every aggregate that `add()` saved in it. When aggregates of more than one class raise events in one Unit of Work, the commit logs this warning: "Multiple aggregate types modified in a single UnitOfWork".
 
-Cross-aggregate state changes are coordinated through domain events and eventual consistency:
+The commit appends the events to the event store. A broker receives them through the outbox when the outbox is on.
 
-- **Step 1:** A command handler mutates and persists Aggregate A. The UoW commits the changes and dispatches the events raised by Aggregate A.
-- **Step 2:** An event handler (running in its own UoW) reacts to the event, loads Aggregate B, mutates it, and persists the changes.
-
-With this pattern, each aggregate is always persisted in its own transaction. A failed transaction therefore cannot leave one aggregate partly updated.
+Change one aggregate in each Unit of Work. [One Aggregate Per Transaction](https://docs.proteanhq.com/dev/patterns/one-aggregate-per-transaction/index.md) shows how to split a change that spans several aggregates.
 
 ## Multi-provider sessions
 
@@ -6340,11 +6228,7 @@ When your domain uses multiple database providers (e.g., PostgreSQL for transact
 
 ## Database transaction capabilities
 
-The UoW relies on the underlying database provider's transaction support.
-
-- **Full transactions** (e.g., PostgreSQL, SQLite): Changes are atomic, commit succeeds entirely or rolls back entirely.
-- **Simulated transactions** (e.g., Memory adapter in tests): Rollback discards the UoW's changes, and only commit writes them to the store. Commit and rollback hold only within one process, and nothing is durable. A debug-level log message notes this limitation.
-- **No transaction support**: The UoW logs a warning and proceeds. Changes are persisted but not guaranteed to be atomic.
+The atomicity of a commit depends on the database provider. See [Aggregate persistence](https://docs.proteanhq.com/dev/reference/guarantees/#aggregate-persistence) for each adapter. On a provider that does not support transactions, such as Elasticsearch, the Unit of Work logs a warning and proceeds.
 
 ## Optimistic concurrency
 
@@ -6391,7 +6275,7 @@ See also
 
 **Error handling:**
 
-- [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry): Automatic version conflict retry in async handlers.
+- [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry): Automatic version conflict retry in a handler that is not nested in another Unit of Work.
 - [Optimistic Concurrency as a Design Tool](https://docs.proteanhq.com/dev/patterns/optimistic-concurrency-as-design-tool/index.md): Classify version conflicts by business meaning.
 
 # Set Up the Domain
@@ -12097,28 +11981,7 @@ ValidationError: {'_entity': ['Balance cannot be below overdraft limit']}
 
 ## How It Works
 
-Every field assignment on an aggregate or entity (`self.x = value`) is intercepted by `__setattr__`, which runs a full validation cycle:
-
-1. **Pre-invariants fire**: `@invariant.pre` methods check whether the current state allows the proposed change.
-1. **Protean validates the assignment**: The field's type, constraints (`required`, `max_length`, `choices`, etc.) are enforced. If validation fails, a `ValidationError` is raised and the assignment never takes effect.
-1. **Post-invariants fire**: `@invariant.post` methods verify the aggregate remains in a valid state after the change. If one fails, a `ValidationError` is raised and the field goes back to its previous value.
-1. **The entity is marked as changed**: Protean's internal `_EntityState` tracks the mutation so the Unit of Work knows to persist it.
-
-Because `__setattr__` intercepts each field assignment, **every individual assignment** triggers the full invariant cycle. If you need to change multiple fields together (where intermediate states would be invalid), use `atomic_change`. This example uses the `Order` aggregate from the [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) guide:
-
-```
-from protean import atomic_change
-
-
-def add_third_item(order):
-    with atomic_change(order):
-        order.total_amount = 120.0
-        order.add_items(
-            OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
-        )
-```
-
-Within `atomic_change`, pre-invariants fire on entry, individual assignment checks are suspended, and post-invariants fire on exit. See [Invariants, Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) for details.
+Every field assignment on an aggregate or entity (`self.x = value`) runs the full cycle of checks that [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) describes. To change several fields whose intermediate states would be invalid, use [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
 
 ### Identifier Immutability
 
@@ -12990,7 +12853,7 @@ In [3]: order.total_amount = 140.0
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
 
-Validation runs on every assignment because `__setattr__` intercepts every field assignment and runs the full pre-check → validate → post-check cycle. See [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/#how-it-works) for the complete mechanism.
+Validation runs on every assignment because `__setattr__` intercepts every field assignment and runs the full pre-check → validate → post-check cycle. See [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) for the complete mechanism.
 
 ### Entity-to-Root Delegation
 
@@ -13173,7 +13036,8 @@ See also
 
 - [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md): Field-level constraints (Layer 1).
 - [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforcing state machine rules with the `Status` field.
-- [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): The `__setattr__` mechanism that triggers invariants.
+- [Aggregate Mutation](https://docs.proteanhq.com/dev/guides/domain-behavior/aggregate-mutation/index.md): Changing state through methods on the aggregate.
+- [How assignments are checked](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works): The `__setattr__` mechanism that triggers invariants.
 - [Domain Services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md): Cross-aggregate invariants in domain services.
 
 **Patterns:** [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md): Choosing the right layer for each kind of validation rule.
@@ -13445,7 +13309,7 @@ Events accumulate in `_events` until the aggregate is persisted. If an aggregate
 
 ## Raising Events from Entities
 
-Any entity in the aggregate cluster can raise events. But the events are collected in the aggregate alone. Aggregates are also responsible for consuming events and performing state changes on underlying entities, as we will see in the future.
+Any entity in the aggregate cluster can raise events. But the events are collected in the aggregate alone. Aggregates are also responsible for consuming events and performing state changes on underlying entities (see [below](#es-raise-apply)).
 
 An entity that generates an event can reach its parent through the `_owner` property. `_owner` is the aggregate only when the entity is a direct child of the aggregate. Once the entity belongs to an aggregate, `_root` is always that aggregate:
 
@@ -13690,7 +13554,7 @@ See also
 - [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Building read models from event streams.
 - [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md): Automatically add custom metadata (user context, tenant ID, audit data) to every event.
 - [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md): Follow causal chains of commands and events.
-- [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md): Evolve an event safely over time. Raising a **deprecated** event (marked with `deprecated=`/`superseded_by=`) emits a `DeprecationWarning` at runtime that names its replacement.
+- [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md): Evolve an event safely over time. Raising a **deprecated** event (marked with `deprecated=`/`superseded_by=`) emits a [`ProteanDeprecationWarning`](https://docs.proteanhq.com/dev/reference/versioning-policy/#enforce-it-in-ci) at runtime that names its replacement.
 
 **Patterns:**
 
@@ -14029,16 +13893,7 @@ DDD CQRS ES
 
 A core DDD principle is that domain objects should be **always valid**. It should be impossible to construct or mutate an aggregate, entity, or value object into a state that violates its rules. Protean enforces this guarantee starting at the field level: every field declaration carries constraints that are checked automatically on construction and on every subsequent assignment.
 
-Field-level validation is the **first layer** of a broader validation architecture. Protean organizes validation into four layers, each catching a different category of invalid state:
-
-| Layer                          | What it validates                       | Where it lives                                                                                                                                                                                      |
-| ------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1, Field constraints**       | Type, format, range, required           | Field declarations (this guide)                                                                                                                                                                     |
-| **2, Value object invariants** | Concept-level rules (e.g. email format) | [`@invariant.post` on VOs](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                                                                                               |
-| **3, Aggregate invariants**    | Business rules, cross-field consistency | [`@invariant` on aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                                                                                             |
-| **4, Handler/service guards**  | Authorization, cross-aggregate checks   | [Command handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md), [domain services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md) |
-
-Each layer trusts the lower-numbered layers and adds what they don't cover. This guide focuses on Layer 1, field constraints, built-in validators, and custom validators. For the complete picture, see the [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) pattern.
+Field constraints are the first of the four validation layers that [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) describes.
 
 ## Field Restrictions
 
@@ -14096,12 +13951,7 @@ ValidationError: {'account_type': ["Input should be 'SAVINGS' or 'CURRENT'"]}
 
 Every Protean field also has options that help constrain the field value. For example, we can specify that the field is mandatory with the `required` option and stores a unique value with the `unique` option.
 
-The four options to constrain values are:
-
-- **`required`**: Indicates if the field is required (must have a value). If `True`, the field is not allowed to be blank. The default is `False` for a field function such as `String()`. A plain annotation such as `code: str` is required.
-- **`identifier`**: If True, the field is an identifier for the entity. These fields are `unique` and `required` by default. An identifier that Protean generates, such as an `Auto` field or an `Identifier` field with no default, is not required.
-- **`unique`**: Indicates if the field values must be unique within the repository. If `True`, this field's value is validated to be unique among all entities of same category.
-- **`choices`**: A set of allowed choices for the field value, supplied as an `Enum` or `list`.
+[Field arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) defines these options, along with `identifier` and `choices`.
 
 Note
 
@@ -14218,12 +14068,7 @@ For domain-concept validation (e.g. "an email must have a valid format"), consid
 
 ## How It Works
 
-A value object is immutable: an assignment after construction raises `IncorrectUsageError`. An aggregate or entity validates its fields at two points:
-
-1. **On construction**: Protean validates all fields when the object is created. After field validation passes, any `@invariant.post` methods run.
-1. **On attribute assignment**: Every `self.field = value` goes through `__setattr__`, which triggers field validation. If the value doesn't match the field's type or constraints, a `ValidationError` is raised immediately. The assignment never takes effect.
-
-This means an aggregate can never hold an invalid field value, even momentarily. The "always valid" guarantee is enforced at the Python runtime level, not just at persistence time.
+A value object is immutable: an assignment after construction raises `IncorrectUsageError`. For an aggregate or entity, see [how Protean checks each assignment](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works).
 
 ______________________________________________________________________
 
@@ -14906,36 +14751,7 @@ State transitions happen automatically. You don't need to set the state yourself
 
 ## Raising Events from Entities
 
-Entities can raise domain events using the `raise_()` method, just like aggregates. However, the event is always registered on the **aggregate root**, not on the entity itself. The root is the owner of the event stream.
-
-```
-class Order(Aggregate):
-    number: String(max_length=20)
-    items = HasMany("OrderItem")
-
-
-class OrderItemQuantityChanged(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_name: String(max_length=100)
-    new_quantity: Integer()
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
-
-    def update_quantity(self, new_qty):
-        self.quantity = new_qty
-        self.raise_(
-            OrderItemQuantityChanged(
-                order_id=str(self._owner.id),
-                product_name=self.product_name,
-                new_quantity=new_qty,
-            )
-        )
-```
-
-The event must be associated with the aggregate (`part_of=Order`), not with the entity. `self._owner` is the entity's parent, which is the aggregate only when the entity is a direct child. Once the entity belongs to an aggregate, `self._root` is always that aggregate.
+An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raising Events from Entities](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
 
 ## Invariants
 
@@ -14959,7 +14775,7 @@ Entity invariants are checked whenever entity state changes. They work alongside
 
 ## Defaults from other fields
 
-When a field's default depends on other field values, compute it in a factory classmethod named after the domain action. The factory computes the value only when the caller passes `None`, and returns `cls(...)`:
+Compute a default that depends on other fields in a factory classmethod, by the rule in [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
 
 ```
 import decimal
@@ -14989,7 +14805,7 @@ class OrderItem(Entity, part_of=Order):
         )
 ```
 
-`OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))` sets `line_total` to `Decimal("7.5")`. A `line_total` that the caller passes stays. Field validation and invariants check the computed value like any other argument. See [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide.
+`OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))` sets `line_total` to `Decimal("7.5")`.
 
 ## Persistence
 
@@ -16195,7 +16011,7 @@ ______________________________________________________________________
 
 ## Change the identity type
 
-Identities are strings by default. Switch the type domain-wide by setting `identity_type` in configuration:
+Switch the type domain-wide by setting `identity_type` in configuration:
 
 ```
 # domain.toml
@@ -16205,19 +16021,15 @@ identity_type = "uuid"          # a uuid.UUID object
 
 Supported types are `string`, `uuid`, and `integer`:
 
-| Type               | Generated value                                                               | Use when...                                                     |
-| ------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `string` (default) | `"9cf4ddc4-2919-..."`                                                         | You want portability across every adapter                       |
-| `uuid`             | `UUID("9cf4ddc4-...")` (a `uuid.UUID` object; stored in a native UUID column) | Your database has a native UUID column (e.g. PostgreSQL)        |
-| `integer`          | `154702789254628181...`                                                       | Your persistence layer requires integer ids (on SQL, see below) |
+| Type      | Generated value                                                               | Use when...                                                     |
+| --------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `string`  | `"9cf4ddc4-2919-..."`                                                         | You want portability across every adapter                       |
+| `uuid`    | `UUID("9cf4ddc4-...")` (a `uuid.UUID` object; stored in a native UUID column) | Your database has a native UUID column (e.g. PostgreSQL)        |
+| `integer` | `154702789254628181...`                                                       | Your persistence layer requires integer ids (on SQL, see below) |
 
-Under the `uuid` type, the added `id` and an `auto()` field annotated `uuid.UUID` hold a `uuid.UUID` object. An `auto()` field annotated `str`, an `Auto` field and an `Identifier` field hold the UUID's text. `to_dict()` writes the text.
+The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the Python value that each kind of field holds under each type.
 
-For the added `id`, you can pass the object or its text to the constructor and to a repository's `get()`. Compare the identity with a `UUID` or with `str(customer.id)`. An `auto()` field annotated `str` takes text in the constructor.
-
-The added `id` takes its form from the active domain's `identity_type` when Protean builds the object. Build and load objects inside `domain.domain_context()`. Outside a domain context, the added `id` keeps the value it is given.
-
-An `integer` identity under the default `uuid` strategy is a 128-bit number. The memory provider holds it, and Elasticsearch stores it as a string. On a SQL provider no integer column holds it, so `Domain.init()` raises `ConfigurationError`. There, pair `integer` with `identity_strategy = "function"`, or declare the identifier as `field(identifier=True, default_factory=...)` with a function that returns integers that fit the column. See the note under [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type).
+An `integer` identity on a SQL provider cannot use the default `uuid` strategy, as [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) describes.
 
 You can also override the type for a single aggregate without changing the domain default:
 
@@ -16271,7 +16083,7 @@ In [2]: event.to_dict()
 Out[2]: {'name': 'launch', 'id': 1718139167980, '_version': -1}
 ```
 
-Protean does not check the function's return value against `identity_type`. Make the function return the type you configured: a function that returns a string while `identity_type="integer"` gives the aggregate a string `id`.
+Make the function return the type you configured: a function that returns a string while `identity_type="integer"` gives the aggregate a string `id`.
 
 ### Per aggregate
 
@@ -16433,16 +16245,7 @@ ______________________________________________________________________
 
 ## Common errors
 
-| Exception             | When it occurs                                                                                                                                                                                                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NotSupportedError`   | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. Protean supports one identifier field per element. Enforce uniqueness across several attributes in the repository or a domain service.                   |
-| `ValidationError`     | The constructor gets no value for an identifier that generates none, such as `String(identifier=True, required=True)` or `field(identifier=True)` with no `default_factory`. `_create_new()` raises it for the `field()` form only.                                                                              |
-| `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created.                                                                                                                                    |
-| `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created.                                                                                                                          |
-| `ConfigurationError`  | `identity_strategy="function"` is configured but no `identity_function` was passed to `Domain(...)` or `Auto(...)`.                                                                                                                                                                                              |
-| `ConfigurationError`  | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field uses the function. An `Auto` field uses it when the field sets `identity_strategy="function"` and has no `identity_function`, `default` or `default_factory`. Raised by `Domain.init()`. |
-| `ConfigurationError`  | An unknown `identity_strategy` or `identity_type` value is set in configuration.                                                                                                                                                                                                                                 |
-| `ConfigurationError`  | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`.                                                                                                                                                                                       |
+The [errors table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#errors) lists each exception that an identity declaration or setting raises.
 
 ______________________________________________________________________
 
@@ -17402,7 +17205,7 @@ Refer to the [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/
 
 ## Defaults from other fields
 
-When an attribute's default depends on other attribute values, compute it in a factory classmethod named after the domain action. The factory computes the value only when the caller passes `None`, and returns `cls(...)`:
+Compute a default that depends on other attributes in a factory classmethod, by the rule in [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
 
 ```
 from datetime import datetime
@@ -17422,7 +17225,7 @@ class Duration(ValueObject):
         return cls(start=start, end=end, total_seconds=total_seconds)
 ```
 
-`Duration.between` sets `total_seconds` to `3600.0` for a start and end one hour apart. A `total_seconds` that the caller passes stays. Field validation and the `post` invariants check the computed value like any other argument.
+`Duration.between` sets `total_seconds` to `3600.0` for a start and end one hour apart.
 
 ## Equality
 
@@ -37092,27 +36895,47 @@ The pathway pages are not standalone tutorials. They give you an overview of the
 
 ## What Elements Do I Need?
 
-| Element              | DDD | CQRS | Event Sourcing |
-| -------------------- | --- | ---- | -------------- |
-| Aggregates           | ✓   | ✓    | ✓              |
-| Entities             | ✓   | ✓    | ✓              |
-| Value Objects        | ✓   | ✓    | ✓              |
-| Domain Services      | ✓   | ✓    | ✓              |
-| Repositories         | ✓   | ✓    | ✓              |
-| Application Services | ✓   | ✓    | ✓              |
-| Commands             |     | ✓    | ✓              |
-| Command Handlers     |     | ✓    | ✓              |
-| Events               | ✓   | ✓    | ✓              |
-| Event Handlers       | ✓   | ✓    | ✓              |
-| Subscribers          | ✓   | ✓    | ✓              |
-| Projections          |     | ✓    | ✓              |
-| Projectors           |     | ✓    | ✓              |
-| Queries              |     | ✓    | ✓              |
-| Query Handlers       |     | ✓    | ✓              |
-| Process Managers     |     | ✓    | ✓              |
-| `@apply` decorator   |     |      | ✓              |
+| Element                                                                                                       | DDD | CQRS | Event Sourcing |
+| ------------------------------------------------------------------------------------------------------------- | --- | ---- | -------------- |
+| [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md)                     | ✓   | ✓    | ✓              |
+| [Entities](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md)                         | ✓   | ✓    | ✓              |
+| [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md)               | ✓   | ✓    | ✓              |
+| [Domain Services](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md)           | ✓   | ✓    | ✓              |
+| [Repositories](https://docs.proteanhq.com/dev/concepts/building-blocks/repositories/index.md)                 | ✓   | ✓    | ✓              |
+| [Application Services](https://docs.proteanhq.com/dev/concepts/building-blocks/application-services/index.md) | ✓   | ✓    | ✓              |
+| [Commands](https://docs.proteanhq.com/dev/concepts/building-blocks/commands/index.md)                         |     | ✓    | ✓              |
+| [Command Handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md)         |     | ✓    | ✓              |
+| [Events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md)                             | ✓   | ✓    | ✓              |
+| [Event Handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/event-handlers/index.md)             | ✓   | ✓    | ✓              |
+| [Subscribers](https://docs.proteanhq.com/dev/concepts/building-blocks/subscribers/index.md)                   | ✓   | ✓    | ✓              |
+| [Projections](https://docs.proteanhq.com/dev/concepts/building-blocks/projections/index.md)                   |     | ✓    | ✓              |
+| [Projectors](https://docs.proteanhq.com/dev/concepts/building-blocks/projectors/index.md)                     |     | ✓    | ✓              |
+| [Queries](https://docs.proteanhq.com/dev/concepts/building-blocks/queries/index.md)                           |     | ✓    | ✓              |
+| [Query Handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/query-handlers/index.md)             |     | ✓    | ✓              |
+| [Process Managers](https://docs.proteanhq.com/dev/concepts/building-blocks/process-managers/index.md)         |     | ✓    | ✓              |
+| `@apply` decorator                                                                                            |     |      | ✓              |
 
 ✓ = the pathway's reading order covers this element. An empty cell means that pathway does not cover it, and you can still add the element to a domain on that path.
+
+## Relevant patterns
+
+| Pattern                                                                                                                         | What It Covers                                       | DDD | CQRS | Event Sourcing |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --- | ---- | -------------- |
+| [Design Small Aggregates](https://docs.proteanhq.com/dev/patterns/design-small-aggregates/index.md)                             | Keep aggregates focused and performant               | ✓   | ✓    | ✓              |
+| [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md)                         | Protect aggregate internals with controlled mutation | ✓   | ✓    | ✓              |
+| [Replace Primitives with Value Objects](https://docs.proteanhq.com/dev/patterns/replace-primitives-with-value-objects/index.md) | Use rich types instead of raw strings and numbers    | ✓   | ✓    | ✓              |
+| [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md)                                     | Apply validation at the right layer                  | ✓   | ✓    | ✓              |
+| [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md)                        | Keep handlers lean, push logic into the domain model | ✓   | ✓    | ✓              |
+| [Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md)         | Test domain rules without infrastructure             | ✓   | ✓    | ✓              |
+| [Organize by Domain Concept](https://docs.proteanhq.com/dev/patterns/organize-by-domain-concept/index.md)                       | Structure your project around business concepts      | ✓   | ✓    | ✓              |
+| [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md)                         | Generate aggregate IDs before persistence            | ✓   | ✓    | ✓              |
+| [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md)                                     | Ensure commands can be safely retried                |     | ✓    | ✓              |
+| [Design Events for Consumers](https://docs.proteanhq.com/dev/patterns/design-events-for-consumers/index.md)                     | Shape events around downstream needs                 |     | ✓    | ✓              |
+| [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md)                         | Handle duplicate events gracefully                   |     | ✓    | ✓              |
+| [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)     | Manage multi-step workflows with process managers    |     | ✓    | ✓              |
+| [Event Versioning and Evolution](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/index.md)               | Evolve event schemas over time                       |     |      | ✓              |
+
+✓ = the pattern addresses a concern of that pathway.
 
 # CQRS with Protean
 
@@ -37195,22 +37018,7 @@ To manage multi-step workflows, run asynchronous processing, and configure infra
 
 ## Relevant Patterns
 
-These patterns complement the CQRS approach. The first group applies on every path. The second group addresses concerns specific to CQRS:
-
-| Pattern                                                                                                                         | What It Covers                                       |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| [Design Small Aggregates](https://docs.proteanhq.com/dev/patterns/design-small-aggregates/index.md)                             | Keep aggregates focused and performant               |
-| [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md)                         | Protect aggregate internals with controlled mutation |
-| [Replace Primitives with Value Objects](https://docs.proteanhq.com/dev/patterns/replace-primitives-with-value-objects/index.md) | Use rich types instead of raw strings and numbers    |
-| [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md)                                     | Apply validation at the right layer                  |
-| [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md)                        | Keep handlers lean, push logic into the domain model |
-| [Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md)         | Test domain rules without infrastructure             |
-| [Organize by Domain Concept](https://docs.proteanhq.com/dev/patterns/organize-by-domain-concept/index.md)                       | Structure your project around business concepts      |
-| [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md)                         | Generate aggregate IDs before persistence            |
-| [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md)                                     | Ensure commands can be safely retried                |
-| [Design Events for Consumers](https://docs.proteanhq.com/dev/patterns/design-events-for-consumers/index.md)                     | Shape events around downstream needs                 |
-| [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md)                         | Handle duplicate events gracefully                   |
-| [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)     | Manage multi-step workflows with process managers    |
+The CQRS column of the [relevant patterns table](https://docs.proteanhq.com/dev/guides/pathways/#relevant-patterns) lists the patterns for this pathway.
 
 ## When to event-source an aggregate
 
@@ -37310,18 +37118,7 @@ To handle side effects and coordinate across aggregates:
 
 ## Relevant Patterns
 
-These patterns complement the DDD approach:
-
-| Pattern                                                                                                                         | What It Covers                                       |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| [Design Small Aggregates](https://docs.proteanhq.com/dev/patterns/design-small-aggregates/index.md)                             | Keep aggregates focused and performant               |
-| [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md)                         | Protect aggregate internals with controlled mutation |
-| [Replace Primitives with Value Objects](https://docs.proteanhq.com/dev/patterns/replace-primitives-with-value-objects/index.md) | Use rich types instead of raw strings and numbers    |
-| [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md)                                     | Apply validation at the right layer                  |
-| [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md)                        | Keep handlers lean, push logic into the domain model |
-| [Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md)         | Test domain rules without infrastructure             |
-| [Organize by Domain Concept](https://docs.proteanhq.com/dev/patterns/organize-by-domain-concept/index.md)                       | Structure your project around business concepts      |
-| [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md)                         | Generate aggregate IDs before persistence            |
+The DDD column of the [relevant patterns table](https://docs.proteanhq.com/dev/guides/pathways/#relevant-patterns) lists the patterns for this pathway.
 
 ## When to add commands or projections
 
@@ -37392,7 +37189,7 @@ Read steps 1 to 3 of the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pa
 
 | Step | Guide                                                                                                   | What You'll Learn                                      |
 | ---- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1    | [Event Sourcing Concepts](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md) | Theory and workflow of event sourcing                  |
+| 1    | [Event Sourcing Concepts](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md) | What event sourcing is, with a workflow diagram        |
 | 2    | [Events](https://docs.proteanhq.com/dev/guides/domain-definition/events/index.md)                       | Delta events vs. fact events                           |
 | 3    | [Raising Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md)         | How aggregates raise events and the `@apply` decorator |
 
@@ -37428,23 +37225,7 @@ To manage cross-aggregate workflows, evolve event schemas over time, and verify 
 
 ## Relevant Patterns
 
-These patterns complement the Event Sourcing approach. They span aggregate design, command and event handling, and event schema evolution:
-
-| Pattern                                                                                                                         | What It Covers                                       |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| [Design Small Aggregates](https://docs.proteanhq.com/dev/patterns/design-small-aggregates/index.md)                             | Keep aggregates focused and performant               |
-| [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md)                         | Protect aggregate internals with controlled mutation |
-| [Replace Primitives with Value Objects](https://docs.proteanhq.com/dev/patterns/replace-primitives-with-value-objects/index.md) | Use rich types instead of raw strings and numbers    |
-| [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md)                                     | Apply validation at the right layer                  |
-| [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md)                        | Keep handlers lean, push logic into the domain model |
-| [Testing Domain Logic in Isolation](https://docs.proteanhq.com/dev/patterns/testing-domain-logic-in-isolation/index.md)         | Test domain rules without infrastructure             |
-| [Organize by Domain Concept](https://docs.proteanhq.com/dev/patterns/organize-by-domain-concept/index.md)                       | Structure your project around business concepts      |
-| [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md)                         | Generate aggregate IDs before persistence            |
-| [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md)                                     | Ensure commands can be safely retried                |
-| [Design Events for Consumers](https://docs.proteanhq.com/dev/patterns/design-events-for-consumers/index.md)                     | Shape events around downstream needs                 |
-| [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md)                         | Handle duplicate events gracefully                   |
-| [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)     | Manage multi-step workflows with process managers    |
-| [Event Versioning and Evolution](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/index.md)               | Evolve event schemas over time                       |
+The Event Sourcing column of the [relevant patterns table](https://docs.proteanhq.com/dev/guides/pathways/#relevant-patterns) lists the patterns for this pathway.
 
 ## Key Concepts
 
@@ -43896,6 +43677,26 @@ Each guide registers the adapter class with Protean's adapter registry under a p
 - [Write a Broker Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/broker/index.md): implement `BrokerPort` for a new broker.
 - [Write a Database Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/index.md): implement the database Ports for a new database.
 
+## Register an adapter
+
+Each guide shows the `register()` function and the entry point for its Port. These steps are the same for every Port.
+
+After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`. The installed package then lists the new entry point.
+
+The example module in each guide also calls `register()` when it is imported, so a test run can load it as a pytest plugin. Leave that call out of your adapter.
+
+When the adapter needs an optional extra, such as a client library, put `register()` in the Port's `__init__.py`, such as `src/protean/adapters/cache/__init__.py`, and point the entry point at it. The registry stores the class's dotted path, so registering the name does not import the client library. Without the extra, looking up the name then fails on the missing module instead of reporting an unknown name.
+
+## Run the conformance suite
+
+Each Port has a conformance suite that checks an adapter against the Port and against each flag the adapter declares. Run it from a source checkout of Protean. The wheel that `pip install protean` fetches does not include the `tests/` folder.
+
+Each guide gives the `protean test test-adapter` command for its Port. In that command, `<name>` is the name `register()` uses. The command prints a row for the tests that need no flag and a row for each flag the adapter declares. Each flag the adapter does not declare shows as `SKIP (not declared)`. When the adapter needs a connection URI or other settings, pass `--uri` or `--config`.
+
+The command finds the adapter through its entry point, so the adapter must be installed. The example in each guide is not installed, so its test run puts the example's folder on `PYTHONPATH` and loads the module as a pytest plugin.
+
+[Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#cli-protean-test-test-adapter) lists every option of the command.
+
 # Write a Broker Adapter
 
 To add a broker adapter to Protean, you implement `BrokerPort`, register the adapter and run the broker conformance suite against it. The worked example is `DelegatingBroker`, an adapter that passes every call to the inline broker. Each member forwards its call in one statement, so you can see the shape of the adapter and replace each delegate call with a call to your messaging client.
@@ -44101,31 +43902,27 @@ Protean calls `register()` through an entry point in the `protean.brokers` group
 delegating_inline = "delegating_broker:register"
 ```
 
-After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`. The installed package then lists the new entry point.
+Then follow the shared steps in [Register an adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/#register-an-adapter).
 
-The example module also calls `register()` when it is imported, so a test run can load it with `-p delegating_broker`. Leave that call out of your adapter.
-
-The Redis broker needs an optional extra, the `redis` client library. Its module imports the library at the top, so loading the entry point raises `ImportError` when the extra is not installed, and Protean skips that entry point. A domain that names the broker then fails as for any unknown name.
+The Redis broker needs an optional extra, the `redis` client library. It registers in its own module, which imports the library at the top, so loading the entry point raises `ImportError` when the extra is not installed, and Protean skips that entry point. A domain that names the broker then fails as for any unknown name.
 
 ## Run the conformance suite
 
-The broker conformance suite checks the adapter against the Port and against each flag it declares. Run it from a source checkout of Protean. The suite is in `tests/conformance/broker/`. The wheel that `pip install protean` fetches does not include the `tests/` folder.
+The suite is in `tests/conformance/broker/`. Run it from a source checkout, as [Run the conformance suite](https://docs.proteanhq.com/dev/guides/write-an-adapter/#run-the-conformance-suite) describes:
 
 ```
 protean test test-adapter --port broker --provider <name>
 ```
 
-`<name>` is the name `register()` uses. The command prints a row for the tests that need no flag and a row for each flag the adapter declares. Each flag the adapter does not declare shows as `SKIP (not declared)`. When the broker needs a connection URI or other settings, pass `--uri` or `--config`. The suite clears the broker after each test, so point it only at a broker that holds nothing else.
+The suite clears the broker after each test, so point it only at a broker that holds nothing else.
 
-The command finds the adapter through its entry point, so the adapter must be installed. The example is not installed, so its test run puts the example's folder on `PYTHONPATH` and loads the module as a pytest plugin:
+This command runs the suite against the example:
 
 ```
 PYTHONPATH=docs_src/guides/write-an-adapter/broker \
     python -m pytest tests/conformance/broker -p delegating_broker \
     --port broker --adapter delegating_inline
 ```
-
-[Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#cli-protean-test-test-adapter) lists every option of the command.
 
 ## Configure it in `domain.toml`
 
@@ -44282,31 +44079,25 @@ Protean calls `register()` through an entry point in the `protean.caches` group 
 delegating_memory = "delegating_cache:register"
 ```
 
-After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`. The installed package then lists the new entry point.
-
-The example module also calls `register()` when it is imported, so a test run can load it with `-p delegating_cache`. Leave that call out of your adapter.
-
-When the store needs an optional extra, such as a client library, put `register()` in `src/protean/adapters/cache/__init__.py`, as Redis does, and point the entry point at it. The registry stores the class's dotted path, so registering the name does not import the client library. Without the extra, looking up the name then fails on the missing module instead of reporting an unknown cache.
+Then follow the shared steps in [Register an adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/#register-an-adapter).
 
 ## Run the conformance suite
 
-The cache conformance suite checks the adapter against the Port and against each flag it declares. Run it from a source checkout of Protean. The suite is in `tests/conformance/cache/`. The wheel that `pip install protean` fetches does not include the `tests/` folder.
+The suite is in `tests/conformance/cache/`. Run it from a source checkout, as [Run the conformance suite](https://docs.proteanhq.com/dev/guides/write-an-adapter/#run-the-conformance-suite) describes:
 
 ```
 protean test test-adapter --port cache --provider <name>
 ```
 
-`<name>` is the name `register()` uses. The command prints a row for the tests that need no flag and a row for each flag the adapter declares. Each flag the adapter does not declare shows as `SKIP (not declared)`. When the store needs a connection URI or other settings, pass `--uri` or `--config`. The suite clears the cache after each test, so point it only at a cache that holds nothing else.
+The suite clears the cache after each test, so point it only at a cache that holds nothing else.
 
-The command finds the adapter through its entry point, so the adapter must be installed. The example is not installed, so its test run puts the example's folder on `PYTHONPATH` and loads the module as a pytest plugin:
+This command runs the suite against the example:
 
 ```
 PYTHONPATH=docs_src/guides/write-an-adapter/cache \
     python -m pytest tests/conformance/cache -p delegating_cache \
     --port cache --adapter delegating_memory
 ```
-
-[Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#cli-protean-test-test-adapter) lists every option of the command.
 
 ## Configure it in `domain.toml`
 
@@ -44565,31 +44356,27 @@ Protean calls `register()` through an entry point in the `protean.databases` gro
 delegating_memory = "delegating_provider:register"
 ```
 
-After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`. The installed package then lists the new entry point.
+Then follow the shared steps in [Register an adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/#register-an-adapter).
 
-The example module also calls `register()` when it is imported, so a test run can load it with `-p delegating_provider`. Leave that call out of your adapter.
-
-The PostgreSQL provider needs the `postgresql` extra, which installs SQLAlchemy, Alembic and psycopg. Its module imports SQLAlchemy at the top. When SQLAlchemy is not installed, loading the entry point raises `ImportError`, and Protean skips that entry point. A domain that names the provider then fails as for any unknown name. When SQLAlchemy is installed and no PostgreSQL driver is, the provider registers, and `domain.init()` raises `ConfigurationError` that names the extra to install.
+The PostgreSQL provider needs the `postgresql` extra, which installs SQLAlchemy, Alembic and psycopg. It registers in its own module, which imports SQLAlchemy at the top. When SQLAlchemy is not installed, loading the entry point raises `ImportError`, and Protean skips that entry point. A domain that names the provider then fails as for any unknown name. When SQLAlchemy is installed and no PostgreSQL driver is, the provider registers, and `domain.init()` raises `ConfigurationError` that names the extra to install.
 
 ## Run the conformance suite
 
-The database conformance suite checks the adapter against the Ports and against each flag it declares. Run it from a source checkout of Protean. The suite is in `tests/conformance/database/`. The wheel that `pip install protean` fetches does not include the `tests/` folder.
+The suite is in `tests/conformance/database/`. Run it from a source checkout, as [Run the conformance suite](https://docs.proteanhq.com/dev/guides/write-an-adapter/#run-the-conformance-suite) describes:
 
 ```
 protean test test-adapter --port database --provider <name>
 ```
 
-`<name>` is the name `register()` uses. The command prints a row for the tests that need no flag and a row for each flag the adapter declares. Each flag the adapter does not declare shows as `SKIP (not declared)`. When the database needs a connection URI or other settings, pass `--uri` or `--config`. The suite deletes every record after each test, so point it only at a test database.
+The suite deletes every record after each test, so point it only at a test database.
 
-The command finds the adapter through its entry point, so the adapter must be installed. The example is not installed, so its test run puts the example's folder on `PYTHONPATH` and loads the module as a pytest plugin:
+This command runs the suite against the example:
 
 ```
 PYTHONPATH=docs_src/guides/write-an-adapter/database \
     python -m pytest tests/conformance/database -p delegating_provider \
     --port database --adapter delegating_memory
 ```
-
-[Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#cli-protean-test-test-adapter) lists every option of the command.
 
 ## Configure it in `domain.toml`
 
@@ -44770,31 +44557,25 @@ Protean calls `register()` through an entry point in the `protean.event_stores` 
 delegating_memory = "delegating_event_store:register"
 ```
 
-After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`. The installed package then lists the new entry point.
-
-The example module also calls `register()` when it is imported, so a test run can load it with `-p delegating_event_store`. Leave that call out of your adapter.
-
-When the store needs an optional extra, such as a client library, put `register()` in `src/protean/adapters/event_store/__init__.py`, as Message DB does, and point the entry point at it. The registry stores the class's dotted path, so registering the name does not import the client library. Without the extra, looking up the name then fails on the missing module instead of reporting an unknown event store.
+Then follow the shared steps in [Register an adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/#register-an-adapter).
 
 ## Run the conformance suite
 
-The event-store conformance suite checks the adapter against the Port and against each flag it declares. Run it from a source checkout of Protean. The suite is in `tests/conformance/event_store/`. The wheel that `pip install protean` fetches does not include the `tests/` folder.
+The suite is in `tests/conformance/event_store/`. Run it from a source checkout, as [Run the conformance suite](https://docs.proteanhq.com/dev/guides/write-an-adapter/#run-the-conformance-suite) describes:
 
 ```
 protean test test-adapter --port event_store --provider <name>
 ```
 
-`<name>` is the name `register()` uses. The command prints a row for the tests that need no flag and a row for each flag the adapter declares. Each flag the adapter does not declare shows as `SKIP (not declared)`. When the store needs a connection URI or other settings, pass `--uri` or `--config`. The suite deletes every message after each test, so point it only at a test database.
+The suite deletes every message after each test, so point it only at a test database.
 
-The command finds the adapter through its entry point, so the adapter must be installed. The example is not installed, so its test run puts the example's folder on `PYTHONPATH` and loads the module as a pytest plugin:
+This command runs the suite against the example:
 
 ```
 PYTHONPATH=docs_src/guides/write-an-adapter/event-store \
     python -m pytest tests/conformance/event_store -p delegating_event_store \
     --port event_store --adapter delegating_memory
 ```
-
-[Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#cli-protean-test-test-adapter) lists every option of the command.
 
 ## Configure it in `domain.toml`
 
@@ -45066,101 +44847,35 @@ Keep the aggregate **state-stored** when:
 
 CQRS uses different models for command (write) and query (read) actions, so reading and writing data can be optimized and scaled separately.
 
-## Elements
-
-| Element             | Layer          | Purpose                                                                                                                                                                |
-| ------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application Service | Application    | Orchestrates business operations by coordinating between the domain logic and infrastructure components.                                                               |
-| Commands            | Application    | Imperative messages that request a specific action or change in the system, typically altering the state of the application or domain.                                 |
-| Command Handlers    | Application    | Components responsible for executing the business logic associated with a specific command, processing the command to perform the required action or state change.     |
-| Aggregates          | Domain         | A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.                                                 |
-| Events              | Domain         | A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.                                                      |
-| Event Handlers      | Domain         | A component that listens for specific events and executes business logic in response to those events.                                                                  |
-| Projections         | Reactive       | A read model built for queries and kept up to date from domain events.                                                                                                 |
-| Projectors          | Reactive       | A component that handles domain events and updates the projection it maintains.                                                                                        |
-| Queries             | Reactive       | Messages that request data from a projection without changing state.                                                                                                   |
-| Query Handlers      | Reactive       | Components that receive a query, read the projection and return the result.                                                                                            |
-| Repository          | Application    | A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns. |
-| Persistence Store   | Infrastructure | A general-purpose storage system that holds the application's data, typically used for saving the current state of domain objects outside of event-driven contexts.    |
-| Event Store         | Infrastructure | A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.       |
+[What Elements Do I Need?](https://docs.proteanhq.com/dev/guides/pathways/#what-elements-do-i-need) shows which elements CQRS uses.
 
 ## Workflow
 
-1. **Request**: A client request is made to the system, which is received by the API layer.
-1. **Command**: The API converts the request data into a Command, which is passed to the Command Handler for processing.
-1. **Command Handler**: The Command Handler receives the Command and executes the associated business logic. It loads the necessary Aggregate from the Repository.
-1. **Repository**: The Repository retrieves the Aggregate by hydrating it from the Persistence Store (Write Store) based on the current state.
-1. **Aggregate**: The Command Handler invokes the relevant behavior on the Aggregate, passing the data from the Command to perform a business operation.
-1. **Output**: The Aggregate processes the data and, if successful, generates an event as a result of a state change or a business operation.
-1. **Repository**: The Command Handler persists the updated Aggregate and any resulting events back through the Repository.
-1. **Persistence**: The Repository saves the updated data back into the Write Store.
-1. **Event Store**: Any events generated by the Aggregate are also stored in the Event Store for subsequent processing.
-1. **Projector**: A Projector handles each stored event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same event with side effects or a command to another Aggregate.
-1. **Query Handler**: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.
+The CQRS pathway describes the write side under [Request Flow](https://docs.proteanhq.com/dev/guides/pathways/cqrs/#request-flow).
+
+A [query handler](https://docs.proteanhq.com/dev/concepts/building-blocks/query-handlers/index.md) answers read requests from a projection.
 
 # DDD
 
 In this pattern, you use only the tactical elements that are part of core DDD.
 
-## Elements
-
-| Element             | Layer          | Purpose                                                                                                                                                                |
-| ------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application Service | Application    | Orchestrates business operations by coordinating between the domain logic and infrastructure components.                                                               |
-| Aggregates          | Domain         | A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.                                                 |
-| Events              | Domain         | A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.                                                      |
-| Event Handlers      | Domain         | A component that listens for specific events and executes business logic in response to those events.                                                                  |
-| Repository          | Application    | A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns. |
-| Persistence Store   | Infrastructure | A general-purpose storage system that holds the application's data, typically used for saving the current state of domain objects outside of event-driven contexts.    |
-| Event Store         | Infrastructure | A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.       |
+[What Elements Do I Need?](https://docs.proteanhq.com/dev/guides/pathways/#what-elements-do-i-need) shows which elements this pattern uses.
 
 ## Workflow
 
-1. **Request**: Application receives a client request at the API layer
-1. **DTO (Data Transfer Object)**: The API converts the request data into a DTO that carries the information the Application Service needs. The API then invokes a specific *use case*.
-1. **Application Service**: The Application Service asks for the aggregate instance from the Repository.
-1. **Repository**: The repository hydrates an aggregate from the Persistence Store.
-1. **Aggregate**: The Application Service invokes the correct behavior on the Aggregate along with request data.
-1. **Output**: The Aggregate processes the data, and if successful, an event is generated as a result of a state change or a business operation.
-1. **Repository**: The Application Service persists the processed data and events via the Repository again.
-1. **Persistence**: The Repository saves the updated data back into the Persistence Store.
-1. **Event Store**: Any events generated by the Aggregate are stored in the Event Store by the repository.
+The DDD pathway describes each step under [Request Flow](https://docs.proteanhq.com/dev/guides/pathways/ddd/#request-flow).
 
 # Event Sourcing
 
 Event Sourcing is a pattern where the state of a system is derived by replaying a sequence of events, allowing complete reconstruction and auditing of past states.
 
-# Elements
-
-| Element             | Layer          | Purpose                                                                                                                                                                |
-| ------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application Service | Application    | Orchestrates business operations by coordinating between the domain logic and infrastructure components.                                                               |
-| Commands            | Application    | Imperative messages that request a specific action or change in the system, typically altering the state of the application or domain.                                 |
-| Command Handlers    | Application    | Components responsible for executing the business logic associated with a specific command, processing the command to perform the required action or state change.     |
-| Aggregates          | Domain         | A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.                                                 |
-| Events              | Domain         | A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.                                                      |
-| Event Handlers      | Domain         | A component that listens for specific events and executes business logic in response to those events.                                                                  |
-| Projections         | Reactive       | A read model built for queries and kept up to date from domain events.                                                                                                 |
-| Projectors          | Reactive       | A component that handles domain events and updates the projection it maintains.                                                                                        |
-| Queries             | Reactive       | Messages that request data from a projection without changing state.                                                                                                   |
-| Query Handlers      | Reactive       | Components that receive a query, read the projection and return the result.                                                                                            |
-| Repository          | Application    | A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns. |
-| Event Store         | Infrastructure | A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.       |
+[What Elements Do I Need?](https://docs.proteanhq.com/dev/guides/pathways/#what-elements-do-i-need) shows which elements Event Sourcing uses.
 
 ## Workflow
 
-This workflow emphasizes the Event Sourcing pattern, where each state change is captured as an event, enabling complete traceability and the ability to reconstruct the state of the system at any point in time.
+The Event Sourcing pathway describes the write side under [Request Flow](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/#request-flow).
 
-1. **Request**: A client request is made to the system, which is received by the API layer.
-1. **Command**: The API layer converts the request into a Command that describes the action to perform. The API layer then passes the Command to the Command Handler.
-1. **Command Handler**: The Command Handler processes the Command, interacting with the Repository to retrieve the relevant Aggregate.
-1. **Hydrate**: The Repository hydrates the Aggregate by reconstructing its state from past events stored in the Event Store.
-1. **Aggregate**: The Command Handler invokes the appropriate method on the Aggregate to perform the required business operation.
-1. **Output**: The business method calls `raise_()` to generate an Event that describes the change. `raise_()` automatically invokes the corresponding `@apply` handler to mutate the aggregate's state, the same one that runs during event replay. Because both paths run the same handler, the live path and the replay path always produce identical results.
-1. **Repository**: The generated Event is passed back to the Repository, which is responsible for persisting the Event.
-1. **Event Store**: The Repository saves the Event in the Event Store, ensuring that all changes in the domain are captured as a series of events.
-1. **Projector**: A Projector handles the Event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same Event with side effects or a command to another Aggregate.
-1. **Query Handler**: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.
+A [query handler](https://docs.proteanhq.com/dev/concepts/building-blocks/query-handlers/index.md) answers read requests from a projection.
 
 # Async Message Processing
 
@@ -47388,7 +47103,7 @@ Entities can change state over time while maintaining their identity. This mutab
 
 ### Entities can contain other entities or value objects.
 
-Entities can compose other entities and [value objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md), enabling the modeling of complex domain relationships. However, keep the composed structure manageable. Keep every composed object inside the boundaries of its aggregate.
+Entities can hold other entities and [value objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md), which form hierarchies inside the boundaries of the aggregate. The aggregate controls these nested objects as part of its lifecycle, and their values form part of the overall state of the entity. Keep the whole graph small. If an aggregate becomes too large, consider splitting it into smaller aggregates.
 
 ### Entities enforce business rules.
 
@@ -47407,14 +47122,6 @@ Entities are persisted and retrieved through their aggregates. You should not qu
 ### Entities are related through associations.
 
 Associations define how entities are connected. The aggregate typically controls these associations, so it can keep them consistent and intact.
-
-### Entities can contain nested entities and value objects.
-
-Entities can nest other entities and value objects to form hierarchical structures. The aggregate controls these nested objects as part of its lifecycle. Their values form part of the overall state of the entity.
-
-### Entity graphs should be kept manageable.
-
-While entities can form complex graphs, it is crucial to maintain manageable structures to avoid excessive complexity. To ensure performance and manageability, entities should be part of aggregates that are appropriately sized. If an aggregate becomes too large, consider splitting it into smaller, more manageable aggregates.
 
 ______________________________________________________________________
 
@@ -48438,15 +48145,14 @@ To choose between entity and value object, you often ask one question: does iden
 
 ## Generate Identity Early
 
-A best practice in DDD is to generate identity at the point of creation, not at the database. When identity is assigned immediately, it is available for use in commands, events, and cross-aggregate references before the object is ever persisted. This eliminates an entire class of problems in distributed systems where objects need to be referenced before a round-trip to the database can occur.
-
-Protean generates identities on object creation by default, following this principle.
+Protean generates an identity when it creates the object, before any database save, for the reasons in [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md).
 
 ## Further Reading
 
 - [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md): Identity as the aggregate root's distinguishing property
 - [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md): The identity-less counterpart
-- [Identity Guide](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Protean-specific identity configuration and strategies
+- [Identity guide](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md): How to name the identifier, choose its type and supply your own values
+- [Identity reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Strategies, types, generated values and errors
 - [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md): The pattern in depth
 
 # Invariants
@@ -48462,84 +48168,11 @@ Invariants operate at different levels of granularity:
 - **Field-level constraints**: Basic type and format rules: an email must be a valid format, a quantity must be positive, a status must be one of an enumerated set of values. These are the simplest invariants and are enforced at the field level.
 - **Value object invariants**: Rules within a single value object that ensure the concept it represents is always valid. A `Money` value object might enforce that the amount is non-negative and the currency code is a recognized ISO standard.
 - **Aggregate-level invariants**: Rules spanning multiple objects within the aggregate cluster. The sum of line item totals must equal the order total. A reservation cannot overlap with another reservation for the same resource. These are the invariants that define why certain objects are grouped into the same aggregate.
-- **Cross-aggregate invariants**: Rules spanning multiple aggregates. An order can only be placed if the customer's credit limit allows it, but the customer and the order are separate aggregates. A single transaction cannot enforce these invariants, so you enforce them through eventual consistency via [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md).
+- **Cross-aggregate invariants**: Rules spanning multiple aggregates. A rule that reads another aggregate, such as "the customer's credit limit covers this order", is checked in a [domain service](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md), which is Layer 4 in [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/#layer-4-handler-and-service-guards). A rule that changes two aggregates uses [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md), as [One Aggregate Per Transaction](https://docs.proteanhq.com/dev/patterns/one-aggregate-per-transaction/index.md) describes.
 
 ## The Always-Valid Guarantee
 
-Protean enforces a strict design principle: **an aggregate cluster can never exist in an invalid state.** Protean checks the field constraints, value object rules, and aggregate invariants you define after every single field change. They hold at all times, and you do not need to ask for validation explicitly.
-
-This works because Protean intercepts every attribute assignment on aggregates and entities. When you write `order.total_amount = 50.0`, the framework automatically:
-
-1. **Runs pre-invariants** (`@invariant.pre`) on the aggregate root before the field is set.
-1. **Validates the field value** against its type, constraints (`required`, `max_length`, `min_value`, `choices`), and any custom validators.
-1. **Sets the field.**
-1. **Runs post-invariants** (`@invariant.post`) on the aggregate root after the field is set.
-
-If any check fails, a `ValidationError` is raised and the field is not changed. The aggregate stays in its previous valid state.
-
-This enforcement is **recursive across the entire aggregate cluster.** When an invariant runs on the aggregate root, Protean also runs invariants on all associated entities (via `HasOne` and `HasMany`). A child entity deep within the cluster cannot silently violate its own invariants. They are checked whenever the aggregate root's invariants are checked.
-
-```
-from protean import invariant
-from protean.exceptions import ValidationError
-
-
-class Order(Aggregate):
-    total_amount = Float(required=True)
-    items = HasMany("OrderItem")
-
-    @invariant.post
-    def total_must_equal_sum_of_items(self):
-        expected = sum(item.subtotal for item in self.items)
-        if self.total_amount != expected:
-            raise ValidationError({"_entity": ["Total should be sum of item prices"]})
-
-
-class OrderItem(Entity, part_of=Order):
-    subtotal = Float(required=True)
-
-
-def change_total_alone():
-    order = Order(
-        total_amount=100.0,
-        items=[OrderItem(subtotal=60.0), OrderItem(subtotal=40.0)],
-    )
-
-    try:
-        # This raises ValidationError -- the invariant fires immediately
-        order.total_amount = 50.0  # But items sum to 100.0
-    except ValidationError as exc:
-        print(exc.messages["_entity"])  # ['Total should be sum of item prices']
-
-    return order.total_amount  # Still 100.0
-```
-
-### Batching Changes with `atomic_change`
-
-Sometimes you need to make multiple related changes that would individually violate an invariant but are collectively valid. Protean provides the `atomic_change` context manager for this:
-
-```
-from protean.core.aggregate import atomic_change
-
-
-def change_total_with_items(order):
-    with atomic_change(order):
-        order.total_amount = 120.0  # Would fail invariant alone
-        order.add_items(OrderItem(subtotal=20))  # But together they're consistent
-    # Invariants checked ONCE on exit -- both changes are valid together
-```
-
-Inside the block, invariant checks are suspended. A pre-check runs on entry and a post-check runs on exit. If the post-check fails, a `ValidationError` is raised.
-
-### Why This Matters
-
-The always-valid guarantee means you can mutate aggregates safely anywhere in your code without worrying about putting them into an inconsistent state. You don't need to remember to call a `validate()` method. You don't need to check validity before persisting. The aggregate refuses to accept invalid changes.
-
-The always-valid guarantee has several consequences for application design:
-
-- **Named methods on aggregates are safe by default**: A method like `order.place()` can set multiple fields, and Protean checks invariants on each assignment to catch any inconsistency (or use `atomic_change` for batched mutations).
-- **Handlers can't corrupt domain state**: Even if a command handler sets fields directly rather than using named methods, invariants will still fire.
-- **Testing is simpler**: You can test invariants by directly setting fields and asserting that `ValidationError` is raised. No need to go through handlers or repositories.
+An aggregate cluster can never exist in an invalid state, because Protean checks its rules on every field assignment, as [How it works](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) describes. To change several fields that are valid only together, use [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
 
 ## Invariants Define Aggregate Boundaries
 
@@ -48551,7 +48184,7 @@ This is why aggregates should be small. The fewer invariants an aggregate enforc
 
 ## Invariants and Domain Events
 
-When invariants span aggregate boundaries, they cannot be enforced synchronously. Instead, one aggregate raises an event, and another aggregate reacts by enforcing its own invariants based on the event data. This leads to eventual consistency, a deliberate trade-off between strict transactional consistency and system scalability.
+When a rule changes two aggregates, the first aggregate raises an event. The second aggregate reacts by enforcing its own invariants based on the event data. This leads to eventual consistency, a deliberate trade-off between strict transactional consistency and system scalability.
 
 For example, when an `Order` is placed, it raises an `OrderPlaced` event. An event handler for the `Inventory` aggregate reacts by checking whether sufficient stock exists and reserving it. If stock is insufficient, the inventory aggregate raises its own event, which may trigger a compensation action on the order.
 
@@ -51636,305 +51269,33 @@ Layer 4: Handler/Service Guards   →  Contextual rules, authorization
 
 Each layer checks a different kind of rule. A layer relies on the lower-numbered layers and adds the checks they don't cover.
 
-Let's build up an Order domain step by step to see each layer in action.
-
 ______________________________________________________________________
 
 ## Layer 1: Field constraints
 
-The simplest layer. Declare types, ranges, required-ness, and allowed values directly on the field. Protean enforces them on construction and on every assignment.
-
-```
-from protean import Aggregate, Domain, Entity
-from protean.fields import Float, HasMany, Identifier, Integer, String
-
-domain = Domain(name="AlwaysValidFields")
-
-
-class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="draft")
-    items = HasMany("OrderItem")
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Float(required=True, min_value=0.01)
-```
-
-These constraints catch the most basic errors immediately:
-
-```
-from protean.exceptions import ValidationError
-
-
-def show_field_checks():
-    # Missing required field → ValidationError
-    try:
-        Order()  # customer_id is required
-    except ValidationError as exc:
-        print(exc.messages)  # {'customer_id': ['is required']}
-
-    # Type violation → ValidationError
-    try:
-        OrderItem(product_name="Widget", quantity="abc", unit_price=10.0)
-    except ValidationError as exc:
-        print(exc.messages)  # {'quantity': ['Input should be a valid integer, ...']}
-
-    # Range violation → ValidationError
-    try:
-        OrderItem(product_name="Widget", quantity=0, unit_price=10.0)
-    except ValidationError as exc:
-        print(exc.messages)  # quantity must be >= 1
-
-    # Even after construction, assignments are checked
-    item = OrderItem(product_name="Widget", quantity=1, unit_price=10.0)
-    try:
-        item.unit_price = -5.0  # min_value is 0.01
-    except ValidationError as exc:
-        print(exc.messages)  # {'unit_price': ['Input should be greater than ...']}
-```
-
-Field constraints are **declarative**, visible right in the field definition, enforced automatically, never forgotten.
-
-**What belongs here:** Type checks, required-ness, string length limits, numeric ranges, enumerated choices.
-
-**What doesn't:** Business rules, format patterns for domain concepts, cross-field validation.
+Declare types, ranges, required-ness, and allowed values on the field. Protean enforces them on construction and on every assignment. The pattern page shows [which rules belong in Layer 1](https://docs.proteanhq.com/dev/patterns/validation-layering/#layer-1-field-constraints).
 
 ______________________________________________________________________
 
 ## Layer 2: Value object invariants
 
-Some concepts deserve their own validation. An email address isn't just a string. It has structure. A monetary amount isn't just a float. It has a currency and rules about sign. When a concept has internal rules, wrap it in a **value object** with invariants.
-
-```
-from protean import Aggregate, Domain, Entity, ValueObject, invariant
-from protean.exceptions import ValidationError
-from protean.fields import Float, String
-
-domain = Domain(name="AlwaysValidValueObjects")
-
-
-class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(required=True, max_length=3)
-
-    @invariant.post
-    def amount_must_be_non_negative(self):
-        if self.amount < 0:
-            raise ValidationError({"amount": ["Amount cannot be negative"]})
-
-    @invariant.post
-    def currency_must_be_recognized(self):
-        valid = {"USD", "EUR", "GBP", "JPY", "CAD"}
-        if self.currency not in valid:
-            raise ValidationError(
-                {"currency": [f"Unrecognized currency: {self.currency}"]}
-            )
-```
-
-Now use the `Money` value object in the Order:
-
-```
-from protean.fields import HasMany, Identifier, Integer
-from protean.fields import ValueObject as ValueObjectField
-
-
-class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="draft")
-    total = ValueObjectField(Money)
-    items = HasMany("OrderItem")
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Float(required=True, min_value=0.01)
-```
-
-The `Money` value object validates itself at construction. If someone tries to create `Money(amount=-5, currency="XYZ")`, the invariants fire immediately, before the value ever reaches the aggregate.
-
-```
-def show_money_checks():
-    # Invalid at construction → ValidationError
-    try:
-        Money(amount=-5, currency="USD")
-    except ValidationError as exc:
-        print(exc.messages)  # {'amount': ['Amount cannot be negative']}
-
-    try:
-        Money(amount=10, currency="XYZ")
-    except ValidationError as exc:
-        print(exc.messages)  # {'currency': ['Unrecognized currency: XYZ']}
-
-    # The value object checks itself while it is built, before the assignment
-    # runs. Here the currency field's max_length rejects "FAKE".
-    order = Order(customer_id="cust-1")
-    try:
-        order.total = Money(amount=50, currency="FAKE")
-    except ValidationError as exc:
-        print(exc.messages)  # {'currency': ['String should have at most 3 characters']}
-```
-
-Value object invariants are **context-free**. An `Email` is either valid or not, regardless of which aggregate uses it. This eliminates duplication. The format rule is defined in one place and reused everywhere.
-
-**What belongs here:** Format patterns (email, phone, SKU), internal consistency (end date after start date), concept-level rules (non-negative money).
-
-**What doesn't:** Business rules about how the value is used in context ("discount cannot exceed order total").
+When a concept such as an email address or a monetary amount has rules of its own, wrap it in a value object with invariants. The value object checks itself at construction, before the value reaches an aggregate, and every aggregate that uses it gets the same rules. The pattern page shows [which rules belong in Layer 2](https://docs.proteanhq.com/dev/patterns/validation-layering/#layer-2-value-object-invariants).
 
 ______________________________________________________________________
 
 ## Layer 3: Aggregate invariants
 
-Business rules that span multiple fields or entities within the aggregate. These rules define what makes an Order *valid* as a business concept: beyond having fields of the right types, the Order must be internally consistent.
-
-```
-# fragment
-from protean import Aggregate, Domain, Entity, ValueObject, invariant
-from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
-
-domain = Domain(name="AlwaysValidAggregates")
-
-
-class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="draft")
-    total = ValueObjectField(Money)
-    items = HasMany("OrderItem")
-
-    @invariant.post
-    def must_have_items_when_placed(self):
-        if self.status != "draft" and not self.items:
-            raise ValidationError({"items": ["Order must have at least one item"]})
-
-    @invariant.post
-    def total_must_match_items(self):
-        if self.items and self.total:
-            expected = sum(item.quantity * item.unit_price for item in self.items)
-            if abs(self.total.amount - expected) > 0.01:
-                message = (
-                    f"Total {self.total.amount} does not match items total {expected}"
-                )
-                raise ValidationError({"total": [message]})
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Float(required=True, min_value=0.01)
-```
-
-These invariants run automatically:
-
-```
-def show_invariant_checks():
-    # After construction
-    try:
-        Order(
-            customer_id="cust-1",
-            status="confirmed",  # not draft, but no items → ValidationError
-        )
-    except ValidationError as exc:
-        print(exc.messages["items"])  # ['Order must have at least one item']
-
-    # After every field assignment
-    order = Order(customer_id="cust-1")
-    try:
-        order.status = "confirmed"  # triggers post-invariants → checks items
-    except ValidationError as exc:
-        print(exc.messages["items"])  # ['Order must have at least one item']
-
-    # Recursively through child entities
-    order.add_items(OrderItem(product_name="Widget", quantity=2, unit_price=10.0))
-    # Post-invariants run on the aggregate root, checking all rules
-    order.status = "confirmed"  # Now valid: the order has an item
-    return order
-```
+Business rules that span multiple fields or entities within the aggregate define what makes the aggregate valid as a business concept. Protean runs them on construction and on every assignment. The pattern page shows [which rules belong in Layer 3](https://docs.proteanhq.com/dev/patterns/validation-layering/#layer-3-aggregate-invariants).
 
 ### Batching changes with `atomic_change`
 
-Sometimes multiple changes are individually invalid but collectively valid. Protean provides `atomic_change` for this:
-
-```
-from protean.core.aggregate import atomic_change
-
-
-def change_total_and_items():
-    order = Order(
-        customer_id="cust-1",
-        total=Money(amount=20.0, currency="USD"),
-        items=[OrderItem(product_name="Widget", quantity=2, unit_price=10.0)],
-    )
-
-    with atomic_change(order):
-        order.total = Money(amount=120.0, currency="USD")  # Would fail alone
-        order.add_items(OrderItem(product_name="Gadget", quantity=4, unit_price=25.0))
-    # Invariants checked ONCE on exit -- both changes valid together
-    return order
-```
-
-Inside the block, invariant checks are suspended. A pre-check runs on entry and a post-check runs on exit. If the final state is invalid, a `ValidationError` is raised.
-
-**What belongs here:** Cross-field consistency, state machine guards, collection rules ("at least one item"), aggregate-level business rules.
-
-**What doesn't:** Authorization checks, cross-aggregate constraints, context-dependent rules.
+`atomic_change` holds the invariant checks until the end of a block, for changes that are valid only together. See [Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
 
 ______________________________________________________________________
 
 ## Layer 4: Handler and service guards
 
-Some rules depend on context: who is making the request, what time it is, what state other aggregates are in. You write these rules in command handlers, application services, or domain services, outside the aggregate.
-
-```
-from datetime import UTC, datetime
-
-from protean import handle
-from protean.fields import Identifier, String
-from protean.utils.globals import current_domain
-
-
-class CancelOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    cancelled_by: Identifier(required=True)
-    cancelled_by_role: String(required=True)
-    reason: String(max_length=500)
-
-
-class OrderCommandHandler(CommandHandler, part_of=Order):
-    @handle(CancelOrder)
-    def cancel_order(self, command: CancelOrder):
-        repo = current_domain.repository_for(Order)
-        order = repo.get(command.order_id)
-
-        # Guard: authorization
-        if (
-            command.cancelled_by_role != "admin"
-            and command.cancelled_by != order.customer_id
-        ):
-            raise ValidationError(
-                {"authorization": ["Only the customer or an admin can cancel"]}
-            )
-
-        # Guard: time-based business rule
-        if order.placed_at:
-            hours = (datetime.now(UTC) - order.placed_at).total_seconds() / 3600
-            if hours > 24:
-                raise ValidationError(
-                    {"timing": ["Orders cannot be cancelled after 24 hours"]}
-                )
-
-        # Delegate to aggregate (which has its own Layer 3 invariants)
-        order.cancel(command.reason)
-        repo.add(order)
-```
-
-**What belongs here:** Authorization ("only admins can..."), time-based rules, cross-aggregate constraints, external state checks.
-
-**What doesn't:** Field validation, value format rules, single-aggregate business rules. Those belong in lower layers where they protect *every* code path, not just the handler.
+Some rules depend on context: who is making the request, what time it is, what state other aggregates are in. You write these rules in command handlers, application services, or domain services, outside the aggregate. The pattern page shows [which rules belong in Layer 4](https://docs.proteanhq.com/dev/patterns/validation-layering/#layer-4-handler-and-service-guards).
 
 ______________________________________________________________________
 
@@ -51948,8 +51309,9 @@ When you write `order.status = "confirmed"`, Protean's `__setattr__` implementat
 1. **Field validation** runs: type checking, constraints, custom validators.
 1. **The field is set.**
 1. **Post-invariants** (`@invariant.post`) run on the aggregate root: the rules that must hold *after* the change.
+1. **An entity saved before is marked as changed**, so the next `add()` writes it.
 
-If any step fails, the change is rolled back. The aggregate stays in its previous valid state.
+If step 1 or 2 fails, the assignment never takes effect. If step 4 fails, the field goes back to its previous value. In each case Protean raises `ValidationError` and the aggregate stays in its previous valid state.
 
 This enforcement is **recursive**. When invariants run on the aggregate root, Protean also walks all associated entities (via `HasOne` and `HasMany`) and runs their invariants too. A child entity deep within the cluster cannot silently violate its own rules.
 
@@ -51976,7 +51338,7 @@ The always-valid guarantee changes how you write and think about domain code:
 - **Named methods are safe**: A method like `order.place()` can modify multiple fields. Invariants check each assignment for inconsistency, or you use `atomic_change` for coordinated mutations.
 - **Handlers can't corrupt state**: Even if a command handler sets fields directly rather than using named methods, invariants still fire.
 - **Tests are simpler**: Test business rules by directly setting fields and asserting that `ValidationError` is raised. No need to go through the full handler stack.
-- **Invalid data is caught at the boundary**: Field constraints on commands catch bad data before handlers even run. Value object invariants catch format errors at construction. Aggregate invariants catch business rule violations immediately. Each layer pushes validation as early as possible.
+- **Invalid data is caught at the boundary**: Field constraints on commands catch bad data before handlers even run. Value object invariants catch format errors at construction. Aggregate invariants catch business rule violations immediately.
 
 ______________________________________________________________________
 
@@ -57834,7 +57196,7 @@ with domain.domain_context():
 
 `Auto` generates a UUID at construction time. No database round-trip, no sequence query, no central coordinator. The aggregate reads the identity settings from the domain, so construct it inside `domain.domain_context()`.
 
-Declare no identity field and Protean adds a field named `id`. Under the `uuid` strategy, the value it generates is a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`:
+Declare no identity field and Protean adds a field named `id`, whose Python value depends on the [identity type](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types):
 
 ```
 # fragment
@@ -57873,9 +57235,11 @@ You configure identity in two places: a default for the domain, and an override 
 For the domain, in `domain.toml`:
 
 ```
-identity_strategy = "uuid"    # "uuid" (default) or "function"
-identity_type = "string"      # "string" (default), "integer", or "uuid"
+identity_strategy = "uuid"    # or "function"
+identity_type = "string"      # or "integer" or "uuid"
 ```
+
+See [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) for the defaults.
 
 UUIDs are the default because anyone can generate one anywhere, in the client, in the API layer, in the handler, without checking with anything else. That is what makes early identity possible at all.
 
@@ -59038,7 +58402,7 @@ class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
 
 `Order` knows nothing about `CustomerLoyalty`. It raises an event. The event handler stays with `Order`, the aggregate that owns the event, and issues an `AwardPoints` command. `CustomerLoyalty`'s own command handler updates the points. You can deploy, scale, and test `Order` and `CustomerLoyalty` on their own.
 
-Events are delivered at least once, so the same `OrderPlaced` can arrive twice. The command carries the order id, and the loyalty command handler returns without changes when it has already applied that order. The [event handlers guide](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) covers this hand-off in detail.
+The same `OrderPlaced` can arrive twice, so the loyalty command handler returns without changes when it has already applied that order, as [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md) describes.
 
 ______________________________________________________________________
 
@@ -60473,7 +59837,7 @@ In event-sourced aggregates, the method validates and raises the event, while th
 
 ### The `atomic_change` Context Manager
 
-When multiple state changes must happen together without triggering intermediate invariant checks, Protean provides `atomic_change`:
+[`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) holds the invariant checks until its block ends:
 
 ```
 from protean import Aggregate, Domain, Entity, atomic_change, invariant
@@ -60512,8 +59876,6 @@ class Order(Aggregate):
         if self.total != sum(item.line_total for item in self.items):
             raise ValidationError({"total": ["Total must match the order items"]})
 ```
-
-Without `atomic_change`, emptying `items` would fail the `total_must_match_items` invariant before the new items and total are in place. Inside the block the checks wait until the block ends.
 
 `restructure_order` is still an encapsulated method on the aggregate. The handler doesn't need to know about `atomic_change`. It calls `order.restructure_order(...)`, and the aggregate groups its changes with `atomic_change` inside that method.
 
@@ -66340,7 +65702,7 @@ Each event handler invocation runs in its own UoW context. With async command pr
 
 This is the natural architecture: aggregates are modified one at a time, events carry information between them, and failures are contained.
 
-Events are delivered at least once, so the same `OrderPlaced` can arrive twice. The command carries the order id, and the inventory command handler returns without changes when it has already applied that order.
+The same `OrderPlaced` can arrive twice, so the inventory command handler returns without changes when it has already applied that order, as [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md) describes.
 
 ______________________________________________________________________
 
@@ -69303,86 +68665,14 @@ ______________________________________________________________________
 
 ## How Protean Supports This
 
-### The `ValueObject` Field
+The value objects guide shows each mechanic:
 
-Protean's `ValueObject` association field embeds a value object directly inside an aggregate or entity:
-
-```
-class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address)
-```
-
-The value object is stored as part of the aggregate's data. When the aggregate is persisted, the value object's fields are persisted alongside it. When loaded, the value object is reconstructed automatically.
-
-### Immutability Is Enforced
-
-Protean enforces immutability on value objects. After construction, fields cannot be changed:
-
-```
-def change_email():
-    email = Email(address="user@example.com")
-    email.address = "other@example.com"  # Raises IncorrectUsageError
-```
-
-To "change" a value object, you replace it entirely:
-
-```
-def move_customer(customer):
-    customer.shipping_address = Address(
-        street="789 Pine St",
-        city="Oakland",
-        state="CA",
-        postal_code="94607",
-        country="US",
-    )
-```
-
-This aligns with the DDD principle: value objects are replaced, not mutated.
-
-### No Identity Allowed
-
-Protean explicitly rejects identifier fields on value objects:
-
-```
-# fragment
-class Money(ValueObject):
-    id: Auto(identifier=True)  # Raises IncorrectUsageError
-    amount: Float()
-    currency: String()
-```
-
-This enforces the distinction between entities (which have identity) and value objects (which are defined by their attributes).
-
-### Equality by Value
-
-Two value objects with the same attributes are equal:
-
-```
-money1 = Money(amount=100.0, currency="USD")
-money2 = Money(amount=100.0, currency="USD")
-
-assert money1 == money2  # True: same attributes, same value object
-```
-
-This is automatic in Protean. You don't need to implement `__eq__`.
-
-### Invariants on Value Objects
-
-Value objects support `@invariant.post`, just like aggregates:
-
-```
-class Percentage(ValueObject):
-    value: Float(required=True)
-
-    @invariant.post
-    def must_be_between_zero_and_hundred(self):
-        if not (0 <= self.value <= 100):
-            raise ValidationError({"value": ["Percentage must be between 0 and 100"]})
-```
-
-The invariant fires at construction time. An invalid `Percentage` cannot exist.
+- [Embedding value objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#embedding-value-objects): Hold a value object in an aggregate or entity.
+- [Immutability](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#immutability): What happens when code assigns to a field after construction.
+- [Replacing fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields): Build a changed copy.
+- [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#identity): Why an identifier field is refused.
+- [Equality](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#equality): How two value objects compare.
+- [Invariants](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#invariants): Rules that a value object checks at construction.
 
 ______________________________________________________________________
 
@@ -72890,17 +72180,15 @@ Loading a second aggregate for a domain service is fine. The handler is still ju
 # fragment
 @handle(PlaceOrder)
 def place_order(self, command: PlaceOrder):
-    order = Order(
-        order_id=command.order_id,
+    order = Order.from_cart(
         customer_id=command.customer_id,
+        cart_items=command.items,
+        shipping_address=Address(**command.shipping_address),
     )
-    for item in command.items:
-        order.add_item(**item)  # Aggregate method
-    order.place()               # Aggregate method
     repo.add(order)
 ```
 
-Building the order with multiple `add_item` calls is still orchestration.
+The factory classmethod builds the order and its items. See [Factory Methods for Aggregate Creation](https://docs.proteanhq.com/dev/patterns/factory-methods-for-aggregate-creation/index.md).
 
 ### Layer 4 Guards
 
@@ -78423,11 +77711,11 @@ Capabilities are organized into five tiers, plus a group of claim and delete fla
 
 **Tier 2: Data Integrity**
 
-| Flag                     | Description                                          |
-| ------------------------ | ---------------------------------------------------- |
-| `TRANSACTIONS`           | Real commit/rollback atomicity (database-level ACID) |
-| `SIMULATED_TRANSACTIONS` | Copy-on-write UoW semantics (no true rollback)       |
-| `OPTIMISTIC_LOCKING`     | Version-based concurrency control                    |
+| Flag                     | Description                                                |
+| ------------------------ | ---------------------------------------------------------- |
+| `TRANSACTIONS`           | Real commit/rollback atomicity (database-level ACID)       |
+| `SIMULATED_TRANSACTIONS` | Commit and rollback inside the process, with no durability |
+| `OPTIMISTIC_LOCKING`     | Version-based concurrency control                          |
 
 **Tier 3: Query Power**
 
@@ -84974,7 +84262,6 @@ ______________________________________________________________________
 When deprecating a domain element or field:
 
 1. **Mark as deprecated**: declare `deprecated={"since": ..., "removal": ...}` on the element or field. `removal` is optional.
-1. **Keep the deprecated API** for at least `min_versions_before_removal` minor versions (default: 3, configurable in `.protean/config.toml`).
 1. **Add to `exclude`** in `.protean/config.toml` if the element should not trigger breaking change alerts during its deprecation period. On a published event, `exclude` does not cover the contract breaks; see [Published event contracts](#published-event-contracts).
 1. **Remove** in a later release, once the declared removal version has arrived and has been announced.
 
@@ -85018,9 +84305,6 @@ All settings are optional, sensible defaults apply when the file is absent.
 strictness = "strict"  # "strict" | "warn" | "off"
 exclude = ["myapp.internal.LegacyEvent"]
 
-[compatibility.deprecation]
-min_versions_before_removal = 3
-
 [staleness]
 enabled = true
 
@@ -85036,12 +84320,6 @@ ordering = "ordering.domain"
 | ------------ | --------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `strictness` | string          | `"strict"` | `"strict"` exits non-zero on breaking changes. `"warn"` reports but allows. `"off"` skips the comparison: `ir diff` still checks its options and loads both sides, exits 2 if either step fails, then exits 0. |
 | `exclude`    | list of strings | `[]`       | Fully-qualified names of elements to leave out of the compatibility report. A published event's contract breaks are still checked; see [Published event contracts](#published-event-contracts).                |
-
-### `[compatibility.deprecation]`
-
-| Key                           | Type    | Default | Description                                                              |
-| ----------------------------- | ------- | ------- | ------------------------------------------------------------------------ |
-| `min_versions_before_removal` | integer | `3`     | Minimum minor versions a deprecated element must survive before removal. |
 
 ### `[staleness]`
 
@@ -86357,172 +85635,73 @@ Guide: [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/eve
 
 Applies to: DDD · CQRS · Event Sourcing
 
-Protean generates identities close to the point of element creation. Generating an identity at the point of creation is a best practice as it ensures consistency, aligns with domain rules, simplifies logic, and supports distributed systems.
+Every aggregate and entity has one identity field. [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md) explains why Protean generates its value when the object is created, and the [Identity guide](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md) shows how to set it up.
 
-Protean requires every element to satisfy all its invariants from the moment you create it, and generating identities on element creation helps meet this requirement.
+## Strategies
 
-## Configuration
+[`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) names what produces a generated value. An `Auto` field can override it.
 
-Identity options are specified at the Domain level with [configuration attributes](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy). Protean uses the identity strategy and the identity type together to generate identity values.
+| Strategy   | What produces the value                                                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uuid`     | Protean calls `uuid.uuid4()`.                                                                                                                                                                 |
+| `function` | Protean calls the function passed as [`identity_function`](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#identity_function). An `Auto` field can name its own. |
 
-```
-# domain.toml
-identity_strategy = "uuid"
-identity_type = "string"
-```
+## Identity types
 
-### Strategy
+[`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) names the type of a generated value. The table shows the Python value that each declaration holds under the `uuid` strategy.
 
-The strategy for generating identity values.
+| Type      | Added `id`  | `auto()` field, by annotation         | `Auto` or `Identifier` field | `to_dict()` and message payloads        |
+| --------- | ----------- | ------------------------------------- | ---------------------------- | --------------------------------------- |
+| `string`  | `str`       | `str`: `str`                          | `str`                        | Text                                    |
+| `integer` | `int`       | `int`: `int`                          | `str` of digits              | A number for an `int`, text for a `str` |
+| `uuid`    | `uuid.UUID` | `uuid.UUID`: `uuid.UUID` `str`: `str` | `str`                        | Text                                    |
 
-Since aggregates are essentially consistency boundaries, it is best to generate identities without external dependencies. UUIDs are the best mechanism to accomplish this without a central coordinating system, and are especially useful in distributed systems.
+`Domain.init()` accepts only the `auto()` annotations that the table lists for each type, and raises `ConfigurationError` for any other.
 
-The following strategies are supported for identity generation:
+Under the `function` strategy, the function has to return a value of the configured type. The added `id` treats that value as it treats [a passed `id`](#automatic-identity-field), so under `string` or `integer` a value of another type can stay as it is. Pydantic validates the value against the annotation of an `auto()` field, and an `Auto` or `Identifier` field holds it as text.
 
-- **uuid**: Identity is a uuid4 identifier. This is the default and preferred strategy.
-- **function**: Protean calls a function to generate identity values. You supply the function as [`identity_function`](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#identity_function) when you construct the domain object.
+An adapter with a native UUID column, such as PostgreSQL, stores a `uuid` identity in that column. An `integer` identity on a SQL provider has a limit that [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) describes.
 
-### Type
+### Automatic identity field
 
-The type of the generated identity value. Supported identity types are `integer`, `string`, and `uuid`. Default is `string`.
+When no field sets `identifier=True`, Protean adds a field named `id`. The constructor converts a value the caller passes for it, by the `identity_type` of the active domain:
 
-- **`string`**: Everything that is castable to a string value is accepted. So UUIDs, integers, and string values like `user-234232234` are allowed.
-- **`integer`**: Anything that is castable to an integer is accepted. Strings like `1` are allowed. So are UUIDs because they can be represented as integer values. A SQL provider cannot store a UUID's 128-bit integer, so on SQL an `integer` identity needs the `function` strategy or an identifier declared as `field(identifier=True, default_factory=...)` (see [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type)).
+| Type      | What the constructor does with a passed `id`                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------- |
+| `string`  | Turns a `uuid.UUID` into text.                                                                              |
+| `integer` | Keeps the value and its type.                                                                               |
+| `uuid`    | Turns UUID text into a `uuid.UUID`. Raises `ValidationError` for any other value that is not a `uuid.UUID`. |
 
-```
-In [1]: import uuid
+Under `uuid`, a repository's `get()` also accepts the object or its text. Compare the identity with a `uuid.UUID`, or compare `str(obj.id)` with text.
 
-In [2]: uuid.uuid4().int
-Out[2]: 154702789254628181204690697941965130883
-```
+Build and load objects inside `domain.domain_context()`. Outside a domain context, the added `id` keeps the value it is given.
 
-- **`uuid`**: The added `id` and an `auto()` field annotated `uuid.UUID` hold a `uuid.UUID` object in Python. An `auto()` field annotated `str`, an `Auto` field and an `Identifier` field hold the UUID's text. `to_dict()`, event and command payloads write the text. For a field that holds the object, a constructor and a repository's `get()` accept the object or its text, and text that is not a UUID raises `ValidationError`. Compare an identity with a `UUID` or with `str(obj.id)`. Adapters that support a native UUID column store the identity as a UUID. For example, PostgreSQL has a built-in `UUID` data type (a 128-bit value, typically shown as a 36-character string), and the SQLAlchemy adapter maps this type to it for storage and indexing.
+## Declarations that generate a value
 
-Note
+| Declaration                                                    | Value when the caller passes none                        |
+| -------------------------------------------------------------- | -------------------------------------------------------- |
+| Added `id`                                                     | Generated                                                |
+| `auto()`                                                       | Generated                                                |
+| `Auto()`                                                       | Generated                                                |
+| `Identifier(identifier=True)`                                  | Generated                                                |
+| `Identifier()`                                                 | `None`                                                   |
+| `Auto` or `Identifier` with a `default` or a `default_factory` | The default                                              |
+| `field(identifier=True)`                                       | None generated: the constructor raises `ValidationError` |
+| `field(identifier=True, default_factory=...)`                  | The return value of the factory                          |
 
-Identity Strategy and Identity Type values have to be configured to work together. For example, the configured `identity_function` has to return values that match the type configured in `identity_type`.
+## Errors
 
-An `auto()` field reads `identity_strategy` and `identity_type` whenever it generates a value. It reads `identity_function` under the `function` strategy. `Domain.init()` checks the field's annotation against `identity_type`: `str` fits `string`, `int` fits `integer`, and `uuid.UUID` or `str` fits `uuid`. Pydantic validates the generated value against the annotation.
-
-## Fields
-
-Protean holds identity values in `auto()` declarations and in `Auto` and `Identifier` fields.
-
-When the caller passes no value, Protean generates one for an `Auto` field and for an `Identifier(identifier=True)` field. A field with a `default` or a `default_factory` takes its default instead. A plain `Identifier()` with no default holds `None`. `Identifier` takes no `identity_*` options.
-
-Each entity and aggregate in Protean has to have a unique identity field. A field can be designated as the identity by setting `identifier=True` in its properties.
-
-```
-from protean import Aggregate, Domain
-from protean.fields import Auto, String
-
-domain = Domain()
-
-
-class User(Aggregate):
-    user_id: Auto(identifier=True)
-    name: String(required=True)
-```
-
-```
-In [1]: from protean.utils.reflection import attributes, declared_fields, id_field
-
-In [2]: list(declared_fields(User))
-Out[2]: ['user_id', 'name']
-
-In [3]: id_field(User).field_name
-Out[3]: 'user_id'
-
-In [4]: list(attributes(User))
-Out[4]: ['user_id', 'name', '_version']
-
-In [5]: user = User(name="John Doe")
-
-In [6]: user.to_dict()
-Out[6]: {'user_id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', 'name': 'John Doe', '_version': -1}
-```
-
-### Automatic Identity field
-
-When no field sets `identifier=True`, Protean adds a field named `id` to the entity. Under the `uuid` strategy, the value it generates is a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`. Protean converts a value the caller passes: UUID text becomes a `uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`. Under `"integer"` the value keeps its type.
-
-```
-from protean import Aggregate, Domain
-from protean.fields import String
-
-domain = Domain()
-
-
-class Person(Aggregate):
-    name: String(required=True, min_length=2, max_length=50, sanitize=True)
-```
-
-```
-In [1]: from protean.utils.reflection import declared_fields, id_field
-
-In [2]: list(declared_fields(Person))
-Out[2]: ['name', 'id']
-
-In [3]: id_field(Person).field_name
-Out[3]: 'id'
-```
-
-### No Composite keys
-
-Protean does not support composite keys. A `NotSupportedError` is thrown when multiple identifier fields are found.
-
-```
-In [9]: from protean import Aggregate
-
-In [10]: from protean.fields import Auto, Identifier
-
-In [11]: class Order(Aggregate):
-    ...:     order_id = Auto(identifier=True)
-    ...:     customer_id = Identifier(identifier=True)
-    ...:
----------------------------------------------------------------------------
-...
-NotSupportedError: {'_entity': ['Multiple identifier fields found in entity Order. Only one identifier field is allowed.']}
-```
-
-## Element-level Identity Customization
-
-The identity of an aggregate or entity element can be customized by explicit configuration of an `Auto` or `Identifier`:
-
-```
-import time
-
-from protean import Aggregate, Domain
-from protean.fields import Auto, String
-
-domain = Domain()
-
-
-def gen_id():  # (1)
-    return int(time.time() * 1000)
-
-
-class User(Aggregate):
-    user_id: Auto(
-        identifier=True,
-        identity_strategy="function",  # (2)
-        identity_function=gen_id,
-        identity_type="integer",
-    )
-    name: String(required=True)
-```
-
-1. A custom function that generates identity in the form of epoch time
-1. Arguments to `Auto` field control how the identity is generated.
-
-```
-In [1]: user = User(name="John Doe")
-
-In [2]: user.to_dict()
-Out[2]: {'user_id': '1718139167980', 'name': 'John Doe', '_version': -1}
-```
-
-The function returns an integer, and the `Auto` field holds it as a string of digits.
+| Exception             | When it occurs                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotSupportedError`   | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. The message for two fields is `Multiple identifier fields found in entity Order. Only one identifier field is allowed.` Enforce uniqueness across several attributes in the repository or a domain service. |
+| `ValidationError`     | The constructor gets no value for an identifier that generates none, such as `String(identifier=True, required=True)` or `field(identifier=True)` with no `default_factory`. `_create_new()` raises it for the `field()` form only.                                                                                                                                 |
+| `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created.                                                                                                                                                                                       |
+| `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created.                                                                                                                                                                             |
+| `ConfigurationError`  | The domain's `identity_strategy` is `"function"` and `Domain(...)` gets no `identity_function`, even when every `Auto` field names its own. Raised by `Domain.init()`.                                                                                                                                                                                              |
+| `ConfigurationError`  | An `Auto` field sets `identity_strategy="function"`, and neither the field nor `Domain(...)` has an `identity_function`. Raised when the field generates a value.                                                                                                                                                                                                   |
+| `ConfigurationError`  | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field uses the function. An `Auto` field uses it when the field sets `identity_strategy="function"` and has no `identity_function`, `default` or `default_factory`. Raised by `Domain.init()`.                                                    |
+| `ConfigurationError`  | An unknown `identity_strategy` or `identity_type` value is set in configuration.                                                                                                                                                                                                                                                                                    |
+| `ConfigurationError`  | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`.                                                                                                                                                                                                                                          |
 
 # Indexes
 
@@ -94244,6 +93423,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **Generated `.proto` files import each other**                                            | `protean schema generate --format protobuf` defines each value object and entity only in its own file, and files import it. Referenced types carry their full name with a leading dot. Two elements that map to one file make the command fail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Pass `-I <output>/schemas` to `protoc`. Point generated code that used a copied type at the type's own full name, such as `shared.kernel.Money`. Rename one of two classes that clash.                                                                                                                                                                                                                                                                                                                                                             |
 | **Generated JSON Schema and Avro files refer to each other**                              | `protean schema generate --format json` and `--format avro` write a `$ref` or a full record name for each referenced value object and entity. A validator or parser that loads one file alone fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Give the JSON Schema validator every file of the tree. Parse referenced Avro files first, such as with fastavro's `load_schema_ordered()` ([Schema generation](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-generation/#references-between-written-files)).                                                                                                                                                                                                                                                                       |
 | **The standalone `.proto` generators are deprecated**                                     | `generate_proto_schemas()`, and `generate_proto_schema()` without `import_path`, emit `RemovedInProtean021Warning`. Both raise `ValueError` when two copied classes share a name or a copied class has the element's name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Write the files with `write_schemas(domain.to_ir(), output_dir, fmt="protobuf")` or `protean schema generate --format protobuf`. Rename one of two classes that share a name.                                                                                                                                                                                                                                                                                                                                                                      |
+| **The `min_versions_before_removal` setting is deprecated**                               | Loading a `.protean/config.toml` that sets `min_versions_before_removal` under `[compatibility.deprecation]` emits `RemovedInProtean021Warning`. The setting never had an effect. `CompatConfig(min_versions_before_removal=...)` raises `TypeError`, and reading the attribute raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Delete the key from `.protean/config.toml` and the argument from `CompatConfig()` calls. Set `removal` in `deprecated={...}` to the version in which the removal is due.                                                                                                                                                                                                                                                                                                                                                                           |
 | **Avro schemas no longer mark `Identifier` fields as `uuid`**                             | Generated Avro schemas write every `Identifier` field as a plain `string` with no `uuid` logical type. A schema registry sees a changed type, and Avro readers get a string.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Re-register the schemas after you check the subject's compatibility mode. Parse the string into a UUID where code needs one.                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Deprecation versions must be strings**                                                  | `deprecated=` on an element, a field or a `FieldSpec` raises `ConfigurationError` when `since` or `removal` is a number. `diff_ir()` raises on a malformed `deprecated` block in either IR, and `protean ir diff` exits 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Quote every `since` and `removal` version, such as `"0.20"`. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **The IR's `$schema` URL moved**                                                          | New IR files name `https://docs.proteanhq.com/assets/ir/v{X}/schema.json` as `$schema`. Each IR schema file's `$id` moved to the same URL. `protean ir check` and `protean ir diff` ignore `$schema`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None. If a tool of yours matches the `$schema` value, make it accept both URLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -99599,7 +98779,7 @@ mypy's note for a call with keyword arguments does not name the function, so the
 
 An element class subclasses its base in the class statement, so mypy sees the base's methods and properties, such as `raise_()`, `to_dict()` and `state_`, without the plugin. The plugin adds what the base adds at runtime:
 
-- `.id`: the identifier of an aggregate, an entity or a projection, typed `str`. At runtime, under the `uuid` strategy, a generated `id` holds a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`. Protean converts a value the caller passes: UUID text becomes a `uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`. See [Automatic Identity field](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field).
+- `.id`: the identifier of an aggregate, an entity or a projection, typed `str`. The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the value it holds at runtime.
 - a keyword `__init__`
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 
@@ -102845,6 +102025,117 @@ def delete(self) -> int:
         deleted_item_count += 1
 
     return deleted_item_count
+```
+
+______________________________________________________________________
+
+## ResultSet
+
+The value that `QuerySet.all()` returns. `bool()` is true when the current page has items, `iter()` goes over those items, and `len()` counts them. `total` counts every match across all pages.
+
+The results of a DAO query, with pagination details.
+
+DAO query operations return a `ResultSet`, so the adapter's own data structures stay out of the domain layer.
+
+| PARAMETER | DESCRIPTION                                                       |
+| --------- | ----------------------------------------------------------------- |
+| `offset`  | The number of records skipped, counted from zero. **TYPE:** `int` |
+| `limit`   | The most records fetched. None means no limit. **TYPE:** \`int    |
+| `total`   | The number of records that match the query. **TYPE:** `int`       |
+| `items`   | The fetched records. **TYPE:** `list[Any]`                        |
+
+Source code in `src/protean/core/queryset.py`
+
+```
+def __init__(
+    self, offset: int, limit: int | None, total: int, items: list[Any]
+) -> None:
+    self.offset = offset
+    self.limit = limit
+    self.total = total
+    self.items = items
+```
+
+## has_prev
+
+```
+has_prev: bool
+```
+
+`True` when this page has items and starts after the first item (`offset > 0`).
+
+## has_next
+
+```
+has_next: bool
+```
+
+`True` when more pages exist after the current one.
+
+## page
+
+```
+page: int
+```
+
+The current page number, counted from 1. It is 1 when `limit` is `None`.
+
+## page_size
+
+```
+page_size: int | None
+```
+
+The number of items per page, the same as `limit`. `None` means no limit.
+
+## total_pages
+
+```
+total_pages: int
+```
+
+The number of pages: 0 when nothing matches, and 1 when `limit` is `None`.
+
+## first
+
+```
+first: Any | None
+```
+
+The first item, or `None` when there are no items.
+
+## last
+
+```
+last: Any | None
+```
+
+The last item, or `None` when there are no items.
+
+## to_dict
+
+```
+to_dict() -> dict[str, Any]
+```
+
+Return the items and their pagination details as a dict.
+
+Source code in `src/protean/core/queryset.py`
+
+```
+def to_dict(self) -> dict[str, Any]:
+    """Return the items and their pagination details as a dict."""
+    return {
+        "offset": self.offset,
+        "limit": self.limit,
+        "total": self.total,
+        "page": self.page,
+        "page_size": self.page_size,
+        "total_pages": self.total_pages,
+        "has_next": self.has_next,
+        "has_prev": self.has_prev,
+        "items": self.items,
+    }
 ```
 
 ______________________________________________________________________
@@ -114427,7 +113718,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md): HasOne, HasMany, and Reference fields for relationships.
 - [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md): Shared field arguments like `required`, `default`, and `description`.
 - [Custom Fields](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md): Build a field over a Python type that has no built-in factory.
-- [Identity Reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Identity strategies, types, and per-field customization.
+- [Identity Reference](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md): Identity strategies, types, generated values and errors.
 - [Indexes Reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md): The `Index` API, options, dialect support matrix, and `Index.from_sql` escape hatch.
 
 ### Add Rules and Behavior
@@ -114592,7 +113883,7 @@ Auto-generated documentation from source code docstrings.
 - [Services](https://docs.proteanhq.com/dev/api/services/index.md): ApplicationService and DomainService.
 - [Repository](https://docs.proteanhq.com/dev/api/repository/index.md): Repository base class.
 - [UnitOfWork](https://docs.proteanhq.com/dev/api/unit-of-work/index.md): Transaction boundary.
-- [QuerySet](https://docs.proteanhq.com/dev/api/queryset/index.md): Chainable query builder.
+- [QuerySet](https://docs.proteanhq.com/dev/api/queryset/index.md): Chainable query builder, and the `ResultSet` it returns.
 - [DatabaseModel](https://docs.proteanhq.com/dev/api/database-model/index.md): Database model base class.
 - [Read Models](https://docs.proteanhq.com/dev/api/read-models/index.md): Projection and Projector.
 - [Event Processing](https://docs.proteanhq.com/dev/api/event-processing/index.md): Subscriber, ProcessManager and Upcaster.
@@ -114624,7 +113915,7 @@ Architectural theory and the building blocks of domain-driven systems.
 ### Architecture Patterns
 
 - [Architecture Patterns](https://docs.proteanhq.com/dev/concepts/architecture/index.md): The three architectural approaches Protean supports, each building on the previous one.
-- [Domain-Driven Design](https://docs.proteanhq.com/dev/concepts/architecture/ddd/index.md): Tactical elements and their roles in the DDD pattern.
+- [Domain-Driven Design](https://docs.proteanhq.com/dev/concepts/architecture/ddd/index.md): The core DDD pattern, with a workflow diagram.
 - [CQRS](https://docs.proteanhq.com/dev/concepts/architecture/cqrs/index.md): Separating read and write responsibilities.
 - [Event Sourcing](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md): Deriving state from replaying event sequences.
 - [Choosing an Aggregate's Storage](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md): When to event-source an aggregate and when to store its current state.

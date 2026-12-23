@@ -112,36 +112,7 @@ State transitions happen automatically. You don't need to set the state yourself
 
 ## Raising Events from Entities
 
-Entities can raise domain events using the `raise_()` method, just like aggregates. However, the event is always registered on the **aggregate root**, not on the entity itself. The root is the owner of the event stream.
-
-```
-class Order(Aggregate):
-    number: String(max_length=20)
-    items = HasMany("OrderItem")
-
-
-class OrderItemQuantityChanged(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_name: String(max_length=100)
-    new_quantity: Integer()
-
-
-class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
-
-    def update_quantity(self, new_qty):
-        self.quantity = new_qty
-        self.raise_(
-            OrderItemQuantityChanged(
-                order_id=str(self._owner.id),
-                product_name=self.product_name,
-                new_quantity=new_qty,
-            )
-        )
-```
-
-The event must be associated with the aggregate (`part_of=Order`), not with the entity. `self._owner` is the entity's parent, which is the aggregate only when the entity is a direct child. Once the entity belongs to an aggregate, `self._root` is always that aggregate.
+An entity can call `raise_()`, and Protean registers the event on the aggregate root, as [Raising Events from Entities](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/#raising-events-from-entities) shows.
 
 ## Invariants
 
@@ -165,7 +136,7 @@ Entity invariants are checked whenever entity state changes. They work alongside
 
 ## Defaults from other fields
 
-When a field's default depends on other field values, compute it in a factory classmethod named after the domain action. The factory computes the value only when the caller passes `None`, and returns `cls(...)`:
+Compute a default that depends on other fields in a factory classmethod, by the rule in [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
 
 ```
 import decimal
@@ -195,7 +166,7 @@ class OrderItem(Entity, part_of=Order):
         )
 ```
 
-`OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))` sets `line_total` to `Decimal("7.5")`. A `line_total` that the caller passes stays. Field validation and invariants check the computed value like any other argument. See [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide.
+`OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))` sets `line_total` to `Decimal("7.5")`.
 
 ## Persistence
 

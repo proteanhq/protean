@@ -96,28 +96,7 @@ ValidationError: {'_entity': ['Balance cannot be below overdraft limit']}
 
 ## How It Works
 
-Every field assignment on an aggregate or entity (`self.x = value`) is intercepted by `__setattr__`, which runs a full validation cycle:
-
-1. **Pre-invariants fire**: `@invariant.pre` methods check whether the current state allows the proposed change.
-1. **Protean validates the assignment**: The field's type, constraints (`required`, `max_length`, `choices`, etc.) are enforced. If validation fails, a `ValidationError` is raised and the assignment never takes effect.
-1. **Post-invariants fire**: `@invariant.post` methods verify the aggregate remains in a valid state after the change. If one fails, a `ValidationError` is raised and the field goes back to its previous value.
-1. **The entity is marked as changed**: Protean's internal `_EntityState` tracks the mutation so the Unit of Work knows to persist it.
-
-Because `__setattr__` intercepts each field assignment, **every individual assignment** triggers the full invariant cycle. If you need to change multiple fields together (where intermediate states would be invalid), use `atomic_change`. This example uses the `Order` aggregate from the [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) guide:
-
-```
-from protean import atomic_change
-
-
-def add_third_item(order):
-    with atomic_change(order):
-        order.total_amount = 120.0
-        order.add_items(
-            OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
-        )
-```
-
-Within `atomic_change`, pre-invariants fire on entry, individual assignment checks are suspended, and post-invariants fire on exit. See [Invariants, Atomic Changes](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) for details.
+Every field assignment on an aggregate or entity (`self.x = value`) runs the full cycle of checks that [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works) describes. To change several fields whose intermediate states would be invalid, use [`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes).
 
 ### Identifier Immutability
 

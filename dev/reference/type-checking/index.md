@@ -93,7 +93,7 @@ mypy's note for a call with keyword arguments does not name the function, so the
 
 An element class subclasses its base in the class statement, so mypy sees the base's methods and properties, such as `raise_()`, `to_dict()` and `state_`, without the plugin. The plugin adds what the base adds at runtime:
 
-- `.id`: the identifier of an aggregate, an entity or a projection, typed `str`. At runtime, under the `uuid` strategy, a generated `id` holds a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`. Protean converts a value the caller passes: UUID text becomes a `uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`. See [Automatic Identity field](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field).
+- `.id`: the identifier of an aggregate, an entity or a projection, typed `str`. The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the value it holds at runtime.
 - a keyword `__init__`
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 

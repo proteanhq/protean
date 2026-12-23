@@ -2,169 +2,70 @@
 
 Applies to: DDD · CQRS · Event Sourcing
 
-Protean generates identities close to the point of element creation. Generating an identity at the point of creation is a best practice as it ensures consistency, aligns with domain rules, simplifies logic, and supports distributed systems.
+Every aggregate and entity has one identity field. [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md) explains why Protean generates its value when the object is created, and the [Identity guide](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md) shows how to set it up.
 
-Protean requires every element to satisfy all its invariants from the moment you create it, and generating identities on element creation helps meet this requirement.
+## Strategies
 
-## Configuration
+[`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) names what produces a generated value. An `Auto` field can override it.
 
-Identity options are specified at the Domain level with [configuration attributes](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy). Protean uses the identity strategy and the identity type together to generate identity values.
+| Strategy   | What produces the value                                                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uuid`     | Protean calls `uuid.uuid4()`.                                                                                                                                                                 |
+| `function` | Protean calls the function passed as [`identity_function`](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#identity_function). An `Auto` field can name its own. |
 
-```
-# domain.toml
-identity_strategy = "uuid"
-identity_type = "string"
-```
+## Identity types
 
-### Strategy
+[`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) names the type of a generated value. The table shows the Python value that each declaration holds under the `uuid` strategy.
 
-The strategy for generating identity values.
+| Type      | Added `id`  | `auto()` field, by annotation         | `Auto` or `Identifier` field | `to_dict()` and message payloads        |
+| --------- | ----------- | ------------------------------------- | ---------------------------- | --------------------------------------- |
+| `string`  | `str`       | `str`: `str`                          | `str`                        | Text                                    |
+| `integer` | `int`       | `int`: `int`                          | `str` of digits              | A number for an `int`, text for a `str` |
+| `uuid`    | `uuid.UUID` | `uuid.UUID`: `uuid.UUID` `str`: `str` | `str`                        | Text                                    |
 
-Since aggregates are essentially consistency boundaries, it is best to generate identities without external dependencies. UUIDs are the best mechanism to accomplish this without a central coordinating system, and are especially useful in distributed systems.
+`Domain.init()` accepts only the `auto()` annotations that the table lists for each type, and raises `ConfigurationError` for any other.
 
-The following strategies are supported for identity generation:
+Under the `function` strategy, the function has to return a value of the configured type. The added `id` treats that value as it treats [a passed `id`](#automatic-identity-field), so under `string` or `integer` a value of another type can stay as it is. Pydantic validates the value against the annotation of an `auto()` field, and an `Auto` or `Identifier` field holds it as text.
 
-- **uuid**: Identity is a uuid4 identifier. This is the default and preferred strategy.
-- **function**: Protean calls a function to generate identity values. You supply the function as [`identity_function`](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#identity_function) when you construct the domain object.
+An adapter with a native UUID column, such as PostgreSQL, stores a `uuid` identity in that column. An `integer` identity on a SQL provider has a limit that [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) describes.
 
-### Type
+### Automatic identity field
 
-The type of the generated identity value. Supported identity types are `integer`, `string`, and `uuid`. Default is `string`.
+When no field sets `identifier=True`, Protean adds a field named `id`. The constructor converts a value the caller passes for it, by the `identity_type` of the active domain:
 
-- **`string`**: Everything that is castable to a string value is accepted. So UUIDs, integers, and string values like `user-234232234` are allowed.
-- **`integer`**: Anything that is castable to an integer is accepted. Strings like `1` are allowed. So are UUIDs because they can be represented as integer values. A SQL provider cannot store a UUID's 128-bit integer, so on SQL an `integer` identity needs the `function` strategy or an identifier declared as `field(identifier=True, default_factory=...)` (see [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type)).
+| Type      | What the constructor does with a passed `id`                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------- |
+| `string`  | Turns a `uuid.UUID` into text.                                                                              |
+| `integer` | Keeps the value and its type.                                                                               |
+| `uuid`    | Turns UUID text into a `uuid.UUID`. Raises `ValidationError` for any other value that is not a `uuid.UUID`. |
 
-```
-In [1]: import uuid
+Under `uuid`, a repository's `get()` also accepts the object or its text. Compare the identity with a `uuid.UUID`, or compare `str(obj.id)` with text.
 
-In [2]: uuid.uuid4().int
-Out[2]: 154702789254628181204690697941965130883
-```
+Build and load objects inside `domain.domain_context()`. Outside a domain context, the added `id` keeps the value it is given.
 
-- **`uuid`**: The added `id` and an `auto()` field annotated `uuid.UUID` hold a `uuid.UUID` object in Python. An `auto()` field annotated `str`, an `Auto` field and an `Identifier` field hold the UUID's text. `to_dict()`, event and command payloads write the text. For a field that holds the object, a constructor and a repository's `get()` accept the object or its text, and text that is not a UUID raises `ValidationError`. Compare an identity with a `UUID` or with `str(obj.id)`. Adapters that support a native UUID column store the identity as a UUID. For example, PostgreSQL has a built-in `UUID` data type (a 128-bit value, typically shown as a 36-character string), and the SQLAlchemy adapter maps this type to it for storage and indexing.
+## Declarations that generate a value
 
-Note
+| Declaration                                                    | Value when the caller passes none                        |
+| -------------------------------------------------------------- | -------------------------------------------------------- |
+| Added `id`                                                     | Generated                                                |
+| `auto()`                                                       | Generated                                                |
+| `Auto()`                                                       | Generated                                                |
+| `Identifier(identifier=True)`                                  | Generated                                                |
+| `Identifier()`                                                 | `None`                                                   |
+| `Auto` or `Identifier` with a `default` or a `default_factory` | The default                                              |
+| `field(identifier=True)`                                       | None generated: the constructor raises `ValidationError` |
+| `field(identifier=True, default_factory=...)`                  | The return value of the factory                          |
 
-Identity Strategy and Identity Type values have to be configured to work together. For example, the configured `identity_function` has to return values that match the type configured in `identity_type`.
+## Errors
 
-An `auto()` field reads `identity_strategy` and `identity_type` whenever it generates a value. It reads `identity_function` under the `function` strategy. `Domain.init()` checks the field's annotation against `identity_type`: `str` fits `string`, `int` fits `integer`, and `uuid.UUID` or `str` fits `uuid`. Pydantic validates the generated value against the annotation.
-
-## Fields
-
-Protean holds identity values in `auto()` declarations and in `Auto` and `Identifier` fields.
-
-When the caller passes no value, Protean generates one for an `Auto` field and for an `Identifier(identifier=True)` field. A field with a `default` or a `default_factory` takes its default instead. A plain `Identifier()` with no default holds `None`. `Identifier` takes no `identity_*` options.
-
-Each entity and aggregate in Protean has to have a unique identity field. A field can be designated as the identity by setting `identifier=True` in its properties.
-
-```
-from protean import Aggregate, Domain
-from protean.fields import Auto, String
-
-domain = Domain()
-
-
-class User(Aggregate):
-    user_id: Auto(identifier=True)
-    name: String(required=True)
-```
-
-```
-In [1]: from protean.utils.reflection import attributes, declared_fields, id_field
-
-In [2]: list(declared_fields(User))
-Out[2]: ['user_id', 'name']
-
-In [3]: id_field(User).field_name
-Out[3]: 'user_id'
-
-In [4]: list(attributes(User))
-Out[4]: ['user_id', 'name', '_version']
-
-In [5]: user = User(name="John Doe")
-
-In [6]: user.to_dict()
-Out[6]: {'user_id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', 'name': 'John Doe', '_version': -1}
-```
-
-### Automatic Identity field
-
-When no field sets `identifier=True`, Protean adds a field named `id` to the entity. Under the `uuid` strategy, the value it generates is a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`. Protean converts a value the caller passes: UUID text becomes a `uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`. Under `"integer"` the value keeps its type.
-
-```
-from protean import Aggregate, Domain
-from protean.fields import String
-
-domain = Domain()
-
-
-class Person(Aggregate):
-    name: String(required=True, min_length=2, max_length=50, sanitize=True)
-```
-
-```
-In [1]: from protean.utils.reflection import declared_fields, id_field
-
-In [2]: list(declared_fields(Person))
-Out[2]: ['name', 'id']
-
-In [3]: id_field(Person).field_name
-Out[3]: 'id'
-```
-
-### No Composite keys
-
-Protean does not support composite keys. A `NotSupportedError` is thrown when multiple identifier fields are found.
-
-```
-In [9]: from protean import Aggregate
-
-In [10]: from protean.fields import Auto, Identifier
-
-In [11]: class Order(Aggregate):
-    ...:     order_id = Auto(identifier=True)
-    ...:     customer_id = Identifier(identifier=True)
-    ...:
----------------------------------------------------------------------------
-...
-NotSupportedError: {'_entity': ['Multiple identifier fields found in entity Order. Only one identifier field is allowed.']}
-```
-
-## Element-level Identity Customization
-
-The identity of an aggregate or entity element can be customized by explicit configuration of an `Auto` or `Identifier`:
-
-```
-import time
-
-from protean import Aggregate, Domain
-from protean.fields import Auto, String
-
-domain = Domain()
-
-
-def gen_id():  # (1)
-    return int(time.time() * 1000)
-
-
-class User(Aggregate):
-    user_id: Auto(
-        identifier=True,
-        identity_strategy="function",  # (2)
-        identity_function=gen_id,
-        identity_type="integer",
-    )
-    name: String(required=True)
-```
-
-1. A custom function that generates identity in the form of epoch time
-1. Arguments to `Auto` field control how the identity is generated.
-
-```
-In [1]: user = User(name="John Doe")
-
-In [2]: user.to_dict()
-Out[2]: {'user_id': '1718139167980', 'name': 'John Doe', '_version': -1}
-```
-
-The function returns an integer, and the `Auto` field holds it as a string of digits.
+| Exception             | When it occurs                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotSupportedError`   | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. The message for two fields is `Multiple identifier fields found in entity Order. Only one identifier field is allowed.` Enforce uniqueness across several attributes in the repository or a domain service. |
+| `ValidationError`     | The constructor gets no value for an identifier that generates none, such as `String(identifier=True, required=True)` or `field(identifier=True)` with no `default_factory`. `_create_new()` raises it for the `field()` form only.                                                                                                                                 |
+| `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created.                                                                                                                                                                                       |
+| `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created.                                                                                                                                                                             |
+| `ConfigurationError`  | The domain's `identity_strategy` is `"function"` and `Domain(...)` gets no `identity_function`, even when every `Auto` field names its own. Raised by `Domain.init()`.                                                                                                                                                                                              |
+| `ConfigurationError`  | An `Auto` field sets `identity_strategy="function"`, and neither the field nor `Domain(...)` has an `identity_function`. Raised when the field generates a value.                                                                                                                                                                                                   |
+| `ConfigurationError`  | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field uses the function. An `Auto` field uses it when the field sets `identity_strategy="function"` and has no `identity_function`, `default` or `default_factory`. Raised by `Domain.init()`.                                                    |
+| `ConfigurationError`  | An unknown `identity_strategy` or `identity_type` value is set in configuration.                                                                                                                                                                                                                                                                                    |
+| `ConfigurationError`  | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`.                                                                                                                                                                                                                                          |

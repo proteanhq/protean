@@ -5494,10 +5494,10 @@ validator; if it involves multiple fields, use an invariant.</p>
 deeper explanation, and <a href="../../../patterns/validation-layering/">Validation Layering</a>
 for the overall strategy.</p>
 <h2 id="defaults-from-other-fields">Defaults from other fields</h2>
-<p>When an attribute's default depends on other attribute values, compute it
-in a factory classmethod named after the domain action. The factory
-computes the value only when the caller passes <code>None</code>, and returns
-<code>cls(...)</code>:</p>
+<p>Compute a default that depends on other attributes in a factory classmethod, by
+the rule in
+<a href="../aggregates/#defaults-from-other-fields">Defaults from other fields</a> in the
+aggregates guide:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 
 
@@ -5515,9 +5515,7 @@ computes the value only when the caller passes <code>None</code>, and returns
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="n">end</span><span class="p">,</span> <span class="n">total_seconds</span><span class="o">=</span><span class="n">total_seconds</span><span class="p">)</span>
 </code></pre></div>
 <p><code>Duration.between</code> sets <code>total_seconds</code> to <code>3600.0</code> for a start and end one
-hour apart. A <code>total_seconds</code> that the caller passes stays. Field
-validation and the <code>post</code> invariants check the computed value like any
-other argument.</p>
+hour apart.</p>
 <h2 id="equality">Equality</h2>
 <p>Two value objects are considered to be equal if their values are equal.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>

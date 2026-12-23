@@ -145,7 +145,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 ### Asynchronous Processing
 
-When commands are processed asynchronously (the default behavior), the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
+When commands are processed asynchronously, the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
 
 ```
 def submit_registration(command):
@@ -158,15 +158,7 @@ In asynchronous processing, commands are handled in the background by the Protea
 
 ### Configuring Default Processing Behavior
 
-The default command processing behavior can be configured in the domain's configuration:
-
-```
-# ...
-command_processing = "sync"  # or "async"
-# ...
-```
-
-When set to `"sync"`, every command is handled at once, except one submitted with `asynchronous=True` while a Unit of Work is active. That command runs after the Unit of Work commits, in its own Unit of Work. When set to `"async"`, commands are queued for the server unless submitted with `asynchronous=False`.
+See [Synchronous vs Asynchronous Processing](https://docs.proteanhq.com/dev/guides/change-state/commands/#synchronous-vs-asynchronous-processing) to set the mode for the whole domain.
 
 ## Idempotency in Handlers
 
@@ -200,20 +192,14 @@ For detailed patterns including natural idempotency, check-then-act, and event-s
 
 ## Unit of Work
 
-Each command handler method runs within a `UnitOfWork` context. If the method completes successfully, Protean commits all changes. If the method raises an exception, Protean rolls everything back.
-
-For details on how the Unit of Work pattern works, see the [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md) guide.
-
-Note
-
-Change one aggregate per transaction. The Unit of Work does not enforce this design rule: it commits every aggregate it holds. When aggregates of more than one class raise events in one Unit of Work, it logs this warning: "Multiple aggregate types modified in a single UnitOfWork". See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate). A Command Handler method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Other aggregates should be synced eventually through domain events.
+Each command handler method runs in a Unit of Work, which commits every aggregate that `add()` saved in it. See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate).
 
 ## Error Handling
 
 Error handling differs between synchronous and asynchronous command processing:
 
 - **Synchronous** (`asynchronous=False`): Exceptions raised in the handler propagate directly to the caller (the code that called `domain.process()`). The UoW is rolled back automatically. There is no `handle_error` hook. The caller is responsible for catching and handling the exception.
-- **Asynchronous** (default): The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery. See [Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for each subscription type's retries and its dead-letter queue.
+- **Asynchronous**: The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery. See [Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for each subscription type's retries and its dead-letter queue.
 
 ### The `handle_error` Method
 

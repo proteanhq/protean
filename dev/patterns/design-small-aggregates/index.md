@@ -330,7 +330,7 @@ class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
 
 `Order` knows nothing about `CustomerLoyalty`. It raises an event. The event handler stays with `Order`, the aggregate that owns the event, and issues an `AwardPoints` command. `CustomerLoyalty`'s own command handler updates the points. You can deploy, scale, and test `Order` and `CustomerLoyalty` on their own.
 
-Events are delivered at least once, so the same `OrderPlaced` can arrive twice. The command carries the order id, and the loyalty command handler returns without changes when it has already applied that order. The [event handlers guide](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/index.md) covers this hand-off in detail.
+The same `OrderPlaced` can arrive twice, so the loyalty command handler returns without changes when it has already applied that order, as [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md) describes.
 
 ______________________________________________________________________
 

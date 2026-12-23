@@ -4978,8 +4978,7 @@ a surrogate identity.</p>
 </div>
 <hr />
 <h2 id="change-the-identity-type">Change the identity type</h2>
-<p>Identities are strings by default. Switch the type domain-wide by
-setting <code>identity_type</code> in configuration:</p>
+<p>Switch the type domain-wide by setting <code>identity_type</code> in configuration:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
 <span class="n">identity_strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"uuid"</span>
 <span class="n">identity_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"uuid"</span><span class="w">          </span><span class="c1"># a uuid.UUID object</span>
@@ -4995,7 +4994,7 @@ setting <code>identity_type</code> in configuration:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>string</code> (default)</td>
+<td><code>string</code></td>
 <td><code>"9cf4ddc4-2919-..."</code></td>
 <td>You want portability across every adapter</td>
 </tr>
@@ -5011,25 +5010,11 @@ setting <code>identity_type</code> in configuration:</p>
 </tr>
 </tbody>
 </table>
-<p>Under the <code>uuid</code> type, the added <code>id</code> and an <code>auto()</code> field annotated
-<code>uuid.UUID</code> hold a <code>uuid.UUID</code> object. An <code>auto()</code> field annotated <code>str</code>, an
-<code>Auto</code> field and an <code>Identifier</code> field hold the UUID's text. <code>to_dict()</code> writes
-the text.</p>
-<p>For the added <code>id</code>, you can pass the object or its text to the constructor
-and to a repository's <code>get()</code>. Compare the identity with a <code>UUID</code> or with
-<code>str(customer.id)</code>. An <code>auto()</code> field annotated <code>str</code> takes text in the
-constructor.</p>
-<p>The added <code>id</code> takes its form from the active domain's <code>identity_type</code> when
-Protean builds the object. Build and load objects inside
-<code>domain.domain_context()</code>. Outside a domain context, the added <code>id</code> keeps the
-value it is given.</p>
-<p>An <code>integer</code> identity under the default <code>uuid</code> strategy is a 128-bit
-number. The memory provider holds it, and Elasticsearch stores it as a
-string. On a SQL provider no integer column holds it, so <code>Domain.init()</code> raises
-<code>ConfigurationError</code>. There, pair <code>integer</code> with
-<code>identity_strategy = "function"</code>, or declare the identifier as
-<code>field(identifier=True, default_factory=...)</code> with a function that returns
-integers that fit the column. See the note under <a href="../../../reference/configuration/#identity_type"><code>identity_type</code></a>.</p>
+<p>The <a href="../../../reference/domain-elements/identity/#identity-types">identity types table</a>
+shows the Python value that each kind of field holds under each type.</p>
+<p>An <code>integer</code> identity on a SQL provider cannot use the default <code>uuid</code> strategy,
+as <a href="../../../reference/configuration/#identity_type"><code>identity_type</code></a>
+describes.</p>
 <p>You can also override the type for a single aggregate without changing
 the domain default:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Reading</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
@@ -5075,8 +5060,7 @@ the domain. Every aggregate in the domain will use this function:</p>
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>event.to_dict<span class="o">()</span>
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'launch'</span>,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="m">1718139167980</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>Protean does not check the function's return value against <code>identity_type</code>.
-Make the function return the type you configured: a function that returns a
+<p>Make the function return the type you configured: a function that returns a
 string while <code>identity_type="integer"</code> gives the aggregate a string <code>id</code>.</p>
 <h3 id="per-aggregate">Per aggregate</h3>
 <p>To override the default for one aggregate (for example, to create a prefixed
@@ -5232,48 +5216,8 @@ such as a database sequence. A number that Protean fetched for an object you
 never save leaves a gap in the sequence.</p>
 <hr />
 <h2 id="common-errors">Common errors</h2>
-<table>
-<thead>
-<tr>
-<th>Exception</th>
-<th>When it occurs</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>NotSupportedError</code></td>
-<td>Two or more fields on the same aggregate are declared <code>identifier=True</code>, or a projection declares an identifier under a base that holds the added <code>id</code>. Protean supports one identifier field per element. Enforce uniqueness across several attributes in the repository or a domain service.</td>
-</tr>
-<tr>
-<td><code>ValidationError</code></td>
-<td>The constructor gets no value for an identifier that generates none, such as <code>String(identifier=True, required=True)</code> or <code>field(identifier=True)</code> with no <code>default_factory</code>. <code>_create_new()</code> raises it for the <code>field()</code> form only.</td>
-</tr>
-<tr>
-<td><code>IncorrectUsageError</code></td>
-<td>A <code>field(identifier=True)</code> identifier is annotated with a type other than <code>str</code>, <code>int</code> or <code>uuid.UUID</code>, accepts <code>None</code>, or sets a <code>default</code>. Raised when the class is created.</td>
-</tr>
-<tr>
-<td><code>IncorrectUsageError</code></td>
-<td>An aggregate, an entity or a projection declares a field named <code>id</code> without <code>identifier=True</code>. Mark <code>id</code> with <code>identifier=True</code>, or rename the field. Raised when the class is created.</td>
-</tr>
-<tr>
-<td><code>ConfigurationError</code></td>
-<td><code>identity_strategy="function"</code> is configured but no <code>identity_function</code> was passed to <code>Domain(...)</code> or <code>Auto(...)</code>.</td>
-</tr>
-<tr>
-<td><code>ConfigurationError</code></td>
-<td><code>Domain(...)</code> gets an <code>identity_function</code>, but the domain's <code>identity_strategy</code> is not <code>"function"</code> and no <code>Auto</code> field uses the function. An <code>Auto</code> field uses it when the field sets <code>identity_strategy="function"</code> and has no <code>identity_function</code>, <code>default</code> or <code>default_factory</code>. Raised by <code>Domain.init()</code>.</td>
-</tr>
-<tr>
-<td><code>ConfigurationError</code></td>
-<td>An unknown <code>identity_strategy</code> or <code>identity_type</code> value is set in configuration.</td>
-</tr>
-<tr>
-<td><code>ConfigurationError</code></td>
-<td>On a SQL provider, a generated identifier gets an <code>integer</code> identity under the <code>uuid</code> strategy. Raised by <code>Domain.init()</code>.</td>
-</tr>
-</tbody>
-</table>
+<p>The <a href="../../../reference/domain-elements/identity/#errors">errors table</a> lists each
+exception that an identity declaration or setting raises.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

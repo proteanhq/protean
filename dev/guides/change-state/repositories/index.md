@@ -326,9 +326,7 @@ This is an intentional escape hatch. Protean does not recommend it as a domain o
 
 ## Transactions and Unit of Work
 
-Every call to `repository.add()` participates in the enclosing [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md). Inside a command handler or `@use_case` method, this happens automatically. Changes are committed when the handler completes, or rolled back if an exception is raised.
-
-Outside a handler (e.g., in a shell session or script), `add()` creates a temporary UoW, commits immediately, and discards it.
+Every call to `repository.add()` runs in a Unit of Work, and [Who creates the UoW?](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#who-creates-the-uow) shows which one.
 
 ## When to define a custom repository
 
@@ -342,10 +340,6 @@ You do **not** need a custom repository for:
 
 - Basic `add` and `get` operations: the default repository already provides these.
 - One-off queries in command handlers or application services, consider adding a named method to a custom repository instead.
-
-Note
-
-Keep repositories thin. They should contain query logic, not business logic. If a retrieval method starts making decisions or enforcing rules, that logic belongs in the aggregate or a [domain service](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md).
 
 ______________________________________________________________________
 

@@ -203,31 +203,27 @@ Protean calls `register()` through an entry point in the `protean.brokers` group
 delegating_inline = "delegating_broker:register"
 ```
 
-After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`. The installed package then lists the new entry point.
+Then follow the shared steps in [Register an adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/#register-an-adapter).
 
-The example module also calls `register()` when it is imported, so a test run can load it with `-p delegating_broker`. Leave that call out of your adapter.
-
-The Redis broker needs an optional extra, the `redis` client library. Its module imports the library at the top, so loading the entry point raises `ImportError` when the extra is not installed, and Protean skips that entry point. A domain that names the broker then fails as for any unknown name.
+The Redis broker needs an optional extra, the `redis` client library. It registers in its own module, which imports the library at the top, so loading the entry point raises `ImportError` when the extra is not installed, and Protean skips that entry point. A domain that names the broker then fails as for any unknown name.
 
 ## Run the conformance suite
 
-The broker conformance suite checks the adapter against the Port and against each flag it declares. Run it from a source checkout of Protean. The suite is in `tests/conformance/broker/`. The wheel that `pip install protean` fetches does not include the `tests/` folder.
+The suite is in `tests/conformance/broker/`. Run it from a source checkout, as [Run the conformance suite](https://docs.proteanhq.com/dev/guides/write-an-adapter/#run-the-conformance-suite) describes:
 
 ```
 protean test test-adapter --port broker --provider <name>
 ```
 
-`<name>` is the name `register()` uses. The command prints a row for the tests that need no flag and a row for each flag the adapter declares. Each flag the adapter does not declare shows as `SKIP (not declared)`. When the broker needs a connection URI or other settings, pass `--uri` or `--config`. The suite clears the broker after each test, so point it only at a broker that holds nothing else.
+The suite clears the broker after each test, so point it only at a broker that holds nothing else.
 
-The command finds the adapter through its entry point, so the adapter must be installed. The example is not installed, so its test run puts the example's folder on `PYTHONPATH` and loads the module as a pytest plugin:
+This command runs the suite against the example:
 
 ```
 PYTHONPATH=docs_src/guides/write-an-adapter/broker \
     python -m pytest tests/conformance/broker -p delegating_broker \
     --port broker --adapter delegating_inline
 ```
-
-[Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#cli-protean-test-test-adapter) lists every option of the command.
 
 ## Configure it in `domain.toml`
 

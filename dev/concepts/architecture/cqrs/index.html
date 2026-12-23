@@ -1574,17 +1574,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#elements" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Elements
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#workflow" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3379,17 +3368,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#elements" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Elements
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#workflow" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3472,98 +3450,14 @@
 <h1 id="cqrs">CQRS</h1>
 <p>CQRS uses different models for command (write) and query (read) actions, so
 reading and writing data can be optimized and scaled separately.</p>
-<h2 id="elements">Elements</h2>
-<table>
-<thead>
-<tr>
-<th>Element</th>
-<th>Layer</th>
-<th>Purpose</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Application Service</td>
-<td>Application</td>
-<td>Orchestrates business operations by coordinating between the domain logic and infrastructure components.</td>
-</tr>
-<tr>
-<td>Commands</td>
-<td>Application</td>
-<td>Imperative messages that request a specific action or change in the system, typically altering the state of the application or domain.</td>
-</tr>
-<tr>
-<td>Command Handlers</td>
-<td>Application</td>
-<td>Components responsible for executing the business logic associated with a specific command, processing the command to perform the required action or state change.</td>
-</tr>
-<tr>
-<td>Aggregates</td>
-<td>Domain</td>
-<td>A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.</td>
-</tr>
-<tr>
-<td>Events</td>
-<td>Domain</td>
-<td>A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.</td>
-</tr>
-<tr>
-<td>Event Handlers</td>
-<td>Domain</td>
-<td>A component that listens for specific events and executes business logic in response to those events.</td>
-</tr>
-<tr>
-<td>Projections</td>
-<td>Reactive</td>
-<td>A read model built for queries and kept up to date from domain events.</td>
-</tr>
-<tr>
-<td>Projectors</td>
-<td>Reactive</td>
-<td>A component that handles domain events and updates the projection it maintains.</td>
-</tr>
-<tr>
-<td>Queries</td>
-<td>Reactive</td>
-<td>Messages that request data from a projection without changing state.</td>
-</tr>
-<tr>
-<td>Query Handlers</td>
-<td>Reactive</td>
-<td>Components that receive a query, read the projection and return the result.</td>
-</tr>
-<tr>
-<td>Repository</td>
-<td>Application</td>
-<td>A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns.</td>
-</tr>
-<tr>
-<td>Persistence Store</td>
-<td>Infrastructure</td>
-<td>A general-purpose storage system that holds the application's data, typically used for saving the current state of domain objects outside of event-driven contexts.</td>
-</tr>
-<tr>
-<td>Event Store</td>
-<td>Infrastructure</td>
-<td>A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.</td>
-</tr>
-</tbody>
-</table>
+<p><a href="../../../guides/pathways/#what-elements-do-i-need">What Elements Do I Need?</a>
+shows which elements CQRS uses.</p>
 <h2 id="workflow">Workflow</h2>
 <p><img alt="CQRS" src="../../../images/cqrs-workflow.jpg" /></p>
-<ol>
-<li><strong>Request</strong>: A client request is made to the system, which is received by the API layer.</li>
-<li><strong>Command</strong>: The API converts the request data into a Command, which is passed to the Command Handler for processing.</li>
-<li><strong>Command Handler</strong>: The Command Handler receives the Command and executes the associated business logic. It loads the necessary Aggregate from the Repository.</li>
-<li><strong>Repository</strong>: The Repository retrieves the Aggregate by hydrating it from the Persistence Store (Write Store) based on the current state.</li>
-<li><strong>Aggregate</strong>: The Command Handler invokes the relevant behavior on the Aggregate, passing the data from the Command to perform a business operation.</li>
-<li><strong>Output</strong>: The Aggregate processes the data and, if successful, generates an event as a result of a state change or a business operation.</li>
-<li><strong>Repository</strong>: The Command Handler persists the updated Aggregate and any resulting events back through the Repository.</li>
-<li><strong>Persistence</strong>: The Repository saves the updated data back into the Write Store.</li>
-<li><strong>Event Store</strong>: Any events generated by the Aggregate are also stored in the Event Store for subsequent processing.</li>
-<li><strong>Projector</strong>: A Projector handles each stored event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same event with side effects or a command to another Aggregate.</li>
-<li><strong>Query Handler</strong>: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.</li>
-</ol>
+<p>The CQRS pathway describes the write side under
+<a href="../../../guides/pathways/cqrs/#request-flow">Request Flow</a>.</p>
+<p>A <a href="../../building-blocks/query-handlers/">query handler</a> answers read requests
+from a projection.</p>
 
 
 

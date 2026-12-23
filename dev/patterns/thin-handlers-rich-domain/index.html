@@ -4442,16 +4442,15 @@ just orchestrating.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
-        <span class="n">order_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_cart</span><span class="p">(</span>
         <span class="n">customer_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+        <span class="n">cart_items</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">,</span>
+        <span class="n">shipping_address</span><span class="o">=</span><span class="n">Address</span><span class="p">(</span><span class="o">**</span><span class="n">command</span><span class="o">.</span><span class="n">shipping_address</span><span class="p">),</span>
     <span class="p">)</span>
-    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">:</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">add_item</span><span class="p">(</span><span class="o">**</span><span class="n">item</span><span class="p">)</span>  <span class="c1"># Aggregate method</span>
-    <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>               <span class="c1"># Aggregate method</span>
     <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 </code></pre></div>
-<p>Building the order with multiple <code>add_item</code> calls is still orchestration.</p>
+<p>The factory classmethod builds the order and its items. See
+<a href="../factory-methods-for-aggregate-creation/">Factory Methods for Aggregate Creation</a>.</p>
 <h3 id="layer-4-guards">Layer 4 Guards</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@handle</span><span class="p">(</span><span class="n">CancelOrder</span><span class="p">)</span>

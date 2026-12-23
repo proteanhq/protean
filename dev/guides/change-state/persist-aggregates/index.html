@@ -4739,9 +4739,6 @@
 
 <h1 id="persist-aggregates">Persist Aggregates</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>Repositories are how aggregates reach the database. Here is how to save one,
-what a transaction does around it, how events are published on the way out,
-and how updates differ from inserts.</p>
 <p>Aggregates are saved into the configured database using <code>add</code> method of the
 repository.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -4774,10 +4771,9 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'email'</span>:<span class="w"> </span><span class="s1">'john.doe@localhost'</span>,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'1'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span><span class="m">0</span><span class="o">}</span>
 </code></pre></div>
 <h2 id="transaction">Transaction</h2>
-<p>The <code>add</code> method is enclosed in a <a href="../unit-of-work/">Unit of Work</a> context by
-default. Changes are committed to the persistence store when the Unit of Work
-context exits.</p>
-<p>The following calls are equivalent in behavior:</p>
+<p><code>add</code> runs in a Unit of Work, and
+<a href="../unit-of-work/#who-creates-the-uow">Who creates the UoW?</a> shows which one. The
+following calls are equivalent in behavior:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Version 1</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Person</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">person</span><span class="p">)</span>
@@ -4789,45 +4785,6 @@ context exits.</p>
     <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
         <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Person</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">person</span><span class="p">)</span>
 </code></pre></div>
-<p>Changes across the aggregate cluster are therefore committed as a single
-transaction, when the underlying database supports transactions.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-    <span class="n">body</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
-    <span class="n">comments</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"Comment"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Comment</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Post</span><span class="p">):</span>
-    <span class="n">content</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-    <span class="n">rating</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">max_value</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
-
-
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
-<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-<span class="hll">    <span class="n">post</span> <span class="o">=</span> <span class="n">Post</span><span class="p">(</span>
-</span><span class="hll">        <span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span>
-</span><span class="hll">        <span class="n">title</span><span class="o">=</span><span class="s2">"A Great Post"</span><span class="p">,</span>
-</span><span class="hll">        <span class="n">body</span><span class="o">=</span><span class="s2">"This is the body of a great post"</span><span class="p">,</span>
-</span><span class="hll">        <span class="n">comments</span><span class="o">=</span><span class="p">[</span>
-</span><span class="hll">            <span class="n">Comment</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">content</span><span class="o">=</span><span class="s2">"Amazing!"</span><span class="p">,</span> <span class="n">rating</span><span class="o">=</span><span class="mf">5.0</span><span class="p">),</span>
-</span><span class="hll">            <span class="n">Comment</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"2"</span><span class="p">,</span> <span class="n">content</span><span class="o">=</span><span class="s2">"Great!"</span><span class="p">,</span> <span class="n">rating</span><span class="o">=</span><span class="mf">4.5</span><span class="p">),</span>
-</span><span class="hll">        <span class="p">],</span>
-</span><span class="hll">    <span class="p">)</span>
-</span>
-    <span class="c1"># This persists one `Post` record and two `Comment` records</span>
-<span class="hll">    <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Post</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">post</span><span class="p">)</span>
-</span></code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>A single transaction is especially useful in <strong><em>Relational databases</em></strong>
-because each entity is a separate table.</p>
-</div>
 <h2 id="events">Events</h2>
 <p>Outside a Unit of Work, <code>add</code> commits at once. It stores the events the
 aggregate raised in the event store and clears them from the aggregate. Inside

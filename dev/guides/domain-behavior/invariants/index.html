@@ -5211,8 +5211,8 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 </span></code></pre></div>
 <p>Validation runs on every assignment because <code>__setattr__</code> intercepts every
 field assignment and runs the full pre-check → validate → post-check cycle. See
-<a href="../aggregate-mutation/#how-it-works">Aggregate Mutation</a> for the complete
-mechanism.</p>
+<a href="../../../concepts/philosophy/always-valid/#how-it-works">The Always-Valid Domain</a>
+for the complete mechanism.</p>
 <h3 id="entity-to-root-delegation">Entity-to-Root Delegation</h3>
 <p>When a child entity's attribute is changed, invariants fire on the <strong>root
 aggregate</strong>, not just the entity itself. This ensures that cross-entity
@@ -5395,7 +5395,8 @@ for the built-in codes.</p>
 <ul>
 <li><a href="../validations/">Validations</a>: Field-level constraints (Layer 1).</li>
 <li><a href="../status-transitions/">Status Transitions</a>: Enforcing state machine rules with the <code>Status</code> field.</li>
-<li><a href="../aggregate-mutation/">Aggregate Mutation</a>: The <code>__setattr__</code> mechanism that triggers invariants.</li>
+<li><a href="../aggregate-mutation/">Aggregate Mutation</a>: Changing state through methods on the aggregate.</li>
+<li><a href="../../../concepts/philosophy/always-valid/#how-it-works">How assignments are checked</a>: The <code>__setattr__</code> mechanism that triggers invariants.</li>
 <li><a href="../domain-services/">Domain Services</a>: Cross-aggregate invariants in domain services.</li>
 </ul>
 <p><strong>Patterns:</strong> <a href="../../../patterns/validation-layering/">Validation Layering</a>: Choosing the right layer for each kind of validation rule.</p>

@@ -4007,11 +4007,9 @@ handler stays with <code>Order</code>, the aggregate that owns the event, and is
 <code>AwardPoints</code> command. <code>CustomerLoyalty</code>'s own command handler updates the
 points. You can deploy, scale, and test <code>Order</code> and <code>CustomerLoyalty</code> on
 their own.</p>
-<p>Events are delivered at least once, so the same <code>OrderPlaced</code> can arrive
-twice. The command carries the order id, and the loyalty command handler
-returns without changes when it has already applied that order. The
-<a href="../../guides/consume-state/event-handlers/">event handlers guide</a> covers this
-hand-off in detail.</p>
+<p>The same <code>OrderPlaced</code> can arrive twice, so the loyalty command handler returns
+without changes when it has already applied that order, as
+<a href="../idempotent-event-handlers/">Idempotent Event Handlers</a> describes.</p>
 <hr />
 <h2 id="the-two-aggregate-rule">The two-aggregate rule</h2>
 <p>A rule of thumb: <strong>if an operation looks like it has to change two aggregates,

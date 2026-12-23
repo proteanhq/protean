@@ -5239,7 +5239,7 @@ aggregate back to the repository, committing changes within the Unit of Work.</p
         <span class="k">return</span> <span class="n">account</span><span class="o">.</span><span class="n">id</span>
 </code></pre></div>
 <h3 id="asynchronous-processing">Asynchronous Processing</h3>
-<p>When commands are processed asynchronously (the default behavior), the command handler's return value is not passed back to the caller. Instead, the domain's <code>process</code> method returns the position of the command in the event store. Inside a unit of work, a <code>sql</code> event store that shares the <code>default</code> database holds the command until the commit, and <code>process</code> returns <code>None</code>:</p>
+<p>When commands are processed asynchronously, the command handler's return value is not passed back to the caller. Instead, the domain's <code>process</code> method returns the position of the command in the event store. Inside a unit of work, a <code>sql</code> event store that shares the <code>default</code> database holds the command until the commit, and <code>process</code> returns <code>None</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">submit_registration</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
     <span class="c1"># Process command asynchronously (default)</span>
     <span class="n">position</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">command</span><span class="p">)</span>  <span class="c1"># or domain.process(command, asynchronous=True)</span>
@@ -5247,15 +5247,9 @@ aggregate back to the repository, committing changes within the Unit of Work.</p
 </code></pre></div>
 <p>In asynchronous processing, commands are handled in the background by the Protean Engine, and any return values from the command handler are ignored.</p>
 <h3 id="configuring-default-processing-behavior">Configuring Default Processing Behavior</h3>
-<p>The default command processing behavior can be configured in the domain's configuration:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># ...</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span><span class="w">  </span><span class="c1"># or "async"</span>
-<span class="c1"># ...</span>
-</code></pre></div>
-<p>When set to <code>"sync"</code>, every command is handled at once, except one submitted
-with <code>asynchronous=True</code> while a Unit of Work is active. That command runs after
-the Unit of Work commits, in its own Unit of Work. When set to <code>"async"</code>,
-commands are queued for the server unless submitted with <code>asynchronous=False</code>.</p>
+<p>See
+<a href="../commands/#synchronous-vs-asynchronous-processing">Synchronous vs Asynchronous Processing</a>
+to set the mode for the whole domain.</p>
 <h2 id="idempotency-in-handlers">Idempotency in Handlers</h2>
 <p>When a command is submitted with an idempotency key (via
 <code>domain.process(command, idempotency_key="...")</code>), the key is available in the
@@ -5290,22 +5284,9 @@ handler through the command's metadata:</p>
 event-sourced aggregate strategies, see the
 <a href="../../../patterns/command-idempotency/">Command Idempotency</a> pattern guide.</p>
 <h2 id="unit-of-work">Unit of Work</h2>
-<p>Each command handler method runs within a <code>UnitOfWork</code> context. If the method
-completes successfully, Protean commits all changes. If the method raises an
-exception, Protean rolls everything back.</p>
-<p>For details on how the Unit of Work pattern works, see the
-<a href="../unit-of-work/">Unit of Work</a> guide.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Change one aggregate per transaction. The Unit of Work does not enforce
-this design rule: it commits every aggregate it holds. When aggregates of
-more than one class raise events in one Unit of Work, it logs this warning:
-"Multiple aggregate types modified in a single UnitOfWork". See
-<a href="../unit-of-work/#one-transaction-one-aggregate">One transaction, one aggregate</a>. A Command Handler method can load multiple
-aggregates to perform the business process, but should never persist more
-than one at a time. Other aggregates should be synced eventually through
-domain events.</p>
-</div>
+<p>Each command handler method runs in a Unit of Work, which commits every
+aggregate that <code>add()</code> saved in it. See
+<a href="../unit-of-work/#one-transaction-one-aggregate">One transaction, one aggregate</a>.</p>
 <h2 id="error-handling">Error Handling</h2>
 <p>Error handling differs between synchronous and asynchronous command processing:</p>
 <ul>
@@ -5316,7 +5297,7 @@ domain events.</p>
   caller is responsible for catching and handling the exception.</p>
 </li>
 <li>
-<p><strong>Asynchronous</strong> (default): The Protean Engine catches exceptions during
+<p><strong>Asynchronous</strong>: The Protean Engine catches exceptions during
   background processing and invokes the handler's <code>handle_error</code> class method
   (if defined). Since there is no caller waiting for a response, the
   <code>handle_error</code> hook is the only mechanism for custom error recovery. See

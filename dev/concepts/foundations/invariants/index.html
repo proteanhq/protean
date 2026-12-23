@@ -1393,34 +1393,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="The Always-Valid Guarantee">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#batching-changes-with-atomic_change" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Batching Changes with atomic_change
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#why-this-matters" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why This Matters
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3459,34 +3431,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="The Always-Valid Guarantee">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#batching-changes-with-atomic_change" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Batching Changes with atomic_change
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#why-this-matters" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why This Matters
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3611,110 +3555,24 @@ to satisfy a set of invariants.</p>
 <p><strong>Aggregate-level invariants</strong>: Rules spanning multiple objects within the aggregate cluster. The sum of line item totals must equal the order total. A reservation cannot overlap with another reservation for the same resource. These are the invariants that define why certain objects are grouped into the same aggregate.</p>
 </li>
 <li>
-<p><strong>Cross-aggregate invariants</strong>: Rules spanning multiple aggregates. An order can only be placed if the customer's credit limit allows it, but the customer and the order are separate aggregates. A single transaction cannot enforce these invariants, so you enforce them through eventual consistency via <a href="../../building-blocks/events/">domain events</a>.</p>
+<p><strong>Cross-aggregate invariants</strong>: Rules spanning multiple aggregates. A rule that reads another aggregate, such as "the customer's credit limit covers this order", is checked in a <a href="../../building-blocks/domain-services/">domain service</a>, which is Layer 4 in <a href="../../../patterns/validation-layering/#layer-4-handler-and-service-guards">Validation Layering</a>. A rule that changes two aggregates uses <a href="../../building-blocks/events/">domain events</a>, as <a href="../../../patterns/one-aggregate-per-transaction/">One Aggregate Per Transaction</a> describes.</p>
 </li>
 </ul>
 <h2 id="the-always-valid-guarantee">The Always-Valid Guarantee</h2>
-<p>Protean enforces a strict design principle: <strong>an aggregate cluster can never
-exist in an invalid state.</strong> Protean checks the field constraints, value object
-rules, and aggregate invariants you define after every single field change.
-They hold at all times, and you do not need to ask for validation explicitly.</p>
-<p>This works because Protean intercepts every attribute assignment on aggregates
-and entities. When you write <code>order.total_amount = 50.0</code>, the framework
-automatically:</p>
-<ol>
-<li><strong>Runs pre-invariants</strong> (<code>@invariant.pre</code>) on the aggregate root before
-   the field is set.</li>
-<li><strong>Validates the field value</strong> against its type, constraints (<code>required</code>,
-   <code>max_length</code>, <code>min_value</code>, <code>choices</code>), and any custom validators.</li>
-<li><strong>Sets the field.</strong></li>
-<li><strong>Runs post-invariants</strong> (<code>@invariant.post</code>) on the aggregate root after
-   the field is set.</li>
-</ol>
-<p>If any check fails, a <code>ValidationError</code> is raised and the field is not
-changed. The aggregate stays in its previous valid state.</p>
-<p>This enforcement is <strong>recursive across the entire aggregate cluster.</strong> When an
-invariant runs on the aggregate root, Protean also runs invariants on all
-associated entities (via <code>HasOne</code> and <code>HasMany</code>). A child entity deep within
-the cluster cannot silently violate its own invariants. They are checked
-whenever the aggregate root's invariants are checked.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">invariant</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">total_amount</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
-
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">total_must_equal_sum_of_items</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="n">expected</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">subtotal</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">)</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">total_amount</span> <span class="o">!=</span> <span class="n">expected</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"_entity"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Total should be sum of item prices"</span><span class="p">]})</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">subtotal</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">change_total_alone</span><span class="p">():</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
-        <span class="n">total_amount</span><span class="o">=</span><span class="mf">100.0</span><span class="p">,</span>
-        <span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">subtotal</span><span class="o">=</span><span class="mf">60.0</span><span class="p">),</span> <span class="n">OrderItem</span><span class="p">(</span><span class="n">subtotal</span><span class="o">=</span><span class="mf">40.0</span><span class="p">)],</span>
-    <span class="p">)</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># This raises ValidationError -- the invariant fires immediately</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">total_amount</span> <span class="o">=</span> <span class="mf">50.0</span>  <span class="c1"># But items sum to 100.0</span>
-    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="o">.</span><span class="n">messages</span><span class="p">[</span><span class="s2">"_entity"</span><span class="p">])</span>  <span class="c1"># ['Total should be sum of item prices']</span>
-
-    <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">total_amount</span>  <span class="c1"># Still 100.0</span>
-</code></pre></div>
-<h3 id="batching-changes-with-atomic_change">Batching Changes with <code>atomic_change</code></h3>
-<p>Sometimes you need to make multiple related changes that would individually
-violate an invariant but are collectively valid. Protean provides the
-<code>atomic_change</code> context manager for this:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.aggregate</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_change</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">change_total_with_items</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-    <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">total_amount</span> <span class="o">=</span> <span class="mf">120.0</span>  <span class="c1"># Would fail invariant alone</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">subtotal</span><span class="o">=</span><span class="mi">20</span><span class="p">))</span>  <span class="c1"># But together they're consistent</span>
-    <span class="c1"># Invariants checked ONCE on exit -- both changes are valid together</span>
-</code></pre></div>
-<p>Inside the block, invariant checks are suspended. A pre-check runs on entry
-and a post-check runs on exit. If the post-check fails, a <code>ValidationError</code>
-is raised.</p>
-<h3 id="why-this-matters">Why This Matters</h3>
-<p>The always-valid guarantee means you can mutate aggregates safely anywhere in
-your code without worrying about putting them into an inconsistent state. You
-don't need to remember to call a <code>validate()</code> method. You don't need to check
-validity before persisting. The aggregate refuses to accept invalid
-changes.</p>
-<p>The always-valid guarantee has several consequences for application design:</p>
-<ul>
-<li><strong>Named methods on aggregates are safe by default</strong>: A method like
-  <code>order.place()</code> can set multiple fields, and Protean checks invariants on
-  each assignment to catch any inconsistency (or use <code>atomic_change</code> for
-  batched mutations).</li>
-<li><strong>Handlers can't corrupt domain state</strong>: Even if a command handler sets
-  fields directly rather than using named methods, invariants will still fire.</li>
-<li><strong>Testing is simpler</strong>: You can test invariants by directly setting fields
-  and asserting that <code>ValidationError</code> is raised. No need to go through
-  handlers or repositories.</li>
-</ul>
+<p>An aggregate cluster can never exist in an invalid state, because Protean checks
+its rules on every field assignment, as
+<a href="../../philosophy/always-valid/#how-it-works">How it works</a> describes. To change
+several fields that are valid only together, use
+<a href="../../../guides/domain-behavior/invariants/#atomic-changes"><code>atomic_change</code></a>.</p>
 <h2 id="invariants-define-aggregate-boundaries">Invariants Define Aggregate Boundaries</h2>
 <p>The most important design principle for aggregates is this: <strong>group together the data that must be consistent to enforce an invariant.</strong></p>
 <p>If two pieces of data never need to be consistent within the same transaction, they likely belong in different aggregates. If they do need to be consistent, they must be in the same aggregate so that invariants can be checked atomically.</p>
 <p>This is why aggregates should be small. The fewer invariants an aggregate enforces, the smaller its consistency boundary, and the less contention it creates in a concurrent system.</p>
 <h2 id="invariants-and-domain-events">Invariants and Domain Events</h2>
-<p>When invariants span aggregate boundaries, they cannot be enforced
-synchronously. Instead, one aggregate raises an event, and another aggregate
-reacts by enforcing its own invariants based on the event data. This leads to
-eventual consistency, a deliberate trade-off between strict transactional
-consistency and system scalability.</p>
+<p>When a rule changes two aggregates, the first aggregate raises an event. The
+second aggregate reacts by enforcing its own invariants based on the event data.
+This leads to eventual consistency, a deliberate trade-off between strict
+transactional consistency and system scalability.</p>
 <p>For example, when an <code>Order</code> is placed, it raises an <code>OrderPlaced</code> event. An event handler for the <code>Inventory</code> aggregate reacts by checking whether sufficient stock exists and reserving it. If stock is insufficient, the inventory aggregate raises its own event, which may trigger a compensation action on the order.</p>
 <h2 id="further-reading">Further Reading</h2>
 <ul>

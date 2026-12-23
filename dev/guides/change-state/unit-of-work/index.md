@@ -104,22 +104,9 @@ Nesting happens most often through composition: a command handler calls an appli
 
 ### Why joining, not independent inner transactions
 
-Protean **does not support independent inner transactions**: a nested UoW cannot commit or roll back on its own, and there is no savepoint to partially roll back to. Protean leaves them out on purpose, for three reasons.
-
-Independent inner transactions are a real database tool. A savepoint lets an inner scope roll back on its own; a separate (suspend-and-new) transaction lets an inner scope commit even if the outer later rolls back. Protean's Unit of Work supports neither:
-
-- **It is an infrastructure concern, not a domain one**: A savepoint or a sub-transaction is a persistence-layer mechanism. The domain-layer Unit of Work exists to keep one aggregate consistent for one use case, and the aggregate is the consistency boundary. Sub-transactions do not belong at that layer.
-- **Uniformity across adapters**: Not every adapter can offer savepoints or sub-transactions: the Memory adapter has no savepoints and Elasticsearch has no transactions at all. Exposing savepoints would make a Unit of Work behave differently per adapter and break the "write once, run on any adapter" promise.
-- **Simplicity, and it keeps your design honest**: There are no savepoint stacks or partial-rollback rules to reason about, because a Unit of Work is one transaction, all-or-nothing. And when you find yourself reaching for an inner transaction, it is usually a signal to re-examine the aggregate boundary rather than paper over it, which keeps the model sustainable as it grows.
-
-Note that Protean does not *forbid* nesting. Raising an error would break legitimate composition, like an application service called from a command handler. A nested Unit of Work *joins* the outer one, so you get the correct single-transaction behavior automatically. You cannot express an independent inner commit. When you genuinely need the effect of an inner transaction, model it explicitly:
-
-- for cross-aggregate coordination, raise a domain event and let a separate handler (in its own UoW) react;
-- for a durable side-effect that must survive a rollback (an audit record, say), use the outbox or a write outside the UnitOfWork.
+A nested Unit of Work cannot commit or roll back on its own, and [ADR-0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md) gives the reasons. To coordinate with another aggregate, raise a domain event and let a separate handler react in its own Unit of Work. Write a side effect that must survive a rollback, such as an audit record, outside the Unit of Work.
 
 If a nested Unit of Work fails, the whole transaction rolls back at commit, even when your code catches the error. A common case is a handler that calls `domain.process(..., asynchronous=False)`, catches the exception the inner handler raised, and continues. When the outer block then ends normally, its commit rolls everything back and raises that same exception, so the caller sees the real cause. An explicit `nested_uow.rollback()` with no exception does the same and raises `TransactionError`. To avoid this, let the exception propagate, or do the work that can fail outside the outer Unit of Work.
-
-See [ADR-0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md) for the rationale.
 
 ## What happens during commit
 
@@ -194,14 +181,11 @@ Call `add()` after the last change. `add()` writes the aggregate as it is at tha
 
 ## One transaction, one aggregate
 
-**Never enclose updates to multiple aggregates in a single Unit of Work.** Aggregates are consistency boundaries. Each transaction should modify at most one aggregate.
+A Unit of Work commits every aggregate that `add()` saved in it. When aggregates of more than one class raise events in one Unit of Work, the commit logs this warning: "Multiple aggregate types modified in a single UnitOfWork".
 
-Cross-aggregate state changes are coordinated through domain events and eventual consistency:
+The commit appends the events to the event store. A broker receives them through the outbox when the outbox is on.
 
-- **Step 1:** A command handler mutates and persists Aggregate A. The UoW commits the changes and dispatches the events raised by Aggregate A.
-- **Step 2:** An event handler (running in its own UoW) reacts to the event, loads Aggregate B, mutates it, and persists the changes.
-
-With this pattern, each aggregate is always persisted in its own transaction. A failed transaction therefore cannot leave one aggregate partly updated.
+Change one aggregate in each Unit of Work. [One Aggregate Per Transaction](https://docs.proteanhq.com/dev/patterns/one-aggregate-per-transaction/index.md) shows how to split a change that spans several aggregates.
 
 ## Multi-provider sessions
 
@@ -209,11 +193,7 @@ When your domain uses multiple database providers (e.g., PostgreSQL for transact
 
 ## Database transaction capabilities
 
-The UoW relies on the underlying database provider's transaction support.
-
-- **Full transactions** (e.g., PostgreSQL, SQLite): Changes are atomic, commit succeeds entirely or rolls back entirely.
-- **Simulated transactions** (e.g., Memory adapter in tests): Rollback discards the UoW's changes, and only commit writes them to the store. Commit and rollback hold only within one process, and nothing is durable. A debug-level log message notes this limitation.
-- **No transaction support**: The UoW logs a warning and proceeds. Changes are persisted but not guaranteed to be atomic.
+The atomicity of a commit depends on the database provider. See [Aggregate persistence](https://docs.proteanhq.com/dev/reference/guarantees/#aggregate-persistence) for each adapter. On a provider that does not support transactions, such as Elasticsearch, the Unit of Work logs a warning and proceeds.
 
 ## Optimistic concurrency
 
@@ -260,5 +240,5 @@ See also
 
 **Error handling:**
 
-- [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry): Automatic version conflict retry in async handlers.
+- [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry): Automatic version conflict retry in a handler that is not nested in another Unit of Work.
 - [Optimistic Concurrency as a Design Tool](https://docs.proteanhq.com/dev/patterns/optimistic-concurrency-as-design-tool/index.md): Classify version conflicts by business meaning.

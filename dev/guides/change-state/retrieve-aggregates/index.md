@@ -787,30 +787,7 @@ Returns the number of objects deleted.
 
 ## ResultSet
 
-The `.all()` method returns a `ResultSet` instance. This class prevents DAO-specific data structures from leaking into the domain layer.
-
-### Attributes
-
-- **`offset`**: The current offset (zero-indexed)
-- **`limit`**: The number of items requested
-- **`total`**: Total number of items matching the query (across all pages)
-- **`items`**: List of result entity objects in the current page
-
-### Properties
-
-- **`first`**: First item, or `None` if empty
-- **`last`**: Last item, or `None` if empty
-- **`has_next`**: `True` if more pages exist beyond the current one
-- **`has_prev`**: `True` if this page has items and is not the first page
-- **`page`**: Current page number (1-indexed)
-- **`page_size`**: Number of items per page (alias for `limit`; `None` when unlimited)
-- **`total_pages`**: Total number of pages (0 when no results)
-
-### Methods
-
-- **`to_dict()`**: Returns the result as a dictionary with `offset`, `limit`, `total`, `page`, `page_size`, `total_pages`, `has_next`, `has_prev`, and `items` keys.
-
-A ResultSet also supports `bool()` (truthy if items exist), `iter()` (iterate over items), and `len()` (number of items in the current page, not the total).
+The `.all()` method returns a `ResultSet` instance. This class prevents DAO-specific data structures from leaking into the domain layer. [`ResultSet`](https://docs.proteanhq.com/dev/api/queryset/#resultset) in the API reference lists its attributes, properties and methods.
 
 ```
 In [1]: result = repository.query.all()

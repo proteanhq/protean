@@ -4,16 +4,7 @@ DDD CQRS ES
 
 A core DDD principle is that domain objects should be **always valid**. It should be impossible to construct or mutate an aggregate, entity, or value object into a state that violates its rules. Protean enforces this guarantee starting at the field level: every field declaration carries constraints that are checked automatically on construction and on every subsequent assignment.
 
-Field-level validation is the **first layer** of a broader validation architecture. Protean organizes validation into four layers, each catching a different category of invalid state:
-
-| Layer                          | What it validates                       | Where it lives                                                                                                                                                                                      |
-| ------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1, Field constraints**       | Type, format, range, required           | Field declarations (this guide)                                                                                                                                                                     |
-| **2, Value object invariants** | Concept-level rules (e.g. email format) | [`@invariant.post` on VOs](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                                                                                               |
-| **3, Aggregate invariants**    | Business rules, cross-field consistency | [`@invariant` on aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                                                                                             |
-| **4, Handler/service guards**  | Authorization, cross-aggregate checks   | [Command handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md), [domain services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md) |
-
-Each layer trusts the lower-numbered layers and adds what they don't cover. This guide focuses on Layer 1, field constraints, built-in validators, and custom validators. For the complete picture, see the [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) pattern.
+Field constraints are the first of the four validation layers that [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) describes.
 
 ## Field Restrictions
 
@@ -71,12 +62,7 @@ ValidationError: {'account_type': ["Input should be 'SAVINGS' or 'CURRENT'"]}
 
 Every Protean field also has options that help constrain the field value. For example, we can specify that the field is mandatory with the `required` option and stores a unique value with the `unique` option.
 
-The four options to constrain values are:
-
-- **`required`**: Indicates if the field is required (must have a value). If `True`, the field is not allowed to be blank. The default is `False` for a field function such as `String()`. A plain annotation such as `code: str` is required.
-- **`identifier`**: If True, the field is an identifier for the entity. These fields are `unique` and `required` by default. An identifier that Protean generates, such as an `Auto` field or an `Identifier` field with no default, is not required.
-- **`unique`**: Indicates if the field values must be unique within the repository. If `True`, this field's value is validated to be unique among all entities of same category.
-- **`choices`**: A set of allowed choices for the field value, supplied as an `Enum` or `list`.
+[Field arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) defines these options, along with `identifier` and `choices`.
 
 Note
 
@@ -193,12 +179,7 @@ For domain-concept validation (e.g. "an email must have a valid format"), consid
 
 ## How It Works
 
-A value object is immutable: an assignment after construction raises `IncorrectUsageError`. An aggregate or entity validates its fields at two points:
-
-1. **On construction**: Protean validates all fields when the object is created. After field validation passes, any `@invariant.post` methods run.
-1. **On attribute assignment**: Every `self.field = value` goes through `__setattr__`, which triggers field validation. If the value doesn't match the field's type or constraints, a `ValidationError` is raised immediately. The assignment never takes effect.
-
-This means an aggregate can never hold an invalid field value, even momentarily. The "always valid" guarantee is enforced at the Python runtime level, not just at persistence time.
+A value object is immutable: an assignment after construction raises `IncorrectUsageError`. For an aggregate or entity, see [how Protean checks each assignment](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#how-it-works).
 
 ______________________________________________________________________
 

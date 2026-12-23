@@ -464,7 +464,7 @@ In event-sourced aggregates, the method validates and raises the event, while th
 
 ### The `atomic_change` Context Manager
 
-When multiple state changes must happen together without triggering intermediate invariant checks, Protean provides `atomic_change`:
+[`atomic_change`](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/#atomic-changes) holds the invariant checks until its block ends:
 
 ```
 from protean import Aggregate, Domain, Entity, atomic_change, invariant
@@ -503,8 +503,6 @@ class Order(Aggregate):
         if self.total != sum(item.line_total for item in self.items):
             raise ValidationError({"total": ["Total must match the order items"]})
 ```
-
-Without `atomic_change`, emptying `items` would fail the `total_must_match_items` invariant before the new items and total are in place. Inside the block the checks wait until the block ends.
 
 `restructure_order` is still an encapsulated method on the aggregate. The handler doesn't need to know about `atomic_change`. It calls `order.restructure_order(...)`, and the aggregate groups its changes with `atomic_change` inside that method.
 

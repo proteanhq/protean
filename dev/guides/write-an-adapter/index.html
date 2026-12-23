@@ -4549,6 +4549,36 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#register-an-adapter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Register an adapter
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-the-conformance-suite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run the conformance suite
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -4636,6 +4666,34 @@ and Protean logs a warning when it does.</p>
 <li><a href="database/">Write a Database Adapter</a>: implement the database Ports for a
   new database.</li>
 </ul>
+<h2 id="register-an-adapter">Register an adapter</h2>
+<p>Each guide shows the <code>register()</code> function and the entry point for its Port.
+These steps are the same for every Port.</p>
+<p>After you edit <code>pyproject.toml</code>, run <code>uv sync --all-extras --all-groups</code>. The
+installed package then lists the new entry point.</p>
+<p>The example module in each guide also calls <code>register()</code> when it is imported, so
+a test run can load it as a pytest plugin. Leave that call out of your adapter.</p>
+<p>When the adapter needs an optional extra, such as a client library, put
+<code>register()</code> in the Port's <code>__init__.py</code>, such as
+<code>src/protean/adapters/cache/__init__.py</code>, and point the entry point at it. The
+registry stores the class's dotted path, so registering the name does not import
+the client library. Without the extra, looking up the name then fails on the
+missing module instead of reporting an unknown name.</p>
+<h2 id="run-the-conformance-suite">Run the conformance suite</h2>
+<p>Each Port has a conformance suite that checks an adapter against the Port and
+against each flag the adapter declares. Run it from a source checkout of
+Protean. The wheel that <code>pip install protean</code> fetches does not include the
+<code>tests/</code> folder.</p>
+<p>Each guide gives the <code>protean test test-adapter</code> command for its Port. In that
+command, <code>&lt;name&gt;</code> is the name <code>register()</code> uses. The command prints a row for the
+tests that need no flag and a row for each flag the adapter declares. Each flag
+the adapter does not declare shows as <code>SKIP (not declared)</code>. When the adapter
+needs a connection URI or other settings, pass <code>--uri</code> or <code>--config</code>.</p>
+<p>The command finds the adapter through its entry point, so the adapter must be
+installed. The example in each guide is not installed, so its test run puts the
+example's folder on <code>PYTHONPATH</code> and loads the module as a pytest plugin.</p>
+<p><a href="../../reference/testing/conformance/#cli-protean-test-test-adapter">Adapter Conformance Testing</a>
+lists every option of the command.</p>
 
 
 

@@ -4800,44 +4800,8 @@ should be impossible to construct or mutate an aggregate, entity, or value
 object into a state that violates its rules. Protean enforces this guarantee
 starting at the field level: every field declaration carries constraints that
 are checked automatically on construction and on every subsequent assignment.</p>
-<p>Field-level validation is the <strong>first layer</strong> of a broader validation
-architecture. Protean organizes validation into four layers, each catching
-a different category of invalid state:</p>
-<table>
-<thead>
-<tr>
-<th>Layer</th>
-<th>What it validates</th>
-<th>Where it lives</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>1, Field constraints</strong></td>
-<td>Type, format, range, required</td>
-<td>Field declarations (this guide)</td>
-</tr>
-<tr>
-<td><strong>2, Value object invariants</strong></td>
-<td>Concept-level rules (e.g. email format)</td>
-<td><a href="../invariants/"><code>@invariant.post</code> on VOs</a></td>
-</tr>
-<tr>
-<td><strong>3, Aggregate invariants</strong></td>
-<td>Business rules, cross-field consistency</td>
-<td><a href="../invariants/"><code>@invariant</code> on aggregates</a></td>
-</tr>
-<tr>
-<td><strong>4, Handler/service guards</strong></td>
-<td>Authorization, cross-aggregate checks</td>
-<td><a href="../../change-state/command-handlers/">Command handlers</a>, <a href="../domain-services/">domain services</a></td>
-</tr>
-</tbody>
-</table>
-<p>Each layer trusts the lower-numbered layers and adds what they don't cover. This
-guide focuses on Layer 1, field constraints, built-in validators, and custom
-validators. For the complete picture, see the <a href="../../../patterns/validation-layering/">Validation
-Layering</a> pattern.</p>
+<p>Field constraints are the first of the four validation layers that
+<a href="../../../patterns/validation-layering/">Validation Layering</a> describes.</p>
 <h2 id="field-restrictions">Field Restrictions</h2>
 <p>Field restrictions begin with the type of field chosen to represent an
 attribute.</p>
@@ -4887,22 +4851,8 @@ ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1"
 <p>Every Protean field also has options that help constrain the field value.
 For example, we can specify that the field is mandatory with the <code>required</code>
 option and stores a unique value with the <code>unique</code> option.</p>
-<p>The four options to constrain values are:</p>
-<ul>
-<li><strong><code>required</code></strong>: Indicates if the field is required (must have a value). If
-<code>True</code>, the field is not allowed to be blank. The default is <code>False</code> for a field
-function such as <code>String()</code>. A plain annotation such as <code>code: str</code> is
-required.</li>
-<li><strong><code>identifier</code></strong>: If True, the field is an identifier for the entity. These
-fields are <code>unique</code> and <code>required</code> by default. An identifier that Protean
-generates, such as an <code>Auto</code> field or an <code>Identifier</code> field with no default,
-is not required.</li>
-<li><strong><code>unique</code></strong>: Indicates if the field values must be unique within the
-repository. If <code>True</code>, this field's value is validated to be unique among
-all entities of same category.</li>
-<li><strong><code>choices</code></strong>: A set of allowed choices for the field value, supplied as an
-<code>Enum</code> or <code>list</code>.</li>
-</ul>
+<p><a href="../../../reference/fields/arguments/">Field arguments</a> defines these options,
+along with <code>identifier</code> and <code>choices</code>.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Note that some constraints, like uniqueness, will only be enforced when the
@@ -5058,19 +5008,8 @@ guidance on choosing the right layer.</p>
 </div>
 <h2 id="how-it-works">How It Works</h2>
 <p>A value object is immutable: an assignment after construction raises
-<code>IncorrectUsageError</code>. An aggregate or entity validates its fields at two
-points:</p>
-<ol>
-<li><strong>On construction</strong>: Protean validates all fields when the object is created.
-   After field validation passes, any <code>@invariant.post</code> methods run.</li>
-<li><strong>On attribute assignment</strong>: Every <code>self.field = value</code> goes through
-   <code>__setattr__</code>, which triggers field validation. If the value doesn't match
-   the field's type or constraints, a <code>ValidationError</code> is raised immediately.
-   The assignment never takes effect.</li>
-</ol>
-<p>This means an aggregate can never hold an invalid field value, even
-momentarily. The "always valid" guarantee is enforced at the Python runtime
-level, not just at persistence time.</p>
+<code>IncorrectUsageError</code>. For an aggregate or entity, see
+<a href="../../../concepts/philosophy/always-valid/#how-it-works">how Protean checks each assignment</a>.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

@@ -355,7 +355,7 @@ Refer to the [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/
 
 ## Defaults from other fields
 
-When an attribute's default depends on other attribute values, compute it in a factory classmethod named after the domain action. The factory computes the value only when the caller passes `None`, and returns `cls(...)`:
+Compute a default that depends on other attributes in a factory classmethod, by the rule in [Defaults from other fields](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) in the aggregates guide:
 
 ```
 from datetime import datetime
@@ -375,7 +375,7 @@ class Duration(ValueObject):
         return cls(start=start, end=end, total_seconds=total_seconds)
 ```
 
-`Duration.between` sets `total_seconds` to `3600.0` for a start and end one hour apart. A `total_seconds` that the caller passes stays. Field validation and the `post` invariants check the computed value like any other argument.
+`Duration.between` sets `total_seconds` to `3600.0` for a start and end one hour apart.
 
 ## Equality
 

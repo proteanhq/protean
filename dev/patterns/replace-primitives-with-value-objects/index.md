@@ -311,86 +311,14 @@ ______________________________________________________________________
 
 ## How Protean Supports This
 
-### The `ValueObject` Field
+The value objects guide shows each mechanic:
 
-Protean's `ValueObject` association field embeds a value object directly inside an aggregate or entity:
-
-```
-class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address)
-```
-
-The value object is stored as part of the aggregate's data. When the aggregate is persisted, the value object's fields are persisted alongside it. When loaded, the value object is reconstructed automatically.
-
-### Immutability Is Enforced
-
-Protean enforces immutability on value objects. After construction, fields cannot be changed:
-
-```
-def change_email():
-    email = Email(address="user@example.com")
-    email.address = "other@example.com"  # Raises IncorrectUsageError
-```
-
-To "change" a value object, you replace it entirely:
-
-```
-def move_customer(customer):
-    customer.shipping_address = Address(
-        street="789 Pine St",
-        city="Oakland",
-        state="CA",
-        postal_code="94607",
-        country="US",
-    )
-```
-
-This aligns with the DDD principle: value objects are replaced, not mutated.
-
-### No Identity Allowed
-
-Protean explicitly rejects identifier fields on value objects:
-
-```
-# fragment
-class Money(ValueObject):
-    id: Auto(identifier=True)  # Raises IncorrectUsageError
-    amount: Float()
-    currency: String()
-```
-
-This enforces the distinction between entities (which have identity) and value objects (which are defined by their attributes).
-
-### Equality by Value
-
-Two value objects with the same attributes are equal:
-
-```
-money1 = Money(amount=100.0, currency="USD")
-money2 = Money(amount=100.0, currency="USD")
-
-assert money1 == money2  # True: same attributes, same value object
-```
-
-This is automatic in Protean. You don't need to implement `__eq__`.
-
-### Invariants on Value Objects
-
-Value objects support `@invariant.post`, just like aggregates:
-
-```
-class Percentage(ValueObject):
-    value: Float(required=True)
-
-    @invariant.post
-    def must_be_between_zero_and_hundred(self):
-        if not (0 <= self.value <= 100):
-            raise ValidationError({"value": ["Percentage must be between 0 and 100"]})
-```
-
-The invariant fires at construction time. An invalid `Percentage` cannot exist.
+- [Embedding value objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#embedding-value-objects): Hold a value object in an aggregate or entity.
+- [Immutability](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#immutability): What happens when code assigns to a field after construction.
+- [Replacing fields](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#replacing-fields): Build a changed copy.
+- [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#identity): Why an identifier field is refused.
+- [Equality](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#equality): How two value objects compare.
+- [Invariants](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#invariants): Rules that a value object checks at construction.
 
 ______________________________________________________________________
 

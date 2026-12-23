@@ -2647,45 +2647,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="ResultSet">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#attributes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Attributes
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#properties" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Properties
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#methods" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Methods
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -5517,45 +5478,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="ResultSet">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#attributes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Attributes
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#properties" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Properties
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#methods" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Methods
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -6383,32 +6305,9 @@ callbacks and validations:</p>
 <p>Returns the number of objects deleted.</p>
 <h2 id="resultset">ResultSet</h2>
 <p>The <code>.all()</code> method returns a <code>ResultSet</code> instance. This class prevents
-DAO-specific data structures from leaking into the domain layer.</p>
-<h3 id="attributes">Attributes</h3>
-<ul>
-<li><strong><code>offset</code></strong>: The current offset (zero-indexed)</li>
-<li><strong><code>limit</code></strong>: The number of items requested</li>
-<li><strong><code>total</code></strong>: Total number of items matching the query (across all pages)</li>
-<li><strong><code>items</code></strong>: List of result entity objects in the current page</li>
-</ul>
-<h3 id="properties">Properties</h3>
-<ul>
-<li><strong><code>first</code></strong>: First item, or <code>None</code> if empty</li>
-<li><strong><code>last</code></strong>: Last item, or <code>None</code> if empty</li>
-<li><strong><code>has_next</code></strong>: <code>True</code> if more pages exist beyond the current one</li>
-<li><strong><code>has_prev</code></strong>: <code>True</code> if this page has items and is not the first page</li>
-<li><strong><code>page</code></strong>: Current page number (1-indexed)</li>
-<li><strong><code>page_size</code></strong>: Number of items per page (alias for <code>limit</code>; <code>None</code> when unlimited)</li>
-<li><strong><code>total_pages</code></strong>: Total number of pages (0 when no results)</li>
-</ul>
-<h3 id="methods">Methods</h3>
-<ul>
-<li><strong><code>to_dict()</code></strong>: Returns the result as a dictionary with <code>offset</code>,
-  <code>limit</code>, <code>total</code>, <code>page</code>, <code>page_size</code>, <code>total_pages</code>, <code>has_next</code>,
-  <code>has_prev</code>, and <code>items</code> keys.</li>
-</ul>
-<p>A ResultSet also supports <code>bool()</code> (truthy if items exist), <code>iter()</code> (iterate
-over items), and <code>len()</code> (number of items in the current page, not the total).</p>
+DAO-specific data structures from leaking into the domain layer.
+<a href="../../../api/queryset/#resultset"><code>ResultSet</code></a> in the API reference lists its
+attributes, properties and methods.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>repository.query.all<span class="o">()</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>result

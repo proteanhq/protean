@@ -1265,72 +1265,33 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#configuration" class="md-nav__link">
+  <a href="#strategies" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Configuration
+        Strategies
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Configuration">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#strategy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Strategy
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#type" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Type
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#fields" class="md-nav__link">
+  <a href="#identity-types" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fields
+        Identity types
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Fields">
+    <nav class="md-nav" aria-label="Identity types">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#automatic-identity-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Automatic Identity field
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#no-composite-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        No Composite keys
+        Automatic identity field
       
     </span>
   </a>
@@ -1343,10 +1304,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#element-level-identity-customization" class="md-nav__link">
+  <a href="#declarations-that-generate-a-value" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Element-level Identity Customization
+        Declarations that generate a value
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
       
     </span>
   </a>
@@ -5880,72 +5852,33 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#configuration" class="md-nav__link">
+  <a href="#strategies" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Configuration
+        Strategies
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Configuration">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#strategy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Strategy
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#type" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Type
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#fields" class="md-nav__link">
+  <a href="#identity-types" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Fields
+        Identity types
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Fields">
+    <nav class="md-nav" aria-label="Identity types">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
   <a href="#automatic-identity-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Automatic Identity field
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#no-composite-keys" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        No Composite keys
+        Automatic identity field
       
     </span>
   </a>
@@ -5958,10 +5891,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#element-level-identity-customization" class="md-nav__link">
+  <a href="#declarations-that-generate-a-value" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Element-level Identity Customization
+        Declarations that generate a value
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
       
     </span>
   </a>
@@ -6041,193 +5985,201 @@
 <div class="admonition abstract">
 <p class="admonition-title">Applies to: DDD · CQRS · Event Sourcing</p>
 </div>
-<p>Protean generates identities close to the point of element creation. Generating
-an identity at the point of creation is a best practice as it ensures
-consistency, aligns with domain rules, simplifies logic, and supports
-distributed systems.</p>
-<p>Protean requires every element to satisfy all its invariants from the moment
-you create it, and generating identities on element creation helps meet this
-requirement.</p>
-<h2 id="configuration">Configuration</h2>
-<p>Identity options are specified at the Domain level with
-<a href="../../configuration/#identity_strategy">configuration attributes</a>.
-Protean uses the identity strategy and the identity type together to generate
-identity values.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
-<span class="n">identity_strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"uuid"</span>
-<span class="n">identity_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"string"</span>
-</code></pre></div>
-<h3 id="strategy">Strategy</h3>
-<p>The strategy for generating identity values.</p>
-<p>Since aggregates are essentially consistency boundaries, it is best to generate
-identities without external dependencies. UUIDs are the best mechanism to
-accomplish this without a central coordinating system, and are especially useful
-in distributed systems.</p>
-<p>The following strategies are supported for identity generation:</p>
-<ul>
-<li><strong>uuid</strong>: Identity is a uuid4 identifier. This is the default and preferred
-strategy.</li>
-<li><strong>function</strong>: Protean calls a function to generate identity values. You
-supply the function as <a href="../domain-constructor/#identity_function"><code>identity_function</code></a>
-when you construct the domain object.</li>
-</ul>
-<h3 id="type">Type</h3>
-<p>The type of the generated identity value. Supported identity types are
-<code>integer</code>, <code>string</code>, and <code>uuid</code>. Default is <code>string</code>.</p>
-<ul>
-<li>
-<p><strong><code>string</code></strong>: Everything that is castable to a string value
-is accepted. So UUIDs, integers, and string values like <code>user-234232234</code>
-are allowed.</p>
-</li>
-<li>
-<p><strong><code>integer</code></strong>: Anything that is castable to an integer
-is accepted. Strings like <code>1</code> are allowed. So are UUIDs because they can be
-represented as integer values. A SQL provider cannot store a UUID's 128-bit
-integer, so on SQL an <code>integer</code> identity needs the <code>function</code> strategy or an
-identifier declared as <code>field(identifier=True, default_factory=...)</code> (see
-<a href="../../configuration/#identity_type"><code>identity_type</code></a>).</p>
-</li>
-</ul>
-<div class="highlight"><pre><span></span><code>In [1]: import uuid
-
-In [2]: uuid.uuid4().int
-Out[2]: 154702789254628181204690697941965130883
-</code></pre></div>
-<ul>
-<li><strong><code>uuid</code></strong>: The added <code>id</code> and an <code>auto()</code> field annotated <code>uuid.UUID</code>
-hold a <code>uuid.UUID</code> object in Python. An <code>auto()</code> field annotated <code>str</code>, an
-<code>Auto</code> field and an <code>Identifier</code> field hold the UUID's text. <code>to_dict()</code>, event
-and command payloads write the text. For a field that holds the object, a
-constructor and a repository's <code>get()</code> accept the object or its text, and
-text that is not a UUID raises <code>ValidationError</code>. Compare an identity with a
-<code>UUID</code> or with <code>str(obj.id)</code>.
-Adapters that support a native UUID column store the identity as a UUID.
-For example, PostgreSQL has a built-in <code>UUID</code> data type (a 128-bit value,
-typically shown as a 36-character string), and the SQLAlchemy adapter maps this
-type to it for storage and indexing.</li>
-</ul>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Identity Strategy and Identity Type values have to be configured to
-work together. For example, the configured <code>identity_function</code> has to
-return values that match the type configured in <code>identity_type</code>.</p>
-</div>
-<p>An <code>auto()</code> field reads <code>identity_strategy</code> and <code>identity_type</code> whenever it
-generates a value. It reads <code>identity_function</code> under the <code>function</code> strategy.
-<code>Domain.init()</code> checks the field's annotation against <code>identity_type</code>: <code>str</code>
-fits <code>string</code>, <code>int</code> fits <code>integer</code>, and <code>uuid.UUID</code> or <code>str</code> fits <code>uuid</code>.
-Pydantic validates the generated value against the annotation.</p>
-<h2 id="fields">Fields</h2>
-<p>Protean holds identity values in <code>auto()</code> declarations and in <code>Auto</code> and
-<code>Identifier</code> fields.</p>
-<p>When the caller passes no value, Protean generates one for an <code>Auto</code> field and
-for an <code>Identifier(identifier=True)</code> field. A field with a <code>default</code> or a
-<code>default_factory</code> takes its default instead. A plain <code>Identifier()</code> with no
-default holds <code>None</code>. <code>Identifier</code> takes no <code>identity_*</code> options.</p>
-<p>Each entity and aggregate in Protean has to have a unique identity field. A
-field can be designated as the identity by setting <code>identifier=True</code>
-in its properties.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Auto</span><span class="p">,</span> <span class="n">String</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-<span class="hll">    <span class="n">user_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span>    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>protean.utils.reflection<span class="w"> </span>import<span class="w"> </span>attributes,<span class="w"> </span>declared_fields,<span class="w"> </span>id_field
-
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>list<span class="o">(</span>declared_fields<span class="o">(</span>User<span class="o">))</span>
-<span class="hll">Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'user_id'</span>,<span class="w"> </span><span class="s1">'name'</span><span class="o">]</span>
-</span>
-In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>id_field<span class="o">(</span>User<span class="o">)</span>.field_name
-<span class="hll">Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'user_id'</span>
-</span>
-In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>list<span class="o">(</span>attributes<span class="o">(</span>User<span class="o">))</span>
-Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'user_id'</span>,<span class="w"> </span><span class="s1">'name'</span>,<span class="w"> </span><span class="s1">'_version'</span><span class="o">]</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="o">)</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span>user.to_dict<span class="o">()</span>
-<span class="hll">Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'user_id'</span>:<span class="w"> </span><span class="s1">'9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'</span>,<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
-</span></code></pre></div>
-<h3 id="automatic-identity-field">Automatic Identity field</h3>
-<p>When no field sets <code>identifier=True</code>, Protean adds a field named <code>id</code> to the
-entity. Under the <code>uuid</code> strategy, the value it generates is a <code>str</code> under
-<code>identity_type = "string"</code>, an <code>int</code> under <code>"integer"</code> and a <code>uuid.UUID</code> under
-<code>"uuid"</code>. Protean converts a value the caller passes: UUID text becomes a
-<code>uuid.UUID</code> under <code>"uuid"</code>, and a <code>uuid.UUID</code> becomes text under <code>"string"</code>.
-Under <code>"integer"</code> the value keeps its type.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_length</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">sanitize</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>protean.utils.reflection<span class="w"> </span>import<span class="w"> </span>declared_fields,<span class="w"> </span>id_field
-
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>list<span class="o">(</span>declared_fields<span class="o">(</span>Person<span class="o">))</span>
-<span class="hll">Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'name'</span>,<span class="w"> </span><span class="s1">'id'</span><span class="o">]</span>
-</span>
-In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>id_field<span class="o">(</span>Person<span class="o">)</span>.field_name
-<span class="hll">Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span><span class="s1">'id'</span>
-</span></code></pre></div>
-<h3 id="no-composite-keys">No Composite keys</h3>
-<p>Protean does not support composite keys. A <code>NotSupportedError</code> is thrown when
-multiple identifier fields are found.</p>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">9</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>protean<span class="w"> </span>import<span class="w"> </span>Aggregate
-
-In<span class="w"> </span><span class="o">[</span><span class="m">10</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>protean.fields<span class="w"> </span>import<span class="w"> </span>Auto,<span class="w"> </span>Identifier
-
-In<span class="w"> </span><span class="o">[</span><span class="m">11</span><span class="o">]</span>:<span class="w"> </span>class<span class="w"> </span>Order<span class="o">(</span>Aggregate<span class="o">)</span>:
-<span class="hll"><span class="w">    </span>...:<span class="w">     </span><span class="nv">order_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Auto<span class="o">(</span><span class="nv">identifier</span><span class="o">=</span>True<span class="o">)</span>
-</span><span class="hll"><span class="w">    </span>...:<span class="w">     </span><span class="nv">customer_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Identifier<span class="o">(</span><span class="nv">identifier</span><span class="o">=</span>True<span class="o">)</span>
-</span><span class="w">    </span>...:
----------------------------------------------------------------------------
-...
-NotSupportedError:<span class="w"> </span><span class="o">{</span><span class="s1">'_entity'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Multiple identifier fields found in entity Order. Only one identifier field is allowed.'</span><span class="o">]}</span>
-</code></pre></div>
-<h2 id="element-level-identity-customization">Element-level Identity Customization</h2>
-<p>The identity of an aggregate or entity element can be customized by explicit
-configuration of an <code>Auto</code> or <code>Identifier</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Auto</span><span class="p">,</span> <span class="n">String</span>
-
-<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
-
-
-<span class="hll"><span class="k">def</span><span class="w"> </span><span class="nf">gen_id</span><span class="p">():</span>  <span class="c1"># (1)</span>
-</span><span class="hll">    <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">*</span> <span class="mi">1000</span><span class="p">)</span>
-</span>
-
-<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-<span class="hll">    <span class="n">user_id</span><span class="p">:</span> <span class="n">Auto</span><span class="p">(</span>
-</span><span class="hll">        <span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span class="hll">        <span class="n">identity_strategy</span><span class="o">=</span><span class="s2">"function"</span><span class="p">,</span>  <span class="c1"># (2)</span>
-</span><span class="hll">        <span class="n">identity_function</span><span class="o">=</span><span class="n">gen_id</span><span class="p">,</span>
-</span><span class="hll">        <span class="n">identity_type</span><span class="o">=</span><span class="s2">"integer"</span><span class="p">,</span>
-</span><span class="hll">    <span class="p">)</span>
-</span>    <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<ol>
-<li>A custom function that generates identity in the form of epoch time</li>
-<li>Arguments to <code>Auto</code> field control how the identity is generated.</li>
-</ol>
-<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"John Doe"</span><span class="o">)</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>user.to_dict<span class="o">()</span>
-<span class="hll">Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'user_id'</span>:<span class="w"> </span><span class="s1">'1718139167980'</span>,<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
-</span></code></pre></div>
-<p>The function returns an integer, and the <code>Auto</code> field holds it as a string of
-digits.</p>
+<p>Every aggregate and entity has one identity field. <a href="../../../patterns/creating-identities-early/">Creating Identities
+Early</a> explains why Protean
+generates its value when the object is created, and the
+<a href="../../../guides/domain-definition/identity/">Identity guide</a> shows how to set it
+up.</p>
+<h2 id="strategies">Strategies</h2>
+<p><a href="../../configuration/#identity_strategy"><code>identity_strategy</code></a> names what
+produces a generated value. An <code>Auto</code> field can override it.</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>What produces the value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>uuid</code></td>
+<td>Protean calls <code>uuid.uuid4()</code>.</td>
+</tr>
+<tr>
+<td><code>function</code></td>
+<td>Protean calls the function passed as <a href="../domain-constructor/#identity_function"><code>identity_function</code></a>. An <code>Auto</code> field can name its own.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="identity-types">Identity types</h2>
+<p><a href="../../configuration/#identity_type"><code>identity_type</code></a> names the type of a
+generated value. The table shows the Python value that each declaration holds
+under the <code>uuid</code> strategy.</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Added <code>id</code></th>
+<th><code>auto()</code> field, by annotation</th>
+<th><code>Auto</code> or <code>Identifier</code> field</th>
+<th><code>to_dict()</code> and message payloads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td><code>str</code></td>
+<td><code>str</code>: <code>str</code></td>
+<td><code>str</code></td>
+<td>Text</td>
+</tr>
+<tr>
+<td><code>integer</code></td>
+<td><code>int</code></td>
+<td><code>int</code>: <code>int</code></td>
+<td><code>str</code> of digits</td>
+<td>A number for an <code>int</code>, text for a <code>str</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td><code>uuid.UUID</code></td>
+<td><code>uuid.UUID</code>: <code>uuid.UUID</code><br><code>str</code>: <code>str</code></td>
+<td><code>str</code></td>
+<td>Text</td>
+</tr>
+</tbody>
+</table>
+<p><code>Domain.init()</code> accepts only the <code>auto()</code> annotations that the table lists for
+each type, and raises <code>ConfigurationError</code> for any other.</p>
+<p>Under the <code>function</code> strategy, the function has to return a value of the
+configured type. The added <code>id</code> treats that value as it treats
+<a href="#automatic-identity-field">a passed <code>id</code></a>, so under <code>string</code> or <code>integer</code> a
+value of another type can stay as it is. Pydantic validates the value against the
+annotation of an <code>auto()</code> field, and an <code>Auto</code> or <code>Identifier</code> field holds it as
+text.</p>
+<p>An adapter with a native UUID column, such as PostgreSQL, stores a <code>uuid</code>
+identity in that column. An <code>integer</code> identity on a SQL provider has a limit that
+<a href="../../configuration/#identity_type"><code>identity_type</code></a> describes.</p>
+<h3 id="automatic-identity-field">Automatic identity field</h3>
+<p>When no field sets <code>identifier=True</code>, Protean adds a field named <code>id</code>. The
+constructor converts a value the caller passes for it, by the <code>identity_type</code> of
+the active domain:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>What the constructor does with a passed <code>id</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td>Turns a <code>uuid.UUID</code> into text.</td>
+</tr>
+<tr>
+<td><code>integer</code></td>
+<td>Keeps the value and its type.</td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td>Turns UUID text into a <code>uuid.UUID</code>. Raises <code>ValidationError</code> for any other value that is not a <code>uuid.UUID</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Under <code>uuid</code>, a repository's <code>get()</code> also accepts the object or its text. Compare
+the identity with a <code>uuid.UUID</code>, or compare <code>str(obj.id)</code> with text.</p>
+<p>Build and load objects inside <code>domain.domain_context()</code>. Outside a domain
+context, the added <code>id</code> keeps the value it is given.</p>
+<h2 id="declarations-that-generate-a-value">Declarations that generate a value</h2>
+<table>
+<thead>
+<tr>
+<th>Declaration</th>
+<th>Value when the caller passes none</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Added <code>id</code></td>
+<td>Generated</td>
+</tr>
+<tr>
+<td><code>auto()</code></td>
+<td>Generated</td>
+</tr>
+<tr>
+<td><code>Auto()</code></td>
+<td>Generated</td>
+</tr>
+<tr>
+<td><code>Identifier(identifier=True)</code></td>
+<td>Generated</td>
+</tr>
+<tr>
+<td><code>Identifier()</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>Auto</code> or <code>Identifier</code> with a <code>default</code> or a <code>default_factory</code></td>
+<td>The default</td>
+</tr>
+<tr>
+<td><code>field(identifier=True)</code></td>
+<td>None generated: the constructor raises <code>ValidationError</code></td>
+</tr>
+<tr>
+<td><code>field(identifier=True, default_factory=...)</code></td>
+<td>The return value of the factory</td>
+</tr>
+</tbody>
+</table>
+<h2 id="errors">Errors</h2>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>When it occurs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NotSupportedError</code></td>
+<td>Two or more fields on the same aggregate are declared <code>identifier=True</code>, or a projection declares an identifier under a base that holds the added <code>id</code>. The message for two fields is <code>Multiple identifier fields found in entity Order. Only one identifier field is allowed.</code> Enforce uniqueness across several attributes in the repository or a domain service.</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>The constructor gets no value for an identifier that generates none, such as <code>String(identifier=True, required=True)</code> or <code>field(identifier=True)</code> with no <code>default_factory</code>. <code>_create_new()</code> raises it for the <code>field()</code> form only.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A <code>field(identifier=True)</code> identifier is annotated with a type other than <code>str</code>, <code>int</code> or <code>uuid.UUID</code>, accepts <code>None</code>, or sets a <code>default</code>. Raised when the class is created.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>An aggregate, an entity or a projection declares a field named <code>id</code> without <code>identifier=True</code>. Mark <code>id</code> with <code>identifier=True</code>, or rename the field. Raised when the class is created.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>The domain's <code>identity_strategy</code> is <code>"function"</code> and <code>Domain(...)</code> gets no <code>identity_function</code>, even when every <code>Auto</code> field names its own. Raised by <code>Domain.init()</code>.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>An <code>Auto</code> field sets <code>identity_strategy="function"</code>, and neither the field nor <code>Domain(...)</code> has an <code>identity_function</code>. Raised when the field generates a value.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td><code>Domain(...)</code> gets an <code>identity_function</code>, but the domain's <code>identity_strategy</code> is not <code>"function"</code> and no <code>Auto</code> field uses the function. An <code>Auto</code> field uses it when the field sets <code>identity_strategy="function"</code> and has no <code>identity_function</code>, <code>default</code> or <code>default_factory</code>. Raised by <code>Domain.init()</code>.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>An unknown <code>identity_strategy</code> or <code>identity_type</code> value is set in configuration.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>On a SQL provider, a generated identifier gets an <code>integer</code> identity under the <code>uuid</code> strategy. Raised by <code>Domain.init()</code>.</td>
+</tr>
+</tbody>
+</table>
 
 
 

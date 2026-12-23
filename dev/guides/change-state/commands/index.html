@@ -5513,7 +5513,8 @@ subscription-level deduplication and handler-level strategies, see the
 <span class="c1"># Configure default command processing as synchronous</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>  <span class="c1"># or "async"</span>
 </code></pre></div>
-<p>By default, Protean sets <code>command_processing</code> to <code>async</code> in the domain configuration.</p>
+<p>See <a href="../../../reference/configuration/#command_processing"><code>command_processing</code></a>
+for the default.</p>
 <p>With <code>command_processing</code> set to <code>"sync"</code>, Protean itself handles every command
 that has a registered handler, even one submitted with <code>asynchronous=True</code>.
 Such a command is handled at once, unless a Unit of Work is active. Inside a
@@ -5608,7 +5609,7 @@ and is readable in a handler:</p>
 <tr>
 <th></th>
 <th>Synchronous (<code>asynchronous=False</code>)</th>
-<th>Asynchronous (default)</th>
+<th>Asynchronous (<code>asynchronous=True</code>)</th>
 </tr>
 </thead>
 <tbody>

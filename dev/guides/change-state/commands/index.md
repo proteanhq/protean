@@ -225,7 +225,7 @@ In code:
 domain.config["command_processing"] = "sync"  # or "async"
 ```
 
-By default, Protean sets `command_processing` to `async` in the domain configuration.
+See [`command_processing`](https://docs.proteanhq.com/dev/reference/configuration/#command_processing) for the default.
 
 With `command_processing` set to `"sync"`, Protean itself handles every command that has a registered handler, even one submitted with `asynchronous=True`. Such a command is handled at once, unless a Unit of Work is active. Inside a handler, a `@use_case` method or a `with UnitOfWork():` block, `process` stores a command with a registered handler and returns `None`. The command runs after the caller commits. A command with no registered handler goes to the engine, and `process` returns its event store position. A `sql` event store that shares the `default` database holds that command until the caller commits, so `process` returns `None` for it too. See [Calling external systems from handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/#recording-the-result-of-a-call). Passing `asynchronous=False` handles a command at once in an `"async"` domain.
 
@@ -301,7 +301,7 @@ class PaymentCommandHandler(CommandHandler, part_of=Order):
 
 The behavior differs by processing mode, a deliberate asymmetry:
 
-|                       | Synchronous (`asynchronous=False`)                                                                                  | Asynchronous (default)                                                                                                                                          |
+|                       | Synchronous (`asynchronous=False`)                                                                                  | Asynchronous (`asynchronous=True`)                                                                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contract              | "Fail fast, caller decides"                                                                                         | "Don't run stale work"                                                                                                                                          |
 | On expiry             | `domain.process()` raises `CommandExpiredError` **to the caller**, before the command is written to the event store | The command was already stored and acknowledged; the engine **skips** it (read position advances, so it is **not** retried) and emits a `handler.skipped` trace |

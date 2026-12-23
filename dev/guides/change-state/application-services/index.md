@@ -160,13 +160,7 @@ This direct return capability distinguishes Application Services from both Comma
 
 ## Unit of Work
 
-Use case methods always execute within a `UnitOfWork` context, if the method completes successfully, all changes are committed; if an exception is raised, everything is rolled back.
-
-For details on how the Unit of Work pattern works, see the [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md) guide.
-
-Note
-
-Change one aggregate per transaction. The Unit of Work does not enforce this design rule: it commits every aggregate it holds. When aggregates of more than one class raise events in one Unit of Work, it logs this warning: "Multiple aggregate types modified in a single UnitOfWork". See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate). An Application Service method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Event handlers should sync the other aggregates eventually, in response to domain events.
+Each use case method runs in a Unit of Work, which commits every aggregate that `add()` saved in it. See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate).
 
 ## Error Handling
 
