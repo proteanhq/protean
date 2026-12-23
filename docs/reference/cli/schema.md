@@ -321,6 +321,11 @@ qualified name:
 }
 ```
 
+A fact event's `HasOne` and `HasMany` fields are an exception. Protean builds a
+value object from each child entity for the fact event, and the IR does not
+list that value object. Its `$defs` entry is `{"type": "object"}`, so the schema
+does not describe the child's fields or the elements they reference.
+
 A `Dict` field whose values are a value object, such as
 `Dict(value_type=ValueObject(Address))`, refers to the value object's `$defs`
 entry from `additionalProperties`:
@@ -484,8 +489,8 @@ string, for example `"0"`.
 A `List(content_type=Decimal(precision=5, scale=2))` records only the item type
 `Decimal`. The item's precision and scale are not in the IR, so no generated
 contract carries them, and Protean does not check them on list items either.
-A fact event copies only each field's type and default from its aggregate, so a
-`Decimal` field on a fact event records no precision or scale.
+A fact event does not copy a `Decimal` field's precision and scale from its
+aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 
 ---
 
