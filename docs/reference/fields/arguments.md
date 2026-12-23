@@ -81,7 +81,8 @@ primary identifier fields.
 
 Protean generates a value for the added `id`, an `auto()` field, an `Auto`
 field and an `Identifier(identifier=True)` field when the caller passes none.
-Any other identifier field, such as `email` above, is required. The
+Any other identifier field, such as `email` above, is required unless it has a
+`default` or a `default_factory`. The
 [`identity_strategy`](../configuration/index.md#identity_strategy) setting
 picks how Protean generates the value, and
 [`identity_type`](../configuration/index.md#identity_type) picks its type.

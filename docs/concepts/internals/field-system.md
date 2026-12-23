@@ -241,9 +241,12 @@ different purposes at different layers.
 
 ### `identifier=True` on non-String fields
 
-This is allowed. An `Integer(identifier=True)` is valid. The automatic UUID `default_factory` is only
-injected for string-typed identifiers. For non-string identifiers, the user
-must provide their own default or factory.
+This is allowed. An `Integer(identifier=True)` is valid. Protean adds a
+`default_factory` that generates the identity to an `auto()` field, an `Auto`
+field and an `Identifier(identifier=True)` field that have no default of their
+own. Any other identifier, such as `Integer(identifier=True)` or
+`String(identifier=True)`, is required unless the user gives it a `default` or
+a `default_factory`.
 
 ### Mutable defaults
 
