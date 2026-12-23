@@ -4885,7 +4885,9 @@ way to change how a handler consumes, and it is usually enough:</p>
 <span class="k">[server.subscriptions.OrderReportProjector]</span>
 <span class="n">profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"batch"</span>
 </code></pre></div>
-<p>Five profiles ship with Protean:</p>
+<p>Protean has five built-in profiles. <a href="../../../reference/server/configuration/#profile-defaults">Profile
+Defaults</a> lists the
+values each one sets.</p>
 <table>
 <thead>
 <tr>
@@ -5047,14 +5049,11 @@ covers the staleness fields of the <code>subscriptions</code> block in <code>/re
 cases that block does not yet cover.</p>
 <hr />
 <h2 id="trade-pickup-delay-for-event-store-load">Trade pickup delay for event store load</h2>
-<p>An idle event-store subscription waits longer between reads. With the default
-<code>tick_interval</code> of 0, the wait starts at 10 ms after the first empty read. With a
-longer <code>tick_interval</code>, it doubles from <code>tick_interval</code>. Each further empty read
-doubles it again, up to <code>max_tick_interval</code> (1 second by default). The first
-read that returns messages sets the wait back to <code>tick_interval</code>.</p>
-<p>The backoff adds at most <code>max_tick_interval</code>, or <code>tick_interval</code> when that is
-longer, before an idle subscription picks up a new event. While idle, each
-subscription runs about one read per that many seconds. Set the value for the whole domain:</p>
+<p>An idle event-store subscription waits longer after each empty read, up to
+<code>max_tick_interval</code>. That is also the longest delay before the subscription
+picks up a new event, unless <code>tick_interval</code> is longer. See <a href="../../../reference/server/subscription-types/#eventstore-idle-backoff">Idle
+backoff</a>
+for how the wait grows. Set the value for the whole domain:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
 <span class="k">[server.event_store_subscription]</span>
 <span class="n">max_tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.25</span>
@@ -5062,7 +5061,7 @@ subscription runs about one read per that many seconds. Set the value for the wh
 <p>A lower value picks up events sooner and reads the event store more often. A
 higher value reads less often and picks up events later. <code>0</code> turns the backoff
 off: the subscription waits <code>tick_interval</code> between reads, which is continuous
-polling with the default <code>tick_interval</code> of 0.</p>
+polling when <code>tick_interval</code> is 0.</p>
 <p>This setting applies to event-store subscriptions only. A stream subscription
 waits on a blocking read instead, set by <code>blocking_timeout_ms</code>.</p>
 <h2 id="what-to-change-first">What to change first</h2>

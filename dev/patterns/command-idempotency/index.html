@@ -3894,7 +3894,8 @@ Redis-backed idempotency cache before doing any work.</p>
      ┌─────┴─────┐
      │           │
    Found      Not found
-   (success)     │
+ (accepted or    │
+   success)      │
      │           ▼
      │    ┌──────────────┐
      │    │ Append to    │
@@ -3907,24 +3908,55 @@ Redis-backed idempotency cache before doing any work.</p>
      │    │ (sync/async) │
      │    └──────┬───────┘
      │           │
-     │     ┌─────┴─────┐
-     │     │           │
-     │   Success    Failure
-     │     │           │
-     │     ▼           ▼
-     │   Cache in    Allow retry
-     │   Redis       (no cache entry
-     │   with TTL    or short-TTL
-     ▼               error entry)
+     │     ┌─────┴──────┬─────────────┐
+     │     │            │             │
+     │  Handler      Stored for    Handler
+     │  succeeds     a worker      fails
+     │     │            │             │
+     │     ▼            ▼             ▼
+     │  Record       Record        Record
+     │  success      accepted      error, and
+     ▼                             allow a retry
   Return
   cached result
 </code></pre></div>
+<p>An entry has one of three statuses, named in <code>protean.utils.idempotency</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Written by</th>
+<th>Layer 1 on a repeat submission</th>
+<th>Layer 2 on delivery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>accepted</code></td>
+<td><code>domain.process()</code>, when it stores an async command for a worker. With <code>command_processing = "sync"</code>, a command that has a local handler is a sync command, even with <code>asynchronous=True</code></td>
+<td>Duplicate: returns the stored result</td>
+<td>Runs the handler</td>
+</tr>
+<tr>
+<td><code>success</code></td>
+<td><code>domain.process()</code> after a sync handler succeeds, or the event store subscription after an async handler succeeds or after it skips an expired async command</td>
+<td>Duplicate: returns the stored result</td>
+<td>Skips the handler</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td><code>domain.process()</code> after a sync handler fails, or after a command that waits for the caller's Unit of Work to commit expires</td>
+<td>Processes the command again</td>
+<td>Does not apply. The subscription skips a sync command</td>
+</tr>
+</tbody>
+</table>
 <ol>
 <li>
-<p><strong>Cache hit (status: success)</strong>: Return the cached result immediately.
-   For sync commands, this is the handler's return value. For async commands,
-   this is the event store position. The caller sees exactly the same
-   response as the original submission.
+<p><strong>Cache hit (status <code>accepted</code> or <code>success</code>)</strong>: Return the cached result
+   immediately. For sync commands, this is the handler's return value. For
+   async commands, this is the event store position. The caller sees exactly
+   the same response as the original submission.
    The store keeps the result as JSON, so a sync handler called with an
    idempotency key should return a JSON-serializable value, such as an
    identifier or a count, and not an aggregate. When the result is not
@@ -3932,12 +3964,14 @@ Redis-backed idempotency cache before doing any work.</p>
    not record the result, so a retry with the same key runs the command again.</p>
 </li>
 <li>
-<p><strong>Cache miss or error entry</strong>: Proceed normally, enrich the command, append
-   to event store, process (sync or async), and cache the result on success.</p>
+<p><strong>Cache miss or <code>error</code> entry</strong>: Enrich the command and append it to the
+   event store. A sync command then runs its handler, and the result is
+   recorded as <code>success</code>. An async command waits for a worker, and its position
+   is recorded as <code>accepted</code>.</p>
 </li>
 <li>
 <p><strong>Processing failure</strong>: The command is in the event store but processing
-   failed. The Redis entry is either absent or marked as error. The caller
+   failed. The Redis entry is either absent or marked as <code>error</code>. The caller
    receives the exception and can safely retry with the same idempotency key.
    The retry runs every step again from the start.</p>
 </li>
@@ -3994,10 +4028,17 @@ command for processing:</p>
 <ol>
 <li>If the command carries an idempotency key, check Redis.</li>
 <li>If found with status <code>success</code>, skip processing and advance the position.</li>
-<li>If not found, process the message via the handler.</li>
-<li>On successful processing, write the result to Redis (as Layer 1 would), then
-   advance the position.</li>
+<li>If not found, or found with status <code>accepted</code>, process the message via the
+   handler. An <code>accepted</code> entry means that no successful run is recorded yet.</li>
+<li>Advance the position, whether or not the handler succeeded.</li>
+<li>When the handler succeeded, or the command expired before it ran, record the
+   key as <code>success</code>. An <code>accepted</code> entry keeps its result, so a repeat
+   submission still returns what <code>domain.process()</code> returned. With no <code>accepted</code>
+   entry, the result is the command's position in its stream.</li>
 </ol>
+<p>If the server stops after step 4 has saved the position and before step 5, the
+entry stays <code>accepted</code> until its TTL ends. The command has run or
+expired, and a repeat submission still counts as a duplicate.</p>
 <p>For commands <strong>without</strong> idempotency keys, Layer 2 relies on position tracking
 alone, the existing behavior. The subscription advances past messages it has
 already seen based on its stored position.</p>
@@ -4229,7 +4270,8 @@ of the command committed in between, the versions differ and the commit raises
 same time, both load the same version, the first commits, and the second
 fails its commit. A command handler then retries the second copy, because
 <a href="../../guides/server/error-handling/#version-conflict-auto-retry">version conflict auto-retry</a>
-is on by default (<code>version_retry</code>, 3 retries). The retry loads the newer
+runs unless <a href="../../reference/configuration/#version-retry"><code>[server.version_retry]</code></a>
+turns it off. The retry loads the newer
 version, the check passes, and the deposit is applied a second time. A copy
 that arrives after the first one has committed takes the same path without
 any conflict. For both cases, pair the aggregate with an idempotency key
@@ -4406,8 +4448,8 @@ processing fails. What should happen on retry?</p>
 handler threw an exception. The caller receives the error.</p>
 <p>On retry (same idempotency key):</p>
 <ul>
-<li>Redis has no <code>success</code> entry for this key (it was never cached, or it was
-  cached as <code>error</code> with a short TTL that has expired).</li>
+<li>Redis has no <code>accepted</code> or <code>success</code> entry for this key. The failed handler
+  left an <code>error</code> entry, which does not count as a duplicate.</li>
 <li>The framework treats this as a fresh submission: appends to the event store
   again and re-invokes the handler.</li>
 <li>If the handler succeeds this time, the result is cached in Redis and
@@ -4417,8 +4459,9 @@ handler threw an exception. The caller receives the error.</p>
 as processed synchronously, and the subscription skips commands that were
 already handled inline.</p>
 <h3 id="asynchronous-processing">Asynchronous Processing</h3>
-<p>The command was stored in the event store and a position was returned. The
-subscription picks it up, but the handler fails.</p>
+<p>The command was stored in the event store, its key was recorded as <code>accepted</code>,
+and a position was returned. The subscription picks it up, but the handler
+fails.</p>
 <ul>
 <li>The subscription advances its position past the failed message (to avoid
   blocking subsequent messages).</li>
@@ -4426,18 +4469,21 @@ subscription picks it up, but the handler fails.</p>
   <code>retry_delay_seconds</code> between attempts. An event store subscription retries
   on its recovery passes. See <a href="../classify-async-processing-errors/#transient-errors-let-the-framework-retry">Classify async processing errors</a>
   for how each subscription type counts and spaces its retries.</li>
-<li>If the handler eventually succeeds, the idempotency key is cached in Redis.</li>
+<li>If a retry on an event store subscription succeeds, the subscription records
+  the key as <code>success</code>.</li>
 <li>If all retries are exhausted, a stream subscription moves the message to its
-  dead-letter stream (<code>enable_dlq</code>, on by default). An event store subscription
+  dead-letter stream, unless <a href="../../reference/server/configuration/#streamsubscription-options"><code>enable_dlq</code></a>
+  is off. An event store subscription
   instead marks the position exhausted in the event store's dead-letter queue.</li>
 </ul>
-<p>If the caller retries with the same idempotency key before the subscription
-succeeds:</p>
+<p>The key keeps its <code>accepted</code> entry while the retries run, and also after they
+are exhausted. Until the entry's TTL ends:</p>
 <ul>
-<li>Redis has no <code>success</code> entry, so Layer 1 allows the submission.</li>
-<li>A second copy of the command enters the event store.</li>
-<li>The subscription processes whichever copy it encounters first. The second
-  copy is deduplicated via the Redis cache (Layer 2).</li>
+<li>A retry by the caller with the same idempotency key is a duplicate. Layer 1
+  returns the position of the first submission and stores no second copy.</li>
+<li>The command runs again only when a subscription retries or redelivers it, or
+  when an operator replays it from the dead-letter queue. To submit it again sooner, the
+  caller needs a new idempotency key.</li>
 </ul>
 <hr />
 <h2 id="choosing-the-right-pattern">Choosing the Right Pattern</h2>
@@ -4505,18 +4551,21 @@ where the command is naturally idempotent (set-based operations).</p>
 <code>_metadata.headers.idempotency_key = "req-abc"</code>), appends to the event store,
 and processes synchronously. The handler creates the order and returns the
 order's identifier. The framework caches
-<code>{status: "success", result: "ord-42"}</code> in Redis with a 24-hour TTL and
+<code>{status: "success", result: "ord-42"}</code> in Redis for the configured <code>ttl</code> and
 returns the identifier to the caller.</p>
 <p><strong>Client retries</strong>: The client didn't receive the response (network issue) and
 retries with the same <code>Idempotency-Key: req-abc</code>. <code>domain.process()</code> checks
 Redis, finds the <code>success</code> entry, and returns the cached identifier immediately.
 No event store write, no handler invocation. The client sees the same response
 as if the first call had succeeded normally.</p>
-<p><strong>Layer 2 (Subscription)</strong>: For async commands, the subscription picks up the
-command from the event store. It reads the idempotency key from the command's
-metadata headers and checks Redis. If found with <code>success</code>, it skips
-processing and advances position. If not found (e.g., command was submitted
-without processing), it invokes the handler and caches the result on success.</p>
+<p><strong>Layer 2 (Subscription)</strong>: Had the endpoint passed <code>asynchronous=True</code> in a
+domain with <code>command_processing = "async"</code>, <code>domain.process()</code> would have cached
+<code>{status: "accepted", result: &lt;position&gt;}</code> and returned the position. The
+subscription picks up the command from the event store, reads the idempotency
+key from its metadata headers and checks Redis. The <code>accepted</code> entry does not
+stop it, so it invokes the handler and then changes the status to <code>success</code>.
+If the same command is delivered again, the subscription finds <code>success</code> and
+skips it.</p>
 <p><strong>Layer 3 (Handler)</strong>: Even if Redis were empty (fresh deployment, data loss),
 the handler's check-then-act logic (does <code>ord-42</code> already exist?) provides the
 final safety net. The order is created exactly once.</p>
@@ -4526,19 +4575,18 @@ final safety net. The order is created exactly once.</p>
 <p>Idempotency behavior is configured in <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[idempotency]</span>
 <span class="c1"># Redis connection for the idempotency cache.</span>
-<span class="c1"># Unset by default. Without it, Layers 1 and 2 do nothing.</span>
+<span class="c1"># Without it, Layers 1 and 2 do nothing.</span>
 <span class="n">redis_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL}"</span>
 
-<span class="c1"># Time-to-live for idempotency records in seconds.</span>
+<span class="c1"># Seconds an accepted or success entry lives.</span>
 <span class="c1"># After this period, the same key can be reused.</span>
-<span class="c1"># Default: 86400 (24 hours)</span>
 <span class="n">ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span>
 
-<span class="c1"># Time-to-live for error records in seconds.</span>
-<span class="c1"># Short TTL allows retries after transient failures.</span>
-<span class="c1"># Default: 60</span>
+<span class="c1"># Seconds an error entry lives.</span>
 <span class="n">error_ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span>
 </code></pre></div>
+<p>The <a href="../../reference/configuration/#idempotency"><code>idempotency</code> section</a> of
+the configuration reference gives each default.</p>
 <p>The same settings can be made in code before the domain initializes. Here the
 Redis URL comes from the <code>REDIS_URL</code> environment variable, and the store stays
 off when the variable is unset:</p>

@@ -5036,6 +5036,18 @@ event produced inside the block is tagged with the specified priority:</p>
 priority work, such as mass imports. A projection rebuild with
 <code>domain.rebuild_projection()</code> reads the event store directly and does not go
 through the broker, so no priority applies to it.</p>
+<p>Contexts can be nested, and the innermost one applies:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_nested</span><span class="p">(</span><span class="n">cmd1</span><span class="p">,</span> <span class="n">cmd2</span><span class="p">,</span> <span class="n">cmd3</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">LOW</span><span class="p">):</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd1</span><span class="p">)</span>  <span class="c1"># LOW</span>
+
+        <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">CRITICAL</span><span class="p">):</span>
+            <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd2</span><span class="p">)</span>  <span class="c1"># CRITICAL</span>
+
+        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd3</span><span class="p">)</span>  <span class="c1"># LOW again</span>
+</code></pre></div>
+<p>The earlier priority comes back when a context exits, even when the block
+raises.</p>
 <h3 id="explicit-parameter">Explicit Parameter</h3>
 <p>Pass <code>priority</code> directly to a single <code>domain.process()</code> call:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span><span class="p">,</span> <span class="n">processing_priority</span>
@@ -5046,7 +5058,12 @@ through the broker, so no priority applies to it.</p>
         <span class="n">priority</span><span class="o">=</span><span class="n">Priority</span><span class="o">.</span><span class="n">BULK</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
-<p>The explicit parameter takes precedence over any active context manager.</p>
+<p>The explicit parameter takes precedence over any active context manager:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_urgently</span><span class="p">(</span><span class="n">cmd</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">LOW</span><span class="p">):</span>
+        <span class="c1"># This command uses CRITICAL despite the LOW context</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd</span><span class="p">,</span> <span class="n">priority</span><span class="o">=</span><span class="n">Priority</span><span class="o">.</span><span class="n">CRITICAL</span><span class="p">)</span>
+</code></pre></div>
 <hr />
 <h2 id="verify-that-routing-works">Verify That Routing Works</h2>
 <h3 id="check-consumer-group-lag">Check Consumer Group Lag</h3>

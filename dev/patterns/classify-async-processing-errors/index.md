@@ -242,10 +242,12 @@ This classification is domain-specific. If your projection store is Elasticsearc
 
 Transient errors resolve themselves. Protean retries a failed message in two places:
 
-- **In the handler.** With `transient_retry` turned on (it is off by default), a handler that raises `ConnectionError`, `TimeoutError` or `SendError` runs again in place, with exponential backoff, before the failure leaves the handler. `handle_error` only sees the failure once these retries run out. See [Transient-failure retries](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#transient-failure-retries).
-- **In the subscription.** The subscription that delivered the message tries it again after a failure. `max_retries` (3 by default) sets when the subscription gives up. The two subscription types retry differently:
-  - A stream subscription retries straight away, waiting `retry_delay_seconds` (1 second by default) between attempts. It stops after `max_retries` attempts in total, so 3 attempts by default.
-  - An event store subscription moves past the failed message and retries it on a later recovery pass. A pass runs every `recovery_interval_seconds` (30 seconds by default) and waits `retry_delay_seconds` before each retry. It retries `max_retries` times after the first failure, so 4 attempts by default. With `enable_recovery` set to `False`, it does not retry at all.
+- **In the handler.** With `transient_retry` turned on (it is off by default), a handler that raises `ConnectionError`, `TimeoutError` or `SendError` runs again in place, with exponential backoff, before the failure leaves the handler. `handle_error` only sees the failure once these retries run out. See [Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry).
+- **In the subscription.** The subscription that delivered the message tries it again after a failure. `max_retries` sets when the subscription gives up. The two subscription types retry differently:
+  - A stream subscription retries straight away, waiting `retry_delay_seconds` between attempts. It stops after `max_retries` attempts in total.
+  - An event store subscription moves past the failed message and retries it on a later recovery pass. A pass runs every `recovery_interval_seconds` and waits `retry_delay_seconds` before each retry. It retries `max_retries` times after the first failure, so it makes one attempt more than a stream subscription with the same value. With `enable_recovery` set to `False`, it does not retry at all.
+
+See [Server Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-options-reference) for the defaults.
 
 The subscription retries every failure, whatever `handle_error` decides. `handle_error` cannot stop a retry, and the engine calls it again after each failed attempt. A data or logic error therefore reaches your alert more than once, so deduplicate alerts by message id.
 

@@ -2467,28 +2467,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#context-manager" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Context Manager
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#explicit-parameter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Explicit Parameter
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#priority-resolution-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2526,28 +2504,6 @@
   
     <nav class="md-nav" aria-label="Configuration">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#configuration-options" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Configuration Options
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#environment-specific-configuration" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Environment-Specific Configuration
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#custom-threshold" class="md-nav__link">
@@ -3651,28 +3607,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#context-manager" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Context Manager
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#explicit-parameter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Explicit Parameter
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#priority-resolution-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3710,28 +3644,6 @@
   
     <nav class="md-nav" aria-label="Configuration">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#configuration-options" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Configuration Options
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#environment-specific-configuration" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Environment-Specific Configuration
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#custom-threshold" class="md-nav__link">
@@ -3925,32 +3837,11 @@
 
 <h1 id="priority-lanes">Priority Lanes</h1>
 <h2 id="the-problem">The Problem</h2>
-<p>In a CQRS system with asynchronous event processing, all events share the same
-pipeline: the outbox publishes them to a single Redis Stream, and the Engine's
-<code>StreamSubscription</code> processes them in order. This works well under normal
-conditions, but it creates a serious problem when batch operations enter the
-picture.</p>
-<p>Consider this scenario: your e-commerce platform has been running for months.
-You need to backfill a new <code>loyalty_tier</code> field onto 500,000 existing customer
-records. The migration script loads each customer, sets the tier, and saves,
-producing 500,000 <code>CustomerUpdated</code> events.</p>
-<p>Those events flood the same stream that handles real-time customer
-registrations, order placements, and payment confirmations. The Engine processes
-them in FIFO order, so your production events are now stuck behind half a
-million migration events. A customer who just placed an order waits minutes
-(or longer) for their confirmation email because the projector is busy
-replaying backfill events.</p>
-<div class="highlight"><pre><span></span><code>Without priority lanes:
-
-  Production event ──┐
-  Migration event  ──┤
-  Migration event  ──┤──► Single Redis Stream ──► [Processed in FIFO order]
-  Production event ──┤      "customer"             Migration events block
-  Migration event  ──┘                              production traffic
-</code></pre></div>
-<p>You could pause the migration, wait for production to catch up, and resume in
-small batches, but this is manual, error-prone, and slow. You could run the
-migration at 3 AM, but that only works if your traffic has a quiet window.</p>
+<p>All events of a stream category share one Redis Stream, and the Engine processes
+them in order, so a migration that writes hundreds of thousands of events delays
+the production events behind it. <a href="../../../patterns/running-data-migrations-with-priority-lanes/">Running Data Migrations with Priority
+Lanes</a> works
+through that case.</p>
 <p>Priority lanes solve this by routing production and migration events to
 separate streams and always draining production first.</p>
 <hr />
@@ -4044,10 +3935,10 @@ Migration   ──► Outbox(priority=-50) ──► "customer:backfill"  ──
 </tr>
 </tbody>
 </table>
-<p>The <strong>threshold</strong> (configurable, default <code>0</code>) determines which messages go to
+<p>The <strong>threshold</strong> determines which messages go to
 the backfill lane. Messages with <code>priority &lt; threshold</code> are routed to backfill;
 messages with <code>priority &gt;= threshold</code> stay on the primary lane.</p>
-<p>With the default threshold of <code>0</code>:</p>
+<p>With a threshold of <code>0</code>:</p>
 <ul>
 <li><code>BULK</code> (-100) and <code>LOW</code> (-50) go to the backfill lane.</li>
 <li><code>NORMAL</code> (0), <code>HIGH</code> (50), and <code>CRITICAL</code> (100) stay on the primary lane.</li>
@@ -4057,70 +3948,10 @@ messages are fetched in descending priority order, so <code>CRITICAL</code> mess
 published before <code>HIGH</code> messages, and <code>HIGH</code> messages before <code>NORMAL</code> messages.</p>
 <hr />
 <h2 id="setting-priority">Setting Priority</h2>
-<p>There are two ways to set the priority for events produced by a command.</p>
-<h3 id="context-manager">Context Manager</h3>
-<p>Use <code>processing_priority()</code> to set the priority for all commands processed
-within a block. This is the recommended approach for migration scripts and
-batch jobs:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">loyalty_tier</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"BRONZE"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">UpdateCustomer</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">loyalty_tier</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span><span class="p">,</span> <span class="n">processing_priority</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">backfill_loyalty_tiers</span><span class="p">(</span><span class="n">migration_data</span><span class="p">):</span>
-    <span class="c1"># All events produced within this block get LOW priority</span>
-    <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">LOW</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">migration_data</span><span class="p">:</span>
-            <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-                <span class="n">UpdateCustomer</span><span class="p">(</span>
-                    <span class="n">customer_id</span><span class="o">=</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span>
-                    <span class="n">loyalty_tier</span><span class="o">=</span><span class="n">record</span><span class="p">[</span><span class="s2">"tier"</span><span class="p">],</span>
-                <span class="p">)</span>
-            <span class="p">)</span>
-</code></pre></div>
-<p>Contexts can be nested. The innermost context wins:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_nested</span><span class="p">(</span><span class="n">cmd1</span><span class="p">,</span> <span class="n">cmd2</span><span class="p">,</span> <span class="n">cmd3</span><span class="p">):</span>
-    <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">LOW</span><span class="p">):</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd1</span><span class="p">)</span>  <span class="c1"># LOW</span>
-
-        <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">CRITICAL</span><span class="p">):</span>
-            <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd2</span><span class="p">)</span>  <span class="c1"># CRITICAL</span>
-
-        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd3</span><span class="p">)</span>  <span class="c1"># LOW again</span>
-</code></pre></div>
-<p>Priority is always restored when the context exits, even if an exception is
-raised.</p>
-<h3 id="explicit-parameter">Explicit Parameter</h3>
-<p>Pass <code>priority</code> directly to <code>domain.process()</code> for one-off overrides:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">ReindexProduct</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Product</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">reindex_catalog</span><span class="p">():</span>
-    <span class="c1"># This specific command gets BULK priority</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-        <span class="n">ReindexProduct</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"SKU-001"</span><span class="p">),</span>
-        <span class="n">priority</span><span class="o">=</span><span class="n">Priority</span><span class="o">.</span><span class="n">BULK</span><span class="p">,</span>
-    <span class="p">)</span>
-</code></pre></div>
-<p>The explicit parameter takes precedence over any active context manager:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_urgently</span><span class="p">(</span><span class="n">cmd</span><span class="p">):</span>
-    <span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">LOW</span><span class="p">):</span>
-        <span class="c1"># This command uses CRITICAL despite the LOW context</span>
-        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">cmd</span><span class="p">,</span> <span class="n">priority</span><span class="o">=</span><span class="n">Priority</span><span class="o">.</span><span class="n">CRITICAL</span><span class="p">)</span>
-</code></pre></div>
+<p>A command gets its priority from a <code>processing_priority()</code> context or from the
+<code>priority</code> parameter of <code>domain.process()</code>. See <a href="../../../guides/server/using-priority-lanes/#route-commands-to-the-backfill-lane">Route Commands to the Backfill
+Lane</a>
+for both.</p>
 <h3 id="priority-resolution-order">Priority Resolution Order</h3>
 <p>When <code>domain.process()</code> is called, the priority is resolved as:</p>
 <ol>
@@ -4153,53 +3984,14 @@ lanes through the events its handler raises.</p>
 <h2 id="configuration">Configuration</h2>
 <p>Enable priority lanes in your <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.priority_lanes]</span>
-<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">          </span><span class="c1"># Enable the two-lane system (default: false)</span>
-<span class="n">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">           </span><span class="c1"># Priority values below this go to backfill (default: 0)</span>
-<span class="n">backfill_suffix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"backfill"</span><span class="w">  </span><span class="c1"># Suffix for the backfill stream name (default: "backfill")</span>
-</code></pre></div>
-<h3 id="configuration-options">Configuration Options</h3>
-<table>
-<thead>
-<tr>
-<th>Option</th>
-<th>Type</th>
-<th>Default</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>enabled</code></td>
-<td>bool</td>
-<td><code>false</code></td>
-<td>Whether to activate priority lanes. When <code>false</code>, all messages use a single stream regardless of priority.</td>
-</tr>
-<tr>
-<td><code>threshold</code></td>
-<td>int</td>
-<td><code>0</code></td>
-<td>Priority values strictly below this threshold are routed to the backfill lane. Values at or above the threshold stay on the primary lane.</td>
-</tr>
-<tr>
-<td><code>backfill_suffix</code></td>
-<td>string</td>
-<td><code>"backfill"</code></td>
-<td>Suffix appended to the stream category to form the backfill stream name. For example, with <code>stream_category="customer"</code> and <code>backfill_suffix="backfill"</code>, the backfill stream is <code>customer:backfill</code>.</td>
-</tr>
-</tbody>
-</table>
-<h3 id="environment-specific-configuration">Environment-Specific Configuration</h3>
-<p>You can enable priority lanes only in production while keeping them disabled in
-development:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Development: lanes disabled (the default)</span>
-<span class="k">[server.priority_lanes]</span>
-<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
-
-<span class="c1"># Production: lanes enabled</span>
-<span class="k">[production.server.priority_lanes]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-<span class="n">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="n">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">                 </span><span class="c1"># Priority values below this go to backfill</span>
+<span class="n">backfill_suffix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"backfill"</span><span class="w">  </span><span class="c1"># Suffix for the backfill stream name</span>
 </code></pre></div>
+<p>See <a href="../../../reference/configuration/#priority-lanes">Priority Lanes</a> in the
+configuration reference for each key and its default, and <a href="../../../guides/server/using-priority-lanes/#enable-priority-lanes">Enable Priority
+Lanes</a> to turn
+lanes on in one environment only.</p>
 <h3 id="custom-threshold">Custom Threshold</h3>
 <p>If you want <code>LOW</code> (-50) events to go to backfill but want a finer-grained
 split, adjust the threshold:</p>

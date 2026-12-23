@@ -6853,9 +6853,9 @@ store.</p>
 </tr>
 </tbody>
 </table>
-<p>The defaults below (<code>position_update_interval</code> 10, <code>max_retries</code> 3,
-<code>recovery_interval_seconds</code> 30, <code>gap_timeout_seconds</code> 5) belong to the base
-profile. Server profiles can override them.</p>
+<p>See <a href="../server/configuration/#eventstoresubscription-options">EventStoreSubscription
+Options</a> for the default
+of each setting named below.</p>
 <h3 id="synchronous-handlers">Synchronous handlers</h3>
 <p>A synchronous handler runs once, after the aggregate write has committed. Its
 failure does not roll back that write. The error reaches the caller as
@@ -6906,7 +6906,8 @@ the message. Two failure cases follow:</p>
   again (<a href="../../adr/0017-consume-side-idempotency-for-projectors/">ADR-0017</a>). On the
   in-memory provider the check covers every recorded message, but no unique
   index backs it, so it gives no protection against concurrent delivery.
-  Markers older than the retention window (7 days by default) are pruned when
+  Markers older than the
+  <a href="../configuration/#consume_idempotency">retention window</a> are pruned when
   an operator runs <a href="../cli/data/idempotency/"><code>protean idempotency cleanup</code></a>,
   and a redelivery after that is applied again.</li>
 <li><strong>Subscribers</strong>: <code>class X(Subscriber, idempotent=True)</code> records
@@ -6921,16 +6922,18 @@ the message. Two failure cases follow:</p>
   <code>protean idempotency cleanup</code> run prunes its markers
   (<a href="../../adr/0017-consume-side-idempotency-for-projectors/">ADR-0017</a>).</li>
 <li><strong>Commands</strong>: A command with an <code>idempotency_key</code> is deduplicated against
-  the idempotency store, and only when that store is active. Successful entries
-  expire after 24 hours and failed ones after 60 seconds, so a failed command
-  can be retried sooner.</li>
+  the idempotency store, and only when that store is active. Accepted and
+  successful entries expire after <code>ttl</code>, and failed ones after <code>error_ttl</code>. See
+  <a href="../configuration/#idempotency"><code>idempotency</code></a> for both keys.</li>
 </ul>
 <p>An idempotent projector or subscriber stores each broker message it publishes
 on its marker, in the same transaction, and sends the message after the
-commit. A redelivery that finds stored messages sends them and skips the
-handler. Each stored message is sent at least once while Protean still
-redelivers the message that triggered it. The stored messages stay unsent once
-the redeliveries end or the marker is gone:</p>
+commit. A second write then clears the stored messages. A redelivery that finds
+stored messages sends them and skips the handler. Each stored message is sent
+at least once while Protean still redelivers the message that triggered it. A
+message is sent again when the process stops between the send and the clear,
+when the clear fails, or when a later send of the same commit fails. The stored
+messages stay unsent once the redeliveries end or the marker is gone:</p>
 <ul>
 <li><strong>Retries run out</strong>: After <code>max_retries</code> attempts, a broker subscription or
   an unpartitioned stream subscription moves the message to the dead-letter
@@ -6942,6 +6945,8 @@ the redeliveries end or the marker is gone:</p>
   <code>enable_recovery=False</code> moves past the failed message.</li>
 <li><strong>Cleanup runs</strong>: <code>protean idempotency cleanup</code> deletes a marker older than
   the retention window, with the messages it holds.</li>
+<li><strong>A projection is rebuilt</strong>: A <a href="../cli/data/projection/">rebuild</a> deletes the
+  projector's markers with the messages they hold.</li>
 </ul>
 <h3 id="subscription-ordering">Subscription ordering</h3>
 <p>A category subscription delivers in ascending, contiguous <code>global_position</code>
@@ -6962,8 +6967,11 @@ snapshot. Single-category subscriptions have no gaps and skip this check.</p>
 <p>Event-store subscriptions have no cluster-wide owner, so Protean refuses to
 start a second worker while one is registered. The operator can override this
 with <code>acknowledge_event_store_risk</code>. If the domain cannot be classified at
-startup, the check lets the workers start. To scale a handler across workers,
-use a stream subscription with Redis consumer groups.</p>
+startup, the check lets the workers start. To scale an event handler, projector
+or process manager across workers, use a stream subscription with Redis consumer
+groups. A command handler that runs asynchronous commands has to stay on an
+event-store subscription, because those commands are never published to the
+broker.</p>
 <hr />
 <h2 id="outbox">Outbox</h2>
 <p>When a Unit of Work commits, it writes one outbox row for the internal broker
@@ -6993,7 +7001,7 @@ up.</p>
 </tr>
 <tr>
 <td><strong>Terminal state</strong></td>
-<td><code>abandoned</code> after <code>[outbox.retry].max_attempts</code> (default 3) with exponential backoff</td>
+<td><code>abandoned</code> after <a href="../configuration/#outbox"><code>[outbox.retry].max_attempts</code></a> failed publishes, with exponential backoff. On a broker that partitions streams, a row with an invalid partition key is <code>abandoned</code> at once</td>
 </tr>
 <tr>
 <td><strong>Crash recovery</strong></td>

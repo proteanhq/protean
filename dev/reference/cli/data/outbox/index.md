@@ -64,11 +64,11 @@ When a run saves a row before the command does, the row has the default priority
 
 A `published` event also gets back one row per broker in `[outbox].external_brokers`, with the same `partition_key` as its internal row. Reconciliation reads the event's current `published` flag and the current `external_brokers` list, because neither is stored with the event. An event counts as missing only when its internal-broker row is missing, since all of an event's rows are saved in one commit. So a broker added to `external_brokers` later is not back-filled for events that still have their internal row. The count in the output includes the external rows.
 
-Reconciliation skips events older than the shorter of `[outbox.cleanup].published_retention_hours` (default 168) and `[outbox.cleanup].abandoned_retention_hours` (default 720). Cleanup deletes rows older than these retentions, except abandoned rows that have a partition key. A deleted row looks the same as one lost in a crash, so rebuilding a deleted row would send its event again. An event lost in a crash and left unrepaired for longer than that retention is not repaired. An event with no stored time is also skipped, because its age is unknown.
+Reconciliation skips events older than the shorter of `published_retention_hours` and `abandoned_retention_hours` in [`[outbox.cleanup]`](https://docs.proteanhq.com/dev/reference/configuration/#outbox). Cleanup deletes rows older than these retentions, except abandoned rows that have a partition key. A deleted row looks the same as one lost in a crash, so rebuilding a deleted row would send its event again. An event lost in a crash and left unrepaired for longer than that retention is not repaired. An event with no stored time is also skipped, because its age is unknown.
 
 The cutoff uses the retentions configured when the run starts. Cleanup deleted rows under the retentions configured when it ran. If you raise the shorter retention after cleanup ran with a lower value, the next run rebuilds the rows cleanup deleted in between, and those events are published again.
 
-A row the reconciler abandons records `last_processed_at`, so `cleanup_old_abandoned()` removes it once `abandoned_retention_hours` has passed. A row abandoned because its partition key is invalid carries `last_error["reason"]` of "Invalid partition key".
+When the event's `partition_key` can no longer be computed, every rebuilt row is saved as `abandoned` and the event is not sent. A row the reconciler abandons records `last_processed_at`, so `cleanup_old_abandoned()` removes it once `abandoned_retention_hours` has passed. A row abandoned because its partition key is invalid carries `last_error["reason"]` of "Invalid partition key".
 
 ## `protean outbox halted`
 
@@ -180,6 +180,8 @@ protean server --domain=my_domain
 
 The sweep is gated on the outbox being enabled, reads the store as described above, and can never block startup. A failure during the sweep is logged and boot continues. With `--workers N` it runs once per worker. The sweeps can overlap with each other and with committing commands, with the exceptions listed under the `reconcile` command above. The sweep covers only the `default` provider. Run `protean outbox reconcile --provider=<name>` for aggregates on other providers.
 
+[The event store is the durable anchor](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor) explains how a crash loses the row, and [ADR-0015](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md) records the decision. The [Outbox Guide](https://docs.proteanhq.com/dev/guides/server/outbox/#recover-from-a-crash-reconciliation) gives the operator steps.
+
 ## Error Handling
 
 | Condition                                                                                                                                                                | Behavior                                                                                                                                                     |
@@ -194,12 +196,6 @@ The sweep is gated on the outbox being enabled, reads the store as described abo
 | `retry` or `discard` on a row that changes while the command runs (a worker claims it, an attempt fails, another operator retries or discards it, or the row is deleted) | Aborts with "Outbox row ... changed while the command ran" exits 1, and changes nothing                                                                      |
 | `discard` without `--reason`, or with an empty one                                                                                                                       | Usage error, exit code 2                                                                                                                                     |
 | `reconcile`, `halted`, `retry` or `discard` with a `--provider` that has no outbox                                                                                       | Prints "No outbox for provider ..." (the error envelope under `halted --json`) and exits 2                                                                   |
-
-## How reconciliation works
-
-The commit sequence appends events to the event store *before* committing the relational transaction that carries aggregate state and the outbox rows, so the event store is the durable anchor. A crash in the window between the two leaves events stored but their outbox rows uncommitted. A `sql` event store that shares the `default` database writes the events in the transaction on `default`, so it leaves no such window for an aggregate whose state and outbox rows are also on `default`. The Unit of Work commits `default` before any other database, so an aggregate or outbox on another database keeps the window. Reconciliation reads those events back from the store and re-derives the missing rows of event-sourced aggregates' events. It skips state-based aggregates' events, for the reason given under [`protean outbox reconcile`](#protean-outbox-reconcile). The full rationale, including why this ordering was chosen over two-phase commit, is in [ADR-0015: Event-Store Append as the Durable Anchor](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md).
-
-See the [Outbox Guide](https://docs.proteanhq.com/dev/guides/server/outbox/#recover-from-a-crash-reconciliation) for the operational walkthrough.
 
 ## Domain Discovery
 

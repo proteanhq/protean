@@ -5154,52 +5154,8 @@ to HTTP status codes in FastAPI:</p>
 <span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
 <span class="n">register_exception_handlers</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
 </code></pre></div>
-<table>
-<thead>
-<tr>
-<th>Exception</th>
-<th style="text-align: center;">HTTP Status</th>
-<th>Response body</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>ValidationError</code></td>
-<td style="text-align: center;">400</td>
-<td><code>{"error": {"field": ["message"]}}</code></td>
-</tr>
-<tr>
-<td><code>InvalidDataError</code></td>
-<td style="text-align: center;">400</td>
-<td><code>{"error": {"field": ["message"]}}</code></td>
-</tr>
-<tr>
-<td><code>ValueError</code></td>
-<td style="text-align: center;">400</td>
-<td><code>{"error": "message"}</code></td>
-</tr>
-<tr>
-<td><code>ObjectNotFoundError</code></td>
-<td style="text-align: center;">404</td>
-<td><code>{"error": "message"}</code></td>
-</tr>
-<tr>
-<td><code>InvalidStateError</code></td>
-<td style="text-align: center;">409</td>
-<td><code>{"error": "message"}</code></td>
-</tr>
-<tr>
-<td><code>InvalidOperationError</code></td>
-<td style="text-align: center;">422</td>
-<td><code>{"error": "message"}</code></td>
-</tr>
-</tbody>
-</table>
-<p><code>register_exception_handlers</code> registers no handler for <code>ExpectedVersionError</code>,
-so FastAPI returns 500 for it. To return 409, the application registers its
-own handler for <code>ExpectedVersionError</code>.</p>
-<p>When a domain context is active, the response body also carries a
-<code>correlation_id</code> that matches the <code>X-Correlation-ID</code> response header.</p>
+<p>See <a href="../../fastapi/#exception-mapping">Exception mapping</a> for the HTTP
+status and the response body of each exception.</p>
 <p>Your endpoints don't need try/except blocks:</p>
 <div class="highlight"><pre><span></span><code><span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/orders"</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">201</span><span class="p">)</span>
 <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>

@@ -6044,6 +6044,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#version-retry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Version Retry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#transient-retry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transient Retry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#dlq-maintenance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6792,53 +6814,119 @@ settings.</p>
 <code>[server.subscriptions.&lt;HandlerName&gt;]</code> section, that Protean does not read. The
 key has no effect.</p>
 <h4 id="subscription-profiles">Subscription Profiles</h4>
-<p>Pre-configured settings for common scenarios:</p>
-<table>
-<thead>
-<tr>
-<th>Profile</th>
-<th>Type</th>
-<th>Use Case</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>production</code></td>
-<td>stream</td>
-<td>High throughput with reliability</td>
-</tr>
-<tr>
-<td><code>fast</code></td>
-<td>stream</td>
-<td>Low-latency processing</td>
-</tr>
-<tr>
-<td><code>batch</code></td>
-<td>stream</td>
-<td>High-volume batch processing</td>
-</tr>
-<tr>
-<td><code>debug</code></td>
-<td>stream</td>
-<td>Development and debugging</td>
-</tr>
-<tr>
-<td><code>projection</code></td>
-<td>event_store</td>
-<td>Building read models</td>
-</tr>
-</tbody>
-</table>
+<p>A profile is a named set of subscription settings. The built-in profiles are
+<code>production</code>, <code>fast</code>, <code>batch</code>, <code>debug</code> and <code>projection</code>. See
+<a href="../server/configuration/#available-profiles">Available Profiles</a> for what
+each one is for.</p>
 <p>A <code>[server.profiles.&lt;name&gt;]</code> table defines a custom profile, which you can
 name wherever a built-in profile name is accepted. No custom profile is
 defined by default. See
 <a href="../server/configuration/#custom-profiles">Custom Profiles</a>.</p>
-<p>Read more in <a href="../server/configuration/">Server → Configuration</a> section.</p>
+<p><a href="../server/configuration/">Server Configuration</a> lists every subscription
+option.</p>
+<h4 id="version-retry">Version Retry</h4>
+<p>The <code>[server.version_retry]</code> section configures the retries of a handler that
+fails with <code>ExpectedVersionError</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td>bool</td>
+<td><code>true</code></td>
+<td>Retry a version conflict inside the handler. When <code>false</code>, the error leaves the handler at once.</td>
+</tr>
+<tr>
+<td><code>max_retries</code></td>
+<td>int</td>
+<td><code>3</code></td>
+<td>Retries after the first attempt.</td>
+</tr>
+<tr>
+<td><code>base_delay_seconds</code></td>
+<td>float</td>
+<td><code>0.05</code></td>
+<td>Wait before the first retry. Each further retry doubles it.</td>
+</tr>
+<tr>
+<td><code>max_delay_seconds</code></td>
+<td>float</td>
+<td><code>1.0</code></td>
+<td>Longest wait before a retry.</td>
+</tr>
+</tbody>
+</table>
+<p>See <a href="../../guides/server/error-handling/#version-conflict-auto-retry">Version conflict
+auto-retry</a>.</p>
+<h4 id="transient-retry">Transient Retry</h4>
+<p>The <code>[server.transient_retry]</code> section configures the retries of a handler that
+fails with a transient infrastructure error. It is <strong>disabled by default</strong>. A
+handler's <code>retries</code>, <code>backoff</code> and <code>retry_exceptions</code> options override
+<code>max_retries</code>, <code>backoff</code> and <code>exceptions</code>. A <code>retries</code> value above 0 turns the
+retry on for that handler, and <code>0</code> turns it off.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td>bool</td>
+<td><code>false</code></td>
+<td>Retry transient errors in every command handler, event handler and projector.</td>
+</tr>
+<tr>
+<td><code>max_retries</code></td>
+<td>int</td>
+<td><code>3</code></td>
+<td>Retries after the first attempt.</td>
+</tr>
+<tr>
+<td><code>backoff</code></td>
+<td>str</td>
+<td><code>"exponential"</code></td>
+<td>How the wait grows. <code>"exponential"</code> doubles it, <code>"linear"</code> adds <code>base_delay_seconds</code> each time, and <code>"fixed"</code> keeps it the same.</td>
+</tr>
+<tr>
+<td><code>base_delay_seconds</code></td>
+<td>float</td>
+<td><code>0.1</code></td>
+<td>Wait before the first retry.</td>
+</tr>
+<tr>
+<td><code>max_delay_seconds</code></td>
+<td>float</td>
+<td><code>5.0</code></td>
+<td>Longest wait before a retry.</td>
+</tr>
+<tr>
+<td><code>exceptions</code></td>
+<td>list[str]</td>
+<td><code>["builtins.ConnectionError", "builtins.TimeoutError", "protean.exceptions.SendError"]</code></td>
+<td>Exceptions that count as transient, as dotted paths or bare builtin names.</td>
+</tr>
+</tbody>
+</table>
+<p>See <a href="../../guides/server/error-handling/#transient-retry">Transient retry</a>.</p>
 <h4 id="dlq-maintenance">DLQ Maintenance</h4>
 <p>The <code>[server.dlq]</code> section configures a periodic maintenance task that
 trims old DLQ entries and alerts when DLQ streams grow deep. It is
 <strong>disabled by default</strong>, set <code>enabled = true</code> to activate it. Requires a broker that
-implements the DLQ contract (the inline and Redis Streams brokers).</p>
+implements the DLQ contract (the inline and Redis Streams brokers). The Redis
+broker trims with <code>XTRIM MINID</code>. The inline broker reads the failure time stored
+on each entry.</p>
 <table>
 <thead>
 <tr>
@@ -6877,36 +6965,14 @@ implements the DLQ contract (the inline and Redis Streams brokers).</p>
 <td><code>alert_callback</code></td>
 <td>str | None</td>
 <td><code>None</code></td>
-<td>Dotted import path to a callable invoked on threshold breach. Signature: <code>(dlq_stream: str, depth: int, threshold: int) -&gt; None</code>. Exceptions raised by the callback are caught and logged.</td>
+<td>Dotted import path to a callable invoked on threshold breach. Signature: <code>(dlq_stream: str, depth: int, threshold: int) -&gt; None</code>. The task passes them as keyword arguments, so the parameter names must match. Exceptions raised by the callback are caught and logged.</td>
 </tr>
 </tbody>
 </table>
-<p>Per-subscription overrides are available on each handler's
-<code>[server.subscriptions.&lt;HandlerName&gt;]</code> block:</p>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Type</th>
-<th>Default</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>dlq_retention_hours</code></td>
-<td>int | None</td>
-<td>inherit</td>
-<td>Override <code>retention_hours</code> for this subscription's DLQ stream only.</td>
-</tr>
-<tr>
-<td><code>dlq_alert_threshold</code></td>
-<td>int | None</td>
-<td>inherit</td>
-<td>Override <code>alert_threshold</code> for this subscription's DLQ stream only.</td>
-</tr>
-</tbody>
-</table>
+<p>A handler's <code>[server.subscriptions.&lt;HandlerName&gt;]</code> block accepts
+<code>dlq_retention_hours</code> and <code>dlq_alert_threshold</code>, which override these values for
+its DLQ stream. See
+<a href="../server/configuration/#streamsubscription-options">StreamSubscription Options</a>.</p>
 <p>For the operational workflow (discover, inspect, replay, purge) see <a href="../../guides/server/dead-letter-queues/">Dead
 Letter Queues</a>.</p>
 <h4 id="health-checks">Health Checks</h4>
@@ -6958,14 +7024,10 @@ probe response bodies, readiness semantics, draining, and FastAPI router
 factory, see
 <a href="../server/hardening/#health-checks">Server Hardening reference</a>.</p>
 <h4 id="claiming-unhandled-messages">Claiming Unhandled Messages</h4>
-<p><code>server.reclaim_idle_seconds</code> (default <code>120</code>) sets how long a Redis stream entry
-must stay unacknowledged before a starting subscription claims it. A worker
-stopped in the middle of a batch leaves its unhandled messages pending in the
-consumer group; the next start claims and handles them once they are this old.
-Keep <code>server.reclaim_idle_seconds</code> above <code>circuit_breaker_reset_seconds</code> and
-above your longest batch, so a start never claims the entries of a consumer
-that is still running. A zero, negative or non-numeric value falls back to
-<code>120</code>. See <a href="../server/hardening/#serverreclaim_idle_seconds"><code>server.reclaim_idle_seconds</code></a>.</p>
+<p><code>server.reclaim_idle_seconds</code> sets how long a Redis stream entry must stay
+unacknowledged before a starting subscription claims it. See
+<a href="../server/hardening/#serverreclaim_idle_seconds"><code>server.reclaim_idle_seconds</code></a>
+for the default and how to choose a value.</p>
 <h4 id="priority-lanes">Priority Lanes</h4>
 <p>The <code>[server.priority_lanes]</code> section configures two-lane event/command
 routing: production messages flow through the primary stream while
@@ -7008,31 +7070,32 @@ and <a href="../../guides/server/using-priority-lanes/">Using Priority Lanes</a>
 delivery. The outbox is automatically enabled when
 <code>server.default_subscription_type</code> is set to <code>"stream"</code>. The legacy
 <code>enable_outbox = true</code> flag still works for backward compatibility.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Example values. The defaults are messages_per_tick = 50 and tick_interval = 0.01.</span>
-<span class="k">[server]</span>
-<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">  </span><span class="c1"># Enables outbox automatically</span>
+<div class="highlight"><pre><span></span><code><span class="k">[server]</span>
+<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">  </span><span class="c1"># Turns the outbox on</span>
 
+<span class="c1"># Every value below is the default.</span>
 <span class="k">[outbox]</span>
 <span class="n">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"default"</span><span class="w">         </span><span class="c1"># Target broker for publishing</span>
-<span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="w">     </span><span class="c1"># Messages per processing cycle</span>
-<span class="n">tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">          </span><span class="c1"># Seconds between cycles</span>
-<span class="n">max_tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span><span class="w">     </span><span class="c1"># Adaptive backoff cap when idle (omit to disable backoff)</span>
+<span class="n">external_brokers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span><span class="w">      </span><span class="c1"># Brokers that also receive published events</span>
+<span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span><span class="w">     </span><span class="c1"># Messages per processing cycle</span>
+<span class="n">tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.01</span><span class="w">       </span><span class="c1"># Seconds between cycles</span>
+<span class="c1"># max_tick_interval = 30   # Longest wait of an idle processor, off when unset</span>
 
-<span class="c1"># Retry configuration</span>
 <span class="k">[outbox.retry]</span>
-<span class="n">max_attempts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">           </span><span class="c1"># Maximum retry attempts</span>
-<span class="n">base_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">    </span><span class="c1"># Initial retry delay</span>
-<span class="n">max_backoff_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3600</span><span class="w"> </span><span class="c1"># Maximum retry delay</span>
-<span class="n">backoff_multiplier</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="w">     </span><span class="c1"># Exponential backoff multiplier</span>
-<span class="n">jitter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">              </span><span class="c1"># Add randomization to delays</span>
+<span class="n">max_attempts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">           </span><span class="c1"># Failed publishes before the row is abandoned</span>
+<span class="n">base_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">     </span><span class="c1"># Wait after the first failed publish</span>
+<span class="n">max_backoff_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">   </span><span class="c1"># Longest wait between publishes</span>
+<span class="n">backoff_multiplier</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="w">     </span><span class="c1"># Growth of the wait after each failure</span>
+<span class="n">jitter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">              </span><span class="c1"># Randomize each wait</span>
+<span class="n">jitter_factor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.25</span><span class="w">       </span><span class="c1"># Spread of the random factor</span>
 
-<span class="c1"># Cleanup configuration</span>
 <span class="k">[outbox.cleanup]</span>
-<span class="n">published_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">168</span><span class="w">   </span><span class="c1"># Keep published for 7 days</span>
-<span class="n">abandoned_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">720</span><span class="w">   </span><span class="c1"># Keep abandoned for 30 days</span>
-<span class="n">batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5000</span><span class="w">                 </span><span class="c1"># Rows deleted per bounded cleanup batch</span>
+<span class="n">published_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">168</span><span class="w">  </span><span class="c1"># Keep published rows for 7 days</span>
+<span class="n">abandoned_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">720</span><span class="w">  </span><span class="c1"># Keep abandoned and discarded rows for 30 days</span>
+<span class="n">cleanup_interval_ticks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span><span class="w">   </span><span class="c1"># Ticks between cleanup runs</span>
+<span class="n">batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5000</span><span class="w">                </span><span class="c1"># Rows deleted per bounded batch</span>
 </code></pre></div>
-<p>These keys are not in the sample above:</p>
+<p><code>[outbox]</code> keys:</p>
 <table>
 <thead>
 <tr>
@@ -7044,16 +7107,126 @@ delivery. The outbox is automatically enabled when
 </thead>
 <tbody>
 <tr>
+<td><code>broker</code></td>
+<td>str</td>
+<td><code>"default"</code></td>
+<td>Name of the configured broker that the outbox publishes every message to.</td>
+</tr>
+<tr>
 <td><code>external_brokers</code></td>
 <td>list[str]</td>
 <td><code>[]</code></td>
 <td>Broker names that also receive published events. See <a href="../../guides/server/external-event-dispatch/">External Event Dispatch</a>.</td>
 </tr>
 <tr>
-<td><code>cleanup.cleanup_interval_ticks</code></td>
+<td><code>messages_per_tick</code></td>
+<td>int</td>
+<td><code>50</code></td>
+<td>Most rows the outbox processor claims in one tick.</td>
+</tr>
+<tr>
+<td><code>tick_interval</code></td>
+<td>float</td>
+<td><code>0.01</code></td>
+<td>Seconds between ticks.</td>
+</tr>
+<tr>
+<td><code>max_tick_interval</code></td>
+<td>float | None</td>
+<td><code>None</code></td>
+<td>Longest wait of an idle processor, in seconds. Each empty tick doubles the wait up to this value. When it is unset, not above <code>tick_interval</code>, or when <code>tick_interval</code> is <code>0</code>, the wait stays at <code>tick_interval</code>. See <a href="../../guides/server/outbox/#reduce-idle-polling">Reduce idle polling</a>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>[outbox.retry]</code> keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_attempts</code></td>
+<td>int</td>
+<td><code>3</code></td>
+<td>Failed publishes before the row is marked <code>abandoned</code>, the first publish included. A value of <code>3</code> gives two retries.</td>
+</tr>
+<tr>
+<td><code>base_delay_seconds</code></td>
+<td>float</td>
+<td><code>1</code></td>
+<td>Wait after the first failed publish.</td>
+</tr>
+<tr>
+<td><code>max_backoff_seconds</code></td>
+<td>float</td>
+<td><code>60</code></td>
+<td>Longest wait between two publishes.</td>
+</tr>
+<tr>
+<td><code>backoff_multiplier</code></td>
+<td>float</td>
+<td><code>2</code></td>
+<td>Factor that the wait grows by after each further failure. Must be at least 1.</td>
+</tr>
+<tr>
+<td><code>jitter</code></td>
+<td>bool</td>
+<td><code>true</code></td>
+<td>Randomize each wait.</td>
+</tr>
+<tr>
+<td><code>jitter_factor</code></td>
+<td>float</td>
+<td><code>0.25</code></td>
+<td>Spread of the random factor, from 0 to 1.</td>
+</tr>
+</tbody>
+</table>
+<p>After failed publish <code>n</code>, the processor waits
+<code>base_delay_seconds * backoff_multiplier ** (n - 1)</code> seconds, capped at
+<code>max_backoff_seconds</code>. With <code>jitter</code> on, it multiplies the wait by a random
+factor between <code>1 - jitter_factor</code> and <code>1 + jitter_factor</code>. The result never
+exceeds <code>max_backoff_seconds</code>. With the defaults, the two retries wait about 1
+and 2 seconds.</p>
+<p><code>[outbox.cleanup]</code> keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>published_retention_hours</code></td>
+<td>int</td>
+<td><code>168</code></td>
+<td>Age at which cleanup deletes a <code>published</code> row (7 days).</td>
+</tr>
+<tr>
+<td><code>abandoned_retention_hours</code></td>
+<td>int</td>
+<td><code>720</code></td>
+<td>Age at which cleanup deletes an <code>abandoned</code> row without a partition key, or a <code>discarded</code> row (30 days).</td>
+</tr>
+<tr>
+<td><code>cleanup_interval_ticks</code></td>
 <td>int</td>
 <td><code>86400</code></td>
 <td>Outbox processor ticks between cleanup runs, capped at <code>10000</code>. See <a href="../../guides/server/outbox/#configure-cleanup">Configure cleanup</a>.</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>int</td>
+<td><code>5000</code></td>
+<td>Rows deleted per bounded cleanup batch.</td>
 </tr>
 </tbody>
 </table>
@@ -7142,12 +7315,12 @@ command submissions using caller-provided idempotency keys.</p>
 </tr>
 <tr>
 <td><code>ttl</code></td>
-<td>Time-to-live for successful idempotency entries (seconds). After expiry, the same key can be reused.</td>
+<td>Time-to-live for accepted and successful idempotency entries (seconds). After expiry, the same key can be reused.</td>
 <td><code>86400</code> (24 hours)</td>
 </tr>
 <tr>
 <td><code>error_ttl</code></td>
-<td>Time-to-live for error entries (seconds). Short TTL allows retries after transient failures.</td>
+<td>Time-to-live for error entries (seconds). An error entry never blocks a retry.</td>
 <td><code>60</code></td>
 </tr>
 </tbody>

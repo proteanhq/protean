@@ -3991,9 +3991,9 @@ instances that connect to the configured message broker:</p>
 </code></pre></div>
 <h3 id="outbox-processors">Outbox Processors</h3>
 <p>When the outbox is enabled (via <code>default_subscription_type = "stream"</code>), the
-Engine creates an <code>OutboxProcessor</code> for each managed database provider holding
-an aggregate. Each <code>OutboxProcessor</code> publishes messages to the configured
-broker. A provider configured with <code>managed = false</code> gets no processor:</p>
+Engine creates <code>OutboxProcessor</code>s, which publish outbox rows to the configured
+broker. <a href="../outbox/#how-it-works">How It Works</a> explains which database
+providers get one. This configuration turns the outbox on:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Configuration in domain.toml</span>
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">   </span><span class="c1"># Enables outbox</span>
@@ -4120,34 +4120,18 @@ application, see <a href="../../../patterns/multi-tenancy/">Multi-Tenancy in Eve
 <hr />
 <h2 id="shutdown-sequence">Shutdown sequence</h2>
 <p>The Engine owns the lifecycle of every infrastructure adapter it
-opens. When it receives <code>SIGINT</code>, <code>SIGTERM</code>, or <code>SIGHUP</code>, it runs six steps
-in order:</p>
-<ol>
-<li><strong>Stop the health server</strong>: Readiness probes fail at once, so a load
-   balancer stops sending new traffic before any handler is disturbed.</li>
-<li><strong>Stop the subscriptions</strong>: Every subscription, outbox processor and DLQ
-   maintenance task stops taking new messages. A subscription that tracks a
-   read position writes it.</li>
-<li><strong>Drain in-flight tasks</strong>: The Engine waits up to
-   <a href="../../../reference/server/hardening/#serverdrain_timeout"><code>drain_timeout</code></a>
-   seconds (10 by default) for in-flight handlers, then cancels the rest. A
-   commit already underway gets the whole window to finish.</li>
-<li><strong>Write event-store positions again</strong>: Each event-store subscription writes
-   its read position once more, so messages handled during the drain are not
-   handled again after a restart.</li>
-<li><strong>Close the adapters</strong>: The event store, brokers, caches and providers close
-   in reverse-initialisation order, so a handler mid-commit never finds its
-   repository's connection pool already closed.</li>
-<li><strong>Stop the loop</strong>: The Engine removes its signal handlers and stops the
-   event loop.</li>
-</ol>
+opens. When it receives <code>SIGINT</code>, <code>SIGTERM</code>, or <code>SIGHUP</code>, it first stops taking
+new work, then lets in-flight handlers finish, and closes the adapters last. A
+handler in the middle of a commit therefore still has its connections. The
+<a href="../../../reference/server/hardening/#shutdown-sequence">shutdown reference</a>
+describes each step.</p>
 <p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/41effc7d51d45f87-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/41effc7d51d45f87-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
 <p>This sequence gives two guarantees:</p>
 <ul>
 <li><strong><code>/readyz</code> fails before any handler is disturbed</strong>: The health
-  server stops in step 1, subscriptions stop in step 2, and in-flight
-  handlers drain in step 3. A load balancer polling <code>/readyz</code> every 5 seconds
+  server stops first, then the subscriptions, and only then do in-flight
+  handlers drain. A load balancer polling <code>/readyz</code> every 5 seconds
   pulls the pod out of rotation within those 5 seconds. Requests already in
   flight complete on the old pod.</li>
 <li><strong><code>Domain.close()</code> is safe to call from application code</strong>: Tests
@@ -4165,8 +4149,8 @@ reference</a> and <a href="../../../guides/server/hardening/#shut-down-gracefull
 the Server</a>.
 These pages also explain what <code>Domain.close()</code> does per adapter, when <code>SIGHUP</code>
 vs <code>SIGTERM</code> matter, and how to disable the health server. The design rationale
-(why subscriptions stop before the drain, why a 10-second default, why per-adapter error isolation)
-is captured in
+(why subscriptions stop before the drain, how the default drain window was
+chosen, why each adapter's errors are isolated) is captured in
 <a href="../../../adr/0011-engine-shutdown-and-resource-lifecycle-contract/">ADR-0011</a>.</p>
 <hr />
 <h2 id="running-the-engine">Running the Engine</h2>

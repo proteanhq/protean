@@ -502,17 +502,17 @@ class RatingProjector(
 
 Each handler method records a `(message_id, handler)` marker in the same transaction as its read-model write, so a redelivered event is skipped. This is atomic (exactly-once) only when the projection is backed by a transactional provider, since the marker and the read model then share one transaction. For a cache-backed projection the option has no effect and you must write an idempotent upsert instead. The marker table is created only for domains that use the option; run `protean db setup` to create it. See [ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md) for the design and its boundaries.
 
-A handler method that publishes to a broker has its messages sent after the commit. Protean stores those messages on the marker, in the same transaction, and clears them once they are sent. A send can fail, or the process can stop before the send. The redelivery then sends the stored messages and skips the handler method. Delivery of these messages is at least once. The stored messages go out only on a redelivery, and [Exactly-once effect](https://docs.proteanhq.com/dev/reference/guarantees/#exactly-once-effect) lists the cases that end the redeliveries. A [projection rebuild](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md) deletes the projector's markers with the messages they hold.
+Protean sends the messages a handler method publishes to a broker after the commit, at least once. A send that fails is repeated only when the event is redelivered. See [Exactly-once effect](https://docs.proteanhq.com/dev/reference/guarantees/#exactly-once-effect) for the cases that leave a message unsent.
 
 Keep three boundaries in mind:
 
 - **Use a relational projection in production**: The exactly-once and concurrency guarantees rely on a transactional provider that materializes the marker's unique index. The in-memory provider enforces neither, so there the option only skips ordinary sequential redeliveries.
 - **Adding the option to an existing deployment needs a schema change**: The marker table appears only once a projector or a subscriber sets `idempotent=True`; run `protean db setup` (or, on a database under [schema migrations](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/index.md), `protean db migrate` and `protean db upgrade`) before deploying, or the first delivery fails querying a missing table.
-- **Markers accumulate**: One row is written per `(message_id, handler)`. Prune markers older than your redelivery/recovery window by running `protean idempotency cleanup` periodically (from cron). The retention window and batch size come from `[consume_idempotency.cleanup]` (default 7 days / 5000 rows). Renaming a projector method changes its `handler` identity, orphaning its old markers, which the same cleanup eventually removes.
+- **Markers accumulate**: One row is written per `(message_id, handler)`. Prune markers older than your redelivery/recovery window by running `protean idempotency cleanup` periodically (from cron). The retention window and batch size come from [`[consume_idempotency.cleanup]`](https://docs.proteanhq.com/dev/reference/configuration/#consume_idempotency). Renaming a projector method changes its `handler` identity, orphaning its old markers, which the same cleanup eventually removes.
 
 ## Transient-failure retries
 
-A projector can retry a handler method *in place* when it fails with a transient exception, before the message is ever re-delivered or routed to the DLQ. Set `retries` (and optionally `backoff` / `retry_exceptions`) on the projector, exactly as on [event handlers](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#transient-failure-retries):
+A projector can retry a handler method *in place* when it fails with a transient exception, before the message is ever re-delivered or routed to the DLQ. Set `retries` (and optionally `backoff` / `retry_exceptions`) on the projector:
 
 The elements this example uses
 
@@ -559,11 +559,11 @@ class LowStockReportProjector(
         repository.add(report)
 ```
 
-Each attempt runs in a fresh Unit of Work, so a partial read-model write from a failed attempt is rolled back before the next one begins. This retry is the natural fix for a concurrency race in which a level-triggered event is delivered twice and both runs take the create path for the same read-model key. The losing run hits a primary-key conflict (a `TransactionError`, which the version/OCC retry does *not* cover). Adding `TransactionError` to `retry_exceptions` lets the losing run retry instead of aborting the command under `event_processing=sync`.
+This retry is the natural fix for a concurrency race in which a level-triggered event is delivered twice and both runs take the create path for the same read-model key. The losing run hits a primary-key conflict (a `TransactionError`, which the version/OCC retry does *not* cover). Adding `TransactionError` to `retry_exceptions` lets the losing run retry instead of aborting the command under `event_processing=sync`.
 
 The retry re-runs the *same* handler, so the runs converge automatically only if the handler re-checks existence each time. Write the handler as an idempotent upsert (get-or-create, as under [Idempotency](#idempotency) above) instead of an unconditional `repo.add(...)`. On the retry the winning run's record is now visible, so the handler takes the update path and commits cleanly.
 
-The behaviour is identical to event and command handlers: it is opt-in and disabled unless `retries` is set or `server.transient_retry` is enabled. See [`server.transient_retry`](https://docs.proteanhq.com/dev/reference/configuration/index.md) for domain-wide defaults.
+[Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry) covers which exceptions count as transient, what each attempt rolls back, and how to turn the retry on for the whole domain.
 
 ## Event Ordering
 

@@ -229,7 +229,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 - [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/index.md): Raise pool limits, enable K8s health probes, run DLQ maintenance, pick subscription profiles, emit OTEL metrics, and shut down gracefully.
 - [Tuning Subscriptions](https://docs.proteanhq.com/dev/guides/server/tuning-subscriptions/index.md): Pick a profile, override one setting, cap stream growth, use the circuit breaker, process events for one entity in order, and check consumer lag.
 - [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md): Enable priority lanes and route workloads through the backfill lane.
-- [Server Hardening Reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Every option, default, metric, and profile for hardening the server.
+- [Server Hardening Reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Health endpoints, connection pools, circuit breaker, metrics, shutdown and optimistic locking settings, with links to the subscription and dead-letter queue options.
 - [Sequential Processing by Partition Key](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md): Process events that share a partition key one at a time, in publish order.
 - [Multi-Worker Mode](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md): Run several Engine worker processes from one command with `--workers`.
 - [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md): Retry logic, dead letter queues, and recovery mechanisms for message processing failures.

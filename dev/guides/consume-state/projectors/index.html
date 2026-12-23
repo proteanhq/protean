@@ -5528,16 +5528,11 @@ idempotent upsert instead. The marker table is created only for domains that use
 the option; run <code>protean db setup</code> to create it. See
 <a href="../../../adr/0017-consume-side-idempotency-for-projectors/">ADR-0017</a> for the
 design and its boundaries.</p>
-<p>A handler method that publishes to a broker has its messages sent after the
-commit. Protean stores those messages on the marker, in the same transaction,
-and clears them once they are sent. A send can fail, or the process can stop
-before the send. The redelivery then sends the stored messages and skips the
-handler method. Delivery of these messages is at least once. The stored
-messages go out only on a redelivery, and
-<a href="../../../reference/guarantees/#exactly-once-effect">Exactly-once effect</a> lists
-the cases that end the redeliveries. A
-<a href="../../../reference/cli/data/projection/">projection rebuild</a> deletes the
-projector's markers with the messages they hold.</p>
+<p>Protean sends the messages a handler method publishes to a broker after the
+commit, at least once. A send that fails is repeated only when the event is
+redelivered. See
+<a href="../../../reference/guarantees/#exactly-once-effect">Exactly-once effect</a> for the
+cases that leave a message unsent.</p>
 <p>Keep three boundaries in mind:</p>
 <ul>
 <li><strong>Use a relational projection in production</strong>: The exactly-once and
@@ -5554,15 +5549,15 @@ projector's markers with the messages they hold.</p>
 <li><strong>Markers accumulate</strong>: One row is written per <code>(message_id, handler)</code>. Prune
   markers older than your redelivery/recovery window by running
   <code>protean idempotency cleanup</code> periodically (from cron). The retention window
-  and batch size come from <code>[consume_idempotency.cleanup]</code> (default 7 days /
-  5000 rows). Renaming a projector method changes its <code>handler</code> identity,
+  and batch size come from
+  <a href="../../../reference/configuration/#consume_idempotency"><code>[consume_idempotency.cleanup]</code></a>. Renaming a projector method changes its <code>handler</code> identity,
   orphaning its old markers, which the same cleanup eventually removes.</li>
 </ul>
 <h2 id="transient-failure-retries">Transient-failure retries</h2>
 <p>A projector can retry a handler method <em>in place</em> when it fails with a
 transient exception, before the message is ever re-delivered or routed to the
 DLQ. Set <code>retries</code> (and optionally <code>backoff</code> / <code>retry_exceptions</code>) on the
-projector, exactly as on <a href="../event-handlers/#transient-failure-retries">event handlers</a>:</p>
+projector:</p>
 <details class="example">
 <summary>The elements this example uses</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">Projector</span><span class="p">,</span> <span class="n">current_domain</span>
@@ -5605,24 +5600,21 @@ projector, exactly as on <a href="../event-handlers/#transient-failure-retries">
         <span class="n">report</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"OUT_OF_STOCK"</span>
         <span class="n">repository</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 </code></pre></div>
-<p>Each attempt runs in a fresh Unit of Work, so a partial read-model write from a
-failed attempt is rolled back before the next one begins. This retry is the
-natural fix for a concurrency race in which a level-triggered event is
-delivered twice and both runs take the create path for the same read-model key.
-The losing run hits a primary-key conflict (a <code>TransactionError</code>, which the
-version/OCC retry does <em>not</em> cover). Adding <code>TransactionError</code> to
-<code>retry_exceptions</code> lets the losing run retry instead of aborting the command
-under <code>event_processing=sync</code>.</p>
+<p>This retry is the natural fix for a concurrency race in which a level-triggered
+event is delivered twice and both runs take the create path for the same
+read-model key. The losing run hits a primary-key conflict (a
+<code>TransactionError</code>, which the version/OCC retry does <em>not</em> cover). Adding
+<code>TransactionError</code> to <code>retry_exceptions</code> lets the losing run retry instead of
+aborting the command under <code>event_processing=sync</code>.</p>
 <p>The retry re-runs the <em>same</em> handler, so the runs converge automatically only
 if the handler re-checks existence each time. Write the handler as an
 idempotent upsert (get-or-create, as under <a href="#idempotency">Idempotency</a> above)
 instead of an unconditional <code>repo.add(...)</code>. On the retry the winning run's
 record is now visible, so the handler takes the update path and
 commits cleanly.</p>
-<p>The behaviour is identical to event and command handlers: it is opt-in and
-disabled unless <code>retries</code> is set or <code>server.transient_retry</code> is enabled. See
-<a href="../../../reference/configuration/"><code>server.transient_retry</code></a> for
-domain-wide defaults.</p>
+<p><a href="../../server/error-handling/#transient-retry">Transient retry</a> covers which
+exceptions count as transient, what each attempt rolls back, and how to turn the
+retry on for the whole domain.</p>
 <h2 id="event-ordering">Event Ordering</h2>
 <p>Be aware that events may not always arrive in the expected order. Design
 projectors to handle out-of-order events:</p>

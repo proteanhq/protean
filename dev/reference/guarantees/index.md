@@ -111,7 +111,7 @@ A domain event or command is handled either synchronously, inline at commit, or 
 | **Retry**          | None                                                                                                                                 | Up to `max_retries` on a recovery pass                            |
 | **Terminal state** | The error reaches the caller                                                                                                         | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
 
-The defaults below (`position_update_interval` 10, `max_retries` 3, `recovery_interval_seconds` 30, `gap_timeout_seconds` 5) belong to the base profile. Server profiles can override them.
+See [EventStoreSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#eventstoresubscription-options) for the default of each setting named below.
 
 ### Synchronous handlers
 
@@ -142,15 +142,16 @@ The failure record is written per message, and the cursor is saved in batches, s
 
 You can opt in at three places:
 
-- **Projectors**: `class X(Projector, idempotent=True)` on a relational provider records `(message_id, handler)` in the same transaction as the read-model write, so a redelivered message does not run the handler method again ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)). On the in-memory provider the check covers every recorded message, but no unique index backs it, so it gives no protection against concurrent delivery. Markers older than the retention window (7 days by default) are pruned when an operator runs [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md), and a redelivery after that is applied again.
+- **Projectors**: `class X(Projector, idempotent=True)` on a relational provider records `(message_id, handler)` in the same transaction as the read-model write, so a redelivered message does not run the handler method again ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)). On the in-memory provider the check covers every recorded message, but no unique index backs it, so it gives no protection against concurrent delivery. Markers older than the [retention window](https://docs.proteanhq.com/dev/reference/configuration/#consume_idempotency) are pruned when an operator runs [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md), and a redelivery after that is applied again.
 - **Subscribers**: `class X(Subscriber, idempotent=True)` records `(message_id, handler)` in the database named by its `database` option, in the same unit of work as the subscriber's writes. The message id is the payload's `metadata.headers.id`, and a payload without it, or with one over 255 characters, fails. On a relational provider a unique index also stops concurrent duplicates. On the in-memory provider it covers redelivery one after another only. A command the subscriber issues through `domain.process` is not rolled back on an event store that writes outside the unit of work, such as Message DB, so a redelivery after a raise issues it again. The same `protean idempotency cleanup` run prunes its markers ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)).
-- **Commands**: A command with an `idempotency_key` is deduplicated against the idempotency store, and only when that store is active. Successful entries expire after 24 hours and failed ones after 60 seconds, so a failed command can be retried sooner.
+- **Commands**: A command with an `idempotency_key` is deduplicated against the idempotency store, and only when that store is active. Accepted and successful entries expire after `ttl`, and failed ones after `error_ttl`. See [`idempotency`](https://docs.proteanhq.com/dev/reference/configuration/#idempotency) for both keys.
 
-An idempotent projector or subscriber stores each broker message it publishes on its marker, in the same transaction, and sends the message after the commit. A redelivery that finds stored messages sends them and skips the handler. Each stored message is sent at least once while Protean still redelivers the message that triggered it. The stored messages stay unsent once the redeliveries end or the marker is gone:
+An idempotent projector or subscriber stores each broker message it publishes on its marker, in the same transaction, and sends the message after the commit. A second write then clears the stored messages. A redelivery that finds stored messages sends them and skips the handler. Each stored message is sent at least once while Protean still redelivers the message that triggered it. A message is sent again when the process stops between the send and the clear, when the clear fails, or when a later send of the same commit fails. The stored messages stay unsent once the redeliveries end or the marker is gone:
 
 - **Retries run out**: After `max_retries` attempts, a broker subscription or an unpartitioned stream subscription moves the message to the dead-letter queue, or discards it when the dead-letter queue is off. A partitioned stream subscription halts the partition and leaves the message pending for an operator. An event-store subscription with recovery on records the message as exhausted and stops retrying it.
 - **Recovery is off**: An event-store subscription with `enable_recovery=False` moves past the failed message.
 - **Cleanup runs**: `protean idempotency cleanup` deletes a marker older than the retention window, with the messages it holds.
+- **A projection is rebuilt**: A [rebuild](https://docs.proteanhq.com/dev/reference/cli/data/projection/index.md) deletes the projector's markers with the messages they hold.
 
 ### Subscription ordering
 
@@ -162,7 +163,7 @@ No committed `$all` event is skipped without a log entry. Across categories a lo
 
 ### Single writer
 
-Event-store subscriptions have no cluster-wide owner, so Protean refuses to start a second worker while one is registered. The operator can override this with `acknowledge_event_store_risk`. If the domain cannot be classified at startup, the check lets the workers start. To scale a handler across workers, use a stream subscription with Redis consumer groups.
+Event-store subscriptions have no cluster-wide owner, so Protean refuses to start a second worker while one is registered. The operator can override this with `acknowledge_event_store_risk`. If the domain cannot be classified at startup, the check lets the workers start. To scale an event handler, projector or process manager across workers, use a stream subscription with Redis consumer groups. A command handler that runs asynchronous commands has to stay on an event-store subscription, because those commands are never published to the broker.
 
 ______________________________________________________________________
 
@@ -170,13 +171,13 @@ ______________________________________________________________________
 
 When a Unit of Work commits, it writes one outbox row for the internal broker for every event, in the same transaction. An event marked `published=True` gets one more row for each external broker. An outbox processor then claims them and publishes them to the broker, so the domain commit does not depend on the broker being up.
 
-| Dimension          | Guarantee                                                                                               |
-| ------------------ | ------------------------------------------------------------------------------------------------------- |
-| **Delivery**       | At-least-once to the broker                                                                             |
-| **Ordering**       | By priority, then write order within a priority                                                         |
-| **Deduplication**  | One row per `(message_id, target_broker)`                                                               |
-| **Terminal state** | `abandoned` after `[outbox.retry].max_attempts` (default 3) with exponential backoff                    |
-| **Crash recovery** | A startup sweep rebuilds missing internal rows of event-sourced aggregates' events from the event store |
+| Dimension          | Guarantee                                                                                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Delivery**       | At-least-once to the broker                                                                                                                                                                                                                                   |
+| **Ordering**       | By priority, then write order within a priority                                                                                                                                                                                                               |
+| **Deduplication**  | One row per `(message_id, target_broker)`                                                                                                                                                                                                                     |
+| **Terminal state** | `abandoned` after [`[outbox.retry].max_attempts`](https://docs.proteanhq.com/dev/reference/configuration/#outbox) failed publishes, with exponential backoff. On a broker that partitions streams, a row with an invalid partition key is `abandoned` at once |
+| **Crash recovery** | A startup sweep rebuilds missing internal rows of event-sourced aggregates' events from the event store                                                                                                                                                       |
 
 ### Outbox ordering
 

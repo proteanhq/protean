@@ -92,63 +92,7 @@ class OrderReportHandler(EventHandler, part_of=Order, stream_category="all_order
 
 ### Cross-Aggregate Coordination
 
-When an `Order` event must change `Inventory`, the event handler stays with `Order` and subscribes to the `order` stream. It issues a command that is part of `Inventory`, and Inventory's command handler does the write. Take an `Order` that raises `OrderShipped`, and an `Inventory` that changes through a `ReduceStock` command:
-
-```
-class Order(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-
-    def ship(self):
-        self.raise_(
-            OrderShipped(
-                order_id=self.id,
-                product_id=self.product_id,
-                quantity=self.quantity,
-            )
-        )
-
-
-class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-
-
-class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
-
-    def reduce_stock(self, order_id, quantity):
-        self.in_stock -= quantity
-        self.applied_order_ids = [*self.applied_order_ids, order_id]
-
-
-class ReduceStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-```
-
-The event handler on `Order` issues the command:
-
-```
-class OrderEventHandler(EventHandler, part_of=Order):
-    """Asks Inventory to reduce stock when an order ships."""
-
-    @handle(OrderShipped)
-    def reduce_stock(self, event):
-        current_domain.process(
-            ReduceStock(
-                order_id=event.order_id,
-                product_id=event.product_id,
-                quantity=event.quantity,
-            )
-        )
-```
-
-`protean check` reports `EVENT_HANDLER_FOREIGN_EVENT` for an event handler that is part of `Inventory` but handles `OrderShipped`, an event owned by `Order`. The [event handlers guide](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#defining-an-event-handler) shows the full example, including the command handler that skips an order it has already applied.
+When an event on one aggregate's stream must change another aggregate, the handler [issues a command](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#defining-an-event-handler) to that aggregate. See [Changing Another Aggregate](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/#changing-another-aggregate) for the example.
 
 For comprehensive details on stream categories, including message organization, routing patterns, event sourcing, and best practices, see the [Stream Categories](https://docs.proteanhq.com/dev/concepts/async-processing/stream-categories/index.md) guide.
 
@@ -196,7 +140,7 @@ During shutdown, the engine:
 
 1. Stops the health server, so health probes fail at once.
 1. Tells each subscription to stop accepting new messages.
-1. Waits up to `drain_timeout` (10 seconds by default) for in-flight tasks and cancels the rest.
+1. Waits up to `drain_timeout` for in-flight tasks and cancels the rest.
 1. Writes each event-store subscription's read position again, to record the handlers that finished during the wait.
 
 See [`server.drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout).
@@ -207,21 +151,7 @@ Subscriptions track their position to ensure messages are not reprocessed after 
 
 ### EventStoreSubscription Position
 
-EventStoreSubscription stores position in the event store itself:
-
-```
-# fragment
-# Position stream name
-f"position-{subscriber_name}-{stream_category}"
-
-# Position is stored as a message
-{
-    "data": {"position": 42},
-    "metadata": {"type": "Read", ...}
-}
-```
-
-Position is updated periodically based on `position_update_interval`.
+EventStoreSubscription writes its position to its own stream in the event store, once every `position_update_interval` messages. See [Position Tracking](https://docs.proteanhq.com/dev/reference/server/subscription-types/#position-tracking) for the stream name and the message format.
 
 ### StreamSubscription Position
 
@@ -265,32 +195,13 @@ For unrecoverable errors:
 
 ### Dead Letter Queue Management
 
-Messages that exhaust all retries in a stream or broker subscription are moved to a **Dead Letter Queue (DLQ)**, a separate stream named `{stream_category}:dlq`. When [priority lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md) are enabled, backfill failures go to `{stream_category}:{backfill_suffix}:dlq`. The suffix is `backfill` by default.
+Messages that exhaust all retries in a stream or broker subscription are moved to a **Dead Letter Queue (DLQ)**, a separate stream named `{stream_category}:dlq`. When [priority lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md) are enabled, backfill failures go to `{stream_category}:{backfill_suffix}:dlq`.
 
-Event-store subscriptions, the default type, keep exhausted positions in the event store and have no DLQ stream. Use [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md) to list, replay and purge them.
+Event-store subscriptions, the default type, keep exhausted positions in the event store and have no DLQ stream.
 
-DLQ messages retain the original payload along with metadata about the original stream, the failure time, the retry count, and the consumer group that was processing them. Protean provides two interfaces for inspecting and acting on DLQ messages:
+DLQ messages retain the original payload along with metadata about the original stream, the failure time, the retry count, and the consumer group that was processing them.
 
-**CLI**: The [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) commands let you list, inspect, replay, and purge DLQ messages from the terminal:
-
-```
-# See all failed messages
-protean dlq list --domain=my_app
-
-# Inspect a specific failure
-protean dlq inspect <dlq_id> --domain=my_app
-
-# Replay a single message back to its original stream
-protean dlq replay <dlq_id> --domain=my_app
-
-# Replay all messages for a subscription
-protean dlq replay-all --subscription=order --domain=my_app
-
-# Clear a subscription's DLQ
-protean dlq purge --subscription=order --domain=my_app
-```
-
-**Observatory**: The [Observatory dashboard](https://docs.proteanhq.com/dev/reference/server/observability/index.md) includes a DLQ tab that provides the same capabilities through a web interface. Observatory also offers REST API endpoints at `/api/dlq/*` for programmatic access.
+See [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md) to list, inspect, replay and purge failed messages in either store.
 
 ## Where to go next
 

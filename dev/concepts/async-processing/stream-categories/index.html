@@ -4450,10 +4450,8 @@ has a full, runnable version of this hand-off.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">PurchaseOrder</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">stream_category</span><span class="o">=</span><span class="s2">"order"</span><span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="5-change-another-aggregate-through-a-command">5. Change Another Aggregate Through a Command</h3>
-<p>By default, a handler subscribes to the stream of the aggregate it is part of. When an
-event must change a different aggregate, the handler issues a command to that
-aggregate, as shown in <a href="#changing-another-aggregate">Changing Another Aggregate</a>.
-Each aggregate then changes only through its own command handler.</p>
+<p>When an event must change a different aggregate, issue a command to that
+aggregate, as shown in <a href="#changing-another-aggregate">Changing Another Aggregate</a>.</p>
 <h3 id="6-avoid-generic-names">6. Avoid Generic Names</h3>
 <p>Don't use overly generic stream categories that make it unclear what messages they contain:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -4498,21 +4496,8 @@ Each aggregate then changes only through its own command handler.</p>
 </code></pre></div>
 <p>Each handler subscribes to the <code>order</code> stream category independently.</p>
 <h3 id="pattern-3-cross-aggregate-event-propagation">Pattern 3: Cross-Aggregate Event Propagation</h3>
-<p>One aggregate reacting to another's events. The event handler stays with
-<code>Order</code> and issues a command that <code>Inventory</code> handles:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span> <span class="o">...</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span> <span class="o">...</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Issues ReduceStock to Inventory when an order ships."""</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">InventoryCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Applies ReduceStock to Inventory and skips an order already applied."""</span>
-</code></pre></div>
+<p>One aggregate reacts to another's events through a command. See <a href="#changing-another-aggregate">Changing Another
+Aggregate</a> for the example.</p>
 <h3 id="pattern-4-multi-aggregate-projections">Pattern 4: Multi-Aggregate Projections</h3>
 <p>Projections built from multiple aggregate streams:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span> <span class="o">...</span>

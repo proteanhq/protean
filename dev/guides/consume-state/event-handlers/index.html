@@ -2680,17 +2680,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#error-handler-failures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error Handler Failures
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5008,17 +4997,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#error-handler-failures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error Handler Failures
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5578,22 +5556,11 @@ the profiles and the keys <code>subscription_config</code> accepts.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">send_confirmation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="retry-and-dead-letter-queue-dlq">Retry and Dead Letter Queue (DLQ)</h3>
-<p>When using Redis Streams (<code>subscription_type="stream"</code>), Protean supports
-automatic retries and dead-letter queuing for failed messages:</p>
-<ul>
-<li>
-<p><strong><code>max_retries</code></strong> (default: <code>3</code>): The number of attempts in total,
-  counting the first, before a failed message is moved to the dead letter
-  queue. With the default, a message is tried 3 times. Each retry
-  re-delivers the message from the pending entries list (PEL).</p>
-</li>
-<li>
-<p><strong><code>enable_dlq</code></strong> (default: <code>True</code>): Messages that exhaust their retry
-  budget are moved to a separate dead-letter stream (<code>&lt;stream&gt;:dlq</code>). You
-  can inspect and reprocess DLQ messages manually or with a scheduled job.
-  Set <code>enable_dlq</code> to <code>False</code> to drop those messages instead.</p>
-</li>
-</ul>
+<p>A stream subscription (<code>subscription_type="stream"</code>) retries a failed message
+and moves it to a dead letter queue after <code>max_retries</code> attempts, the first
+included. With <code>enable_dlq</code> set to <code>False</code>, it drops the message instead. A
+partitioned stream <a href="../../../reference/server/sequential-by/#how-the-consumer-enforces-ordering">halts</a>
+in both cases:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CriticalOrderHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span>
@@ -5608,19 +5575,12 @@ automatic retries and dead-letter queuing for failed messages:</p>
         <span class="c1"># If this fails 5 times, the message moves to the DLQ</span>
         <span class="o">...</span>
 </code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">Event store subscriptions</p>
-<p>The settings above apply to <code>subscription_type="stream"</code> (Redis
-Streams). An event store subscription keeps no dead-letter stream. It
-records each failed position and retries it on a later recovery pass, up
-to <code>max_retries</code> (default 3), set under
-<code>[server.event_store_subscription]</code>. A position that still fails is marked
-exhausted and skipped. The exhausted positions are the event store's
-dead-letter queue. You list, inspect, replay, and purge them with
-<a href="../../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a>.</p>
-</div>
-<p>See <a href="../../../reference/server/configuration/">Server → Configuration</a> for detailed
-configuration options and the priority hierarchy.</p>
+<p>An event store subscription records each failed position and retries it on a
+later recovery pass. It has no dead-letter stream.</p>
+<p><a href="../../../reference/server/configuration/#configuration-options-reference">Server Configuration</a>
+lists each option, its default and the subscription types that read it. See
+<a href="../../server/dead-letter-queues/">Dead Letter Queues</a> to inspect, replay and
+purge failed messages from either type.</p>
 <h3 id="transient-failure-retries">Transient-failure retries</h3>
 <p>Independently of subscription-level retry/DLQ, a handler can retry <em>in place</em>
 when it fails with a transient infrastructure exception (a dropped connection,
@@ -5633,15 +5593,9 @@ ever re-delivered or routed to the DLQ:</p>
         <span class="c1"># backoff before the failure surfaces to the subscription.</span>
         <span class="o">...</span>
 </code></pre></div>
-<p>Each attempt runs in a fresh Unit of Work. Only genuinely transient exceptions
-are retried; by default <code>ConnectionError</code>, <code>TimeoutError</code>, and <code>SendError</code>,
-overridable with <code>retry_exceptions</code>. The behaviour is identical to
-<a href="../../change-state/command-handlers/#retrying-transient-failures">command handlers</a>.
-The retry is opt-in and disabled unless <code>retries</code> is set or
-<code>server.transient_retry</code> is enabled. This is distinct from the version-conflict
-(OCC) retry that handles <code>ExpectedVersionError</code>. See
-<a href="../../../reference/configuration/"><code>server.transient_retry</code></a> for
-domain-wide defaults.</p>
+<p><a href="../../server/error-handling/#transient-retry">Transient retry</a> covers which
+exceptions count as transient, what each attempt rolls back, and how to turn the
+retry on for the whole domain.</p>
 <h2 id="error-handling">Error Handling</h2>
 <p>Protean provides error handling for event handlers through the optional <code>handle_error</code> method. This method allows event handlers to gracefully recover from exceptions without disrupting the overall event processing pipeline.</p>
 <h3 id="the-handle_error-method">The <code>handle_error</code> Method</h3>
@@ -5673,24 +5627,10 @@ domain-wide defaults.</p>
 <li>The engine calls the event handler's <code>handle_error</code> method, passing:</li>
 <li>The original exception that was raised</li>
 <li>The event message being processed when the exception occurred</li>
-<li>After <code>handle_error</code> completes, processing continues with subsequent events.</li>
 </ol>
-<h3 id="error-handler-failures">Error Handler Failures</h3>
-<p>The engine wraps each call to <code>handle_error</code>. When <code>handle_error</code> raises, the
-engine logs the exception as <code>engine.error_handler_failed</code>. The failed message
-then takes the same path as when <code>handle_error</code> returns, and the engine keeps
-running. <code>handle_error</code> needs no <code>try</code>/<code>except</code> of its own:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderShipped</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">reduce_stock_for_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
-        <span class="o">...</span>
-
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
-        <span class="c1"># Recovery logic that might itself raise</span>
-        <span class="o">...</span>
-</code></pre></div>
+<p>See <a href="../../server/error-handling/#custom-error-handling">Custom error handling</a>
+for what happens to the message afterwards, and when <code>handle_error</code> itself
+raises.</p>
 <hr />
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

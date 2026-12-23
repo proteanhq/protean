@@ -3758,22 +3758,25 @@ places:</p>
   <code>SendError</code> runs again in place, with exponential backoff, before the
   failure leaves the handler. <code>handle_error</code> only sees the failure once these
   retries run out. See
-  <a href="../../guides/consume-state/event-handlers/#transient-failure-retries">Transient-failure retries</a>.</li>
+  <a href="../../guides/server/error-handling/#transient-retry">Transient retry</a>.</li>
 <li><strong>In the subscription.</strong> The subscription that delivered the message
-  tries it again after a failure. <code>max_retries</code> (3 by default) sets when the
-  subscription gives up. The two subscription types retry differently:<ul>
+  tries it again after a failure. <code>max_retries</code> sets when the subscription gives
+  up. The two subscription types retry differently:<ul>
 <li>A stream subscription retries straight away, waiting
-  <code>retry_delay_seconds</code> (1 second by default) between attempts. It stops
-  after <code>max_retries</code> attempts in total, so 3 attempts by default.</li>
+  <code>retry_delay_seconds</code> between attempts. It stops after <code>max_retries</code>
+  attempts in total.</li>
 <li>An event store subscription moves past the failed message and retries
   it on a later recovery pass. A pass runs every
-  <code>recovery_interval_seconds</code> (30 seconds by default) and waits
-  <code>retry_delay_seconds</code> before each retry. It retries <code>max_retries</code> times
-  after the first failure, so 4 attempts by default. With
-  <code>enable_recovery</code> set to <code>False</code>, it does not retry at all.</li>
+  <code>recovery_interval_seconds</code> and waits <code>retry_delay_seconds</code> before each
+  retry. It retries <code>max_retries</code> times after the first failure, so it
+  makes one attempt more than a stream subscription with the same value.
+  With <code>enable_recovery</code> set to <code>False</code>, it does not retry at all.</li>
 </ul>
 </li>
 </ul>
+<p>See <a href="../../reference/server/configuration/#configuration-options-reference">Server
+  Configuration</a>
+  for the defaults.</p>
 <p>The subscription retries every failure, whatever <code>handle_error</code> decides.
 <code>handle_error</code> cannot stop a retry, and the engine calls it again after each
 failed attempt. A data or logic error therefore reaches your alert more than

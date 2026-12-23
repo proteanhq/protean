@@ -2766,6 +2766,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#brokersubscription-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BrokerSubscription Options
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6428,6 +6439,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#brokersubscription-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BrokerSubscription Options
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7054,13 +7076,13 @@ a domain resolves to the <code>event_store</code> subscription type, and the eng
 <td><code>dlq_retention_hours</code></td>
 <td>int | None</td>
 <td>inherit</td>
-<td>Override <code>[server.dlq] retention_hours</code> (default 168) for this subscription's DLQ stream only</td>
+<td>Override <a href="../../configuration/#dlq-maintenance"><code>[server.dlq]</code></a> <code>retention_hours</code> for this subscription's DLQ stream only</td>
 </tr>
 <tr>
 <td><code>dlq_alert_threshold</code></td>
 <td>int | None</td>
 <td>inherit</td>
-<td>Override <code>[server.dlq] alert_threshold</code> (default 100) for this subscription's DLQ stream only</td>
+<td>Override <a href="../../configuration/#dlq-maintenance"><code>[server.dlq]</code></a> <code>alert_threshold</code> for this subscription's DLQ stream only</td>
 </tr>
 <tr>
 <td><code>circuit_breaker_threshold</code></td>
@@ -7076,6 +7098,14 @@ a domain resolves to the <code>event_store</code> subscription type, and the eng
 </tr>
 </tbody>
 </table>
+<p>Set these options for the whole domain under <code>[server.stream_subscription]</code>,
+except the two <code>dlq_</code> overrides, whose domain-wide values are in <code>[server.dlq]</code>.
+For one event handler, projector or process manager, set them under
+<code>[server.subscriptions.&lt;HandlerName&gt;]</code> or in the handler's <code>subscription_config</code>
+keyword. See <a href="#configuration-methods">Configuration Methods</a>.</p>
+<p>The command handlers of one aggregate share a subscription, so a
+<code>[server.subscriptions.&lt;HandlerName&gt;]</code> block has no effect for a command
+handler.</p>
 <p>See <a href="../hardening/#circuit-breaker">Server Hardening → Circuit breaker</a> for
 the state machine, the metric, and the trace events. See
 <a href="../../../guides/server/tuning-subscriptions/">Tuning subscriptions</a> for how to
@@ -7105,9 +7135,9 @@ choose values for the subscription options on this page.</p>
 </tr>
 </tbody>
 </table>
-<p>One more setting applies to every event-store subscription in the domain. Set
-it under <code>[server.event_store_subscription]</code> in <code>domain.toml</code>. A handler or a
-profile cannot override it.</p>
+<p>The settings below apply to every event-store subscription in the domain. Set
+them under <code>[server.event_store_subscription]</code> in <code>domain.toml</code>. A handler or a
+profile cannot override them.</p>
 <table>
 <thead>
 <tr>
@@ -7119,10 +7149,77 @@ profile cannot override it.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>max_retries</code></td>
+<td>int</td>
+<td>3</td>
+<td>Recovery retries after the first failure, before the position is marked exhausted</td>
+</tr>
+<tr>
+<td><code>retry_delay_seconds</code></td>
+<td>float</td>
+<td>1</td>
+<td>Delay before each recovery retry</td>
+</tr>
+<tr>
+<td><code>enable_recovery</code></td>
+<td>bool</td>
+<td>true</td>
+<td>Record failed positions and retry them on a recovery pass. When <code>false</code>, a failed message is not retried</td>
+</tr>
+<tr>
+<td><code>recovery_interval_seconds</code></td>
+<td>float</td>
+<td>30</td>
+<td>Shortest time between two recovery passes</td>
+</tr>
+<tr>
+<td><code>gap_timeout_seconds</code></td>
+<td>float</td>
+<td>5</td>
+<td>How long a subscription to <code>$all</code> waits at a missing global position before it moves past it</td>
+</tr>
+<tr>
 <td><code>max_tick_interval</code></td>
 <td>float</td>
 <td>1</td>
-<td>Longest wait, in seconds, between reads while a subscription finds no new messages. With <code>tick_interval</code> 0 the wait starts at 10 ms; otherwise it doubles from <code>tick_interval</code>. Each further empty read doubles it again, up to this value. A read that returns messages sets the wait back to <code>tick_interval</code>. <code>0</code> keeps the wait at <code>tick_interval</code>. A value above 0 and below <code>tick_interval</code> is ignored with a <code>subscription.max_tick_interval_ignored</code> warning. When the domain does not set it and <code>tick_interval</code> is above 1, the wait stays at <code>tick_interval</code>. A value that is not a finite number of 0 or more is ignored with a <code>subscription.max_tick_interval_invalid</code> warning, and the default applies</td>
+<td>Longest wait, in seconds, between reads while a subscription finds no new messages. <code>0</code> keeps the wait at <code>tick_interval</code>. A value above 0 and below <code>tick_interval</code> is ignored with a <code>subscription.max_tick_interval_ignored</code> warning. When the domain does not set it and <code>tick_interval</code> is above 1, the wait stays at <code>tick_interval</code>. A value that is not a finite number of 0 or more is ignored with a <code>subscription.max_tick_interval_invalid</code> warning, and the default applies. See <a href="../subscription-types/#eventstore-idle-backoff">how the wait grows</a></td>
+</tr>
+</tbody>
+</table>
+<p>An event-store subscription never reads <code>enable_dlq</code>. A position that uses up
+its retries stays in the event store, where
+<a href="../../cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a> lists it.</p>
+<h3 id="brokersubscription-options">BrokerSubscription Options</h3>
+<p>A broker subscription feeds a subscriber. Set its options under
+<code>[server.broker_subscription]</code> in <code>domain.toml</code>. They apply to every subscriber
+in the domain, and a subscriber cannot override them.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_retries</code></td>
+<td>int</td>
+<td>3</td>
+<td>Attempts before moving to DLQ, the first included</td>
+</tr>
+<tr>
+<td><code>retry_delay_seconds</code></td>
+<td>float</td>
+<td>1</td>
+<td>Delay between retries</td>
+</tr>
+<tr>
+<td><code>enable_dlq</code></td>
+<td>bool</td>
+<td>true</td>
+<td>Move a message that uses up its attempts to the dead letter queue. When <code>false</code>, the message is dropped</td>
 </tr>
 </tbody>
 </table>

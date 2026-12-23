@@ -2778,42 +2778,9 @@ field of each consumer group shows how far each one is behind on that lane:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>redis-cli<span class="w"> </span>XINFO<span class="w"> </span>GROUPS<span class="w"> </span>bookshelf::book:backfill
 </code></pre></div>
 <h2 id="priority-levels">Priority Levels</h2>
-<table>
-<thead>
-<tr>
-<th>Level</th>
-<th>Value</th>
-<th>Use Case</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>BULK</code></td>
-<td>-100</td>
-<td>Data migrations, large imports</td>
-</tr>
-<tr>
-<td><code>LOW</code></td>
-<td>-50</td>
-<td>Background tasks, non-urgent updates</td>
-</tr>
-<tr>
-<td><code>NORMAL</code></td>
-<td>0</td>
-<td>Standard production traffic (default)</td>
-</tr>
-<tr>
-<td><code>HIGH</code></td>
-<td>50</td>
-<td>Time-sensitive operations</td>
-</tr>
-<tr>
-<td><code>CRITICAL</code></td>
-<td>100</td>
-<td>System-critical operations</td>
-</tr>
-</tbody>
-</table>
+<p>See <a href="../../../../concepts/async-processing/priority-lanes/#priority-levels">Priority
+Levels</a>
+for the five levels, their values and when to use each one.</p>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
 <li><strong>Priority lanes</strong> for isolating bulk operations from production

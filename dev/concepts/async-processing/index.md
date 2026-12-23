@@ -20,7 +20,7 @@ Protean supports three processing flags that control how work is dispatched and 
 - `command_processing`: Controls how commands are processed.
 - `message_processing`: Controls how standalone messages from brokers (such as Redis Streams or Pub/Sub) are handled.
 
-All three flags default to `"async"`. A flag set to `"async"` hands that work to the Protean server, whose background workers process it outside the main request flow. A project created with `protean new` starts with `event_processing = "sync"` and `command_processing = "sync"` in its `domain.toml`. Change either to `"async"` when you run the server.
+See [Configuration](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) for their defaults. A flag set to `"async"` hands that work to the Protean server, whose background workers process it outside the main request flow. A project created with `protean new` starts with `event_processing = "sync"` and `command_processing = "sync"` in its `domain.toml`. Change either to `"async"` when you run the server.
 
 ### Example Configuration
 
@@ -46,12 +46,11 @@ With this configuration, events, commands, and broker messages are all processed
 # Start the server with your domain
 protean server --domain=your_domain
 
-# Start with debug logging
-protean --log-level DEBUG server --domain=your_domain
-
 # Run in test mode (processes pending events/commands/messages and exits)
 protean server --domain=your_domain --test-mode
 ```
+
+See [`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/index.md) for every option and for [debug logging](https://docs.proteanhq.com/dev/reference/cli/runtime/server/#verbose-logging).
 
 ## Key Concepts
 
@@ -66,17 +65,9 @@ Learn more in [Subscription Types](https://docs.proteanhq.com/dev/reference/serv
 
 ### Configuration Profiles
 
-Profiles provide pre-configured settings optimized for common use cases:
+A profile is a named set of subscription settings. Protean has five: `production`, `fast`, `batch`, `debug` and `projection`.
 
-| Profile      | Subscription Type | Use Case                                    |
-| ------------ | ----------------- | ------------------------------------------- |
-| `production` | Stream            | High throughput with reliability guarantees |
-| `fast`       | Stream            | Low-latency processing                      |
-| `batch`      | Stream            | High-volume batch processing                |
-| `debug`      | Stream            | Development and debugging                   |
-| `projection` | Event Store       | Building read models                        |
-
-Learn more in [Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md).
+Learn more in [Available Profiles](https://docs.proteanhq.com/dev/reference/server/configuration/#available-profiles).
 
 ### Outbox Pattern
 

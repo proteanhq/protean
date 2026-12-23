@@ -3524,7 +3524,8 @@ that:</p>
 <li><code>command_processing</code>: Controls how commands are processed.</li>
 <li><code>message_processing</code>: Controls how standalone messages from brokers (such as Redis Streams or Pub/Sub) are handled.</li>
 </ul>
-<p>All three flags default to <code>"async"</code>. A flag set to <code>"async"</code> hands that work to the Protean server, whose background workers process it outside the main request flow. A project created with <code>protean new</code> starts with <code>event_processing = "sync"</code> and <code>command_processing = "sync"</code> in its <code>domain.toml</code>. Change either to <code>"async"</code> when you run the server.</p>
+<p>See <a href="../../reference/configuration/#event_processing">Configuration</a> for
+their defaults. A flag set to <code>"async"</code> hands that work to the Protean server, whose background workers process it outside the main request flow. A project created with <code>protean new</code> starts with <code>event_processing = "sync"</code> and <code>command_processing = "sync"</code> in its <code>domain.toml</code>. Change either to <code>"async"</code> when you run the server.</p>
 <h3 id="example-configuration">Example Configuration</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
@@ -3543,12 +3544,11 @@ that:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Start the server with your domain</span>
 protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>your_domain
 
-<span class="c1"># Start with debug logging</span>
-protean<span class="w"> </span>--log-level<span class="w"> </span>DEBUG<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>your_domain
-
 <span class="c1"># Run in test mode (processes pending events/commands/messages and exits)</span>
 protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>your_domain<span class="w"> </span>--test-mode
 </code></pre></div>
+<p>See <a href="../../reference/cli/runtime/server/"><code>protean server</code></a> for every option
+and for <a href="../../reference/cli/runtime/server/#verbose-logging">debug logging</a>.</p>
 <h2 id="key-concepts">Key Concepts</h2>
 <h3 id="subscriptions">Subscriptions</h3>
 <p>Subscriptions use the Observer pattern to connect your handlers (observers) to message sources (subjects or publishers). This allows your handlers to automatically receive and react to new messages as they arrive. Protean supports two
@@ -3561,44 +3561,10 @@ subscription types:</p>
 </ul>
 <p>Learn more in <a href="../../reference/server/subscription-types/">Subscription Types</a>.</p>
 <h3 id="configuration-profiles">Configuration Profiles</h3>
-<p>Profiles provide pre-configured settings optimized for common use cases:</p>
-<table>
-<thead>
-<tr>
-<th>Profile</th>
-<th>Subscription Type</th>
-<th>Use Case</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>production</code></td>
-<td>Stream</td>
-<td>High throughput with reliability guarantees</td>
-</tr>
-<tr>
-<td><code>fast</code></td>
-<td>Stream</td>
-<td>Low-latency processing</td>
-</tr>
-<tr>
-<td><code>batch</code></td>
-<td>Stream</td>
-<td>High-volume batch processing</td>
-</tr>
-<tr>
-<td><code>debug</code></td>
-<td>Stream</td>
-<td>Development and debugging</td>
-</tr>
-<tr>
-<td><code>projection</code></td>
-<td>Event Store</td>
-<td>Building read models</td>
-</tr>
-</tbody>
-</table>
-<p>Learn more in <a href="../../reference/server/configuration/">Configuration</a>.</p>
+<p>A profile is a named set of subscription settings. Protean has five:
+<code>production</code>, <code>fast</code>, <code>batch</code>, <code>debug</code> and <code>projection</code>.</p>
+<p>Learn more in <a href="../../reference/server/configuration/#available-profiles">Available
+Profiles</a>.</p>
 <h3 id="outbox-pattern">Outbox Pattern</h3>
 <p>With the outbox pattern, Protean delivers messages reliably by:</p>
 <ol>

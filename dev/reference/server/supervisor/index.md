@@ -70,11 +70,11 @@ See [Outbox Pattern](https://docs.proteanhq.com/dev/concepts/async-processing/ou
 The Supervisor installs handlers for `SIGINT`, `SIGTERM`, and `SIGHUP` (where available). When a signal is received:
 
 1. The Supervisor sends `SIGTERM` to each living worker process.
-1. Workers receive the signal and begin their own graceful shutdown (completing current message processing, persisting subscription positions).
+1. Each worker runs the engine's [shutdown sequence](https://docs.proteanhq.com/dev/reference/server/hardening/#shutdown-sequence).
 1. The Supervisor waits for workers to exit. The wait is the workers' [`server.drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout) plus 5 seconds, and never less than 30 seconds.
 1. Workers that do not stop within the timeout are forcefully killed with `SIGKILL`.
 
-A worker can stop after it reads a message and before it handles the message. Redis keeps that message pending. When a worker starts, it claims the pending messages last delivered at least [`server.reclaim_idle_seconds`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverreclaim_idle_seconds) earlier, and handles them. A partitioned subscription (`sequential_by`) does not wait for this threshold: the partition's next owner claims its pending messages through the lease handover.
+Messages that a stopped worker had read and not handled wait for a later start. See [`server.reclaim_idle_seconds`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverreclaim_idle_seconds). A partitioned subscription ([`sequential_by`](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md)) does not wait for a later start: the partition's next lease owner claims its pending messages.
 
 The Supervisor ignores a second signal that arrives while shutdown is already in progress.
 
@@ -94,11 +94,7 @@ The Supervisor does not automatically restart crashed workers. If you need autom
 
 ## Exit Codes
 
-| Code                | Meaning                                   |
-| ------------------- | ----------------------------------------- |
-| 0                   | All workers exited cleanly                |
-| 1                   | One or more workers crashed               |
-| Non-zero (from CLI) | Propagated from the Supervisor to the CLI |
+See [Exit codes](https://docs.proteanhq.com/dev/reference/cli/runtime/server/#exit-codes) of `protean server`. The command exits with the Supervisor's `exit_code`.
 
 ## Programmatic Usage
 
@@ -141,66 +137,7 @@ The `debug` argument is deprecated and is removed in 0.20.0. Pass `log_level="DE
 
 ## Production Deployment
 
-### systemd
-
-```
-[Unit]
-Description=Protean Message Server (4 workers)
-After=network.target redis.target
-
-[Service]
-Type=simple
-User=app
-WorkingDirectory=/app
-Environment=PROTEAN_ENV=production
-ExecStart=/app/.venv/bin/protean server --domain=my_domain --workers 4
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-### Docker
-
-```
-FROM python:3.12-slim
-
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-
-WORKDIR /app
-COPY . .
-RUN uv sync
-
-ENV PROTEAN_ENV=production
-CMD ["uv", "run", "protean", "server", "--domain=my_domain", "--workers", "4"]
-```
-
-### Kubernetes
-
-With multiple workers per pod, you can reduce replica count while maintaining throughput. Each pod runs a Supervisor with N workers:
-
-```
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: protean-server
-spec:
-  replicas: 2  # 2 pods × 4 workers = 8 total workers
-  selector:
-    matchLabels:
-      app: protean-server
-  template:
-    spec:
-      containers:
-      - name: server
-        image: my-app:latest
-        command: ["protean", "server", "--domain=my_domain", "--workers", "4"]
-        resources:
-          requests:
-            cpu: "1000m"
-            memory: "512Mi"
-```
+See [Production Deployment](https://docs.proteanhq.com/dev/guides/server/production-deployment/index.md) for the systemd, Docker and Kubernetes manifests, and its [variant for several workers](https://docs.proteanhq.com/dev/guides/server/production-deployment/#several-workers-in-one-pod).
 
 ## Related pages
 

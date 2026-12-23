@@ -137,15 +137,7 @@ The DLQ tab auto-refreshes every 5 seconds alongside other dashboard panels.
 
 ## Observatory REST API
 
-The Observatory exposes DLQ management endpoints for programmatic access:
-
-| Endpoint                   | Method | Description                                       |
-| -------------------------- | ------ | ------------------------------------------------- |
-| `/api/dlq`                 | GET    | List DLQ messages (`?subscription=...&limit=...`) |
-| `/api/dlq/{dlq_id}`        | GET    | Inspect a single DLQ message                      |
-| `/api/dlq/{dlq_id}/replay` | POST   | Replay a single message                           |
-| `/api/dlq/replay-all`      | POST   | Replay all messages (`?subscription=...`)         |
-| `/api/dlq`                 | DELETE | Purge all messages (`?subscription=...`)          |
+The Observatory exposes the same operations under `/api/dlq`. See [Observability](https://docs.proteanhq.com/dev/reference/server/observability/#dlq-messages-get-apidlq) for each endpoint.
 
 ## Error Handling
 
@@ -161,21 +153,7 @@ The Observatory exposes DLQ management endpoints for programmatic access:
 
 ## How Messages Enter the DLQ
 
-Messages are moved to the DLQ when they fail processing after exhausting all retry attempts. Both **StreamSubscription** and **BrokerSubscription** track retry counts per message and route failed messages to `{stream_category}:dlq` streams after `max_retries` failed attempts. The count includes the first attempt. A partitioned stream halts the partition instead and leaves the message pending. See [Halt on poison](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering).
-
-DLQ behavior is configured per subscription type in `domain.toml`:
-
-```
-[server.stream_subscription]
-max_retries = 3        # Attempts in total, the first included
-enable_dlq = true      # Set false to discard instead
-
-[server.broker_subscription]
-max_retries = 3
-enable_dlq = true
-```
-
-For the full error handling guide, see [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md). For subscription lifecycle details, see [Subscriptions](https://docs.proteanhq.com/dev/concepts/async-processing/subscriptions/index.md).
+A stream or broker subscription moves a message to the `{stream_category}:dlq` stream after its last failed attempt, unless `enable_dlq` is off. A handler with `sequential_by` halts the partition instead and leaves the message pending. See [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#when-messages-end-up-in-the-dlq) for the rules and [Server Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-options-reference) for the retry and DLQ options.
 
 ## Domain Discovery
 

@@ -3064,6 +3064,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#several-workers-in-one-pod" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several workers in one pod
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fastapi-apps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4698,6 +4709,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#several-workers-in-one-pod" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several workers in one pod
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fastapi-apps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4823,21 +4845,31 @@ metrics, and graceful shutdown, see <a href="../hardening/">Harden the Server</a
 <span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
 </code></pre></div>
 <p><code>TimeoutStopSec=30</code> gives the engine up to 30 seconds to shut down before
-systemd escalates to <code>SIGKILL</code>. In that time the engine stops subscriptions,
-drains in-flight handlers (for <code>server.drain_timeout</code>, 10 seconds by default),
-and closes providers, brokers, caches, and the event store. If you raise
-<code>server.drain_timeout</code> above 25, raise <code>TimeoutStopSec</code> above the drain
-window plus 5 seconds too. When a worker stops, the messages it read and did
-not handle stay pending in Redis. When the server starts again, it claims the
-pending messages last delivered at least
+systemd escalates to <code>SIGKILL</code>. In that time the engine drains in-flight
+handlers for up to
+<a href="../../../reference/server/hardening/#serverdrain_timeout"><code>server.drain_timeout</code></a>
+and closes its connections. If you raise <code>server.drain_timeout</code> above 25, raise
+<code>TimeoutStopSec</code> above the drain window plus 5 seconds too. When a worker stops,
+the messages it read and did not handle stay pending in Redis until a later
+start claims them. See
 <a href="../../../reference/server/hardening/#serverreclaim_idle_seconds"><code>server.reclaim_idle_seconds</code></a>
-(120 seconds by default) earlier and leaves the rest for a later start. A
-partitioned subscription (<code>sequential_by</code>) does not wait for this threshold:
-the partition's next owner claims its pending messages through the lease
-handover. See <a href="../hardening/#shut-down-gracefully">Shut down gracefully</a>.</p>
+and <a href="../hardening/#shut-down-gracefully">Shut down gracefully</a>. A partitioned
+subscription (<a href="../../../reference/server/sequential-by/"><code>sequential_by</code></a>) does
+not wait for a later start: the partition's next lease owner claims its pending
+messages.</p>
+<p>To run several workers under one unit, add <code>--workers</code> to the command. Raise
+<code>TimeoutStopSec</code> above the time the Supervisor waits for its workers, which is
+at least 30 seconds (see
+<a href="../../../reference/server/hardening/#serverdrain_timeout"><code>server.drain_timeout</code></a>):</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="na">ExecStart</span><span class="o">=</span><span class="s">/app/.venv/bin/protean server --domain=my_domain --workers 4</span>
+<span class="na">TimeoutStopSec</span><span class="o">=</span><span class="s">45</span>
+</code></pre></div>
 <h2 id="docker">Docker</h2>
-<p>The built-in health server listens on <code>127.0.0.1:8080</code> by default, so a probe
-from outside the container cannot reach it. Set <code>host = "0.0.0.0"</code> under
+<p>The built-in health server binds the loopback interface, so a probe from outside
+the container cannot reach it (see
+<a href="../../../reference/server/hardening/#serverhealth"><code>[server.health]</code></a> for the
+address and port). Set <code>host = "0.0.0.0"</code> under
 <code>[server.health]</code> in <code>domain.toml</code> to bind it to every interface:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.health]</span>
 <span class="n">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"0.0.0.0"</span><span class="w">   </span><span class="c1"># the default, 127.0.0.1, accepts probes from this host only</span>
@@ -4863,9 +4895,8 @@ network. See <a href="../../../reference/server/hardening/#draining-post-drainz"
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>--stop-timeout<span class="w"> </span><span class="m">30</span><span class="w"> </span>my-app:latest
 </code></pre></div>
 <h2 id="kubernetes">Kubernetes</h2>
-<p>The engine embeds a health server on port <code>8080</code> by default. It binds
-<code>127.0.0.1</code>, where the kubelet's probes cannot reach it, so set
-<code>host = "0.0.0.0"</code> under <code>[server.health]</code> as in the <a href="#docker">Docker</a> section:</p>
+<p>The engine embeds a health server that the kubelet's probes cannot reach on the
+loopback interface, so set <code>host = "0.0.0.0"</code> under <code>[server.health]</code> as in the <a href="#docker">Docker</a> section:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.health]</span>
 <span class="n">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"0.0.0.0"</span><span class="w">   </span><span class="c1"># the default, 127.0.0.1, accepts probes from this host only</span>
 </code></pre></div>
@@ -4921,15 +4952,35 @@ sequence to complete:</p>
 connections before the engine starts shutting down. For the full probe
 reference (response bodies, status codes, and how to move the port) see <a href="../../../reference/server/hardening/#health-checks">Server
 Hardening reference</a>.</p>
-<div class="admonition warning">
-<p class="admonition-title"><code>replicas: 3</code> is only safe for stream/broker-backed domains</p>
-<p>The <code>replicas: 3</code> above runs three independent server processes against the
-same event store. Three replicas are safe for stream subscriptions and
-cluster-aware brokers. But in a domain with any <strong>event-store</strong>
-subscription, the replicas would double-process every event, and the
-per-process <code>--workers</code> guard cannot catch it. Set <code>replicas: 1</code> for such
-domains. See <a href="#scaling-considerations">Scaling Considerations</a> below.</p>
-</div>
+<p><code>replicas: 3</code> runs three independent server processes. A domain with an
+event-store subscription cannot run that way. See <a href="#scaling-considerations">Scaling
+Considerations</a>.</p>
+<h3 id="several-workers-in-one-pod">Several workers in one pod</h3>
+<p>Each pod can run a Supervisor with several workers. This variant of the
+Deployment above has two pods with four workers each, so eight workers in total.
+The fields it does not show stay the same:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">replicas</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">  </span><span class="nt">template</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">spec</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">terminationGracePeriodSeconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">45</span>
+<span class="w">      </span><span class="nt">containers</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">server</span>
+<span class="w">        </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"protean"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"server"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--domain=my_domain"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--workers"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"4"</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="nt">resources</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">requests</span><span class="p">:</span>
+<span class="w">            </span><span class="nt">memory</span><span class="p">:</span><span class="w"> </span><span class="s">"512Mi"</span>
+<span class="w">            </span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="s">"1000m"</span>
+<span class="w">          </span><span class="nt">limits</span><span class="p">:</span>
+<span class="w">            </span><span class="nt">memory</span><span class="p">:</span><span class="w"> </span><span class="s">"1Gi"</span>
+<span class="w">            </span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="s">"2000m"</span>
+</code></pre></div>
+<p>Every worker process has its own health server, and the workers share the pod's
+network. Set <code>port_auto_increment = true</code> under <code>[server.health]</code> so that each
+worker binds its own port. The probes above then reach only the worker that
+holds port <code>8080</code>. See <a href="../../../reference/server/supervisor/">Multi-Worker Mode</a>
+for how the workers share the work.</p>
 <h3 id="fastapi-apps">FastAPI apps</h3>
 <p>API pods serving HTTP traffic should mount the equivalent router on
 their FastAPI app:</p>
@@ -4953,40 +5004,27 @@ server is needed.</p>
   starts later claims it once it has stayed pending for
   <code>server.reclaim_idle_seconds</code>, and delivers it again, so a handler can see a
   message twice. Claiming happens only at startup: a message still under the
-  threshold when a worker starts waits for the next start.</li>
+  threshold when a worker starts waits for the next start. A partitioned
+  subscription (<code>sequential_by</code>) is the exception: the partition's next lease
+  owner claims its pending messages, with no threshold.</li>
 </ul>
 <p><strong>EventStoreSubscription</strong> is single-writer:</p>
 <ul>
-<li>It reads directly from the event store with no cluster-wide ownership, so
-  every worker reading a stream processes the same events.</li>
-<li>Because of this, <code>protean server --workers N</code> refuses to start with more than
-  one worker when any handler resolves to an event-store subscription. The
-  error names the handlers that resolve to event-store subscriptions. It offers
-  three options: run a single worker, switch those handlers to stream
-  subscriptions (<code>subscription_type = "stream"</code>), or pass
-  <code>--allow-event-store-multiworker</code> to override the check (you accept that
-  events will be double-processed).</li>
-<li>Use it for a single worker, or for projections where idempotency is
-  guaranteed; consider StreamSubscription for scalable workloads.</li>
+<li>A domain with any event-store subscription must run as exactly one process in
+  the whole cluster: <code>replicas: 1</code> and a single worker. A second process handles
+  every event again. <code>protean server</code> detects this only among its own
+  <code>--workers</code>, never across containers or hosts.</li>
+<li>To scale event handlers, projectors and process managers horizontally, switch
+  them to stream subscriptions (<code>subscription_type = "stream"</code>).</li>
+<li>A command handler that runs asynchronous commands must keep its event-store
+  subscription, so its domain stays at one process. Protean stores an
+  asynchronous command in the event store and does not publish it to the broker,
+  so a stream subscription never receives it. A synchronous command runs in the
+  calling process, whichever subscription its handler has.</li>
 </ul>
-<div class="admonition warning">
-<p class="admonition-title">The single-writer guard is per-process, not cluster-wide</p>
-<p>The <code>--workers</code> guard only sees the workers inside one <code>protean server</code>
-process. It <strong>cannot</strong> detect a second <code>protean server</code> running elsewhere.
-If you run two processes, two containers, or two Kubernetes replicas
-against the same event store, each with the default <code>--workers 1</code>, the
-guard does not stop them. The processes then double-process every
-event-store subscription, the same as <code>--workers 2</code> would.</p>
-<p>Protean plans cluster-wide ownership (a database-backed lease) for a future
-release. Until that release, a domain with any event-store subscription
-must run as <strong>exactly one process for the whole cluster</strong>: <code>replicas: 1</code>, a
-single worker, no horizontal scaling. To scale horizontally, move the
-handlers that use event-store subscriptions to stream subscriptions
-(<code>subscription_type = "stream"</code>), which coordinate across processes via
-Redis consumer groups. The Kubernetes example above (<code>replicas: 3</code>) is safe
-only for stream/broker-backed domains; set <code>replicas: 1</code> for any domain
-that keeps event-store subscriptions.</p>
-</div>
+<p>See <a href="../../../reference/cli/runtime/server/#multiple-workers-and-the-event-store-single-writer-boundary">the event-store single-writer
+boundary</a>
+for the check that <code>--workers</code> makes and the flag that overrides it.</p>
 <p>For connection pool sizing across workers, DLQ retention, and OTEL
 metric emission, follow the full production checklist in
 <a href="../hardening/">Harden the Server</a>.</p>

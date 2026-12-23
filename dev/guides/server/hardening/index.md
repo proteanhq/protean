@@ -1,6 +1,6 @@
 # Harden the server for production
 
-Taking a Protean domain to production means a handful of operational steps: raising connection pools, exposing Kubernetes health probes, enabling DLQ maintenance, picking subscription profiles, emitting OpenTelemetry metrics, and shutting down gracefully. For the full catalogue of options, defaults, metric names, and profile values, see the [Server Hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md).
+Taking a Protean domain to production means a handful of operational steps: raising connection pools, exposing Kubernetes health probes, enabling DLQ maintenance, picking subscription profiles, emitting OpenTelemetry metrics, and shutting down gracefully. The [Server Hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md) lists the options, defaults and metric names, and links to the subscription profiles and the DLQ settings.
 
 ## Raise connection pool limits
 
@@ -45,7 +45,7 @@ If the same database also serves an API tier with its own pool, add those connec
 
 ### Async engine (`protean server`)
 
-The engine embeds a lightweight HTTP server on port `8080` by default. The server binds loopback (`127.0.0.1`), but a Kubernetes liveness/readiness check connects over the pod network. To reach the probes from that check, set `host = "0.0.0.0"`:
+The engine embeds a lightweight HTTP server. Until you set [`host`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverhealth), the server accepts local connections only, and a Kubernetes liveness/readiness check connects over the pod network. To reach the probes from that check, set `host = "0.0.0.0"`:
 
 ```
 [server.health]
@@ -93,80 +93,15 @@ The router exposes the same `/healthz`, `/livez`, and `/readyz` paths with the s
 
 ## Keep the DLQ under control
 
-By default, messages that exhaust their retries pile up in `{stream}:dlq` forever. Enable the maintenance task to trim old entries and alert when a queue grows:
+Messages that exhaust their retries stay in `{stream}:dlq` until something removes them. Turn on the DLQ maintenance task, which trims old entries and warns when a queue grows:
 
 ```
 [server.dlq]
 enabled = true
-retention_hours = 168          # Keep 7 days of history
-alert_threshold = 100          # Warn when depth hits 100
-alert_callback = "myapp.alerts.on_dlq_alert"
+alert_callback = "myapp.alerts.page_oncall"
 ```
 
-The alert callback runs inside the engine; keep it cheap and non-blocking (page the on-call rotation, post to Slack, open a ticket). Time-based trimming works on the inline and Redis Streams brokers.
-
-A minimal Slack webhook alert:
-
-```
-import logging
-import os
-
-import httpx
-
-logger = logging.getLogger(__name__)
-_SLACK_WEBHOOK = os.environ.get("SLACK_DLQ_WEBHOOK")
-
-
-def on_dlq_alert(dlq_stream: str, depth: int, threshold: int) -> None:
-    """Post a Slack message when a DLQ crosses its depth threshold."""
-    if not _SLACK_WEBHOOK:
-        logger.warning(
-            "DLQ alert: %s depth=%d threshold=%d", dlq_stream, depth, threshold
-        )
-        return
-
-    try:
-        response = httpx.post(
-            _SLACK_WEBHOOK,
-            json={
-                "text": (
-                    f":warning: DLQ `{dlq_stream}` has {depth} messages "
-                    f"(threshold {threshold}). Investigate before replaying."
-                )
-            },
-            timeout=2.0,
-        )
-        response.raise_for_status()
-    except httpx.HTTPError:
-        logger.exception("Failed to post DLQ alert to Slack")
-```
-
-The callback fires once per maintenance cycle while the threshold is breached. Any exception it raises is caught and logged. A broken alert handler will not stall the engine.
-
-When a subscription needs different SLAs, override retention or alerting per handler, for example for an auditing handler that must keep 30 days of failures:
-
-```
-from protean.fields import String
-
-class Order(Aggregate):
-    status = String(default="PLACED")
-
-
-class AuditHandler(
-    EventHandler,
-    part_of=Order,
-    subscription_config={
-        "dlq_retention_hours": 720,
-        "dlq_alert_threshold": 10,
-    },
-): ...
-```
-
-The overrides need a stream subscription
-
-A handler with no profile, like `AuditHandler` above, uses `server.default_subscription_type`. That is `"event_store"` unless you change it. An event store subscription has no `{stream}:dlq` stream and records exhausted positions in its `failed-*` stream instead. [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md) lists and clears them.
-
-For discovery, inspection, and replay of individual DLQ messages, see [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md).
+See [Trim old entries and alert on depth](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth) for the retention and threshold settings, the callback, and the overrides for one handler.
 
 ## Pick a subscription profile
 
@@ -174,6 +109,9 @@ Every handler resolves to a `SubscriptionConfig` at startup. Pick a profile that
 
 ```
 from protean.server.subscription.profiles import SubscriptionProfile
+
+class Order(Aggregate): ...
+
 
 class OrderEventHandler(
     EventHandler,
@@ -217,7 +155,9 @@ Every metric is a no-op when `opentelemetry-api` is not installed.
 
 ## Shut down gracefully
 
-On `SIGINT`, `SIGTERM`, or `SIGHUP`, `protean server` stops the health server and signals every subscription and outbox processor to stop. It then waits for in-flight handlers to finish (up to [`server.drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout), 10 seconds by default) and closes the event store, brokers, caches, and providers in reverse initialisation order. During the drain window, a subscription keeps handling the messages of any batch it started before the signal. A partitioned subscription (`sequential_by`) is the exception: it cancels its partition workers when the signal arrives. If the window ends first, the rest of the batch stays pending in Redis, and a later start claims it after [`server.reclaim_idle_seconds`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverreclaim_idle_seconds), 120 seconds by default. Send `SIGTERM` and give the pod a `terminationGracePeriodSeconds` of at least `15`, long enough for the drain and close steps to complete:
+On `SIGINT`, `SIGTERM`, or `SIGHUP`, `protean server` stops taking new messages, waits for in-flight handlers to finish, and closes its connections. The wait is at most [`server.drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout). Redis messages left unhandled when it ends go to a later start, once they pass [`server.reclaim_idle_seconds`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverreclaim_idle_seconds). A partitioned subscription ([`sequential_by`](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md)) does not wait for that threshold: the partition's next lease owner claims its pending messages. See the [shutdown sequence](https://docs.proteanhq.com/dev/reference/server/hardening/#shutdown-sequence) for each step.
+
+Send `SIGTERM`, and give the pod a `terminationGracePeriodSeconds` longer than the drain window plus the time to close:
 
 ```
 spec:

@@ -2781,6 +2781,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="EventStoreSubscription Configuration Options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#eventstore-idle-backoff" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle backoff
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -6367,6 +6384,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="EventStoreSubscription Configuration Options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#eventstore-idle-backoff" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle backoff
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -6643,20 +6677,41 @@ horizontally. A crash before the acknowledgement redelivers the message.</p>
 └── DLQ stream: orders:dlq (failed messages)
 </code></pre></div>
 <p>A DLQ message is the original message with a <code>_dlq_metadata</code> key added for
-debugging. <code>consumer_group</code> holds the handler's fully qualified name:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="p">{</span>
-    <span class="c1"># ...the original message's keys...</span>
-    <span class="s2">"_dlq_metadata"</span><span class="p">:</span> <span class="p">{</span>
-        <span class="s2">"original_stream"</span><span class="p">:</span> <span class="s2">"orders"</span><span class="p">,</span>
-        <span class="s2">"original_id"</span><span class="p">:</span> <span class="s2">"1234567890-0"</span><span class="p">,</span>
-        <span class="s2">"consumer_group"</span><span class="p">:</span> <span class="s2">"shop.handlers.OrderEventHandler"</span><span class="p">,</span>
-        <span class="s2">"consumer"</span><span class="p">:</span> <span class="s2">"order-handler-host1-12345-abc123"</span><span class="p">,</span>
-        <span class="s2">"failed_at"</span><span class="p">:</span> <span class="s2">"2024-01-15T10:30:00Z"</span><span class="p">,</span>
-        <span class="s2">"retry_count"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span>
-    <span class="p">},</span>
-<span class="p">}</span>
-</code></pre></div>
+debugging. It holds these fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>original_stream</code></td>
+<td>Stream the message failed on</td>
+</tr>
+<tr>
+<td><code>original_id</code></td>
+<td>Broker ID of the message on that stream</td>
+</tr>
+<tr>
+<td><code>consumer_group</code></td>
+<td>Fully qualified name of the handler. For a command, the name of the dispatcher that serves the aggregate's command handlers</td>
+</tr>
+<tr>
+<td><code>consumer</code></td>
+<td>Consumer that made the last attempt: handler name, host, process ID and a random suffix</td>
+</tr>
+<tr>
+<td><code>failed_at</code></td>
+<td>Time of the last failure</td>
+</tr>
+<tr>
+<td><code>retry_count</code></td>
+<td>Attempts made. A message that cannot be deserialized records <code>max_retries</code></td>
+</tr>
+</tbody>
+</table>
 <h5 id="managing-dlq-messages">Managing DLQ Messages</h5>
 <p>Protean provides built-in tools to inspect and act on DLQ messages without
 writing custom scripts:</p>
@@ -6666,8 +6721,8 @@ writing custom scripts:</p>
 <li><strong>Observatory</strong>: The <a href="../observability/">DLQ tab</a> in the Observatory dashboard
   provides a web UI and REST API (<code>/api/dlq/*</code>) for the same operations.</li>
 </ul>
-<p>See <a href="../../../concepts/async-processing/subscriptions/#dead-letter-queue-management">Dead Letter Queue Management</a>
-for usage examples.</p>
+<p>See <a href="../../../guides/server/dead-letter-queues/">Dead Letter Queues</a> for the
+steps.</p>
 <h4 id="automatic-retries">Automatic Retries</h4>
 <p>Failed messages are automatically retried with configurable delays:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
@@ -6690,42 +6745,9 @@ for usage examples.</p>
 <span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="streamsubscription-configuration-options">StreamSubscription Configuration Options</h3>
-<table>
-<thead>
-<tr>
-<th>Option</th>
-<th>Default</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>messages_per_tick</code></td>
-<td>100</td>
-<td>Messages to read per batch</td>
-</tr>
-<tr>
-<td><code>blocking_timeout_ms</code></td>
-<td>100</td>
-<td>Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait</td>
-</tr>
-<tr>
-<td><code>max_retries</code></td>
-<td>3</td>
-<td>Attempts before moving to DLQ, the first included</td>
-</tr>
-<tr>
-<td><code>retry_delay_seconds</code></td>
-<td>1</td>
-<td>Delay between retries</td>
-</tr>
-<tr>
-<td><code>enable_dlq</code></td>
-<td>true</td>
-<td>Whether to use dead letter queue</td>
-</tr>
-</tbody>
-</table>
+<p>See <a href="../configuration/#streamsubscription-options">StreamSubscription
+Options</a> for each option and its
+default.</p>
 <h4 id="stream-retention">Stream retention</h4>
 <p>After each batch, a StreamSubscription trims the stream it just read from. The
 broker removes only the entries that every consumer group on the stream has
@@ -6799,42 +6821,10 @@ processes events raised in response to specific commands:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span> <span class="n">source_stream</span><span class="o">=</span><span class="s2">"manage_order"</span><span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="eventstoresubscription-configuration-options">EventStoreSubscription Configuration Options</h3>
-<table>
-<thead>
-<tr>
-<th>Option</th>
-<th>Default</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>messages_per_tick</code></td>
-<td>100</td>
-<td>Messages to read per batch</td>
-</tr>
-<tr>
-<td><code>tick_interval</code></td>
-<td>0</td>
-<td>Seconds between polling cycles</td>
-</tr>
-<tr>
-<td><code>position_update_interval</code></td>
-<td>10</td>
-<td>Messages between position writes</td>
-</tr>
-<tr>
-<td><code>origin_stream</code></td>
-<td>None</td>
-<td>Filter by origin stream</td>
-</tr>
-<tr>
-<td><code>max_tick_interval</code></td>
-<td>1</td>
-<td>Longest wait, in seconds, between reads while no new messages arrive. Domain-wide only, under <code>[server.event_store_subscription]</code>. <code>0</code> keeps the wait at <code>tick_interval</code></td>
-</tr>
-</tbody>
-</table>
+<p>See <a href="../configuration/#eventstoresubscription-options">EventStoreSubscription
+Options</a> for each option and
+its default.</p>
+<h4 id="eventstore-idle-backoff">Idle backoff</h4>
 <p>An idle EventStoreSubscription waits longer between reads, so it does not query
 the event store in a tight loop. With <code>tick_interval</code> 0, it waits 10 ms after
 the first empty read. With a longer <code>tick_interval</code>, the wait doubles from

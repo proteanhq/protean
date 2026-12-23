@@ -376,7 +376,7 @@ class PurchaseOrder(Aggregate, stream_category="order"): ...
 
 ### 5. Change Another Aggregate Through a Command
 
-By default, a handler subscribes to the stream of the aggregate it is part of. When an event must change a different aggregate, the handler issues a command to that aggregate, as shown in [Changing Another Aggregate](#changing-another-aggregate). Each aggregate then changes only through its own command handler.
+When an event must change a different aggregate, issue a command to that aggregate, as shown in [Changing Another Aggregate](#changing-another-aggregate).
 
 ### 6. Avoid Generic Names
 
@@ -437,22 +437,7 @@ Each handler subscribes to the `order` stream category independently.
 
 ### Pattern 3: Cross-Aggregate Event Propagation
 
-One aggregate reacting to another's events. The event handler stays with `Order` and issues a command that `Inventory` handles:
-
-```
-class Order(Aggregate): ...
-
-
-class Inventory(Aggregate): ...
-
-
-class OrderEventHandler(EventHandler, part_of=Order):
-    """Issues ReduceStock to Inventory when an order ships."""
-
-
-class InventoryCommandHandler(CommandHandler, part_of=Inventory):
-    """Applies ReduceStock to Inventory and skips an order already applied."""
-```
+One aggregate reacts to another's events through a command. See [Changing Another Aggregate](#changing-another-aggregate) for the example.
 
 ### Pattern 4: Multi-Aggregate Projections
 

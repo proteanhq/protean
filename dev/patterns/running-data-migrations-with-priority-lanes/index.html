@@ -2586,45 +2586,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="How Protean Supports It">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-processing-priority-context" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. Processing Priority Context
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-outboxprocessor-routing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. OutboxProcessor Routing
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-streamsubscription-draining" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. StreamSubscription Draining
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3189,45 +3150,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="How Protean Supports It">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-processing-priority-context" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. Processing Priority Context
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-outboxprocessor-routing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. OutboxProcessor Routing
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-streamsubscription-draining" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. StreamSubscription Draining
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3483,33 +3405,16 @@ the Engine's scheduling strategy. It only needs to mark its work as low
 priority. The framework handles the rest.</p>
 <hr />
 <h2 id="how-protean-supports-it">How Protean Supports It</h2>
-<p>Protean supports priority lanes through three mechanisms:</p>
-<h3 id="1-processing-priority-context">1. Processing Priority Context</h3>
-<p>The <code>processing_priority()</code> context manager tags all commands processed within
-a block with a specific priority. Events produced by those commands inherit the
-priority in their outbox records:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">processing_priority</span><span class="p">,</span> <span class="n">Priority</span>
-
-<span class="k">with</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">LOW</span><span class="p">):</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">SomeCommand</span><span class="p">(</span><span class="o">...</span><span class="p">))</span>  <span class="c1"># Events get priority=-50</span>
-</code></pre></div>
-<h3 id="2-outboxprocessor-routing">2. OutboxProcessor Routing</h3>
-<p>The OutboxProcessor checks each message's priority against a configurable
-threshold (default: 0). Messages below the threshold are published to the
-backfill stream (here <code>identity::customer:backfill</code>) instead of the primary
-stream (<code>identity::customer</code>).</p>
-<h3 id="3-streamsubscription-draining">3. StreamSubscription Draining</h3>
-<p>The Engine's StreamSubscription reads from the primary stream first (non-blocking).
-Only when the primary stream is empty does it make one blocking read that waits
-on both streams (capped at 1 second). Production events are read first. A
-production event can still wait for one backfill batch that is already in
-progress, because the subscription handles the whole batch before its next
-primary read.</p>
-<p>No handler changes are needed. The same projector processes events identically
-regardless of which lane they arrived on.</p>
-<p>For the full configuration and priority level reference, see
-<a href="../../concepts/async-processing/priority-lanes/">Priority Lanes</a>.</p>
+<p>The <code>processing_priority()</code> context manager tags the commands in its block, and
+the events they produce carry that priority into the outbox. The outbox
+publishes low-priority events to the backfill stream, and the Engine reads that
+stream only when the primary one is empty. The handlers stay as they are.</p>
+<p>A production event can still wait for one backfill batch that is already in
+progress. See <a href="../../concepts/async-processing/priority-lanes/#how-priority-lanes-work">How Priority Lanes
+Work</a> for
+the mechanism and <a href="../../concepts/async-processing/priority-lanes/#priority-levels">Priority
+Levels</a> for the
+values.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
 <h3 id="a-complete-migration-script">A Complete Migration Script</h3>
@@ -3683,7 +3588,7 @@ unless you set a limit.</p>
 </li>
 <li>
 <p><strong>The OutboxProcessor</strong> reads these outbox records and checks
-   <code>message.priority &lt; threshold</code> (default threshold is 0). Since -50 &lt; 0, the
+   <code>message.priority &lt; threshold</code>. With the threshold at 0 in this domain, the
    events are published to <code>identity::customer:backfill</code> instead of
    <code>identity::customer</code>.</p>
 </li>
@@ -3699,27 +3604,15 @@ unless you set a limit.</p>
 </li>
 </ol>
 <h3 id="monitoring-during-the-migration">Monitoring During the Migration</h3>
-<p>Watch the consumer groups on both streams to track progress:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Primary -- lag should stay near 0 during migration</span>
-redis-cli<span class="w"> </span>XINFO<span class="w"> </span>GROUPS<span class="w"> </span>identity::customer
-
-<span class="c1"># Backfill -- lag grows during migration, then drains</span>
-redis-cli<span class="w"> </span>XINFO<span class="w"> </span>GROUPS<span class="w"> </span>identity::customer:backfill
-</code></pre></div>
-<p><code>lag</code> (Redis 7 and later) is the number of entries the group has not read
-yet. <code>pending</code> is the number it has read but not acknowledged. When both are
-<code>0</code> for every group on the backfill stream, every event published to it has
-been handled. <code>XLEN</code> does not tell you this: it counts every entry still
-stored in the stream, read or not.</p>
-<p>Zero lag does not mean the migration succeeded. Outbox records may still be
-waiting to be published, and a message whose handler failed is acknowledged
-once it moves to the dead-letter stream (<code>identity::customer:backfill:dlq</code>).
-Treat the migration as done only when the outbox has no unpublished records
-and the dead-letter stream holds no migration events.</p>
+<p>Watch the consumer groups of <code>identity::customer</code> and
+<code>identity::customer:backfill</code> to track progress. <a href="../../guides/server/using-priority-lanes/#verify-that-routing-works">Verify That Routing
+Works</a> has the
+commands, what <code>lag</code> and <code>pending</code> mean, and how to tell that every event
+succeeded.</p>
 <p>If you are running the <a href="../../reference/server/observability/">Observatory</a>,
 <code>outbox.published</code> traces show each migration event as it is published. Their
 <code>stream</code> field is the stream category (<code>identity::customer</code>), not the backfill
-stream, so use <code>XINFO GROUPS</code> above to confirm which lane the events went to.</p>
+stream, so use <code>XINFO GROUPS</code> to confirm which lane the events went to.</p>
 <hr />
 <h2 id="anti-patterns">Anti-Patterns</h2>
 <h3 id="running-migrations-directly-against-the-database">Running migrations directly against the database</h3>

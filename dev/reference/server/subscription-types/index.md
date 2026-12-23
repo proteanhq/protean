@@ -71,22 +71,16 @@ Stream: orders
 └── DLQ stream: orders:dlq (failed messages)
 ```
 
-A DLQ message is the original message with a `_dlq_metadata` key added for debugging. `consumer_group` holds the handler's fully qualified name:
+A DLQ message is the original message with a `_dlq_metadata` key added for debugging. It holds these fields:
 
-```
-# fragment
-{
-    # ...the original message's keys...
-    "_dlq_metadata": {
-        "original_stream": "orders",
-        "original_id": "1234567890-0",
-        "consumer_group": "shop.handlers.OrderEventHandler",
-        "consumer": "order-handler-host1-12345-abc123",
-        "failed_at": "2024-01-15T10:30:00Z",
-        "retry_count": 3,
-    },
-}
-```
+| Field             | Meaning                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `original_stream` | Stream the message failed on                                                                                                |
+| `original_id`     | Broker ID of the message on that stream                                                                                     |
+| `consumer_group`  | Fully qualified name of the handler. For a command, the name of the dispatcher that serves the aggregate's command handlers |
+| `consumer`        | Consumer that made the last attempt: handler name, host, process ID and a random suffix                                     |
+| `failed_at`       | Time of the last failure                                                                                                    |
+| `retry_count`     | Attempts made. A message that cannot be deserialized records `max_retries`                                                  |
 
 ##### Managing DLQ Messages
 
@@ -95,7 +89,7 @@ Protean provides built-in tools to inspect and act on DLQ messages without writi
 - **CLI**: Use [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) to list, inspect, replay, or purge DLQ messages from the terminal.
 - **Observatory**: The [DLQ tab](https://docs.proteanhq.com/dev/reference/server/observability/index.md) in the Observatory dashboard provides a web UI and REST API (`/api/dlq/*`) for the same operations.
 
-See [Dead Letter Queue Management](https://docs.proteanhq.com/dev/concepts/async-processing/subscriptions/#dead-letter-queue-management) for usage examples.
+See [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md) for the steps.
 
 #### Automatic Retries
 
@@ -124,13 +118,7 @@ class OrderEventHandler(
 
 ### StreamSubscription Configuration Options
 
-| Option                | Default | Description                                                                                                                                                                                                                                                                                                                                            |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `messages_per_tick`   | 100     | Messages to read per batch                                                                                                                                                                                                                                                                                                                             |
-| `blocking_timeout_ms` | 100     | Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait |
-| `max_retries`         | 3       | Attempts before moving to DLQ, the first included                                                                                                                                                                                                                                                                                                      |
-| `retry_delay_seconds` | 1       | Delay between retries                                                                                                                                                                                                                                                                                                                                  |
-| `enable_dlq`          | true    | Whether to use dead letter queue                                                                                                                                                                                                                                                                                                                       |
+See [StreamSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options) for each option and its default.
 
 #### Stream retention
 
@@ -206,13 +194,9 @@ class OrderEventHandler(EventHandler, part_of=Order, source_stream="manage_order
 
 ### EventStoreSubscription Configuration Options
 
-| Option                     | Default | Description                                                                                                                                                              |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `messages_per_tick`        | 100     | Messages to read per batch                                                                                                                                               |
-| `tick_interval`            | 0       | Seconds between polling cycles                                                                                                                                           |
-| `position_update_interval` | 10      | Messages between position writes                                                                                                                                         |
-| `origin_stream`            | None    | Filter by origin stream                                                                                                                                                  |
-| `max_tick_interval`        | 1       | Longest wait, in seconds, between reads while no new messages arrive. Domain-wide only, under `[server.event_store_subscription]`. `0` keeps the wait at `tick_interval` |
+See [EventStoreSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#eventstoresubscription-options) for each option and its default.
+
+#### Idle backoff
 
 An idle EventStoreSubscription waits longer between reads, so it does not query the event store in a tight loop. With `tick_interval` 0, it waits 10 ms after the first empty read. With a longer `tick_interval`, the wait doubles from `tick_interval`. Each further empty read doubles it again, up to `max_tick_interval`. A read that returns messages sets the wait back to `tick_interval`. On a category subscription, a read whose messages are all dropped by the `origin_stream` filter counts as empty. On a `$all` subscription, a read held at a gap counts as empty, and a read that moves the cursor counts as a read that returns messages. The cursor moves past snapshot rows, an abandoned gap, and messages the `origin_stream` filter drops. The backoff adds at most `max_tick_interval` seconds, or `tick_interval` seconds when that is longer, before the subscription reads a new message.
 

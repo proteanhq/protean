@@ -2305,17 +2305,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#handling-errors-in-the-error-handler" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Handling Errors in the Error Handler
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#best-practices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4986,17 +4975,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#handling-errors-in-the-error-handler" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Handling Errors in the Error Handler
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#best-practices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5340,11 +5318,8 @@ domain events.</p>
 <li>
 <p><strong>Asynchronous</strong> (default): The Protean Engine catches exceptions during
   background processing and invokes the handler's <code>handle_error</code> class method
-  (if defined). The engine then reports the message as failed, and the
-  subscription's retry settings decide whether the message runs again.
-  <code>handle_error</code> runs on each failed attempt. Since
-  there is no caller waiting for a response, the <code>handle_error</code> hook is the
-  only mechanism for custom error recovery. See
+  (if defined). Since there is no caller waiting for a response, the
+  <code>handle_error</code> hook is the only mechanism for custom error recovery. See
   <a href="../../server/error-handling/#subscription-error-flows">Subscription error flows</a>
   for each subscription type's retries and its dead-letter queue.</p>
 </li>
@@ -5373,22 +5348,10 @@ domain events.</p>
 <li>The engine calls the command handler's <code>handle_error</code> method, passing:</li>
 <li>The original exception that was raised</li>
 <li>The command message being processed when the exception occurred</li>
-<li>After <code>handle_error</code> returns, the engine reports the message as failed. The
-   subscription's retry settings decide whether the message runs again, and
-   <code>handle_error</code> runs on each failed attempt.</li>
 </ol>
-<h3 id="handling-errors-in-the-error-handler">Handling Errors in the Error Handler</h3>
-<p>If an exception occurs within the <code>handle_error</code> method itself, the Protean Engine catches that exception too, logs it, and keeps running.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="nd">@classmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># Potentially risky error handling logic</span>
-        <span class="o">...</span>
-    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error_exc</span><span class="p">:</span>
-        <span class="c1"># The handler catches this secondary exception and logs it itself</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Error in error handler: </span><span class="si">{</span><span class="n">error_exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-</code></pre></div>
+<p>See <a href="../../server/error-handling/#custom-error-handling">Custom error handling</a>
+for what happens to the message afterwards, and when <code>handle_error</code> itself
+raises.</p>
 <h3 id="best-practices">Best Practices</h3>
 <ol>
 <li>Keep error handlers simple, and avoid logic that might itself fail.</li>
@@ -5418,16 +5381,7 @@ per handler with <code>retries</code>:</p>
         <span class="c1"># exponential backoff before propagating.</span>
         <span class="o">...</span>
 </code></pre></div>
-<p>Each attempt opens its own Unit of Work, so a failed attempt is rolled back
-cleanly before the next one. Some handlers run inside an outer Unit of Work,
-such as another handler or a use case that calls <code>domain.process()</code>
-synchronously. Such a handler does not retry and ignores its own <code>retries</code> and
-<code>retry_exceptions</code>. Its exception propagates to the outermost handler, which
-re-runs the whole chain in a fresh Unit of Work when its own policy covers the
-exception. Otherwise the exception reaches the caller. Protean retries only the
-exceptions that count as transient, which by default are <code>ConnectionError</code>,
-<code>TimeoutError</code>, and <code>SendError</code>. Narrow or widen the set with
-<code>retry_exceptions</code>:</p>
+<p><code>retry_exceptions</code> replaces the exceptions that count as transient:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span>
     <span class="n">CommandHandler</span><span class="p">,</span>
     <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">,</span>
@@ -5439,13 +5393,9 @@ exceptions that count as transient, which by default are <code>ConnectionError</
         <span class="c1"># Only a ConnectionError is retried. A TimeoutError propagates at once.</span>
         <span class="o">...</span>
 </code></pre></div>
-<p>Transient retry is separate from the version-conflict (OCC) retry for
-<code>ExpectedVersionError</code>. The two combine, each with its own attempt budget.
-Transient retry is opt-in and disabled unless <code>retries</code> is set or
-<code>server.transient_retry</code> is enabled. The same options work on event
-handlers. See
-<a href="../../../reference/configuration/"><code>server.transient_retry</code></a> for the
-domain-wide defaults.</p>
+<p><a href="../../server/error-handling/#transient-retry">Transient retry</a> covers what each
+attempt rolls back, how a nested handler behaves, and how to turn the retry on
+for the whole domain.</p>
 <h2 id="testing-command-handlers">Testing Command Handlers</h2>
 <p>The simplest way to test a command handler is to submit a command
 synchronously and verify the resulting state:</p>

@@ -390,10 +390,7 @@ class OrderEventHandler(
 
 ### Retry and Dead Letter Queue (DLQ)
 
-When using Redis Streams (`subscription_type="stream"`), Protean supports automatic retries and dead-letter queuing for failed messages:
-
-- **`max_retries`** (default: `3`): The number of attempts in total, counting the first, before a failed message is moved to the dead letter queue. With the default, a message is tried 3 times. Each retry re-delivers the message from the pending entries list (PEL).
-- **`enable_dlq`** (default: `True`): Messages that exhaust their retry budget are moved to a separate dead-letter stream (`<stream>:dlq`). You can inspect and reprocess DLQ messages manually or with a scheduled job. Set `enable_dlq` to `False` to drop those messages instead.
+A stream subscription (`subscription_type="stream"`) retries a failed message and moves it to a dead letter queue after `max_retries` attempts, the first included. With `enable_dlq` set to `False`, it drops the message instead. A partitioned stream [halts](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering) in both cases:
 
 ```
 class CriticalOrderHandler(
@@ -411,11 +408,9 @@ class CriticalOrderHandler(
         ...
 ```
 
-Event store subscriptions
+An event store subscription records each failed position and retries it on a later recovery pass. It has no dead-letter stream.
 
-The settings above apply to `subscription_type="stream"` (Redis Streams). An event store subscription keeps no dead-letter stream. It records each failed position and retries it on a later recovery pass, up to `max_retries` (default 3), set under `[server.event_store_subscription]`. A position that still fails is marked exhausted and skipped. The exhausted positions are the event store's dead-letter queue. You list, inspect, replay, and purge them with [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md).
-
-See [Server → Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md) for detailed configuration options and the priority hierarchy.
+[Server Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-options-reference) lists each option, its default and the subscription types that read it. See [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md) to inspect, replay and purge failed messages from either type.
 
 ### Transient-failure retries
 
@@ -430,7 +425,7 @@ class InventorySync(EventHandler, part_of=Order, retries=3, backoff="exponential
         ...
 ```
 
-Each attempt runs in a fresh Unit of Work. Only genuinely transient exceptions are retried; by default `ConnectionError`, `TimeoutError`, and `SendError`, overridable with `retry_exceptions`. The behaviour is identical to [command handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/#retrying-transient-failures). The retry is opt-in and disabled unless `retries` is set or `server.transient_retry` is enabled. This is distinct from the version-conflict (OCC) retry that handles `ExpectedVersionError`. See [`server.transient_retry`](https://docs.proteanhq.com/dev/reference/configuration/index.md) for domain-wide defaults.
+[Transient retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#transient-retry) covers which exceptions count as transient, what each attempt rolls back, and how to turn the retry on for the whole domain.
 
 ## Error Handling
 
@@ -469,24 +464,8 @@ class OrderEventHandler(EventHandler, part_of=Order):
 1. The engine calls the event handler's `handle_error` method, passing:
 1. The original exception that was raised
 1. The event message being processed when the exception occurred
-1. After `handle_error` completes, processing continues with subsequent events.
 
-### Error Handler Failures
-
-The engine wraps each call to `handle_error`. When `handle_error` raises, the engine logs the exception as `engine.error_handler_failed`. The failed message then takes the same path as when `handle_error` returns, and the engine keeps running. `handle_error` needs no `try`/`except` of its own:
-
-```
-# fragment
-class OrderEventHandler(EventHandler, part_of=Order):
-    @handle(OrderShipped)
-    def reduce_stock_for_order(self, event):
-        ...
-
-    @classmethod
-    def handle_error(cls, exc: Exception, message):
-        # Recovery logic that might itself raise
-        ...
-```
+See [Custom error handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#custom-error-handling) for what happens to the message afterwards, and when `handle_error` itself raises.
 
 ______________________________________________________________________
 

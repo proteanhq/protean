@@ -54,32 +54,32 @@ Cleanup removes an abandoned row only when it has no partition key. An abandoned
 
 ### Message States
 
-| State        | Description                                             |
-| ------------ | ------------------------------------------------------- |
-| `PENDING`    | Message waiting to be processed                         |
-| `PROCESSING` | Message claimed by a worker                             |
-| `PUBLISHED`  | Successfully published to broker                        |
-| `FAILED`     | Publishing failed, may be retried                       |
-| `ABANDONED`  | Max retries exceeded, given up                          |
-| `DISCARDED`  | Skipped by an operator, never published, kept for audit |
+| State        | Description                                                                   |
+| ------------ | ----------------------------------------------------------------------------- |
+| `PENDING`    | Message waiting to be processed                                               |
+| `PROCESSING` | Message claimed by a worker                                                   |
+| `PUBLISHED`  | Successfully published to broker                                              |
+| `FAILED`     | Publishing failed, may be retried                                             |
+| `ABANDONED`  | Failed `max_attempts` publishes, or has an invalid partition key. Not retried |
+| `DISCARDED`  | Skipped by an operator, never published, kept for audit                       |
 
 ## Retry Mechanism
 
-Failed messages are retried with exponential backoff:
+Failed messages are retried with exponential backoff. The wait starts at `base_delay_seconds` and grows by `backoff_multiplier` after each further failure, up to `max_backoff_seconds`. With a base delay of 10 seconds, a multiplier of 2, a cap of 60 seconds and five attempts, the schedule is:
 
 ```
-Attempt 1: Immediate
-Attempt 2: 60 seconds later (base_delay)
-Attempt 3: 120 seconds later (base_delay * 2)
-Attempt 4: 240 seconds later (base_delay * 4)
-... up to max_backoff_seconds
+Publish 1 fails: wait 10 seconds
+Publish 2 fails: wait 20 seconds
+Publish 3 fails: wait 40 seconds
+Publish 4 fails: wait 60 seconds (80 without the cap)
+Publish 5 fails: the message is ABANDONED
 ```
 
-With jitter enabled, delays are randomized by ±25% to prevent thundering-herd problems when a broker recovers and many messages become retry-eligible simultaneously.
+With jitter enabled, each wait is scaled by a random factor whose spread is `jitter_factor`. Many messages can become due for retry when a broker recovers, and the random factor spreads their publishes out.
 
-After `max_attempts` failures, the message is marked `ABANDONED` and stops retrying. It remains in the outbox table as a durable record of the failure until cleanup removes it. Cleanup does not remove an abandoned row with a partition key; see [Message Cleanup](#message-cleanup).
+`max_attempts` counts failed publishes, the first one included. After that many failures, the message is marked `ABANDONED` and stops retrying. It remains in the outbox table as a durable record of the failure until cleanup removes it. Cleanup does not remove an abandoned row with a partition key; see [Message Cleanup](#message-cleanup).
 
-For tuning retry attempts, backoff, and jitter, see the [Outbox Guide](https://docs.proteanhq.com/dev/guides/server/outbox/#configure-retries).
+The [`[outbox.retry]` table](https://docs.proteanhq.com/dev/reference/configuration/#outbox) gives each default and the exact formula. The [Outbox Guide](https://docs.proteanhq.com/dev/guides/server/outbox/#configure-retries) shows how to tune them.
 
 ## Message Cleanup
 
@@ -151,22 +151,13 @@ Each outbox message carries lock metadata:
 
 ### Stale Lock Recovery
 
-If a worker crashes while holding a lock, the lock expires after the configured duration (default 5 minutes). The message remains in `PROCESSING` status with an expired `locked_until` timestamp. Another worker detects the expired lock and the message becomes eligible for reprocessing.
+If a worker crashes while holding a lock, the lock expires at `locked_until` (see [Lock Fields](#lock-fields)). The message remains in `PROCESSING` status with an expired `locked_until` timestamp. Another worker detects the expired lock and the message becomes eligible for reprocessing.
 
 Each claim adds one to the message's version, and the worker keeps the version its claim returned. A worker that is still running when its lock expires can lose the message to another worker's claim. Before it releases the message, marks it failed or abandons it, the worker checks the stored version against its own. When they differ, the worker writes nothing, logs `outbox.message_already_claimed` and leaves the message to the worker that claimed it last. A stale worker that already published the message marks it published, because the broker has the message, unless another worker claims it between the stale worker's read and its save. That save is refused too.
 
 ## Operational Signals
 
-Four signals characterize outbox health. Any of them drifting persistently is worth investigating:
-
-| Signal          | Meaning                         | Likely cause when elevated                                               |
-| --------------- | ------------------------------- | ------------------------------------------------------------------------ |
-| Pending count   | Rows waiting to be processed    | Worker throughput below publish rate; broker slow or unreachable         |
-| Failed count    | Rows that failed at least once  | Transient broker errors; downstream schema drift                         |
-| Retry rate      | Fraction of attempts that retry | Persistent broker issue; publish-side bug                                |
-| Abandoned count | Rows that exhausted retries     | Chronic failure, needs investigation before cleanup removes the evidence |
-
-Runtime visibility is available via Observatory's `/api/outbox` endpoint and via direct queries on the outbox repository. See [Outbox Guide: Investigate abandoned messages](https://docs.proteanhq.com/dev/guides/server/outbox/#investigate-abandoned-messages).
+The guide lists the outbox counts to monitor and the likely cause when each one rises. See [Investigate abandoned messages](https://docs.proteanhq.com/dev/guides/server/outbox/#investigate-abandoned-messages).
 
 ## Related
 

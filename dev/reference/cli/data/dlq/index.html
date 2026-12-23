@@ -6630,43 +6630,9 @@ provides a <strong>DLQ tab</strong> for visual management:</p>
 </ul>
 <p>The DLQ tab auto-refreshes every 5 seconds alongside other dashboard panels.</p>
 <h2 id="observatory-rest-api">Observatory REST API</h2>
-<p>The Observatory exposes DLQ management endpoints for programmatic access:</p>
-<table>
-<thead>
-<tr>
-<th>Endpoint</th>
-<th>Method</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>/api/dlq</code></td>
-<td>GET</td>
-<td>List DLQ messages (<code>?subscription=...&amp;limit=...</code>)</td>
-</tr>
-<tr>
-<td><code>/api/dlq/{dlq_id}</code></td>
-<td>GET</td>
-<td>Inspect a single DLQ message</td>
-</tr>
-<tr>
-<td><code>/api/dlq/{dlq_id}/replay</code></td>
-<td>POST</td>
-<td>Replay a single message</td>
-</tr>
-<tr>
-<td><code>/api/dlq/replay-all</code></td>
-<td>POST</td>
-<td>Replay all messages (<code>?subscription=...</code>)</td>
-</tr>
-<tr>
-<td><code>/api/dlq</code></td>
-<td>DELETE</td>
-<td>Purge all messages (<code>?subscription=...</code>)</td>
-</tr>
-</tbody>
-</table>
+<p>The Observatory exposes the same operations under <code>/api/dlq</code>. See
+<a href="../../../server/observability/#dlq-messages-get-apidlq">Observability</a> for each
+endpoint.</p>
 <h2 id="error-handling">Error Handling</h2>
 <table>
 <thead>
@@ -6707,26 +6673,13 @@ provides a <strong>DLQ tab</strong> for visual management:</p>
 </tbody>
 </table>
 <h2 id="how-messages-enter-the-dlq">How Messages Enter the DLQ</h2>
-<p>Messages are moved to the DLQ when they fail processing after exhausting
-all retry attempts. Both <strong>StreamSubscription</strong> and <strong>BrokerSubscription</strong>
-track retry counts per message and route failed messages to
-<code>{stream_category}:dlq</code> streams after <code>max_retries</code> failed attempts. The
-count includes the first attempt. A partitioned stream halts the partition
-instead and leaves the message pending. See <a href="../../../server/sequential-by/#how-the-consumer-enforces-ordering">Halt on
-poison</a>.</p>
-<p>DLQ behavior is configured per subscription type in <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[server.stream_subscription]</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">        </span><span class="c1"># Attempts in total, the first included</span>
-<span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">      </span><span class="c1"># Set false to discard instead</span>
-
-<span class="k">[server.broker_subscription]</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
-<span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-</code></pre></div>
-<p>For the full error handling guide, see
-<a href="../../../../guides/server/error-handling/">Error Handling</a>. For subscription
-lifecycle details, see
-<a href="../../../../concepts/async-processing/subscriptions/">Subscriptions</a>.</p>
+<p>A stream or broker subscription moves a message to the <code>{stream_category}:dlq</code>
+stream after its last failed attempt, unless <code>enable_dlq</code> is off. A handler with
+<code>sequential_by</code> halts the partition instead and leaves the message pending. See
+<a href="../../../../guides/server/dead-letter-queues/#when-messages-end-up-in-the-dlq">Dead Letter Queues</a>
+for the rules and <a href="../../../server/configuration/#configuration-options-reference">Server
+Configuration</a> for
+the retry and DLQ options.</p>
 <h2 id="domain-discovery">Domain Discovery</h2>
 <p>The <code>protean dlq</code> commands use the same domain discovery mechanism as
 other CLI commands. See <a href="../../project/discovery/">Domain Discovery</a> for the

@@ -3920,7 +3920,7 @@ For architectural trade-offs, see
 <hr />
 <h2 id="outbox-message-lifecycle">Outbox Message Lifecycle</h2>
 <p>Messages in the outbox go through several states:</p>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/024df89995bfdc72-light.svg" alt="State diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/024df89995bfdc72-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/ece0062ef569feab-light.svg" alt="State diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/ece0062ef569feab-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
 <p>Cleanup removes an abandoned row only when it has no partition key. An
 abandoned row with a partition key stays in the outbox until someone retries
@@ -3952,7 +3952,7 @@ or discards it with <code>protean outbox retry</code> or <code>protean outbox di
 </tr>
 <tr>
 <td><code>ABANDONED</code></td>
-<td>Max retries exceeded, given up</td>
+<td>Failed <code>max_attempts</code> publishes, or has an invalid partition key. Not retried</td>
 </tr>
 <tr>
 <td><code>DISCARDED</code></td>
@@ -3961,22 +3961,28 @@ or discards it with <code>protean outbox retry</code> or <code>protean outbox di
 </tbody>
 </table>
 <h2 id="retry-mechanism">Retry Mechanism</h2>
-<p>Failed messages are retried with exponential backoff:</p>
-<div class="highlight"><pre><span></span><code>Attempt 1: Immediate
-Attempt 2: 60 seconds later (base_delay)
-Attempt 3: 120 seconds later (base_delay * 2)
-Attempt 4: 240 seconds later (base_delay * 4)
-... up to max_backoff_seconds
+<p>Failed messages are retried with exponential backoff. The wait starts at
+<code>base_delay_seconds</code> and grows by <code>backoff_multiplier</code> after each further
+failure, up to <code>max_backoff_seconds</code>. With a base delay of 10 seconds, a
+multiplier of 2, a cap of 60 seconds and five attempts, the schedule is:</p>
+<div class="highlight"><pre><span></span><code>Publish 1 fails: wait 10 seconds
+Publish 2 fails: wait 20 seconds
+Publish 3 fails: wait 40 seconds
+Publish 4 fails: wait 60 seconds (80 without the cap)
+Publish 5 fails: the message is ABANDONED
 </code></pre></div>
-<p>With jitter enabled, delays are randomized by ±25% to prevent
-thundering-herd problems when a broker recovers and many messages
-become retry-eligible simultaneously.</p>
-<p>After <code>max_attempts</code> failures, the message is marked <code>ABANDONED</code> and
+<p>With jitter enabled, each wait is scaled by a random factor whose spread is
+<code>jitter_factor</code>. Many messages can become due for retry when a broker
+recovers, and the random factor spreads their publishes out.</p>
+<p><code>max_attempts</code> counts failed publishes, the first one included. After that many
+failures, the message is marked <code>ABANDONED</code> and
 stops retrying. It remains in the outbox table as a durable record of
 the failure until cleanup removes it. Cleanup does not remove an
 abandoned row with a partition key; see <a href="#message-cleanup">Message Cleanup</a>.</p>
-<p>For tuning retry attempts, backoff, and jitter, see the
-<a href="../../../guides/server/outbox/#configure-retries">Outbox Guide</a>.</p>
+<p>The <a href="../../../reference/configuration/#outbox"><code>[outbox.retry]</code> table</a>
+gives each default and the exact formula. The
+<a href="../../../guides/server/outbox/#configure-retries">Outbox Guide</a> shows how to
+tune them.</p>
 <h2 id="message-cleanup">Message Cleanup</h2>
 <p><code>PUBLISHED</code>, <code>ABANDONED</code> and <code>DISCARDED</code> rows are purged on a schedule so
 the outbox table doesn't grow unbounded. Published rows are kept long
@@ -4072,8 +4078,8 @@ workers could both read a message as <code>PENDING</code> and both attempt to pu
    on success, or <code>FAILED</code> for retry when publishing failed.</li>
 </ol>
 <h3 id="stale-lock-recovery">Stale Lock Recovery</h3>
-<p>If a worker crashes while holding a lock, the lock expires after the configured
-duration (default 5 minutes). The message remains in <code>PROCESSING</code> status with
+<p>If a worker crashes while holding a lock, the lock expires at <code>locked_until</code>
+(see <a href="#lock-fields">Lock Fields</a>). The message remains in <code>PROCESSING</code> status with
 an expired <code>locked_until</code> timestamp. Another worker detects the expired lock
 and the message becomes eligible for reprocessing.</p>
 <p>Each claim adds one to the message's version, and the worker keeps the
@@ -4086,42 +4092,9 @@ claimed it last. A stale worker that already published the message marks it
 published, because the broker has the message, unless another worker claims
 it between the stale worker's read and its save. That save is refused too.</p>
 <h2 id="operational-signals">Operational Signals</h2>
-<p>Four signals characterize outbox health. Any of them drifting
-persistently is worth investigating:</p>
-<table>
-<thead>
-<tr>
-<th>Signal</th>
-<th>Meaning</th>
-<th>Likely cause when elevated</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Pending count</td>
-<td>Rows waiting to be processed</td>
-<td>Worker throughput below publish rate; broker slow or unreachable</td>
-</tr>
-<tr>
-<td>Failed count</td>
-<td>Rows that failed at least once</td>
-<td>Transient broker errors; downstream schema drift</td>
-</tr>
-<tr>
-<td>Retry rate</td>
-<td>Fraction of attempts that retry</td>
-<td>Persistent broker issue; publish-side bug</td>
-</tr>
-<tr>
-<td>Abandoned count</td>
-<td>Rows that exhausted retries</td>
-<td>Chronic failure, needs investigation before cleanup removes the evidence</td>
-</tr>
-</tbody>
-</table>
-<p>Runtime visibility is available via Observatory's <code>/api/outbox</code>
-endpoint and via direct queries on the outbox repository. See
-<a href="../../../guides/server/outbox/#investigate-abandoned-messages">Outbox Guide: Investigate abandoned messages</a>.</p>
+<p>The guide lists the outbox counts to monitor and the likely cause when each one
+rises. See
+<a href="../../../guides/server/outbox/#investigate-abandoned-messages">Investigate abandoned messages</a>.</p>
 <h2 id="related">Related</h2>
 <ul>
 <li><a href="../../../guides/server/outbox/">Using the Outbox</a>: Enable the outbox, create the table, configure retries and cleanup, investigate abandoned messages.</li>

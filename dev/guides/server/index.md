@@ -12,15 +12,7 @@ Start the server using the `protean server` command:
 protean server [OPTIONS]
 ```
 
-### Options
-
-| Option        | Description                                             | Default                 |
-| ------------- | ------------------------------------------------------- | ----------------------- |
-| `--domain`    | Path to domain module                                   | `.` (current directory) |
-| `--test-mode` | Run in test mode                                        | `False`                 |
-| `--workers`   | Number of worker processes                              | `1`                     |
-| `--reload`    | Auto-reload on Python source changes (development only) | `False`                 |
-| `--help`      | Show help message                                       |                         |
+See [`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/index.md) for every option and its default.
 
 ## Database Setup
 
@@ -85,11 +77,7 @@ Multi-worker mode requires stream subscriptions so that Redis consumer groups ca
 default_subscription_type = "stream"
 ```
 
-See [Configuration Reference](https://docs.proteanhq.com/dev/reference/configuration/#server) for the full list of server options.
-
-Workers coordinate through Redis consumer groups (for stream message distribution) and database-level locking (for outbox processing). No IPC or shared memory is needed between workers.
-
-For the full multi-worker guide including architecture, coordination details, and deployment patterns, see [Multi-Worker Mode](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md).
+See [Multi-Worker Mode](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md) for how the workers share the messages and the outbox rows, and what happens when one stops.
 
 ### Domain Discovery
 
@@ -113,12 +101,7 @@ Enable verbose logging for troubleshooting with the global `--log-level DEBUG` f
 protean --log-level DEBUG server --domain=my_domain
 ```
 
-Debug logging includes:
-
-- Subscription registration details
-- Message processing events
-- Position updates
-- Configuration resolution
+See [Verbose logging](https://docs.proteanhq.com/dev/reference/cli/runtime/server/#verbose-logging) for how the flag combines with the domain's `[logging]` section.
 
 ### Hot Reload in Development
 
@@ -179,29 +162,9 @@ def serve_with_debug_logging():
 
 ## Signal Handling
 
-The server handles shutdown signals gracefully:
+`SIGINT` (Ctrl+C), `SIGTERM` and `SIGHUP` each start a graceful shutdown. The engine stops taking new messages, waits for in-flight handlers and closes its connections. See the [shutdown sequence](https://docs.proteanhq.com/dev/reference/server/hardening/#shutdown-sequence).
 
-| Signal            | Behavior          |
-| ----------------- | ----------------- |
-| `SIGINT` (Ctrl+C) | Graceful shutdown |
-| `SIGTERM`         | Graceful shutdown |
-| `SIGHUP`          | Graceful shutdown |
-
-During graceful shutdown the engine runs these steps in order:
-
-1. Stop the health server, so readiness probes fail.
-1. Stop every subscription and outbox processor from taking new messages.
-1. Wait up to [`drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout) seconds (10 by default) for in-flight handlers, then cancel the rest.
-1. Write each event-store subscription's read position again.
-1. Close the event store, brokers, caches and providers.
-1. Stop the event loop and exit with the exit code below.
-
-## Exit Codes
-
-| Code | Meaning                                          |
-| ---- | ------------------------------------------------ |
-| 0    | Normal shutdown (signal or test mode completion) |
-| 1    | Error during processing                          |
+[Exit codes](https://docs.proteanhq.com/dev/reference/cli/runtime/server/#exit-codes) lists what the process returns when it stops.
 
 ## Where to go next
 

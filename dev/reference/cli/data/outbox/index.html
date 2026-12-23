@@ -2514,17 +2514,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#how-reconciliation-works" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How reconciliation works
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#domain-discovery" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6238,17 +6227,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#how-reconciliation-works" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How reconciliation works
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#domain-discovery" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6481,8 +6459,8 @@ event's rows are saved in one commit. So a broker added to <code>external_broker
 later is not back-filled for events that still have their internal row. The
 count in the output includes the external rows.</p>
 <p>Reconciliation skips events older than the shorter of
-<code>[outbox.cleanup].published_retention_hours</code> (default 168) and
-<code>[outbox.cleanup].abandoned_retention_hours</code> (default 720). Cleanup deletes
+<code>published_retention_hours</code> and <code>abandoned_retention_hours</code> in
+<a href="../../../configuration/#outbox"><code>[outbox.cleanup]</code></a>. Cleanup deletes
 rows older than these retentions, except abandoned rows that have a partition
 key. A deleted row looks the same as one lost in a crash, so rebuilding a
 deleted row would send its event again. An event lost in a crash and left
@@ -6492,7 +6470,8 @@ stored time is also skipped, because its age is unknown.</p>
 rows under the retentions configured when it ran. If you raise the shorter
 retention after cleanup ran with a lower value, the next run rebuilds the rows cleanup
 deleted in between, and those events are published again.</p>
-<p>A row the reconciler abandons records <code>last_processed_at</code>, so
+<p>When the event's <code>partition_key</code> can no longer be computed, every rebuilt row is
+saved as <code>abandoned</code> and the event is not sent. A row the reconciler abandons records <code>last_processed_at</code>, so
 <code>cleanup_old_abandoned()</code> removes it once <code>abandoned_retention_hours</code> has
 passed. A row abandoned because its partition key is invalid carries
 <code>last_error["reason"]</code> of "Invalid partition key".</p>
@@ -6678,6 +6657,11 @@ with the exceptions listed under the <code>reconcile</code> command above. The s
 covers only the
 <code>default</code> provider. Run <code>protean outbox reconcile --provider=&lt;name&gt;</code> for
 aggregates on other providers.</p>
+<p><a href="../../../../concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor">The event store is the durable anchor</a>
+explains how a crash loses the row, and
+<a href="../../../../adr/0015-event-store-append-as-durable-anchor/">ADR-0015</a> records
+the decision. The <a href="../../../../guides/server/outbox/#recover-from-a-crash-reconciliation">Outbox Guide</a>
+gives the operator steps.</p>
 <h2 id="error-handling">Error Handling</h2>
 <table>
 <thead>
@@ -6729,23 +6713,6 @@ aggregates on other providers.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="how-reconciliation-works">How reconciliation works</h2>
-<p>The commit sequence appends events to the event store <em>before</em> committing the
-relational transaction that carries aggregate state and the outbox rows, so the
-event store is the durable anchor. A crash in the window between the two leaves
-events stored but their outbox rows uncommitted. A <code>sql</code> event store that
-shares the <code>default</code> database writes the events in the transaction on
-<code>default</code>, so it leaves no such window for an aggregate whose state and outbox
-rows are also on <code>default</code>. The Unit of Work commits <code>default</code> before any other
-database, so an aggregate or outbox on another database keeps the window.
-Reconciliation reads those
-events back from the store and re-derives the missing rows of event-sourced
-aggregates' events. It skips state-based aggregates' events, for the reason
-given under <a href="#protean-outbox-reconcile"><code>protean outbox reconcile</code></a>. The full rationale,
-including why this ordering was chosen over two-phase commit, is in
-<a href="../../../../adr/0015-event-store-append-as-durable-anchor/">ADR-0015: Event-Store Append as the Durable Anchor</a>.</p>
-<p>See the <a href="../../../../guides/server/outbox/#recover-from-a-crash-reconciliation">Outbox Guide</a>
-for the operational walkthrough.</p>
 <h2 id="domain-discovery">Domain Discovery</h2>
 <p>The <code>protean outbox</code> commands use the same domain discovery mechanism as
 other CLI commands. See <a href="../../project/discovery/">Domain Discovery</a> for the

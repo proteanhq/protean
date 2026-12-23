@@ -71,6 +71,21 @@ def backfill_loyalty_tiers():
 
 Use `Priority.LOW` for most batch jobs. Use `Priority.BULK` for the lowest priority work, such as mass imports. A projection rebuild with `domain.rebuild_projection()` reads the event store directly and does not go through the broker, so no priority applies to it.
 
+Contexts can be nested, and the innermost one applies:
+
+```
+def process_nested(cmd1, cmd2, cmd3):
+    with processing_priority(Priority.LOW):
+        domain.process(cmd1)  # LOW
+
+        with processing_priority(Priority.CRITICAL):
+            domain.process(cmd2)  # CRITICAL
+
+        domain.process(cmd3)  # LOW again
+```
+
+The earlier priority comes back when a context exits, even when the block raises.
+
 ### Explicit Parameter
 
 Pass `priority` directly to a single `domain.process()` call:
@@ -85,7 +100,14 @@ def reindex_catalog():
     )
 ```
 
-The explicit parameter takes precedence over any active context manager.
+The explicit parameter takes precedence over any active context manager:
+
+```
+def process_urgently(cmd):
+    with processing_priority(Priority.LOW):
+        # This command uses CRITICAL despite the LOW context
+        domain.process(cmd, priority=Priority.CRITICAL)
+```
 
 ______________________________________________________________________
 

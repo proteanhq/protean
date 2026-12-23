@@ -4564,23 +4564,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="CLI Command">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#options" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Options
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -4717,17 +4700,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#exit-codes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Exit Codes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#where-to-go-next" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4817,43 +4789,8 @@ configure it, and operate it.</p>
 <p>Start the server using the <code>protean server</code> command:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server<span class="w"> </span><span class="o">[</span>OPTIONS<span class="o">]</span>
 </code></pre></div>
-<h3 id="options">Options</h3>
-<table>
-<thead>
-<tr>
-<th>Option</th>
-<th>Description</th>
-<th>Default</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>--domain</code></td>
-<td>Path to domain module</td>
-<td><code>.</code> (current directory)</td>
-</tr>
-<tr>
-<td><code>--test-mode</code></td>
-<td>Run in test mode</td>
-<td><code>False</code></td>
-</tr>
-<tr>
-<td><code>--workers</code></td>
-<td>Number of worker processes</td>
-<td><code>1</code></td>
-</tr>
-<tr>
-<td><code>--reload</code></td>
-<td>Auto-reload on Python source changes (development only)</td>
-<td><code>False</code></td>
-</tr>
-<tr>
-<td><code>--help</code></td>
-<td>Show help message</td>
-<td></td>
-</tr>
-</tbody>
-</table>
+<p>See <a href="../../reference/cli/runtime/server/"><code>protean server</code></a> for every option
+and its default.</p>
 <h2 id="database-setup">Database Setup</h2>
 <p>Before starting the server, ensure your database tables are created:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Create all tables (aggregates, entities, projections, outbox)</span>
@@ -4902,13 +4839,8 @@ can distribute messages across workers. Set this in your <code>domain.toml</code
 <div class="highlight"><pre><span></span><code><span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
 </code></pre></div>
-<p>See <a href="../../reference/configuration/#server">Configuration Reference</a> for
-the full list of server options.</p>
-<p>Workers coordinate through Redis consumer groups (for stream message
-distribution) and database-level locking (for outbox processing). No IPC or
-shared memory is needed between workers.</p>
-<p>For the full multi-worker guide including architecture, coordination details,
-and deployment patterns, see <a href="../../reference/server/supervisor/">Multi-Worker Mode</a>.</p>
+<p>See <a href="../../reference/server/supervisor/">Multi-Worker Mode</a> for how the
+workers share the messages and the outbox rows, and what happens when one stops.</p>
 <h3 id="domain-discovery">Domain Discovery</h3>
 <p>The server discovers your domain in this order:</p>
 <ol>
@@ -4927,13 +4859,8 @@ and deployment patterns, see <a href="../../reference/server/supervisor/">Multi-
 flag:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>--log-level<span class="w"> </span>DEBUG<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
-<p>Debug logging includes:</p>
-<ul>
-<li>Subscription registration details</li>
-<li>Message processing events</li>
-<li>Position updates</li>
-<li>Configuration resolution</li>
-</ul>
+<p>See <a href="../../reference/cli/runtime/server/#verbose-logging">Verbose logging</a> for
+how the flag combines with the domain's <code>[logging]</code> section.</p>
 <h3 id="hot-reload-in-development">Hot Reload in Development</h3>
 <p>Pass <code>--reload</code> to watch the working directory and restart the Engine
 on every Python source change:</p>
@@ -4989,59 +4916,12 @@ feature, not a deployment strategy.</p>
     <span class="n">engine</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
 </code></pre></div>
 <h2 id="signal-handling">Signal Handling</h2>
-<p>The server handles shutdown signals gracefully:</p>
-<table>
-<thead>
-<tr>
-<th>Signal</th>
-<th>Behavior</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>SIGINT</code> (Ctrl+C)</td>
-<td>Graceful shutdown</td>
-</tr>
-<tr>
-<td><code>SIGTERM</code></td>
-<td>Graceful shutdown</td>
-</tr>
-<tr>
-<td><code>SIGHUP</code></td>
-<td>Graceful shutdown</td>
-</tr>
-</tbody>
-</table>
-<p>During graceful shutdown the engine runs these steps in order:</p>
-<ol>
-<li>Stop the health server, so readiness probes fail.</li>
-<li>Stop every subscription and outbox processor from taking new messages.</li>
-<li>Wait up to
-   <a href="../../reference/server/hardening/#serverdrain_timeout"><code>drain_timeout</code></a>
-   seconds (10 by default) for in-flight handlers, then cancel the rest.</li>
-<li>Write each event-store subscription's read position again.</li>
-<li>Close the event store, brokers, caches and providers.</li>
-<li>Stop the event loop and exit with the exit code below.</li>
-</ol>
-<h2 id="exit-codes">Exit Codes</h2>
-<table>
-<thead>
-<tr>
-<th>Code</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>0</td>
-<td>Normal shutdown (signal or test mode completion)</td>
-</tr>
-<tr>
-<td>1</td>
-<td>Error during processing</td>
-</tr>
-</tbody>
-</table>
+<p><code>SIGINT</code> (Ctrl+C), <code>SIGTERM</code> and <code>SIGHUP</code> each start a graceful shutdown. The
+engine stops taking new messages, waits for in-flight handlers and closes its
+connections. See the <a href="../../reference/server/hardening/#shutdown-sequence">shutdown
+sequence</a>.</p>
+<p><a href="../../reference/cli/runtime/server/#exit-codes">Exit codes</a> lists what the
+process returns when it stops.</p>
 <h2 id="where-to-go-next">Where to go next</h2>
 <ul>
 <li><a href="error-handling/">Error Handling</a>: Retry logic, dead letter queues, and recovery mechanisms</li>

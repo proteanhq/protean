@@ -5026,6 +5026,9 @@ directly without manual try/except blocks.</p>
 </tr>
 </tbody>
 </table>
+<p><code>register_exception_handlers</code> registers no handler for <code>ExpectedVersionError</code>,
+so FastAPI returns 500 for it. To return 409, the application registers its
+own handler for <code>ExpectedVersionError</code>.</p>
 <p>When the request runs inside <code>DomainContextMiddleware</code>, the body also carries
 the request's <code>correlation_id</code>, the same value the <code>X-Correlation-ID</code> response
 header holds.</p>

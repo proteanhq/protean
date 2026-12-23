@@ -2974,6 +2974,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#find-the-store-that-holds-your-failed-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find the store that holds your failed messages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-messages-end-up-in-the-dlq" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3033,6 +3044,17 @@
     <span class="md-ellipsis">
       
         Purge messages that will never succeed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fix-and-replay-an-event-store-position" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fix and replay an event store position
       
     </span>
   </a>
@@ -4752,6 +4774,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#find-the-store-that-holds-your-failed-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find the store that holds your failed messages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-messages-end-up-in-the-dlq" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4811,6 +4844,17 @@
     <span class="md-ellipsis">
       
         Purge messages that will never succeed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fix-and-replay-an-event-store-position" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fix and replay an event store position
       
     </span>
   </a>
@@ -4976,9 +5020,38 @@ queue (DLQ)</strong> instead of blocking the stream. The DLQ is how you recover
 from handler bugs, bad data, and transient failures without losing
 messages or halting production.</p>
 <p>Use the commands below to find failed messages, inspect them, replay them after
-a fix, and clear out messages that will never succeed. For the full retry flow
-per subscription type (how messages <em>enter</em> the DLQ)
-see <a href="../error-handling/">Error Handling</a>.</p>
+a fix, and clear out messages that will never succeed. For the retry flow of
+each subscription type before a message reaches the DLQ, see <a href="../error-handling/#subscription-error-flows">Error
+Handling</a>.</p>
+<h2 id="find-the-store-that-holds-your-failed-messages">Find the store that holds your failed messages</h2>
+<p>The subscription type decides where a failed message goes and which commands act
+on it:</p>
+<table>
+<thead>
+<tr>
+<th>Subscription</th>
+<th>Where the failed message waits</th>
+<th>Commands</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stream</code> or <code>broker</code></td>
+<td>The <code>{stream}:dlq</code> stream on the broker</td>
+<td><a href="../../../reference/cli/data/dlq/"><code>protean dlq</code></a></td>
+</tr>
+<tr>
+<td><code>event_store</code>, the default</td>
+<td>The event stays in the event store. The subscription records its position as <code>Exhausted</code> in its <code>failed-*</code> stream</td>
+<td><a href="../../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>A subscriber always has a broker subscription. <code>protean subscriptions status</code>
+shows the type of every other handler. <code>protean dlq</code> reads the <code>default</code> broker
+only, so it does not show the DLQ of a subscriber that names another broker. For an event-store subscription, go to
+<a href="#fix-and-replay-an-event-store-position">Fix and replay an event store
+position</a>.</p>
 <h2 id="when-messages-end-up-in-the-dlq">When messages end up in the DLQ</h2>
 <p>A message is routed to the DLQ when:</p>
 <ul>
@@ -4990,35 +5063,54 @@ see <a href="../error-handling/">Error Handling</a>.</p>
 <p>The handler keeps processing the messages that follow, so one failing message
 does not block the stream. A partitioned stream is the exception. When the
 default broker is Redis Streams, a stream category with a <code>sequential_by</code>
-handler is split into partitions. When a message fails every attempt, the handler halts that
-partition and leaves the message pending for an operator. Nothing moves to the
-DLQ. See <a href="../../../reference/server/sequential-by/#how-the-consumer-enforces-ordering">Halt on
-poison</a>.
-See <a href="../error-handling/#subscription-error-flows">Error Handling: Subscription error
-flows</a> for the retry mechanics of
-each subscription type.</p>
-<div class="admonition note">
-<p class="admonition-title">DLQ support depends on the broker</p>
-<p>StreamSubscription (Redis Streams) and BrokerSubscription route
-failed messages to <code>{stream}:dlq</code> streams. EventStoreSubscription
-uses a recovery-pass model instead. Failed positions are retried from the
-event store rather than copied to a DLQ. When a position runs out of
-retries, the subscription records it as <code>Exhausted</code> in its <code>failed-*</code>
-stream. <a href="../../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a>
-lists, replays and purges these positions.</p>
-</div>
+handler is split into partitions. When a message fails every attempt, the
+handler halts that partition and leaves the message pending for an operator.
+Nothing moves to the DLQ. See <a href="../../../reference/server/sequential-by/#how-the-consumer-enforces-ordering">Halt on
+poison</a>.</p>
+<p>The examples on this page use a handler that fails when a book has no ISBN:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
+
+
+<span class="n">shelf_labels</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">shelf_label</span><span class="p">(</span><span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">isbn</span><span class="p">[</span><span class="o">-</span><span class="mi">4</span><span class="p">:]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CatalogHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">BookAdded</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_book_added</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">BookAdded</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">shelf_labels</span><span class="p">[</span><span class="n">event</span><span class="o">.</span><span class="n">book_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">shelf_label</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span><span class="p">)</span>
+</code></pre></div>
 <hr />
 <h2 id="discover-failed-messages">Discover failed messages</h2>
 <p>Start with <code>protean dlq list</code> to see what's failed across the domain:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>my_domain
-┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
-┃<span class="w"> </span>DLQ<span class="w"> </span>ID<span class="w">            </span>┃<span class="w"> </span>Subscription<span class="w"> </span>┃<span class="w"> </span>Consumer<span class="w"> </span>Group<span class="w">        </span>┃<span class="w"> </span>Failure<span class="w"> </span>Reason<span class="w">      </span>┃<span class="w"> </span>Failed<span class="w"> </span>At<span class="w">           </span>┃<span class="w"> </span>Retries<span class="w"> </span>┃
-┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│<span class="w"> </span><span class="m">1708768400000</span>-0<span class="w">   </span>│<span class="w"> </span>order<span class="w">        </span>│<span class="w"> </span>app.OrderHandler<span class="w">      </span>│<span class="w"> </span>unknown<span class="w">             </span>│<span class="w"> </span><span class="m">2026</span>-02-23<span class="w"> </span><span class="m">10</span>:00:00<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
-│<span class="w"> </span><span class="m">1708768500000</span>-0<span class="w">   </span>│<span class="w"> </span>payment<span class="w">      </span>│<span class="w"> </span>app.PaymentHandler<span class="w">    </span>│<span class="w"> </span>unknown<span class="w">             </span>│<span class="w"> </span><span class="m">2026</span>-02-23<span class="w"> </span><span class="m">10</span>:01:40<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
-└───────────────────┴──────────────┴───────────────────────┴─────────────────────┴─────────────────────┴─────────┘
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>library
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃<span class="w"> </span>DLQ<span class="w"> </span>ID<span class="w">              </span>┃<span class="w"> </span>Subscription<span class="w">  </span>┃<span class="w"> </span>Consumer<span class="w"> </span>Group<span class="w">      </span>┃<span class="w"> </span>Failure<span class="w"> </span>Reason<span class="w"> </span>┃<span class="w"> </span>Failed<span class="w"> </span>At<span class="w">           </span>┃<span class="w"> </span>Retries<span class="w"> </span>┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│<span class="w"> </span>c49b4b20-9fe6-49...<span class="w"> </span>│<span class="w"> </span>library::book<span class="w"> </span>│<span class="w"> </span>library.CatalogHan…<span class="w"> </span>│<span class="w"> </span>unknown<span class="w">        </span>│<span class="w"> </span><span class="m">2026</span>-12-23<span class="w"> </span><span class="m">02</span>:37:28<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
+└─────────────────────┴───────────────┴─────────────────────┴────────────────┴─────────────────────┴─────────┘
 
-<span class="m">2</span><span class="w"> </span>DLQ<span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>found.
+<span class="m">1</span><span class="w"> </span>DLQ<span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>found.
+</code></pre></div>
+<p>This output comes from the inline broker, with the commands and the engine in one
+process. That broker gives each entry a UUID. On Redis Streams the DLQ ID is the
+stream entry ID, such as <code>1708768400000-0</code>.</p>
+<p><code>list</code> cuts an ID after 16 characters. When an ID ends in <code>...</code>, get the full
+one from the Observatory's
+<a href="../../../reference/server/observability/#dlq-messages-get-apidlq"><code>GET /api/dlq</code></a>,
+or from the broker in <code>protean shell</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">domain</span><span class="o">.</span><span class="n">brokers</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">dlq_list</span><span class="p">([</span><span class="s2">"library::book:dlq"</span><span class="p">]):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">dlq_id</span><span class="p">)</span>
 </code></pre></div>
 <p>Stream and broker subscriptions write no failure reason, so the column shows
 <code>unknown</code>. For a stream subscription, the exception text is in the
@@ -5026,30 +5118,40 @@ lists, replays and purges these positions.</p>
 broker subscription, it is in the <code>broker.message_failed</code> error log. Match the
 entry by handler and failure time.</p>
 <p>Filter by stream category when you know which subscription is failing:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--subscription<span class="o">=</span>shop::order<span class="w"> </span>--domain<span class="o">=</span>my_domain
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--subscription<span class="o">=</span>library::book<span class="w"> </span>--domain<span class="o">=</span>library
 </code></pre></div>
 <hr />
 <h2 id="inspect-a-failure">Inspect a failure</h2>
-<p>Use the DLQ ID from <code>list</code> to print the entry. <code>inspect</code> prints the DLQ ID,
-the original message ID, the stream, the consumer group, the DLQ stream, the
-failure reason, the failure time, the retry count, and the payload:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span><span class="m">1708768400000</span>-0<span class="w"> </span>--domain<span class="o">=</span>my_domain
+<p>Pass the full DLQ ID to print the entry:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span>c49b4b20-9fe6-49da-86da-8c1a7fac7afc<span class="w"> </span>--domain<span class="o">=</span>library
+DLQ<span class="w"> </span>ID:<span class="w">          </span>c49b4b20-9fe6-49da-86da-8c1a7fac7afc
+Original<span class="w"> </span>ID:<span class="w">     </span>423b2494-ecd5-4134-936e-09f71c58b79e
+Stream:<span class="w">          </span>library::book
+Consumer<span class="w"> </span>Group:<span class="w">  </span>library.CatalogHandler
+DLQ<span class="w"> </span>Stream:<span class="w">      </span>library::book:dlq
+Failure<span class="w"> </span>Reason:<span class="w">  </span>unknown
+Failed<span class="w"> </span>At:<span class="w">       </span><span class="m">2026</span>-12-23<span class="w"> </span><span class="m">02</span>:37:28
+Retry<span class="w"> </span>Count:<span class="w">     </span><span class="m">3</span>
+
+Payload:
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"data"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="s2">"book_id"</span>:<span class="w"> </span><span class="s2">"ae959132-56f6-481b-8c53-7c8b2635bf81"</span>,
+<span class="w">    </span><span class="s2">"isbn"</span>:<span class="w"> </span>null
+<span class="w">  </span><span class="o">}</span>,
+<span class="w">  </span><span class="s2">"metadata"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">    </span>...
+<span class="w">  </span><span class="o">}</span>
+<span class="o">}</span>
 </code></pre></div>
-<p>Every DLQ entry carries a <code>_dlq_metadata</code> block that tells you where it
-came from and how many attempts ran:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"original_stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"original_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"msg-abc-123"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"consumer_group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"app.OrderHandler"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"consumer"</span><span class="p">:</span><span class="w"> </span><span class="s2">"OrderHandler-host-12345-a1b2c3"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"failed_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-02-23T10:00:00+00:00"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"retry_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span>
-<span class="p">}</span>
-</code></pre></div>
+<p>The first lines come from the <code>_dlq_metadata</code> block that the subscription adds
+to the message. See <a href="../../../reference/server/subscription-types/#dead-letter-queue">its
+fields</a>.</p>
 <p><code>inspect</code> does not print the exception. Find it in the error log or trace
 events described under <a href="#discover-failed-messages">Discover failed messages</a>,
-then read it beside the payload. A <code>KeyError: 'isbn'</code> on a payload with <code>"isbn": null</code>
-tells you the handler needs to guard against missing optional fields.</p>
+then read it beside the payload. Here the error is <code>TypeError: 'NoneType' object
+is not subscriptable</code>, and the payload has <code>"isbn": null</code>, so the handler needs a
+guard for a missing ISBN.</p>
 <hr />
 <h2 id="fix-and-replay">Fix and replay</h2>
 <p>The recovery loop is always the same:</p>
@@ -5058,15 +5160,19 @@ tells you the handler needs to guard against missing optional fields.</p>
 <li><strong>Deploy the fix</strong> and restart the server.</li>
 <li><strong>Replay</strong> the failed message:</li>
 </ol>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span><span class="m">1708768400000</span>-0<span class="w"> </span>--domain<span class="o">=</span>my_domain
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span>c49b4b20-9fe6-49da-86da-8c1a7fac7afc<span class="w"> </span>--domain<span class="o">=</span>library
+Replayed<span class="w"> </span>message<span class="w"> </span><span class="s1">'c49b4b20-9fe6-49da-86da-8c1a7fac7afc'</span><span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'library::book'</span>.
 </code></pre></div>
 <ol>
 <li><strong>Verify</strong> the downstream effect took place (e.g., a projection row
    appeared, an aggregate state updated).</li>
 </ol>
 <p><code>replay</code> removes the message from the DLQ and republishes it on the
-original stream. The handler sees it as a fresh delivery, retries start from
-zero.</p>
+original stream. The handler sees it as a new delivery, and its retries start
+from zero. The DLQ is then empty:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>library
+No<span class="w"> </span>DLQ<span class="w"> </span>messages<span class="w"> </span>found.
+</code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Deploy the fix first</p>
 <p>If you replay before deploying the fix, the handler fails again and runs
@@ -5079,10 +5185,12 @@ second.</p>
 <p>Sometimes an external dependency (database, broker, third-party API) was down,
 and dozens or hundreds of messages with the same root cause have collected in
 the DLQ. In that case, replay the whole subscription at once:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--subscription<span class="o">=</span>shop::order<span class="w"> </span>--domain<span class="o">=</span>my_domain
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--subscription<span class="o">=</span>library::book<span class="w"> </span>--domain<span class="o">=</span>library
+Replay<span class="w"> </span>all<span class="w"> </span>DLQ<span class="w"> </span>messages<span class="w"> </span><span class="k">for</span><span class="w"> </span>subscription<span class="w"> </span><span class="s1">'library::book'</span>?<span class="w"> </span><span class="o">[</span>y/N<span class="o">]</span>:<span class="w"> </span>y
+Replayed<span class="w"> </span><span class="m">1</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'library::book'</span>.
 </code></pre></div>
-<p>You'll be prompted to confirm. In automation, skip the prompt with <code>-y</code>:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--subscription<span class="o">=</span>shop::order<span class="w"> </span>--yes<span class="w"> </span>--domain<span class="o">=</span>my_domain
+<p>In automation, skip the prompt with <code>-y</code>:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--subscription<span class="o">=</span>library::book<span class="w"> </span>--yes<span class="w"> </span>--domain<span class="o">=</span>library
 </code></pre></div>
 <p>Only replay in bulk when you're confident the root cause is resolved.
 If the underlying handler bug still exists, every replayed message will
@@ -5097,14 +5205,77 @@ incident.</p>
 <li>The bad data has been superseded by a later event.</li>
 </ul>
 <p>In those cases, purge them rather than replay:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span>--subscription<span class="o">=</span>shop::order<span class="w"> </span>--domain<span class="o">=</span>my_domain
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span>--subscription<span class="o">=</span>library::book<span class="w"> </span>--domain<span class="o">=</span>library
+Purge<span class="w"> </span>all<span class="w"> </span>DLQ<span class="w"> </span>messages<span class="w"> </span><span class="k">for</span><span class="w"> </span>subscription<span class="w"> </span><span class="s1">'library::book'</span>?<span class="w"> </span>This<span class="w"> </span>cannot<span class="w"> </span>be<span class="w"> </span>undone.<span class="w"> </span><span class="o">[</span>y/N<span class="o">]</span>:<span class="w"> </span>y
+Purged<span class="w"> </span><span class="m">1</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>from<span class="w"> </span>DLQ.
 </code></pre></div>
-<p>This is <strong>irreversible</strong>, there's no "undo" once a DLQ message is purged.
-Confirm the subscription scope before typing <code>y</code>, and prefer <code>replay</code> whenever a fix
-is possible.</p>
+<p>A purged message cannot be restored. Confirm the subscription scope before
+typing <code>y</code>, and prefer <code>replay</code> whenever a fix is possible.</p>
+<hr />
+<h2 id="fix-and-replay-an-event-store-position">Fix and replay an event store position</h2>
+<p>An event-store subscription moves past a failed event and retries it on later
+recovery passes. When the retries run out, it logs <code>Position 1 exhausted after 3
+retries</code> and records the position as <code>Exhausted</code>.</p>
+<ol>
+<li>
+<p><strong>List</strong> the exhausted positions:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>library
+<span class="w">                   </span>Exhausted<span class="w"> </span>positions:<span class="w"> </span>Library
+┏━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃<span class="w"> </span>Handler<span class="w">                </span>┃<span class="w"> </span>Stream<span class="w"> </span>Category<span class="w"> </span>┃<span class="w"> </span>Exhausted<span class="w"> </span>Positions<span class="w"> </span>┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│<span class="w"> </span>library.CatalogHandler<span class="w"> </span>│<span class="w"> </span>library::book<span class="w">   </span>│<span class="w"> </span><span class="m">1</span><span class="w">                   </span>│
+└────────────────────────┴─────────────────┴─────────────────────┘
+
+<span class="m">1</span><span class="w"> </span>exhausted<span class="w"> </span>position<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">1</span><span class="w"> </span>subscription<span class="o">(</span>s<span class="o">)</span>.
+</code></pre></div>
+</li>
+<li>
+<p><strong>Inspect</strong> the event at that position:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span><span class="m">1</span><span class="w"> </span>--domain<span class="o">=</span>library
+Position:<span class="w">         </span><span class="m">1</span>
+Type:<span class="w">             </span>Library.BookAdded.v1
+Global<span class="w"> </span>Position:<span class="w">  </span><span class="m">1</span>
+
+Data:
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"book_id"</span>:<span class="w"> </span><span class="s2">"ec24e007-6885-4d4a-a382-2e55efb8116f"</span>,
+<span class="w">  </span><span class="s2">"isbn"</span>:<span class="w"> </span>null
+<span class="o">}</span>
+</code></pre></div>
+<p>Find the exception in the <code>engine.message_failed</code> error log.</p>
+</li>
+<li>
+<p><strong>Fix the handler code</strong> and deploy it.</p>
+</li>
+<li>
+<p><strong>Replay</strong> the position. The command runs the handler in its own process, so
+   run it where the fix is installed:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span><span class="m">1</span><span class="w"> </span>--domain<span class="o">=</span>library
+Position<span class="w"> </span><span class="m">1</span><span class="w"> </span>targets<span class="w"> </span>an<span class="w"> </span>event<span class="w"> </span>handler.<span class="w"> </span>Replay<span class="w"> </span>re-runs<span class="w"> </span>its<span class="w"> </span>handler<span class="w"> </span>and<span class="w"> </span>can<span class="w"> </span>apply<span class="w"> </span>side<span class="w"> </span>effects<span class="w"> </span>a<span class="w"> </span>second<span class="w"> </span>time.
+Replay<span class="w"> </span>exhausted<span class="w"> </span>position<span class="w"> </span><span class="m">1</span>?<span class="w"> </span><span class="o">[</span>y/N<span class="o">]</span>:<span class="w"> </span>y
+Replayed<span class="w"> </span>position<span class="w"> </span><span class="m">1</span>:<span class="w"> </span>handler<span class="w"> </span>succeeded,<span class="w"> </span>position<span class="w"> </span>resolved.
+</code></pre></div>
+<p>If the handler fails again, the command exits with <code>1</code> and reopens the
+position. The position then leaves the exhausted list, and a running server
+retries it after its next restart.</p>
+</li>
+<li>
+<p><strong>Check</strong> the list for positions that still wait:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>library
+No<span class="w"> </span>exhausted<span class="w"> </span>positions.
+</code></pre></div>
+</li>
+</ol>
+<p>Each <code>replay</code> takes one position. When the event can never succeed, purge its
+position instead. The event itself stays in the event store:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span><span class="m">1</span><span class="w"> </span>--domain<span class="o">=</span>library
+Purge<span class="w"> </span>exhausted<span class="w"> </span>position<span class="w"> </span><span class="m">1</span>?<span class="w"> </span>This<span class="w"> </span>appends<span class="w"> </span>a<span class="w"> </span>terminal<span class="w"> </span>marker<span class="p">;</span><span class="w"> </span>the<span class="w"> </span>record<span class="w"> </span><span class="nb">history</span><span class="w"> </span>is<span class="w"> </span>kept.<span class="w"> </span><span class="o">[</span>y/N<span class="o">]</span>:<span class="w"> </span>y
+Purged<span class="w"> </span>position<span class="w"> </span><span class="m">1</span>.
+</code></pre></div>
 <hr />
 <h2 id="recover-from-the-observatory-dashboard">Recover from the Observatory dashboard</h2>
-<p>Every CLI operation has an equivalent in the
+<p>Every <code>protean dlq</code> operation has an equivalent in the
 <a href="../../../reference/cli/runtime/observatory/">Observatory dashboard</a>'s
 <strong>DLQ tab</strong>:</p>
 <ul>
@@ -5120,30 +5291,27 @@ example) the same actions are exposed as REST endpoints under <code>/api/dlq</co
 <a href="../../../reference/server/observability/#dlq-messages-get-apidlq">Observability: DLQ endpoints</a>.</p>
 <hr />
 <h2 id="configure-dlq-behavior">Configure DLQ behavior</h2>
-<p>DLQ behavior is configured per subscription type in <code>domain.toml</code>:</p>
+<p>A stream or broker subscription drops a message that uses up its attempts when
+<code>enable_dlq</code> is <code>false</code>. It acknowledges the message and logs a warning. A
+partitioned stream halts instead, whatever the setting:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.stream_subscription]</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">              </span><span class="c1"># Attempts in total, the first included</span>
-<span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">      </span><span class="c1"># Wait before requesting redelivery</span>
-<span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">            </span><span class="c1"># Set false to discard messages instead</span>
+<span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 
 <span class="k">[server.broker_subscription]</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
-<span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
-<span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 </code></pre></div>
-<p>Set <code>enable_dlq = false</code> only if you're certain failed messages are safe to
-drop. Without the DLQ you lose the fix-and-replay workflow entirely. The full
-configuration matrix is in <a href="../error-handling/#configuration-reference">Error Handling: Configuration
-reference</a>.</p>
+<p>Without the DLQ you cannot fix and replay a message, so turn it off only when
+failed messages are safe to drop. <a href="../../../reference/server/configuration/#configuration-options-reference">Server
+Configuration</a>
+lists the retry and DLQ options of each subscription type.</p>
 <hr />
 <h2 id="trim-old-entries-and-alert-on-depth">Trim old entries and alert on depth</h2>
-<p>DLQ streams grow unboundedly unless you trim them. Turn on the DLQ
-maintenance task to automate retention and depth alerts:</p>
+<p>DLQ streams keep growing unless you trim them. Turn on the DLQ maintenance task
+to trim old entries and warn when a queue grows:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.dlq]</span>
-<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">                </span><span class="c1"># Off by default — opt in explicitly</span>
-<span class="n">retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">168</span><span class="w">         </span><span class="c1"># Trim entries older than 7 days</span>
-<span class="n">alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="w">         </span><span class="c1"># Warn when a DLQ stream reaches 100 entries</span>
-<span class="n">check_interval_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">   </span><span class="c1"># Maintenance cycle cadence</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">72</span><span class="w">          </span><span class="c1"># Trim entries older than 3 days</span>
+<span class="n">alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span><span class="w">          </span><span class="c1"># Warn when a DLQ stream reaches 50 entries</span>
 </code></pre></div>
 <p>When <code>enabled = true</code> and a DLQ-capable broker is configured (the
 inline or Redis Streams broker), the Engine runs a background task that:</p>
@@ -5159,7 +5327,8 @@ inline or Redis Streams broker), the Engine runs a background task that:</p>
 <p>The task skips a DLQ stream when its broker does not support dead letter queues.</p>
 <h3 id="route-alerts-to-your-paging-system">Route alerts to your paging system</h3>
 <p>Point <code>alert_callback</code> at a dotted import path. The callable receives
-the breaching stream, its current depth, and the configured threshold:</p>
+the breaching stream, its current depth, and the configured threshold as keyword
+arguments, so its parameters must be named <code>dlq_stream</code>, <code>depth</code> and <code>threshold</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.dlq]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span>
@@ -5172,24 +5341,24 @@ the breaching stream, its current depth, and the configured threshold:</p>
         <span class="n">severity</span><span class="o">=</span><span class="s2">"warning"</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div>
-<p>Exceptions raised by the callback are caught and logged. They never crash the
-maintenance task. Use <code>alert_callback</code> to send alerts to PagerDuty, Slack,
-OpsGenie, or another on-call system.</p>
+<p>The task calls it once per cycle while the depth stays at or above the
+threshold. The callback runs inside the engine, so give any network call in it a
+short timeout. Exceptions raised by the callback are caught and logged, and the
+maintenance task keeps running.</p>
 <h3 id="override-per-subscription">Override per subscription</h3>
-<p>Some DLQ streams are tolerant (large, slow-moving backfill); others are
-critical (tiny, should stay empty). Override the global defaults for a
-specific handler:</p>
+<p>One handler can need a different retention or threshold from the rest of the
+domain. Name both under its <code>[server.subscriptions.&lt;HandlerName&gt;]</code> block:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.dlq]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-<span class="n">retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">168</span>
-<span class="n">alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
+<span class="n">retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">72</span>
+<span class="n">alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span>
 
 <span class="k">[server.subscriptions.PaymentsProjector]</span>
-<span class="n">dlq_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">24</span><span class="w">      </span><span class="c1"># Shorter — faster cleanup for payments</span>
-<span class="n">dlq_alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">       </span><span class="c1"># Tighter — page early on payment failures</span>
+<span class="n">dlq_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">24</span><span class="w">      </span><span class="c1"># Shorter retention for payments</span>
+<span class="n">dlq_alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">       </span><span class="c1"># Warn early on payment failures</span>
 </code></pre></div>
-<p>Handlers on the same stream category share one DLQ stream, so give each of them
-the same values.</p>
+<p>The overrides apply to a handler on a stream subscription. Handlers on the same
+stream category share one DLQ stream, so give each of them the same values.</p>
 <p>For the full option reference, see
 <a href="../../../reference/configuration/#dlq-maintenance">Configuration: DLQ Maintenance</a>.</p>
 <hr />
@@ -5224,10 +5393,10 @@ the same values.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../error-handling/">Error Handling</a>: Retry flows, subscription-specific behavior, and version-conflict auto-retry.</li>
-<li><a href="../../../reference/cli/data/dlq/"><code>protean dlq</code> CLI Reference</a>: Full command options, output formats, and REST API.</li>
+<li><a href="../../../reference/cli/data/dlq/"><code>protean dlq</code></a> and <a href="../../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a>: Every command option.</li>
 <li><a href="../../../reference/cli/runtime/observatory/">Observatory Dashboard</a>: Visual DLQ management.</li>
 <li><a href="../monitoring/">Monitoring</a>: Alerting on DLQ depth and handler failures.</li>
-<li><a href="../using-priority-lanes/">Priority Lanes</a>: Backfill streams use separate <code>{stream}:backfill:dlq</code> queues.</li>
+<li><a href="../using-priority-lanes/">Priority Lanes</a>: Backfill streams have their own DLQ streams.</li>
 </ul>
 
 

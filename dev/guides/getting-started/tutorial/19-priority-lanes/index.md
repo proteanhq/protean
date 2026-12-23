@@ -134,13 +134,7 @@ $ redis-cli XINFO GROUPS bookshelf::book:backfill
 
 ## Priority Levels
 
-| Level      | Value | Use Case                              |
-| ---------- | ----- | ------------------------------------- |
-| `BULK`     | -100  | Data migrations, large imports        |
-| `LOW`      | -50   | Background tasks, non-urgent updates  |
-| `NORMAL`   | 0     | Standard production traffic (default) |
-| `HIGH`     | 50    | Time-sensitive operations             |
-| `CRITICAL` | 100   | System-critical operations            |
+See [Priority Levels](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/#priority-levels) for the five levels, their values and when to use each one.
 
 ## What We Built
 

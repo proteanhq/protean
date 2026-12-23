@@ -2752,45 +2752,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Production Deployment">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#systemd" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        systemd
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#docker" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Docker
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#kubernetes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Kubernetes
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -6092,45 +6053,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Production Deployment">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#systemd" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        systemd
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#docker" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Docker
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#kubernetes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Kubernetes
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -6330,20 +6252,18 @@ mechanism.</p>
 available). When a signal is received:</p>
 <ol>
 <li>The Supervisor sends <code>SIGTERM</code> to each living worker process.</li>
-<li>Workers receive the signal and begin their own graceful shutdown (completing
-   current message processing, persisting subscription positions).</li>
+<li>Each worker runs the engine's <a href="../hardening/#shutdown-sequence">shutdown
+   sequence</a>.</li>
 <li>The Supervisor waits for workers to exit. The wait is the workers'
    <a href="../hardening/#serverdrain_timeout"><code>server.drain_timeout</code></a> plus 5
    seconds, and never less than 30 seconds.</li>
 <li>Workers that do not stop within the timeout are forcefully killed with
    <code>SIGKILL</code>.</li>
 </ol>
-<p>A worker can stop after it reads a message and before it handles the message.
-Redis keeps that message pending. When a worker starts, it claims the pending
-messages last delivered at least <a href="../hardening/#serverreclaim_idle_seconds"><code>server.reclaim_idle_seconds</code></a>
-earlier, and handles them. A partitioned subscription (<code>sequential_by</code>) does
-not wait for this threshold: the partition's next owner claims its pending
-messages through the lease handover.</p>
+<p>Messages that a stopped worker had read and not handled wait for a later start.
+See <a href="../hardening/#serverreclaim_idle_seconds"><code>server.reclaim_idle_seconds</code></a>.
+A partitioned subscription (<a href="../sequential-by/"><code>sequential_by</code></a>) does not wait
+for a later start: the partition's next lease owner claims its pending messages.</p>
 <p>The Supervisor ignores a second signal that arrives while shutdown is already
 in progress.</p>
 <p><code>SIGTERM</code> to the Supervisor is the only way to quiesce every worker at once.
@@ -6365,28 +6285,8 @@ automatic restarts, use a process manager (systemd, Docker, Kubernetes) to
 restart the entire <code>protean server</code> command.</p>
 </div>
 <h2 id="exit-codes">Exit Codes</h2>
-<table>
-<thead>
-<tr>
-<th>Code</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>0</td>
-<td>All workers exited cleanly</td>
-</tr>
-<tr>
-<td>1</td>
-<td>One or more workers crashed</td>
-</tr>
-<tr>
-<td>Non-zero (from CLI)</td>
-<td>Propagated from the Supervisor to the CLI</td>
-</tr>
-</tbody>
-</table>
+<p>See <a href="../../cli/runtime/server/#exit-codes">Exit codes</a> of <code>protean server</code>. The
+command exits with the Supervisor's <code>exit_code</code>.</p>
 <h2 id="programmatic-usage">Programmatic Usage</h2>
 <p>You can use the Supervisor directly in Python code:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.server.supervisor</span><span class="w"> </span><span class="kn">import</span> <span class="n">Supervisor</span>
@@ -6426,58 +6326,9 @@ INFO, so worker DEBUG records are dropped. Set up logging before you call
 <code>log_level="DEBUG"</code> instead. <code>Reloader</code> takes the same arguments and has the
 same deprecation.</p>
 <h2 id="production-deployment">Production Deployment</h2>
-<h3 id="systemd">systemd</h3>
-<div class="highlight"><pre><span></span><code><span class="k">[Unit]</span>
-<span class="na">Description</span><span class="o">=</span><span class="s">Protean Message Server (4 workers)</span>
-<span class="na">After</span><span class="o">=</span><span class="s">network.target redis.target</span>
-
-<span class="k">[Service]</span>
-<span class="na">Type</span><span class="o">=</span><span class="s">simple</span>
-<span class="na">User</span><span class="o">=</span><span class="s">app</span>
-<span class="na">WorkingDirectory</span><span class="o">=</span><span class="s">/app</span>
-<span class="na">Environment</span><span class="o">=</span><span class="s">PROTEAN_ENV=production</span>
-<span class="na">ExecStart</span><span class="o">=</span><span class="s">/app/.venv/bin/protean server --domain=my_domain --workers 4</span>
-<span class="na">Restart</span><span class="o">=</span><span class="s">always</span>
-<span class="na">RestartSec</span><span class="o">=</span><span class="s">5</span>
-
-<span class="k">[Install]</span>
-<span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
-</code></pre></div>
-<h3 id="docker">Docker</h3>
-<div class="highlight"><pre><span></span><code><span class="k">FROM</span><span class="w"> </span><span class="s">python:3.12-slim</span>
-
-<span class="k">COPY</span><span class="w"> </span>--from<span class="o">=</span>ghcr.io/astral-sh/uv:latest<span class="w"> </span>/uv<span class="w"> </span>/uvx<span class="w"> </span>/bin/
-
-<span class="k">WORKDIR</span><span class="w"> </span><span class="s">/app</span>
-<span class="k">COPY</span><span class="w"> </span>.<span class="w"> </span>.
-<span class="k">RUN</span><span class="w"> </span>uv<span class="w"> </span>sync
-
-<span class="k">ENV</span><span class="w"> </span><span class="nv">PROTEAN_ENV</span><span class="o">=</span>production
-<span class="k">CMD</span><span class="w"> </span><span class="p">[</span><span class="s2">"uv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"run"</span><span class="p">,</span><span class="w"> </span><span class="s2">"protean"</span><span class="p">,</span><span class="w"> </span><span class="s2">"server"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--domain=my_domain"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--workers"</span><span class="p">,</span><span class="w"> </span><span class="s2">"4"</span><span class="p">]</span>
-</code></pre></div>
-<h3 id="kubernetes">Kubernetes</h3>
-<p>With multiple workers per pod, you can reduce replica count while maintaining
-throughput. Each pod runs a Supervisor with N workers:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">apps/v1</span>
-<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Deployment</span>
-<span class="nt">metadata</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protean-server</span>
-<span class="nt">spec</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">replicas</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span><span class="w">  </span><span class="c1"># 2 pods × 4 workers = 8 total workers</span>
-<span class="w">  </span><span class="nt">selector</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">matchLabels</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">protean-server</span>
-<span class="w">  </span><span class="nt">template</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">spec</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">containers</span><span class="p">:</span>
-<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">server</span>
-<span class="w">        </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-app:latest</span>
-<span class="w">        </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"protean"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"server"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--domain=my_domain"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--workers"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"4"</span><span class="p p-Indicator">]</span>
-<span class="w">        </span><span class="nt">resources</span><span class="p">:</span>
-<span class="w">          </span><span class="nt">requests</span><span class="p">:</span>
-<span class="w">            </span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="s">"1000m"</span>
-<span class="w">            </span><span class="nt">memory</span><span class="p">:</span><span class="w"> </span><span class="s">"512Mi"</span>
-</code></pre></div>
+<p>See <a href="../../../guides/server/production-deployment/">Production Deployment</a> for the
+systemd, Docker and Kubernetes manifests, and its <a href="../../../guides/server/production-deployment/#several-workers-in-one-pod">variant for several
+workers</a>.</p>
 <h2 id="related-pages">Related pages</h2>
 <ul>
 <li><a href="../../../guides/server/">Running the Server</a>: CLI options, single-worker mode, and

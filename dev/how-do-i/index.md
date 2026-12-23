@@ -190,8 +190,8 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Raise SQLAlchemy and Redis pool limits for production                 | [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#raise-connection-pool-limits)                                                       |
 | Expose Kubernetes liveness and readiness probes                       | [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#expose-health-probes-to-kubernetes)                                                 |
 | Add health endpoints to a FastAPI app                                 | [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#fastapi-apps)                                                                       |
-| Trim old DLQ entries and alert on depth                               | [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#keep-the-dlq-under-control)                                                         |
-| Override DLQ retention per handler                                    | [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#keep-the-dlq-under-control)                                                         |
+| Trim old DLQ entries and alert on depth                               | [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth)                                      |
+| Override DLQ retention per handler                                    | [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#override-per-subscription)                                                |
 | Pick a subscription profile for a handler                             | [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#pick-a-subscription-profile)                                                        |
 | Emit per-subscription OpenTelemetry metrics                           | [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#emit-opentelemetry-metrics)                                                         |
 | Reload the server on file changes (dev)                               | [Run the Server, Hot Reload](https://docs.proteanhq.com/dev/guides/server/#hot-reload-in-development)                                                           |
@@ -211,7 +211,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Purge unrecoverable DLQ messages                                      | [Dead Letter Queues: Purge](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#purge-messages-that-will-never-succeed)                            |
 | Automatically trim old DLQ entries                                    | [Dead Letter Queues: Trim old entries and alert on depth](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth) |
 | Page on-call when a DLQ stream grows too deep                         | [Dead Letter Queues: Route alerts to your paging system](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#route-alerts-to-your-paging-system)   |
-| Configure retry and DLQ settings                                      | [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/#configuration-reference)                                                          |
+| Configure retry and DLQ settings                                      | [Server Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-options-reference)                                          |
 
 ## Check Compatibility
 

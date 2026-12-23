@@ -4919,9 +4919,10 @@
 <p>Taking a Protean domain to production means a handful of operational steps:
 raising connection pools, exposing Kubernetes health probes, enabling DLQ
 maintenance, picking subscription profiles, emitting OpenTelemetry metrics,
-and shutting down gracefully. For the
-full catalogue of options, defaults, metric names, and profile values,
-see the <a href="../../../reference/server/hardening/">Server Hardening reference</a>.</p>
+and shutting down gracefully. The
+<a href="../../../reference/server/hardening/">Server Hardening reference</a> lists the
+options, defaults and metric names, and links to the subscription profiles and
+the DLQ settings.</p>
 <h2 id="raise-connection-pool-limits">Raise connection pool limits</h2>
 <p>The SQLAlchemy default pool settings (<code>pool_size = 5</code>, <code>max_overflow = 10</code>) are
 sized for a single worker against a small database. Bump them before you
@@ -4962,8 +4963,9 @@ On PostgreSQL the default <code>max_connections</code> is <code>100</code>. Unde
 is the more common failure than under-sizing Protean's pool.</p>
 <h2 id="expose-health-probes-to-kubernetes">Expose health probes to Kubernetes</h2>
 <h3 id="async-engine-protean-server">Async engine (<code>protean server</code>)</h3>
-<p>The engine embeds a lightweight HTTP server on port <code>8080</code> by default. The
-server binds loopback (<code>127.0.0.1</code>), but a Kubernetes liveness/readiness check
+<p>The engine embeds a lightweight HTTP server. Until you set
+<a href="../../../reference/server/hardening/#serverhealth"><code>host</code></a>, the server accepts
+local connections only, and a Kubernetes liveness/readiness check
 connects over the pod network. To reach the probes from that check,
 set <code>host = "0.0.0.0"</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.health]</span>
@@ -5004,89 +5006,25 @@ component is unhealthy or the engine is shutting down.</p>
 <p>The router exposes the same <code>/healthz</code>, <code>/livez</code>, and <code>/readyz</code> paths
 with the same readiness semantics as the engine server.</p>
 <h2 id="keep-the-dlq-under-control">Keep the DLQ under control</h2>
-<p>By default, messages that exhaust their retries pile up in
-<code>{stream}:dlq</code> forever. Enable the maintenance task to trim old entries
-and alert when a queue grows:</p>
+<p>Messages that exhaust their retries stay in <code>{stream}:dlq</code> until something
+removes them. Turn on the DLQ maintenance task, which trims old entries and
+warns when a queue grows:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.dlq]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-<span class="n">retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">168</span><span class="w">          </span><span class="c1"># Keep 7 days of history</span>
-<span class="n">alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="w">          </span><span class="c1"># Warn when depth hits 100</span>
-<span class="n">alert_callback</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"myapp.alerts.on_dlq_alert"</span>
+<span class="n">alert_callback</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"myapp.alerts.page_oncall"</span>
 </code></pre></div>
-<p>The alert callback runs inside the engine; keep it cheap and
-non-blocking (page the on-call rotation, post to Slack, open a
-ticket). Time-based trimming works on the inline and Redis Streams
-brokers.</p>
-<p>A minimal Slack webhook alert:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
-
-<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
-<span class="n">_SLACK_WEBHOOK</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"SLACK_DLQ_WEBHOOK"</span><span class="p">)</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">on_dlq_alert</span><span class="p">(</span><span class="n">dlq_stream</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">depth</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">threshold</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Post a Slack message when a DLQ crosses its depth threshold."""</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">_SLACK_WEBHOOK</span><span class="p">:</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-            <span class="s2">"DLQ alert: </span><span class="si">%s</span><span class="s2"> depth=</span><span class="si">%d</span><span class="s2"> threshold=</span><span class="si">%d</span><span class="s2">"</span><span class="p">,</span> <span class="n">dlq_stream</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">threshold</span>
-        <span class="p">)</span>
-        <span class="k">return</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">response</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">post</span><span class="p">(</span>
-            <span class="n">_SLACK_WEBHOOK</span><span class="p">,</span>
-            <span class="n">json</span><span class="o">=</span><span class="p">{</span>
-                <span class="s2">"text"</span><span class="p">:</span> <span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">":warning: DLQ `</span><span class="si">{</span><span class="n">dlq_stream</span><span class="si">}</span><span class="s2">` has </span><span class="si">{</span><span class="n">depth</span><span class="si">}</span><span class="s2"> messages "</span>
-                    <span class="sa">f</span><span class="s2">"(threshold </span><span class="si">{</span><span class="n">threshold</span><span class="si">}</span><span class="s2">). Investigate before replaying."</span>
-                <span class="p">)</span>
-            <span class="p">},</span>
-            <span class="n">timeout</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">response</span><span class="o">.</span><span class="n">raise_for_status</span><span class="p">()</span>
-    <span class="k">except</span> <span class="n">httpx</span><span class="o">.</span><span class="n">HTTPError</span><span class="p">:</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"Failed to post DLQ alert to Slack"</span><span class="p">)</span>
-</code></pre></div>
-<p>The callback fires once per maintenance cycle while the threshold is breached.
-Any exception it raises is caught and logged. A broken alert handler will not
-stall the engine.</p>
-<p>When a subscription needs different SLAs, override retention or alerting per
-handler, for example for an auditing handler that must keep 30 days
-of failures:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"PLACED"</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">AuditHandler</span><span class="p">(</span>
-    <span class="n">EventHandler</span><span class="p">,</span>
-    <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">,</span>
-    <span class="n">subscription_config</span><span class="o">=</span><span class="p">{</span>
-        <span class="s2">"dlq_retention_hours"</span><span class="p">:</span> <span class="mi">720</span><span class="p">,</span>
-        <span class="s2">"dlq_alert_threshold"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span>
-    <span class="p">},</span>
-<span class="p">):</span> <span class="o">...</span>
-</code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">The overrides need a stream subscription</p>
-<p>A handler with no profile, like <code>AuditHandler</code> above, uses
-<code>server.default_subscription_type</code>. That is <code>"event_store"</code> unless you
-change it. An event store subscription has no <code>{stream}:dlq</code> stream and
-records exhausted positions in its <code>failed-*</code> stream instead.
-<a href="../../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a>
-lists and clears them.</p>
-</div>
-<p>For discovery, inspection, and replay of individual DLQ messages, see
-<a href="../dead-letter-queues/">Dead Letter Queues</a>.</p>
+<p>See <a href="../dead-letter-queues/#trim-old-entries-and-alert-on-depth">Trim old entries and alert on
+depth</a> for the
+retention and threshold settings, the callback, and the overrides for one
+handler.</p>
 <h2 id="pick-a-subscription-profile">Pick a subscription profile</h2>
 <p>Every handler resolves to a <code>SubscriptionConfig</code> at startup. Pick a
 profile that matches its workload instead of tuning fields one at a
 time:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.server.subscription.profiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">SubscriptionProfile</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span> <span class="o">...</span>
+
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span>
     <span class="n">EventHandler</span><span class="p">,</span>
@@ -5125,18 +5063,19 @@ Observatory's <code>/metrics</code> endpoint. Scrape it with Prometheus
 alongside your OTLP exporter, see <a href="../monitoring/">Monitoring</a>.</p>
 <p>Every metric is a no-op when <code>opentelemetry-api</code> is not installed.</p>
 <h2 id="shut-down-gracefully">Shut down gracefully</h2>
-<p>On <code>SIGINT</code>, <code>SIGTERM</code>, or <code>SIGHUP</code>, <code>protean server</code> stops the health server
-and signals every subscription and outbox processor to stop. It then waits for
-in-flight handlers to finish (up to <a href="../../../reference/server/hardening/#serverdrain_timeout"><code>server.drain_timeout</code></a>,
-10 seconds by default) and closes the event store, brokers, caches, and
-providers in reverse initialisation order. During the drain window, a
-subscription keeps handling the messages of any batch it started before the
-signal. A partitioned subscription (<code>sequential_by</code>) is the exception: it
-cancels its partition workers when the signal arrives. If the window ends
-first, the rest of the batch stays pending in Redis, and a later start claims
-it after <a href="../../../reference/server/hardening/#serverreclaim_idle_seconds"><code>server.reclaim_idle_seconds</code></a>,
-120 seconds by default. Send <code>SIGTERM</code> and give the pod a
-<code>terminationGracePeriodSeconds</code> of at least <code>15</code>, long enough for the drain and close steps to complete:</p>
+<p>On <code>SIGINT</code>, <code>SIGTERM</code>, or <code>SIGHUP</code>, <code>protean server</code> stops taking new messages,
+waits for in-flight handlers to finish, and closes its connections. The wait is
+at most
+<a href="../../../reference/server/hardening/#serverdrain_timeout"><code>server.drain_timeout</code></a>.
+Redis messages left unhandled when it ends go to a later start, once they pass
+<a href="../../../reference/server/hardening/#serverreclaim_idle_seconds"><code>server.reclaim_idle_seconds</code></a>.
+A partitioned subscription
+(<a href="../../../reference/server/sequential-by/"><code>sequential_by</code></a>) does not wait for
+that threshold: the partition's next lease owner claims its pending messages.
+See the <a href="../../../reference/server/hardening/#shutdown-sequence">shutdown
+sequence</a> for each step.</p>
+<p>Send <code>SIGTERM</code>, and give the pod a <code>terminationGracePeriodSeconds</code> longer than
+the drain window plus the time to close:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">terminationGracePeriodSeconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30</span>
 <span class="w">  </span><span class="nt">containers</span><span class="p">:</span>

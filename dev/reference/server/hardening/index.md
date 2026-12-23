@@ -1,6 +1,6 @@
 # Server Hardening Reference
 
-Every option, default, and metric for server hardening: pool tuning, health probes, DLQ policy, subscription profiles, OpenTelemetry metrics, shutdown, and optimistic locking. For the operational walkthrough that ties these together, see the [Server Hardening guide](https://docs.proteanhq.com/dev/guides/server/hardening/index.md). For the `--reload` development flag, see [Run the Server](https://docs.proteanhq.com/dev/guides/server/#hot-reload-in-development).
+Options, defaults and metrics for pool tuning, health probes, the circuit breaker, OpenTelemetry metrics, shutdown and optimistic locking. The dead-letter queue policy and subscription profiles link to their own reference pages. For the operational walkthrough that ties these together, see the [Server Hardening guide](https://docs.proteanhq.com/dev/guides/server/hardening/index.md). For the `--reload` development flag, see [Run the Server](https://docs.proteanhq.com/dev/guides/server/#hot-reload-in-development).
 
 ## Connection pools
 
@@ -272,56 +272,11 @@ Mounts `GET /healthz`, `GET /livez`, and `GET /readyz`. The `/readyz` check runs
 
 ## Dead-letter queue policy
 
-### `[server.dlq]`
-
-| Key                      | Default        | Purpose                                     |
-| ------------------------ | -------------- | ------------------------------------------- |
-| `enabled`                | `false`        | Start the DLQ maintenance task              |
-| `retention_hours`        | `168` (7 days) | Trim DLQ entries older than this            |
-| `alert_threshold`        | `100`          | Log a warning when DLQ depth ≥ this         |
-| `alert_callback`         | unset          | Dotted path to a callable, invoked on alert |
-| `check_interval_seconds` | `60`           | Seconds between maintenance cycles          |
-
-The alert callback is invoked with keyword arguments:
-
-```
-def on_dlq_alert(dlq_stream: str, depth: int, threshold: int) -> None: ...
-```
-
-### Per-subscription overrides
-
-Fields on `SubscriptionConfig` that override the global defaults for a single subscription:
-
-| Field                 | Type  | Default | Purpose        |
-| --------------------- | ----- | ------- | -------------- |
-| `dlq_retention_hours` | \`int | None\`  | inherit global |
-| `dlq_alert_threshold` | \`int | None\`  | inherit global |
-
-The maintenance task only runs when a broker that advertises the `DEAD_LETTER_QUEUE` capability is configured. Every such broker trims by retention: `dlq_trim()` removes the entries that failed before the retention cutoff. The Redis broker trims with `XTRIM MINID`. The inline broker reads the failure time stored on each entry.
+See [DLQ Maintenance](https://docs.proteanhq.com/dev/reference/configuration/#dlq-maintenance) for the `[server.dlq]` keys and their defaults, and [Trim old entries and alert on depth](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth) for the steps.
 
 ## Subscription profiles
 
-Five profiles (`PRODUCTION`, `FAST`, `BATCH`, `DEBUG`, `PROJECTION`) resolve at engine startup to concrete `SubscriptionConfig` values. For the full per-profile value dictionaries (`messages_per_tick`, `blocking_timeout_ms`, `max_retries`, `enable_dlq`, etc.), see [Subscription Configuration → Profile Defaults](https://docs.proteanhq.com/dev/reference/server/configuration/#profile-defaults).
-
-`SubscriptionConfig` fields resolvable at every precedence level. Each default is the value a handler gets in a domain with no `[server]` settings and no profile, as in [Subscription Configuration → Configuration Options Reference](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-options-reference). Such a domain resolves to `EVENT_STORE`, and the engine turns `enable_dlq` off for that type:
-
-| Field                           | Type               | Default       | Applies to    |
-| ------------------------------- | ------------------ | ------------- | ------------- |
-| `subscription_type`             | `SubscriptionType` | `EVENT_STORE` | —             |
-| `messages_per_tick`             | `int`              | `100`         | Both          |
-| `tick_interval`                 | `int`              | `0`           | Both          |
-| `blocking_timeout_ms`           | `int`              | `100`         | `STREAM`      |
-| `max_retries`                   | `int`              | `3`           | `STREAM`      |
-| `retry_delay_seconds`           | `float`            | `1`           | `STREAM`      |
-| `enable_dlq`                    | `bool`             | `true`        | `STREAM`      |
-| `position_update_interval`      | `int`              | `10`          | `EVENT_STORE` |
-| `origin_stream`                 | \`str              | None\`        | `None`        |
-| `dlq_retention_hours`           | \`int              | None\`        | `None`        |
-| `dlq_alert_threshold`           | \`int              | None\`        | `None`        |
-| `circuit_breaker_threshold`     | `int`              | `10`          | `STREAM`      |
-| `circuit_breaker_reset_seconds` | `float`            | `60`          | `STREAM`      |
-
-See [Subscription Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md) for the full precedence hierarchy.
+See [Configuration Profiles](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-profiles) for the values each built-in profile sets, and [Configuration Options Reference](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-options-reference) for each option and its default.
 
 ## Circuit breaker
 
@@ -472,7 +427,7 @@ A claimed message keeps its earlier deliveries toward `max_retries`. Take a mess
 
 `reclaim_idle_seconds` must meet two conditions:
 
-- It must be longer than `circuit_breaker_reset_seconds` (60 by default) and longer than the longest batch. A consumer that is still running holds its entries for that long without acknowledging them. With a shorter threshold, a new start can claim those entries and handle them twice.
+- It must be longer than `circuit_breaker_reset_seconds` and longer than the longest batch. A consumer that is still running holds its entries for that long without acknowledging them. With a shorter threshold, a new start can claim those entries and handle them twice.
 - Only a start claims entries. Suppose a restart leaves an entry and the worker comes back within the threshold. At that start the entry is younger than the threshold, so it waits for a later start, or for another worker in the group to start.
 
 A zero or negative value falls back to `120`, since a start would then claim the entries of consumers that are still running. So does anything that is not a finite number. A failed claim is logged as a warning and does not stop the subscription from starting.

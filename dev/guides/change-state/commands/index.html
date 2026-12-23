@@ -5475,9 +5475,11 @@ needed, use <code>raise_on_duplicate=True</code>:</p>
 connection in <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[idempotency]</span>
 <span class="n">redis_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/5"</span>
-<span class="n">ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span><span class="w">       </span><span class="c1"># Success entries: 24 hours (default)</span>
-<span class="n">error_ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">    </span><span class="c1"># Error entries: 60 seconds (default)</span>
+<span class="n">ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span><span class="w">       </span><span class="c1"># Seconds an accepted or success entry lives</span>
+<span class="n">error_ttl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">    </span><span class="c1"># Seconds an error entry lives</span>
 </code></pre></div>
+<p>The <a href="../../../reference/configuration/#idempotency"><code>idempotency</code> section</a>
+gives each default.</p>
 <p>Without Redis configured, <code>domain.process()</code> works normally, no deduplication
 occurs, and no errors are raised.</p>
 <p>For a comprehensive treatment of idempotency patterns, including

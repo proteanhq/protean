@@ -6245,7 +6245,7 @@ when it is:</p>
 <li>null or empty,</li>
 <li>contains a colon (<code>:</code>),</li>
 <li>equals a reserved lane/DLQ token (<code>dlq</code>, or the configured
-  <code>[server.priority_lanes]</code> <code>backfill_suffix</code>, default <code>backfill</code>), or</li>
+  <code>[server.priority_lanes]</code> <code>backfill_suffix</code>), or</li>
 <li>matches the reserved <code>__name__</code> sentinel form (double-underscore delimited,
   e.g. <code>__partitions__</code>).</li>
 </ul>
@@ -6358,45 +6358,11 @@ events and never leaves them unread. Combining the two features means, within a
 key, a higher-priority event can be handled before a lower-priority one
 published earlier; strict publish order holds within each lane.</p>
 <h2 id="configuration-serverpartitioning">Configuration (<code>[server.partitioning]</code>)</h2>
-<p>The partitioned consumer's timing is tunable under <code>[server.partitioning]</code> in
-<code>domain.toml</code>. The defaults suit most workloads; tune the lease TTL to trade
-failover speed against reclaim churn.</p>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>lease_ttl_ms</code></td>
-<td>int</td>
-<td><code>15000</code></td>
-<td>How long an ownership lease is held before it must be renewed. Shorter means faster failover after a crash but more reclaim churn.</td>
-</tr>
-<tr>
-<td><code>heartbeat_interval_seconds</code></td>
-<td>float</td>
-<td><code>lease_ttl_ms / 5000</code> (≈ <code>3.0</code>)</td>
-<td>How often the owner renews its held leases. Must be well under the TTL so a live owner never lets a lease lapse.</td>
-</tr>
-<tr>
-<td><code>poll_interval_seconds</code></td>
-<td>float</td>
-<td><code>0.25</code></td>
-<td>How long a per-partition worker waits between reads when its partition is empty.</td>
-</tr>
-<tr>
-<td><code>reap_idle_ms</code></td>
-<td>int</td>
-<td><code>3600000</code></td>
-<td>How long a drained partition must sit idle before its owner retires it from the index.</td>
-</tr>
-</tbody>
-</table>
+<p>The <code>[server.partitioning]</code> section of <code>domain.toml</code> sets the lease, heartbeat
+and polling times of the partitioned consumer. A shorter lease gives faster
+failover after a crash, and more leases lapse while their owner is still alive.
+See <a href="../../configuration/#serverpartitioning"><code>[server.partitioning]</code></a> for
+the keys and their defaults.</p>
 <h2 id="applicability">Applicability</h2>
 <p>Partition-per-key on Redis is bounded-cardinality by design. The key must be a
 natural serialization domain with a bounded live set (a tenant, a region, an

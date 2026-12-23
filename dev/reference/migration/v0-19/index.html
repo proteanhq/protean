@@ -8366,6 +8366,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Delete unrelated keys separately, or clear the whole database with your own Redis client.</td>
 </tr>
 <tr>
+<td><strong id="an-async-commands-idempotency-key-is-accepted-until-a-worker-handles-it">An async command's idempotency key is <code>accepted</code> until a worker handles it</strong></td>
+<td>With <code>command_processing = "async"</code>, after <code>domain.process(command, asynchronous=True, idempotency_key=key)</code>, <code>domain.idempotency_store.check(key)</code> returns the status <code>accepted</code> until a worker's event store subscription handles the command. 0.18 recorded <code>success</code> before any handler ran. When the subscription records <code>success</code>, the entry keeps the position that <code>domain.process()</code> returned. With no <code>accepted</code> entry, its result is the command's position in its stream, where it was <code>True</code>.</td>
+<td>Accept both <code>accepted</code> and <code>success</code> where code reads the status to find a submitted command. Wait for <code>success</code> where it needs a handled command. Update code that compares the result with <code>True</code>.</td>
+</tr>
+<tr>
 <td><strong id="a-caches-config-no-longer-gains-a-cache-key">A cache's config no longer gains a <code>"cache"</code> key</strong></td>
 <td><code>domain.config["caches"][&lt;name&gt;]</code> holds only the configured keys, so reading its <code>"cache"</code> key raises <code>KeyError</code>.</td>
 <td>Read the <code>"provider"</code> key, or check <code>domain.caches[&lt;name&gt;].capabilities</code> for the behaviour you need.</td>

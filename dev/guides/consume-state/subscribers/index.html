@@ -2782,17 +2782,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#error-handler-failures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error Handler Failures
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#best-practices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5003,17 +4992,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#error-handler-failures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error Handler Failures
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#best-practices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5372,18 +5350,11 @@ from sharing it:</p>
 </code></pre></div>
 <p>The <code>idempotency_key</code> needs the Redis idempotency store. See
 <a href="../../change-state/commands/">Commands</a>.</p>
-<p>An idempotent subscriber runs inside a unit of work, so <code>broker.publish</code> does
-not send the message at once. Protean stores each message the subscriber
-publishes on its marker, in the same transaction, and sends the message after
-the commit. A second write then clears the stored messages. A send can fail, or
-the process can stop before the send. The next delivery then sends the stored
-messages and skips <code>__call__</code>. Delivery of these messages is at least once.
-The next delivery sends a message again when the process stops after the send
-and before the clear, or when the clear fails. It also sends a message again
-when a later send of the same commit fails. The stored messages
-go out only on a redelivery, and
-<a href="../../../reference/guarantees/#exactly-once-effect">Exactly-once effect</a> lists
-the cases that end the redeliveries.</p>
+<p>An idempotent subscriber runs inside a unit of work, so Protean sends the
+messages it publishes after the commit, at least once. A send that fails is
+repeated only when the payload is redelivered. See
+<a href="../../../reference/guarantees/#exactly-once-effect">Exactly-once effect</a> for the
+cases that leave a message unsent.</p>
 <p>The broker's own delivery id is never used as the key, because a redelivery
 can carry a new one. A payload whose <code>metadata.headers.id</code> is missing, blank,
 not a string, or longer than 255 characters is an error for an idempotent
@@ -5468,25 +5439,10 @@ exceptions:</p>
 <li>The engine calls the subscriber's <code>handle_error</code> classmethod, passing:</li>
 <li>The original exception that was raised</li>
 <li>The message <code>dict</code> being processed when the exception occurred</li>
-<li>After <code>handle_error</code> completes, processing continues with the next message.</li>
-<li>The failed message is negatively acknowledged for potential reprocessing by
-   the broker.</li>
 </ol>
-<h3 id="error-handler-failures">Error Handler Failures</h3>
-<p>The engine wraps each call to <code>handle_error</code>. When <code>handle_error</code> raises, the
-engine logs the exception as <code>broker.error_handler_failed</code>. The failed message
-then takes the same path as when <code>handle_error</code> returns, and the engine keeps
-running. <code>handle_error</code> needs no <code>try</code>/<code>except</code> of its own:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">PaymentSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"payment_gateway"</span><span class="p">):</span>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="o">...</span>
-
-    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># Recovery logic that might itself raise</span>
-        <span class="o">...</span>
-</code></pre></div>
+<p>See <a href="../../server/error-handling/#custom-error-handling">Custom error handling</a>
+for what happens to the message afterwards, and when <code>handle_error</code> itself
+raises.</p>
 <h3 id="best-practices">Best Practices</h3>
 <ol>
 <li>Keep error handlers simple, and avoid logic that might itself fail.</li>

@@ -2135,6 +2135,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6127,6 +6138,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6272,7 +6294,9 @@ server --workers N</code> (with <code>N &gt; 1</code>) refuses to start and name
 handlers. Resolve it by running a single worker, switching those handlers to
 stream subscriptions (<code>subscription_type = "stream"</code>), or passing
 <code>--allow-event-store-multiworker</code> to override (accepting that events will be
-double-processed).</p>
+double-processed). Do not switch a command handler that runs asynchronous
+commands: they are stored in the event store and never published to the broker,
+so a stream subscription never receives them.</p>
 <p>This check is <strong>per-process</strong>: it only sees the workers within a single
 <code>protean server</code> invocation. It cannot detect a second
 <code>protean server</code> (another container, host, or Kubernetes replica) running
@@ -6280,7 +6304,8 @@ against the same event store, so multiple single-worker processes still
 double-process event-store subscriptions.
 A domain with any event-store subscription must therefore run as exactly one
 process cluster-wide until database-backed cluster ownership is available. To
-scale horizontally, use stream subscriptions.</p>
+scale event handlers, projectors and process managers horizontally, use stream
+subscriptions.</p>
 <h2 id="starting-the-server">Starting the Server</h2>
 <p>To launch the async server with default settings:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server
@@ -6299,6 +6324,8 @@ scale horizontally, use stream subscriptions.</p>
 subcommand:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>--log-level<span class="w"> </span>DEBUG<span class="w"> </span>server
 </code></pre></div>
+<p>At <code>DEBUG</code>, the server also logs subscription registration, configuration
+resolution, message processing and position updates.</p>
 <p>You can combine it with other options as needed:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>--log-level<span class="w"> </span>DEBUG<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>auth
 </code></pre></div>
@@ -6311,6 +6338,31 @@ the rest of the section still applies. <code>--log-config</code> and
 <code>PROTEAN_NO_AUTO_LOGGING</code>: without <code>--log-config</code>, each worker applies
 <code>[logging]</code>. See
 <a href="../../../logging/#cli-flags">Logging</a> for the precedence rules.</p>
+<h2 id="exit-codes">Exit codes</h2>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>The server stopped on a signal, or finished its <code>--test-mode</code> run, or the domain has no handler to run. With <code>--workers</code> above 1, no worker failed before shutdown started.</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>The server did not start, such as when no domain is found, when <code>--workers</code> is below 1, or when <code>--reload</code> is given with several workers. An unhandled error stopped the engine. With <code>--workers</code> above 1, a worker exited with a non-zero code before shutdown started.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>The command line has an unknown option or a value that the option does not accept, or the <code>--log-config</code> file cannot be read or holds invalid JSON.</td>
+</tr>
+</tbody>
+</table>
+<p>A handler that fails does not change the exit code. Its message follows the
+<a href="../../../../guides/server/error-handling/#subscription-error-flows">subscription error flow</a>.</p>
 
 
 

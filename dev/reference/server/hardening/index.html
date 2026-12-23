@@ -2831,34 +2831,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Dead-letter queue policy">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#serverdlq" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        [server.dlq]
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#per-subscription-overrides" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Per-subscription overrides
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -6260,34 +6232,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Dead-letter queue policy">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#serverdlq" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        [server.dlq]
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#per-subscription-overrides" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Per-subscription overrides
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -6504,9 +6448,9 @@
 
 
 <h1 id="server-hardening-reference">Server Hardening Reference</h1>
-<p>Every option, default, and metric for server hardening: pool tuning, health
-probes, DLQ policy, subscription profiles, OpenTelemetry metrics, shutdown,
-and optimistic locking. For the
+<p>Options, defaults and metrics for pool tuning, health probes, the circuit
+breaker, OpenTelemetry metrics, shutdown and optimistic locking. The dead-letter
+queue policy and subscription profiles link to their own reference pages. For the
 operational walkthrough that ties these together, see the
 <a href="../../../guides/server/hardening/">Server Hardening guide</a>. For the
 <code>--reload</code> development flag, see <a href="../../../guides/server/#hot-reload-in-development">Run the Server</a>.</p>
@@ -6946,181 +6890,15 @@ server. The <code>/healthz</code> and <code>/livez</code> bodies differ. The Fas
 <code>{"status": "ok", "checks": {"application": "running"}}</code>, since there is no
 event-loop task inside the request cycle to probe.</p>
 <h2 id="dead-letter-queue-policy">Dead-letter queue policy</h2>
-<h3 id="serverdlq"><code>[server.dlq]</code></h3>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Default</th>
-<th>Purpose</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>enabled</code></td>
-<td><code>false</code></td>
-<td>Start the DLQ maintenance task</td>
-</tr>
-<tr>
-<td><code>retention_hours</code></td>
-<td><code>168</code> (7 days)</td>
-<td>Trim DLQ entries older than this</td>
-</tr>
-<tr>
-<td><code>alert_threshold</code></td>
-<td><code>100</code></td>
-<td>Log a warning when DLQ depth ≥ this</td>
-</tr>
-<tr>
-<td><code>alert_callback</code></td>
-<td>unset</td>
-<td>Dotted path to a callable, invoked on alert</td>
-</tr>
-<tr>
-<td><code>check_interval_seconds</code></td>
-<td><code>60</code></td>
-<td>Seconds between maintenance cycles</td>
-</tr>
-</tbody>
-</table>
-<p>The alert callback is invoked with keyword arguments:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">on_dlq_alert</span><span class="p">(</span><span class="n">dlq_stream</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">depth</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">threshold</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
-</code></pre></div>
-<h3 id="per-subscription-overrides">Per-subscription overrides</h3>
-<p>Fields on <code>SubscriptionConfig</code> that override the global defaults for
-a single subscription:</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Purpose</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>dlq_retention_hours</code></td>
-<td><code>int &#124; None</code></td>
-<td>inherit global</td>
-<td>Per-handler retention window</td>
-</tr>
-<tr>
-<td><code>dlq_alert_threshold</code></td>
-<td><code>int &#124; None</code></td>
-<td>inherit global</td>
-<td>Per-handler alert threshold</td>
-</tr>
-</tbody>
-</table>
-<p>The maintenance task only runs when a broker that advertises the
-<code>DEAD_LETTER_QUEUE</code> capability is configured. Every such broker trims
-by retention: <code>dlq_trim()</code> removes the entries that failed before the
-retention cutoff. The Redis broker trims with <code>XTRIM MINID</code>. The inline
-broker reads the failure time stored on each entry.</p>
+<p>See <a href="../../configuration/#dlq-maintenance">DLQ Maintenance</a> for the
+<code>[server.dlq]</code> keys and their defaults, and <a href="../../../guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth">Trim old entries and alert on
+depth</a>
+for the steps.</p>
 <h2 id="subscription-profiles">Subscription profiles</h2>
-<p>Five profiles (<code>PRODUCTION</code>, <code>FAST</code>, <code>BATCH</code>, <code>DEBUG</code>, <code>PROJECTION</code>) resolve at
-engine startup to concrete <code>SubscriptionConfig</code> values. For the full
-per-profile value dictionaries (<code>messages_per_tick</code>, <code>blocking_timeout_ms</code>,
-<code>max_retries</code>, <code>enable_dlq</code>, etc.), see <a href="../configuration/#profile-defaults">Subscription Configuration → Profile
-Defaults</a>.</p>
-<p><code>SubscriptionConfig</code> fields resolvable at every precedence level. Each default
-is the value a handler gets in a domain with no <code>[server]</code> settings and no
-profile, as in <a href="../configuration/#configuration-options-reference">Subscription Configuration → Configuration Options
-Reference</a>. Such a domain
-resolves to <code>EVENT_STORE</code>, and the engine turns <code>enable_dlq</code> off for that type:</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Applies to</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>subscription_type</code></td>
-<td><code>SubscriptionType</code></td>
-<td><code>EVENT_STORE</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>messages_per_tick</code></td>
-<td><code>int</code></td>
-<td><code>100</code></td>
-<td>Both</td>
-</tr>
-<tr>
-<td><code>tick_interval</code></td>
-<td><code>int</code></td>
-<td><code>0</code></td>
-<td>Both</td>
-</tr>
-<tr>
-<td><code>blocking_timeout_ms</code></td>
-<td><code>int</code></td>
-<td><code>100</code></td>
-<td><code>STREAM</code></td>
-</tr>
-<tr>
-<td><code>max_retries</code></td>
-<td><code>int</code></td>
-<td><code>3</code></td>
-<td><code>STREAM</code></td>
-</tr>
-<tr>
-<td><code>retry_delay_seconds</code></td>
-<td><code>float</code></td>
-<td><code>1</code></td>
-<td><code>STREAM</code></td>
-</tr>
-<tr>
-<td><code>enable_dlq</code></td>
-<td><code>bool</code></td>
-<td><code>true</code></td>
-<td><code>STREAM</code></td>
-</tr>
-<tr>
-<td><code>position_update_interval</code></td>
-<td><code>int</code></td>
-<td><code>10</code></td>
-<td><code>EVENT_STORE</code></td>
-</tr>
-<tr>
-<td><code>origin_stream</code></td>
-<td><code>str &#124; None</code></td>
-<td><code>None</code></td>
-<td>Both</td>
-</tr>
-<tr>
-<td><code>dlq_retention_hours</code></td>
-<td><code>int &#124; None</code></td>
-<td><code>None</code></td>
-<td><code>STREAM</code></td>
-</tr>
-<tr>
-<td><code>dlq_alert_threshold</code></td>
-<td><code>int &#124; None</code></td>
-<td><code>None</code></td>
-<td><code>STREAM</code></td>
-</tr>
-<tr>
-<td><code>circuit_breaker_threshold</code></td>
-<td><code>int</code></td>
-<td><code>10</code></td>
-<td><code>STREAM</code></td>
-</tr>
-<tr>
-<td><code>circuit_breaker_reset_seconds</code></td>
-<td><code>float</code></td>
-<td><code>60</code></td>
-<td><code>STREAM</code></td>
-</tr>
-</tbody>
-</table>
-<p>See <a href="../configuration/">Subscription Configuration</a> for the full
-precedence hierarchy.</p>
+<p>See <a href="../configuration/#configuration-profiles">Configuration Profiles</a> for the
+values each built-in profile sets, and <a href="../configuration/#configuration-options-reference">Configuration Options
+Reference</a> for each option
+and its default.</p>
 <h2 id="circuit-breaker">Circuit breaker</h2>
 <p>Every <code>StreamSubscription</code> carries an in-memory circuit breaker that pauses new
 reads after repeated handler failures, which cuts the calls to a failing
@@ -7586,7 +7364,7 @@ message delivered once before the restart. If it fails once more after the
 restart, it reaches <code>max_retries = 2</code> and goes to the dead-letter queue.</p>
 <p><code>reclaim_idle_seconds</code> must meet two conditions:</p>
 <ul>
-<li>It must be longer than <code>circuit_breaker_reset_seconds</code> (60 by default) and
+<li>It must be longer than <code>circuit_breaker_reset_seconds</code> and
   longer than the longest batch. A consumer that is still running holds its
   entries for that long without acknowledging them. With a shorter threshold, a
   new start can claim those entries and handle them twice.</li>

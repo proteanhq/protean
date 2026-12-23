@@ -4091,65 +4091,10 @@ stream such as <code>all_orders</code> usually reads every event on it with
         <span class="n">report</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
 </code></pre></div>
 <h3 id="cross-aggregate-coordination">Cross-Aggregate Coordination</h3>
-<p>When an <code>Order</code> event must change <code>Inventory</code>, the event handler stays with
-<code>Order</code> and subscribes to the <code>order</code> stream. It issues a command that is part
-of <code>Inventory</code>, and Inventory's command handler does the write. Take an <code>Order</code>
-that raises <code>OrderShipped</code>, and an <code>Inventory</code> that changes through a
-<code>ReduceStock</code> command:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">ship</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
-            <span class="n">OrderShipped</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-                <span class="n">product_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
-                <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">in_stock</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">applied_order_ids</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">reduce_stock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">,</span> <span class="n">quantity</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">-=</span> <span class="n">quantity</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">applied_order_ids</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">applied_order_ids</span><span class="p">,</span> <span class="n">order_id</span><span class="p">]</span>
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">ReduceStock</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">product_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<p>The event handler on <code>Order</code> issues the command:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Asks Inventory to reduce stock when an order ships."""</span>
-
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderShipped</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">reduce_stock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
-        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-            <span class="n">ReduceStock</span><span class="p">(</span>
-                <span class="n">order_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-                <span class="n">product_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
-                <span class="n">quantity</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">quantity</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-</code></pre></div>
-<p><code>protean check</code> reports <code>EVENT_HANDLER_FOREIGN_EVENT</code> for an event handler that
-is part of <code>Inventory</code> but handles <code>OrderShipped</code>, an event owned by <code>Order</code>.
-The <a href="../../../guides/consume-state/event-handlers/#defining-an-event-handler">event handlers guide</a>
-shows the full example, including the command handler that skips an order it
-has already applied.</p>
+<p>When an event on one aggregate's stream must change another aggregate, the
+handler <a href="../../../guides/consume-state/event-handlers/#defining-an-event-handler">issues a command</a>
+to that aggregate. See <a href="../stream-categories/#changing-another-aggregate">Changing Another
+Aggregate</a> for the example.</p>
 <p>For comprehensive details on stream categories, including message organization, routing patterns, event sourcing, and best practices, see the <a href="../stream-categories/">Stream Categories</a> guide.</p>
 <h2 id="subscription-lifecycle">Subscription Lifecycle</h2>
 <h3 id="initialization">Initialization</h3>
@@ -4187,8 +4132,7 @@ has already applied.</p>
 <ol>
 <li>Stops the health server, so health probes fail at once.</li>
 <li>Tells each subscription to stop accepting new messages.</li>
-<li>Waits up to <code>drain_timeout</code> (10 seconds by default) for in-flight tasks and
-   cancels the rest.</li>
+<li>Waits up to <code>drain_timeout</code> for in-flight tasks and cancels the rest.</li>
 <li>Writes each event-store subscription's read position again, to record the
    handlers that finished during the wait.</li>
 </ol>
@@ -4197,18 +4141,10 @@ has already applied.</p>
 <p>Subscriptions track their position to ensure messages are not reprocessed after
 restarts.</p>
 <h3 id="eventstoresubscription-position">EventStoreSubscription Position</h3>
-<p>EventStoreSubscription stores position in the event store itself:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># Position stream name</span>
-<span class="sa">f</span><span class="s2">"position-</span><span class="si">{</span><span class="n">subscriber_name</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">stream_category</span><span class="si">}</span><span class="s2">"</span>
-
-<span class="c1"># Position is stored as a message</span>
-<span class="p">{</span>
-    <span class="s2">"data"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"position"</span><span class="p">:</span> <span class="mi">42</span><span class="p">},</span>
-    <span class="s2">"metadata"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"Read"</span><span class="p">,</span> <span class="o">...</span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>Position is updated periodically based on <code>position_update_interval</code>.</p>
+<p>EventStoreSubscription writes its position to its own stream in the event store,
+once every <code>position_update_interval</code> messages. See <a href="../../../reference/server/subscription-types/#position-tracking">Position
+Tracking</a> for the
+stream name and the message format.</p>
 <h3 id="streamsubscription-position">StreamSubscription Position</h3>
 <p>StreamSubscription uses Redis Streams' built-in consumer group tracking:</p>
 <ul>
@@ -4264,37 +4200,14 @@ partitioned stream halts the partition and leaves the message pending. See
 <p>Messages that exhaust all retries in a stream or broker subscription are moved
 to a <strong>Dead Letter Queue (DLQ)</strong>, a separate stream named
 <code>{stream_category}:dlq</code>. When <a href="../priority-lanes/">priority lanes</a> are
-enabled, backfill failures go to <code>{stream_category}:{backfill_suffix}:dlq</code>. The
-suffix is <code>backfill</code> by default.</p>
+enabled, backfill failures go to <code>{stream_category}:{backfill_suffix}:dlq</code>.</p>
 <p>Event-store subscriptions, the default type, keep exhausted positions in the
-event store and have no DLQ stream. Use
-<a href="../../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a> to
-list, replay and purge them.</p>
+event store and have no DLQ stream.</p>
 <p>DLQ messages retain the original payload along with metadata about the
 original stream, the failure time, the retry count, and the consumer group that
-was processing them. Protean provides two interfaces for inspecting and acting on DLQ
-messages:</p>
-<p><strong>CLI</strong>: The <a href="../../../reference/cli/data/dlq/"><code>protean dlq</code></a> commands let you list,
-inspect, replay, and purge DLQ messages from the terminal:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># See all failed messages</span>
-protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>my_app
-
-<span class="c1"># Inspect a specific failure</span>
-protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span>&lt;dlq_id&gt;<span class="w"> </span>--domain<span class="o">=</span>my_app
-
-<span class="c1"># Replay a single message back to its original stream</span>
-protean<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span>&lt;dlq_id&gt;<span class="w"> </span>--domain<span class="o">=</span>my_app
-
-<span class="c1"># Replay all messages for a subscription</span>
-protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--subscription<span class="o">=</span>order<span class="w"> </span>--domain<span class="o">=</span>my_app
-
-<span class="c1"># Clear a subscription's DLQ</span>
-protean<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span>--subscription<span class="o">=</span>order<span class="w"> </span>--domain<span class="o">=</span>my_app
-</code></pre></div>
-<p><strong>Observatory</strong>: The <a href="../../../reference/server/observability/">Observatory
-dashboard</a> includes a DLQ tab that
-provides the same capabilities through a web interface. Observatory also
-offers REST API endpoints at <code>/api/dlq/*</code> for programmatic access.</p>
+was processing them.</p>
+<p>See <a href="../../../guides/server/dead-letter-queues/">Dead Letter Queues</a> to list,
+inspect, replay and purge failed messages in either store.</p>
 <h2 id="where-to-go-next">Where to go next</h2>
 <ul>
 <li><a href="../../../reference/server/subscription-types/">Subscription Types</a>: StreamSubscription in detail
