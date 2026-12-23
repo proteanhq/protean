@@ -279,6 +279,18 @@ class TestChildren:
         assert source.items[0]._root is copy_
         assert _skus(source) == ["first"]
 
+    def test_assigning_a_shared_child_to_the_copy_moves_its_root(
+        self, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+        assert source.items[0]._root is source
+
+        copy_.items = [source.items[0]]
+
+        assert source.items[0]._root is copy_
+        assert _skus(source) == ["first"]
+        assert source.state_.is_changed is False
+
     def test_removing_a_child_that_two_fields_can_hold_clears_its_link(
         self, test_domain, shallow_copy
     ):
