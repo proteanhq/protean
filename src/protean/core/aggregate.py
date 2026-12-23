@@ -377,10 +377,10 @@ class BaseAggregate(BaseEntity):
             {name: changes.copy() for name, changes in self._temp_cache.items()}
         )
         copied._atomic_snapshots = []
-        if self._atomic_snapshots:
-            # The open ``atomic_change`` block turns the checks back on for this
-            # aggregate only.
-            copied._disable_invariant_checks = False
+        # Event replay and an open ``atomic_change`` block reset these flags on
+        # this aggregate only.
+        copied._disable_invariant_checks = False
+        copied._replaying = False
         # The pseudo-methods in the copied ``__dict__`` are bound to this
         # aggregate.
         _bind_association_methods(copied)

@@ -3,6 +3,7 @@
 import copy
 
 import pytest
+from pydantic import ValidationError as PydanticValidationError
 
 from protean import Aggregate, Entity
 from protean.core.aggregate import apply, atomic_change
@@ -661,3 +662,64 @@ class TestAtomicChange:
             copy_.name = "x"
             copy_.name = "b"
         assert copy_.name == "b"
+
+
+class TestReplay:
+    @pytest.fixture
+    def copy_from_replay(self, test_domain, shallow_copy):
+        """Return a copy that an ``@apply`` handler made while events replayed."""
+        copies = []
+
+        class WalletOpened(BaseEvent):
+            wallet_id = Identifier(identifier=True)
+
+        class WalletRenamed(BaseEvent):
+            wallet_id = Identifier(identifier=True)
+            name = String()
+
+        class Wallet(Aggregate):
+            wallet_id = Identifier(identifier=True)
+            name = String()
+
+            @invariant.pre
+            def not_locked(self):
+                if self.name == "locked":
+                    raise ValidationError({"name": ["is locked"]})
+
+            @apply
+            def opened(self, event: WalletOpened) -> None:
+                self.wallet_id = event.wallet_id
+                self.name = "locked"
+                copies.append(shallow_copy(self))
+
+            @apply
+            def renamed(self, event: WalletRenamed) -> None:
+                self.name = event.name
+
+        test_domain.register(Wallet, event_sourced=True, reserved=("nickname", "cards"))
+        test_domain.register(WalletOpened, part_of=Wallet)
+        test_domain.register(WalletRenamed, part_of=Wallet)
+        test_domain.init(traverse=False)
+
+        Wallet.from_events([WalletOpened(wallet_id="1")])
+        (copy_,) = copies
+        return copy_, WalletRenamed(wallet_id="1", name="open")
+
+    def test_an_event_on_the_copy_runs_the_pre_invariants(self, copy_from_replay):
+        copy_, renamed = copy_from_replay
+
+        with pytest.raises(ValidationError) as exc:
+            copy_.raise_(renamed)
+
+        assert exc.value.messages == {"name": ["is locked"]}
+        assert copy_.name == "locked"
+        assert copy_._events == []
+
+    def test_a_write_to_a_reserved_name_on_the_copy_raises(self, copy_from_replay):
+        copy_, _ = copy_from_replay
+
+        with pytest.raises(PydanticValidationError, match="nickname"):
+            copy_.nickname = "w"
+
+        with pytest.raises(AttributeError):
+            copy_.add_cards("c")
