@@ -440,17 +440,16 @@ def _get_correlation_context() -> tuple[str, str]:
     )
 
 
-def _http_request_id(app_context: dict[str, Any]) -> str | None:
-    """Return the ID of the HTTP request in progress, or ``None``.
+def _http_request_id() -> Any:
+    """Return the request ID to log for the HTTP request in progress, or ``None``.
 
-    The result is also ``None`` when the application has bound its own
-    ``request_id``, in *app_context* or in the surrounding structlog context.
+    A ``request_id`` that the application bound around the handler wins over the
+    ID from the middleware.
     """
-    if "request_id" in app_context or (
-        "request_id" in structlog.contextvars.get_contextvars()
-    ):
+    request_id = g.get("_http_request_id") if has_domain_context() else None
+    if request_id is None:
         return None
-    return g.get("_http_request_id") if has_domain_context() else None
+    return structlog.contextvars.get_contextvars().get("request_id", request_id)
 
 
 def _extract_aggregate_info(item: Any, handler_cls: type) -> tuple[str, str]:
@@ -802,9 +801,10 @@ def _emit_wide_event(
         }
     )
 
-    request_id = _http_request_id(app_context)
+    request_id = _http_request_id()
     if request_id is not None:
-        wide_event["request_id"] = request_id
+        # A ``request_id`` that the handler bound is already in the event.
+        wide_event.setdefault("request_id", request_id)
 
     _log_wide_event(status, error_info, wide_event)
 

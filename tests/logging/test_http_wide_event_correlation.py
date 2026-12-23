@@ -11,6 +11,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -330,21 +331,39 @@ def test_a_slow_handler_event_carries_the_request_id(domain, client, events):
     assert {e["request_id"] for e in slow} == {"req-1"}
 
 
-def test_the_raw_record_carries_the_id_in_the_response_header(client):
-    """A logging setup without Protean's correlation filter reads the raw record."""
-    seen: list[str] = []
+@contextmanager
+def _raw_values(logger_name: str, field: str) -> Iterator[list[Any]]:
+    """Collect *field* of each record on the logger, as set by the logging call.
+
+    A logging setup without Protean's filters and formatter reads these values. The
+    root handlers' filters change the record later, so the values are kept here.
+    """
+    values: list[Any] = []
 
     class Capture(logging.Handler):
         def emit(self, record: logging.LogRecord) -> None:
-            # The root handlers' filter changes the record later, so keep the value.
-            seen.append(record.__dict__["correlation_id"])
+            values.append(getattr(record, field, None))
 
-    logger = logging.getLogger("protean.access.http")
+    logger = logging.getLogger(logger_name)
     capture = Capture()
     logger.addHandler(capture)
     try:
-        client.post("/orders?correlation_id=explicit")
+        yield values
     finally:
         logger.removeHandler(capture)
 
-    assert seen == ["explicit"]
+
+def test_the_raw_http_record_carries_the_id_in_the_response_header(client):
+    with _raw_values("protean.access.http", "correlation_id") as values:
+        client.post("/orders?correlation_id=explicit")
+
+    assert values == ["explicit"]
+
+
+@pytest.mark.parametrize("source", ["bound-in-handler", "bound-in-endpoint"])
+def test_the_raw_domain_record_carries_a_request_id_the_app_binds(client, source):
+    with _raw_values("protean.access", "request_id") as values:
+        client.post(f"/orders/{source}")
+
+    assert source in values
+    assert None not in values
