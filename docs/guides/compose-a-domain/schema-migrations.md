@@ -362,12 +362,12 @@ goes into the migration that creates its table. A named raw index added to an
 existing table gets a migration that creates it by name. An index declared for
 another database is left out.
 
-Give every raw index a `name=`. On SQLite, a change to a column makes Alembic
-copy the table, and the copy loses each expression index. The migration
-creates a named raw index again after the copy. It does not create an
-unnamed one again, and `protean db check` does not report the missing index.
-For an existing unnamed raw index, set `name=` to the name its SQL gives the
-index.
+Give every raw index a `name=`. On SQLite, a change to a column or a unique
+constraint makes Alembic copy the table, and the copy loses each expression
+index. The migration creates a named raw index again after the copy. It does
+not create an unnamed one again, and `protean db check` does not report the
+missing index. For an existing unnamed raw index, set `name=` to the name its
+SQL gives the index.
 
 The migration runs the SQL of a raw index as written. For a table in a schema
 other than the provider's, the SQL must name that schema, as in SQLite's

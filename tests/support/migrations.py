@@ -81,6 +81,18 @@ PRODUCT_WITH_UNIQUE_CODE = (MODELS / "product_with_unique_code.py").read_text(
     encoding="utf-8"
 )
 
+PRODUCT_WITH_UNIQUE_SKU_AND_CODE = (
+    MODELS / "product_with_unique_sku_and_code.py"
+).read_text(encoding="utf-8")
+
+PRODUCT_WITH_UNIQUE_SKU_AND_PRICE = (
+    MODELS / "product_with_unique_sku_and_price.py"
+).read_text(encoding="utf-8")
+
+PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX = (
+    MODELS / "product_with_unique_sku_and_desc_index.py"
+).read_text(encoding="utf-8")
+
 # ``product_<field>_key`` for this field is 64 characters long: one over
 # PostgreSQL's limit, and exactly MySQL's.
 LONG_UNIQUE_FIELD = "stock_keeping_unit_code_long_enough_to_fill_the_name"

@@ -189,28 +189,38 @@ The migration of that database and `protean db check` then cover the store's
 `messages` and `snapshots` tables too. An event-sourced aggregate has no table,
 so a migration never creates one for it.
 A table in the database that the domain does not declare is left alone: the
-migration does not drop it. On SQLite, the migration changes a column by
-copying the table, because SQLite cannot change most columns in place. When
-the copy fails, such as on rows that break a new unique constraint, the upgrade
-leaves a table named `_alembic_tmp_<table>` behind. Drop that table before you
-run the upgrade again.
+migration does not drop it. On SQLite, the migration changes a column, or adds
+or removes a unique constraint, by copying the table, because SQLite cannot make
+most of these changes in place. When the copy fails, such as on rows that break
+a new unique constraint, the upgrade leaves a table named
+`_alembic_tmp_<table>` behind. Drop that table before you run the upgrade again.
 
 A unique constraint declared with `unique=True` has no name in the model. When
 the migration adds one to an existing table, it names the constraint
 `<table>_<columns>_key`, such as `product_sku_key`, and the downgrade drops the
 constraint by that name. When that name is longer than the database's
 identifier limit, the migration cuts it short and ends it with a hash of the
-full name. When `unique=True` is removed from a field, the migration drops the
-constraint by the name the database reports. A table the migration creates
-holds its unique constraints inside the table definition, unnamed.
+full name. When `unique=True` is removed from a field and the constraint has a
+name in the database, the migration drops the constraint by that name. A table
+the migration creates holds its `unique=True` constraints inside the table
+definition, unnamed.
 
-The migration misses a unique constraint change in two cases. On SQLite, a
-constraint made inside the table definition has no name in the database, so
-the migration writes no drop for it. On SQL Server, Alembic cannot read unique
-constraints from the database, so the migration writes no change when a field
-gains or loses `unique=True`. On PostgreSQL, a constraint name must differ from
-the name of every table and index in the schema. The upgrade fails when the
-generated name is already taken, such as by table `order` with a unique
+On SQLite, a `unique=True` constraint made inside the table definition has no
+name in the database. The migration finds the one you removed by its columns.
+The upgrade copies the table without that constraint and keeps the rows. The
+copy names every other unnamed unique constraint of the table
+`<table>_<columns>_key`. The downgrade adds the removed constraint again under a
+name of that form.
+
+On SQLite, `protean db migrate` stops with an error when it adds or removes a
+unique constraint and the table would hold two unique constraints with the same
+name. The error names their columns, and the command writes no file.
+
+The migration misses a unique constraint change on SQL Server. Alembic cannot
+read unique constraints from that database, so the migration writes no change
+when a field gains or loses `unique=True`. On PostgreSQL, a constraint name must
+differ from the name of every table and index in the schema. The upgrade fails
+when the generated name is already taken, such as by table `order` with a unique
 `line_sku` beside table `order_line` with a unique `sku`.
 
 An index declared with `Index.from_sql` for the provider's database goes into

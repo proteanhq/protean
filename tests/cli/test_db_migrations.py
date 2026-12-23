@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import sqlalchemy
 
 from protean.adapters.database.memory import MemoryDatabase
 from protean.port.database import DatabaseCapabilities
@@ -18,11 +19,15 @@ from tests.support.migrations import (
     PRODUCT_WITH_SKU,
     PRODUCT_WITH_UNIQUE_CODE,
     PRODUCT_WITH_UNIQUE_SKU,
+    PRODUCT_WITH_UNIQUE_SKU_AND_CODE,
+    PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX,
+    PRODUCT_WITH_UNIQUE_SKU_AND_PRICE,
     MigrationsProject,
     assert_check_is_clean,
     assert_no_change_at_head,
     assert_raw_indexes_migrate,
     columns,
+    execute,
     make_project,
     migrate_add_field_and_upgrade,
     migrate_unique_sku,
@@ -579,3 +584,252 @@ class TestUniqueConstraintNames:
         # ``db setup`` leaves the model's constraint unnamed.
         assert unique_constraints(sqlite_url(database), "product") == {None: ["sku"]}
         assert_check_is_clean(project)
+
+
+class TestRemovalOfAnUnnamedUniqueConstraint:
+    """SQLite holds a ``unique=True`` constraint from CREATE TABLE without a name."""
+
+    def migrate_plain_sku(self, project: MigrationsProject) -> tuple[str, str]:
+        """Apply a migration for the model, and return its upgrade and downgrade."""
+        project.run_ok("migrate", "-m", "plain sku")
+        project.run_ok("upgrade")
+        latest = next(v for v in project.versions() if "plain_sku" in v.name)
+        upgrade, downgrade = latest.read_text(encoding="utf-8").split("def downgrade")
+        return upgrade, downgrade
+
+    def use_database(self, project: MigrationsProject, path: Path) -> None:
+        """Point the next ``project.write`` at the SQLite file ``path``."""
+        project.databases["default"]["database_uri"] = sqlite_url(path)
+
+    def assert_refuses_a_duplicate(self, database: Path, column: str) -> None:
+        """Give every row one value, which a unique ``column`` refuses."""
+        with pytest.raises(sqlalchemy.exc.IntegrityError, match=f"product.{column}"):
+            execute(sqlite_url(database), f"UPDATE product SET {column} = 'A1'")
+
+    def has_unique_id(self, database: Path) -> bool:
+        engine = sqlalchemy.create_engine(sqlite_url(database))
+        try:
+            constraints = sqlalchemy.inspect(engine).get_unique_constraints("product")
+        finally:
+            engine.dispose()
+        return ["id"] in [constraint["column_names"] for constraint in constraints]
+
+    @pytest.mark.parametrize("start", [start_at_head, setup_and_stamp_head])
+    def test_check_migrate_upgrade_and_downgrade(self, project, database, start):
+        start(project, PRODUCT_WITH_UNIQUE_SKU)
+        project.add_products("Lamp", "Desk")
+        url = sqlite_url(database)
+        assert unique_constraints(url, "product") == {None: ["sku"]}
+        assert self.has_unique_id(database)
+        project.write(PRODUCT_WITH_SKU)
+
+        result = project.run("check")
+
+        assert result.exit_code == 1, result.output
+        assert result.stdout.split("\n")[:-1] == ["remove_constraint product.sku"]
+
+        upgrade, downgrade = self.migrate_plain_sku(project)
+
+        assert "naming_convention=" in upgrade
+        assert "drop_constraint('product_sku_key', type_='unique')" in upgrade
+        assert "naming_convention=" not in downgrade
+        assert "create_unique_constraint('product_sku_key', ['sku'])" in downgrade
+        assert unique_constraints(url, "product") == {}
+        assert self.has_unique_id(database)
+        assert row_count(url, "product") == 2
+        assert_check_is_clean(project)
+        result = project.run_ok("migrate", "-m", "nothing")
+        assert "No changes detected; no migration written." in result.output
+
+        project.run_ok("downgrade", "-1")
+
+        assert unique_constraints(url, "product") == {"product_sku_key": ["sku"]}
+        assert row_count(url, "product") == 2
+        self.assert_refuses_a_duplicate(database, "sku")
+
+        project.run_ok("upgrade")
+
+        assert unique_constraints(url, "product") == {}
+        execute(url, "UPDATE product SET sku = 'A1'")
+        assert_check_is_clean(project)
+
+    def test_the_other_unique_field_stays_unique(self, project, database):
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU_AND_CODE)
+        project.add_products("Lamp", "Desk")
+        project.write(PRODUCT_WITH_UNIQUE_CODE)
+
+        self.migrate_plain_sku(project)
+
+        assert unique_constraints(sqlite_url(database), "product") == {
+            "product_code_key": ["code"]
+        }
+        self.assert_refuses_a_duplicate(database, "code")
+        assert_check_is_clean(project)
+
+    @pytest.mark.parametrize("start", [start_at_head, setup_and_stamp_head])
+    def test_a_matching_model_writes_no_file(self, project, start):
+        start(project, PRODUCT_WITH_UNIQUE_SKU_AND_CODE)
+        written = project.versions()
+        assert len(written) == 1
+
+        assert_check_is_clean(project)
+        result = project.run_ok("migrate", "-m", "nothing")
+
+        assert "No changes detected; no migration written." in result.output
+        assert project.versions() == written
+
+    def test_another_change_to_the_table_shares_the_copy(self, project, database):
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU)
+        project.write(PRODUCT_WITH_SKU.replace("max_length=50", "max_length=80"))
+
+        upgrade, downgrade = self.migrate_plain_sku(project)
+
+        for direction in (upgrade, downgrade):
+            assert direction.count("op.batch_alter_table(") == 1
+            assert "batch_op.alter_column('name'" in direction
+        assert unique_constraints(sqlite_url(database), "product") == {}
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert unique_constraints(sqlite_url(database), "product") == {
+            "product_sku_key": ["sku"]
+        }
+
+    def test_a_desc_index_survives_the_copies(self, project, database):
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX)
+        before = index_sql(database)
+        assert "DESC" in before["ix_product_price_desc"]
+        project.write(
+            PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX.replace(", unique=True", "")
+        )
+
+        self.migrate_plain_sku(project)
+
+        assert unique_constraints(sqlite_url(database), "product") == {}
+        assert index_sql(database) == before
+
+        project.run_ok("downgrade", "-1")
+
+        assert index_sql(database) == before
+
+    def test_a_new_desc_index_is_created_after_the_copy(self, project, database):
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU_AND_PRICE)
+        project.add_products("Lamp", "Desk")
+        url = sqlite_url(database)
+        project.write(
+            PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX.replace(", unique=True", "")
+        )
+
+        self.migrate_plain_sku(project)
+
+        assert unique_constraints(url, "product") == {}
+        assert "price DESC" in index_sql(database)["ix_product_price_desc"]
+        assert row_count(url, "product") == 2
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert unique_constraints(url, "product") == {"product_sku_key": ["sku"]}
+        assert index_sql(database) == {}
+
+        project.run_ok("upgrade")
+
+        assert "price DESC" in index_sql(database)["ix_product_price_desc"]
+
+    def test_an_index_that_becomes_desc_is_created_once(self, project, database):
+        desc_index = PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX
+        start_at_head(project, desc_index.replace(' desc=["price"],', ""))
+        before = index_sql(database)
+        assert "DESC" not in before["ix_product_price_desc"]
+        project.write(desc_index.replace(", unique=True", ""))
+
+        upgrade, _ = self.migrate_plain_sku(project)
+
+        assert upgrade.count("create_index('ix_product_price_desc',") == 1
+        assert "price DESC" in index_sql(database)["ix_product_price_desc"]
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert index_sql(database) == before
+
+    def test_a_regenerated_migration_upgrades_a_new_database(
+        self, project, database, tmp_path
+    ):
+        """The downgrade names the constraint, and the new database holds it unnamed."""
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU)
+        project.write(PRODUCT_WITH_SKU)
+        self.migrate_plain_sku(project)
+        project.run_ok("downgrade", "-1")
+        next(v for v in project.versions() if "plain_sku" in v.name).unlink()
+
+        self.migrate_plain_sku(project)
+
+        assert unique_constraints(sqlite_url(database), "product") == {}
+        self.use_database(project, tmp_path / "second.db")
+        project.write(PRODUCT_WITH_SKU)
+        project.run_ok("upgrade")
+        assert unique_constraints(sqlite_url(tmp_path / "second.db"), "product") == {}
+        assert_check_is_clean(project)
+
+    def test_a_named_constraint_is_dropped_from_a_database_that_lacks_the_name(
+        self, project, database, tmp_path
+    ):
+        """The first copy names ``code``'s constraint, and ``db setup`` does not."""
+        second = tmp_path / "second.db"
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU_AND_CODE)
+        project.write(PRODUCT_WITH_UNIQUE_CODE)
+        self.migrate_plain_sku(project)
+        self.use_database(project, second)
+        project.write(PRODUCT_WITH_UNIQUE_CODE)
+        project.run_ok("setup")
+        project.alembic("-c", "migrations/alembic.ini", "stamp", "head")
+        assert unique_constraints(sqlite_url(second), "product") == {None: ["code"]}
+
+        plain_code = PRODUCT_WITH_UNIQUE_CODE.replace(", unique=True", "")
+        self.use_database(project, database)
+        project.write(plain_code)
+        project.run_ok("migrate", "-m", "plain code")
+        for path in (database, second):
+            self.use_database(project, path)
+            project.write(plain_code)
+            project.run_ok("upgrade")
+
+            assert unique_constraints(sqlite_url(path), "product") == {}
+            assert_check_is_clean(project)
+
+    def test_the_alembic_check_command_lists_the_removal(self, project, tmp_path):
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU)
+        project.write(PRODUCT_WITH_SKU)
+
+        result = run_alembic(tmp_path, "check")
+
+        assert result.returncode != 0
+        assert "New upgrade operations detected" in result.stdout + result.stderr
+        assert "remove_constraint" in result.stdout + result.stderr
+
+    def test_a_removed_unique_field_comes_back_unique(self, project, database):
+        start_at_head(project, PRODUCT_WITH_UNIQUE_SKU)
+        project.add_products("Lamp", "Desk")
+        url = sqlite_url(database)
+        project.write(PRODUCT)
+
+        result = project.run("check")
+
+        assert result.exit_code == 1, result.output
+        assert result.stdout.split("\n")[:-1] == [
+            "remove_column product.sku",
+            "remove_constraint product.sku",
+        ]
+
+        self.migrate_plain_sku(project)
+
+        assert columns(url, "product") == {"id", "name", "_version"}
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert columns(url, "product") == {"id", "name", "sku", "_version"}
+        assert unique_constraints(url, "product") == {"product_sku_key": ["sku"]}
+        assert row_count(url, "product") == 2

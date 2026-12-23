@@ -124,6 +124,35 @@ class TestUniqueConstraintNames:
         assert unique_constraints(database, "product") == {}
         assert_check_is_clean(project)
 
+    def test_a_constraint_from_create_table_is_dropped_by_its_name(
+        self, project, database
+    ):
+        """PostgreSQL names a constraint that CREATE TABLE leaves unnamed."""
+        project.write(PRODUCT_WITH_UNIQUE_SKU)
+        project.run_ok("init")
+        project.run_ok("migrate", "-m", "initial")
+        project.run_ok("upgrade")
+        assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
+        project.write(PRODUCT_WITH_SKU)
+
+        result = project.run("check")
+        assert result.exit_code == 1, result.output
+        assert "remove_constraint product.product_sku_key" in result.stdout
+
+        project.run_ok("migrate", "-m", "plain sku")
+        project.run_ok("upgrade")
+
+        latest = next(v for v in project.versions() if "plain_sku" in v.name)
+        source = latest.read_text(encoding="utf-8")
+        assert "drop_constraint(op.f('product_sku_key'), 'product'" in source
+        assert "naming_convention" not in source
+        assert unique_constraints(database, "product") == {}
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
+
     def test_a_database_from_setup_matches_at_head(self, project, database):
         setup_and_stamp_head(project, PRODUCT_WITH_UNIQUE_SKU)
 
