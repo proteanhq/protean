@@ -26,7 +26,7 @@ class GetOrdersByCustomer(Query, part_of=OrderSummary):
     page_size = Integer(default=20)
 ```
 
-Queries are immutable once created, attempting to modify a field after construction raises `IncorrectUsageError`. Fields support the same validation constraints as other domain elements (`required`, `max_length`, `min_value`, `max_value`, `choices`). Invalid inputs raise `ValidationError` at construction time, before the query reaches the handler.
+Queries are immutable once created, attempting to modify a field after construction raises `IncorrectUsageError`. An in-place change to a list, dict or set field value raises the same error. [Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/#in-place-changes) states which nested values refuse changes. Fields support the same validation constraints as other domain elements (`required`, `max_length`, `min_value`, `max_value`, `choices`). Invalid inputs raise `ValidationError` at construction time, before the query reaches the handler.
 
 ### Query Naming Conventions
 

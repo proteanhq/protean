@@ -73,6 +73,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
 
     self._build_metadata(incoming_metadata, rebuild=rebuild)
 
+    self._freeze_fields()
     object.__setattr__(self, "_initialized", True)
 ```
 
@@ -158,6 +159,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
 
     self._build_metadata(incoming_metadata, rebuild=rebuild)
 
+    self._freeze_fields()
     object.__setattr__(self, "_initialized", True)
 ```
 
@@ -169,7 +171,7 @@ ______________________________________________________________________
 Query(*args: Any, **kwargs: Any)
 ```
 
-Bases: `Element`, `BaseModel`, `OptionsMixin`, `Generic[TResult]`
+Bases: `Element`, `ReadOnlyFields`, `OptionsMixin`, `Generic[TResult]`
 
 Base class for queries, immutable objects that carry a request to read a projection.
 
@@ -219,6 +221,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     except PydanticValidationError as e:
         raise validation_error_from_pydantic(e, type(self)) from e
 
+    self._freeze_fields()
     object.__setattr__(self, "_initialized", True)
 ```
 

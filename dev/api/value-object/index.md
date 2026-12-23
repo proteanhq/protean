@@ -9,7 +9,7 @@ Key methods:
 
 See [Value Objects guide](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) for practical usage and [Value Objects concept](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for design rationale.
 
-Bases: `Element`, `BaseModel`, `OptionsMixin`
+Bases: `Element`, `ReadOnlyFields`, `OptionsMixin`
 
 Base class for value objects, immutable domain elements without identity.
 

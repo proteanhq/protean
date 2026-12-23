@@ -6017,6 +6017,10 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 </span>...
 <span class="hll">IncorrectUsageError:<span class="w"> </span><span class="s1">'Event/Command Objects are immutable and cannot be modified once created'</span>
 </span></code></pre></div>
+<p>A list, dict or set field value refuses in-place changes too. A call such as
+<code>append()</code> or an item assignment raises the same <code>IncorrectUsageError</code>.
+<a href="../../../reference/fields/container-fields/#in-place-changes">Container fields</a> states which nested
+values refuse changes.</p>
 <hr />
 <h2 id="common-errors">Common Errors</h2>
 <table>

@@ -5199,11 +5199,6 @@ its full entry (rationale, fix, and configuration) in the
 <td>Method of an event-sourced aggregate, or of an entity inside one, that changes a field outside an <code>@apply</code> method. Protean raises <code>IncorrectUsageError</code> if the method runs outside an <code>@apply</code> method.</td>
 </tr>
 <tr>
-<td><a href="../../reference/fitness-functions/#value-object-mutable-field"><code>VALUE_OBJECT_MUTABLE_FIELD</code></a></td>
-<td>warning</td>
-<td>Value object with a <code>List</code>, <code>Set</code> or <code>Dict</code> field (breaks immutability).</td>
-</tr>
-<tr>
 <td><a href="../../reference/fitness-functions/#post-init-never-called"><code>POST_INIT_NEVER_CALLED</code></a></td>
 <td>warning</td>
 <td>Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits <code>__post_init__</code>, which Protean never calls.</td>

@@ -5577,6 +5577,10 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 ...
 IncorrectUsageError:<span class="w"> </span><span class="s2">"Value Objects are immutable and cannot be modified once created"</span>
 </code></pre></div>
+<p>A list, dict or set field value refuses in-place changes too. A call such as
+<code>append()</code> or an item assignment raises the same <code>IncorrectUsageError</code>. Build the new value and pass it to <code>replace()</code>.
+<a href="../../../reference/fields/container-fields/#in-place-changes">Container fields</a> states which nested
+values refuse changes.</p>
 <h2 id="replacing-fields">Replacing Fields</h2>
 <p>Since value objects are immutable, you cannot modify them after creation.
 Instead, use <code>replace()</code> to create a new instance with selected fields

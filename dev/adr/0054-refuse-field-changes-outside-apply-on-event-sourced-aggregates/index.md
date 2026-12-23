@@ -39,7 +39,7 @@ The same code on a state-stored aggregate saves the new balance, so one domain m
 - Some methods set a field and then raise an event whose `@apply` handler sets the same field. Protean raises at that assignment, and the fix deletes it.
 - Tests that set up an event-sourced aggregate by assignment fail. They have to raise events instead.
 - An entity built on its own, outside any aggregate, raises on assignment too, because its class belongs to an event-sourced aggregate. Inside an `@apply` handler the assignment passes.
-- Protean does not track some containers: a `HasMany` list, a `ValueObjectList` field, a set field, and a list or dict inside a value object. An in-place change to one of them, such as `append()`, skips the field's write path. A state-stored aggregate loses that change too, and this decision does not cover it.
+- Protean does not track some containers of an aggregate or an entity: a `HasMany` list, a `ValueObjectList` field and a set field. An in-place change to one of them, such as `append()`, skips the field's write path. A state-stored aggregate loses that change too, and this decision does not cover it.
 - The rule does not cover the constructor. A load still loses a field that only the constructor sets.
 
 ## Alternatives Considered

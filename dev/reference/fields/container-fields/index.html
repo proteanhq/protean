@@ -1558,6 +1558,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#in-place-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In-place changes
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5958,6 +5969,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#in-place-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In-place changes
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6342,14 +6364,45 @@ Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<spa
 In<span class="w"> </span><span class="o">[</span><span class="m">7</span><span class="o">]</span>:<span class="w"> </span>len<span class="o">(</span>domain.repository_for<span class="o">(</span>Order<span class="o">)</span>.get<span class="o">(</span>order.id<span class="o">)</span>.customer.addresses<span class="o">)</span>
 Out<span class="o">[</span><span class="m">7</span><span class="o">]</span>:<span class="w"> </span><span class="m">3</span>
 </code></pre></div>
+<h3 id="in-place-changes">In-place changes</h3>
 <p>On an aggregate or an entity, an in-place change, such as <code>append()</code> on a
 <code>List</code> field or <code>d["key"] = value</code> on a <code>Dict</code> field, counts as an assignment
 to the field. It runs the field's rules and the entity's invariants, and it
 marks the entity changed. A change to a list or dict nested inside the field's
-value counts the same way. A projection, a value object and a process manager
-hold a plain list or dict, and an in-place change to it runs no check.</p>
-<p>When a rule or an invariant refuses the change, the call raises
-<code>ValidationError</code> and the field keeps its value from before the call:</p>
+value counts the same way.</p>
+<p>A projection and a process manager hold a plain list or dict. <code>append()</code> on
+the list, or <code>d["key"] = value</code> on the dict, runs no check. When the field is
+assigned a value from a value object, an event, a command or a query, a list,
+dict or set nested where the field's type says <code>Any</code> stays read-only, and a
+change to it raises <code>IncorrectUsageError</code>. An untyped <code>List()</code> or <code>Dict()</code>
+field follows the same rule. In a <code>list[Any]</code> field, each nested dict stays
+read-only. In a <code>list[dict[str, Any]]</code> field, each dict accepts changes, and a
+list inside that dict stays read-only. To change the nested values, assign a
+<code>copy.deepcopy()</code> of the value.</p>
+<p>On a value object, an event, a command or a query, a list, dict or set field
+value refuses in-place changes. A list, dict or set nested in lists and dicts
+inside the value refuses them too. The change raises the <code>IncorrectUsageError</code>
+that assignment to the field raises, and the value stays as it was built. To
+change a copy, call <code>list()</code>, <code>dict()</code> or <code>set()</code> on the value. A copy made
+this way keeps nested values read-only, and <code>copy.deepcopy()</code> copies every
+level. An aggregate or entity field assigned such a value holds its own copy of
+these lists, dicts and sets, and the copy accepts changes.</p>
+<p>Two kinds of call still change such a value, because they write its storage
+directly: a <code>heapq</code> function, such as <code>heapq.heappush(event.tags, "rush")</code>, and
+a call through the built-in class, such as <code>list.append(event.tags, "rush")</code>.
+They run no check, so the list can grow past its <code>max_length</code>. To use <code>heapq</code>,
+copy the value with <code>list()</code> first.</p>
+<p>Protean copies the lists, dicts and sets passed to a value object, an event, a
+command or a query. An element with a longer value takes longer to build.</p>
+<p>An untyped <code>List()</code> field can also hold other Python objects, such as a tuple
+or an <code>OrderedDict</code>. Protean stores such an object as it is. The
+<code>OrderedDict</code>, and a plain list inside the tuple, accept in-place changes on
+every kind of element. A list taken from a field of a value object, an event, a
+command or a query stays read-only inside the tuple. An aggregate field assigned
+the value shares the object.</p>
+<p>When a rule or an invariant of an aggregate or an entity refuses the change,
+the call raises <code>ValidationError</code> and the field keeps its value from before the
+call:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Basket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>

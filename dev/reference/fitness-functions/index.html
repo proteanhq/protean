@@ -2355,17 +2355,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#value-object-mutable-field" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        VALUE_OBJECT_MUTABLE_FIELD
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#post-init-never-called" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6406,17 +6395,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#value-object-mutable-field" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        VALUE_OBJECT_MUTABLE_FIELD
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#post-init-never-called" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7023,8 +7001,7 @@ fatal class. They are not listed here, and they always exit <code>1</code>.</p>
 <a href="../init-diagnostics/">Init-time and Runtime Diagnostics</a>.</p>
 <hr />
 <h2 id="aggregate-design">Aggregate Design</h2>
-<p>Rules that keep aggregates within their consistency boundary and value objects
-immutable.</p>
+<p>Rules on the design of aggregates and of the other elements in a domain.</p>
 <h3 id="cross-aggregate-reference">CROSS_AGGREGATE_REFERENCE</h3>
 <table>
 <thead>
@@ -7175,33 +7152,6 @@ that event's <code>@apply</code> method:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">deposited</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Deposited</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">+=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
 </code></pre></div>
-<h3 id="value-object-mutable-field">VALUE_OBJECT_MUTABLE_FIELD</h3>
-<table>
-<thead>
-<tr>
-<th></th>
-<th></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Category</strong></td>
-<td><code>aggregate_design</code></td>
-</tr>
-<tr>
-<td><strong>Level</strong></td>
-<td><code>warning</code></td>
-</tr>
-</tbody>
-</table>
-<p><strong>Why.</strong> Value objects are compared by value and must be immutable. A <code>List</code>,
-<code>Set</code> or <code>Dict</code> field, or a list, set or dict of value objects, gives the value
-object mutable internal state, so two instances that
-should be equal can diverge and value equality no longer holds.</p>
-<p><strong>Fix.</strong> Replace the mutable collection with an immutable representation, or move
-the collection onto the containing entity or aggregate. If the values form a
-concept with its own identity, model them as an entity referenced by the
-aggregate instead.</p>
 <h3 id="post-init-never-called">POST_INIT_NEVER_CALLED</h3>
 <table>
 <thead>

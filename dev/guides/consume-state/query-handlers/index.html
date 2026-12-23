@@ -5009,7 +5009,10 @@ subclasses <code>Query</code>, and it must be associated with a projection via <
     <span class="n">page_size</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
 </code></pre></div>
 <p>Queries are immutable once created, attempting to modify a field after
-construction raises <code>IncorrectUsageError</code>. Fields support the same validation constraints as
+construction raises <code>IncorrectUsageError</code>. An in-place change to a list, dict
+or set field value raises the same error.
+<a href="../../../reference/fields/container-fields/#in-place-changes">Container fields</a> states which nested
+values refuse changes. Fields support the same validation constraints as
 other domain elements (<code>required</code>, <code>max_length</code>, <code>min_value</code>, <code>max_value</code>, <code>choices</code>). Invalid inputs raise <code>ValidationError</code> at
 construction time, before the query reaches the handler.</p>
 <h3 id="query-naming-conventions">Query Naming Conventions</h3>
