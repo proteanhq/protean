@@ -100,6 +100,20 @@ def backfill_loyalty_tiers():
 # --8<-- [end:context_manager]
 
 
+# --8<-- [start:nested]
+def process_nested(cmd1, cmd2, cmd3):
+    with processing_priority(Priority.LOW):
+        domain.process(cmd1)  # LOW
+
+        with processing_priority(Priority.CRITICAL):
+            domain.process(cmd2)  # CRITICAL
+
+        domain.process(cmd3)  # LOW again
+
+
+# --8<-- [end:nested]
+
+
 # --8<-- [start:explicit]
 def reindex_catalog():
     domain.process(
@@ -109,5 +123,15 @@ def reindex_catalog():
 
 
 # --8<-- [end:explicit]
+
+
+# --8<-- [start:override]
+def process_urgently(cmd):
+    with processing_priority(Priority.LOW):
+        # This command uses CRITICAL despite the LOW context
+        domain.process(cmd, priority=Priority.CRITICAL)
+
+
+# --8<-- [end:override]
 
 domain.init()

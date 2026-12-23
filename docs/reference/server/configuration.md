@@ -171,8 +171,8 @@ a domain resolves to the `event_store` subscription type, and the engine turns
 | `max_retries` | int | 3 | Attempts before moving to DLQ, the first included |
 | `retry_delay_seconds` | float | 1 | Delay between retries |
 | `enable_dlq` | bool | true | Enable dead letter queue. Always off for an `event_store` subscription |
-| `dlq_retention_hours` | int \| None | inherit | Override `[server.dlq] retention_hours` (default 168) for this subscription's DLQ stream only |
-| `dlq_alert_threshold` | int \| None | inherit | Override `[server.dlq] alert_threshold` (default 100) for this subscription's DLQ stream only |
+| `dlq_retention_hours` | int \| None | inherit | Override [`[server.dlq]`](../configuration/index.md#dlq-maintenance) `retention_hours` for this subscription's DLQ stream only |
+| `dlq_alert_threshold` | int \| None | inherit | Override [`[server.dlq]`](../configuration/index.md#dlq-maintenance) `alert_threshold` for this subscription's DLQ stream only |
 | `circuit_breaker_threshold` | int | 10 | Consecutive handler failures that trip the circuit breaker OPEN |
 | `circuit_breaker_reset_seconds` | float | 60 | Seconds an OPEN breaker waits before a single HALF_OPEN probe. Must be > 0 and finite (`inf`/`nan` are rejected) |
 
@@ -180,6 +180,11 @@ a domain resolves to the `event_store` subscription type, and the engine turns
     Protean builds the subscription config for a handler without
     `dlq_retention_hours` or `dlq_alert_threshold`. The engine therefore
     applies the `[server.dlq]` values to every handler.
+
+Set these options for the whole domain under `[server.stream_subscription]`. For
+one handler, set them under `[server.subscriptions.<HandlerName>]` or in the
+handler's `subscription_config` keyword. See [Configuration
+Methods](#configuration-methods).
 
 See [Server Hardening → Circuit breaker](./hardening.md#circuit-breaker) for
 the state machine, the metric, and the trace events. See
@@ -193,13 +198,34 @@ choose values for the subscription options on this page.
 | `position_update_interval` | int | 10 | Messages between position writes |
 | `origin_stream` | string | None | Filter by origin stream category |
 
-One more setting applies to every event-store subscription in the domain. Set
-it under `[server.event_store_subscription]` in `domain.toml`. A handler or a
-profile cannot override it.
+The settings below apply to every event-store subscription in the domain. Set
+them under `[server.event_store_subscription]` in `domain.toml`. A handler or a
+profile cannot override them.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `max_tick_interval` | float | 1 | Longest wait, in seconds, between reads while a subscription finds no new messages. With `tick_interval` 0 the wait starts at 10 ms; otherwise it doubles from `tick_interval`. Each further empty read doubles it again, up to this value. A read that returns messages sets the wait back to `tick_interval`. `0` keeps the wait at `tick_interval`. A value above 0 and below `tick_interval` is ignored with a `subscription.max_tick_interval_ignored` warning. When the domain does not set it and `tick_interval` is above 1, the wait stays at `tick_interval`. A value that is not a finite number of 0 or more is ignored with a `subscription.max_tick_interval_invalid` warning, and the default applies |
+| `max_retries` | int | 3 | Recovery retries after the first failure, before the position is marked exhausted |
+| `retry_delay_seconds` | float | 1 | Delay before each recovery retry |
+| `enable_recovery` | bool | true | Record failed positions and retry them on a recovery pass. When `false`, a failed message is not retried |
+| `recovery_interval_seconds` | float | 30 | Shortest time between two recovery passes |
+| `gap_timeout_seconds` | float | 5 | How long a subscription to `$all` waits at a missing global position before it moves past it |
+| `max_tick_interval` | float | 1 | Longest wait, in seconds, between reads while a subscription finds no new messages. `0` keeps the wait at `tick_interval`. A value above 0 and below `tick_interval` is ignored with a `subscription.max_tick_interval_ignored` warning. When the domain does not set it and `tick_interval` is above 1, the wait stays at `tick_interval`. A value that is not a finite number of 0 or more is ignored with a `subscription.max_tick_interval_invalid` warning, and the default applies. See [how the wait grows](./subscription-types.md#eventstore-idle-backoff) |
+
+An event-store subscription never reads `enable_dlq`. A position that uses up
+its retries stays in the event store, where
+[`protean eventstore dlq`](../cli/data/eventstore-dlq.md) lists it.
+
+### BrokerSubscription Options
+
+A broker subscription feeds a subscriber. Set its options under
+`[server.broker_subscription]` in `domain.toml`. They apply to every subscriber
+in the domain, and a subscriber cannot override them.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `max_retries` | int | 3 | Attempts before moving to DLQ, the first included |
+| `retry_delay_seconds` | float | 1 | Delay between retries |
+| `enable_dlq` | bool | true | Move a message that uses up its attempts to the dead letter queue. When `false`, the message is dropped |
 
 ## Configuration Methods
 

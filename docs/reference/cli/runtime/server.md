@@ -93,3 +93,14 @@ the rest of the section still applies. `--log-config` and
 `PROTEAN_NO_AUTO_LOGGING`: without `--log-config`, each worker applies
 `[logging]`. See
 [Logging](../../logging.md#cli-flags) for the precedence rules.
+
+## Exit codes
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | The server stopped on a signal, or finished its `--test-mode` run. With `--workers` above 1, no worker failed before shutdown started. |
+| `1` | The server did not start, such as when no domain is found or when it refuses `--workers`. An unhandled error stopped the engine. With `--workers` above 1, a worker exited with a non-zero code before shutdown started. |
+| `2` | The command line has an unknown option or an invalid value. |
+
+A handler that fails does not change the exit code. Its message follows the
+[subscription error flow](../../../guides/server/error-handling.md#subscription-error-flows).

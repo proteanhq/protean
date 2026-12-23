@@ -1,23 +1,24 @@
-# Example values. The defaults are messages_per_tick = 50 and tick_interval = 0.01.
 [server]
-default_subscription_type = "stream"  # Enables outbox automatically
+default_subscription_type = "stream"  # Turns the outbox on
 
+# Every value below is the default.
 [outbox]
 broker = "default"         # Target broker for publishing
-messages_per_tick = 10     # Messages per processing cycle
-tick_interval = 1          # Seconds between cycles
-max_tick_interval = 30     # Adaptive backoff cap when idle (omit to disable backoff)
+external_brokers = []      # Brokers that also receive published events
+messages_per_tick = 50     # Messages per processing cycle
+tick_interval = 0.01       # Seconds between cycles
+# max_tick_interval = 30   # Longest wait of an idle processor, off when unset
 
-# Retry configuration
 [outbox.retry]
-max_attempts = 3           # Maximum retry attempts
-base_delay_seconds = 60    # Initial retry delay
-max_backoff_seconds = 3600 # Maximum retry delay
-backoff_multiplier = 2     # Exponential backoff multiplier
-jitter = true              # Add randomization to delays
+max_attempts = 3           # Failed publishes before the row is abandoned
+base_delay_seconds = 1     # Wait after the first failed publish
+max_backoff_seconds = 60   # Longest wait between publishes
+backoff_multiplier = 2     # Growth of the wait after each failure
+jitter = true              # Randomize each wait
+jitter_factor = 0.25       # Spread of the random factor
 
-# Cleanup configuration
 [outbox.cleanup]
-published_retention_hours = 168   # Keep published for 7 days
-abandoned_retention_hours = 720   # Keep abandoned for 30 days
-batch_size = 5000                 # Rows deleted per bounded cleanup batch
+published_retention_hours = 168  # Keep published rows for 7 days
+abandoned_retention_hours = 720  # Keep abandoned and discarded rows for 30 days
+cleanup_interval_ticks = 86400   # Ticks between cleanup runs
+batch_size = 5000                # Rows deleted per bounded batch

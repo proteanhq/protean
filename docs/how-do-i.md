@@ -190,8 +190,8 @@ need by what you're trying to accomplish.
 | Raise SQLAlchemy and Redis pool limits for production | [Harden the Server](./guides/server/hardening.md#raise-connection-pool-limits) |
 | Expose Kubernetes liveness and readiness probes | [Harden the Server](./guides/server/hardening.md#expose-health-probes-to-kubernetes) |
 | Add health endpoints to a FastAPI app           | [Harden the Server](./guides/server/hardening.md#fastapi-apps) |
-| Trim old DLQ entries and alert on depth         | [Harden the Server](./guides/server/hardening.md#keep-the-dlq-under-control) |
-| Override DLQ retention per handler              | [Harden the Server](./guides/server/hardening.md#keep-the-dlq-under-control) |
+| Trim old DLQ entries and alert on depth         | [Dead Letter Queues](./guides/server/dead-letter-queues.md#trim-old-entries-and-alert-on-depth) |
+| Override DLQ retention per handler              | [Dead Letter Queues](./guides/server/dead-letter-queues.md#override-per-subscription) |
 | Pick a subscription profile for a handler       | [Harden the Server](./guides/server/hardening.md#pick-a-subscription-profile) |
 | Emit per-subscription OpenTelemetry metrics     | [Harden the Server](./guides/server/hardening.md#emit-opentelemetry-metrics) |
 | Reload the server on file changes (dev)         | [Run the Server, Hot Reload](./guides/server/index.md#hot-reload-in-development) |
@@ -211,7 +211,7 @@ need by what you're trying to accomplish.
 | Purge unrecoverable DLQ messages                | [Dead Letter Queues: Purge](./guides/server/dead-letter-queues.md#purge-messages-that-will-never-succeed) |
 | Automatically trim old DLQ entries              | [Dead Letter Queues: Trim old entries and alert on depth](./guides/server/dead-letter-queues.md#trim-old-entries-and-alert-on-depth) |
 | Page on-call when a DLQ stream grows too deep   | [Dead Letter Queues: Route alerts to your paging system](./guides/server/dead-letter-queues.md#route-alerts-to-your-paging-system) |
-| Configure retry and DLQ settings                | [Error Handling](./guides/server/error-handling.md#configuration-reference) |
+| Configure retry and DLQ settings                | [Server Configuration](./reference/server/configuration.md#configuration-options-reference) |
 
 ## Check Compatibility
 

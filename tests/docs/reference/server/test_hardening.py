@@ -1,4 +1,3 @@
-import logging
 import shutil
 
 import pytest
@@ -9,7 +8,7 @@ from protean import Domain
 from protean.integrations.fastapi.health import create_health_router
 from protean.server import Engine
 from protean.server.health import HealthServer
-from tests.docs.support import DOCS_SRC, load_example
+from tests.docs.support import DOCS_SRC
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -74,24 +73,12 @@ def test_drain_timeout_sets_the_engine_drain_window(tmp_path):
     assert Engine(domain, test_mode=True).drain_timeout == 10.0
 
 
-def test_alert_callback_resolves_and_accepts_the_keyword_arguments(caplog):
-    example = load_example("reference/server/hardening/001/domain.py")
-    maintenance = Engine(example.domain, test_mode=True)._dlq_maintenance
-
-    assert maintenance.alert_callback is example.on_dlq_alert
-
-    # A callback whose parameters do not match the keyword names raises
-    # TypeError, which the maintenance task logs as callback_failed.
-    with caplog.at_level(logging.ERROR, logger="protean.server.dlq_maintenance"):
-        maintenance._invoke_callback("orders:dlq", 150, 100)
-    assert "dlq_maintenance.callback_failed" not in caplog.text
-
-
 @pytest.mark.fastapi
 def test_health_router_mounts_the_three_probe_paths():
-    example = load_example("reference/server/hardening/001/domain.py")
+    domain = Domain(name="Orders")
+    domain.init(traverse=False)
 
-    router = create_health_router(example.domain)
+    router = create_health_router(domain)
     assert {route.path for route in router.routes} == {
         "/healthz",
         "/livez",
@@ -99,7 +86,7 @@ def test_health_router_mounts_the_three_probe_paths():
     }
 
     app = FastAPI()
-    app.include_router(create_health_router(example.domain, prefix="/ops"))
+    app.include_router(create_health_router(domain, prefix="/ops"))
     client = TestClient(app)
     for path in ("/ops/healthz", "/ops/livez"):
         assert client.get(path).json() == {

@@ -95,27 +95,9 @@ stream such as `all_orders` usually reads every event on it with
 
 ### Cross-Aggregate Coordination
 
-When an `Order` event must change `Inventory`, the event handler stays with
-`Order` and subscribes to the `order` stream. It issues a command that is part
-of `Inventory`, and Inventory's command handler does the write. Take an `Order`
-that raises `OrderShipped`, and an `Inventory` that changes through a
-`ReduceStock` command:
-
-```python
---8<-- "concepts/async-processing/subscriptions/004/domain.py:model"
-```
-
-The event handler on `Order` issues the command:
-
-```python
---8<-- "concepts/async-processing/subscriptions/004/domain.py:hand_off"
-```
-
-`protean check` reports `EVENT_HANDLER_FOREIGN_EVENT` for an event handler that
-is part of `Inventory` but handles `OrderShipped`, an event owned by `Order`.
-The [event handlers guide](../../guides/consume-state/event-handlers.md#defining-an-event-handler)
-shows the full example, including the command handler that skips an order it
-has already applied.
+When an event on one aggregate's stream must change another aggregate, the
+handler issues a command to that aggregate. See [Changing Another
+Aggregate](./stream-categories.md#changing-another-aggregate) for the example.
 
 For comprehensive details on stream categories, including message organization, routing patterns, event sourcing, and best practices, see the [Stream Categories](./stream-categories.md) guide.
 
@@ -163,8 +145,7 @@ During shutdown, the engine:
 
 1. Stops the health server, so health probes fail at once.
 2. Tells each subscription to stop accepting new messages.
-3. Waits up to `drain_timeout` (10 seconds by default) for in-flight tasks and
-   cancels the rest.
+3. Waits up to `drain_timeout` for in-flight tasks and cancels the rest.
 4. Writes each event-store subscription's read position again, to record the
    handlers that finished during the wait.
 
@@ -177,21 +158,10 @@ restarts.
 
 ### EventStoreSubscription Position
 
-EventStoreSubscription stores position in the event store itself:
-
-```python
-# fragment
-# Position stream name
-f"position-{subscriber_name}-{stream_category}"
-
-# Position is stored as a message
-{
-    "data": {"position": 42},
-    "metadata": {"type": "Read", ...}
-}
-```
-
-Position is updated periodically based on `position_update_interval`.
+EventStoreSubscription writes its position to its own stream in the event store,
+once every `position_update_interval` messages. See [Position
+Tracking](../../reference/server/subscription-types.md#position-tracking) for the
+stream name and the message format.
 
 ### StreamSubscription Position
 
@@ -260,44 +230,17 @@ For unrecoverable errors:
 Messages that exhaust all retries in a stream or broker subscription are moved
 to a **Dead Letter Queue (DLQ)**, a separate stream named
 `{stream_category}:dlq`. When [priority lanes](./priority-lanes.md) are
-enabled, backfill failures go to `{stream_category}:{backfill_suffix}:dlq`. The
-suffix is `backfill` by default.
+enabled, backfill failures go to `{stream_category}:{backfill_suffix}:dlq`.
 
 Event-store subscriptions, the default type, keep exhausted positions in the
-event store and have no DLQ stream. Use
-[`protean eventstore dlq`](../../reference/cli/data/eventstore-dlq.md) to
-list, replay and purge them.
+event store and have no DLQ stream.
 
 DLQ messages retain the original payload along with metadata about the
 original stream, the failure time, the retry count, and the consumer group that
-was processing them. Protean provides two interfaces for inspecting and acting on DLQ
-messages:
+was processing them.
 
-**CLI**: The [`protean dlq`](../../reference/cli/data/dlq.md) commands let you list,
-inspect, replay, and purge DLQ messages from the terminal:
-
-```bash
-# See all failed messages
-protean dlq list --domain=my_app
-
-# Inspect a specific failure
-protean dlq inspect <dlq_id> --domain=my_app
-
-# Replay a single message back to its original stream
-protean dlq replay <dlq_id> --domain=my_app
-
-# Replay all messages for a subscription
-protean dlq replay-all --subscription=order --domain=my_app
-
-# Clear a subscription's DLQ
-protean dlq purge --subscription=order --domain=my_app
-```
-
-**Observatory**: The [Observatory
-dashboard](../../reference/server/observability.md) includes a DLQ tab that
-provides the same capabilities through a web interface. Observatory also
-offers REST API endpoints at `/api/dlq/*` for programmatic access.
-
+See [Dead Letter Queues](../../guides/server/dead-letter-queues.md) to list,
+inspect, replay and purge failed messages in either store.
 
 ## Where to go next
 

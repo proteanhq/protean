@@ -118,38 +118,3 @@ def test_the_report_handler_reads_the_all_orders_category():
         # The report handler records only the event on its own category.
         assert [event["return_id"] for event in example.report] == [returned.id]
         assert handler.current_position == placed_at
-
-
-def test_the_order_handler_reduces_stock_through_the_command():
-    example = load_example("concepts/async-processing/subscriptions/004/domain.py")
-    with _init(example):
-        inventory = example.Inventory(product_id="book-1", in_stock=100)
-        example.domain.repository_for(example.Inventory).add(inventory)
-        order = example.Order(product_id="book-1", quantity=10)
-        order.ship()
-        example.domain.repository_for(example.Order).add(order)
-
-        engine = _run_engine(example.domain)
-
-        assert (
-            engine.subscriptions[fqn(example.OrderEventHandler)].stream_category
-            == "ecommerce::order"
-        )
-        inventory = example.domain.repository_for(example.Inventory).get("book-1")
-        assert inventory.in_stock == 90
-        assert inventory.applied_order_ids == [order.id]
-
-
-def test_a_repeated_command_for_the_same_order_is_skipped():
-    example = load_example("concepts/async-processing/subscriptions/004/domain.py")
-    with _init(example):
-        inventory = example.Inventory(product_id="book-1", in_stock=100)
-        example.domain.repository_for(example.Inventory).add(inventory)
-        command = example.ReduceStock(
-            order_id="order-1", product_id="book-1", quantity=10
-        )
-        example.domain.process(command, asynchronous=False)
-        example.domain.process(command, asynchronous=False)
-
-        inventory = example.domain.repository_for(example.Inventory).get("book-1")
-        assert inventory.in_stock == 90

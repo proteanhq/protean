@@ -160,9 +160,12 @@ connection in `domain.toml`:
 ```toml
 [idempotency]
 redis_url = "redis://localhost:6379/5"
-ttl = 86400       # Success entries: 24 hours (default)
-error_ttl = 60    # Error entries: 60 seconds (default)
+ttl = 86400       # Seconds an accepted or success entry lives
+error_ttl = 60    # Seconds an error entry lives
 ```
+
+The [`idempotency` section](../../reference/configuration/index.md#idempotency)
+gives each default.
 
 Without Redis configured, `domain.process()` works normally, no deduplication
 occurs, and no errors are raised.

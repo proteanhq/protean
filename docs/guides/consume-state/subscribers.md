@@ -170,18 +170,11 @@ class PaymentSubscriber(Subscriber, stream="payments"):
 The `idempotency_key` needs the Redis idempotency store. See
 [Commands](../change-state/commands.md).
 
-An idempotent subscriber runs inside a unit of work, so `broker.publish` does
-not send the message at once. Protean stores each message the subscriber
-publishes on its marker, in the same transaction, and sends the message after
-the commit. A second write then clears the stored messages. A send can fail, or
-the process can stop before the send. The next delivery then sends the stored
-messages and skips `__call__`. Delivery of these messages is at least once.
-The next delivery sends a message again when the process stops after the send
-and before the clear, or when the clear fails. It also sends a message again
-when a later send of the same commit fails. The stored messages
-go out only on a redelivery, and
-[Exactly-once effect](../../reference/guarantees.md#exactly-once-effect) lists
-the cases that end the redeliveries.
+An idempotent subscriber runs inside a unit of work, so Protean sends the
+messages it publishes after the commit, at least once. A send that fails is
+repeated only when the payload is redelivered. See
+[Exactly-once effect](../../reference/guarantees.md#exactly-once-effect) for the
+cases that leave a message unsent.
 
 The broker's own delivery id is never used as the key, because a redelivery
 can carry a new one. A payload whose `metadata.headers.id` is missing, blank,
@@ -275,28 +268,10 @@ exceptions:
 3. The engine calls the subscriber's `handle_error` classmethod, passing:
    - The original exception that was raised
    - The message `dict` being processed when the exception occurred
-4. After `handle_error` completes, processing continues with the next message.
-5. The failed message is negatively acknowledged for potential reprocessing by
-   the broker.
 
-### Error Handler Failures
-
-The engine wraps each call to `handle_error`. When `handle_error` raises, the
-engine logs the exception as `broker.error_handler_failed`. The failed message
-then takes the same path as when `handle_error` returns, and the engine keeps
-running. `handle_error` needs no `try`/`except` of its own:
-
-```python
-# fragment
-class PaymentSubscriber(Subscriber, stream="payment_gateway"):
-    def __call__(self, payload: dict) -> None:
-        ...
-
-    @classmethod
-    def handle_error(cls, exc: Exception, message: dict) -> None:
-        # Recovery logic that might itself raise
-        ...
-```
+See [Custom error handling](../server/error-handling.md#custom-error-handling)
+for what happens to the message afterwards, and when `handle_error` itself
+raises.
 
 ### Best Practices
 

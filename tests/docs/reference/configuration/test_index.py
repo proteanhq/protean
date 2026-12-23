@@ -1,3 +1,6 @@
+import itertools
+import re
+import tomllib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -461,27 +464,55 @@ def test_server_per_handler_dlq_overrides_resolve(load_toml):
     assert order.dlq_alert_threshold == 25
 
 
-def test_outbox_values(load_toml):
+def _table_defaults(marker: str) -> dict[str, object]:
+    """Map each key to its Default cell in the first table after `marker`."""
+    page = (REPO_ROOT / "docs/reference/configuration/index.md").read_text()
+    assert page.count(marker) == 1, marker
+    lines = page.split(marker)[1].splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("| Key "))
+    rows = itertools.takewhile(lambda line: line.startswith("|"), lines[start + 2 :])
+
+    defaults = {}
+    for row in rows:
+        key, _, default, _ = (
+            cell.strip().strip("`") for cell in re.split(r"(?<!\\)\|", row)[1:-1]
+        )
+        defaults[key] = (
+            None if default == "None" else tomllib.loads(f"value = {default}")["value"]
+        )
+    return defaults
+
+
+@pytest.mark.parametrize(
+    ("marker", "section"),
+    [
+        ("\n`[outbox]` keys:\n", ("outbox",)),
+        ("\n`[outbox.retry]` keys:\n", ("outbox", "retry")),
+        ("\n`[outbox.cleanup]` keys:\n", ("outbox", "cleanup")),
+        ("\n#### Version Retry\n", ("server", "version_retry")),
+        ("\n#### Transient Retry\n", ("server", "transient_retry")),
+    ],
+)
+def test_the_tables_state_every_default(no_env, marker, section):
+    config = Domain(name="Defaults").config
+    for key in section:
+        config = config[key]
+    # A nested table, such as `[outbox.retry]`, has a table of its own.
+    expected = {k: v for k, v in config.items() if not isinstance(v, dict)}
+
+    assert _table_defaults(marker) == expected
+
+
+def test_the_outbox_sample_states_the_defaults(load_toml):
     domain = load_toml("outbox.toml")
     outbox = domain.config["outbox"]
 
     assert domain.config["server"]["default_subscription_type"] == "stream"
     assert domain.has_outbox is True
-    assert outbox["broker"] == "default"
-    assert outbox["messages_per_tick"] == 10
-    assert outbox["tick_interval"] == 1
-    assert outbox["max_tick_interval"] == 30
-    assert outbox["retry"] == {
-        "max_attempts": 3,
-        "base_delay_seconds": 60,
-        "max_backoff_seconds": 3600,
-        "backoff_multiplier": 2,
-        "jitter": True,
-        "jitter_factor": 0.25,
-    }
-    assert outbox["cleanup"]["published_retention_hours"] == 168
-    assert outbox["cleanup"]["abandoned_retention_hours"] == 720
-    assert outbox["cleanup"]["batch_size"] == 5000
+    sample = tomllib.loads((EXAMPLES / "outbox.toml").read_text())["outbox"]
+    defaults = Domain(name="Defaults").config["outbox"]
+    # The sample shows `max_tick_interval` commented out, because it is unset.
+    assert sample | {"max_tick_interval": None} == defaults
 
     # The engine builds one outbox processor from these values for each
     # provider that stores an aggregate.
@@ -494,13 +525,10 @@ def test_outbox_values(load_toml):
     assert processors
     for processor in processors.values():
         assert processor.broker_provider_name == "default"
-        assert processor.messages_per_tick == 10
-        assert processor.tick_interval == 1
-        assert processor.max_tick_interval == 30
+        assert processor.messages_per_tick == outbox["messages_per_tick"]
+        assert processor.tick_interval == outbox["tick_interval"]
         assert processor.retry_policy == RetryPolicy.from_config(outbox["retry"])
-        assert processor.cleanup_config["published_retention_hours"] == 168
-        assert processor.cleanup_config["abandoned_retention_hours"] == 720
-        assert processor.cleanup_config["batch_size"] == 5000
+        assert processor.cleanup_config == outbox["cleanup"]
 
 
 def test_outbox_is_off_without_a_stream_subscription_type(no_env):

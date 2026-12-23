@@ -199,11 +199,8 @@ Error handling differs between synchronous and asynchronous command processing:
 
 - **Asynchronous** (default): The Protean Engine catches exceptions during
   background processing and invokes the handler's `handle_error` class method
-  (if defined). The engine then reports the message as failed, and the
-  subscription's retry settings decide whether the message runs again.
-  `handle_error` runs on each failed attempt. Since
-  there is no caller waiting for a response, the `handle_error` hook is the
-  only mechanism for custom error recovery. See
+  (if defined). Since there is no caller waiting for a response, the
+  `handle_error` hook is the only mechanism for custom error recovery. See
   [Subscription error flows](../server/error-handling.md#subscription-error-flows)
   for each subscription type's retries and its dead-letter queue.
 
@@ -222,25 +219,10 @@ You can define a `handle_error` class method in your command handler to handle e
 3. The engine calls the command handler's `handle_error` method, passing:
    - The original exception that was raised
    - The command message being processed when the exception occurred
-4. After `handle_error` returns, the engine reports the message as failed. The
-   subscription's retry settings decide whether the message runs again, and
-   `handle_error` runs on each failed attempt.
 
-### Handling Errors in the Error Handler
-
-If an exception occurs within the `handle_error` method itself, the Protean Engine catches that exception too, logs it, and keeps running.
-
-```python
-# fragment
-@classmethod
-def handle_error(cls, exc: Exception, message):
-    try:
-        # Potentially risky error handling logic
-        ...
-    except Exception as error_exc:
-        # The handler catches this secondary exception and logs it itself
-        logger.error(f"Error in error handler: {error_exc}")
-```
+See [Custom error handling](../server/error-handling.md#custom-error-handling)
+for what happens to the message afterwards, and when `handle_error` itself
+raises.
 
 ### Best Practices
 
@@ -260,28 +242,15 @@ per handler with `retries`:
 --8<-- "guides/change-state/command-handlers/004/domain.py:handler"
 ```
 
-Each attempt opens its own Unit of Work, so a failed attempt is rolled back
-cleanly before the next one. Some handlers run inside an outer Unit of Work,
-such as another handler or a use case that calls `domain.process()`
-synchronously. Such a handler does not retry and ignores its own `retries` and
-`retry_exceptions`. Its exception propagates to the outermost handler, which
-re-runs the whole chain in a fresh Unit of Work when its own policy covers the
-exception. Otherwise the exception reaches the caller. Protean retries only the
-exceptions that count as transient, which by default are `ConnectionError`,
-`TimeoutError`, and `SendError`. Narrow or widen the set with
-`retry_exceptions`:
+`retry_exceptions` replaces the exceptions that count as transient:
 
 ```python
 --8<-- "guides/change-state/command-handlers/005/domain.py:handler"
 ```
 
-Transient retry is separate from the version-conflict (OCC) retry for
-`ExpectedVersionError`. The two combine, each with its own attempt budget.
-Transient retry is opt-in and disabled unless `retries` is set or
-`server.transient_retry` is enabled. The same options work on event
-handlers. See
-[`server.transient_retry`](../../reference/configuration/index.md) for the
-domain-wide defaults.
+[Transient retry](../server/error-handling.md#transient-retry) covers what each
+attempt rolls back, how a nested handler behaves, and how to turn the retry on
+for the whole domain.
 
 ## Testing Command Handlers
 

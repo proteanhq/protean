@@ -267,10 +267,8 @@ Use explicit stream categories when the default doesn't align with your domain l
 
 ### 5. Change Another Aggregate Through a Command
 
-By default, a handler subscribes to the stream of the aggregate it is part of. When an
-event must change a different aggregate, the handler issues a command to that
+When an event must change a different aggregate, issue a command to that
 aggregate, as shown in [Changing Another Aggregate](#changing-another-aggregate).
-Each aggregate then changes only through its own command handler.
 
 ### 6. Avoid Generic Names
 
@@ -311,12 +309,8 @@ Each handler subscribes to the `order` stream category independently.
 
 ### Pattern 3: Cross-Aggregate Event Propagation
 
-One aggregate reacting to another's events. The event handler stays with
-`Order` and issues a command that `Inventory` handles:
-
-```python
---8<-- "concepts/async-processing/stream-categories/011/domain.py:cross_aggregate"
-```
+One aggregate reacts to another's events through a command. See [Changing Another
+Aggregate](#changing-another-aggregate) for the example.
 
 ### Pattern 4: Multi-Aggregate Projections
 

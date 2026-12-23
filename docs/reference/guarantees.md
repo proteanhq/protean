@@ -198,9 +198,9 @@ store.
 | **Retry** | None | Up to `max_retries` on a recovery pass |
 | **Terminal state** | The error reaches the caller | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
 
-The defaults below (`position_update_interval` 10, `max_retries` 3,
-`recovery_interval_seconds` 30, `gap_timeout_seconds` 5) belong to the base
-profile. Server profiles can override them.
+See [EventStoreSubscription
+Options](server/configuration.md#eventstoresubscription-options) for the default
+of each setting named below.
 
 ### Synchronous handlers
 
@@ -260,7 +260,8 @@ You can opt in at three places:
   again ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)). On the
   in-memory provider the check covers every recorded message, but no unique
   index backs it, so it gives no protection against concurrent delivery.
-  Markers older than the retention window (7 days by default) are pruned when
+  Markers older than the
+  [retention window](configuration/index.md#consume_idempotency) are pruned when
   an operator runs [`protean idempotency cleanup`](cli/data/idempotency.md),
   and a redelivery after that is applied again.
 - **Subscribers**: `class X(Subscriber, idempotent=True)` records
@@ -275,16 +276,18 @@ You can opt in at three places:
   `protean idempotency cleanup` run prunes its markers
   ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)).
 - **Commands**: A command with an `idempotency_key` is deduplicated against
-  the idempotency store, and only when that store is active. Successful entries
-  expire after 24 hours and failed ones after 60 seconds, so a failed command
-  can be retried sooner.
+  the idempotency store, and only when that store is active. Accepted and
+  successful entries expire after `ttl`, and failed ones after `error_ttl`. See
+  [`idempotency`](configuration/index.md#idempotency) for both keys.
 
 An idempotent projector or subscriber stores each broker message it publishes
 on its marker, in the same transaction, and sends the message after the
-commit. A redelivery that finds stored messages sends them and skips the
-handler. Each stored message is sent at least once while Protean still
-redelivers the message that triggered it. The stored messages stay unsent once
-the redeliveries end or the marker is gone:
+commit. A second write then clears the stored messages. A redelivery that finds
+stored messages sends them and skips the handler. Each stored message is sent
+at least once while Protean still redelivers the message that triggered it. A
+message is sent again when the process stops between the send and the clear,
+when the clear fails, or when a later send of the same commit fails. The stored
+messages stay unsent once the redeliveries end or the marker is gone:
 
 - **Retries run out**: After `max_retries` attempts, a broker subscription or
   an unpartitioned stream subscription moves the message to the dead-letter
@@ -296,6 +299,8 @@ the redeliveries end or the marker is gone:
   `enable_recovery=False` moves past the failed message.
 - **Cleanup runs**: `protean idempotency cleanup` deletes a marker older than
   the retention window, with the messages it holds.
+- **A projection is rebuilt**: A [rebuild](cli/data/projection.md) deletes the
+  projector's markers with the messages they hold.
 
 ### Subscription ordering
 
@@ -339,7 +344,7 @@ up.
 | **Delivery** | At-least-once to the broker |
 | **Ordering** | By priority, then write order within a priority |
 | **Deduplication** | One row per `(message_id, target_broker)` |
-| **Terminal state** | `abandoned` after `[outbox.retry].max_attempts` (default 3) with exponential backoff |
+| **Terminal state** | `abandoned` after [`[outbox.retry].max_attempts`](configuration/index.md#outbox) failed publishes, with exponential backoff |
 | **Crash recovery** | A startup sweep rebuilds missing internal rows of event-sourced aggregates' events from the event store |
 
 ### Outbox ordering

@@ -129,21 +129,8 @@ to HTTP status codes in FastAPI:
 --8<-- "guides/domain-behavior/error-handling/003/domain.py:fastapi"
 ```
 
-| Exception | HTTP Status | Response body |
-|-----------|:-----------:|---------------|
-| `ValidationError` | 400 | `{"error": {"field": ["message"]}}` |
-| `InvalidDataError` | 400 | `{"error": {"field": ["message"]}}` |
-| `ValueError` | 400 | `{"error": "message"}` |
-| `ObjectNotFoundError` | 404 | `{"error": "message"}` |
-| `InvalidStateError` | 409 | `{"error": "message"}` |
-| `InvalidOperationError` | 422 | `{"error": "message"}` |
-
-`register_exception_handlers` registers no handler for `ExpectedVersionError`,
-so FastAPI returns 500 for it. To return 409, the application registers its
-own handler for `ExpectedVersionError`.
-
-When a domain context is active, the response body also carries a
-`correlation_id` that matches the `X-Correlation-ID` response header.
+See [Exception mapping](../fastapi/index.md#exception-mapping) for the HTTP
+status and the response body of each exception.
 
 Your endpoints don't need try/except blocks:
 

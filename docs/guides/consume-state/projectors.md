@@ -162,16 +162,11 @@ the option; run `protean db setup` to create it. See
 [ADR-0017](../../adr/0017-consume-side-idempotency-for-projectors.md) for the
 design and its boundaries.
 
-A handler method that publishes to a broker has its messages sent after the
-commit. Protean stores those messages on the marker, in the same transaction,
-and clears them once they are sent. A send can fail, or the process can stop
-before the send. The redelivery then sends the stored messages and skips the
-handler method. Delivery of these messages is at least once. The stored
-messages go out only on a redelivery, and
-[Exactly-once effect](../../reference/guarantees.md#exactly-once-effect) lists
-the cases that end the redeliveries. A
-[projection rebuild](../../reference/cli/data/projection.md) deletes the
-projector's markers with the messages they hold.
+Protean sends the messages a handler method publishes to a broker after the
+commit, at least once. A send that fails is repeated only when the event is
+redelivered. See
+[Exactly-once effect](../../reference/guarantees.md#exactly-once-effect) for the
+cases that leave a message unsent.
 
 Keep three boundaries in mind:
 
@@ -189,8 +184,8 @@ Keep three boundaries in mind:
 - **Markers accumulate**: One row is written per `(message_id, handler)`. Prune
   markers older than your redelivery/recovery window by running
   `protean idempotency cleanup` periodically (from cron). The retention window
-  and batch size come from `[consume_idempotency.cleanup]` (default 7 days /
-  5000 rows). Renaming a projector method changes its `handler` identity,
+  and batch size come from
+  [`[consume_idempotency.cleanup]`](../../reference/configuration/index.md#consume_idempotency). Renaming a projector method changes its `handler` identity,
   orphaning its old markers, which the same cleanup eventually removes.
 
 ## Transient-failure retries
@@ -198,7 +193,7 @@ Keep three boundaries in mind:
 A projector can retry a handler method *in place* when it fails with a
 transient exception, before the message is ever re-delivered or routed to the
 DLQ. Set `retries` (and optionally `backoff` / `retry_exceptions`) on the
-projector, exactly as on [event handlers](event-handlers.md#transient-failure-retries):
+projector:
 
 ??? example "The elements this example uses"
 
@@ -210,14 +205,12 @@ projector, exactly as on [event handlers](event-handlers.md#transient-failure-re
 --8<-- "guides/consume-state/projectors/005/domain.py:projector"
 ```
 
-Each attempt runs in a fresh Unit of Work, so a partial read-model write from a
-failed attempt is rolled back before the next one begins. This retry is the
-natural fix for a concurrency race in which a level-triggered event is
-delivered twice and both runs take the create path for the same read-model key.
-The losing run hits a primary-key conflict (a `TransactionError`, which the
-version/OCC retry does *not* cover). Adding `TransactionError` to
-`retry_exceptions` lets the losing run retry instead of aborting the command
-under `event_processing=sync`.
+This retry is the natural fix for a concurrency race in which a level-triggered
+event is delivered twice and both runs take the create path for the same
+read-model key. The losing run hits a primary-key conflict (a
+`TransactionError`, which the version/OCC retry does *not* cover). Adding
+`TransactionError` to `retry_exceptions` lets the losing run retry instead of
+aborting the command under `event_processing=sync`.
 
 The retry re-runs the *same* handler, so the runs converge automatically only
 if the handler re-checks existence each time. Write the handler as an
@@ -226,10 +219,9 @@ instead of an unconditional `repo.add(...)`. On the retry the winning run's
 record is now visible, so the handler takes the update path and
 commits cleanly.
 
-The behaviour is identical to event and command handlers: it is opt-in and
-disabled unless `retries` is set or `server.transient_retry` is enabled. See
-[`server.transient_retry`](../../reference/configuration/index.md) for
-domain-wide defaults.
+[Transient retry](../server/error-handling.md#transient-retry) covers which
+exceptions count as transient, what each attempt rolls back, and how to turn the
+retry on for the whole domain.
 
 ## Event Ordering
 

@@ -67,43 +67,17 @@ priority. The framework handles the rest.
 
 ## How Protean Supports It
 
-Protean supports priority lanes through three mechanisms:
+The `processing_priority()` context manager tags the commands in its block, and
+the events they produce carry that priority into the outbox. The outbox
+publishes low-priority events to the backfill stream, and the Engine reads that
+stream only when the primary one is empty. The handlers stay as they are.
 
-### 1. Processing Priority Context
-
-The `processing_priority()` context manager tags all commands processed within
-a block with a specific priority. Events produced by those commands inherit the
-priority in their outbox records:
-
-```python
-# fragment
-from protean.utils.processing import processing_priority, Priority
-
-with processing_priority(Priority.LOW):
-    domain.process(SomeCommand(...))  # Events get priority=-50
-```
-
-### 2. OutboxProcessor Routing
-
-The OutboxProcessor checks each message's priority against a configurable
-threshold (default: 0). Messages below the threshold are published to the
-backfill stream (here `identity::customer:backfill`) instead of the primary
-stream (`identity::customer`).
-
-### 3. StreamSubscription Draining
-
-The Engine's StreamSubscription reads from the primary stream first (non-blocking).
-Only when the primary stream is empty does it make one blocking read that waits
-on both streams (capped at 1 second). Production events are read first. A
-production event can still wait for one backfill batch that is already in
-progress, because the subscription handles the whole batch before its next
-primary read.
-
-No handler changes are needed. The same projector processes events identically
-regardless of which lane they arrived on.
-
-For the full configuration and priority level reference, see
-[Priority Lanes](../concepts/async-processing/priority-lanes.md).
+A production event can still wait for one backfill batch that is already in
+progress. See [How Priority Lanes
+Work](../concepts/async-processing/priority-lanes.md#how-priority-lanes-work) for
+the mechanism and [Priority
+Levels](../concepts/async-processing/priority-lanes.md#priority-levels) for the
+values.
 
 ---
 
@@ -149,7 +123,7 @@ python migrate_loyalty_tiers.py
    outbox record.
 
 2. **The OutboxProcessor** reads these outbox records and checks
-   `message.priority < threshold` (default threshold is 0). Since -50 < 0, the
+   `message.priority < threshold`. With the threshold at 0 in this domain, the
    events are published to `identity::customer:backfill` instead of
    `identity::customer`.
 
@@ -163,32 +137,16 @@ python migrate_loyalty_tiers.py
 
 ### Monitoring During the Migration
 
-Watch the consumer groups on both streams to track progress:
-
-```bash
-# Primary -- lag should stay near 0 during migration
-redis-cli XINFO GROUPS identity::customer
-
-# Backfill -- lag grows during migration, then drains
-redis-cli XINFO GROUPS identity::customer:backfill
-```
-
-`lag` (Redis 7 and later) is the number of entries the group has not read
-yet. `pending` is the number it has read but not acknowledged. When both are
-`0` for every group on the backfill stream, every event published to it has
-been handled. `XLEN` does not tell you this: it counts every entry still
-stored in the stream, read or not.
-
-Zero lag does not mean the migration succeeded. Outbox records may still be
-waiting to be published, and a message whose handler failed is acknowledged
-once it moves to the dead-letter stream (`identity::customer:backfill:dlq`).
-Treat the migration as done only when the outbox has no unpublished records
-and the dead-letter stream holds no migration events.
+Watch the consumer groups of `identity::customer` and
+`identity::customer:backfill` to track progress. [Verify That Routing
+Works](../guides/server/using-priority-lanes.md#verify-that-routing-works) has the
+commands, what `lag` and `pending` mean, and how to tell that every event
+succeeded.
 
 If you are running the [Observatory](../reference/server/observability.md),
 `outbox.published` traces show each migration event as it is published. Their
 `stream` field is the stream category (`identity::customer`), not the backfill
-stream, so use `XINFO GROUPS` above to confirm which lane the events went to.
+stream, so use `XINFO GROUPS` to confirm which lane the events went to.
 
 ---
 
