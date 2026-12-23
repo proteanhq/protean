@@ -258,6 +258,7 @@ A command handler can select its own subscription type. Select `stream` for a
 command handler only in a domain whose `default_subscription_type` is
 `"stream"`. That setting turns on the outbox. In any other domain, the server
 never receives the handler's asynchronous commands.
+[Issue 3043](https://github.com/proteanhq/protean/issues/3043) tracks this limit.
 
 To run the Protean server for processing asynchronous commands, use the CLI:
 
