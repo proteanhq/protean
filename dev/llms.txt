@@ -206,6 +206,7 @@ Protean is an opinionated Python framework for building event-driven application
 - [Ports &amp; Adapters Architecture](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/index.md)
 - [Behavioral analysis](https://docs.proteanhq.com/dev/concepts/protean-check/behavioral-analysis/index.md)
 - [ADAPTER_CALL_IN_DOMAIN](https://docs.proteanhq.com/dev/concepts/protean-check/rules/adapter-call-from-domain/index.md)
+- [ENUM_COMPARED_WITH_RAW_VALUE](https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/index.md)
 - [UNBOUNDED_INDEXED_STRING](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/index.md)
 - [UNINDEXED_FILTER_PATH](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unindexed-filter-path/index.md)
 

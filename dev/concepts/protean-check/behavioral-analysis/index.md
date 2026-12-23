@@ -10,13 +10,13 @@ The substrate is machinery for Protean's own diagnostic rules. Nothing in `prote
 
 Each layer builds on the one below it, and every layer **fails open**: a class with no source, or a body it cannot analyze, yields an empty result rather than raising, so one unreadable module never aborts a diagnostics pass.
 
-| Layer              | What it answers                                                                        |
-| ------------------ | -------------------------------------------------------------------------------------- |
-| `SourceProvider`   | Parse a module to an `ast.Module`, once, cached.                                       |
-| `ElementIndex`     | Which classes and methods exist, and each method's role.                               |
-| `SymbolResolver`   | What fully-qualified name does a name or attribute chain resolve to?                   |
-| `FactCatalog`      | What does one method body do; its calls, attribute reads/writes, and constructions?    |
-| `DataflowAnalyzer` | How do names and blocks flow inside one body, def-use, ordering, `with`/loop coverage? |
+| Layer              | What it answers                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `SourceProvider`   | Parse a module to an `ast.Module`, once, cached.                                                 |
+| `ElementIndex`     | Which classes and methods exist, and each method's role.                                         |
+| `SymbolResolver`   | What fully-qualified name does a name or attribute chain resolve to?                             |
+| `FactCatalog`      | What does one method body do; its calls, attribute reads/writes, constructions, and comparisons? |
+| `DataflowAnalyzer` | How do names and blocks flow inside one body, def-use, ordering, `with`/loop coverage?           |
 
 ## The view
 

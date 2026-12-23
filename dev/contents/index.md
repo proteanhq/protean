@@ -380,6 +380,7 @@ Architectural theory and the building blocks of domain-driven systems.
 - [`ADAPTER_CALL_IN_DOMAIN`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/adapter-call-from-domain/index.md): A domain element method that calls a concrete adapter under `protean.adapters`.
 - [`UNBOUNDED_INDEXED_STRING`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/index.md): An aggregate field that is both indexed and an unbounded string.
 - [`UNINDEXED_FILTER_PATH`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unindexed-filter-path/index.md): An aggregate field that a repository query filters on and no declared index covers.
+- [`ENUM_COMPARED_WITH_RAW_VALUE`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/index.md): A method that compares an Enum field with a raw value, such as a text or an `int`.
 
 ______________________________________________________________________
 

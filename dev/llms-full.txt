@@ -1423,6 +1423,7 @@ ______________________________________________________________________
 | [`ES_STATE_CHANGED_OUTSIDE_APPLY`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-state-changed-outside-apply) | error   | Method of an event-sourced aggregate, or of an entity inside one, that changes a field outside an `@apply` method. Protean raises `IncorrectUsageError` if the method runs outside an `@apply` method. |
 | [`VALUE_OBJECT_MUTABLE_FIELD`](https://docs.proteanhq.com/dev/reference/fitness-functions/#value-object-mutable-field)         | warning | Value object with a `List`, `Set` or `Dict` field (breaks immutability).                                                                                                                               |
 | [`POST_INIT_NEVER_CALLED`](https://docs.proteanhq.com/dev/reference/fitness-functions/#post-init-never-called)                 | warning | Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits `__post_init__`, which Protean never calls.                                             |
+| [`ENUM_COMPARED_WITH_RAW_VALUE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#enum-compared-with-raw-value)     | warning | Method that compares an Enum field with a raw value, such as `self.status == "shipped"`.                                                                                                               |
 | [`AGGREGATE_TOO_LARGE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#aggregate-too-large)                       | info    | Aggregate exceeding `[lint].aggregate_size_limit` entities.                                                                                                                                            |
 | [`HANDLER_TOO_BROAD`](https://docs.proteanhq.com/dev/reference/fitness-functions/#handler-too-broad)                           | info    | Handler exceeding `[lint].handler_breadth_limit` message types.                                                                                                                                        |
 | [`EVENT_WITHOUT_DATA`](https://docs.proteanhq.com/dev/reference/fitness-functions/#event-without-data)                         | info    | Event with no fields.                                                                                                                                                                                  |
@@ -52540,13 +52541,13 @@ The substrate is machinery for Protean's own diagnostic rules. Nothing in `prote
 
 Each layer builds on the one below it, and every layer **fails open**: a class with no source, or a body it cannot analyze, yields an empty result rather than raising, so one unreadable module never aborts a diagnostics pass.
 
-| Layer              | What it answers                                                                        |
-| ------------------ | -------------------------------------------------------------------------------------- |
-| `SourceProvider`   | Parse a module to an `ast.Module`, once, cached.                                       |
-| `ElementIndex`     | Which classes and methods exist, and each method's role.                               |
-| `SymbolResolver`   | What fully-qualified name does a name or attribute chain resolve to?                   |
-| `FactCatalog`      | What does one method body do; its calls, attribute reads/writes, and constructions?    |
-| `DataflowAnalyzer` | How do names and blocks flow inside one body, def-use, ordering, `with`/loop coverage? |
+| Layer              | What it answers                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `SourceProvider`   | Parse a module to an `ast.Module`, once, cached.                                                 |
+| `ElementIndex`     | Which classes and methods exist, and each method's role.                                         |
+| `SymbolResolver`   | What fully-qualified name does a name or attribute chain resolve to?                             |
+| `FactCatalog`      | What does one method body do; its calls, attribute reads/writes, constructions, and comparisons? |
+| `DataflowAnalyzer` | How do names and blocks flow inside one body, def-use, ordering, `with`/loop coverage?           |
 
 ## The view
 
@@ -52683,6 +52684,143 @@ To adopt the rule on a codebase with pre-existing violations, grandfather the fi
 [lint]
 check_adapter_calls = true
 suppressions = { ADAPTER_CALL_IN_DOMAIN = 3 }
+```
+
+# ENUM_COMPARED_WITH_RAW_VALUE
+
+|              |                                |
+| ------------ | ------------------------------ |
+| **Code**     | `ENUM_COMPARED_WITH_RAW_VALUE` |
+| **Category** | `aggregate_design`             |
+| **Level**    | `warning`                      |
+
+## What it flags
+
+The rule flags a method that compares an Enum field with a raw value. A field annotated with an Enum class, such as `status: OrderStatus`, holds an `OrderStatus` member. A test such as `self.status == "shipped"` compares that member with a text. A plain Enum member never equals its value, so the test is always false.
+
+The rule reads `==` and `!=` with the field on either side, and `in` and `not in` with the field on the left. The other operand is one of these:
+
+- a text or `int` literal, such as `"shipped"`, `2` or `-1`.
+- a `<Enum>.<MEMBER>.value` expression, such as `OrderStatus.SHIPPED.value`.
+- a list, tuple or set literal that holds at least one of the above, for `in` and `not in`.
+
+The rule reports one finding for each comparison. A chain such as `"draft" == self.status == "shipped"` gives one finding for each adjacent pair. The message names the member that holds each value, such as `OrderStatus.SHIPPED` for `"shipped"`. For a value that no member holds, the message says so and lists the members of the Enum.
+
+The finding's suggestion rewrites the comparison with the members. The rule gives it only when a member holds every value and the rule reads every item of the list, tuple or set. Otherwise the suggestion states the general fix. The suggestion names the Enum as its own module defines it, such as `OrderStatus`, or `Shelving.Shelf` for an Enum nested in a class. It uses that name even where the module that compares the field imports the Enum under another name.
+
+The rule reports a `StrEnum` or `IntEnum` field too. Such a member does equal its value, so the comparison works. The rule still reports it, so that every Enum field is compared in one form.
+
+## Scope and limits
+
+The rule checks a field read through `self` in the element's own methods, including a field the element inherits. The rule reads the field's type from the element class. It skips these cases and reports nothing for them:
+
+- A comparison through a local variable, a constructor's result or a call's result, such as `order.status == "shipped"` in a command handler. Static analysis gives a local variable no type.
+- `self.status.value == "shipped"`. This test compares the stored value with a text and works as written.
+- A field declared with `Status(OrderStatus)` or `String(choices=OrderStatus)`. Such a field holds text.
+- A `<Name>.<MEMBER>.value` expression whose `<Name>.<MEMBER>` resolves to no Enum member in an imported module, or to a member whose value is no text or `int`.
+- A `<Name>.<MEMBER>.value` expression whose `<Name>` is a parameter of the method or a name the method assigns.
+- A comparison where the method rebinds `self`, such as `[self.status == "shipped" for self in others]`.
+- A comparison in a method whose `self` is not the element instance, such as a static method with a parameter named `self`.
+- An element with no fields, such as a command handler or a repository, and a name that is no field, such as a property.
+- A comparison inside a nested function or a lambda.
+- A comparison in a method the element inherits from a mixin or another class that is not registered with the domain.
+
+A text never equals an `int`, so `"2"` matches no member of an Enum whose values are `int`.
+
+## Example
+
+Flagged. The method compares the `status` field with a text:
+
+```
+from enum import Enum
+
+from protean import Aggregate, Domain
+from protean.fields import Identifier
+
+domain = Domain(name="app")
+
+
+class OrderStatus(Enum):
+    DRAFT = "draft"
+    SHIPPED = "shipped"
+
+
+class Order(Aggregate):
+    order_id = Identifier(identifier=True)
+    status: OrderStatus = OrderStatus.DRAFT
+
+    def is_shipped(self) -> bool:
+        # `status` holds an OrderStatus member, which never equals the text
+        # "shipped" -> ENUM_COMPARED_WITH_RAW_VALUE
+        return self.status == "shipped"
+```
+
+`protean check` reports:
+
+```
+Method `is_shipped` of `Order` compares Enum field `status` with a raw value (line 22), and the field holds a member of `OrderStatus`: `"shipped"` is the value of `OrderStatus.SHIPPED`.
+```
+
+Compliant. The method compares the field with the member:
+
+```
+from enum import Enum
+
+from protean import Aggregate, Domain
+from protean.fields import Identifier
+
+domain = Domain(name="app")
+
+
+class OrderStatus(Enum):
+    DRAFT = "draft"
+    SHIPPED = "shipped"
+
+
+class Order(Aggregate):
+    order_id = Identifier(identifier=True)
+    status: OrderStatus = OrderStatus.DRAFT
+
+    def is_shipped(self) -> bool:
+        return self.status == OrderStatus.SHIPPED
+```
+
+## How to fix
+
+- Compare the field with the member the message names, such as `self.status == OrderStatus.SHIPPED`.
+- When no member holds the value, add the member to the Enum or correct the value.
+
+## Suppressing
+
+Suppress the rule for one element with `suppress_checks`:
+
+```
+from enum import Enum
+
+from protean import Aggregate, Domain
+from protean.fields import Identifier
+
+domain = Domain(name="app")
+
+
+class OrderStatus(Enum):
+    DRAFT = "draft"
+    SHIPPED = "shipped"
+
+
+class Order(Aggregate, suppress_checks=["ENUM_COMPARED_WITH_RAW_VALUE"]):
+    order_id = Identifier(identifier=True)
+    status: OrderStatus = OrderStatus.DRAFT
+
+    def is_shipped(self) -> bool:
+        return self.status == "shipped"
+```
+
+Or allow a fixed number of existing findings with the `[lint]` table:
+
+```
+[lint.suppressions]
+ENUM_COMPARED_WITH_RAW_VALUE = 5   # allow the first 5 findings, fail on the 6th
 ```
 
 # UNBOUNDED_INDEXED_STRING
@@ -74492,6 +74630,21 @@ class EmailAddress(ValueObject):
 
 The rule reads the class and never the method bodies. A `model_post_init` override that calls `super().model_post_init(context)` and then `self.__post_init__()` makes the method run, and the rule still reports the element. Add `POST_INIT_NEVER_CALLED` to the element's `suppress_checks` option in that case. The option does not pass from an abstract base to its subclasses, so set it on each concrete element.
 
+### ENUM_COMPARED_WITH_RAW_VALUE
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `warning`          |
+
+**Why.** A field annotated with an Enum class holds an Enum member. A plain Enum member never equals its value, so `self.status == "shipped"` is always false. A `StrEnum` or `IntEnum` member equals its value, and the check reports it too, so every Enum field is compared in one form.
+
+**Fix.** Compare the field with the Enum member, such as `self.status == OrderStatus.SHIPPED`. When no member holds the value, add the member or correct the value.
+
+The check reads `==`, `!=`, `in` and `not in` tests of `self.<field>` in an element's own methods. The other operand is a text or `int` literal, a `<Enum>.<MEMBER>.value` expression, or a list, tuple or set literal of those.
+
+See the [ENUM_COMPARED_WITH_RAW_VALUE reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/index.md) for the exact scope and the cases the check skips.
+
 ### AGGREGATE_TOO_LARGE
 
 |              |                    |
@@ -94422,6 +94575,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`protean new` drops the `migrate` target and lists empty folders**   | A project that `protean new` generates has no `migrate` Makefile target, so `make migrate` stops with "No rule to make target". The `--dry-run` list and the `create_project` return value include empty folders with a trailing `/`.                                                                                                                     | Run `make db-migrate m="message"` and `make db-upgrade` on a SQL project ([Schema migrations](https://docs.proteanhq.com/dev/reference/cli/project/new/#schema-migrations)). Skip or handle list entries that end in `/`.                                                                                                                                                                                                                                                                                                    |
 | **`protean check` reads imports inside a method**                      | `protean check` resolves names imported inside a method, so a domain that imports inside methods can get new or fewer findings. `protean ir check` reports a materialized IR as stale.                                                                                                                                                                    | Run `protean check` and fix or suppress each new finding. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **`protean check` reports a `__post_init__` method**                   | `protean check` reports the warning `POST_INIT_NEVER_CALLED` for each concrete element that defines or inherits `__post_init__`. At the default `[lint].level = "warn"` the run exits `1`, and `protean ir check` reports the IR as stale.                                                                                                                | On an aggregate, entity or value object, move each validation rule into an `@invariant.post` method. On a command, event, query, projection or process manager, state the rule as a field option such as `required` or `max_length`. Move other setup into a field default or into the code that creates the element, or suppress the finding. See [Fitness functions](https://docs.proteanhq.com/dev/reference/fitness-functions/#post-init-never-called). Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). |
+| **`protean check` reports an Enum field compared with a raw value**    | `protean check` reports the warning `ENUM_COMPARED_WITH_RAW_VALUE` for each method comparison of an Enum field with a raw value, such as `self.status == "shipped"`. At the default `[lint].level = "warn"` the run exits `1`, and `protean ir check` reports the IR as stale.                                                                            | Compare the field with the member the message names, such as `self.status == OrderStatus.SHIPPED`, or suppress the finding. See [Fitness functions](https://docs.proteanhq.com/dev/reference/fitness-functions/#enum-compared-with-raw-value). Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                              |
 | **`protean new` and `protean add` write the class form**               | `protean new` and `protean add` write each element with a base class and class keywords and no domain import. `generate_slice_plan()` called with three arguments raises `TypeError`.                                                                                                                                                                     | Drop the `domain_var` argument from `generate_slice_plan()` calls. Rename an element that clashes with a name the generated module imports. Files written by earlier releases keep their decorators.                                                                                                                                                                                                                                                                                                                         |
 | **The agent skills and rules teach the class form**                    | Files installed by `protean dx install` or by `protean new` 0.18 still teach the domain decorators. A skill's example file `assets/<stem>.py` is now `assets/<stem>/domain.py`.                                                                                                                                                                           | Run `protean dx refresh`. Claude Code plugin users run `claude plugin marketplace update proteanhq`, then `claude plugin update protean@proteanhq`. Change prompts and scripts that name `assets/<stem>.py`.                                                                                                                                                                                                                                                                                                                 |
 | **`protean upgrade-check` is now `protean upgrade --check`**           | `protean upgrade-check` is removed. `protean upgrade --check <path>` lists old forms as `warning` findings and exits `1`. It runs the readiness checks only with `--domain`.                                                                                                                                                                              | Change scripts and CI jobs to `protean upgrade --check . --domain=my_app`. Pass `--domain` with `--opportunities` or `--pinned-version` too. See the [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md).                                                                                                                                                                                                                                                                           |
@@ -114594,6 +114748,7 @@ Architectural theory and the building blocks of domain-driven systems.
 - [`ADAPTER_CALL_IN_DOMAIN`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/adapter-call-from-domain/index.md): A domain element method that calls a concrete adapter under `protean.adapters`.
 - [`UNBOUNDED_INDEXED_STRING`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/index.md): An aggregate field that is both indexed and an unbounded string.
 - [`UNINDEXED_FILTER_PATH`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unindexed-filter-path/index.md): An aggregate field that a repository query filters on and no declared index covers.
+- [`ENUM_COMPARED_WITH_RAW_VALUE`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/index.md): A method that compares an Enum field with a raw value, such as a text or an `int`.
 
 ______________________________________________________________________
 

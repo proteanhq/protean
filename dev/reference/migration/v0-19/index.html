@@ -7935,6 +7935,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>On an aggregate, entity or value object, move each validation rule into an <code>@invariant.post</code> method. On a command, event, query, projection or process manager, state the rule as a field option such as <code>required</code> or <code>max_length</code>. Move other setup into a field default or into the code that creates the element, or suppress the finding. See <a href="../../fitness-functions/#post-init-never-called">Fitness functions</a>. Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
 </tr>
 <tr>
+<td><strong id="protean-check-reports-an-enum-field-compared-with-a-raw-value"><code>protean check</code> reports an Enum field compared with a raw value</strong></td>
+<td><code>protean check</code> reports the warning <code>ENUM_COMPARED_WITH_RAW_VALUE</code> for each method comparison of an Enum field with a raw value, such as <code>self.status == "shipped"</code>. At the default <code>[lint].level = "warn"</code> the run exits <code>1</code>, and <code>protean ir check</code> reports the IR as stale.</td>
+<td>Compare the field with the member the message names, such as <code>self.status == OrderStatus.SHIPPED</code>, or suppress the finding. See <a href="../../fitness-functions/#enum-compared-with-raw-value">Fitness functions</a>. Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
+</tr>
+<tr>
 <td><strong id="protean-new-and-protean-add-write-the-class-form"><code>protean new</code> and <code>protean add</code> write the class form</strong></td>
 <td><code>protean new</code> and <code>protean add</code> write each element with a base class and class keywords and no domain import. <code>generate_slice_plan()</code> called with three arguments raises <code>TypeError</code>.</td>
 <td>Drop the <code>domain_var</code> argument from <code>generate_slice_plan()</code> calls. Rename an element that clashes with a name the generated module imports. Files written by earlier releases keep their decorators.</td>

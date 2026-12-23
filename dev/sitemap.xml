@@ -605,6 +605,10 @@
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>

@@ -5209,6 +5209,11 @@ its full entry (rationale, fix, and configuration) in the
 <td>Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits <code>__post_init__</code>, which Protean never calls.</td>
 </tr>
 <tr>
+<td><a href="../../reference/fitness-functions/#enum-compared-with-raw-value"><code>ENUM_COMPARED_WITH_RAW_VALUE</code></a></td>
+<td>warning</td>
+<td>Method that compares an Enum field with a raw value, such as <code>self.status == "shipped"</code>.</td>
+</tr>
+<tr>
 <td><a href="../../reference/fitness-functions/#aggregate-too-large"><code>AGGREGATE_TOO_LARGE</code></a></td>
 <td>info</td>
 <td>Aggregate exceeding <code>[lint].aggregate_size_limit</code> entities.</td>

@@ -2377,6 +2377,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#enum-compared-with-raw-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ENUM_COMPARED_WITH_RAW_VALUE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregate-too-large" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6417,6 +6428,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#enum-compared-with-raw-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ENUM_COMPARED_WITH_RAW_VALUE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregate-too-large" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7239,6 +7261,37 @@ override that calls <code>super().model_post_init(context)</code> and then
 element. Add <code>POST_INIT_NEVER_CALLED</code> to the element's <code>suppress_checks</code> option
 in that case. The option does not pass from an abstract base to its subclasses,
 so set it on each concrete element.</p>
+<h3 id="enum-compared-with-raw-value">ENUM_COMPARED_WITH_RAW_VALUE</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Category</strong></td>
+<td><code>aggregate_design</code></td>
+</tr>
+<tr>
+<td><strong>Level</strong></td>
+<td><code>warning</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why.</strong> A field annotated with an Enum class holds an Enum member. A plain Enum
+member never equals its value, so <code>self.status == "shipped"</code> is always false. A
+<code>StrEnum</code> or <code>IntEnum</code> member equals its value, and the check reports it too, so
+every Enum field is compared in one form.</p>
+<p><strong>Fix.</strong> Compare the field with the Enum member, such as
+<code>self.status == OrderStatus.SHIPPED</code>. When no member holds the value, add the
+member or correct the value.</p>
+<p>The check reads <code>==</code>, <code>!=</code>, <code>in</code> and <code>not in</code> tests of <code>self.&lt;field&gt;</code> in an
+element's own methods. The other operand is a text or <code>int</code> literal, a
+<code>&lt;Enum&gt;.&lt;MEMBER&gt;.value</code> expression, or a list, tuple or set literal of those.</p>
+<p>See the <a href="../../concepts/protean-check/rules/enum-compared-with-raw-value/">ENUM_COMPARED_WITH_RAW_VALUE reference</a>
+for the exact scope and the cases the check skips.</p>
 <h3 id="aggregate-too-large">AGGREGATE_TOO_LARGE</h3>
 <table>
 <thead>
