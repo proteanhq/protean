@@ -484,6 +484,25 @@ class _EntityState:
         self._destroyed = True
         self._changed = False
 
+    def copy(self) -> "_EntityState":
+        """Return a copy that later changes to this state do not affect.
+
+        The copy's ``fields_cache`` holds the same child entities.
+        """
+        other = _EntityState()
+        other._new = self._new
+        other._changed = self._changed
+        other._destroyed = self._destroyed
+        cache = self.fields_cache
+        assert isinstance(cache, dict)
+        # ``_restore_entities`` writes into a cached list in place, so the copy
+        # needs its own list.
+        other.fields_cache = {
+            name: list(value) if isinstance(value, list) else value
+            for name, value in cache.items()
+        }
+        return other
+
     fields_cache = _FieldsCacheDescriptor()
 
 
@@ -1912,14 +1931,20 @@ def _init_reference_shadows(entity: BaseEntity) -> None:
 
 
 def _attach_association_methods(entity: BaseEntity) -> None:
-    """Load each association and set the ``HasMany`` pseudo-methods.
+    """Load each association and set the ``HasMany`` pseudo-methods."""
+    for field_name in association_fields(entity):
+        getattr(entity, field_name)  # Reading the attribute loads the association.
+
+    _bind_association_methods(entity)
+
+
+def _bind_association_methods(entity: BaseEntity) -> None:
+    """Set the ``HasMany`` pseudo-methods on ``entity`` without loading an association.
 
     The pseudo-methods are ``add_*``, ``remove_*``, ``get_one_from_*`` and
     ``filter_*``.
     """
     for field_name, assoc_obj in association_fields(entity).items():
-        getattr(entity, field_name)  # Reading the attribute loads the association.
-
         if isinstance(assoc_obj, HasMany):
             setattr(
                 entity,
