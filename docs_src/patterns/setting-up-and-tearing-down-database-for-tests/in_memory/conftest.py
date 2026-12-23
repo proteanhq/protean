@@ -2,10 +2,7 @@
 import pytest
 from orderdesk import domain
 
-# --8<-- [start:import]
 from protean.integrations.pytest import DomainFixture
-
-# --8<-- [end:import]
 
 
 @pytest.fixture(scope="session")

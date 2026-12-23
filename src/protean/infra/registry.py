@@ -125,7 +125,8 @@ class AdapterRegistry[PortT]:
                 raises ``ImportError``, the module has no such class, the class
                 leaves abstract members unimplemented, or the ``after_load``
                 check rejects the class. The databases registry rejects a
-                provider class that lacks a required lookup.
+                provider class that lacks a required lookup or a
+                ``database_model_class``.
         """
         self._discover_plugins()
 
@@ -204,10 +205,38 @@ def _check_required_lookups(name: str, provider_cls: type["DatabasePort"]) -> No
         )
 
 
+def _check_database_model_class(name: str, provider_cls: type["DatabasePort"]) -> None:
+    """Check that ``provider_cls`` names its model class in ``database_model_class``.
+
+    Raises:
+        ConfigurationError: ``database_model_class`` is missing or is not a
+            ``BaseDatabaseModel`` subclass.
+    """
+    from protean.core.database_model import BaseDatabaseModel  # noqa: PLC0415
+
+    model_cls = getattr(provider_cls, "database_model_class", None)
+    if not (isinstance(model_cls, type) and issubclass(model_cls, BaseDatabaseModel)):
+        raise ConfigurationError(
+            f"Database provider '{name}' ({provider_cls.__name__}) does not set "
+            f"database_model_class to a BaseDatabaseModel subclass."
+        )
+
+
+def _check_database_provider(name: str, provider_cls: type["DatabasePort"]) -> None:
+    """Run every load check of the databases registry on ``provider_cls``.
+
+    Raises:
+        ConfigurationError: A check in ``_check_required_lookups`` or
+            ``_check_database_model_class`` fails.
+    """
+    _check_required_lookups(name, provider_cls)
+    _check_database_model_class(name, provider_cls)
+
+
 databases: AdapterRegistry["DatabasePort"] = AdapterRegistry(
     "protean.databases",
     "database provider",
-    after_load=_check_required_lookups,
+    after_load=_check_database_provider,
     renamed_from="protean.providers",
 )
 brokers: AdapterRegistry["BrokerPort"] = AdapterRegistry("protean.brokers", "broker")

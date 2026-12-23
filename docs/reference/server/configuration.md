@@ -176,11 +176,6 @@ a domain resolves to the `event_store` subscription type, and the engine turns
 | `circuit_breaker_threshold` | int | 10 | Consecutive handler failures that trip the circuit breaker OPEN |
 | `circuit_breaker_reset_seconds` | float | 60 | Seconds an OPEN breaker waits before a single HALF_OPEN probe. Must be > 0 and finite (`inf`/`nan` are rejected) |
 
-!!! warning "Known issue: per-handler DLQ overrides have no effect yet"
-    Protean builds the subscription config for a handler without
-    `dlq_retention_hours` or `dlq_alert_threshold`. The engine therefore
-    applies the `[server.dlq]` values to every handler.
-
 Set these options for the whole domain under `[server.stream_subscription]`,
 except the two `dlq_` overrides, whose domain-wide values are in `[server.dlq]`.
 For one event handler, projector or process manager, set them under
@@ -254,6 +249,9 @@ The options combine with priority:
 2. `subscription_type` sets the subscription type, even when the profile names
    another type
 3. `subscription_profile` provides base defaults
+
+`Domain.init()` logs a warning for a `subscription_config` key that is not an
+option on this page. The key has no effect.
 
 ### 2. Domain Configuration File
 

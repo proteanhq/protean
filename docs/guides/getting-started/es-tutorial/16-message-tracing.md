@@ -133,15 +133,8 @@ Use the causation chain API for programmatic access:
 --8<-- "guides/getting-started/es-tutorial/ch16/domain.py:programmatic_tracing"
 ```
 
-The `CausationNode` tree structure contains:
-
-- `message_id`: The message's unique identifier
-- `message_type`: The event or command type string
-- `kind`: `"EVENT"` or `"COMMAND"`
-- `stream`: The stream the message was written to
-- `time`: When it was written, from `isoformat()`
-- `global_position`: Its position across the whole event store
-- `children`: List of `CausationNode` children
+Each node in the tree is a
+[`CausationNode`](../../../api/ports/event-store.md#causationnode).
 
 ## Automatic Propagation
 

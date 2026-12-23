@@ -41,11 +41,13 @@ def domain_fixture():
     app. Server databases such as PostgreSQL must be running, and the database
     must exist, before the tests start.
 
-    The domain loads its config when it is constructed. Protean's pytest plugin
-    defaults ``PROTEAN_ENV`` to ``test`` before collection (without overriding
-    an already-set value), so the domain module reads the right config when it
-    is imported. ``domain.toml`` has no separate ``[test]`` database, so that
-    config points at the same database as development.
+    The domain loads its config when it is constructed. Before pytest loads this
+    file, Protean's pytest plugin sets ``PROTEAN_ENV`` to the ``--protean-env``
+    option. Without the option, it keeps the shell's value, or uses ``test`` when
+    the shell sets none. The domain module then reads the right config when it is
+    imported.
+    ``domain.toml`` has no separate ``[test]`` database, so that config points
+    at the same database as development.
     """
     from {{ package_name }}.domain import {{ domain_name }} as domain
 

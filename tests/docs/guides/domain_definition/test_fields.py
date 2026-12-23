@@ -210,3 +210,29 @@ def test_customer_and_supplier_share_the_email_type():
     assert declared_fields(example.Customer)["email"].max_length == 254
     assert declared_fields(example.Supplier)["contact_email"].unique is True
     assert "contact_email" in exc.value.messages
+
+
+def test_check_reports_the_deprecated_field_at_info_level():
+    example = load_example("guides/domain-definition/fields/012/domain.py")
+
+    with example.domain.domain_context():
+        customer = example.Customer(email="jane@example.com", fax="555-0100")
+        customer.fax = "555-0101"
+    assert customer.fax == "555-0101"
+
+    findings = [
+        finding
+        for finding in example.domain.check()["diagnostics"]
+        if finding["code"] == "DEPRECATED_FIELD"
+    ]
+
+    assert [(f["level"], f["field"], f["message"]) for f in findings] == [
+        (
+            "info",
+            "fax",
+            (
+                "Field `Customer.fax` is deprecated since v2.1, "
+                "scheduled for removal in v2.3"
+            ),
+        )
+    ]

@@ -66,7 +66,7 @@ def drop(
         bool, typer.Option("--yes", "-y", help="Skip confirmation prompt")
     ] = False,
 ) -> None:
-    """Drop all database tables.
+    """Drop the domain's tables in every managed database.
 
     A SQL event store's tables are dropped too, which deletes every stored
     event, also when the store has its own database_uri.
@@ -95,10 +95,10 @@ def _drop_prompt(domain: "Domain") -> str:
         and EventStoreCapabilities.SCHEMA_MANAGEMENT in store.capabilities
     ):
         return (
-            "This will drop all database tables, including the event store's, "
+            "This will drop the domain's tables, including the event store's, "
             "and delete every stored event. Are you sure?"
         )
-    return "This will drop all database tables. Are you sure?"
+    return "This will drop the domain's tables. Are you sure?"
 
 
 @app.command()

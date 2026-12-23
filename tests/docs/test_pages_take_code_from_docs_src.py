@@ -20,6 +20,7 @@ from tests.support.snippets import extract_blocks, extract_toml_blocks
 pytestmark = pytest.mark.no_test_domain
 
 PAGES = (
+    "community/contributing/telemetry.md",
     "community/contributing/testing.md",
     "concepts/async-processing/engine.md",
     "concepts/async-processing/outbox.md",
@@ -75,7 +76,6 @@ PAGES = (
     "guides/domain-behavior/error-handling.md",
     "guides/domain-behavior/invariants.md",
     "guides/domain-behavior/message-enrichment.md",
-    "guides/domain-behavior/message-tracing.md",
     "guides/domain-behavior/raising-events.md",
     "guides/domain-behavior/status-transitions.md",
     "guides/domain-behavior/validations.md",
@@ -399,7 +399,6 @@ GUIDE_TOML_INCLUDES = {
         "guides/compose-a-domain/choosing-adapters/sql_event_store.toml",
     ],
     "guides/compose-a-domain/production-configuration.md": [
-        "guides/compose-a-domain/production-configuration/elasticsearch.toml",
         "guides/compose-a-domain/production-configuration/multiple_databases.toml",
     ],
     "guides/compose-a-domain/schema-migrations.md": [
@@ -426,6 +425,9 @@ GUIDE_TOML_INCLUDES = {
     "guides/write-an-adapter/event-store.md": [
         "guides/write-an-adapter/event-store/domain.toml",
         "guides/write-an-adapter/event-store/entry-points.toml",
+    ],
+    "patterns/dual-mode-testing.md": [
+        "patterns/dual-mode-testing/domain.toml",
     ],
     "patterns/eventual-consistency-in-uis.md": [
         "patterns/eventual-consistency-in-uis/sync.toml",

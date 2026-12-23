@@ -189,7 +189,7 @@ class PartitionedStreamSubscription(StreamSubscription):
         It is a separate constructor because the ``from_config`` signature does
         not carry the ``stream_categories`` and ``correlated`` inputs.
         """
-        return cls(
+        subscription = cls(
             engine=engine,
             stream_category=stream_category,
             handler=handler,
@@ -201,6 +201,8 @@ class PartitionedStreamSubscription(StreamSubscription):
             retry_delay_seconds=config.retry_delay_seconds,
             enable_dlq=config.enable_dlq,
         )
+        subscription.config = config
+        return subscription
 
     @override
     async def initialize(self) -> None:

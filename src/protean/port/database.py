@@ -244,6 +244,19 @@ class DatabaseModelPort(Protocol):
         Each `Record` holds only the attributes named in `fields`.
         """
 
+    @classmethod
+    @abstractmethod
+    def stored_names(cls) -> dict[str, str]:
+        """Return the stored name of each attribute the model stores, keyed by domain name.
+
+        A field is keyed by its name, a `Reference` link by
+        `<field>_<linked attribute>`, such as `order_id`, and a value object's
+        attribute by `<field>__<attribute>`. A link keeps that key when
+        `referenced_as`, or `via` on the parent's field, names it otherwise. A
+        second link to the same parent is keyed by its own name. `_version`
+        has no entry.
+        """
+
 
 class DatabasePort(Protocol):
     """The members every database provider implements.
@@ -258,6 +271,10 @@ class DatabasePort(Protocol):
     database_type: ClassVar[str]
     """A short identifier for the database, such as `"memory"`,
     `"elasticsearch"` or one of the SQLAlchemy dialect names."""
+
+    database_model_class: ClassVar[type["BaseDatabaseModel"]]
+    """The base class of the provider's database models. It reads the rename
+    form of a declared database model with no connection."""
 
     name: str
     domain: "Domain"

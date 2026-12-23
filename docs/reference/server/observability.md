@@ -174,12 +174,22 @@ For deployment with uvicorn directly:
 An embedded HTML dashboard that connects to the SSE stream and displays
 real-time message flow. Open `http://localhost:9000` in your browser.
 
-The sidebar holds these pages: Overview, Handlers, Processes, Event Store,
-Timeline, Messages, Infrastructure and Domain. The Messages page has a
-**Failed** tab and a **DLQ** tab. The DLQ tab lists dead-lettered messages, with
-a filter and buttons to inspect, replay, or purge entries. These are the same operations available
-through the [`protean dlq`](../cli/data/dlq.md) CLI commands and the
-`/api/dlq/*` REST endpoints documented below.
+The sidebar links to these pages:
+
+| Page | Shows |
+|------|-------|
+| `GET /` | Overview |
+| `GET /handlers` | Registered handlers |
+| `GET /processes` | Process manager instances |
+| `GET /eventstore` | Event store streams |
+| `GET /timeline` | Event timeline, correlation chains and the Traces tab |
+| `GET /messages` | Failed messages and dead-lettered messages, in a **Failed** tab and a **DLQ** tab |
+| `GET /infrastructure` | Status of each adapter |
+| `GET /domain` | Domain Visualizer: topology, event flows and process managers |
+
+The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These
+are the same operations available through the [`protean dlq`](../cli/data/dlq.md)
+CLI commands and the `/api/dlq/*` REST endpoints documented below.
 
 #### SSE stream: `GET /stream`
 
@@ -256,7 +266,20 @@ Redis stream lengths, message counts, and consumer group information:
 
 #### Stats: `GET /api/stats`
 
-Combined outbox and stream statistics for dashboard consumption.
+Outbox status, stream message counts and stream names in one response, for the
+dashboard.
+
+#### Consumers: `GET /api/consumers`
+
+The pending count and idle time of each consumer, across every stream and
+consumer group.
+
+#### Workers: `GET /api/workers`
+
+One entry for each engine process, identified by hostname and process ID. The
+endpoint groups the Redis consumers by engine process, because one engine can
+run several subscriptions. The throughput of each worker comes from the trace
+stream.
 
 #### Trace history: `GET /api/traces`
 
@@ -344,6 +367,114 @@ The `error_rate` is the percentage of trace events that are error types
 (`handler.failed` or `message.dlq`). The `avg_latency_ms` is calculated from
 `handler.completed` events only.
 
+#### Trace timeline: `GET /api/traces/timeline`
+
+Counts of trace events in equal time buckets across the window. It takes the
+same `window` parameter as `/api/traces/stats`.
+
+#### Trace overview: `GET /api/traces/overview`
+
+The statistics and the timeline in one response, read in one scan of the trace
+stream. It takes the same `window` parameter. The three endpoints share a cache
+that holds each window's result for 3 seconds.
+
+#### Failed traces: `GET /api/traces/failed`
+
+The `handler.failed` and `message.dlq` trace events of a time range.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `window` | Time window: `5m`, `15m`, `1h`, `24h`, or `7d` | `5m` |
+| `start` | Start of a custom range (ISO 8601) | none |
+| `end` | End of a custom range (ISO 8601) | none |
+| `handler` | Filter by handler name | all |
+| `message_type` | Filter by message type | all |
+| `limit` | Page size (1 to 200) | `25` |
+| `offset` | Number of entries to skip | `0` |
+
+#### Trace detail: `GET /api/traces/{stream_id}`
+
+One trace event, looked up by its Redis stream ID. `GET /api/traces` returns
+that ID as `_stream_id`.
+
+#### Handlers: `GET /api/handlers`
+
+Every registered handler with its trace metrics and subscription status, and a
+summary.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `window` | Time window: `5m`, `15m`, `1h`, `24h`, or `7d` | `5m` |
+
+#### Handler detail: `GET /api/handlers/{name}`
+
+One handler, looked up by its class name, with its trace metrics, subscription
+status and recent messages.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `window` | Time window: `5m`, `15m`, `1h`, `24h`, or `7d` | `5m` |
+| `message_count` | Number of recent messages | `20` |
+
+#### Process managers: `GET /api/processes`
+
+Every process manager with its metrics, subscription status and instance count,
+and a summary.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `window` | Time window: `5m`, `15m`, `1h`, `24h`, or `7d` | `5m` |
+
+#### Process manager instances: `GET /api/processes/{name}/instances`
+
+The instances of one process manager, looked up by its class name.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `limit` | Maximum number of instances to return | `50` |
+
+#### Event store streams: `GET /api/eventstore/streams`
+
+The stream of each aggregate, with its instance count and head position, a
+summary, and the outbox counts of each domain.
+
+#### Infrastructure status: `GET /api/infrastructure/status`
+
+Server information, and the provider and connection status of the database, the
+broker, the event store and the cache. The endpoint checks the first domain's
+adapters.
+
+#### Domain graph: `GET /api/domain/ir`
+
+The domain's intermediate representation as a graph: nodes, links, clusters,
+flows and statistics.
+
+#### Event timeline: `/api/timeline/*`
+
+These endpoints read the event store.
+
+| Endpoint | Returns |
+|----------|---------|
+| `GET /api/timeline/events` | A page of events from `$all`, with filters |
+| `GET /api/timeline/events/{message_id}` | One event with its full payload and metadata |
+| `GET /api/timeline/stats` | Summary statistics |
+| `GET /api/timeline/correlation/{correlation_id}` | Every message of a correlation chain, with its causation tree |
+| `GET /api/timeline/aggregate/{stream_category}/{aggregate_id}` | The event history of one aggregate instance |
+| `GET /api/timeline/traces/recent` | The most recent correlation chains |
+| `GET /api/timeline/traces/search` | Chains that match an aggregate, event, command or stream |
+
+Three of them take query parameters:
+
+- `/api/timeline/events`: `cursor`, `limit`, `order` (`asc` or `desc`),
+  `stream_category`, `event_type`, `aggregate_id` and `kind` (`EVENT` or
+  `COMMAND`).
+- `/api/timeline/traces/recent`: `limit`.
+- `/api/timeline/traces/search`: `aggregate_id`, `event_type`, `command_type`,
+  `stream_category` and `limit`. A request with none of the first four returns
+  400.
+
+`limit` defaults to 50 and is at most 200.
+
 #### Subscriptions: `GET /api/subscriptions`
 
 Subscription lag status for all domains. Returns per-subscription lag,
@@ -395,7 +526,8 @@ sorted by failure time (newest first).
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `subscription` | Filter by stream category | all |
-| `limit` | Maximum messages to return | `100` |
+| `limit` | Page size (1 to 200) | `25` |
+| `offset` | Number of entries to skip | `0` |
 
 ```bash
 # List all DLQ messages
@@ -526,6 +658,12 @@ the stream and per-consumer gauges. The OpenTelemetry exporter also names the
 broker operations gauge `protean_broker_ops_per_sec_per_second`; see
 [OpenTelemetry integration](#opentelemetry-integration).
 
+The two paths also differ when a broker is missing. When the domain has no
+default broker, or the broker's health check raises an error, the OpenTelemetry
+broker gauges report 0, and the plain gauges for the broker and the streams are
+left out. The per-consumer gauges come from the first domain with a Redis
+broker. They are left out only when no domain has one or Redis cannot be read.
+
 | Metric | Type | Description |
 |--------|------|-------------|
 | `protean_outbox_pending_count` | gauge | Pending outbox messages (per domain) |
@@ -553,14 +691,8 @@ broker operations gauge `protean_broker_ops_per_sec_per_second`; see
 
 ### Prometheus scrape configuration
 
-```yaml
-# prometheus.yml
-scrape_configs:
-  - job_name: 'protean'
-    scrape_interval: 15s
-    static_configs:
-      - targets: ['localhost:9000']
-```
+The [monitoring guide](../../guides/server/monitoring.md#prometheus-scrape-configuration)
+has the scrape configuration for `prometheus.yml`.
 
 ### CORS configuration
 
@@ -596,15 +728,15 @@ repositories, event store, server, outbox). The `/metrics` endpoint then
 switches automatically to OTel-powered Prometheus exposition.
 
 See [OpenTelemetry Integration](../../guides/server/opentelemetry.md) for
-configuration, span and metric catalogs, APM setup guides, and TraceParent
-propagation details.
+configuration, the span catalog, APM setup guides and TraceParent propagation.
+The [hardening reference](hardening.md#opentelemetry-metrics) lists the metrics.
 
 ## Next steps
 
 - [OpenTelemetry Integration](../../guides/server/opentelemetry.md): Distributed
   tracing, metrics, APM setup, and TraceParent propagation with OpenTelemetry
-- [Message Tracing](../../guides/domain-behavior/message-tracing.md): Correlation
-  and causation IDs for end-to-end traceability across commands and events
+- [Correlation and Causation IDs](../../guides/observability/correlation-and-causation.md):
+  End-to-end traceability across commands and events
 - [Engine Architecture](../../concepts/async-processing/engine.md): How the engine manages subscriptions
   and lifecycle
 - [Running the Server](../../guides/server/index.md): CLI options, deployment, and monitoring

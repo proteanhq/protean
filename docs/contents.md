@@ -47,7 +47,7 @@ A guided, hands-on tutorial building a complete online bookstore.
 
 - [16. Message Tracing](./guides/getting-started/tutorial/16-message-tracing.md): Track commands and events with correlation and causation IDs.
 - [17. Dead Letter Queues](./guides/getting-started/tutorial/17-dead-letter-queues.md): Inspect, replay, and purge failed messages.
-- [18. Monitoring Health](./guides/getting-started/tutorial/18-monitoring.md): Monitor subscription health with the Observatory dashboard.
+- [18. Monitoring Subscription Health](./guides/getting-started/tutorial/18-monitoring.md): Monitor subscription health with the Observatory dashboard.
 - [19. Priority Lanes](./guides/getting-started/tutorial/19-priority-lanes.md): Bulk imports without starving production traffic.
 
 **Part V: System Mastery**
@@ -90,7 +90,7 @@ A guided, hands-on tutorial building an event-sourced digital banking ledger.
 - [15. Fact Events](./guides/getting-started/es-tutorial/15-fact-events.md): Emit the complete current state of an aggregate on every change.
 - [16. Message Tracing](./guides/getting-started/es-tutorial/16-message-tracing.md): Follow the causal chain of a command through correlation and causation IDs.
 - [17. Dead Letter Queues](./guides/getting-started/es-tutorial/17-dead-letter-queues.md): Find, diagnose, and replay messages that failed after retries.
-- [18. Monitoring Health](./guides/getting-started/es-tutorial/18-monitoring-health.md): Watch subscription lag and failures before users report them.
+- [18. Monitoring Subscription Health](./guides/getting-started/es-tutorial/18-monitoring-health.md): Watch subscription lag and failures before users report them.
 - [19. Priority Lanes](./guides/getting-started/es-tutorial/19-priority-lanes.md): Run a bulk migration without starving production traffic.
 
 **Part V: Mastery**
@@ -168,8 +168,7 @@ in detail.
 - [Status Transitions](./guides/domain-behavior/status-transitions.md): Enforce lifecycle state machines with the Status field.
 - [Raising Events](./guides/domain-behavior/raising-events.md): Notify other parts of the system through domain events.
 - [Message Enrichment](./guides/domain-behavior/message-enrichment.md): Register hooks that add custom metadata to every event and command.
-- [Message Tracing](./guides/domain-behavior/message-tracing.md): Track the full causal chain of commands and events with correlation and causation IDs, and traverse causation chains programmatically.
-- [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md): Complete guide to correlation and causation ID propagation across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
+- [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](./guides/observability/exploring-your-domain.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
 - [Domain Services](./guides/domain-behavior/domain-services.md): Complex domain logic that spans multiple aggregates.
 - [Error Handling](./guides/domain-behavior/error-handling.md): Raise, propagate, and handle domain exceptions.
@@ -284,6 +283,7 @@ in detail.
 - [Architecture Fitness Functions](./guides/architecture-fitness-functions.md): Enforce DDD architectural decisions on every commit with `protean check`.
 - [Fitness Function Catalog](./reference/fitness-functions.md): Every diagnostic rule, its rationale, and its fix.
 - [Init & Runtime Diagnostics](./reference/init-diagnostics.md): The coded exceptions raised at init and by runtime accessors, each with its rationale and fix.
+- [Exceptions](./reference/exceptions.md): Every public exception, what raises it, and what to do about it.
 
 ### Test Your Application
 
@@ -327,7 +327,8 @@ Auto-generated documentation from source code docstrings.
 - [Event Processing](./api/event-processing.md): Subscriber, ProcessManager and Upcaster.
 - [Fields](./api/fields/index.md): All field types and FieldSpec.
 - [Ports](./api/ports/index.md): Adapter interface contracts.
-- [Testing DSL](./api/testing.md): Fluent test helpers for event-sourced aggregates.
+- [Exceptions API](./api/exceptions.md): `ValidationError` and its messages.
+- [Testing DSL](./api/testing.md): Fluent test helpers for event-sourced aggregates, and `DomainFixture`.
 
 ---
 
@@ -336,7 +337,7 @@ Auto-generated documentation from source code docstrings.
 Architectural theory and the building blocks of domain-driven systems.
 
 - [Concepts](./concepts/index.md): The foundational ideas, architectural patterns, design decisions, and internals behind Protean.
-- [Comparisons](./concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Comparisons](./concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon Framework and Marten.
 
 ### Foundations
 
@@ -483,7 +484,7 @@ Protean supports but does not enforce.
 ### Testing & Infrastructure
 
 - [Dual-Mode Testing with Memory and Real Adapters](./patterns/dual-mode-testing.md): Run the same tests against in-memory adapters or real infrastructure with `--protean-env`.
-- [Test Event-Driven Flows End-to-End](./patterns/testing-event-driven-flows.md): Three testing levels for event chains: domain unit tests, sync flow tests, and async E2E tests with the Engine in test mode.
+- [Test Event-Driven Flows End-to-End](./patterns/testing-event-driven-flows.md): Three testing levels for event chains: domain model tests, application tests with sync processing, and integration tests with the async engine.
 - [Setting Up and Tearing Down Databases for Tests](./patterns/setting-up-and-tearing-down-database-for-tests.md): Set up and tear down the database schema separately from test data, for fast, isolated integration tests.
 
 ### Operations
@@ -555,3 +556,4 @@ Design reasoning and internal architecture for contributors and advanced users.
 - [Testing Protean](./community/contributing/testing.md): Test strategy, fixtures, and running the suite.
 - [Writing Docstrings and Comments](./community/contributing/docstrings.md): When Protean code gets a docstring or a comment, how each reads, and the ruff rules that check them.
 - [Mutation Testing](./community/contributing/mutation-testing.md): Find under-asserted code paths with `make mutation` and close them with new tests.
+- [Adding Telemetry](./community/contributing/telemetry.md): Conventions for adding a span or a metric to the framework.

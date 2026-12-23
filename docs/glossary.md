@@ -36,7 +36,7 @@ A system whose full shape you cannot see on the first day, and which has to grow
 
 A JSON document that Protean builds from a domain. It describes every element, its fields, the relationships between elements, and the handlers that process each command and event. Protean's tools read the IR to generate documentation and to detect breaking changes between two versions of a domain.
 
-[Learn more →](concepts/internals/ir-specification.md) | **See also**: [Domain](#domain)
+[Learn more →](concepts/internals/ir-specification.md) | **See also**: [Domain](#domain), [Schema](#schema)
 
 ---
 
@@ -377,7 +377,7 @@ A repository with user-defined methods that go beyond standard CRUD operations, 
 
 A persistence-technology-specific data schema that maps domain elements to their storage representation. Database models translate between domain objects and the underlying storage format (relational tables, document structures, etc.). In Protean, database models are declared as a subclass of `DatabaseModel`.
 
-[Learn more →](guides/change-state/persist-aggregates.md) | **See also**: [Repository](#repository), [Provider](#provider)
+[Learn more →](guides/change-state/persist-aggregates.md) | **See also**: [Repository](#repository), [Provider](#provider), [Schema](#schema)
 
 ### Projector
 
@@ -390,6 +390,16 @@ A specialized handler responsible for keeping projections up to date by listenin
 An abstraction that encapsulates the storage, retrieval, and search behavior for aggregates. Repositories provide a collection-like interface that isolates domain logic from the details of data storage, so the persistence mechanism can be swapped without affecting the domain model.
 
 [Learn more →](guides/change-state/persist-aggregates.md) | **See also**: [Aggregate](#aggregate), [Custom Repository](#custom-repository), [Unit of Work](#unit-of-work)
+
+### Schema
+
+The word has three meanings in Protean:
+
+- **Database schema**: The tables and indexes that a provider with the `SCHEMA_MANAGEMENT` capability stores data in, where `schema_name` on a database model names the table, [`protean db setup` and `protean db drop`](reference/cli/data/database.md) create and remove them, and, on a relational database, [migrations](guides/compose-a-domain/schema-migrations.md) change them.
+- **Element schema**: The JSON Schema, Avro or Protobuf description of one element's fields, which [`protean schema generate`](reference/cli/schema.md) writes and which [changes as events evolve](guides/evolving-events.md).
+- **IR schema**: The [structure of the IR document](concepts/internals/ir-specification.md) itself, which the document names in its `$schema` key and whose version, `SCHEMA_VERSION` in the code, it carries in `ir_version`.
+
+**See also**: [Database Model](#database-model), [Intermediate Representation (IR)](#intermediate-representation-ir)
 
 ### Unit of Work
 
@@ -503,7 +513,7 @@ A set of pre-built exception handlers (`register_exception_handlers`) that map P
 
 ### Consumer Group
 
-A mechanism that allows multiple instances of an application to process messages from the same stream in parallel, with each message delivered to exactly one consumer in the group. Consumer groups provide automatic load balancing and fault tolerance. In Protean, consumer groups are used by `StreamSubscription` via Redis Streams.
+A mechanism that allows multiple instances of an application to process messages from the same stream in parallel. Each message goes to one consumer in the group at a time. If a consumer crashes before it acknowledges a message, the message is delivered again, so a handler can receive it more than once. Consumer groups provide automatic load balancing and fault tolerance. In Protean, consumer groups are used by `StreamSubscription` via Redis Streams.
 
 [Learn more →](reference/server/subscription-types.md) | **See also**: [Subscription](#subscription), [Engine](#engine)
 

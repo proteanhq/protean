@@ -269,3 +269,52 @@ def test_configure_for_testing_sets_warning_and_drops_file_handlers(
 
     assert bare_root.level == logging.WARNING
     assert bare_root.handlers == [stream_handler]
+
+
+def test_filter_tags_a_record_from_a_child_logger():
+    example = load_example(
+        "guides/observability/correlation-and-causation/001/domain.py"
+    )
+
+    root = logging.getLogger()
+    records = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    root.handlers = [Collect()]
+    load_example("guides/server/logging/005/domain.py")
+
+    with example.domain.domain_context():
+        g.correlation_id = "job-9"
+        logging.getLogger("myapp.orders").warning("order synced")
+
+    assert len(records) == 1
+    assert records[0].correlation_id == "job-9"
+    assert records[0].causation_id == ""
+
+
+def test_structlog_processor_adds_both_ids():
+    example = load_example("guides/server/logging/007/domain.py")
+
+    processors = structlog.get_config()["processors"]
+    assert len(processors) == 2
+    processor = processors[0]
+
+    with example.domain.domain_context():
+        g.correlation_id = "job-9"
+        event_dict = processor(None, "info", {"event": "order_synced"})
+
+    assert event_dict["correlation_id"] == "job-9"
+    assert event_dict["causation_id"] == ""
+
+
+def test_structlog_processor_leaves_both_ids_empty_without_a_context():
+    load_example("guides/server/logging/007/domain.py")
+
+    processor = structlog.get_config()["processors"][0]
+    event_dict = processor(None, "info", {"event": "startup"})
+
+    assert event_dict["correlation_id"] == ""
+    assert event_dict["causation_id"] == ""

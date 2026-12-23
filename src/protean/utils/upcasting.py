@@ -18,12 +18,12 @@ class UpcasterChain:
 
     During domain initialisation, ``register_upcaster`` records each upcaster as
     a directed edge from ``from_version`` to ``to_version``, grouped by event base
-    type. The
-    base type is the type string without the version, such as
+    type. The base type is the type string without the version, such as
     ``"MyDomain.OrderPlaced"``. ``build_chains()`` computes the full chain from
-    every old version to the terminal (current) version and stores it for O(1)
-    lookup at read time. ``Message.to_domain_object`` consults the chains for a
-    stored type string with no direct match in ``_events_and_commands``.
+    every version that has an upcaster to the terminal (current) version and
+    stores it for O(1) lookup at read time. ``Message.to_domain_object``
+    consults the chains for a stored type string with no direct match in
+    ``_events_and_commands``.
     """
 
     def __init__(self) -> None:
@@ -58,7 +58,10 @@ class UpcasterChain:
         """Build and check every upcaster chain from the registered edges.
 
         ``domain.init()`` calls this once. It also maps each old type string to
-        the current event class, for ``resolve_event_class()``.
+        the current event class, for ``resolve_event_class()``. When
+        every chain reaches the current version, an older version with no
+        upcaster is accepted, because no payload may exist at that version.
+        ``protean check`` reports the gap as ``UPCASTER_GAP``.
 
         Raises:
             ConfigurationError: Two upcasters share an ``(event_type,

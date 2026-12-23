@@ -201,7 +201,7 @@ name.
     - [Event Handlers](../consume-state/event-handlers.md): Processing events to orchestrate side effects.
     - [Projections](../consume-state/projections.md): Building read models from event streams.
     - [Message Enrichment](message-enrichment.md): Automatically add custom metadata (user context, tenant ID, audit data) to every event.
-    - [Message Tracing](message-tracing.md): Follow causal chains with correlation and causation IDs.
+    - [Correlation and Causation IDs](../observability/correlation-and-causation.md): Follow causal chains of commands and events.
     - [Evolving Events Over Time](../evolving-events.md): Evolve an event safely over time. Raising a **deprecated** event (marked with `deprecated=`/`superseded_by=`) emits a `DeprecationWarning` at runtime that names its replacement.
 
     **Patterns:**

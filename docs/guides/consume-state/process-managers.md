@@ -342,4 +342,4 @@ PM's state when loading.
 
     - [Coordinating Long-Running Processes](../../patterns/coordinating-long-running-processes.md): Building resilient process managers with idempotency, compensation, and timeout handling.
 
-    **Related guide:** [Message Tracing](../domain-behavior/message-tracing.md): Correlation and causation IDs that thread through process manager workflows, plus the programmatic causation chain API.
+    **Related guide:** [Correlation and Causation IDs](../observability/correlation-and-causation.md): The IDs that thread through process manager workflows, plus the programmatic causation chain API.

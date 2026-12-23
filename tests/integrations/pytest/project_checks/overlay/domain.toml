@@ -1,0 +1,8 @@
+[custom]
+greeting = "base"
+
+[test.custom]
+greeting = "from-test-overlay"
+
+[memory.custom]
+greeting = "from-memory-overlay"

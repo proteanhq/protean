@@ -11,12 +11,11 @@ boilerplate out of them.
 Protean ships with a pytest plugin that is **automatically activated** when
 Protean is installed and needs no configuration. The plugin provides:
 
-- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before test collection
-  (default: `test`), so `domain.toml` environment overlays are applied when
-  Domain instances are constructed at import time. The plugin sets the
-  variable only when it is unset: a `PROTEAN_ENV` already set in your shell
-  wins over the option and over its `test` default. Run `unset PROTEAN_ENV`
-  before `pytest --protean-env`.
+- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before pytest loads
+  `conftest.py` (default: `test`), so `domain.toml` environment overlays are
+  applied when Domain instances are constructed at import time. The option
+  replaces a `PROTEAN_ENV` already set in your shell. Without the option, the
+  shell's value applies.
 - **Standard markers**: Registers `domain`, `application`, `integration`,
   `slow`, and `bdd` markers so `--strict-markers` accepts them without
   an error.
@@ -35,13 +34,8 @@ Import it from `protean.integrations.pytest`:
 --8<-- "guides/testing/fixtures-and-patterns/minimal/conftest.py:import"
 ```
 
-`DomainFixture` provides three methods:
-
-| Method | What It Does |
-|--------|-------------|
-| `setup()` | Calls `domain.init()`, creates database schema via `domain.setup_database()`, and warns about any broker that does not answer a ping |
-| `teardown()` | Drops database schema via `domain.drop_database()`, then closes the domain |
-| `domain_context()` | Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store |
+[`DomainFixture`](../../api/testing.md#domainfixture) has three methods:
+`setup()`, `teardown()` and `domain_context()`. The API page describes each one.
 
 !!! warning "`teardown()` drops the tables of the configured database"
 
@@ -117,14 +111,8 @@ class in the domain's folder and wires them automatically.
 
 !!!tip "Use `domain.toml` for test configuration"
     Instead of setting `event_processing` and `command_processing` in code,
-    you can define a `[test]` section in your `domain.toml`:
-
-    ```toml
-    [test]
-    event_processing = "sync"
-    command_processing = "sync"
-    ```
-
+    you can set both to `"sync"` in a `[test]` overlay. See
+    [the overlays in `domain.toml`](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml).
     The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides
     are applied when the domain is constructed. A `PROTEAN_ENV` already set in
     your shell wins over that default.
@@ -132,7 +120,9 @@ class in the domain's folder and wires them automatically.
 ### Integration-Ready conftest.py
 
 For projects that test against both in-memory and real infrastructure,
-`tests/conftest.py` picks the database from an environment variable:
+`tests/conftest.py` picks the database from an environment variable. Use this
+recipe when you need to switch one adapter at a time. To switch every adapter
+at once, use [dual-mode testing](#dual-mode-testing):
 
 ```python
 # fragment
@@ -164,6 +154,12 @@ in `TEST_DB` fails the run instead of quietly falling back to memory:
 # fragment
 --8<-- "guides/testing/fixtures-and-patterns/integration_ready/test_provider.py:provider_check"
 ```
+
+Set `REDIS_URL` to run the broker on Redis, and `MESSAGE_DB_URL` to run the event
+store on Message DB. Each works alone or together with `TEST_DB`.
+
+`DomainFixture` clears each of them after every test, so point every
+URL at a server used only for tests.
 
 ## Element classes in tests
 
@@ -225,34 +221,8 @@ Use them in tests:
 
 ### Shared BDD Steps
 
-Steps that appear across multiple feature files belong in `conftest.py`.
-pytest-bdd discovers step definitions defined there automatically.
-
-```python
-# fragment
---8<-- "guides/testing/application-tests/bdd/conftest.py:shared_steps"
-```
-
-The domain is already initialized by the root `conftest.py` via
-`DomainFixture`. BDD-level conftest files only need to define shared steps.
-
-Put domain-specific shared steps in the `conftest.py` of their own directory,
-such as `tests/bdd/ordering/conftest.py`:
-
-```python
-# fragment
---8<-- "guides/testing/application-tests/bdd/ordering/conftest.py:ordering_steps"
-```
-
-These steps are available to all test modules under
-`tests/bdd/ordering/` without re-definition. The step hierarchy follows
-pytest's `conftest.py` discovery:
-
-```
-tests/bdd/conftest.py             -> steps available everywhere
-tests/bdd/ordering/conftest.py    -> steps available in ordering/ tests
-tests/bdd/registration/conftest.py -> steps available in registration/ tests
-```
+Steps that several feature files use go in a `conftest.py`. See
+[Shared steps in `conftest.py`](./application-tests.md#shared-steps-in-conftestpy).
 
 ### Custom Domain Configuration
 
@@ -391,30 +361,14 @@ pytest
 ```
 
 This works by activating different `domain.toml` environment overlays. Add a
-`[memory]` section to your `domain.toml` that overrides all adapter providers
-to their in-memory equivalents:
+`[memory]` overlay that names the in-memory provider for each adapter. The
+[Dual-Mode Testing](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml)
+pattern has the TOML.
 
-```toml
-# In your domain.toml
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.event_store]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
-```
-
-Because `--protean-env` applies before test collection, a single `conftest.py`
-works for both modes, with no per-directory overrides. The option takes effect
-only when `PROTEAN_ENV` is unset in your shell. A value already set there wins,
-so run `unset PROTEAN_ENV` first. The "Integration-Ready conftest" recipe above
-still works, but `--protean-env` is the cleaner approach for most projects.
+Because `--protean-env` applies before pytest loads `conftest.py`, a single
+`conftest.py` works for both modes, with no per-directory overrides. The
+"Integration-Ready conftest" recipe above still works, but `--protean-env` is
+the cleaner approach for most projects.
 
 See the [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for
 the complete setup, CI configuration, and multi-domain guidance.
@@ -436,13 +390,8 @@ pytest tests/integration/
 
 ### By Gherkin Tag
 
-```shell
-# Run only scenarios tagged @ordering
-pytest tests/bdd/ -m ordering
-
-# Run smoke tests, skip slow scenarios
-pytest tests/bdd/ -m "smoke and not slow"
-```
+Gherkin tags become pytest markers, so `-m` selects scenarios. See
+[Using tags for selective execution](./application-tests.md#using-tags-for-selective-execution).
 
 ### By Keyword
 

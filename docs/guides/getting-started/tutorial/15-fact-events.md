@@ -11,7 +11,7 @@ So far, our events have been **delta events**. They describe *what changed*:
 
 | Event | Content |
 |-------|---------|
-| `BookAdded` | `book_id`, `title`, `author`, `price` |
+| `BookAdded` | `book_id`, `title`, `author`, `price_amount` |
 | `BookPriceUpdated` | `book_id`, `new_price` |
 
 A consumer processing `BookPriceUpdated` only knows the new price, not the
@@ -30,14 +30,15 @@ event with the full state.
 
 ## Enabling Fact Events
 
-Add `fact_events=True` to the `Book` class in `bookshelf/models.py`:
+Add `fact_events=True` to the `Book` class in `bookshelf/models.py`. The rest
+of the class stays as it is:
 
 ```python
+# fragment
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:aggregate"
 ```
 
-You need no other change. Protean now generates a `BookFactEvent` automatically
-whenever a Book is persisted.
+Protean now generates a `BookFactEvent` whenever a Book is persisted.
 
 ## Building a Report Projection
 
@@ -48,27 +49,47 @@ fact events. Add it to `bookshelf/projections.py`:
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:projection"
 ```
 
+Create its table:
+
+```shell
+$ protean db setup --domain bookshelf
+Database tables created successfully.
+```
+
 ## Consuming Fact Events
 
 Protean writes each fact event to its own event store stream,
 `bookshelf::book-fact-<id>`, beside the book's delta events in
 `bookshelf::book-<id>`. The server delivers both kinds on the `bookshelf::book`
 stream category, so an event handler that is part of `Book` receives delta
-events and fact events. The handler below skips the delta events. Add it to
-`bookshelf/handlers.py`:
+events and fact events. The handler below skips the delta events.
+
+Import the projection at the top of `bookshelf/handlers.py`:
 
 ```python
+# fragment
+from bookshelf.projections import BookReport
+```
+
+Then add the handler to the same file:
+
+```python
+# fragment
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:handler"
 ```
 
 The handler receives the complete state and can overwrite the projection. It
-does not need to track deltas.
+does not need to track deltas. `Book` holds its price as a `Money` value object,
+so `event.price` is a `Money` too, and the handler stores its `amount` in the
+projection's `price` field.
 
 ## Verifying
 
-The Full Source runs this check when you run it as a script:
+The Full Source below holds only the elements this chapter uses, in one file.
+It runs this check when you run it as a script:
 
 ```python
+# fragment
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:usage"
 ```
 
@@ -90,7 +111,7 @@ production operations, starting with message tracing.
 
 ## Full Source
 
-??? example "bookshelf.py after chapter 15"
+??? example "Chapter 15 in one file"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch15/domain.py:full"

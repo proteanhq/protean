@@ -25,7 +25,7 @@ follow the standard today.
 | [`protean dx install`](project/dx.md)   | Write a project's agent-facing files (AGENTS.md, the CLAUDE.md bridge, `.mcp.json`, and the per-editor files) |
 | [`protean ir show`](ir.md)                   | Display the domain's IR as JSON or summary |
 | [`protean db setup`](data/database.md)       | Create all database tables         |
-| [`protean db drop`](data/database.md)        | Drop all database tables           |
+| [`protean db drop`](data/database.md)        | Drop the domain's tables           |
 | [`protean db truncate`](data/database.md)    | Delete all data, preserve schema   |
 | [`protean db init`](data/database.md)        | Create a migrations folder         |
 | [`protean db migrate`](data/database.md)     | Write a migration for model changes |

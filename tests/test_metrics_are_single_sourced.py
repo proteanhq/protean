@@ -1,20 +1,32 @@
-"""Fail when a page other than `docs/community/quality.md` states an exact test count.
+"""Check the figures on `docs/community/quality.md` and the pages that quote them.
 
 `docs/community/quality.md` says it is "the single source of truth for these
 numbers; other pages quote round figures and link here". Every PR adds tests, so
-the guard pins no number. It keeps one page to refresh, with
-`uv run python scripts/metrics.py`.
+the guard on test counts pins no number. It fails when another page states an
+exact count, which keeps one page to refresh with
+`uv run python scripts/metrics.py`. The commit counts belong to one commit that
+the page names, so they are compared with the script's.
 """
 
 from __future__ import annotations
 
+import importlib.util
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 SOURCE_OF_TRUTH = REPO / "docs" / "community" / "quality.md"
+
+_spec = importlib.util.spec_from_file_location(
+    "metrics", REPO / "scripts" / "metrics.py"
+)
+assert _spec is not None and _spec.loader is not None
+metrics = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(metrics)
 
 # Four or more digits, with or without comma groups, within 40 characters of the
 # word "test". Round figures such as "12,000+" are the approved form on other
@@ -71,3 +83,69 @@ class TestOnlyQualityMdCarriesExactCounts:
         assert _exact_counts("| Tests | 7,674 |")
         assert not _exact_counts("Over 12,000+ tests back every release.")
         assert not _exact_counts("See the [quality report](community/quality.md).")
+
+
+def _stated_history(text: str) -> tuple[str, dict[str, str]]:
+    """Return the commit and the figures the Project History section states."""
+    section = text.partition("## Project History\n")[2].partition("\n---\n")[0]
+    commit = re.search(r"/commit/([0-9a-f]{40})\)", section)
+    assert commit, "Project History names no commit"
+    rows = dict(re.findall(r"^\| ([^|]+?) \| ([\d,]+) \|$", section, re.MULTILINE))
+    return commit[1], rows
+
+
+class TestProjectHistory:
+    def test_the_page_states_each_figure_the_script_produces(self):
+        _, stated = _stated_history(SOURCE_OF_TRUTH.read_text(encoding="utf-8"))
+
+        assert stated.keys() == metrics.project_history("HEAD").keys()
+
+    def test_the_page_agrees_with_the_script(self):
+        if metrics.git("rev-parse", "--is-shallow-repository") == "true":
+            pytest.skip("a shallow clone lacks the history to count")
+        commit, stated = _stated_history(SOURCE_OF_TRUTH.read_text(encoding="utf-8"))
+
+        assert stated == metrics.project_history(commit)
+
+    def test_the_script_counts_the_commits_and_authors_of_a_repository(
+        self, tmp_path, monkeypatch
+    ):
+        # An exported GIT_DIR, as in a hook or ``git rebase --exec``, would send
+        # these commits to the developer's own branch.
+        for name in [name for name in os.environ if name.startswith("GIT_")]:
+            monkeypatch.delenv(name)
+
+        def commit(author: str, date: str) -> None:
+            subprocess.run(
+                [
+                    "git",
+                    "-c",
+                    f"user.name={author}",
+                    "-c",
+                    "user.email=author@example.com",
+                    "commit",
+                    "--quiet",
+                    "--allow-empty",
+                    "--no-gpg-sign",
+                    "--message=change",
+                ],
+                cwd=tmp_path,
+                check=True,
+                env={
+                    **os.environ,
+                    "GIT_AUTHOR_DATE": date,
+                    "GIT_COMMITTER_DATE": date,
+                },
+            )
+
+        subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+        commit("Ada", "2023-12-31T23:59:59Z")
+        commit("Ada", "2024-01-01T00:00:01Z")
+        commit("Grace", "2025-06-01T12:00:00Z")
+        monkeypatch.setattr(metrics, "REPO", tmp_path)
+
+        assert metrics.project_history("HEAD") == {
+            "Total commits": "3",
+            "Commits since Jan 2024": "2",
+            "Commit authors": "2",
+        }

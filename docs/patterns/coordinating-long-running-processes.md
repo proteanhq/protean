@@ -386,7 +386,7 @@ for its failure event that compensates and transitions to a terminal state.
     **Guides:**
 
     - [Process Managers](../guides/consume-state/process-managers.md): Defining and configuring PMs.
-    - [Message Tracing](../guides/domain-behavior/message-tracing.md): Correlation and causation IDs for end-to-end traceability, with programmatic causation chain traversal.
+    - [Correlation and Causation IDs](../guides/observability/correlation-and-causation.md): IDs for end-to-end traceability, with programmatic causation chain traversal.
 
     **Related patterns:**
 

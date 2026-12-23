@@ -65,6 +65,14 @@ For an explanation of *why* Protean works as it does, see
     [:material-arrow-right-box: Multi-Worker](server/supervisor.md)
     [:material-arrow-right-box: Observability](server/observability.md)
 
+-   **:material-alert-circle: Exceptions**
+
+    ---
+
+    Every public exception, what raises it, and what to do about it.
+
+    [:material-arrow-right-box: Exceptions](exceptions.md)
+
 -   **:material-puzzle: Adapters**
 
     ---

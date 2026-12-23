@@ -1,0 +1,6 @@
+[databases.default]
+provider = "postgresql"
+database_uri = "postgresql://${DB_USER|postgres}@${DB_HOST|localhost}:5432/myapp"
+
+[production.databases.default]
+database_uri = "${DATABASE_URL}"

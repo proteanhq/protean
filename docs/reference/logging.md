@@ -26,7 +26,7 @@ page.
 | `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. |
 | `slow_query_threshold_ms` | float | `100` | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING. |
 | `slow_query_truncate_chars` | int | `500` | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation. |
-| `redact` | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. One exception: `redact = []` currently turns redaction off, which is a bug. |
+| `redact` | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone. |
 | `per_logger` | table | `{}` | Map of logger name → level. Applied after the global setup so individual loggers can be tuned. |
 
 !!! note "Console logs go to stderr"
@@ -131,6 +131,9 @@ or `PROTEAN_LOG_LEVEL=DEBUG`, pass the global flag as
 `protean --log-level DEBUG <command>`, or set `level = "DEBUG"` under
 `[logging]` in `domain.toml`.
 
+At `INFO`, Protean holds the `protean.core` and `protean.adapters` loggers at
+`WARNING`, so their `INFO` lines, such as `Executing use case`, do not show.
+
 ---
 
 ## CLI flags
@@ -198,7 +201,8 @@ handlers on the root logger.
 Installs handlers, configures structlog, and puts a `ProcessorFormatter` on
 each handler. The formatter renders `get_logger()` events and stdlib
 `logging.getLogger()` records with the same renderer. Its `foreign_pre_chain`
-adds the logger name, level and timestamp to a stdlib record.
+adds the logger name, level and timestamp to a stdlib record. A direct call does
+not read `domain.toml`.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -211,7 +215,7 @@ adds the logger name, level and timestamp to a stdlib record.
 | `extra_processors` | <code>list &#124; None</code> | `None` | Additional structlog processors inserted before the renderer. Redaction is appended after these so operator-supplied processors cannot smuggle sensitive values past it. |
 | `per_logger` | <code>dict[str, str] &#124; None</code> | `None` | Applied after main setup. |
 | `dict_config` | <code>dict &#124; None</code> | `None` | When provided, bypasses the environment-aware setup and applies `logging.config.dictConfig()`. The `ProteanCorrelationFilter` is still installed on the root logger and on each of its handlers. |
-| `redact` | <code>list[str] &#124; None</code> | `None` | Adds keys (case-insensitive) to the redact list; always unioned with [`DEFAULT_REDACT_KEYS`](#redaction). `None` or an empty list turns redaction off. `Domain.configure_logging()` passes `[logging].redact`, which holds the default keys unless `domain.toml` sets it. |
+| `redact` | <code>list[str] &#124; None</code> | `None` | Keys (case-insensitive) to mask. A list is always unioned with [`DEFAULT_REDACT_KEYS`](#redaction), so an empty list masks the default keys. `None` adds no redaction. `Domain.configure_logging()` passes `[logging].redact`, which holds the default keys unless `domain.toml` sets it. |
 
 ### `Domain.configure_logging`
 
@@ -228,6 +232,20 @@ Merges `domain.toml [logging]` with explicit kwargs, calls
   `telemetry.enabled = true`
 
 Idempotent, calling it again replaces handlers and de-duplicates filters.
+
+The filters go on the handlers the root logger has at the time of the call. Add
+them yourself to these handlers:
+
+- a handler your application adds to the root logger afterwards
+- a handler your `dictConfig` puts on a named logger or on a logger that sets
+  `propagate = False`
+
+The file you pass to `--log-config` has to declare `ProteanRedactionFilter`
+itself when you need redaction, because the flag passes no `redact` list. A later
+direct call to
+`configure_logging()` replaces the root handlers and leaves the new ones
+without the correlation filter. Call `Domain.configure_logging()` again to
+attach it.
 
 ### `get_logger`
 
@@ -330,6 +348,7 @@ Emitted once per successful or slow handler execution.
 | `status` | <code>"ok" &#124; "slow" &#124; "failed"</code> | `slow` when `duration_ms > slow_handler_threshold_ms`. |
 | `error_type` | <code>str &#124; None</code> | Always `None` on success. |
 | `error_message` | <code>str &#124; None</code> | Always `None` on success. |
+| `request_id` | `str` | The `request_id` of the HTTP request in progress, as on [`protean.access.http`](#proteanaccesshttp). Present only when the handler runs in the domain context that `DomainContextMiddleware` opened. A `request_id` that the application bound for this event wins. |
 | **Application fields** | any | Everything passed to `bind_event_context()` in the handler. |
 
 #### `access.handler_failed`
@@ -406,7 +425,7 @@ Emitted on responses with status `< 500`.
 | `route_name` | `str` | FastAPI route name, `""` when no route matched. |
 | `route_pattern` | `str` | FastAPI route pattern (e.g. `"/orders/{id}"`). |
 | `request_id` | `str` | Value of the incoming `X-Request-ID` header or an auto-generated hex (max 200 chars). |
-| `correlation_id` | `str` | Resolved correlation ID (header, used domain correlation, or auto-generated). Empty when no domain context. |
+| `correlation_id` | `str` | The correlation ID in the `X-Correlation-ID` response header: the ID the last command used, or else the request header's ID or an auto-generated one. Empty when no domain context. |
 | `commands_dispatched` | `list[str]` | Type names of commands processed by `domain.process()` during the request, in dispatch order. |
 | `commands_dispatched_count` | `int` | `len(commands_dispatched)`. |
 | `client_ip` | `str` | First hop of `X-Forwarded-For`, else direct peer, else `""`. |
@@ -754,9 +773,10 @@ left untouched.
 password, token, secret, api_key, authorization, cookie, session, csrf
 ```
 
-These defaults are always applied. The `[logging].redact` list is
-**unioned** with them. Operators cannot disable a core protection by supplying
-their own list.
+The `[logging].redact` list is **unioned** with these defaults. Operators
+cannot disable a core protection by supplying their own list, even an empty
+one. `protean.utils.logging.configure_logging()` adds no redaction when you
+call it without `redact`.
 
 ### Extending the list
 

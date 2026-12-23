@@ -366,8 +366,8 @@ prevent infinite recursion when message IDs overlap between parent and child
 `global_position`, and `children`. The Observatory builds the same tree from
 the same function and then fills in `handler`, `duration_ms` and `delta_ms`.
 
-See [Message Tracing](../../guides/domain-behavior/message-tracing.md) for the
-practical guide with code examples, and
+See [Correlation and Causation IDs](../../guides/observability/correlation-and-causation.md)
+for the practical guide with code examples, and
 [`protean events trace`](../../reference/cli/data/events.md#protean-events-trace)
 for the CLI command.
 

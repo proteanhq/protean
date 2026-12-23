@@ -53,10 +53,10 @@ unreliable tests that erode trust in the suite.
 ## The Pattern
 
 Test event-driven flows at three levels. Each level trades speed for
-realism. Most teams need all three, but the middle level covers the
-majority of integration needs.
+realism. Most teams need all three, but the middle level covers most
+event chains.
 
-### Level 1: Domain unit tests
+### Level 1: Domain model tests
 
 Test aggregates, value objects, and domain services directly. No handlers,
 no repositories, no event processing infrastructure.
@@ -72,7 +72,7 @@ that projections update.
 
 **Use for:** Business rules, invariants, state transitions, event payloads.
 
-### Level 2: Sync flow tests
+### Level 2: Application tests
 
 Set `event_processing = "sync"` in the domain configuration. With sync
 processing, event handlers and projectors fire **inline** during the Unit of
@@ -101,16 +101,36 @@ assert dashboard.status == "placed"
 ```
 
 **Use for:** Verifying the full command-to-projection chain, handler wiring,
-event routing, projection correctness. This is your primary integration
-testing tool.
+event routing, projection correctness. Most tests of event chains belong at this
+level.
 
-### Level 3: Async E2E tests
+### Level 3: Integration tests
 
-Use `Engine(domain, test_mode=True)` for tests that exercise the actual
-async processing infrastructure. The engine's `run()` method in test mode
+Set `event_processing = "async"` for tests that exercise the actual async
+processing infrastructure, and drive the flow with `process_and_wait` from
+`protean.testing`. It processes the command, runs the engine until no work is
+left, and returns the events that the command's chain raised:
+
+```python
+# fragment
+outcome = process_and_wait(PlaceOrder(...), domain)
+
+assert OrderPlaced in outcome.events
+dashboard = domain.view_for(OrderDashboard).get("ord-123")
+assert dashboard.status == "placed"
+```
+
+When the test sends the command itself, or waits for a later step of the chain,
+use `drain(domain, until=...)`. It runs the engine until the condition holds or
+`max_cycles` passes have run.
+[Driving flows with `process_and_wait`](../guides/testing/integration-tests.md#driving-flows-with-process_and_wait)
+covers both helpers.
+
+Both helpers run `Engine(domain, test_mode=True)`. Use the engine directly only
+when a test needs one engine pass and nothing around it. In test mode, `run()`
 starts every subscription, lets them process messages until none of them finds
-more work, then performs a graceful shutdown. Messages that handlers raise
-along the way are processed too. No `time.sleep()` guesswork.
+more work, and then shuts down. It also processes the messages that handlers
+raise along the way.
 
 Test mode stops waiting after about a second if some subscription keeps
 finding work, for example while it retries a failing handler. A partitioned
@@ -132,17 +152,6 @@ provider = "inline"
 retry_delay = 0
 ```
 
-```python
-# fragment
-engine = Engine(domain, test_mode=True)
-engine.run()
-
-# Engine has processed all pending messages
-view = domain.view_for(OrderDashboard)
-dashboard = view.get("ord-123")
-assert dashboard.status == "placed"
-```
-
 **Use for:** Subscription configuration, priority lane routing, error handling
 paths (`handle_error` overrides), broker integration, outbox processing. Reserve
 Level 3 for tests that **cannot** be verified with sync processing.
@@ -162,7 +171,7 @@ Level 3 for tests that **cannot** be verified with sync processing.
 | Error handling paths | —  | —  | Yes |
 | Outbox processing | —  | —  | Yes |
 
-Level 2 covers most integration needs. It runs at unit-test speed because
+Level 2 covers most event chains. It runs at unit-test speed because
 there is no event loop, no network, and no async coordination. Reserve Level 3
 for the small number of tests that truly need the async Engine.
 
@@ -195,7 +204,7 @@ provides a per-test context. `DomainFixture` resets the data after each test:
 --8<-- "patterns/testing-event-driven-flows/conftest.py:fixtures"
 ```
 
-### Level 1: Domain unit tests
+### Test the aggregate
 
 Test the aggregate's business logic and event raising directly:
 
@@ -207,7 +216,7 @@ Test the aggregate's business logic and event raising directly:
 These tests run in microseconds. They verify that `Order.place()` produces
 the correct state and the correct event payload.
 
-### Level 2: Sync flow tests
+### Test the synchronous flow
 
 Test the full command-to-projection chain with sync processing:
 
@@ -220,7 +229,7 @@ These tests verify the **wiring**: commands reach handlers, events reach
 projectors, and projections reflect the correct state. They run at near
 unit-test speed because sync processing has no async overhead.
 
-### Level 3: Async E2E tests
+### Test the asynchronous flow
 
 Test the async engine for scenarios that require the full infrastructure. The
 `async_events` fixture switches event processing to async for one test and
@@ -276,8 +285,8 @@ def test_order_flow(self):
 **Why it's wrong:** The sleep duration is a guess. Too short and tests are
 flaky. Too long and the suite is slow.
 
-**Fix:** Use Level 2 (sync processing) or Level 3 (`Engine(test_mode=True)`)
-for deterministic execution.
+**Fix:** Use Level 2 (sync processing), or `process_and_wait` and `drain` in
+Level 3.
 
 ### Testing handlers without the full chain
 
@@ -301,9 +310,9 @@ def test_inventory_handler(self):
 stream category means the handler is never invoked in production, but this
 test would still pass.
 
-**Fix:** Use Level 2 sync flow tests to verify the full chain.
+**Fix:** Use Level 2 application tests to verify the full chain.
 
-### Skipping E2E tests entirely
+### Skipping Levels 2 and 3 entirely
 
 ```python
 # fragment
@@ -317,7 +326,7 @@ test would still pass.
 together correctly. Registration, stream routing, and projection mapping
 only surface when the full chain runs.
 
-**Fix:** Add Level 2 sync flow tests for every command-to-projection path.
+**Fix:** Add Level 2 application tests for every command-to-projection path.
 
 ### Mixing async and sync in the same test
 
@@ -345,16 +354,16 @@ mode (Level 3) after dispatching the command.
 
 ## Summary
 
-| Aspect | Level 1: Domain unit | Level 2: Sync flow | Level 3: Async E2E |
+| Aspect | Level 1: Domain model | Level 2: Application | Level 3: Integration |
 |--------|---------------------|-------------------|-------------------|
 | **What it tests** | Business logic, events | Full chain wiring | Async infrastructure |
-| **Processing mode** | None (direct calls) | `event_processing = "sync"` | `Engine(test_mode=True)` |
+| **Processing mode** | None (direct calls) | `event_processing = "sync"` | `event_processing = "async"` |
 | **Speed** | Microseconds | Milliseconds | Seconds |
 | **Infrastructure** | None | None | Event store, broker |
 | **Deterministic** | Yes | Yes | Yes (runs until every subscription is idle, for about one second at most) |
 | **Catches** | Logic bugs, wrong events | Wiring, routing, projections | Subscription config, priority lanes, error paths |
 | **Test count** | Many (majority) | Some (key flows) | Few (infra-specific) |
-| **Typical assertion** | `order.status`, `order._events` | `domain.view_for(P).get(id)` | `domain.view_for(P).get(id)` after `engine.run()` |
+| **Typical assertion** | `order.status`, `order._events` | `domain.view_for(P).get(id)` | `domain.view_for(P).get(id)` after `process_and_wait()` |
 
 Most event-driven flow testing belongs at Level 2. Set `event_processing =
 "sync"`, call `domain.process()`, and assert on projection state immediately.

@@ -41,8 +41,7 @@ state transitions:
 
 ### Testing Value Objects
 
-Value object tests should focus on domain behavior, equality semantics and any
-custom logic:
+Value object tests should focus on domain behavior and any custom logic:
 
 ```python
 --8<-- "guides/getting-started/tutorial/tests/test_value_objects.py:full"

@@ -2,8 +2,8 @@
 
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
-
-You can configure Protean through the Domain object in multiple ways.
+You can configure Protean in two ways: pass a dictionary to the Domain object, or
+write a configuration file.
 
 Protean ignores a top-level key or table it does not know, and gives no
 warning. A `[broker]` table, for example, is dropped, because the key is
@@ -21,8 +21,8 @@ Pass a configuration dictionary when initializing the Domain object:
 With `config`, Protean reads no configuration file. It merges the dictionary
 over the default configuration and applies the `PROTEAN_ENV` overlay described
 in [Multiple Environments](#multiple-environments). It leaves `${VAR}`
-placeholders as literal text, because it substitutes them only in a
-configuration file.
+placeholders as literal text. See
+[Environment variables](#environment-variables).
 
 ## Configuration Files
 
@@ -51,6 +51,33 @@ writes:
 ```toml
 --8<-- "reference/configuration/index/sample.toml"
 ```
+
+## Environment variables
+
+A string value in a configuration file can take its content from environment
+variables:
+
+```toml
+--8<-- "reference/configuration/index/environment_variables.toml"
+```
+
+- `${NAME}`: Protean replaces the placeholder with the value of `NAME`. When
+  `NAME` is unset, loading the file raises `ConfigurationError`.
+- `${NAME|default}`: Protean uses the text after `|` when `NAME` is unset. A
+  variable set to an empty string counts as set.
+
+One string can hold several placeholders mixed with other text. Protean replaces
+placeholders in tables, nested tables and lists of strings.
+
+Protean applies the `PROTEAN_ENV` overlay first and then replaces the
+placeholders. A placeholder in an overlay that is not active raises nothing.
+
+The result is always a string. A key that needs a number or a boolean gets the
+text, so set one from the environment only where the key's description says it
+takes a string.
+
+Only a configuration file is substituted. In a dictionary passed as `config`,
+`${NAME}` stays as literal text.
 
 ## Basic Configuration Parameters
 
@@ -149,10 +176,9 @@ Supported options are `sync` and `async`.
 Default: `async`
 
 !!! note
-    The `protean new` scaffold writes an explicit `command_processing = "sync"`
-    override into the generated `domain.toml` (see the sample above), which is
-    why new projects behave synchronously by default. The framework
-    default, absent any override, is `async`.
+    The `domain.toml` that `protean new` generates sets
+    `command_processing = "sync"`, so a new project processes commands
+    synchronously. The framework default is `async`.
 
 ### `command_default_timeout`
 
@@ -177,10 +203,9 @@ Supported options are `sync` and `async`.
 Default: `async`
 
 !!! note
-    The `protean new` scaffold writes an explicit `event_processing = "sync"`
-    override into the generated `domain.toml` (see the sample above), which is
-    why new projects behave synchronously by default. The framework
-    default, absent any override, is `async`.
+    The `domain.toml` that `protean new` generates sets
+    `event_processing = "sync"`, so a new project processes events
+    synchronously. The framework default is `async`.
 
 ### `message_processing`
 
@@ -303,7 +328,7 @@ directly on the `[databases.<name>]` block:
 | `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field (SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server) |
 
 Setting `pool_size` below `5` makes `Domain.init()` log a `LOW_POOL_SIZE`
-warning (suppressed when `PROTEAN_ENV` is `development` or `testing`).
+warning (suppressed when `PROTEAN_ENV` is `development`, `test` or `testing`).
 `protean check` does not report it.
 
 Read more in [Adapters → Database](../adapters/database/index.md) or the
@@ -367,6 +392,10 @@ settings.
 ```toml
 --8<-- "reference/configuration/index/server.toml"
 ```
+
+`Domain.init()` logs a warning for a key directly under `[server]`, or in a
+`[server.subscriptions.<HandlerName>]` section, that Protean does not read. The
+key has no effect.
 
 #### Subscription Profiles
 
@@ -435,8 +464,9 @@ on each entry.
 | `alert_callback` | str \| None | `None` | Dotted import path to a callable invoked on threshold breach. Signature: `(dlq_stream: str, depth: int, threshold: int) -> None`. The task passes them as keyword arguments, so the parameter names must match. Exceptions raised by the callback are caught and logged. |
 
 A handler's `[server.subscriptions.<HandlerName>]` block accepts
-`dlq_retention_hours` and `dlq_alert_threshold`, but they have no effect yet.
-See the known issue under [StreamSubscription Options](../server/configuration.md#streamsubscription-options).
+`dlq_retention_hours` and `dlq_alert_threshold`, which override these values for
+its DLQ stream. See
+[StreamSubscription Options](../server/configuration.md#streamsubscription-options).
 
 For the operational workflow (discover, inspect, replay, purge) see [Dead
 Letter Queues](../../guides/server/dead-letter-queues.md).
@@ -738,19 +768,11 @@ db configuration for `prod`.
 
 A common use of environment overlays is **dual-mode testing**, running the same
 test suite against in-memory adapters for speed and real infrastructure for
-confidence. Define a `[test]` overlay (the default for `pytest`) and a `[memory]` overlay, then
-switch from the command line:
+confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups.
+[Environment overlays in `domain.toml`](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml)
+has the complete file.
 
-```toml
---8<-- "reference/configuration/index/testing_overlays.toml"
-```
-
-```shell
-pytest --protean-env memory   # Fast — in-memory, no infrastructure
-pytest                        # Thorough — real adapters (PROTEAN_ENV=test)
-```
-
-Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the
-`--protean-env` option (default: `test`), unless the shell already set it. See the
+Protean's pytest plugin sets `PROTEAN_ENV` before pytest loads `conftest.py`, via
+the [`--protean-env` option](../testing/pytest-plugin.md#cli-options). See the
 [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for the
 full approach.

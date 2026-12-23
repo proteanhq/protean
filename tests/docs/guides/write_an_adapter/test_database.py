@@ -346,8 +346,11 @@ def test_every_port_member_has_a_forwarding_check():
     } | set(DatabasePort.__annotations__)
     assert {"flush", "close", "create_schema", "drop_schema", "raw"} <= members
 
-    # The class sets database_type itself and forwards every other member.
-    assert members - inherited - {"database_type"} == set(_MEMBER_CALLS)
+    # The class sets database_type and database_model_class itself and
+    # forwards every other member.
+    assert members - inherited - {"database_type", "database_model_class"} == set(
+        _MEMBER_CALLS
+    )
     missing = sorted(
         members - inherited - set(vars(delegating_provider.DelegatingDatabase))
     )

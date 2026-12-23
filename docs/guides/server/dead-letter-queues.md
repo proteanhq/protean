@@ -388,8 +388,8 @@ dlq_retention_hours = 24      # Shorter retention for payments
 dlq_alert_threshold = 5       # Warn early on payment failures
 ```
 
-These two keys have no effect yet. See the [known
-issue](../../reference/server/configuration.md#streamsubscription-options).
+The overrides apply to a handler on a stream subscription. Handlers on the same
+stream category share one DLQ stream, so give each of them the same values.
 
 For the full option reference, see
 [Configuration: DLQ Maintenance](../../reference/configuration/index.md#dlq-maintenance).

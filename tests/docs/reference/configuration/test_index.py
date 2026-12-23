@@ -442,14 +442,6 @@ def test_server_handler_overrides_resolve(load_toml):
     assert inventory.enable_dlq is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "ConfigResolver builds SubscriptionConfig from a field list that leaves "
-        "out dlq_retention_hours and dlq_alert_threshold, so the per-handler "
-        "DLQ overrides are dropped"
-    ),
-)
 def test_server_per_handler_dlq_overrides_resolve(load_toml):
     domain = load_toml("server.toml")
 
@@ -702,42 +694,56 @@ def test_protean_env_selects_the_overlay(load_toml, monkeypatch, env, expected):
     assert domain.config["databases"]["default"] == expected
 
 
-def test_testing_overlay_base(load_toml):
-    domain = load_toml("testing_overlays.toml")
-    config = domain.config
-
-    assert config["databases"]["default"] == {
-        "provider": "postgresql",
-        "database_uri": "postgresql://localhost/myapp_local",
-    }
-    assert config["brokers"]["default"] == {
-        "provider": "redis",
-        "URI": "redis://localhost:6379/0",
-    }
-    assert config["event_processing"] == "async"
-    assert config["command_processing"] == "async"
+@pytest.fixture
+def no_database_variables(monkeypatch):
+    for name in ("DB_USER", "DB_HOST", "DATABASE_URL"):
+        monkeypatch.delenv(name, raising=False)
 
 
-def test_testing_overlay_test(load_toml, monkeypatch):
-    monkeypatch.setenv("PROTEAN_ENV", "test")
-    config = load_toml("testing_overlays.toml").config
+@pytest.mark.usefixtures("no_database_variables")
+@pytest.mark.parametrize(
+    ("variables", "expected"),
+    [
+        pytest.param(
+            {}, "postgresql://postgres@localhost:5432/myapp", id="defaults-when-unset"
+        ),
+        pytest.param(
+            {"DB_USER": "app", "DB_HOST": "db"},
+            "postgresql://app@db:5432/myapp",
+            id="variables-win",
+        ),
+        pytest.param(
+            {"DB_HOST": ""},
+            "postgresql://postgres@:5432/myapp",
+            id="empty-counts-as-set",
+        ),
+        pytest.param(
+            {"PROTEAN_ENV": "production", "DATABASE_URL": "postgresql://prod/app"},
+            "postgresql://prod/app",
+            id="active-overlay",
+        ),
+    ],
+)
+def test_environment_variables_fill_placeholders(
+    load_toml, monkeypatch, variables, expected
+):
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
 
-    assert config["event_processing"] == "sync"
-    assert config["command_processing"] == "sync"
-    # Only the URI changes. The provider comes from the base section.
-    assert config["databases"]["default"] == {
-        "provider": "postgresql",
-        "database_uri": "postgresql://localhost/myapp_test",
-    }
-    assert config["brokers"]["default"]["provider"] == "redis"
+    config = load_toml("environment_variables.toml").config
+
+    assert config["databases"]["default"]["database_uri"] == expected
 
 
-def test_testing_overlay_memory(load_toml, monkeypatch):
-    monkeypatch.setenv("PROTEAN_ENV", "memory")
-    config = load_toml("testing_overlays.toml").config
+@pytest.mark.usefixtures("no_database_variables")
+def test_an_unset_variable_without_a_default_raises(load_toml, monkeypatch):
+    monkeypatch.setenv("PROTEAN_ENV", "production")
 
-    assert config["event_processing"] == "sync"
-    assert config["command_processing"] == "sync"
-    assert config["databases"]["default"]["provider"] == "memory"
-    assert config["event_store"] == {"provider": "memory"}
-    assert config["brokers"]["default"]["provider"] == "inline"
+    with pytest.raises(ConfigurationError, match="DATABASE_URL is not set"):
+        load_toml("environment_variables.toml")
+
+
+def test_a_config_dictionary_keeps_placeholders_as_text():
+    domain = Domain(config={"custom": {"FOO": "${UNSET_NAME}"}})
+
+    assert domain.config["custom"]["FOO"] == "${UNSET_NAME}"

@@ -221,7 +221,7 @@ If you are new to these patterns, these sequences build on each other:
 
 - **[Testing Domain Logic in Isolation](testing-domain-logic-in-isolation.md)**:
   Test aggregates, value objects, and domain services directly, without
-  handlers, repositories, or infrastructure. Domain unit tests should be the
+  handlers, repositories, or infrastructure. Domain model tests should be the
   majority of your test suite.
 
 - **[Dual-Mode Testing](dual-mode-testing.md)**: Run the same test suite
@@ -230,9 +230,9 @@ If you are new to these patterns, these sequences build on each other:
   changes.
 
 - **[Test Event-Driven Flows End-to-End](testing-event-driven-flows.md)**:
-  Three testing levels for event chains: domain unit tests for business logic,
-  sync flow tests for wiring verification, and async E2E tests with the Engine
-  in test mode for subscription and priority lane validation.
+  Three testing levels for event chains: domain model tests for business logic,
+  application tests with sync processing for the wiring, and integration tests
+  with the async engine for subscriptions and priority lanes.
 
 - **[Setting Up and Tearing Down Databases](setting-up-and-tearing-down-database-for-tests.md)**:
   Separate the schema lifecycle (create once, drop once) from the data

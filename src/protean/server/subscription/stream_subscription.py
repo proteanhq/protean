@@ -72,6 +72,9 @@ class StreamSubscription(BaseSubscription):
     # True when a read helper caught a broker error in this loop turn.
     _read_failed: bool = False
 
+    config: "SubscriptionConfig | None" = None
+    """The resolved configuration, or None when built without one."""
+
     def __init__(
         self,
         engine: "Engine",
@@ -213,7 +216,7 @@ class StreamSubscription(BaseSubscription):
                 f"Expected subscription_type=stream."
             )
 
-        return cls(
+        subscription = cls(
             engine=engine,
             stream_category=stream_category,
             handler=handler,
@@ -225,6 +228,8 @@ class StreamSubscription(BaseSubscription):
             circuit_breaker_threshold=config.circuit_breaker_threshold,
             circuit_breaker_reset_seconds=config.circuit_breaker_reset_seconds,
         )
+        subscription.config = config
+        return subscription
 
     def _generate_subscription_id(self) -> str:
         hostname = socket.gethostname()

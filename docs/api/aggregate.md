@@ -11,3 +11,12 @@ design rationale.
     options:
       show_root_heading: false
       inherited_members: false
+
+## atomic_change
+
+See [Atomic Changes](../guides/domain-behavior/invariants.md#atomic-changes) for usage.
+[`invariant`](entity.md#invariant) declares the checks that the block turns off.
+
+::: protean.atomic_change
+    options:
+      show_root_heading: false
