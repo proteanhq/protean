@@ -299,8 +299,8 @@ command for processing:
    entry, the result is the command's position in its stream.
 
 If the server stops after step 4 has saved the position and before step 5, the
-entry stays `accepted` until its TTL ends. The command has run, and a repeat
-submission still counts as a duplicate.
+entry stays `accepted` until its TTL ends. The command has run or
+expired, and a repeat submission still counts as a duplicate.
 
 For commands **without** idempotency keys, Layer 2 relies on position tracking
 alone, the existing behavior. The subscription advances past messages it has
