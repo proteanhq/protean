@@ -224,8 +224,11 @@ if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
     self.set_cached_value(instance, reference_obj)
 ```
 
-State for associated entities in ES aggregates is managed entirely through
-events and `@apply` handlers using the `add_*` pseudo-methods.
+An `@apply` handler changes the child entities of an ES aggregate. It assigns a
+`HasOne` or `HasMany` field, calls the `add_<name>` or `remove_<name>` helper of
+a `HasMany` field, or calls a method such as `append` on the field's list.
+On an aggregate that is already built, each of these raises
+`IncorrectUsageError` outside an `@apply` handler.
 
 ## Event Upcasting
 

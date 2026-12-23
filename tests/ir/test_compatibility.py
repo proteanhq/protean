@@ -2064,6 +2064,7 @@ class TestReservationRemoved:
         assert change.element_fqn == "app.Order"
         assert change.field_name == "note"
         assert "no longer reserves 'note'" in change.message
+        assert "a list call that changes it" in change.message
 
     def test_keeping_the_reservation_reports_nothing(self):
         left = _minimal_ir(

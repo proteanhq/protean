@@ -187,10 +187,10 @@ by default.
 
 ## Changing the List Directly
 
-Reading a `HasMany` field returns a list that records its changes. Each call
-below links or unlinks the child and runs the aggregate's invariants once. The
-next save stores the result. A call that breaks an invariant raises and leaves
-the list as it was.
+Reading a `HasMany` field returns a list that records its changes. Each
+operation below that adds or removes an entity runs the aggregate's invariants
+once. The next save stores the result. An operation that breaks an invariant
+raises and leaves the list as it was.
 
 | Operation | Behavior |
 |---|---|
