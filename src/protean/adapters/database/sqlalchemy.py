@@ -1676,8 +1676,8 @@ def _mysql_identity_key_width(column_type: typing.Any) -> int:
     ``column_type`` is ``String``, ``GUID`` or a key of
     ``_MYSQL_FIXED_KEY_WIDTHS``. A string identity with no known length is
     VARCHAR(255), a UUID is CHAR(32), and an integer is INT, which takes four
-    bytes. A ``VARCHAR(768)`` fills the 3072-byte cap alone, so an index over it and an
-    integer identity needs 3076 bytes, and MySQL refuses it.
+    bytes. A ``VARCHAR(768)`` fills the 3072-byte cap alone, so an index over
+    it and an integer identity needs 3076 bytes, and MySQL refuses it.
     """
     if column_type is sa_types.String:
         return _IDENTITY_STRING_LENGTH * _MYSQL_BYTES_PER_CHAR

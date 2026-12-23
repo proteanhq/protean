@@ -186,8 +186,9 @@ must refuse a missing value as well.
 
 The annotation form declares the identifier with `field(identifier=True)`.
 Annotate the field `str`, `int` or `uuid.UUID`. A `str` identifier needs a
-`max_length`. With no `default_factory`, the caller gives the value. With a `default_factory`, Protean calls the function
-for each new object that gets no value:
+`max_length`. With no `default_factory`, the caller gives the value. With a
+`default_factory`, Protean calls the function for each new object that gets no
+value:
 
 ```python
 --8<-- "guides/domain-definition/identity/008/domain.py:aggregate"
