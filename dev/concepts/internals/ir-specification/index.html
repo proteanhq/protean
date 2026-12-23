@@ -2975,6 +2975,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Aggregate">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source-hash" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source hash
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -3098,6 +3115,17 @@
     <span class="md-ellipsis">
       
         Field Attributes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#validator-entries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validator Entries
       
     </span>
   </a>
@@ -4198,6 +4226,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Aggregate">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source-hash" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source hash
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4321,6 +4366,17 @@
     <span class="md-ellipsis">
       
         Field Attributes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#validator-entries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validator Entries
       
     </span>
   </a>
@@ -4832,7 +4888,9 @@ invariants are evaluated, or what transformations handlers perform.</p>
 <p><strong>Topology, not logic.</strong>
 The IR captures <em>what</em> and <em>how connected</em>, never <em>what happens inside</em>. For an
 aggregate with a post-invariant named <code>order_must_have_items</code>, the IR records
-that the guard exists and when it runs. It leaves out what the guard checks.</p>
+that the guard exists and when it runs. It leaves out what the guard checks,
+and records a hash of the guard's source so that <code>protean ir diff</code> shows an
+edit to it.</p>
 <p><strong>Declare, don't detect.</strong> Some information the IR needs cannot be found by
 introspection, such as whether an event is published. The developer declares
 that information explicitly through class keywords, and the IR does not detect
@@ -5279,12 +5337,36 @@ make the structure predictable.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Invariants</strong> are grouped by stage, always fully present:</p>
+<p><strong>Invariants</strong> are grouped by stage, always fully present. Each stage lists
+one entry per invariant method, sorted by name:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">"invariants"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">  </span><span class="nt">"pre"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"validate_order_not_cancelled"</span><span class="p">],</span>
-<span class="w">  </span><span class="nt">"post"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"total_must_be_positive"</span><span class="p">]</span>
+<span class="w">  </span><span class="nt">"pre"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"validate_order_not_cancelled"</span><span class="p">,</span><span class="w"> </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:&lt;hex digest&gt;"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"post"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"total_must_be_positive"</span><span class="p">,</span><span class="w"> </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:&lt;hex digest&gt;"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
 <span class="p">}</span>
 </code></pre></div>
+<p><code>name</code> is the method name. <code>hash</code> is the <a href="#source-hash">source hash</a> of the
+method, decorator included, so a change to <code>@invariant.post(code=...)</code> changes
+it. An entry has no <code>hash</code> when Python cannot return the method's source.
+Before v0.5.0, each stage listed the method names as strings.
+<code>protean ir diff</code> reads both forms. It lists an invariant whose hash differs
+under <code>changed</code>, with the left and right hashes. When only one side carries a
+hash, it reports no change.</p>
+<h4 id="source-hash">Source hash</h4>
+<p>The source hash is <code>sha256:</code> followed by the hex SHA-256 digest of the
+callable's source, parsed with <code>ast.parse</code> and written back with
+<code>ast.unparse</code>, with each docstring removed. A change to comments, blank lines,
+line breaks, indentation, quote style or a docstring keeps the hash. A change
+to a name, a constant or an operator changes it. A lambda hashes its own
+expression, so two lambdas on one line get different hashes, and a change to
+another argument on the same line keeps each hash. A <code>functools.partial</code>
+hashes the function it wraps. A validator object hashes the source of its
+class and of each base class outside the standard library, so an edit to an
+inherited <code>__call__</code> changes the hash. A bound method, such as
+<code>checker.check</code>, hashes the method alone.</p>
 <p><strong>Apply handlers</strong> (event-sourced only) map event FQN to method name:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">"apply_handlers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"banking.accounts.AccountOpened"</span><span class="p">:</span><span class="w"> </span><span class="s2">"on_account_opened"</span><span class="p">,</span>
@@ -5514,7 +5596,7 @@ and the field function give the same kind. A list over a plain type, such as
 </tr>
 <tr>
 <td><code>max_length</code>, <code>min_length</code></td>
-<td>The length bounds of a string, or the item or key count of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or of a value-object collection (counts on <code>List</code> and <code>Dict</code> added in v0.4.0, on <code>Set</code> in v0.5.0). A <code>has_many</code> entry records <code>min_length: 1</code> for a child list declared by annotation with no default and no <code>min_length</code>. It records no <code>min_length</code> that the declaration states</td>
+<td>The length bounds of a string, or the item or key count of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or of a value-object collection (counts on <code>List</code> and <code>Dict</code> added in v0.4.0, on <code>Set</code> in v0.5.0). A <code>has_many</code> entry records a declared <code>min_length</code>, zero included. A child list declared by annotation with no default and no <code>min_length</code> records <code>min_length: 1</code></td>
 </tr>
 <tr>
 <td><code>max_value</code>, <code>min_value</code></td>
@@ -5526,7 +5608,7 @@ and the field function give the same kind. A list over a plain type, such as
 </tr>
 <tr>
 <td><code>pattern</code></td>
-<td>Regular expression that the whole string value must match, as declared on <code>field()</code> or <code>String()</code> (added in v0.4.0)</td>
+<td>Regular expression that the whole string value must match, as declared on <code>field()</code> or <code>String()</code> (added in v0.4.0). It writes no <code>validators</code> entry</td>
 </tr>
 <tr>
 <td><code>precision</code>, <code>scale</code></td>
@@ -5534,7 +5616,7 @@ and the field function give the same kind. A list over a plain type, such as
 </tr>
 <tr>
 <td><code>choices</code></td>
-<td>Allowed values, sorted by value. A <code>Status</code> field lists the values of its enum. A field annotated with an <code>Enum</code> has no <code>choices</code> key and takes its <code>type</code> from the enum's values. Strings, numbers and booleans keep their type, so an <code>Integer</code> field lists integers. A <code>decimal.Decimal</code> choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as <code>True</code> and <code>1</code>, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value</td>
+<td>Allowed values, sorted by value. A <code>Status</code> field, a field annotated with an <code>Enum</code>, and a field with an <code>Enum</code> class as <code>choices</code> list the values of the enum, and carry <code>enum_type</code>. A field annotated with an <code>Enum</code> that also declares a <code>choices</code> list gives only the values in that list. A field annotated with an <code>Enum</code> takes its <code>type</code> from the enum's values. Strings, numbers and booleans keep their type, so an <code>Integer</code> field lists integers. A <code>decimal.Decimal</code> choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as <code>True</code> and <code>1</code>, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value</td>
 </tr>
 <tr>
 <td><code>sanitize</code></td>
@@ -5553,8 +5635,40 @@ and the field function give the same kind. A list over a plain type, such as
 <td><code>true</code> on a <code>Date</code> or <code>DateTime</code> field that is set to the current time on the save that creates the record (added in v0.3.0)</td>
 </tr>
 <tr>
+<td><code>timestamp</code></td>
+<td><code>"create"</code> or <code>"save"</code> on a field declared with <code>timestamp(on=...)</code>. Such a field carries no <code>auto_now</code> or <code>auto_now_add</code> key (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>enum_type</code></td>
+<td>FQN of the <code>Enum</code> class the field is annotated with or takes as <code>choices</code>. A <code>choices</code> list on a field with no <code>Enum</code> annotation gives no <code>enum_type</code> (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>init</code></td>
+<td><code>false</code> on a field declared with <code>init=False</code>. Any other field leaves the key out (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>frozen</code></td>
+<td><code>true</code> on a field declared with <code>frozen=True</code>. Any other field leaves the key out (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>error_messages</code></td>
+<td>The <code>error_messages</code> the field declares, with its keys as written. A field declared with a descriptor class, such as <code>ValueObject(...)</code>, leaves out a message equal to its class default (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>validators</code></td>
+<td>One <a href="#validator-entries">validator entry</a> per callable in <code>validators=</code>, in declared order (added in v0.5.0)</td>
+</tr>
+<tr>
 <td><code>content_type</code></td>
-<td>IR type of the items of a <code>List</code> or <code>Set</code> field, or of the values of a typed <code>Dict</code> field. An item or value type the IR has no type name for gives its Python name, such as <code>dict</code> or <code>Any</code>. On a value-object collection, the short name of the value object, with its FQN in <code>target</code></td>
+<td>IR type of the items of a <code>List</code> or <code>Set</code> field, or of the values of a typed <code>Dict</code> field. An item or value type the IR has no type name for gives its Python name, such as <code>dict</code> or <code>Any</code>. On a value-object collection, the short name of the value object, with its FQN in <code>target</code>. When the item type accepts <code>None</code>, <code>content_type</code> names it with <code>None</code> removed</td>
+</tr>
+<tr>
+<td><code>content_nullable</code></td>
+<td><code>true</code> on a collection whose item or value annotation accepts <code>None</code>, such as <code>list[str &#124; None]</code> (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>content_choices</code>, <code>content_enum_type</code></td>
+<td>The sorted values and the FQN of an <code>Enum</code> item or value type, such as <code>list[Size]</code> or <code>dict[str, Size]</code> (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>transitions</code></td>
@@ -5578,6 +5692,61 @@ and the field function give the same kind. A list over a plain type, such as
 </tr>
 </tbody>
 </table>
+<p>A <code>value_object</code>, value-object collection, <code>has_one</code> or <code>has_many</code> entry also
+carries <code>init</code>, <code>frozen</code>, <code>error_messages</code>, <code>validators</code> and <code>description</code>
+when the field declares them.</p>
+<h3 id="validator-entries">Validator Entries</h3>
+<p>Each entry in <code>validators</code> describes one callable:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">"validators"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"shop.orders.check_sku"</span><span class="p">,</span><span class="w"> </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:&lt;hex digest&gt;"</span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"protean.fields.validators.MinLengthValidator"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:&lt;hex digest&gt;"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"min_length"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>module.qualname</code> of a function or lambda. The FQN of the class of a validator object. <code>functools.partial(&lt;name&gt;)</code> for a partial</td>
+</tr>
+<tr>
+<td><code>hash</code></td>
+<td>The <a href="#source-hash">source hash</a>. Absent when Python cannot return the source, such as for a built-in function or a lambda built by <code>exec</code></td>
+</tr>
+<tr>
+<td><code>args</code></td>
+<td>The arguments the validator was built with, in JSON form. A validator object gives the attribute named like each <code>__init__</code> parameter. A partial gives the arguments it binds. Absent when there are none</td>
+</tr>
+</tbody>
+</table>
+<p>An argument takes the JSON form a field default takes: a <code>Decimal</code> becomes a
+decimal string, a date an ISO 8601 string, an <code>Enum</code> its value, and a set a
+list ordered by each item's canonical JSON text. A compiled regular expression
+gives its pattern text. The flags passed to <code>re.compile</code> go into an inline
+group at its start, so <code>re.compile("x+", re.IGNORECASE)</code> gives <code>(?i)x+</code>.</p>
+<p>Building the IR raises <code>IncorrectUsageError</code> in these cases:</p>
+<ul>
+<li>A validator object keeps an <code>__init__</code> argument under another attribute
+  name.</li>
+<li>A validator object's <code>__init__</code> takes <code>*args</code>.</li>
+<li>A partial binds a value into the <code>*args</code> of the function it wraps.</li>
+<li>A partial binds arguments that the signature of the function it wraps
+  cannot name.</li>
+<li>An argument holds a value outside the types a field annotation accepts,
+  such as a callable, a tuple or an <code>Enum</code> member whose value is a tuple.</li>
+</ul>
+<p>A bound method records no <code>args</code>. A validator object whose class takes its
+arguments in <code>__new__</code> and defines no <code>__init__</code> records no <code>args</code> either. A
+change to the arguments of either one leaves its entry unchanged.</p>
 <h3 id="default-value-serialization">Default Value Serialization</h3>
 <table>
 <thead>
@@ -5912,9 +6081,11 @@ attributes.</p>
 <h3 id="list-ordering">List Ordering</h3>
 <p>All lists are sorted: FQNs alphabetically, <code>choices</code> by value (with the
 type-name order described for <code>choices</code> above), handler
-method names alphabetically, contracts by <code>__type__</code>. The one exception is the
-<code>enrichers</code> lists, which keep registration order because the order changes
-what a save or a message ends up with.</p>
+method names alphabetically, invariant entries by name, contracts by
+<code>__type__</code>. The
+<code>enrichers</code> lists keep registration order, because the order changes what a
+save or a message ends up with. A <code>validators</code> list keeps declared order,
+because the validators run in that order.</p>
 <h3 id="value-normalization">Value Normalization</h3>
 <ul>
 <li>Strings preserve declared case</li>
@@ -5997,7 +6168,7 @@ diagnostics is still a valid document.</p>
 <li>Method implementations and handler bodies</li>
 <li>Runtime state (aggregate instances, event store positions)</li>
 <li>Adapter internals (connection strings, query implementations)</li>
-<li>Python AST or source code</li>
+<li>Python AST or source text. Invariants and validators carry a hash of their source</li>
 <li>Element inheritance (Protean elements are flat, matched by <code>__type__</code>)</li>
 <li>Aggregate business methods (not in framework metadata)</li>
 <li>Custom class keywords (framework uses a predefined set only)</li>
@@ -6011,9 +6182,6 @@ FQNs change when code is moved. Commands and events have the refactor-proof
 Subscribers capture only <code>broker</code> and <code>stream</code>. Visualization tools cannot
 draw data flow edges through subscribers because internal dispatching is logic.
 A future version may add <code>dispatches</code> declarations.</p>
-<p><strong>Enum class reference lost.</strong>
-When <code>choices</code> come from a Python Enum, the IR captures only the values.
-Protean's field resolution discards the class reference.</p>
 <p><strong>Callable defaults.</strong>
 Callables are not JSON-serializable. The sentinel <code>"&lt;callable&gt;"</code> indicates a
 default exists without revealing what it produces.</p>

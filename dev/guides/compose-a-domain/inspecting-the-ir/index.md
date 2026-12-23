@@ -155,7 +155,7 @@ ______________________________________________________________________
 
 ## Determinism and diffing
 
-The same domain always produces **byte-identical** IR JSON (excluding the `generated_at` timestamp). Keys are sorted alphabetically at every level, and optional attributes with default values are omitted. Lists are sorted, except the `enrichers` lists, which keep registration order because enrichers run in that order. Domain traversal loads modules in name order, so enrichers registered by traversed modules appear in the same order on every machine.
+The same domain always produces **byte-identical** IR JSON (excluding the `generated_at` timestamp). Keys are sorted alphabetically at every level, and optional attributes with default values are omitted. Lists are sorted, except the `enrichers` lists and each field's `validators` list. These keep the order the code declares, because enrichers and validators run in that order. Domain traversal loads modules in name order, so enrichers registered by traversed modules appear in the same order on every machine.
 
 Because the output is byte-identical, you can safely commit the IR to source control and diff it across versions. The `checksum` field (SHA-256 of the canonical JSON) provides a quick staleness check. If the checksum hasn't changed, the domain structure hasn't changed.
 

@@ -5055,8 +5055,9 @@ An element with no edged method carries no <code>method_edges</code> key.</p>
 <p>The same domain always produces <strong>byte-identical</strong> IR JSON (excluding the
 <code>generated_at</code> timestamp). Keys are sorted alphabetically at every level,
 and optional attributes with default values are omitted. Lists are sorted,
-except the <code>enrichers</code> lists, which keep registration order because enrichers
-run in that order. Domain traversal loads modules in name order, so enrichers
+except the <code>enrichers</code> lists and each field's <code>validators</code> list. These keep
+the order the code declares, because enrichers and validators run in that
+order. Domain traversal loads modules in name order, so enrichers
 registered by traversed modules appear in the same order on every machine.</p>
 <p>Because the output is byte-identical, you can safely commit the IR to source
 control and diff it across versions. The <code>checksum</code> field (SHA-256 of the
