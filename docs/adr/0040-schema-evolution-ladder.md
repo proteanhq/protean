@@ -145,7 +145,9 @@ align a snapshot with the rung that matches its change.
 *Amended (December 2026, #2991): the snapshot gap is closed. Since 0.18.0
 (#1362), a load that finds a snapshot the current class cannot construct
 discards the snapshot, logs a warning and rebuilds the aggregate from its event
-stream, where all three mechanisms apply. See
+stream, where all three mechanisms apply. Since 0.19.0, `protean eventstore
+prune` can delete the early events of a stream. A load that needs a pruned event
+raises `ObjectNotFoundError`. See
 [Snapshots and schema changes](../guides/change-state/snapshots.md#snapshots-and-schema-changes).
 `create_snapshot` is in `src/protean/infra/event_store.py`.*
 

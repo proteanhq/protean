@@ -479,7 +479,8 @@ not part of CI.
 - **Delivery of `published` events across bounded contexts**: Whether a
   `published=True` event carries a delivery guarantee to external subscribers
   is not settled yet. [ADR-0002](../adr/0002-event-publication-visibility.md)
-  records the `published` option.
+  records the `published` option and the broker routing, and does not decide
+  this guarantee.
 - **Nested Units of Work**: An inner Unit of Work has no commit of its own; see
   [Known exceptions](#persistence-exceptions) under Aggregate persistence.
 

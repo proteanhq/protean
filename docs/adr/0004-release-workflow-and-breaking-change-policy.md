@@ -4,7 +4,7 @@
 
 > Amended December 2026, see the amendments on patch releases in
 > [Section 6](#6-pre-10-vs-post-10) and in Tier 2, the silent correctness bug
-> exception, the SQLAlchemy precedent and "What hardens at 1.0".
+> exception, Hotfix Release, the SQLAlchemy precedent and "What hardens at 1.0".
 
 **Date:** 2026-03-11
 
@@ -164,7 +164,7 @@ class MyAggregate(BaseAggregate):
 
 Each step is a separate release, so a user who sets the flag when warned is never surprised. The maintainer picks the number of releases between the steps by judging how widely users rely on the behavior. No fixed number applies. Before 1.0, a minor release may change documented behavior without this sequence, as Section 6 states.
 
-*Amended (December 2026, #2993): before 1.0, a patch release may also carry a defect fix that changes documented behavior without this sequence, as Section 6 states.*
+*Amended (December 2026, #2993): before 1.0, a patch release may also carry a defect fix that changes documented behavior without this sequence, as Section 6 states. The "3-version transition" in the two exceptions below means this three-step sequence, with no fixed number of releases between the steps.*
 
 ### Tier 3: Structural Breaks
 
@@ -339,6 +339,8 @@ For bugs discovered after a minor ships:
 
 Patch releases need no ceremony. The changelog entry on the release branch is the documentation. The release branch pattern keeps minor-version consumers on a stable line even while `main` continues to move.
 
+*Amended (December 2026, #2993): before 1.0, a defect fix that changes documented behavior also needs a **Breaking** changelog entry and an upgrade step in the migration guide, as Section 6 states.*
+
 ---
 
 ## 5. Communication
@@ -426,7 +428,7 @@ Its upgrade mechanism is the one adopted here, almost exactly:
 
 We follow SQLAlchemy's version scheme: **breaking changes ship in minors**, patches change no API, and majors are reserved for a categorical shift. We differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean's minors come every quarter, so Protean keeps a deprecated name for two minors.
 
-*Amended (December 2026, #2993): for Protean, "patches change no API" applies from 1.0. Before 1.0, the patch exception in Section 6 applies. The quarter is the target date for each minor, as Release Cadence states. The 2026 minors did not all ship on it.*
+*Amended (December 2026, #2993): for Protean, "patches change no API" applies in full from 1.0. Before 1.0, it holds except for the defect fixes that Section 6 allows, which change documented behavior. The quarter is the target date for each minor, as Release Cadence states. The 2026 minors did not all ship on it.*
 
 The one place we promise **more** is the contract itself. SQLAlchemy accepts "some risk of non-backwards compatibility" in a minor even outside previously-deprecated APIs. We do not: a minor may remove a deprecated API, but it may not break code that was running warning-free. We can afford the stricter promise because our public API is smaller and younger, and because the per-deprecation removal targets make the promise checkable.
 

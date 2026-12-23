@@ -34,7 +34,8 @@ config or examples live in `.github/instructions/`.
   no deprecation path. A surface break keeps the old API with a
   `DeprecationWarning` from `protean._deprecation`. A behavioral break goes behind
   a config flag that defaults to the old behavior. A removal never ships in the
-  same release as its deprecation.
+  same release as its deprecation. Before 1.0, a break with a migration-guide
+  entry needs no deprecation path where ADR-0004 Section 6 allows it.
 - Flag a `.changed` or `.removed` changelog fragment, or one marked breaking, with
   no matching entry in the migration guide.
 

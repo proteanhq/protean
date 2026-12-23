@@ -45,11 +45,12 @@ may carry a defect fix that changes documented behaviour. Every deprecation
 still keeps the two-minor window.
 
 **Provisional.** Usable, documented, and supported, but may change in a minor
-release with a changelog notice and no deprecation period. These are extension
-points whose shape is still settling, mostly because the people using them
-(adapter authors, custom field authors) are few enough to coordinate with
-directly. A provisional name graduates to Stable once its contract has held
-across real third-party use.
+release with a changelog notice and no deprecation period. Before 1.0, a patch
+release may also carry a defect fix that changes its documented behaviour.
+These are extension points whose shape is still settling, mostly because the
+people using them (adapter authors, custom field authors) are few enough to
+coordinate with directly. A provisional name graduates to Stable once its
+contract has held across real third-party use.
 
 **Internal.** No contract at all. May change or disappear in any release,
 including a patch. You may import Internal names, but Protean does not support
@@ -59,7 +60,7 @@ disappears.
 | Tier | May change in a patch | May change in a minor | Warned first |
 |------|----------------------|----------------------|--------------|
 | Stable | From 1.0, only in a security fix. Before 1.0, also in a defect fix that changes documented behaviour, with a migration-guide entry | From 1.0, only through deprecation. Before 1.0, yes, with a migration-guide entry | From 1.0, yes, in at least two earlier minor releases, naming the removal version. Before 1.0, not guaranteed |
-| Provisional | From 1.0, no. Before 1.0, only a defect fix that changes documented behaviour, with a migration-guide entry | Yes, with a changelog notice | Not guaranteed |
+| Provisional | From 1.0, only in a security fix. Before 1.0, also in a defect fix that changes documented behaviour, with a migration-guide entry | Yes, with a changelog notice | Not guaranteed |
 | Internal | Yes | Yes | No |
 
 ---

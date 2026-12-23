@@ -60,7 +60,7 @@ check` holds no rule for a framework deprecation, so it reports none of them.
 
 | Position | Example | What it may contain |
 |----------|---------|---------------------|
-| **Patch** | 1.2.0 → 1.2.1 | From 1.0, bug fixes only, and never an API change except a security fix. Before 1.0, a defect fix may also change documented behavior, as [Before 1.0](#the-contract) states. |
+| **Patch** | 1.2.0 → 1.2.1 | From 1.0, bug fixes only. Never an API change, except a security fix. Before 1.0, the same rule holds with one exception: a defect fix may change documented behavior, as [Before 1.0](#the-contract) states. |
 | **Minor** | 1.2 → 1.3 | Where change lands: new features, new deprecations, behavior flags flipped after their warning release, schema changes with shipped migrations, and the removal of anything already deprecated. May break code that ignored its warnings. May not break code that had none. |
 | **Major** | 1.x → 2.0 | A shift in what Protean claims to do. See below. |
 
@@ -100,7 +100,8 @@ per-version warning classes for the same reason SQLAlchemy does.
 
 Both projects follow the same pattern. Breaking changes arrive in minor
 versions, majors are kept for a categorical shift, and patches change no API.
-For Protean, the patch rule applies from 1.0.
+For Protean, the patch rule applies in full from 1.0. Before 1.0, a defect fix in
+a patch may change documented behavior.
 
 The two projects differ on the deprecation window. SQLAlchemy may remove a
 deprecated API in the next minor, and its minors come about once a year.

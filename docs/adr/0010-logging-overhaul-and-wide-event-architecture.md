@@ -202,8 +202,10 @@ parameter. Extending the same chain to every logging setting was the
 natural step.
 
 *Amended (December 2026, #2991): Protean reads no `PROTEAN_LOG_FORMAT`
-variable. `PROTEAN_LOG_LEVEL` is the only environment variable that overrides
-`[logging]`, and it sets the level only. The format comes from the keyword
+variable. `PROTEAN_LOG_LEVEL` is the only environment variable that sets a
+`[logging]` value directly, and it sets the level only. `PROTEAN_ENV` can select
+a config overlay, such as `[production.logging]`, that Protean merges over
+`[logging]`. The format comes from the keyword
 argument, then `[logging].format`, then the default for the environment that
 `PROTEAN_ENV`, `ENV` or `ENVIRONMENT` names.*
 
