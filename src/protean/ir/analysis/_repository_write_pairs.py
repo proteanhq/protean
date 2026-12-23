@@ -195,9 +195,8 @@ class _RunWalker:
         result = _Flow(exception=subject.exception)
         remaining = cast("_State", subject.normal)
         for case in statement.cases:
-            matches_everything = _matches_everything(case.pattern)
-            if not matches_everything:
-                # Comparing the subject with the pattern can raise.
+            if _compares_subject(case.pattern):
+                # The comparison can raise.
                 result = _merge_flows(result, _Flow(exception=remaining))
             guard = (
                 self._walk_expression(case.guard, remaining)
@@ -211,7 +210,7 @@ class _RunWalker:
                 remaining = cast("_State", _join_states(remaining, guard.normal))
             body = self._walk_block(case.body, cast("_State", guard.normal))
             result = _merge_flows(result, body, _Flow(exception=guard_exception))
-            if case.guard is None and matches_everything:
+            if case.guard is None and _matches_everything(case.pattern):
                 return result
         return _merge_flows(result, _Flow(normal=remaining))
 
@@ -587,6 +586,17 @@ def _matches_everything(pattern: ast.pattern) -> bool:
     if isinstance(pattern, ast.MatchOr):
         return any(_matches_everything(option) for option in pattern.patterns)
     return False
+
+
+def _compares_subject(pattern: ast.pattern) -> bool:
+    """Return whether a pattern does more than bind the subject to a name.
+
+    ``Color.RED | _`` matches every subject, and still compares it first.
+    """
+    return any(
+        isinstance(node, ast.pattern) and not isinstance(node, ast.MatchAs)
+        for node in ast.walk(pattern)
+    )
 
 
 def _with_implicit_exception(flow: _Flow) -> _Flow:

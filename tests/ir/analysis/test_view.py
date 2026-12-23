@@ -326,6 +326,7 @@ class TestRepositoryWritePairs:
             "endless_loop_breaks",
             "function_default_exception",
             "function_decorator_exception",
+            "value_or_wildcard_pattern_exception",
             "suppress_through_module",
             "suppress_stops_inner_exit",
             "suppress_imported_in_method",

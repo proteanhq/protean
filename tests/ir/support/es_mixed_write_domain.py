@@ -1235,6 +1235,16 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
             current_domain.repository_for(Customer).add(Customer(name="c"))
         current_domain.repository_for(Account).add(Account(name="a"))
 
+    def value_or_wildcard_pattern_exception(self, flag):
+        """Positive: ``flag.value | _`` reads ``flag.value`` before it matches."""
+        try:
+            match 1:
+                case flag.value | _:
+                    return
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        current_domain.repository_for(Account).add(Account(name="a"))
+
     def suppress_through_module(self, flag):
         """Positive: ``contextlib.suppress`` stops the exception between the writes."""
         with contextlib.suppress(SomeError):
