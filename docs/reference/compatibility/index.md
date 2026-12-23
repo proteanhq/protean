@@ -300,13 +300,11 @@ When deprecating a domain element or field:
 1. **Mark as deprecated**: declare
    `deprecated={"since": ..., "removal": ...}` on the element or field.
    `removal` is optional.
-2. **Keep the deprecated API** for at least `min_versions_before_removal`
-   minor versions (default: 3, configurable in `.protean/config.toml`).
-3. **Add to `exclude`** in `.protean/config.toml` if the element should
+2. **Add to `exclude`** in `.protean/config.toml` if the element should
    not trigger breaking change alerts during its deprecation period. On a
    published event, `exclude` does not cover the contract breaks; see
    [Published event contracts](#published-event-contracts).
-4. **Remove** in a later release, once the declared removal version has
+3. **Remove** in a later release, once the declared removal version has
    arrived and has been announced.
 
 The `protean ir diff` command distinguishes expected removals (deprecated
@@ -339,9 +337,6 @@ All settings are optional, sensible defaults apply when the file is absent.
 strictness = "strict"  # "strict" | "warn" | "off"
 exclude = ["myapp.internal.LegacyEvent"]
 
-[compatibility.deprecation]
-min_versions_before_removal = 3
-
 [staleness]
 enabled = true
 
@@ -357,12 +352,6 @@ ordering = "ordering.domain"
 |-----|------|---------|-------------|
 | `strictness` | string | `"strict"` | `"strict"` exits non-zero on breaking changes. `"warn"` reports but allows. `"off"` skips the comparison: `ir diff` still checks its options and loads both sides, exits 2 if either step fails, then exits 0. |
 | `exclude` | list of strings | `[]` | Fully-qualified names of elements to leave out of the compatibility report. A published event's contract breaks are still checked; see [Published event contracts](#published-event-contracts). |
-
-### `[compatibility.deprecation]`
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `min_versions_before_removal` | integer | `3` | Minimum minor versions a deprecated element must survive before removal. |
 
 ### `[staleness]`
 

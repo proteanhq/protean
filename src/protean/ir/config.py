@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from protean._deprecation import external_stacklevel, warn_from_registry
+
 __all__ = [
     "CompatConfig",
     "load_config",
@@ -37,8 +39,6 @@ class CompatConfig:
             compatibility report. The published-event contract check ignores
             this list. A contract break on an excluded published event still
             counts as breaking.
-        min_versions_before_removal: A deprecated element or field must
-            survive at least this many minor versions before its removal.
         staleness_enabled: When ``False``, the staleness check reports the IR
             as fresh without comparing checksums.
         domains: Logical domain names mapped to module paths, from the
@@ -48,13 +48,11 @@ class CompatConfig:
 
     Raises:
         ValueError: If ``strictness`` is not one of the three values,
-            ``min_versions_before_removal`` is not a positive integer,
             ``staleness_enabled`` is not a bool, or ``domains`` is not a dict.
     """
 
     strictness: str = "strict"
     exclude: tuple[str, ...] = ()
-    min_versions_before_removal: int = 3
     staleness_enabled: bool = True
     domains: dict[str, str] = field(default_factory=dict)
 
@@ -69,11 +67,6 @@ class CompatConfig:
                 f"Invalid strictness value: {self.strictness!r}. "
                 f"Must be one of: {', '.join(sorted(_STRICTNESS_VALUES))}"
             )
-        if (
-            not isinstance(self.min_versions_before_removal, int)
-            or self.min_versions_before_removal < 1
-        ):
-            raise ValueError("min_versions_before_removal must be a positive integer")
         if not isinstance(self.staleness_enabled, bool):
             raise ValueError("staleness_enabled must be a boolean")
         if not isinstance(self.domains, dict):
@@ -87,7 +80,9 @@ class CompatConfig:
 def load_config(protean_dir: Path | str = ".protean") -> CompatConfig:
     """Load the compatibility settings from *protean_dir*/config.toml.
 
-    Returns the defaults when the file does not exist.
+    Returns the defaults when the file does not exist. Warns when the file
+    sets the deprecated ``min_versions_before_removal`` key, which has no
+    effect.
 
     Raises:
         ValueError: If the file exists but is malformed or contains invalid
@@ -127,8 +122,11 @@ def _parse_config(data: dict[str, Any]) -> CompatConfig:
         kwargs["exclude"] = _parse_exclude(compat["exclude"])
 
     if "min_versions_before_removal" in deprecation:
-        kwargs["min_versions_before_removal"] = _parse_min_versions(
-            deprecation["min_versions_before_removal"]
+        warn_from_registry(
+            "min_versions_before_removal",
+            "`[compatibility.deprecation] min_versions_before_removal` in "
+            "`.protean/config.toml`",
+            stacklevel=external_stacklevel(),
         )
 
     if "enabled" in staleness:
@@ -151,15 +149,6 @@ def _parse_exclude(value: Any) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(e, str) for e in value):
         raise ValueError("compatibility.exclude must be a list of strings")
     return tuple(value)
-
-
-def _parse_min_versions(value: Any) -> int:
-    if not isinstance(value, int) or value < 1:
-        raise ValueError(
-            "compatibility.deprecation.min_versions_before_removal "
-            "must be a positive integer"
-        )
-    return value
 
 
 def _parse_staleness_enabled(value: Any) -> bool:

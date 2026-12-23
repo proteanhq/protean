@@ -1,11 +1,15 @@
+import dataclasses
 import json
 import os
+import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.ir.config import (
     CompatConfig,
@@ -83,7 +87,6 @@ class TestCompatConfigDefaults:
         config = CompatConfig()
         assert config.strictness == "strict"
         assert config.exclude == ()
-        assert config.min_versions_before_removal == 3
         assert config.staleness_enabled is True
 
     def test_frozen(self):
@@ -101,7 +104,6 @@ class TestCompatConfigValidation:
             ("strictness", "warn"),
             ("strictness", "off"),
             ("exclude", ("myapp.internal.LegacyEvent",)),
-            ("min_versions_before_removal", 5),
         ],
     )
     def test_accepts_a_valid_value(self, field, value):
@@ -156,14 +158,9 @@ class TestLoadConfigFromFile:
                 "exclude",
                 ("myapp.Legacy", "myapp.Old"),
             ),
-            (
-                "[compatibility.deprecation]\nmin_versions_before_removal = 5\n",
-                "min_versions_before_removal",
-                5,
-            ),
             ("[staleness]\nenabled = false\n", "staleness_enabled", False),
         ],
-        ids=["exclude", "min_versions", "staleness"],
+        ids=["exclude", "staleness"],
     )
     def test_reads_a_setting(self, tmp_path, content, field, expected):
         _write_config(tmp_path, content)
@@ -177,9 +174,6 @@ class TestLoadConfigFromFile:
 strictness = "off"
 exclude = ["myapp.internal.LegacyEvent"]
 
-[compatibility.deprecation]
-min_versions_before_removal = 2
-
 [staleness]
 enabled = false
 """,
@@ -187,7 +181,6 @@ enabled = false
         config = load_config(tmp_path)
         assert config.strictness == "off"
         assert config.exclude == ("myapp.internal.LegacyEvent",)
-        assert config.min_versions_before_removal == 2
         assert config.staleness_enabled is False
 
     def test_empty_config_file_returns_defaults(self, tmp_path):
@@ -204,6 +197,77 @@ enabled = false
 
 
 @pytest.mark.no_test_domain
+class TestDeprecatedMinVersionsKey:
+    """``min_versions_before_removal`` never had an effect (#2949)."""
+
+    @pytest.mark.parametrize("value", ["3", "0", '"x"'])
+    def test_a_file_with_the_key_loads_and_warns(self, tmp_path, value):
+        _write_config(
+            tmp_path,
+            '[compatibility]\nstrictness = "warn"\n\n'
+            f"[compatibility.deprecation]\nmin_versions_before_removal = {value}\n",
+        )
+
+        with pytest.warns(
+            RemovedInProtean021Warning,
+            match=r"min_versions_before_removal.*has no effect.*v0\.21\.0",
+        ) as caught:
+            config = load_config(tmp_path)
+
+        assert config == CompatConfig(strictness="warn")
+        assert [warning.filename for warning in caught] == [__file__]
+
+    def test_a_file_without_the_key_loads_with_no_warning(self, tmp_path):
+        _write_config(tmp_path, '[compatibility]\nstrictness = "warn"\n')
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert load_config(tmp_path).strictness == "warn"
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            ["diff", "--left", "ir.json", "--right", "ir.json"],
+            ["check", "--domain", _TEST7_DOMAIN],
+        ],
+        ids=["ir diff", "ir check"],
+    )
+    def test_the_command_prints_the_warning_to_stderr(self, tmp_path, command):
+        """Pytest installs its own warning filters, so this runs a fresh interpreter."""
+        _write_config(
+            tmp_path,
+            "[compatibility.deprecation]\nmin_versions_before_removal = 3\n",
+        )
+        ir_file = tmp_path / "ir.json"
+        ir_file.write_text(json.dumps({"clusters": {}}), encoding="utf-8")
+        args = [str(ir_file) if arg == "ir.json" else arg for arg in command]
+
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from protean.cli import app; app()",
+                "ir",
+                *args,
+                "--dir",
+                str(tmp_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert "Traceback" not in result.stderr
+        assert result.stderr.count("RemovedInProtean021Warning") == 1
+        assert "RemovedInProtean021Warning" not in result.stdout
+
+    def test_compat_config_does_not_hold_the_setting(self):
+        assert "min_versions_before_removal" not in {
+            f.name for f in dataclasses.fields(CompatConfig)
+        }
+
+
+@pytest.mark.no_test_domain
 class TestLoadConfigErrors:
     @pytest.mark.parametrize(
         "content, message",
@@ -212,18 +276,6 @@ class TestLoadConfigErrors:
             ('[compatibility]\nstrictness = "invalid"\n', "Invalid strictness value"),
             ('[compatibility]\nexclude = "not a list"\n', "must be a list of strings"),
             ("[compatibility]\nexclude = [1, 2, 3]\n", "must be a list of strings"),
-            (
-                '[compatibility.deprecation]\nmin_versions_before_removal = "x"\n',
-                "positive integer",
-            ),
-            (
-                "[compatibility.deprecation]\nmin_versions_before_removal = 0\n",
-                "positive integer",
-            ),
-            (
-                "[compatibility.deprecation]\nmin_versions_before_removal = -1\n",
-                "positive integer",
-            ),
             ('[staleness]\nenabled = "yes"\n', "must be a boolean"),
             ('domains = ["identity"]\n', "domains must be a TOML table"),
             ("[domains]\nidentity = 3\n", "domains entries must be string"),
@@ -233,9 +285,6 @@ class TestLoadConfigErrors:
             "invalid strictness",
             "non-list exclude",
             "non-string exclude items",
-            "non-int min_versions",
-            "zero min_versions",
-            "negative min_versions",
             "non-bool staleness",
             "non-table domains",
             "non-string domains entry",
@@ -482,11 +531,6 @@ class TestModuleExports:
 
 @pytest.mark.no_test_domain
 class TestCompatConfigPostInitValidation:
-    @pytest.mark.parametrize("value", [0, -1])
-    def test_rejects_non_positive_min_versions_direct(self, value):
-        with pytest.raises(ValueError, match="positive integer"):
-            CompatConfig(min_versions_before_removal=value)
-
     def test_rejects_non_bool_staleness_direct(self):
         with pytest.raises(ValueError, match="boolean"):
             CompatConfig(staleness_enabled="yes")  # type: ignore[arg-type]

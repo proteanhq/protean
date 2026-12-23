@@ -465,6 +465,26 @@ DEPRECATIONS: dict[str, Deprecation] = {
                 "RemovedInProtean021Warning is the only detector."
             ),
         ),
+        Deprecation(
+            slug="min_versions_before_removal",
+            name=(
+                "`[compatibility.deprecation] min_versions_before_removal` in "
+                "`.protean/config.toml`"
+            ),
+            since="0.19.0",
+            removal="0.21.0",
+            detection="runtime",
+            alternative=(
+                "The key has no effect. Remove it from the file. The `removal` "
+                "version declared on an element or field states when its removal "
+                "is due."
+            ),
+            reason=(
+                "The key is in a settings file that a built domain does not "
+                "hold; the RemovedInProtean021Warning raised when the file is "
+                "loaded is the only detector."
+            ),
+        ),
     )
 }
 
