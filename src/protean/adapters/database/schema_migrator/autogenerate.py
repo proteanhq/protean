@@ -178,8 +178,9 @@ class _Comparison:
         constraint in the database only when the model has no match for it.
         """
         # The identifier field is marked unique as well as primary. On SQLite, a
-        # table copy that drops an unnamed constraint also names the
-        # identifier's, and Alembic then compares it.
+        # table copy that drops a unique constraint also names an unnamed one on
+        # the primary key. A model that declares no unique constraint on those
+        # columns would then have Alembic remove it.
         if reflected and not self.sqlite:
             return True
         return not _is_primary_key(constraint)
