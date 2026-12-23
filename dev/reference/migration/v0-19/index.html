@@ -7882,7 +7882,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-custom-sql-column-receives-a-typed-dict-in-its-json-form">A custom SQL column receives a typed dict in its JSON form</strong></td>
-<td>A custom database model maps a <code>dict[str, T]</code> field to its own column type, such as a <code>TypeDecorator</code>. The column type now receives <code>datetime.time</code>, <code>datetime.date</code>, <code>datetime.datetime</code>, <code>datetime.timedelta</code>, <code>decimal.Decimal</code>, <code>bytes</code>, <code>uuid.UUID</code> and Enum values as text or the Enum's value. A column type that calls a method of the Python value, such as <code>isoformat()</code>, fails on save.</td>
+<td>A custom database model maps a <code>dict[str, T]</code> field to its own column type, such as a <code>TypeDecorator</code>. The column type now receives <code>datetime.time</code>, <code>datetime.date</code>, <code>datetime.datetime</code>, <code>datetime.timedelta</code>, <code>decimal.Decimal</code>, <code>bytes</code>, <code>uuid.UUID</code> and Enum values as text or the Enum's value. A column type that calls a method of the Python value, such as <code>isoformat()</code>, fails on save, in <code>update_all()</code> and in <code>claim()</code>. <code>update_all()</code> and <code>claim()</code> also pass a list to a custom column type in its JSON form, as a save already does.</td>
 <td>Remove the custom column type, or make it take the <a href="../../fields/simple-fields/#json-forms">JSON forms</a>.</td>
 </tr>
 <tr>
