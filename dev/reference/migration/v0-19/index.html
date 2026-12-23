@@ -8100,6 +8100,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Read the error from stderr, for example with <code>2&gt;&amp;1</code>. Capture stderr to keep a record, because <code>--log-config</code> handlers no longer receive the error.</td>
 </tr>
 <tr>
+<td><strong id="protean-dlq-replay-exits-1-when-the-replay-fails"><code>protean dlq replay</code> exits 1 when the replay fails</strong></td>
+<td><code>protean dlq replay</code> exits 1 when it prints "Failed to replay message". In 0.18 it exited 0.</td>
+<td>In a script, treat exit code 1 as a failed command and check the output for the reason.</td>
+</tr>
+<tr>
 <td><strong id="protean-db-drop-drops-the-tables-of-a-sql-database"><code>protean db drop</code> drops the tables of a SQL database</strong></td>
 <td><code>protean db drop</code> deletes the domain's tables and their rows. In 0.18 it left every table in place and still printed "Database tables dropped successfully." <code>domain.drop_database()</code> left the tables the same way when nothing had used them earlier in the process.</td>
 <td>Remove <code>protean db drop</code> from a script that has to keep its data. <code>protean db setup</code> alone creates the missing tables.</td>
@@ -8669,6 +8674,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="a-handlers-dlq-overrides-take-effect">A handler's DLQ overrides take effect</strong></td>
 <td>With <code>[server.dlq] enabled = true</code>, the maintenance task trims and checks a handler's DLQ stream by the handler's <code>dlq_retention_hours</code> and <code>dlq_alert_threshold</code>, where 0.18 used the <code>[server.dlq]</code> values. A shorter retention deletes older entries in the first cycle after the upgrade. With or without <code>[server.dlq]</code>, a value that is not a positive integer raises <code>ConfigurationError</code> when the engine starts. This includes a value from an environment variable, such as <code>"${DLQ_HOURS}"</code>, because it is a string.</td>
 <td>Before you upgrade, check both keys in each handler's <code>subscription_config</code>, and in the <code>[server.subscriptions.&lt;HandlerName&gt;]</code> section of each event handler, projector and process manager. Write each value as an integer. Remove a key to keep the <code>[server.dlq]</code> value.</td>
+</tr>
+<tr>
+<td><strong id="dlq-depth-counts-subscriber-and-backfill-dlqs">DLQ depth counts subscriber and backfill DLQs</strong></td>
+<td><code>dlq_depth</code> counts the entries in a subscriber's <code>{stream}:dlq</code> on the subscriber's own broker, where it was always <code>0</code>. With priority lanes on, the <code>dlq_depth</code> of a stream subscription adds the entries in <code>{stream}:{backfill_suffix}:dlq</code>. A stream subscription on a broker other than Redis, and a <code>sequential_by</code> category with no partition left, report their DLQ entries too. <code>protean subscriptions status</code>, <code>/readyz</code>, the Observatory and the <code>protean_subscription_dlq_depth</code> metric report the new counts, so an alert on a depth above 0 can start to fire.</td>
+<td>List the entries with <a href="../../cli/data/dlq/"><code>protean dlq list</code></a>. Clear them with <code>protean dlq replay</code> or <code>protean dlq purge</code>.</td>
 </tr>
 <tr>
 <td><strong id="the-observatory-trace-routes-answer-an-unreachable-redis-with-503">The Observatory trace routes answer an unreachable Redis with 503</strong></td>

@@ -6704,6 +6704,10 @@ endpoint.</p>
 <td>Aborts with "not found"</td>
 </tr>
 <tr>
+<td>Broker does not replay the message (<code>replay</code>), such as when another process removes the entry first</td>
+<td>Prints "Failed to replay message" and exits 1</td>
+</tr>
+<tr>
 <td>No DLQ messages (<code>list</code>)</td>
 <td>Prints "No DLQ messages found"</td>
 </tr>

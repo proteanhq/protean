@@ -6407,13 +6407,21 @@ the appropriate backend for each:</p>
 domain registry to discover what subscriptions would exist, then queries
 infrastructure directly:</p>
 <ol>
-<li>Event handlers, command handlers, projectors, and process managers are
-   discovered from <code>domain.registry</code></li>
+<li>Event handlers, command handlers, projectors, process managers, and
+   subscribers are discovered from <code>domain.registry</code></li>
 <li>The <code>ConfigResolver</code> determines each handler's subscription type</li>
 <li>For event store subscriptions, position streams and <code>category_head_position()</code>
    are queried. <code>dlq_depth</code> counts the positions whose latest record in the
    subscription's <code>failed-*</code> stream is <code>Exhausted</code></li>
-<li>For stream subscriptions, Redis <code>XINFO GROUPS</code> and <code>XLEN</code> are queried</li>
+<li>For stream subscriptions, Redis <code>XINFO GROUPS</code> and <code>XLEN</code> are queried.
+   <code>dlq_depth</code> counts the entries in <code>{stream}:dlq</code>, and in
+   <code>{stream}:{backfill_suffix}:dlq</code> when priority lanes are on. When the
+   <code>default</code> broker is not Redis, the status is <code>unknown</code> and <code>dlq_depth</code> still
+   counts these entries</li>
+<li>For broker subscriptions, the subscriber's own broker is queried. <code>dlq_depth</code>
+   counts the entries in <code>{stream}:dlq</code> on that broker, and is <code>0</code> when the
+   broker has no dead letter queue support. For both types, a DLQ stream that
+   cannot be read counts as <code>0</code></li>
 <li>For outbox processors, <code>count_by_status()</code> is queried</li>
 </ol>
 <h2 id="see-also">See also</h2>
