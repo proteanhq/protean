@@ -50,7 +50,7 @@ nested at any depth. A change to a nested value had the same faults.
    value as an assignment to the field that holds it. Free-form JSON holds
    nested values, and with top-level tracking alone their changes would be
    lost. A subclass of `list` or `dict` nested in the value, such as an
-   `OrderedDict` inside a `dict[str, Any]` field, keeps its type, and Protean
+   `OrderedDict` inside an untyped `List()` field, keeps its type, and Protean
    does not track its changes. The same holds for a list or dict inside a
    tuple.
 5. A list or dict that the field no longer holds is a plain value. This covers
@@ -84,10 +84,10 @@ nested at any depth. A change to a nested value had the same faults.
 - An invariant that changes a list or dict field in place runs the invariants
   again, as an assignment inside an invariant does.
 - Tracking covers the `List` and `Dict` fields of entities and aggregates. An
-  in-place change to a `set` field of an aggregate or an entity, or to a
-  projection's list field, is lost. A list, dict or set field of a value
-  object, an event, a command or a query refuses an in-place change with
-  `IncorrectUsageError`.
+  in-place change to a `set` field of an aggregate or an entity, or to a list,
+  dict or set field of a projection, does not mark the element changed. A save
+  can lose the change. A list, dict or set field of a value object, an event, a
+  command or a query refuses an in-place change with `IncorrectUsageError`.
 
 ## Alternatives Considered
 

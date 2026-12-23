@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Event, ProcessManager, Projection, handle
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, field
+from protean.fields import Dict, Identifier, List, field
 
 
 class Order(Aggregate):
@@ -28,6 +28,12 @@ class OrderSummary(Projection):
     rows: list[dict[str, Any]] = field(default_factory=list)
 
 
+class OrderNotes(Projection):
+    order_id = Identifier(identifier=True)
+    lines = List()
+    prefs = Dict()
+
+
 class OrderFulfillment(ProcessManager, stream_categories=["order"]):
     order_id = Identifier(identifier=True)
     lines: list[Any] = field(default_factory=list)
@@ -44,6 +50,7 @@ def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(OrderPlaced, part_of=Order)
     test_domain.register(OrderSummary)
+    test_domain.register(OrderNotes)
     test_domain.register(OrderFulfillment, stream_categories=["order"])
     test_domain.init(traverse=False)
 
@@ -86,6 +93,20 @@ def test_a_nested_list_refuses_a_change(holder_cls, event):
         holder.prefs["days"].append("tue")
 
     assert (holder.lines, holder.prefs) == ([["pen"]], {"days": ["mon"]})
+
+
+def test_a_list_nested_in_an_untyped_field_refuses_a_change(event):
+    notes = OrderNotes(order_id="1")
+    notes.lines = event.lines
+    notes.prefs = event.prefs
+
+    with pytest.raises(IncorrectUsageError):
+        notes.lines[0].append("ink")
+    with pytest.raises(IncorrectUsageError):
+        notes.prefs["days"].append("tue")
+    notes.prefs["hour"] = 9
+
+    assert (notes.lines, notes.prefs) == ([["pen"]], {"days": ["mon"], "hour": 9})
 
 
 @pytest.mark.parametrize("holder_cls", HOLDERS)

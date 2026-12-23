@@ -4,13 +4,15 @@ A value object, an event, a command and a query refuse assignment to a field
 after construction. Their list, dict and set field values are of the types
 here: each method or operator that would change one raises
 ``IncorrectUsageError`` with the message the element's assignment raises, and
-the value stays as it was built.
+the value stays as it was built. A function that writes a built-in's storage
+directly, such as ``heapq.heappush(value, item)`` or ``list.append(value,
+item)``, still changes the value.
 ``protean.fields.tracked.freeze`` states which nested values get these types.
 
 Each type subclasses the built-in it stands for, so ``isinstance`` checks,
 iteration, comparison and JSON encoding behave as for the built-in. A copy,
-from ``copy.copy``, ``copy.deepcopy`` or a built-in constructor such as
-``list(value)``, is a built-in that accepts changes.
+from ``copy.copy``, ``copy.deepcopy``, ``pickle`` or a built-in constructor
+such as ``list(value)``, is a built-in that accepts changes.
 """
 
 import copy
@@ -51,8 +53,10 @@ class FrozenList(_ReadOnly, list[Any]):
 
     @override
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
-        # The default rebuilds a list subclass through ``append``.
-        return (type(self), (list(self), self._message))
+        # A pickle names the built-in, so an earlier Protean version can load
+        # it. ``pickle`` adds the items after it records the list, so a list
+        # that contains itself pickles.
+        return (list, (), None, iter(self))
 
     def __copy__(self) -> list[Any]:
         return list(self)
@@ -60,7 +64,8 @@ class FrozenList(_ReadOnly, list[Any]):
     def __deepcopy__(self, memo: dict[int, Any]) -> list[Any]:
         copied: list[Any] = []
         memo[id(self)] = copied
-        copied.extend(copy.deepcopy(item, memo) for item in self)
+        # A generator would add a stack frame per level of nesting.
+        copied.extend([copy.deepcopy(item, memo) for item in self])
         return copied
 
     @override
@@ -125,8 +130,7 @@ class FrozenDict(_ReadOnly, dict[Any, Any]):
 
     @override
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
-        # The default rebuilds a dict subclass through ``__setitem__``.
-        return (type(self), (dict(self), self._message))
+        return (dict, (), None, None, iter(self.items()))
 
     def __copy__(self) -> dict[Any, Any]:
         return dict(self)
@@ -192,8 +196,12 @@ class FrozenSet(_ReadOnly, set[Any]):
 
     @override
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
-        # The default calls the constructor without the message.
-        return (type(self), (list(self), self._message))
+        return (set, (list(self),))
+
+    @override
+    def __repr__(self) -> str:
+        # The inherited text names the subclass.
+        return repr(set(self))
 
     def __copy__(self) -> set[Any]:
         return set(self)

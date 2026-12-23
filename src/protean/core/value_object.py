@@ -300,9 +300,9 @@ def _vo_annotation(vo_cls: type | str, required: bool) -> Any:
 class ReadOnlyFields(BaseModel):
     """A model whose list, dict and set field values refuse in-place changes.
 
-    A subclass calls ``_freeze_fields()`` when construction ends. Its copies,
-    from ``copy.copy``, ``copy.deepcopy`` and ``model_copy``, and an unpickled
-    instance hold read-only values too.
+    A subclass calls ``_freeze_fields()`` when construction ends. An instance
+    from ``model_construct``, a copy from ``copy.copy``, ``copy.deepcopy`` or
+    ``model_copy``, and an unpickled instance hold read-only values too.
     """
 
     # The message of the ``IncorrectUsageError`` that a change raises.
@@ -310,6 +310,15 @@ class ReadOnlyFields(BaseModel):
 
     def _freeze_fields(self) -> None:
         freeze_fields(self, self._immutable_message)
+
+    @classmethod
+    @override
+    def model_construct(
+        cls, _fields_set: set[str] | None = None, **values: Any
+    ) -> Self:
+        built = super().model_construct(_fields_set, **values)
+        built._freeze_fields()
+        return built
 
     @override
     def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:

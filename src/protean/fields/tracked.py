@@ -99,6 +99,9 @@ class _Freezer:
         self.pending: list[tuple[Any, Any]] = []
 
     def copy_of(self, item: Any) -> Any:
+        # One check for the common case, a scalar in a long list.
+        if not isinstance(item, (list, dict, set)):
+            return item
         if frozen_with(item, self.message):
             return item
         if _is_set(item):

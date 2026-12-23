@@ -155,6 +155,30 @@ def test_an_updated_value_from_model_copy_refuses_changes():
         updated.prefs["email"]["daily"] = True
 
 
+def test_model_construct_builds_an_event_that_refuses_changes():
+    event = Tagged.model_construct(person_id="p-1", tags=["a"])
+
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        event.tags.append("x")
+
+    assert event.tags == ["a"]
+
+
+def test_pickled_metadata_names_only_built_in_containers():
+    """An outbox row stores this pickle, and a worker on an earlier version loads it."""
+    metadata = _tagged()._metadata.model_copy(
+        update={"extensions": {"tenant": {"ids": ["t-1"]}}}
+    )
+
+    pickled = pickle.dumps(metadata)
+    loaded = pickle.loads(pickled)
+
+    assert b"protean.fields" not in pickled
+    assert loaded.extensions == {"tenant": {"ids": ["t-1"]}}
+    with pytest.raises(IncorrectUsageError):
+        loaded.extensions["tenant"]["ids"].append("t-2")
+
+
 def test_the_metadata_extensions_refuse_a_change():
     event = _tagged()
 

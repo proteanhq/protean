@@ -1,6 +1,7 @@
 """A value object's list, dict and set field values refuse every in-place change."""
 
 import copy
+import heapq
 import operator
 import pickle
 from collections import OrderedDict
@@ -8,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, ValueObject
+from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import List, field
 from tests.support.read_only_containers import (
@@ -37,10 +38,22 @@ class Settings(ValueObject):
     rows: list[dict[str, Any]] = field(default_factory=list)
 
 
+class Layout(ValueObject):
+    cells = List()
+
+
+class Board(Aggregate):
+    cells = List()
+
+
 class Person(Aggregate):
     prefs: dict[str, Any] = field(default_factory=dict)
     tags: list[str] = field(default_factory=list)
     labels: set[str] = field(default_factory=set)
+
+
+class PrefsChanged(Event, part_of=Person):
+    prefs: dict[str, Any] = field(default_factory=dict)
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +61,10 @@ def register_elements(test_domain):
     test_domain.register(Palette)
     test_domain.register(Swatch)
     test_domain.register(Settings)
+    test_domain.register(Layout)
+    test_domain.register(Board)
     test_domain.register(Person)
+    test_domain.register(PrefsChanged, part_of=Person)
     test_domain.init(traverse=False)
 
 
@@ -131,11 +147,7 @@ class TestNestedValues:
 
         assert settings.rows == [{"n": 1}]
 
-    def test_a_set_in_an_untyped_list_refuses_a_change(self, test_domain):
-        class Layout(ValueObject):
-            cells = List()
-
-        test_domain.register(Layout)
+    def test_a_set_in_an_untyped_list_refuses_a_change(self):
         layout = Layout(cells=[{"a"}])
 
         with pytest.raises(IncorrectUsageError, match=MESSAGE):
@@ -143,13 +155,7 @@ class TestNestedValues:
 
         assert layout.cells == [{"a"}]
 
-    def test_an_untyped_list_stores_a_tuple_and_an_ordered_dict_as_they_are(
-        self, test_domain
-    ):
-        class Layout(ValueObject):
-            cells = List()
-
-        test_domain.register(Layout)
+    def test_an_untyped_list_stores_a_tuple_and_an_ordered_dict_as_they_are(self):
         pair = (["a"],)
         ordered = OrderedDict(a=1)
 
@@ -160,6 +166,23 @@ class TestNestedValues:
         assert layout.cells[0] is pair
         assert layout.cells[1] is ordered
         assert layout.cells == [(["a", "b"],), {"a": 1, "b": 2}]
+
+    def test_a_list_from_another_value_object_stays_read_only_in_a_tuple(self):
+        palette = _palette()
+
+        board = Board(cells=[(palette.tags,)])
+
+        with pytest.raises(IncorrectUsageError, match=MESSAGE):
+            board.cells[0][0].append("x")
+        assert palette.tags == LIST_VALUE
+
+    def test_a_list_that_appears_twice_is_copied_once(self):
+        days = ["mon"]
+
+        settings = Settings(prefs={"email": days, "sms": days})
+
+        assert settings.prefs["email"] is settings.prefs["sms"]
+        assert settings.prefs["email"] is not days
 
     def test_a_dict_passed_in_stays_the_callers(self):
         prefs = {"email": {"daily": False}}
@@ -226,6 +249,20 @@ class TestReadsMatchTheBuiltIns:
         }
         assert type(result["tags"]) is list
         assert type(result["attrs"]) is dict
+
+    def test_the_text_of_each_value_matches_the_built_in(self):
+        palette = Palette(tags=["a"], attrs={"a": 1}, labels={"a"})
+
+        assert str(palette.tags) == "['a']"
+        assert str(palette.attrs) == "{'a': 1}"
+        assert str(palette.labels) == "{'a'}"
+
+    def test_fromkeys_on_a_dict_value_returns_a_changeable_built_in(self):
+        result = _palette().attrs.fromkeys(["x"], 1)
+        result["y"] = 2
+
+        assert type(result) is dict
+        assert result == {"x": 1, "y": 2}
 
     def test_operators_return_changeable_built_ins(self):
         palette = _palette()
@@ -309,6 +346,40 @@ class TestCopiesOfTheValueObject:
             settings_copy.prefs["email"]["days"].append("tue")
         assert settings_copy.prefs == {"email": {"days": ["mon"]}}
 
+    @pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
+    def test_a_pickle_names_the_built_ins_and_loads_read_only(self, protocol):
+        palette = _palette()
+
+        pickled = pickle.dumps(palette, protocol)
+        loaded = pickle.loads(pickled)
+
+        assert b"protean.fields" not in pickled
+        assert loaded == palette
+        for name, value in vars(loaded).items():
+            assert type(value) is type(getattr(palette, name))
+        with pytest.raises(IncorrectUsageError, match=MESSAGE):
+            loaded.attrs["c"] = 3
+
+    def test_a_list_that_contains_itself_pickles(self):
+        cells: list[Any] = []
+        cells.append(cells)
+
+        loaded = pickle.loads(pickle.dumps(Layout(cells=cells)))
+
+        assert loaded.cells[0] is loaded.cells[0][0]
+
+    def test_a_deep_copy_takes_as_many_levels_as_a_built_in_list(self):
+        cells: list[Any] = ["deepest"]
+        for _ in range(400):
+            cells = [cells]
+
+        copied = copy.deepcopy(Layout(cells=cells))
+
+        innermost = copied.cells
+        for _ in range(400):
+            innermost = innermost[0]
+        assert innermost == ["deepest"]
+
     @pytest.mark.parametrize("deep", [False, True], ids=["shallow", "deep"])
     def test_an_updated_value_from_model_copy_refuses_changes(self, deep):
         settings = Settings(prefs={"a": 1})
@@ -340,8 +411,43 @@ class TestCopiesOfTheValueObject:
             other.attrs["c"] = 3
 
 
-def test_the_hash_of_a_value_object_with_a_container_field_stays_the_same():
-    assert hash(_palette()) == hash(_palette())
+@pytest.mark.parametrize("field_name", ["tags", "attrs", "labels"])
+def test_a_container_value_is_unhashable_as_the_built_in_is(field_name):
+    with pytest.raises(TypeError, match="unhashable"):
+        hash(getattr(_palette(), field_name))
+
+
+@pytest.mark.parametrize(
+    "field_name, items",
+    [("tags", ["z"]), ("attrs", {"z": 1}), ("labels", {"z"})],
+)
+def test_a_second_init_call_on_a_value_raises(field_name, items):
+    palette = _palette()
+    value = getattr(palette, field_name)
+
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        value.__init__(items, "another message")
+
+    assert palette == _palette()
+
+
+def test_a_heapq_function_still_changes_a_list():
+    swatch = Swatch(colors=["b"])
+
+    heapq.heappush(swatch.colors, "a")
+
+    assert swatch.colors == ["a", "b"]
+
+
+def test_a_value_taken_from_an_event_raises_the_value_objects_message():
+    event = PrefsChanged(prefs={"email": {"days": ["mon"]}})
+
+    settings = Settings(prefs={"email": event.prefs["email"]})
+
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        settings.prefs["email"]["days"].append("tue")
+    with pytest.raises(IncorrectUsageError, match="Event/Command Objects"):
+        event.prefs["email"]["days"].append("tue")
 
 
 def test_the_issue_reproduction_raises_on_each_in_place_change():
