@@ -6,6 +6,8 @@ import pytest
 
 from tests.docs.support import DOCS
 
+pytestmark = pytest.mark.no_test_domain
+
 ADR_DIR = DOCS / "adr"
 ADRS = sorted(ADR_DIR.glob("[0-9]*.md"))
 
