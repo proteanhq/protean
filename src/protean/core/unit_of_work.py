@@ -309,6 +309,11 @@ class UnitOfWork:
         # discards them.
         self._queued_commands: list[BaseCommand] = []
 
+        # True once those rows could not be saved although the commit stands. The
+        # after-commit callbacks then leave the commands' idempotency keys
+        # unrecorded, so a repeat of the key submits the command again.
+        self._queued_commands_lost = False
+
         # Results of commands processed inside this transaction, by idempotency
         # key, with None for a deferred command. Their keys reach the
         # idempotency store only on commit, so a repeat of the same key before
@@ -815,7 +820,7 @@ class UnitOfWork:
     def _resave_queued_commands(self) -> None:
         """Save the queued commands' outbox rows again, in a transaction of their own.
 
-        Logs ``uow.queued_commands_lost`` with the command ids when that fails.
+        When that fails, logs the command ids and sets ``_queued_commands_lost``.
         """
         # Reconciliation cannot rebuild these rows: a stored command with no row
         # may also come from a transaction that rolled back.
@@ -825,6 +830,7 @@ class UnitOfWork:
             with UnitOfWork() as uow:
                 uow._queued_commands.extend(self._queued_commands)
         except Exception:
+            self._queued_commands_lost = True
             logger.exception(
                 "uow.queued_commands_lost",
                 extra={
@@ -1000,6 +1006,7 @@ class UnitOfWork:
         self._before_commit = []
         self._deferred_commands = []
         self._queued_commands = []
+        self._queued_commands_lost = False
         self._pending_idempotency_results = {}
         self._state_undo = _StateUndo()
         self._in_progress = False
@@ -1239,12 +1246,13 @@ def _build_outbox_rows(
 ) -> list[tuple["OutboxRepository", "Outbox"]]:
     """Build the outbox rows of ``uow`` and run their pre-persist hooks.
 
-    The rows are for its events and its queued commands. A command's row goes to
-    the provider of its aggregate. Returns no rows when the domain has no
-    outbox. Opens a session for a provider that has rows but no session yet.
+    The rows are for its events and its queued commands. Returns no rows when the
+    domain has no outbox. Opens a session for a provider that has rows but no
+    session yet.
     """
     from protean.utils.outbox import (  # noqa: PLC0415
         DEFAULT_TARGET_BROKER,
+        _outbox_provider_names,
         backfill_suffix_from_config,
     )
 
@@ -1279,9 +1287,13 @@ def _build_outbox_rows(
     # store holds its state.
     # ``_gather_events`` adds a provider only when it has events.
     messages = {provider: list(events) for provider, events in all_events.items()}
-    for command in uow._queued_commands:
-        provider_name = command.meta_.part_of.meta_.database
-        messages.setdefault(provider_name, []).append(command)
+    if uow._queued_commands:
+        written = {*all_events, *uow._written}
+        # Only these providers have a processor that publishes the row.
+        written.intersection_update(_outbox_provider_names(uow.domain))
+        for command in uow._queued_commands:
+            provider_name = _command_provider(command, written, settings)
+            messages.setdefault(provider_name, []).append(command)
 
     outbox_rows: list[tuple[OutboxRepository, Outbox]] = []
     for provider_name, provider_messages in messages.items():
@@ -1289,6 +1301,25 @@ def _build_outbox_rows(
             _provider_outbox_rows(uow, provider_name, provider_messages, settings)
         )
     return outbox_rows
+
+
+def _command_provider(
+    command: "BaseCommand", written: set[str], settings: _OutboxSettings
+) -> str:
+    """Return the provider whose outbox gets the row of ``command``.
+
+    ``written`` holds the providers that the transaction writes to.
+    """
+    own: str = command.meta_.part_of.meta_.database
+    # Each provider commits on its own. A row on a provider that the transaction
+    # writes to anyway commits or rolls back with those writes. The rows of one
+    # partition key need one table to keep their order, so a partitioned command
+    # stays with its aggregate.
+    domain_meta = command._metadata.domain
+    category = domain_meta.stream_category if domain_meta else None
+    if not written or own in written or category in settings.partition_keys:
+        return own
+    return min(written)
 
 
 def _provider_outbox_rows(

@@ -7,9 +7,12 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Command, CommandHandler
-from protean.exceptions import DuplicateCommandError
+from protean import Aggregate, Command, CommandHandler, Domain, Event, UnitOfWork
+from protean.core import unit_of_work
+from protean.core.aggregate import apply
+from protean.exceptions import DuplicateCommandError, TransactionError
 from protean.fields import Identifier, String
+from protean.utils.idempotency import ACCEPTED
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
 
@@ -311,3 +314,80 @@ class TestFullFlowIntegration:
 
         assert result["external_key"] == "stripe-key-abc123"
         assert result["amount"] == "99.99"
+
+
+class WalletOpened(Event, part_of="Wallet"):
+    wallet_id: Identifier()
+
+
+class Wallet(Aggregate, event_sourced=True):
+    wallet_id: Identifier(identifier=True)
+
+    @apply
+    def opened(self, event: WalletOpened) -> None:
+        self.wallet_id = event.wallet_id
+
+
+class TestAKeyWhoseCommandIsLost:
+    """A command whose outbox row could not be saved is submitted again under its key."""
+
+    @pytest.fixture
+    def outbox_domain(self, test_domain):
+        test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["command_processing"] = "async"
+        test_domain.config["event_processing"] = "async"
+        test_domain.register(Wallet)
+        test_domain.register(WalletOpened)
+        test_domain.init(traverse=False)
+        return test_domain
+
+    @pytest.fixture
+    def broken_outbox(self, monkeypatch):
+        def fail(rows):
+            if rows:
+                raise RuntimeError("database is down")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(unit_of_work, "_save_outbox_rows", fail)
+            yield patch
+
+    @staticmethod
+    def _submit(domain):
+        command = Register(user_id="1", email="a@example.com")
+        return domain.process(command, idempotency_key="lost")
+
+    def _assert_a_repeat_queues_the_command(self, domain):
+        assert domain.idempotency_store.check("lost") is None
+        self._submit(domain)
+        (row,) = domain._get_outbox_repo("default").query.all().items
+        assert row.type == Register.__type__
+        assert domain.idempotency_store.check("lost")["status"] == ACCEPTED
+
+    def test_in_a_commit_that_stands(self, outbox_domain, broken_outbox):
+        with UnitOfWork():
+            wallet = Wallet(wallet_id="W1")
+            wallet.raise_(WalletOpened(wallet_id="W1"))
+            outbox_domain.repository_for(Wallet).add(wallet)
+            self._submit(outbox_domain)
+
+        broken_outbox.undo()
+        self._assert_a_repeat_queues_the_command(outbox_domain)
+
+    def test_after_the_commit_of_another_domain(self, outbox_domain, broken_outbox):
+        shop = Domain(name="Shop")
+        shop.init(traverse=False)
+        try:
+            with shop.domain_context(), UnitOfWork(), outbox_domain.domain_context():
+                self._submit(outbox_domain)
+        finally:
+            shop.close()
+
+        broken_outbox.undo()
+        self._assert_a_repeat_queues_the_command(outbox_domain)
+
+    def test_outside_a_unit_of_work(self, outbox_domain, broken_outbox):
+        with pytest.raises(TransactionError):
+            self._submit(outbox_domain)
+
+        broken_outbox.undo()
+        self._assert_a_repeat_queues_the_command(outbox_domain)

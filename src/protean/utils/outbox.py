@@ -1502,8 +1502,8 @@ def _outbox_provider_names(domain: Any) -> list[str]:
     its ``database`` option. Event-sourced aggregates count. Abstract aggregates
     and the framework's internal elements do not.
     """
-    # The unit of work writes outbox rows only to the providers of the
-    # aggregates it persists, so a provider no aggregate names would get a
+    # The unit of work writes outbox rows only to providers that an aggregate
+    # names, so a provider no aggregate names would get a
     # processor that polls an empty table. An abstract aggregate is skipped
     # because a concrete subclass does not inherit its ``database``.
     used = {

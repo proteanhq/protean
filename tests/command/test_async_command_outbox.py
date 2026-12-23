@@ -304,6 +304,47 @@ class TestRouting:
             "Loans"
         ]
 
+    def test_the_row_joins_the_provider_that_the_transaction_writes(self, test_domain):
+        class Report(Aggregate, database="reporting"):
+            name: str
+
+        class CreateReport(Command, part_of=Report):
+            name: str
+
+        test_domain.config["databases"]["reporting"] = {"provider": "memory"}
+        _init(test_domain, Book, Report, CreateReport)
+
+        with UnitOfWork() as uow:
+            test_domain.repository_for(Book).add(Book(isbn="1", title="Dune"))
+            test_domain.process(CreateReport(name="Loans"))
+            assert set(uow._sessions) == {"default"}
+
+        assert [row.data["name"] for row in _rows(test_domain)] == ["Loans"]
+        assert _rows(test_domain, "reporting") == []
+
+    def test_a_partitioned_command_stays_with_its_aggregate(self, test_domain):
+        class Report(Aggregate, database="reporting"):
+            name: str
+
+        class CreateReport(Command, part_of=Report):
+            name: str
+
+        class ReportHandler(CommandHandler, part_of=Report, sequential_by="name"):
+            @handle(CreateReport)
+            def create(self, command: CreateReport) -> None: ...
+
+        test_domain.config["databases"]["reporting"] = {"provider": "memory"}
+        _init(test_domain, Book, Report, CreateReport, ReportHandler)
+
+        with UnitOfWork():
+            test_domain.repository_for(Book).add(Book(isbn="1", title="Dune"))
+            test_domain.process(CreateReport(name="Loans"))
+
+        assert _rows(test_domain) == []
+        assert [row.partition_key for row in _rows(test_domain, "reporting")] == [
+            "Loans"
+        ]
+
 
 class SequentialHandler(CommandHandler, part_of=Book, sequential_by="isbn"):
     @handle(AddBook)
@@ -348,6 +389,33 @@ def test_a_unit_of_work_of_another_domain_saves_no_row_of_this_one():
 
         with library.domain_context():
             assert [row.data["title"] for row in _rows(library)] == ["Dune"]
+    finally:
+        library.close()
+        shop.close()
+
+
+@pytest.mark.no_test_domain
+def test_a_row_lost_after_the_commit_of_another_domain_is_logged(monkeypatch, caplog):
+    shop = Domain(name="Shop")
+    library = Domain(name="Test")
+
+    def fail(rows):
+        if rows:
+            raise RuntimeError("database is down")
+
+    try:
+        shop.init(traverse=False)
+        _init(library)
+        monkeypatch.setattr(unit_of_work, "_save_outbox_rows", fail)
+
+        with shop.domain_context(), caplog.at_level(logging.ERROR), UnitOfWork():
+            with library.domain_context():
+                library.process(AddBook(isbn="1", title="Dune"))
+
+        with library.domain_context():
+            (message,) = library.event_store.read("test::book:command")
+        (record,) = [r for r in caplog.records if r.msg == "uow.queued_commands_lost"]
+        assert record.command_ids == [message.metadata.headers.id]
     finally:
         library.close()
         shop.close()

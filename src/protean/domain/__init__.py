@@ -2755,7 +2755,9 @@ class Domain:
                 stored.
             TransactionError: If the command goes through the outbox, no unit
                 of work is active, and its outbox row cannot be saved. The
-                command is then stored and never handled.
+                command is then stored and never handled. After the commit of
+                another domain's unit of work, this failure is only logged, as
+                ``uow.queued_commands_lost``.
         """
         return self._command_processor.process(
             command,

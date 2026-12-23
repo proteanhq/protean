@@ -14,7 +14,11 @@ from protean.core.command_handler import (
     BaseCommandHandler,
     derive_command_stream_category,
 )
-from protean.core.unit_of_work import UnitOfWork, _uow_stack, run_after_commit
+from protean.core.unit_of_work import (
+    UnitOfWork,
+    _uow_stack,
+    run_after_commit,
+)
 from protean.exceptions import (
     CommandExpiredError,
     DuplicateCommandError,
@@ -138,23 +142,19 @@ def _record_after_commit(
 
 
 def _record_async_idempotency(
-    store: IdempotencyStore,
-    key: str | None,
-    position: int | None,
-    *,
-    waits_for_commit: bool,
+    store: IdempotencyStore, key: str | None, position: int | None
 ) -> None:
     """Record ``key`` as ``accepted``, with ``position`` as its result.
 
     The status differs from ``success``, so the command's subscription still
-    runs the handler for the command. ``waits_for_commit`` means the command
-    reaches that subscription only once the active unit of work commits, so the
-    key is recorded after that commit. A rollback leaves the key unrecorded, and
-    a retry stores the command again.
+    runs the handler for the command. A position of ``None`` means the event
+    store holds the command until the active unit of work commits, so the key
+    is recorded after that commit. A rollback leaves the key unrecorded, and a
+    retry stores the command again.
     """
     if not key or not store.is_active:
         return
-    if waits_for_commit:
+    if position is None:
         _record_after_commit(store.record_accepted, key, position)
         return
     store.record_accepted(key, position)
@@ -518,7 +518,9 @@ class CommandProcessor:
                 stored.
             TransactionError: If the command goes through the outbox, no unit
                 of work is active, and its outbox row cannot be saved. The
-                command is then stored and never handled.
+                command is then stored and never handled. After the commit of
+                another domain's unit of work, this failure is only logged, as
+                ``uow.queued_commands_lost``.
         """
         domain = self._domain
         tracer = domain.tracer
@@ -641,18 +643,13 @@ class CommandProcessor:
         position = domain._require_event_store().append(command)
 
         if needs_outbox_row:
-            self._queue_outbox_row(command)
+            self._queue_outbox_row(command, idempotency_key, position)
+        else:
+            _record_async_idempotency(
+                domain.idempotency_store, idempotency_key, position
+            )
 
         self._record_metrics(command.__class__.__type__, "enqueued", process_start)
-
-        # A position of ``None`` means the event store holds the command until
-        # the active unit of work commits.
-        _record_async_idempotency(
-            domain.idempotency_store,
-            idempotency_key,
-            position,
-            waits_for_commit=needs_outbox_row or position is None,
-        )
 
         return position
 
@@ -695,21 +692,60 @@ class CommandProcessor:
         config = ConfigResolver(self._domain).resolve(handler_cls)
         return config.subscription_type == SubscriptionType.STREAM
 
-    def _queue_outbox_row(self, command: BaseCommand) -> None:
+    def _queue_outbox_row(
+        self, command: BaseCommand, idempotency_key: str | None, position: int | None
+    ) -> None:
         """Save the outbox row of ``command`` with the active unit of work, or at once.
+
+        The idempotency key is recorded as ``accepted`` only once the row is
+        saved. A repeat of the key then submits a lost command again.
 
         Raises:
             TransactionError: If no unit of work is active and the row cannot be
                 saved. The event store then holds a command that the engine
                 never gets.
         """
+        store = self._domain.idempotency_store
+        key = idempotency_key if store.is_active else None
+
+        def accept_key() -> None:
+            if key:
+                store.record_accepted(key, position)
+
         outer_uow = _uow_stack.top
-        if outer_uow is not None and outer_uow._started_in is self._domain:
-            outer_uow._queued_commands.append(command)
+        if outer_uow is None:
+            self._save_outbox_row(command)
+            accept_key()
             return
+
+        if key:
+            outer_uow._pending_idempotency_results[key] = position
+
+        if outer_uow._started_in is self._domain:
+            outer_uow._queued_commands.append(command)
+
+            def accept_key_of_saved_row() -> None:
+                if not outer_uow._queued_commands_lost:
+                    accept_key()
+
+            run_after_commit(accept_key_of_saved_row)
+            return
+
         # A unit of work of another domain writes to that domain's databases, so
-        # this domain saves the row on its own once that one has committed.
-        run_after_commit(partial(self._save_outbox_row, command))
+        # this domain saves the row on its own once that one has committed. The
+        # caller's work then stands, so a failure here is logged.
+        def save_row_and_accept_key() -> None:
+            try:
+                self._save_outbox_row(command)
+            except Exception:
+                logger.exception(
+                    "uow.queued_commands_lost",
+                    extra={"command_ids": [command._metadata.headers.id]},
+                )
+            else:
+                accept_key()
+
+        run_after_commit(save_row_and_accept_key)
 
     def _save_outbox_row(self, command: BaseCommand) -> None:
         with self._domain.domain_context(), UnitOfWork() as uow:
