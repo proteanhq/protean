@@ -35,23 +35,36 @@ WantedBy=multi-user.target
 ```
 
 `TimeoutStopSec=30` gives the engine up to 30 seconds to shut down before
-systemd escalates to `SIGKILL`. In that time the engine stops subscriptions,
-drains in-flight handlers (for `server.drain_timeout`, 10 seconds by default),
-and closes providers, brokers, caches, and the event store. If you raise
-`server.drain_timeout` above 25, raise `TimeoutStopSec` above the drain
-window plus 5 seconds too. When a worker stops, the messages it read and did
-not handle stay pending in Redis. When the server starts again, it claims the
-pending messages last delivered at least
+systemd escalates to `SIGKILL`. In that time the engine drains in-flight
+handlers for up to
+[`server.drain_timeout`](../../reference/server/hardening.md#serverdrain_timeout)
+and closes its connections. If you raise `server.drain_timeout` above 25, raise
+`TimeoutStopSec` above the drain window plus 5 seconds too. When a worker stops,
+the messages it read and did not handle stay pending in Redis until a later
+start claims them. See
 [`server.reclaim_idle_seconds`](../../reference/server/hardening.md#serverreclaim_idle_seconds)
-(120 seconds by default) earlier and leaves the rest for a later start. A
-partitioned subscription (`sequential_by`) does not wait for this threshold:
-the partition's next owner claims its pending messages through the lease
-handover. See [Shut down gracefully](./hardening.md#shut-down-gracefully).
+and [Shut down gracefully](./hardening.md#shut-down-gracefully). A partitioned
+subscription ([`sequential_by`](../../reference/server/sequential-by.md)) does
+not wait for a later start: the partition's next lease owner claims its pending
+messages.
+
+To run several workers under one unit, add `--workers` to the command. Raise
+`TimeoutStopSec` above the time the Supervisor waits for its workers, which is
+at least 30 seconds (see
+[`server.drain_timeout`](../../reference/server/hardening.md#serverdrain_timeout)):
+
+```ini
+# fragment
+ExecStart=/app/.venv/bin/protean server --domain=my_domain --workers 4
+TimeoutStopSec=45
+```
 
 ## Docker
 
-The built-in health server listens on `127.0.0.1:8080` by default, so a probe
-from outside the container cannot reach it. Set `host = "0.0.0.0"` under
+The built-in health server binds the loopback interface, so a probe from outside
+the container cannot reach it (see
+[`[server.health]`](../../reference/server/hardening.md#serverhealth) for the
+address and port). Set `host = "0.0.0.0"` under
 `[server.health]` in `domain.toml` to bind it to every interface:
 
 ```toml
@@ -87,9 +100,8 @@ docker run --stop-timeout 30 my-app:latest
 
 ## Kubernetes
 
-The engine embeds a health server on port `8080` by default. It binds
-`127.0.0.1`, where the kubelet's probes cannot reach it, so set
-`host = "0.0.0.0"` under `[server.health]` as in the [Docker](#docker) section:
+The engine embeds a health server that the kubelet's probes cannot reach on the
+loopback interface, so set `host = "0.0.0.0"` under `[server.health]` as in the [Docker](#docker) section:
 
 ```toml
 --8<-- "guides/server/production-deployment/health.toml"
@@ -151,14 +163,40 @@ connections before the engine starts shutting down. For the full probe
 reference (response bodies, status codes, and how to move the port) see [Server
 Hardening reference](../../reference/server/hardening.md#health-checks).
 
-!!! warning "`replicas: 3` is only safe for stream/broker-backed domains"
+`replicas: 3` runs three independent server processes. A domain with an
+event-store subscription cannot run that way. See [Scaling
+Considerations](#scaling-considerations).
 
-    The `replicas: 3` above runs three independent server processes against the
-    same event store. Three replicas are safe for stream subscriptions and
-    cluster-aware brokers. But in a domain with any **event-store**
-    subscription, the replicas would double-process every event, and the
-    per-process `--workers` guard cannot catch it. Set `replicas: 1` for such
-    domains. See [Scaling Considerations](#scaling-considerations) below.
+### Several workers in one pod
+
+Each pod can run a Supervisor with several workers. This variant of the
+Deployment above has two pods with four workers each, so eight workers in total.
+The fields it does not show stay the same:
+
+```yaml
+# fragment
+spec:
+  replicas: 2
+  template:
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+      - name: server
+        command: ["protean", "server", "--domain=my_domain", "--workers", "4"]
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "1000m"
+          limits:
+            memory: "1Gi"
+            cpu: "2000m"
+```
+
+Every worker process has its own health server, and the workers share the pod's
+network. Set `port_auto_increment = true` under `[server.health]` so that each
+worker binds its own port. The probes above then reach only the worker that
+holds port `8080`. See [Multi-Worker Mode](../../reference/server/supervisor.md)
+for how the workers share the work.
 
 ### FastAPI apps
 
@@ -184,40 +222,27 @@ server is needed.
   starts later claims it once it has stayed pending for
   `server.reclaim_idle_seconds`, and delivers it again, so a handler can see a
   message twice. Claiming happens only at startup: a message still under the
-  threshold when a worker starts waits for the next start.
+  threshold when a worker starts waits for the next start. A partitioned
+  subscription (`sequential_by`) is the exception: the partition's next lease
+  owner claims its pending messages, with no threshold.
 
 **EventStoreSubscription** is single-writer:
 
-- It reads directly from the event store with no cluster-wide ownership, so
-  every worker reading a stream processes the same events.
-- Because of this, `protean server --workers N` refuses to start with more than
-  one worker when any handler resolves to an event-store subscription. The
-  error names the handlers that resolve to event-store subscriptions. It offers
-  three options: run a single worker, switch those handlers to stream
-  subscriptions (`subscription_type = "stream"`), or pass
-  `--allow-event-store-multiworker` to override the check (you accept that
-  events will be double-processed).
-- Use it for a single worker, or for projections where idempotency is
-  guaranteed; consider StreamSubscription for scalable workloads.
+- A domain with any event-store subscription must run as exactly one process in
+  the whole cluster: `replicas: 1` and a single worker. A second process handles
+  every event again. `protean server` detects this only among its own
+  `--workers`, never across containers or hosts.
+- To scale event handlers, projectors and process managers horizontally, switch
+  them to stream subscriptions (`subscription_type = "stream"`).
+- A command handler that runs asynchronous commands must keep its event-store
+  subscription, so its domain stays at one process. Protean stores an
+  asynchronous command in the event store and does not publish it to the broker,
+  so a stream subscription never receives it. A synchronous command runs in the
+  calling process, whichever subscription its handler has.
 
-!!! warning "The single-writer guard is per-process, not cluster-wide"
-
-    The `--workers` guard only sees the workers inside one `protean server`
-    process. It **cannot** detect a second `protean server` running elsewhere.
-    If you run two processes, two containers, or two Kubernetes replicas
-    against the same event store, each with the default `--workers 1`, the
-    guard does not stop them. The processes then double-process every
-    event-store subscription, the same as `--workers 2` would.
-
-    Protean plans cluster-wide ownership (a database-backed lease) for a future
-    release. Until that release, a domain with any event-store subscription
-    must run as **exactly one process for the whole cluster**: `replicas: 1`, a
-    single worker, no horizontal scaling. To scale horizontally, move the
-    handlers that use event-store subscriptions to stream subscriptions
-    (`subscription_type = "stream"`), which coordinate across processes via
-    Redis consumer groups. The Kubernetes example above (`replicas: 3`) is safe
-    only for stream/broker-backed domains; set `replicas: 1` for any domain
-    that keeps event-store subscriptions.
+See [the event-store single-writer
+boundary](../../reference/cli/runtime/server.md#multiple-workers-and-the-event-store-single-writer-boundary)
+for the check that `--workers` makes and the flag that overrides it.
 
 For connection pool sizing across workers, DLQ retention, and OTEL
 metric emission, follow the full production checklist in

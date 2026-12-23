@@ -42,6 +42,7 @@ def page_oncall(dlq_stream: str, depth: int, threshold: int) -> None:
 # --8<-- [end:page_oncall]
 
 
+# --8<-- [start:handler]
 class Book(Aggregate):
     isbn: String(max_length=13)
 
@@ -51,12 +52,20 @@ class BookAdded(Event, part_of=Book):
     isbn: String(max_length=13)
 
 
+shelf_labels: dict[str, str] = {}
+
+
+def shelf_label(isbn: str) -> str:
+    return isbn[-4:]
+
+
 class CatalogHandler(EventHandler, part_of=Book):
     @handle(BookAdded)
     def on_book_added(self, event: BookAdded) -> None:
-        # The bug the page describes: the handler expects an ISBN on every event.
-        if event.isbn is None:
-            raise KeyError("isbn")
+        shelf_labels[event.book_id] = shelf_label(event.isbn)
+
+
+# --8<-- [end:handler]
 
 
 def add_book(isbn: str | None) -> Book:

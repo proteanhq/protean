@@ -75,9 +75,9 @@ instances that connect to the configured message broker:
 ### Outbox Processors
 
 When the outbox is enabled (via `default_subscription_type = "stream"`), the
-Engine creates an `OutboxProcessor` for each managed database provider holding
-an aggregate. Each `OutboxProcessor` publishes messages to the configured
-broker. A provider configured with `managed = false` gets no processor:
+Engine creates `OutboxProcessor`s, which publish outbox rows to the configured
+broker. [How It Works](./outbox.md#how-it-works) explains which database
+providers get one. This configuration turns the outbox on:
 
 ```toml
 # Configuration in domain.toml
@@ -219,26 +219,11 @@ application, see [Multi-Tenancy in Event-Driven Systems](../../patterns/multi-te
 ## Shutdown sequence
 
 The Engine owns the lifecycle of every infrastructure adapter it
-opens. When it receives `SIGINT`, `SIGTERM`, or `SIGHUP`, it runs six steps
-in order:
-
-1. **Stop the health server**: Readiness probes fail at once, so a load
-   balancer stops sending new traffic before any handler is disturbed.
-2. **Stop the subscriptions**: Every subscription, outbox processor and DLQ
-   maintenance task stops taking new messages. A subscription that tracks a
-   read position writes it.
-3. **Drain in-flight tasks**: The Engine waits up to
-   [`drain_timeout`](../../reference/server/hardening.md#serverdrain_timeout)
-   seconds (10 by default) for in-flight handlers, then cancels the rest. A
-   commit already underway gets the whole window to finish.
-4. **Write event-store positions again**: Each event-store subscription writes
-   its read position once more, so messages handled during the drain are not
-   handled again after a restart.
-5. **Close the adapters**: The event store, brokers, caches and providers close
-   in reverse-initialisation order, so a handler mid-commit never finds its
-   repository's connection pool already closed.
-6. **Stop the loop**: The Engine removes its signal handlers and stops the
-   event loop.
+opens. When it receives `SIGINT`, `SIGTERM`, or `SIGHUP`, it first stops taking
+new work, then lets in-flight handlers finish, and closes the adapters last. A
+handler in the middle of a commit therefore still has its connections. The
+[shutdown reference](../../reference/server/hardening.md#shutdown-sequence)
+describes each step.
 
 ```mermaid
 sequenceDiagram
@@ -266,8 +251,8 @@ sequenceDiagram
 This sequence gives two guarantees:
 
 - **`/readyz` fails before any handler is disturbed**: The health
-  server stops in step 1, subscriptions stop in step 2, and in-flight
-  handlers drain in step 3. A load balancer polling `/readyz` every 5 seconds
+  server stops first, then the subscriptions, and only then do in-flight
+  handlers drain. A load balancer polling `/readyz` every 5 seconds
   pulls the pod out of rotation within those 5 seconds. Requests already in
   flight complete on the old pod.
 - **`Domain.close()` is safe to call from application code**: Tests
@@ -285,8 +270,8 @@ reference](../../reference/server/hardening.md#shutdown-sequence) and [Harden
 the Server](../../guides/server/hardening.md#shut-down-gracefully).
 These pages also explain what `Domain.close()` does per adapter, when `SIGHUP`
 vs `SIGTERM` matter, and how to disable the health server. The design rationale
-(why subscriptions stop before the drain, why a 10-second default, why per-adapter error isolation)
-is captured in
+(why subscriptions stop before the drain, how the default drain window was
+chosen, why each adapter's errors are isolated) is captured in
 [ADR-0011](../../adr/0011-engine-shutdown-and-resource-lifecycle-contract.md).
 
 ---

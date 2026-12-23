@@ -116,20 +116,18 @@ The Supervisor installs handlers for `SIGINT`, `SIGTERM`, and `SIGHUP` (where
 available). When a signal is received:
 
 1. The Supervisor sends `SIGTERM` to each living worker process.
-2. Workers receive the signal and begin their own graceful shutdown (completing
-   current message processing, persisting subscription positions).
+2. Each worker runs the engine's [shutdown
+   sequence](hardening.md#shutdown-sequence).
 3. The Supervisor waits for workers to exit. The wait is the workers'
    [`server.drain_timeout`](hardening.md#serverdrain_timeout) plus 5
    seconds, and never less than 30 seconds.
 4. Workers that do not stop within the timeout are forcefully killed with
    `SIGKILL`.
 
-A worker can stop after it reads a message and before it handles the message.
-Redis keeps that message pending. When a worker starts, it claims the pending
-messages last delivered at least [`server.reclaim_idle_seconds`](hardening.md#serverreclaim_idle_seconds)
-earlier, and handles them. A partitioned subscription (`sequential_by`) does
-not wait for this threshold: the partition's next owner claims its pending
-messages through the lease handover.
+Messages that a stopped worker had read and not handled wait for a later start.
+See [`server.reclaim_idle_seconds`](hardening.md#serverreclaim_idle_seconds).
+A partitioned subscription ([`sequential_by`](sequential-by.md)) does not wait
+for a later start: the partition's next lease owner claims its pending messages.
 
 The Supervisor ignores a second signal that arrives while shutdown is already
 in progress.
@@ -155,11 +153,8 @@ The Supervisor continuously monitors worker processes:
 
 ## Exit Codes
 
-| Code | Meaning |
-|------|---------|
-| 0 | All workers exited cleanly |
-| 1 | One or more workers crashed |
-| Non-zero (from CLI) | Propagated from the Supervisor to the CLI |
+See [Exit codes](../cli/runtime/server.md#exit-codes) of `protean server`. The
+command exits with the Supervisor's `exit_code`.
 
 ## Programmatic Usage
 
@@ -204,67 +199,9 @@ same deprecation.
 
 ## Production Deployment
 
-### systemd
-
-```ini
-[Unit]
-Description=Protean Message Server (4 workers)
-After=network.target redis.target
-
-[Service]
-Type=simple
-User=app
-WorkingDirectory=/app
-Environment=PROTEAN_ENV=production
-ExecStart=/app/.venv/bin/protean server --domain=my_domain --workers 4
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-### Docker
-
-```dockerfile
-FROM python:3.12-slim
-
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-
-WORKDIR /app
-COPY . .
-RUN uv sync
-
-ENV PROTEAN_ENV=production
-CMD ["uv", "run", "protean", "server", "--domain=my_domain", "--workers", "4"]
-```
-
-### Kubernetes
-
-With multiple workers per pod, you can reduce replica count while maintaining
-throughput. Each pod runs a Supervisor with N workers:
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: protean-server
-spec:
-  replicas: 2  # 2 pods × 4 workers = 8 total workers
-  selector:
-    matchLabels:
-      app: protean-server
-  template:
-    spec:
-      containers:
-      - name: server
-        image: my-app:latest
-        command: ["protean", "server", "--domain=my_domain", "--workers", "4"]
-        resources:
-          requests:
-            cpu: "1000m"
-            memory: "512Mi"
-```
+See [Production Deployment](../../guides/server/production-deployment.md) for the
+systemd, Docker and Kubernetes manifests, and its [variant for several
+workers](../../guides/server/production-deployment.md#several-workers-in-one-pod).
 
 ## Related pages
 

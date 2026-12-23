@@ -138,6 +138,10 @@ directly without manual try/except blocks.
 | `InvalidStateError`   | 409         | `{"error": "<message>"}`        |
 | `InvalidOperationError` | 422      | `{"error": "<message>"}`        |
 
+`register_exception_handlers` registers no handler for `ExpectedVersionError`,
+so FastAPI returns 500 for it. To return 409, the application registers its
+own handler for `ExpectedVersionError`.
+
 When the request runs inside `DomainContextMiddleware`, the body also carries
 the request's `correlation_id`, the same value the `X-Correlation-ID` response
 header holds.

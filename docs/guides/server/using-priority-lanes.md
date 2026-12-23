@@ -77,6 +77,15 @@ priority work, such as mass imports. A projection rebuild with
 `domain.rebuild_projection()` reads the event store directly and does not go
 through the broker, so no priority applies to it.
 
+Contexts can be nested, and the innermost one applies:
+
+```python
+--8<-- "guides/server/using-priority-lanes/001/domain.py:nested"
+```
+
+The earlier priority comes back when a context exits, even when the block
+raises.
+
 ### Explicit Parameter
 
 Pass `priority` directly to a single `domain.process()` call:
@@ -86,7 +95,11 @@ Pass `priority` directly to a single `domain.process()` call:
 --8<-- "guides/server/using-priority-lanes/001/domain.py:explicit"
 ```
 
-The explicit parameter takes precedence over any active context manager.
+The explicit parameter takes precedence over any active context manager:
+
+```python
+--8<-- "guides/server/using-priority-lanes/001/domain.py:override"
+```
 
 ---
 

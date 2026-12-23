@@ -117,7 +117,7 @@ when it is:
 - null or empty,
 - contains a colon (`:`),
 - equals a reserved lane/DLQ token (`dlq`, or the configured
-  `[server.priority_lanes]` `backfill_suffix`, default `backfill`), or
+  `[server.priority_lanes]` `backfill_suffix`), or
 - matches the reserved `__name__` sentinel form (double-underscore delimited,
   e.g. `__partitions__`).
 
@@ -245,16 +245,11 @@ published earlier; strict publish order holds within each lane.
 
 ## Configuration (`[server.partitioning]`)
 
-The partitioned consumer's timing is tunable under `[server.partitioning]` in
-`domain.toml`. The defaults suit most workloads; tune the lease TTL to trade
-failover speed against reclaim churn.
-
-| Key | Type | Default | Meaning |
-|-----|------|---------|---------|
-| `lease_ttl_ms` | int | `15000` | How long an ownership lease is held before it must be renewed. Shorter means faster failover after a crash but more reclaim churn. |
-| `heartbeat_interval_seconds` | float | `lease_ttl_ms / 5000` (≈ `3.0`) | How often the owner renews its held leases. Must be well under the TTL so a live owner never lets a lease lapse. |
-| `poll_interval_seconds` | float | `0.25` | How long a per-partition worker waits between reads when its partition is empty. |
-| `reap_idle_ms` | int | `3600000` | How long a drained partition must sit idle before its owner retires it from the index. |
+The `[server.partitioning]` section of `domain.toml` sets the lease, heartbeat
+and polling times of the partitioned consumer. A shorter lease gives faster
+failover after a crash, and more leases lapse while their owner is still alive.
+See [`[server.partitioning]`](../configuration/index.md#serverpartitioning) for
+the keys and their defaults.
 
 ## Applicability
 

@@ -32,7 +32,9 @@ server --workers N` (with `N > 1`) refuses to start and names the offending
 handlers. Resolve it by running a single worker, switching those handlers to
 stream subscriptions (`subscription_type = "stream"`), or passing
 `--allow-event-store-multiworker` to override (accepting that events will be
-double-processed).
+double-processed). Do not switch a command handler that runs asynchronous
+commands: they are stored in the event store and never published to the broker,
+so a stream subscription never receives them.
 
 This check is **per-process**: it only sees the workers within a single
 `protean server` invocation. It cannot detect a second
@@ -41,7 +43,8 @@ against the same event store, so multiple single-worker processes still
 double-process event-store subscriptions.
 A domain with any event-store subscription must therefore run as exactly one
 process cluster-wide until database-backed cluster ownership is available. To
-scale horizontally, use stream subscriptions.
+scale event handlers, projectors and process managers horizontally, use stream
+subscriptions.
 
 ## Starting the Server
 
@@ -78,6 +81,9 @@ subcommand:
 protean --log-level DEBUG server
 ```
 
+At `DEBUG`, the server also logs subscription registration, configuration
+resolution, message processing and position updates.
+
 You can combine it with other options as needed:
 
 ```shell
@@ -93,3 +99,14 @@ the rest of the section still applies. `--log-config` and
 `PROTEAN_NO_AUTO_LOGGING`: without `--log-config`, each worker applies
 `[logging]`. See
 [Logging](../../logging.md#cli-flags) for the precedence rules.
+
+## Exit codes
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | The server stopped on a signal, or finished its `--test-mode` run, or the domain has no handler to run. With `--workers` above 1, no worker failed before shutdown started. |
+| `1` | The server did not start, such as when no domain is found, when `--workers` is below 1, or when `--reload` is given with several workers. An unhandled error stopped the engine. With `--workers` above 1, a worker exited with a non-zero code before shutdown started. |
+| `2` | The command line has an unknown option or a value that the option does not accept, or the `--log-config` file cannot be read or holds invalid JSON. |
+
+A handler that fails does not change the exit code. Its message follows the
+[subscription error flow](../../../guides/server/error-handling.md#subscription-error-flows).

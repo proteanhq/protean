@@ -101,22 +101,16 @@ Stream: orders
 ```
 
 A DLQ message is the original message with a `_dlq_metadata` key added for
-debugging. `consumer_group` holds the handler's fully qualified name:
+debugging. It holds these fields:
 
-```python
-# fragment
-{
-    # ...the original message's keys...
-    "_dlq_metadata": {
-        "original_stream": "orders",
-        "original_id": "1234567890-0",
-        "consumer_group": "shop.handlers.OrderEventHandler",
-        "consumer": "order-handler-host1-12345-abc123",
-        "failed_at": "2024-01-15T10:30:00Z",
-        "retry_count": 3,
-    },
-}
-```
+| Field | Meaning |
+|-------|---------|
+| `original_stream` | Stream the message failed on |
+| `original_id` | Broker ID of the message on that stream |
+| `consumer_group` | Fully qualified name of the handler. For a command, the name of the dispatcher that serves the aggregate's command handlers |
+| `consumer` | Consumer that made the last attempt: handler name, host, process ID and a random suffix |
+| `failed_at` | Time of the last failure |
+| `retry_count` | Attempts made. A message that cannot be deserialized records `max_retries` |
 
 ##### Managing DLQ Messages
 
@@ -128,8 +122,8 @@ writing custom scripts:
 - **Observatory**: The [DLQ tab](observability.md) in the Observatory dashboard
   provides a web UI and REST API (`/api/dlq/*`) for the same operations.
 
-See [Dead Letter Queue Management](../../concepts/async-processing/subscriptions.md#dead-letter-queue-management)
-for usage examples.
+See [Dead Letter Queues](../../guides/server/dead-letter-queues.md) for the
+steps.
 
 #### Automatic Retries
 
@@ -142,13 +136,9 @@ Failed messages are automatically retried with configurable delays:
 
 ### StreamSubscription Configuration Options
 
-| Option | Default | Description |
-| ------ | ------- | ----------- |
-| `messages_per_tick` | 100 | Messages to read per batch |
-| `blocking_timeout_ms` | 100 | Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait |
-| `max_retries` | 3 | Attempts before moving to DLQ, the first included |
-| `retry_delay_seconds` | 1 | Delay between retries |
-| `enable_dlq` | true | Whether to use dead letter queue |
+See [StreamSubscription
+Options](./configuration.md#streamsubscription-options) for each option and its
+default.
 
 #### Stream retention {#stream-retention}
 
@@ -266,13 +256,11 @@ processes events raised in response to specific commands:
 
 ### EventStoreSubscription Configuration Options
 
-| Option | Default | Description |
-| ------ | ------- | ----------- |
-| `messages_per_tick` | 100 | Messages to read per batch |
-| `tick_interval` | 0 | Seconds between polling cycles |
-| `position_update_interval` | 10 | Messages between position writes |
-| `origin_stream` | None | Filter by origin stream |
-| `max_tick_interval` | 1 | Longest wait, in seconds, between reads while no new messages arrive. Domain-wide only, under `[server.event_store_subscription]`. `0` keeps the wait at `tick_interval` |
+See [EventStoreSubscription
+Options](./configuration.md#eventstoresubscription-options) for each option and
+its default.
+
+#### Idle backoff {#eventstore-idle-backoff}
 
 An idle EventStoreSubscription waits longer between reads, so it does not query
 the event store in a tight loop. With `tick_interval` 0, it waits 10 ms after

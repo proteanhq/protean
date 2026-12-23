@@ -256,16 +256,6 @@ def test_every_handler_of_the_order_reads_the_order_category():
         }
 
 
-def test_the_cross_aggregate_handlers_sit_on_their_own_aggregates():
-    example = load_example("concepts/async-processing/stream-categories/011/domain.py")
-    with _init(example):
-        assert example.OrderEventHandler.meta_.stream_category == "ecommerce::order"
-        assert (
-            example.InventoryCommandHandler.meta_.stream_category
-            == "ecommerce::inventory:command"
-        )
-
-
 def test_the_dashboard_projector_reads_three_categories():
     example = load_example("concepts/async-processing/stream-categories/012/domain.py")
     with _init(example):

@@ -233,7 +233,7 @@ in detail.
 - [Harden the Server](./guides/server/hardening.md): Raise pool limits, enable K8s health probes, run DLQ maintenance, pick subscription profiles, emit OTEL metrics, and shut down gracefully.
 - [Tuning Subscriptions](./guides/server/tuning-subscriptions.md): Pick a profile, override one setting, cap stream growth, use the circuit breaker, process events for one entity in order, and check consumer lag.
 - [Using Priority Lanes](./guides/server/using-priority-lanes.md): Enable priority lanes and route workloads through the backfill lane.
-- [Server Hardening Reference](./reference/server/hardening.md): Every option, default, metric, and profile for hardening the server.
+- [Server Hardening Reference](./reference/server/hardening.md): Health endpoints, connection pools, circuit breaker, metrics, shutdown and optimistic locking settings, with links to the subscription and dead-letter queue options.
 - [Sequential Processing by Partition Key](./reference/server/sequential-by.md): Process events that share a partition key one at a time, in publish order.
 - [Multi-Worker Mode](./reference/server/supervisor.md): Run several Engine worker processes from one command with `--workers`.
 - [Error Handling](./guides/server/error-handling.md): Retry logic, dead letter queues, and recovery mechanisms for message processing failures.

@@ -2,37 +2,11 @@
 
 ## The Problem
 
-In a CQRS system with asynchronous event processing, all events share the same
-pipeline: the outbox publishes them to a single Redis Stream, and the Engine's
-`StreamSubscription` processes them in order. This works well under normal
-conditions, but it creates a serious problem when batch operations enter the
-picture.
-
-Consider this scenario: your e-commerce platform has been running for months.
-You need to backfill a new `loyalty_tier` field onto 500,000 existing customer
-records. The migration script loads each customer, sets the tier, and saves,
-producing 500,000 `CustomerUpdated` events.
-
-Those events flood the same stream that handles real-time customer
-registrations, order placements, and payment confirmations. The Engine processes
-them in FIFO order, so your production events are now stuck behind half a
-million migration events. A customer who just placed an order waits minutes
-(or longer) for their confirmation email because the projector is busy
-replaying backfill events.
-
-```
-Without priority lanes:
-
-  Production event ──┐
-  Migration event  ──┤
-  Migration event  ──┤──► Single Redis Stream ──► [Processed in FIFO order]
-  Production event ──┤      "customer"             Migration events block
-  Migration event  ──┘                              production traffic
-```
-
-You could pause the migration, wait for production to catch up, and resume in
-small batches, but this is manual, error-prone, and slow. You could run the
-migration at 3 AM, but that only works if your traffic has a quiet window.
+All events of a stream category share one Redis Stream, and the Engine processes
+them in order, so a migration that writes hundreds of thousands of events delays
+the production events behind it. [Running Data Migrations with Priority
+Lanes](../../patterns/running-data-migrations-with-priority-lanes.md) works
+through that case.
 
 Priority lanes solve this by routing production and migration events to
 separate streams and always draining production first.
@@ -101,11 +75,11 @@ Protean provides a `Priority` enum with five levels. The numeric values are
 | `HIGH` | 50 | Time-sensitive operations like payment processing. Processed via the primary lane with higher outbox priority ordering. |
 | `CRITICAL` | 100 | System-critical operations such as security events or compliance-related actions. Highest outbox fetch priority. |
 
-The **threshold** (configurable, default `0`) determines which messages go to
+The **threshold** determines which messages go to
 the backfill lane. Messages with `priority < threshold` are routed to backfill;
 messages with `priority >= threshold` stay on the primary lane.
 
-With the default threshold of `0`:
+With a threshold of `0`:
 
 - `BULK` (-100) and `LOW` (-50) go to the backfill lane.
 - `NORMAL` (0), `HIGH` (50), and `CRITICAL` (100) stay on the primary lane.
@@ -118,42 +92,10 @@ published before `HIGH` messages, and `HIGH` messages before `NORMAL` messages.
 
 ## Setting Priority
 
-There are two ways to set the priority for events produced by a command.
-
-### Context Manager
-
-Use `processing_priority()` to set the priority for all commands processed
-within a block. This is the recommended approach for migration scripts and
-batch jobs:
-
-```python
---8<-- "concepts/async-processing/priority-lanes/001/domain.py:customer"
---8<-- "concepts/async-processing/priority-lanes/001/domain.py:context_manager"
-```
-
-Contexts can be nested. The innermost context wins:
-
-```python
---8<-- "concepts/async-processing/priority-lanes/001/domain.py:nested"
-```
-
-Priority is always restored when the context exits, even if an exception is
-raised.
-
-### Explicit Parameter
-
-Pass `priority` directly to `domain.process()` for one-off overrides:
-
-```python
---8<-- "concepts/async-processing/priority-lanes/001/domain.py:product"
---8<-- "concepts/async-processing/priority-lanes/001/domain.py:explicit"
-```
-
-The explicit parameter takes precedence over any active context manager:
-
-```python
---8<-- "concepts/async-processing/priority-lanes/001/domain.py:override"
-```
+A command gets its priority from a `processing_priority()` context or from the
+`priority` parameter of `domain.process()`. See [Route Commands to the Backfill
+Lane](../../guides/server/using-priority-lanes.md#route-commands-to-the-backfill-lane)
+for both.
 
 ### Priority Resolution Order
 
@@ -191,34 +133,15 @@ Enable priority lanes in your `domain.toml`:
 
 ```toml
 [server.priority_lanes]
-enabled = true          # Enable the two-lane system (default: false)
-threshold = 0           # Priority values below this go to backfill (default: 0)
-backfill_suffix = "backfill"  # Suffix for the backfill stream name (default: "backfill")
-```
-
-### Configuration Options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `enabled` | bool | `false` | Whether to activate priority lanes. When `false`, all messages use a single stream regardless of priority. |
-| `threshold` | int | `0` | Priority values strictly below this threshold are routed to the backfill lane. Values at or above the threshold stay on the primary lane. |
-| `backfill_suffix` | string | `"backfill"` | Suffix appended to the stream category to form the backfill stream name. For example, with `stream_category="customer"` and `backfill_suffix="backfill"`, the backfill stream is `customer:backfill`. |
-
-### Environment-Specific Configuration
-
-You can enable priority lanes only in production while keeping them disabled in
-development:
-
-```toml
-# Development: lanes disabled (the default)
-[server.priority_lanes]
-enabled = false
-
-# Production: lanes enabled
-[production.server.priority_lanes]
 enabled = true
-threshold = 0
+threshold = 0                 # Priority values below this go to backfill
+backfill_suffix = "backfill"  # Suffix for the backfill stream name
 ```
+
+See [Priority Lanes](../../reference/configuration/index.md#priority-lanes) in the
+configuration reference for each key and its default, and [Enable Priority
+Lanes](../../guides/server/using-priority-lanes.md#enable-priority-lanes) to turn
+lanes on in one environment only.
 
 ### Custom Threshold
 

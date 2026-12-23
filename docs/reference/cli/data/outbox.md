@@ -116,8 +116,8 @@ later is not back-filled for events that still have their internal row. The
 count in the output includes the external rows.
 
 Reconciliation skips events older than the shorter of
-`[outbox.cleanup].published_retention_hours` (default 168) and
-`[outbox.cleanup].abandoned_retention_hours` (default 720). Cleanup deletes
+`published_retention_hours` and `abandoned_retention_hours` in
+[`[outbox.cleanup]`](../../configuration/index.md#outbox). Cleanup deletes
 rows older than these retentions, except abandoned rows that have a partition
 key. A deleted row looks the same as one lost in a crash, so rebuilding a
 deleted row would send its event again. An event lost in a crash and left
@@ -129,7 +129,8 @@ rows under the retentions configured when it ran. If you raise the shorter
 retention after cleanup ran with a lower value, the next run rebuilds the rows cleanup
 deleted in between, and those events are published again.
 
-A row the reconciler abandons records `last_processed_at`, so
+When the event's `partition_key` can no longer be computed, every rebuilt row is
+saved as `abandoned` and the event is not sent. A row the reconciler abandons records `last_processed_at`, so
 `cleanup_old_abandoned()` removes it once `abandoned_retention_hours` has
 passed. A row abandoned because its partition key is invalid carries
 `last_error["reason"]` of "Invalid partition key".
@@ -286,6 +287,12 @@ covers only the
 `default` provider. Run `protean outbox reconcile --provider=<name>` for
 aggregates on other providers.
 
+[The event store is the durable anchor](../../../concepts/async-processing/outbox.md#the-event-store-is-the-durable-anchor)
+explains how a crash loses the row, and
+[ADR-0015](../../../adr/0015-event-store-append-as-durable-anchor.md) records
+the decision. The [Outbox Guide](../../../guides/server/outbox.md#recover-from-a-crash-reconciliation)
+gives the operator steps.
+
 ## Error Handling
 
 | Condition | Behavior |
@@ -300,26 +307,6 @@ aggregates on other providers.
 | `retry` or `discard` on a row that changes while the command runs (a worker claims it, an attempt fails, another operator retries or discards it, or the row is deleted) | Aborts with "Outbox row ... changed while the command ran" exits 1, and changes nothing |
 | `discard` without `--reason`, or with an empty one | Usage error, exit code 2 |
 | `reconcile`, `halted`, `retry` or `discard` with a `--provider` that has no outbox | Prints "No outbox for provider ..." (the error envelope under `halted --json`) and exits 2 |
-
-## How reconciliation works
-
-The commit sequence appends events to the event store *before* committing the
-relational transaction that carries aggregate state and the outbox rows, so the
-event store is the durable anchor. A crash in the window between the two leaves
-events stored but their outbox rows uncommitted. A `sql` event store that
-shares the `default` database writes the events in the transaction on
-`default`, so it leaves no such window for an aggregate whose state and outbox
-rows are also on `default`. The Unit of Work commits `default` before any other
-database, so an aggregate or outbox on another database keeps the window.
-Reconciliation reads those
-events back from the store and re-derives the missing rows of event-sourced
-aggregates' events. It skips state-based aggregates' events, for the reason
-given under [`protean outbox reconcile`](#protean-outbox-reconcile). The full rationale,
-including why this ordering was chosen over two-phase commit, is in
-[ADR-0015: Event-Store Append as the Durable Anchor](../../../adr/0015-event-store-append-as-durable-anchor.md).
-
-See the [Outbox Guide](../../../guides/server/outbox.md#recover-from-a-crash-reconciliation)
-for the operational walkthrough.
 
 ## Domain Discovery
 

@@ -399,29 +399,61 @@ key has no effect.
 
 #### Subscription Profiles
 
-Pre-configured settings for common scenarios:
-
-| Profile | Type | Use Case |
-| ------- | ---- | -------- |
-| `production` | stream | High throughput with reliability |
-| `fast` | stream | Low-latency processing |
-| `batch` | stream | High-volume batch processing |
-| `debug` | stream | Development and debugging |
-| `projection` | event_store | Building read models |
+A profile is a named set of subscription settings. The built-in profiles are
+`production`, `fast`, `batch`, `debug` and `projection`. See
+[Available Profiles](../server/configuration.md#available-profiles) for what
+each one is for.
 
 A `[server.profiles.<name>]` table defines a custom profile, which you can
 name wherever a built-in profile name is accepted. No custom profile is
 defined by default. See
 [Custom Profiles](../server/configuration.md#custom-profiles).
 
-Read more in [Server → Configuration](../server/configuration.md) section.
+[Server Configuration](../server/configuration.md) lists every subscription
+option.
+
+#### Version Retry
+
+The `[server.version_retry]` section configures the retries of a handler that
+fails with `ExpectedVersionError`.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | bool | `true` | Retry a version conflict inside the handler. When `false`, the error leaves the handler at once. |
+| `max_retries` | int | `3` | Retries after the first attempt. |
+| `base_delay_seconds` | float | `0.05` | Wait before the first retry. Each further retry doubles it. |
+| `max_delay_seconds` | float | `1.0` | Longest wait before a retry. |
+
+See [Version conflict
+auto-retry](../../guides/server/error-handling.md#version-conflict-auto-retry).
+
+#### Transient Retry
+
+The `[server.transient_retry]` section configures the retries of a handler that
+fails with a transient infrastructure error. It is **disabled by default**. A
+handler's `retries`, `backoff` and `retry_exceptions` options override
+`max_retries`, `backoff` and `exceptions`. A `retries` value above 0 turns the
+retry on for that handler, and `0` turns it off.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | bool | `false` | Retry transient errors in every command handler, event handler and projector. |
+| `max_retries` | int | `3` | Retries after the first attempt. |
+| `backoff` | str | `"exponential"` | How the wait grows. `"exponential"` doubles it, `"linear"` adds `base_delay_seconds` each time, and `"fixed"` keeps it the same. |
+| `base_delay_seconds` | float | `0.1` | Wait before the first retry. |
+| `max_delay_seconds` | float | `5.0` | Longest wait before a retry. |
+| `exceptions` | list[str] | `["builtins.ConnectionError", "builtins.TimeoutError", "protean.exceptions.SendError"]` | Exceptions that count as transient, as dotted paths or bare builtin names. |
+
+See [Transient retry](../../guides/server/error-handling.md#transient-retry).
 
 #### DLQ Maintenance
 
 The `[server.dlq]` section configures a periodic maintenance task that
 trims old DLQ entries and alerts when DLQ streams grow deep. It is
 **disabled by default**, set `enabled = true` to activate it. Requires a broker that
-implements the DLQ contract (the inline and Redis Streams brokers).
+implements the DLQ contract (the inline and Redis Streams brokers). The Redis
+broker trims with `XTRIM MINID`. The inline broker reads the failure time stored
+on each entry.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -429,15 +461,12 @@ implements the DLQ contract (the inline and Redis Streams brokers).
 | `retention_hours` | int | `168` | Trim DLQ entries older than this window (default 7 days). |
 | `alert_threshold` | int | `100` | Emit a `WARNING` log and invoke `alert_callback` when a DLQ stream reaches this depth. |
 | `check_interval_seconds` | int | `60` | How often the maintenance cycle runs. |
-| `alert_callback` | str \| None | `None` | Dotted import path to a callable invoked on threshold breach. Signature: `(dlq_stream: str, depth: int, threshold: int) -> None`. Exceptions raised by the callback are caught and logged. |
+| `alert_callback` | str \| None | `None` | Dotted import path to a callable invoked on threshold breach. Signature: `(dlq_stream: str, depth: int, threshold: int) -> None`. The task passes them as keyword arguments, so the parameter names must match. Exceptions raised by the callback are caught and logged. |
 
-Per-subscription overrides are available on each handler's
-`[server.subscriptions.<HandlerName>]` block:
-
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `dlq_retention_hours` | int \| None | inherit | Override `retention_hours` for this subscription's DLQ stream only. |
-| `dlq_alert_threshold` | int \| None | inherit | Override `alert_threshold` for this subscription's DLQ stream only. |
+A handler's `[server.subscriptions.<HandlerName>]` block accepts
+`dlq_retention_hours` and `dlq_alert_threshold`, which override these values for
+its DLQ stream. See
+[StreamSubscription Options](../server/configuration.md#streamsubscription-options).
 
 For the operational workflow (discover, inspect, replay, purge) see [Dead
 Letter Queues](../../guides/server/dead-letter-queues.md).
@@ -466,14 +495,10 @@ factory, see
 
 #### Claiming Unhandled Messages
 
-`server.reclaim_idle_seconds` (default `120`) sets how long a Redis stream entry
-must stay unacknowledged before a starting subscription claims it. A worker
-stopped in the middle of a batch leaves its unhandled messages pending in the
-consumer group; the next start claims and handles them once they are this old.
-Keep `server.reclaim_idle_seconds` above `circuit_breaker_reset_seconds` and
-above your longest batch, so a start never claims the entries of a consumer
-that is still running. A zero, negative or non-numeric value falls back to
-`120`. See [`server.reclaim_idle_seconds`](../server/hardening.md#serverreclaim_idle_seconds).
+`server.reclaim_idle_seconds` sets how long a Redis stream entry must stay
+unacknowledged before a starting subscription claims it. See
+[`server.reclaim_idle_seconds`](../server/hardening.md#serverreclaim_idle_seconds)
+for the default and how to choose a value.
 
 #### Priority Lanes
 
@@ -502,12 +527,42 @@ delivery. The outbox is automatically enabled when
 --8<-- "reference/configuration/index/outbox.toml"
 ```
 
-These keys are not in the sample above:
+`[outbox]` keys:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `broker` | str | `"default"` | Name of the configured broker that the outbox publishes every message to. |
 | `external_brokers` | list[str] | `[]` | Broker names that also receive published events. See [External Event Dispatch](../../guides/server/external-event-dispatch.md). |
-| `cleanup.cleanup_interval_ticks` | int | `86400` | Outbox processor ticks between cleanup runs, capped at `10000`. See [Configure cleanup](../../guides/server/outbox.md#configure-cleanup). |
+| `messages_per_tick` | int | `50` | Most rows the outbox processor claims in one tick. |
+| `tick_interval` | float | `0.01` | Seconds between ticks. |
+| `max_tick_interval` | float \| None | `None` | Longest wait of an idle processor, in seconds. Each empty tick doubles the wait up to this value. When it is unset, not above `tick_interval`, or when `tick_interval` is `0`, the wait stays at `tick_interval`. See [Reduce idle polling](../../guides/server/outbox.md#reduce-idle-polling). |
+
+`[outbox.retry]` keys:
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `max_attempts` | int | `3` | Failed publishes before the row is marked `abandoned`, the first publish included. A value of `3` gives two retries. |
+| `base_delay_seconds` | float | `1` | Wait after the first failed publish. |
+| `max_backoff_seconds` | float | `60` | Longest wait between two publishes. |
+| `backoff_multiplier` | float | `2` | Factor that the wait grows by after each further failure. Must be at least 1. |
+| `jitter` | bool | `true` | Randomize each wait. |
+| `jitter_factor` | float | `0.25` | Spread of the random factor, from 0 to 1. |
+
+After failed publish `n`, the processor waits
+`base_delay_seconds * backoff_multiplier ** (n - 1)` seconds, capped at
+`max_backoff_seconds`. With `jitter` on, it multiplies the wait by a random
+factor between `1 - jitter_factor` and `1 + jitter_factor`. The result never
+exceeds `max_backoff_seconds`. With the defaults, the two retries wait about 1
+and 2 seconds.
+
+`[outbox.cleanup]` keys:
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `published_retention_hours` | int | `168` | Age at which cleanup deletes a `published` row (7 days). |
+| `abandoned_retention_hours` | int | `720` | Age at which cleanup deletes an `abandoned` row without a partition key, or a `discarded` row (30 days). |
+| `cleanup_interval_ticks` | int | `86400` | Outbox processor ticks between cleanup runs, capped at `10000`. See [Configure cleanup](../../guides/server/outbox.md#configure-cleanup). |
+| `batch_size` | int | `5000` | Rows deleted per bounded cleanup batch. |
 
 Cleanup runs as bounded `batch_size` deletes instead of one unbounded `DELETE`,
 so large backlogs clear without long lock holds. When cleanup runs standalone,
@@ -549,8 +604,8 @@ command submissions using caller-provided idempotency keys.
 | Key | Description | Default |
 | --- | ----------- | ------- |
 | `redis_url` | Redis connection URL for the idempotency cache. When `None`, deduplication is disabled. | `None` |
-| `ttl` | Time-to-live for successful idempotency entries (seconds). After expiry, the same key can be reused. | `86400` (24 hours) |
-| `error_ttl` | Time-to-live for error entries (seconds). Short TTL allows retries after transient failures. | `60` |
+| `ttl` | Time-to-live for accepted and successful idempotency entries (seconds). After expiry, the same key can be reused. | `86400` (24 hours) |
+| `error_ttl` | Time-to-live for error entries (seconds). An error entry never blocks a retry. | `60` |
 
 Without `redis_url` configured, idempotency deduplication is disabled and
 `domain.process()` works normally with no errors.

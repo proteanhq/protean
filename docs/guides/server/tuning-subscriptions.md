@@ -22,7 +22,9 @@ way to change how a handler consumes, and it is usually enough:
 profile = "batch"
 ```
 
-Five profiles ship with Protean:
+Protean has five built-in profiles. [Profile
+Defaults](../../reference/server/configuration.md#profile-defaults) lists the
+values each one sets.
 
 | Profile | Reach for it when |
 |---------|-------------------|
@@ -190,15 +192,11 @@ cases that block does not yet cover.
 
 ## Trade pickup delay for event store load
 
-An idle event-store subscription waits longer between reads. With the default
-`tick_interval` of 0, the wait starts at 10 ms after the first empty read. With a
-longer `tick_interval`, it doubles from `tick_interval`. Each further empty read
-doubles it again, up to `max_tick_interval` (1 second by default). The first
-read that returns messages sets the wait back to `tick_interval`.
-
-The backoff adds at most `max_tick_interval`, or `tick_interval` when that is
-longer, before an idle subscription picks up a new event. While idle, each
-subscription runs about one read per that many seconds. Set the value for the whole domain:
+An idle event-store subscription waits longer after each empty read, up to
+`max_tick_interval`. That is also the longest delay before the subscription
+picks up a new event, unless `tick_interval` is longer. See [Idle
+backoff](../../reference/server/subscription-types.md#eventstore-idle-backoff)
+for how the wait grows. Set the value for the whole domain:
 
 ```toml
 # domain.toml
@@ -209,7 +207,7 @@ max_tick_interval = 0.25
 A lower value picks up events sooner and reads the event store more often. A
 higher value reads less often and picks up events later. `0` turns the backoff
 off: the subscription waits `tick_interval` between reads, which is continuous
-polling with the default `tick_interval` of 0.
+polling when `tick_interval` is 0.
 
 This setting applies to event-store subscriptions only. A stream subscription
 waits on a blocking read instead, set by `blocking_timeout_ms`.

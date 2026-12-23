@@ -287,35 +287,23 @@ the profiles and the keys `subscription_config` accepts.
 
 ### Retry and Dead Letter Queue (DLQ)
 
-When using Redis Streams (`subscription_type="stream"`), Protean supports
-automatic retries and dead-letter queuing for failed messages:
-
-- **`max_retries`** (default: `3`): The number of attempts in total,
-  counting the first, before a failed message is moved to the dead letter
-  queue. With the default, a message is tried 3 times. Each retry
-  re-delivers the message from the pending entries list (PEL).
-
-- **`enable_dlq`** (default: `True`): Messages that exhaust their retry
-  budget are moved to a separate dead-letter stream (`<stream>:dlq`). You
-  can inspect and reprocess DLQ messages manually or with a scheduled job.
-  Set `enable_dlq` to `False` to drop those messages instead.
+A stream subscription (`subscription_type="stream"`) retries a failed message
+and moves it to a dead letter queue after `max_retries` attempts, the first
+included. With `enable_dlq` set to `False`, it drops the message instead. A
+partitioned stream [halts](../../reference/server/sequential-by.md#how-the-consumer-enforces-ordering)
+in both cases:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/002/domain.py:dlq"
 ```
 
-!!! note "Event store subscriptions"
-    The settings above apply to `subscription_type="stream"` (Redis
-    Streams). An event store subscription keeps no dead-letter stream. It
-    records each failed position and retries it on a later recovery pass, up
-    to `max_retries` (default 3), set under
-    `[server.event_store_subscription]`. A position that still fails is marked
-    exhausted and skipped. The exhausted positions are the event store's
-    dead-letter queue. You list, inspect, replay, and purge them with
-    [`protean eventstore dlq`](../../reference/cli/data/eventstore-dlq.md).
+An event store subscription records each failed position and retries it on a
+later recovery pass. It has no dead-letter stream.
 
-See [Server → Configuration](../../reference/server/configuration.md) for detailed
-configuration options and the priority hierarchy.
+[Server Configuration](../../reference/server/configuration.md#configuration-options-reference)
+lists each option, its default and the subscription types that read it. See
+[Dead Letter Queues](../server/dead-letter-queues.md) to inspect, replay and
+purge failed messages from either type.
 
 ### Transient-failure retries
 
@@ -328,15 +316,9 @@ ever re-delivered or routed to the DLQ:
 --8<-- "guides/consume-state/event-handlers/002/domain.py:transient-retries"
 ```
 
-Each attempt runs in a fresh Unit of Work. Only genuinely transient exceptions
-are retried; by default `ConnectionError`, `TimeoutError`, and `SendError`,
-overridable with `retry_exceptions`. The behaviour is identical to
-[command handlers](../change-state/command-handlers.md#retrying-transient-failures).
-The retry is opt-in and disabled unless `retries` is set or
-`server.transient_retry` is enabled. This is distinct from the version-conflict
-(OCC) retry that handles `ExpectedVersionError`. See
-[`server.transient_retry`](../../reference/configuration/index.md) for
-domain-wide defaults.
+[Transient retry](../server/error-handling.md#transient-retry) covers which
+exceptions count as transient, what each attempt rolls back, and how to turn the
+retry on for the whole domain.
 
 ## Error Handling
 
@@ -357,27 +339,10 @@ You can add a `handle_error` class method to your event handler to implement cus
 3. The engine calls the event handler's `handle_error` method, passing:
    - The original exception that was raised
    - The event message being processed when the exception occurred
-4. After `handle_error` completes, processing continues with subsequent events.
 
-### Error Handler Failures
-
-The engine wraps each call to `handle_error`. When `handle_error` raises, the
-engine logs the exception as `engine.error_handler_failed`. The failed message
-then takes the same path as when `handle_error` returns, and the engine keeps
-running. `handle_error` needs no `try`/`except` of its own:
-
-```python
-# fragment
-class OrderEventHandler(EventHandler, part_of=Order):
-    @handle(OrderShipped)
-    def reduce_stock_for_order(self, event):
-        ...
-
-    @classmethod
-    def handle_error(cls, exc: Exception, message):
-        # Recovery logic that might itself raise
-        ...
-```
+See [Custom error handling](../server/error-handling.md#custom-error-handling)
+for what happens to the message afterwards, and when `handle_error` itself
+raises.
 
 ---
 

@@ -5,8 +5,8 @@ failures the same way across every subscription type. Here is the retry
 logic, the dead letter queue, and how to recover.
 
 For monitoring failed messages in production, see
-[Monitoring](./monitoring.md). For the DLQ CLI commands, see
-[DLQ Commands](../../reference/cli/data/dlq.md).
+[Monitoring](./monitoring.md). To inspect, replay and purge failed messages, see
+[Dead Letter Queues](./dead-letter-queues.md).
 
 ---
 
@@ -46,7 +46,8 @@ Used with Redis Streams for event and command handlers when
    (`{stream}:dlq`) with enriched metadata, then ACKed from the original
    stream.
 4. If priority lanes are enabled, backfill stream failures route to
-   `{stream}:backfill:dlq`.
+   `{stream}:{backfill_suffix}:dlq`. The `backfill_suffix` key is in
+   [`[server.priority_lanes]`](../../reference/configuration/index.md#priority-lanes).
 
 A partitioned stream follows a different flow. When the default broker is
 Redis Streams, a stream category with a `sequential_by` handler is split into
@@ -134,93 +135,13 @@ DLQ is needed, because the outbox table itself is durable.
 
 ---
 
-## Dead letter queue lifecycle
+## Dead letter queues
 
-### How messages enter the DLQ
-
-Messages enter the DLQ when:
-
-- A handler or subscriber fails `max_retries` attempts in a row, the first
-  attempt included.
-- A message cannot be deserialized (unpartitioned stream subscriptions only).
-
-Each DLQ message preserves the original payload and adds a
-`_dlq_metadata` dict:
-
-```json
-{
-  "original_stream": "orders",
-  "original_id": "msg-abc-123",
-  "consumer_group": "OrderHandler",
-  "consumer": "OrderHandler-host-12345-a1b2c3",
-  "failed_at": "2025-01-15T10:30:00+00:00",
-  "retry_count": 3
-}
-```
-
-### Inspecting and replaying
-
-Use the `protean dlq` CLI commands:
-
-```bash
-# List all DLQ messages
-protean dlq list --domain=my_domain
-
-# Filter by subscription
-protean dlq list --domain=my_domain --subscription=orders
-
-# Inspect a specific message
-protean dlq inspect MSG_ID --domain=my_domain
-
-# Replay a single message back to the original stream
-protean dlq replay MSG_ID --domain=my_domain --subscription=orders
-
-# Replay all messages for a subscription
-protean dlq replay-all --domain=my_domain --subscription=orders
-
-# Purge all DLQ messages for a subscription
-protean dlq purge --domain=my_domain --subscription=orders
-```
-
-### Disabling the DLQ
-
-Set `enable_dlq = false` to discard messages after exhausting retries
-instead of routing them to a DLQ. The message is still ACKed (removed
-from pending) and logged as a warning.
-
-```toml
-[server.stream_subscription]
-enable_dlq = false
-```
-
----
-
-## Configuration reference
-
-You set the error-handling options under `[server]` in `domain.toml`:
-
-| Key | Default | Description |
-|-----|---------|-------------|
-| `stream_subscription.max_retries` | 3 | Attempts in total, the first included, before the DLQ |
-| `stream_subscription.retry_delay_seconds` | 1 | Delay between retries |
-| `stream_subscription.enable_dlq` | true | Route to DLQ or discard |
-| `event_store_subscription.max_retries` | 3 | Retry attempts before marking exhausted |
-| `event_store_subscription.retry_delay_seconds` | 1 | Delay between recovery retries |
-| `event_store_subscription.enable_recovery` | true | Enable periodic recovery pass |
-| `event_store_subscription.recovery_interval_seconds` | 30 | Interval between recovery sweeps |
-| `broker_subscription.max_retries` | 3 | Attempts in total, the first included, before the DLQ |
-| `broker_subscription.retry_delay_seconds` | 1 | Delay between retries |
-| `broker_subscription.enable_dlq` | true | Route to DLQ or discard |
-
-To override `max_retries`, `retry_delay_seconds` or `enable_dlq` for one
-handler on a stream subscription, set them under
-`[server.subscriptions.<HandlerName>]` in `domain.toml`, or in the handler's
-`subscription_config` option. See [Subscription
-Configuration](../../reference/server/configuration.md#configuration-methods).
-An event-store subscription reads `max_retries`, `retry_delay_seconds` and
-`enable_recovery` only from `[server.event_store_subscription]`, and never
-reads `enable_dlq`. A broker subscription reads `max_retries`,
-`retry_delay_seconds` and `enable_dlq` only from `[server.broker_subscription]`.
+A message that uses up its attempts moves to a dead letter queue, where it waits
+until you replay or purge it. See [Dead Letter Queues](./dead-letter-queues.md)
+for the steps. [Server
+Configuration](../../reference/server/configuration.md#configuration-options-reference)
+lists the retry and DLQ options that each subscription type reads.
 
 ---
 
@@ -235,14 +156,14 @@ Protean handles this **automatically at the `@handle` wrapper level**.
 When a handler raises `ExpectedVersionError`, the framework:
 
 1. Catches the exception before it reaches the subscription retry pipeline.
-2. Waits with exponential backoff (50 ms &rarr; 100 ms &rarr; 200 ms …).
+2. Waits, doubling the wait after each retry.
 3. Re-executes the handler in a **new `UnitOfWork`**, so the aggregate
    is re-read at the latest version. A handler that runs inside an outer
    `UnitOfWork` does not retry. Its conflict propagates to the outermost
    `@handle` handler, which retries the whole chain when version retry is
    on. A process manager, a `@use_case` or a caller-opened `UnitOfWork`
    has no retry, so the conflict reaches its caller.
-4. After exhausting fast retries (default 3), propagates the error to the
+4. After exhausting the fast retries, propagates the error to the
    subscription for normal retry/DLQ handling.
 
 This is transparent: the subscription does not see transient version
@@ -273,27 +194,11 @@ and the write succeeds.
 
 ### Configuration
 
-Version retry is **enabled by default** with sensible defaults. Configure
-it under `[server.version_retry]` in `domain.toml`:
-
-```toml
-[server.version_retry]
-enabled = true            # Set false to disable auto-retry
-max_retries = 3           # Fast retries before propagating to subscription
-base_delay_seconds = 0.05 # 50ms initial backoff delay
-max_delay_seconds = 1.0   # Cap backoff at 1 second
-```
-
-| Key | Default | Description |
-|-----|---------|-------------|
-| `enabled` | `true` | Enable/disable version conflict auto-retry |
-| `max_retries` | `3` | Number of fast retries before propagating |
-| `base_delay_seconds` | `0.05` | Initial backoff delay (doubles each retry) |
-| `max_delay_seconds` | `1.0` | Maximum backoff delay cap |
-
-With the defaults, worst-case retry adds 350 ms (50 + 100 + 200 ms)
-before the handler either succeeds or the error escalates to the
-subscription.
+Version retry is **enabled by default**. Set the number of retries and the
+delays under
+[`[server.version_retry]`](../../reference/configuration/index.md#version-retry)
+in `domain.toml`. With the defaults, the retries wait about a third of a second
+in total before the error reaches the subscription.
 
 ### Disabling auto-retry
 
@@ -328,6 +233,33 @@ business rejection, conditional merge), see
 
 ---
 
+## Transient retry
+
+A command handler, event handler or projector can run again in place when it
+fails with a transient infrastructure error, such as a dropped connection or a
+timeout. These retries happen before the error reaches the subscription.
+
+Transient retry is off by default. Turn it on for one handler with its
+`retries` option, or for every handler under
+[`[server.transient_retry]`](../../reference/configuration/index.md#transient-retry).
+A handler's `retries`, `backoff` and `retry_exceptions` options override the
+domain's values. `retry_exceptions` replaces the configured set of exceptions.
+
+- **Transaction**: Each attempt opens its own `UnitOfWork`, so a failed attempt
+  is rolled back before the next one.
+- **Outer unit of work**: A handler that runs inside an outer `UnitOfWork`, such
+  as one called through `domain.process()` from another handler or a use case,
+  does not retry. Its exception propagates to the outermost handler. That
+  handler runs the whole chain again when its retry settings cover the exception.
+  Otherwise the exception reaches the caller.
+- **Version conflicts**: `ExpectedVersionError` has its own retry, described
+  above. The two combine, and each counts its own attempts.
+- **Exceptions**: The `exceptions` key of `[server.transient_retry]` holds the
+  exceptions that count as transient. Only errors that a second attempt can fix
+  belong there. A validation error fails the same way each time.
+
+---
+
 ## Custom error handling
 
 Every handler and subscriber class can override `handle_error()` to
@@ -339,8 +271,14 @@ implement custom error logic:
 ```
 
 The `handle_error()` callback receives the exception and the original message.
-If `handle_error()` itself raises, the exception is caught and logged, the
-engine continues processing.
+After it returns, the engine reports the message as failed. The subscription's
+retry settings decide whether the message runs again, and `handle_error()` runs
+once for each failed delivery, after any version or transient retries.
+
+If `handle_error()` itself raises, the engine logs that exception as
+`engine.error_handler_failed`, or `broker.error_handler_failed` for a subscriber,
+and treats the message as if `handle_error()` had returned. `handle_error()` needs no
+`try`/`except` of its own.
 
 When a handler class has several `@handle` methods for one event and more than
 one of them fails, `exc` is an `ExceptionGroup` holding every failure. Code
@@ -366,50 +304,6 @@ The server emits trace events for observability:
 
 These events are visible in the [Observatory](./monitoring.md) dashboard
 and can be used for alerting.
-
----
-
-## Operational runbooks
-
-### Inspect a failure
-
-```bash
-# Find the failed message
-protean dlq list --domain=my_domain
-
-# Get full details
-protean dlq inspect MSG_ID --domain=my_domain
-```
-
-Review the payload, error metadata, and retry count to determine the
-root cause.
-
-### Replay after fixing the bug
-
-1. Fix the handler code that caused the failure.
-2. Deploy the fix.
-3. Replay the message:
-
-```bash
-protean dlq replay MSG_ID --domain=my_domain --subscription=orders
-```
-
-### Bulk replay
-
-After a transient issue (network outage, dependency downtime) is
-resolved:
-
-```bash
-protean dlq replay-all --domain=my_domain --subscription=orders
-```
-
-### Clear stale DLQ messages
-
-If messages are no longer relevant (e.g., superseded by newer events):
-
-```bash
-protean dlq purge --domain=my_domain --subscription=orders
-```
 
 ---
 

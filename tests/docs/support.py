@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import itertools
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import types
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
@@ -95,6 +97,29 @@ def load_example(path: str, root: Path = DOCS_SRC) -> types.ModuleType:
 # The names ``load_example`` gave its modules. A module loaded from a folder
 # outside ``DOCS_SRC``, such as a test's ``tmp_path``, is an example too.
 _loaded_names: set[str] = set()
+
+
+def table_defaults(page: str, marker: str) -> dict[str, object]:
+    """Map each option to its default in the first options table after ``marker``.
+
+    ``page`` is a path under ``docs/``. The table has the columns name, type,
+    default and description, and each default is a TOML value or ``None``.
+    """
+    text = (DOCS / page).read_text()
+    assert text.count(marker) == 1, marker
+    lines = text.split(marker)[1].splitlines()
+    start = next(
+        i for i, line in enumerate(lines) if line.startswith(("| Key ", "| Option "))
+    )
+    defaults: dict[str, object] = {}
+    for row in itertools.takewhile(lambda x: x.startswith("|"), lines[start + 2 :]):
+        name, _, default, _ = (
+            cell.strip().strip("`") for cell in re.split(r"(?<!\\)\|", row)[1:-1]
+        )
+        defaults[name] = (
+            None if default == "None" else tomllib.loads(f"value = {default}")["value"]
+        )
+    return defaults
 
 
 def added_example_modules(before: set[str]) -> dict[str, types.ModuleType]:

@@ -1,8 +1,8 @@
 # Server Hardening Reference
 
-Every option, default, and metric for server hardening: pool tuning, health
-probes, DLQ policy, subscription profiles, OpenTelemetry metrics, shutdown,
-and optimistic locking. For the
+Options, defaults and metrics for pool tuning, health probes, the circuit
+breaker, OpenTelemetry metrics, shutdown and optimistic locking. The dead-letter
+queue policy and subscription profiles link to their own reference pages. For the
 operational walkthrough that ties these together, see the
 [Server Hardening guide](../../guides/server/hardening.md). For the
 `--reload` development flag, see [Run the Server](../../guides/server/index.md#hot-reload-in-development).
@@ -380,70 +380,17 @@ event-loop task inside the request cycle to probe.
 
 ## Dead-letter queue policy
 
-### `[server.dlq]`
-
-| Key | Default | Purpose |
-|-----|---------|---------|
-| `enabled` | `false` | Start the DLQ maintenance task |
-| `retention_hours` | `168` (7 days) | Trim DLQ entries older than this |
-| `alert_threshold` | `100` | Log a warning when DLQ depth ≥ this |
-| `alert_callback` | unset | Dotted path to a callable, invoked on alert |
-| `check_interval_seconds` | `60` | Seconds between maintenance cycles |
-
-The alert callback is invoked with keyword arguments:
-
-```python
---8<-- "reference/server/hardening/001/domain.py:alert_callback"
-```
-
-### Per-subscription overrides
-
-Fields on `SubscriptionConfig` that override the global defaults for
-a single subscription:
-
-| Field | Type | Default | Purpose |
-|-------|------|---------|---------|
-| `dlq_retention_hours` | <code>int &#124; None</code> | inherit global | Per-handler retention window |
-| `dlq_alert_threshold` | <code>int &#124; None</code> | inherit global | Per-handler alert threshold |
-
-The maintenance task only runs when a broker that advertises the
-`DEAD_LETTER_QUEUE` capability is configured. Every such broker trims
-by retention: `dlq_trim()` removes the entries that failed before the
-retention cutoff. The Redis broker trims with `XTRIM MINID`. The inline
-broker reads the failure time stored on each entry.
+See [DLQ Maintenance](../configuration/index.md#dlq-maintenance) for the
+`[server.dlq]` keys and their defaults, and [Trim old entries and alert on
+depth](../../guides/server/dead-letter-queues.md#trim-old-entries-and-alert-on-depth)
+for the steps.
 
 ## Subscription profiles
 
-Five profiles (`PRODUCTION`, `FAST`, `BATCH`, `DEBUG`, `PROJECTION`) resolve at
-engine startup to concrete `SubscriptionConfig` values. For the full
-per-profile value dictionaries (`messages_per_tick`, `blocking_timeout_ms`,
-`max_retries`, `enable_dlq`, etc.), see [Subscription Configuration → Profile
-Defaults](./configuration.md#profile-defaults).
-
-`SubscriptionConfig` fields resolvable at every precedence level. Each default
-is the value a handler gets in a domain with no `[server]` settings and no
-profile, as in [Subscription Configuration → Configuration Options
-Reference](./configuration.md#configuration-options-reference). Such a domain
-resolves to `EVENT_STORE`, and the engine turns `enable_dlq` off for that type:
-
-| Field | Type | Default | Applies to |
-|-------|------|---------|------------|
-| `subscription_type` | `SubscriptionType` | `EVENT_STORE` | — |
-| `messages_per_tick` | `int` | `100` | Both |
-| `tick_interval` | `int` | `0` | Both |
-| `blocking_timeout_ms` | `int` | `100` | `STREAM` |
-| `max_retries` | `int` | `3` | `STREAM` |
-| `retry_delay_seconds` | `float` | `1` | `STREAM` |
-| `enable_dlq` | `bool` | `true` | `STREAM` |
-| `position_update_interval` | `int` | `10` | `EVENT_STORE` |
-| `origin_stream` | <code>str &#124; None</code> | `None` | Both |
-| `dlq_retention_hours` | <code>int &#124; None</code> | `None` | `STREAM` |
-| `dlq_alert_threshold` | <code>int &#124; None</code> | `None` | `STREAM` |
-| `circuit_breaker_threshold` | `int` | `10` | `STREAM` |
-| `circuit_breaker_reset_seconds` | `float` | `60` | `STREAM` |
-
-See [Subscription Configuration](./configuration.md) for the full
-precedence hierarchy.
+See [Configuration Profiles](./configuration.md#configuration-profiles) for the
+values each built-in profile sets, and [Configuration Options
+Reference](./configuration.md#configuration-options-reference) for each option
+and its default.
 
 ## Circuit breaker
 
@@ -669,7 +616,7 @@ restart, it reaches `max_retries = 2` and goes to the dead-letter queue.
 
 `reclaim_idle_seconds` must meet two conditions:
 
-- It must be longer than `circuit_breaker_reset_seconds` (60 by default) and
+- It must be longer than `circuit_breaker_reset_seconds` and
   longer than the longest batch. A consumer that is still running holds its
   entries for that long without acknowledging them. With a shorter threshold, a
   new start can claim those entries and handle them twice.
