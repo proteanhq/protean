@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from uuid import uuid4
 
+from protean.port.broker import BrokerCapabilities
 from protean.port.event_store import row_data
 from protean.server._redis import redis_client
 from protean.server.subscription.config_resolver import ConfigResolver
@@ -26,6 +27,7 @@ from protean.utils.dlq import (
     exhausted_records,
     failed_positions_stream,
     recovery_checkpoint_stream,
+    stream_dlq_streams,
 )
 from protean.utils.eventing import MessageType
 from protean.utils.outbox import _outbox_provider_names
@@ -265,21 +267,28 @@ def _is_partitioned_category(domain: Domain, stream_category: str) -> bool:
 
 
 def _collect_partitioned_stream_status(
-    domain: Domain,
+    broker: Broker,
     name: str,
     handler_cls: type[Any],
     stream_category: str,
     consumer_group: str,
+    *,
+    dlq_depth: int,
 ) -> SubscriptionStatus:
     """Return a partitioned category's status, summed across its per-key streams.
 
     Lag, pending and length add up across partitions. Consumers are counted once
     by name.
     """
-    broker = domain.brokers.get("default")
     redis_conn: Any = redis_client(broker)
-    if broker is None or redis_conn is None:
-        return _unknown_status(name, handler_cls.__name__, "stream", stream_category)
+    if redis_conn is None:
+        return _unknown_status(
+            name,
+            handler_cls.__name__,
+            "stream",
+            stream_category,
+            dlq_depth=dlq_depth,
+        )
 
     # The broker keeps a live index of a category's partition keys, so listing
     # them on every collection is cheap.
@@ -287,11 +296,18 @@ def _collect_partitioned_stream_status(
         keys = broker._partition_keys(stream_category)
     except Exception as exc:  # noqa: BLE001 - status probe: any fault means unknown
         logger.debug("Error listing partitions for %s: %s", stream_category, exc)
-        return _unknown_status(name, handler_cls.__name__, "stream", stream_category)
+        return _unknown_status(
+            name,
+            handler_cls.__name__,
+            "stream",
+            stream_category,
+            dlq_depth=dlq_depth,
+        )
 
     if not keys:
-        # No partitions recorded yet: nothing has been published on this
-        # category. That is zero lag, not unknown lag.
+        # Nothing has been published on this category, or the broker reaped every
+        # drained partition. That is zero lag, not unknown lag. The DLQ can still
+        # hold entries.
         return SubscriptionStatus(
             name=name,
             handler_name=handler_cls.__name__,
@@ -303,7 +319,7 @@ def _collect_partitioned_stream_status(
             head_position="0",
             status="ok",
             consumer_count=0,
-            dlq_depth=0,
+            dlq_depth=dlq_depth,
         )
 
     readings = [
@@ -315,8 +331,6 @@ def _collect_partitioned_stream_status(
     for reading in readings:
         consumer_names |= reading.consumer_names
     total_pending = sum(reading.pending for reading in readings)
-
-    dlq_depth = _dlq_depth(redis_conn, stream_category)
 
     lag = sum(known_lags) if known_lags else None
     return SubscriptionStatus(
@@ -436,21 +450,38 @@ def _collect_stream_status(
 ) -> SubscriptionStatus:
     """Query Redis for consumer group info and stream length."""
     consumer_group = consumer_group_name or fqn(handler_cls)
+    dlq_depth = 0
 
     try:
         with domain.domain_context():
+            broker = domain.brokers.get("default")
+            if broker is None:
+                return _unknown_status(
+                    name, handler_cls.__name__, "stream", stream_category
+                )
+            dlq_depth = _dlq_depth(broker, stream_dlq_streams(domain, stream_category))
+
             # A `sequential_by` category is published to `{category}:{key}`
             # streams, so the base stream stays empty and would report `unknown`,
             # the status of a stuck subscription. Read the partitions instead.
             if _is_partitioned_category(domain, stream_category):
                 return _collect_partitioned_stream_status(
-                    domain, name, handler_cls, stream_category, consumer_group
+                    broker,
+                    name,
+                    handler_cls,
+                    stream_category,
+                    consumer_group,
+                    dlq_depth=dlq_depth,
                 )
 
-            redis_conn: Any = redis_client(domain.brokers.get("default"))
+            redis_conn: Any = redis_client(broker)
             if redis_conn is None:
                 return _unknown_status(
-                    name, handler_cls.__name__, "stream", stream_category
+                    name,
+                    handler_cls.__name__,
+                    "stream",
+                    stream_category,
+                    dlq_depth=dlq_depth,
                 )
 
             return _redis_stream_status(
@@ -460,12 +491,19 @@ def _collect_stream_status(
                 "stream",
                 stream_category,
                 consumer_group,
+                dlq_depth=dlq_depth,
             )
     except Exception as exc:  # noqa: BLE001 - status probe: any fault means unknown
         logger.debug(
             "Error collecting stream subscription status for %s: %s", name, exc
         )
-        return _unknown_status(name, handler_cls.__name__, "stream", stream_category)
+        return _unknown_status(
+            name,
+            handler_cls.__name__,
+            "stream",
+            stream_category,
+            dlq_depth=dlq_depth,
+        )
 
 
 class _GroupReading(NamedTuple):
@@ -484,12 +522,10 @@ def _redis_stream_status(
     subscription_type: Literal["stream", "broker"],
     stream: str,
     consumer_group: str,
+    *,
+    dlq_depth: int,
 ) -> SubscriptionStatus:
-    """Build a status from a Redis stream's length, consumer group and DLQ.
-
-    Only a ``"stream"`` subscription reads a DLQ depth. A ``"broker"`` one
-    reports 0.
-    """
+    """Build a status from a Redis stream's length and consumer group."""
     stream_length = _stream_length(redis_conn, stream)
     group = _read_group(redis_conn, stream, consumer_group)
 
@@ -498,8 +534,6 @@ def _redis_stream_status(
     # lag.
     if lag is None:
         lag = _count_remaining(redis_conn, stream, group.last_delivered_id)
-
-    dlq_depth = _dlq_depth(redis_conn, stream) if subscription_type == "stream" else 0
 
     return SubscriptionStatus(
         name=name,
@@ -584,13 +618,23 @@ def _count_remaining(
     return len(remaining)
 
 
-def _dlq_depth(redis_conn: Any, stream_category: str) -> int:
-    try:
-        depth: int = redis_conn.xlen(f"{stream_category}:dlq")
-        return depth
-    except Exception as exc:  # noqa: BLE001 - status probe: show DLQ depth 0
-        logger.debug("Could not read DLQ depth of %s: %r", stream_category, exc)
+def _dlq_depth(broker: Broker, dlq_streams: list[str]) -> int:
+    """Return the number of entries in ``dlq_streams`` on ``broker``.
+
+    A stream that cannot be read counts as 0, and so does every stream on a broker
+    without ``DEAD_LETTER_QUEUE``.
+    """
+    # ``Broker.dlq_depth`` logs a warning when the capability is missing, and
+    # monitoring collects the status every few seconds.
+    if BrokerCapabilities.DEAD_LETTER_QUEUE not in broker.capabilities:
         return 0
+    depth = 0
+    for dlq_stream in dlq_streams:
+        try:
+            depth += broker.dlq_depth(dlq_stream)
+        except Exception as exc:  # noqa: BLE001 - status probe: count it as 0
+            logger.debug("Could not read depth of %s: %r", dlq_stream, exc)
+    return depth
 
 
 def _group_counts(broker: Broker, consumer_group: str) -> tuple[int, int]:
@@ -614,6 +658,7 @@ def _collect_broker_status(
 ) -> SubscriptionStatus:
     """Query the broker for consumer group info on an external subscriber stream."""
     consumer_group = fqn(handler_cls)
+    dlq_depth = 0
 
     try:
         with domain.domain_context():
@@ -622,6 +667,9 @@ def _collect_broker_status(
                 return _unknown_status(
                     name, handler_cls.__name__, "broker", stream_name
                 )
+
+            # A subscriber has no backfill lane, so it has one DLQ stream.
+            dlq_depth = _dlq_depth(base_broker, [f"{stream_name}:dlq"])
 
             redis_conn: Any = redis_client(base_broker)
             if redis_conn is not None:
@@ -632,6 +680,7 @@ def _collect_broker_status(
                     "broker",
                     stream_name,
                     consumer_group,
+                    dlq_depth=dlq_depth,
                 )
 
             pending, consumer_count = _group_counts(base_broker, consumer_group)
@@ -648,13 +697,15 @@ def _collect_broker_status(
                 head_position=None,
                 status=status,
                 consumer_count=consumer_count,
-                dlq_depth=0,
+                dlq_depth=dlq_depth,
             )
     except Exception as exc:  # noqa: BLE001 - status probe: any fault means unknown
         logger.debug(
             "Error collecting broker subscription status for %s: %s", name, exc
         )
-        return _unknown_status(name, handler_cls.__name__, "broker", stream_name)
+        return _unknown_status(
+            name, handler_cls.__name__, "broker", stream_name, dlq_depth=dlq_depth
+        )
 
 
 def _outbox_processor_names(
@@ -1368,6 +1419,8 @@ def _unknown_status(
     handler_name: str,
     subscription_type: str,
     stream_category: str,
+    *,
+    dlq_depth: int = 0,
 ) -> SubscriptionStatus:
     return SubscriptionStatus(
         name=name,
@@ -1380,5 +1433,5 @@ def _unknown_status(
         head_position=None,
         status="unknown",
         consumer_count=0,
-        dlq_depth=0,
+        dlq_depth=dlq_depth,
     )

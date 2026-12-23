@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from protean.utils import DomainObjects, fqn
+from protean.utils.outbox import backfill_suffix_from_config
 
 if TYPE_CHECKING:
     from protean.domain import Domain
@@ -37,10 +38,7 @@ class SubscriptionInfo:
     @property
     def dlq_streams(self) -> list[str]:
         """The DLQ stream, then the backfill DLQ stream when there is one."""
-        streams = [self.dlq_stream]
-        if self.backfill_dlq_stream:
-            streams.append(self.backfill_dlq_stream)
-        return streams
+        return _in_lane_order(self.dlq_stream, self.backfill_dlq_stream)
 
     @property
     def subscription_fqn(self) -> str:
@@ -172,6 +170,27 @@ def _is_partitioned_process_manager(domain: Domain, pm_cls: type) -> bool:
     return broker_supports_partitioning(domain)
 
 
+def stream_dlq_streams(domain: Domain, stream_category: str) -> list[str]:
+    """Return the DLQ streams of a handler subscription on ``stream_category``.
+
+    The backfill DLQ stream follows the primary one when priority lanes are on.
+    """
+    return _in_lane_order(
+        f"{stream_category}:dlq", _backfill_dlq_stream(domain, stream_category)
+    )
+
+
+def _in_lane_order(dlq_stream: str, backfill_dlq_stream: str | None) -> list[str]:
+    return [dlq_stream, backfill_dlq_stream] if backfill_dlq_stream else [dlq_stream]
+
+
+def _backfill_dlq_stream(domain: Domain, stream_category: str) -> str | None:
+    lanes_config = domain.config.get("server", {}).get("priority_lanes", {})
+    if not lanes_config.get("enabled", False):
+        return None
+    return f"{stream_category}:{backfill_suffix_from_config(domain.config)}:dlq"
+
+
 def discover_subscriptions(domain: Domain) -> list[SubscriptionInfo]:
     """Return each subscription of the domain with its stream category and DLQ streams.
 
@@ -179,13 +198,8 @@ def discover_subscriptions(domain: Domain) -> list[SubscriptionInfo]:
     managers, and subscribers with an external stream. Each pair of handler and
     stream appears once.
     """
-    server_config = domain.config.get("server", {})
-    lanes_config = server_config.get("priority_lanes", {})
-    lanes_enabled = lanes_config.get("enabled", False)
-    backfill_suffix = lanes_config.get("backfill_suffix", "backfill")
-
     candidates = [
-        _event_store_subscription_info(target, lanes_enabled, backfill_suffix)
+        _event_store_subscription_info(domain, target)
         for target in _single_category_targets(domain) + _multi_category_targets(domain)
     ]
     candidates += _broker_subscription_infos(domain)
@@ -248,20 +262,16 @@ def _multi_category_targets(domain: Domain) -> list[_SubscriptionTarget]:
 
 
 def _event_store_subscription_info(
-    target: _SubscriptionTarget, lanes_enabled: bool, backfill_suffix: str
+    domain: Domain, target: _SubscriptionTarget
 ) -> SubscriptionInfo:
-    """Build the ``SubscriptionInfo`` for one event-store subscription.
-
-    The subscription has a backfill DLQ stream only when *lanes_enabled* is true.
-    """
+    """Build the ``SubscriptionInfo`` for one event-store subscription."""
     handler_cls, stream_cat, flags = target
-    backfill_dlq = f"{stream_cat}:{backfill_suffix}:dlq" if lanes_enabled else None
     return SubscriptionInfo(
         handler_name=handler_cls.__name__,
         handler_fqn=fqn(handler_cls),
         stream_category=stream_cat,
         dlq_stream=f"{stream_cat}:dlq",
-        backfill_dlq_stream=backfill_dlq,
+        backfill_dlq_stream=_backfill_dlq_stream(domain, stream_cat),
         broker_name="default",
         **flags,
     )

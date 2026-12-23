@@ -119,14 +119,22 @@ This command does **not** require the engine to be running. It walks the
 domain registry to discover what subscriptions would exist, then queries
 infrastructure directly:
 
-1. Event handlers, command handlers, projectors, and process managers are
-   discovered from `domain.registry`
+1. Event handlers, command handlers, projectors, process managers, and
+   subscribers are discovered from `domain.registry`
 2. The `ConfigResolver` determines each handler's subscription type
 3. For event store subscriptions, position streams and `category_head_position()`
    are queried. `dlq_depth` counts the positions whose latest record in the
    subscription's `failed-*` stream is `Exhausted`
-4. For stream subscriptions, Redis `XINFO GROUPS` and `XLEN` are queried
-5. For outbox processors, `count_by_status()` is queried
+4. For stream subscriptions, Redis `XINFO GROUPS` and `XLEN` are queried.
+   `dlq_depth` counts the entries in `{stream}:dlq`, and in
+   `{stream}:{backfill_suffix}:dlq` when priority lanes are on. When the
+   `default` broker is not Redis, the status is `unknown` and `dlq_depth` still
+   counts these entries
+5. For broker subscriptions, the subscriber's own broker is queried. `dlq_depth`
+   counts the entries in `{stream}:dlq` on that broker, and is `0` when the
+   broker has no dead letter queue support. For both types, a DLQ stream that
+   cannot be read counts as `0`
+6. For outbox processors, `count_by_status()` is queried
 
 ## See also
 

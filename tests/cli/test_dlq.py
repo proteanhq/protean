@@ -315,8 +315,8 @@ class TestDlqReplay:
             result = runner.invoke(
                 app, ["dlq", "replay", "abc-123", "--domain", "publishing7.py"]
             )
-            assert result.exit_code == 0
-            assert "Failed to replay" in result.output
+            assert result.exit_code == 1
+            assert "Failed to replay message 'abc-123'." in result.output
 
 
 class TestDlqReplayAll:

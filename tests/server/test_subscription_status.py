@@ -364,6 +364,33 @@ class TestDiscovery:
         assert status.lag is None
         assert status.position_stream is None
 
+    def test_stream_dlq_depth_is_read_without_a_redis_broker(self, test_domain):
+        category = _register_order(test_domain)
+        test_domain.register(OrderMirror)
+        test_domain.init(traverse=False)
+        test_domain.config["server"]["priority_lanes"] = {"enabled": True}
+        broker = test_domain.brokers["default"]
+        broker.publish(f"{category}:dlq", {"n": 1})
+        broker.publish(f"{category}:backfill:dlq", {"n": 2})
+
+        status = _statuses(test_domain)[fqn(OrderMirror)]
+
+        assert status.status == "unknown"
+        assert status.dlq_depth == 2
+
+    def test_stream_dlq_depth_is_kept_when_a_later_read_fails(self, test_domain):
+        category = _register_order(test_domain)
+        test_domain.register(OrderMirror)
+        test_domain.init(traverse=False)
+        broker = test_domain.brokers["default"]
+        broker.publish(f"{category}:dlq", {"n": 1})
+
+        with patch.object(broker, "get_connection", side_effect=RuntimeError("down")):
+            status = _statuses(test_domain)[fqn(OrderMirror)]
+
+        assert status.status == "unknown"
+        assert status.dlq_depth == 1
+
     def test_sequential_by_on_a_non_partitioning_broker_reads_the_base_stream(
         self, test_domain
     ):
@@ -694,6 +721,8 @@ class TestBrokerStatusWithoutRedis:
         assert status.consumer_count == 0
 
     def test_consumer_groups_failure_is_unknown(self, test_domain):
+        self.broker.publish("partner-feed:dlq", {"n": 1})
+
         with patch.object(
             self.broker, "_consumer_groups", side_effect=RuntimeError("down")
         ):
@@ -702,6 +731,87 @@ class TestBrokerStatusWithoutRedis:
         assert status.subscription_type == "broker"
         assert status.status == "unknown"
         assert status.lag is None
+        assert status.dlq_depth == 1
+
+    def test_dlq_depth_is_the_length_of_the_dlq_stream(self, test_domain):
+        assert _statuses(test_domain)[fqn(PartnerFeed)].dlq_depth == 0
+
+        self.broker.publish("partner-feed:dlq", {"n": 1})
+        self.broker.publish("partner-feed:dlq", {"n": 2})
+
+        assert _statuses(test_domain)[fqn(PartnerFeed)].dlq_depth == 2
+
+    def test_dlq_depth_leaves_out_a_backfill_dlq(self, test_domain):
+        # A subscriber has no backfill lane.
+        test_domain.config["server"]["priority_lanes"] = {"enabled": True}
+        self.broker.publish("partner-feed:backfill:dlq", {"n": 1})
+
+        assert _statuses(test_domain)[fqn(PartnerFeed)].dlq_depth == 0
+
+    def test_dlq_depth_is_zero_on_a_broker_without_dead_letter_queues(
+        self, test_domain, caplog
+    ):
+        self.broker.publish("partner-feed:dlq", {"n": 1})
+
+        with (
+            patch.object(
+                type(self.broker._adapter),
+                "capabilities",
+                new_callable=PropertyMock,
+                return_value=BrokerCapabilities.RELIABLE_MESSAGING,
+            ),
+            caplog.at_level(logging.WARNING),
+        ):
+            status = _statuses(test_domain)[fqn(PartnerFeed)]
+
+        assert status.status == "ok"
+        assert status.dlq_depth == 0
+        assert "does not support DLQ management" not in caplog.text
+
+    def test_dlq_depth_that_cannot_be_read_is_zero(self, test_domain, caplog):
+        error = RuntimeError("down")
+
+        with (
+            patch.object(self.broker, "dlq_depth", side_effect=error),
+            caplog.at_level(logging.DEBUG, logger=STATUS_LOGGER),
+        ):
+            status = _statuses(test_domain)[fqn(PartnerFeed)]
+
+        assert status.status == "ok"
+        assert status.dlq_depth == 0
+        assert f"Could not read depth of partner-feed:dlq: {error!r}" in caplog.messages
+
+
+@pytest.mark.no_test_domain
+def test_subscriber_dlq_depth_is_read_from_the_subscribers_own_broker():
+    domain = _new_domain(name="TwoBrokers")
+    domain.config["brokers"]["partner"] = {"provider": "inline"}
+    domain._initialize()
+    domain.register(PartnerFeed)
+    domain.register(PartnerFeedOnPartnerBroker)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        domain.brokers["default"].publish("partner-feed:dlq", {"n": 1})
+        for n in range(2):
+            domain.brokers["partner"].publish("partner-feed:dlq", {"n": n})
+
+        statuses = _statuses(domain)
+
+    assert statuses[fqn(PartnerFeed)].dlq_depth == 1
+    assert statuses[fqn(PartnerFeedOnPartnerBroker)].dlq_depth == 2
+
+
+def test_stream_status_is_unknown_when_the_domain_has_no_default_broker(test_domain):
+    _register_order(test_domain)
+    test_domain.register(OrderMirror)
+    test_domain.init(traverse=False)
+
+    with patch.object(type(test_domain.brokers), "get", return_value=None):
+        status = _statuses(test_domain)[fqn(OrderMirror)]
+
+    assert status.subscription_type == "stream"
+    assert status.status == "unknown"
+    assert status.dlq_depth == 0
 
 
 @pytest.mark.no_test_domain
@@ -1037,6 +1147,31 @@ class TestRedisStreamStatus:
 
         assert self._status().dlq_depth == 2
 
+    def test_dlq_depth_adds_the_backfill_dlq_when_lanes_are_on(self):
+        self.redis.xadd(f"{self.stream}:dlq", {"n": 1})
+        self.redis.xadd(f"{self.stream}:bulk:dlq", {"n": 2})
+        self.redis.xadd(f"{self.stream}:bulk:dlq", {"n": 3})
+        lanes = {"enabled": False, "backfill_suffix": "bulk"}
+        self.domain.config["server"]["priority_lanes"] = lanes
+
+        assert self._status().dlq_depth == 1
+
+        lanes["enabled"] = True
+
+        assert self._status().dlq_depth == 3
+
+    def test_an_unreadable_dlq_stream_leaves_the_other_one_counted(self, caplog):
+        self.redis.set(f"{self.stream}:dlq", "not a stream")
+        self.redis.xadd(f"{self.stream}:backfill:dlq", {"n": 1})
+        self.domain.config["server"]["priority_lanes"] = {"enabled": True}
+
+        with caplog.at_level(logging.DEBUG, logger=STATUS_LOGGER):
+            status = self._status()
+
+        assert status.dlq_depth == 1
+        [message] = _messages_about(caplog, f"{self.stream}:dlq")
+        assert message.startswith(f"Could not read depth of {self.stream}:dlq: ")
+
     def test_command_dispatcher_group_is_read(self):
         command_stream = f"{self.stream}:command"
         dispatcher = f"protean.server.engine.Commands:{command_stream}"
@@ -1065,9 +1200,9 @@ class TestRedisStreamStatus:
         assert status.head_position == "0"
         assert status.dlq_depth == 0
         assert status.lag == 0
-        assert _messages_about(caplog, self.stream) == [
+        assert _messages_about(caplog, self.stream, f"{self.stream}:dlq") == [
+            f"Could not read depth of {self.stream}:dlq: {error!r}",
             f"Could not read length of {self.stream}: {error!r}",
-            f"Could not read DLQ depth of {self.stream}: {error!r}",
         ]
 
     def test_unreadable_groups_are_unknown_and_logged(self, caplog):
@@ -1212,10 +1347,20 @@ class TestRedisBrokerSubscriberStatus:
             status = self._status()
 
         assert status.head_position == "0"
+        assert status.dlq_depth == 0
         assert status.lag == 0
-        assert _messages_about(caplog, "partner-feed") == [
-            f"Could not read length of partner-feed: {error!r}"
+        assert _messages_about(caplog, "partner-feed", "partner-feed:dlq") == [
+            f"Could not read depth of partner-feed:dlq: {error!r}",
+            f"Could not read length of partner-feed: {error!r}",
         ]
+
+    def test_dlq_depth_is_the_length_of_the_dlq_stream(self):
+        self.broker.publish("partner-feed", {"n": 1})
+        self.broker.get_next("partner-feed", self.group)
+        self.broker.publish("partner-feed:dlq", {"n": 1})
+        self.broker.publish("partner-feed:dlq", {"n": 2})
+
+        assert self._status().dlq_depth == 2
 
     def test_unreadable_groups_are_unknown_and_logged(self, caplog):
         self.broker.publish("partner-feed", {"n": 1})
@@ -1366,6 +1511,23 @@ class TestRedisPartitionedStatus:
 
         assert self._status().dlq_depth == 1
 
+    def test_dlq_depth_adds_the_backfill_dlq_when_lanes_are_on(self):
+        self.domain.config["server"]["priority_lanes"] = {"enabled": True}
+        self._publish("a", 1, group_at="$")
+        self.redis.xadd(f"{self.category}:dlq", {"n": 1})
+        self.redis.xadd(f"{self.category}:backfill:dlq", {"n": 2})
+
+        assert self._status().dlq_depth == 2
+
+    def test_dlq_depth_is_read_when_no_partition_is_left(self):
+        self.redis.xadd(f"{self.category}:dlq", {"n": 1})
+
+        status = self._status()
+
+        assert status.status == "ok"
+        assert status.head_position == "0"
+        assert status.dlq_depth == 1
+
     def test_an_unreadable_partition_is_skipped_and_logged(self, caplog):
         """Partition ``a`` was recorded and its stream never created, so Redis rejects the group read."""
         self._publish("a", 0, group_at=None)
@@ -1464,13 +1626,14 @@ class TestRedisPartitionedStatus:
         assert status.head_position == "0"
         assert status.dlq_depth == 0
         assert status.lag == 2
-        assert _messages_about(caplog, *self.streams) == [
+        assert _messages_about(caplog, *self.streams, f"{self.category}:dlq") == [
+            f"Could not read depth of {self.category}:dlq: {error!r}",
             f"Could not read length of {self.category}:a: {error!r}",
-            f"Could not read DLQ depth of {self.category}: {error!r}",
         ]
 
     def test_unreadable_partition_index_is_unknown(self, caplog):
         self._publish("a", 2)
+        self.redis.xadd(f"{self.category}:dlq", {"n": 1})
 
         with (
             patch.object(
@@ -1484,6 +1647,7 @@ class TestRedisPartitionedStatus:
 
         assert status.lag is None
         assert status.status == "unknown"
+        assert status.dlq_depth == 1
         assert _messages_about(caplog, *self.streams) == [
             f"Error listing partitions for {self.category}: index gone"
         ]
