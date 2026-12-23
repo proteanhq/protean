@@ -548,6 +548,49 @@ class AssertMessageDoesNotMixHandler(EventHandler, part_of=Account):
         )
 
 
+class BareExceptHandler(EventHandler, part_of=Account):
+    """Negative: the inner bare handler stops the exception."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name=event.name))
+            except:  # noqa: E722
+                return
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class AugmentedAssignmentMixHandler(EventHandler, part_of=Account):
+    """Positive: ``count += 1`` raises between the two writes."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        count = event.name
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+        try:
+            count += 1
+        except TypeError:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+
+
+class HandlerTypeMixHandler(EventHandler, part_of=Account):
+    """Positive: the second handler runs after the first type adds Customer."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            event.name.strip()
+        except (
+            current_domain.repository_for(Customer).add(Customer(name=event.name)),
+            ValueError,
+        )[1]:
+            pass
+        except TypeError:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+
+
 class FlowCoverageHandler(EventHandler, part_of=Account):
     """Additional parsed shapes for the repository-write pair query."""
 
@@ -828,6 +871,300 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
                 pass
         except SomeError:
             current_domain.repository_for(Account).add(Account(name="a"))
+
+    def bare_handler_reraises(self, flag):
+        """Positive: a bare handler's own exception reaches the outer handler."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: TRY203
+                raise
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def named_handler_misses(self, flag):
+        """Positive: a named handler does not stop every exception."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except KeyError:
+                return
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def handler_type_raises_before_bare_handler(self, flag):
+        """Positive: a sibling bare handler does not catch a handler type's exception."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except flag():
+                return
+            except:  # noqa: E722
+                return
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def else_raises_after_bare_handler(self, flag):
+        """Positive: a bare handler does not cover its ``else`` block."""
+        try:
+            try:
+                pass
+            except:  # noqa: E722
+                return
+            else:
+                current_domain.repository_for(Account).add(Account(name="a"))
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def base_exception_handler_misses(self, flag):
+        """Positive: only a bare handler counts as catching every exception."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except BaseException:
+                return
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def bare_handler_writes(self, flag):
+        """Positive: a bare handler's write joins the write that raised."""
+        try:
+            current_domain.repository_for(Account).add(Account(name="a"))
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def bare_handler_with_finally(self, flag):
+        """Negative: ``finally`` does not let a caught exception out."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: E722
+                return
+            finally:
+                pass
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def bare_handler_with_else(self, flag):
+        """Negative: an ``else`` that cannot raise lets no exception out."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: E722
+                return
+            else:
+                pass
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def augmented_assignment_exception(self, flag):
+        """Positive: an augmented assignment to a name can raise."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: E722
+                return
+            count = 0
+            count += 1
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def nested_function_exception(self, flag):
+        """Positive: a nested function's decorator can raise."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: E722
+                return
+
+            @flag
+            def nested():
+                pass
+
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def nested_class_exception(self, flag):
+        """Positive: a nested class body can raise."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: E722
+                return
+
+            class Nested:
+                int("x")
+
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def lambda_default_exception(self, flag):
+        """Positive: a lambda default can raise."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: E722
+                return
+            return lambda value=flag.default: value
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def match_pattern_exception(self, flag):
+        """Positive: matching a pattern can raise."""
+        try:
+            try:
+                current_domain.repository_for(Account).add(Account(name="a"))
+            except:  # noqa: E722
+                return
+            match 1:
+                case flag.value:
+                    pass
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def with_exit_exception(self, flag):
+        """Positive: a context manager's exit can raise after its body."""
+        try:
+            with flag:
+                try:
+                    current_domain.repository_for(Account).add(Account(name="a"))
+                except:  # noqa: E722
+                    return
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def with_exit_exception_after_return(self, flag):
+        """Positive: a context manager's exit can raise after a return in its body."""
+        try:
+            with flag:
+                try:
+                    current_domain.repository_for(Account).add(Account(name="a"))
+                except:  # noqa: E722
+                    return
+                return
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def augmented_attribute_exception(self, flag):
+        """Positive: an augmented assignment to an attribute can raise."""
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+        try:
+            flag.count += 1
+        except TypeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def augmented_subscript_exception(self, flag):
+        """Positive: an augmented assignment to a subscript can raise."""
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+        try:
+            flag["count"] += 1
+        except TypeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def augmented_assignment_in_exclusive_branch(self, flag):
+        """Negative: an augmented assignment does not join exclusive branches."""
+        count = 0
+        if flag:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            count += 1
+        else:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def exclusive_handler_bodies(self, flag):
+        """Negative: a run enters at most one handler."""
+        try:
+            flag()
+        except ValueError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        except TypeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def handler_type_after_match(self, flag):
+        """Negative: a type is evaluated only when no earlier handler matched."""
+        try:
+            flag()
+        except TypeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+        except (
+            current_domain.repository_for(Customer).add(Customer(name="c")),
+            ValueError,
+        )[1]:
+            pass
+
+    def bare_handler_after_type_write(self, flag):
+        """Positive: a bare handler runs after an earlier type is evaluated."""
+        try:
+            flag()
+        except (
+            current_domain.repository_for(Customer).add(Customer(name="c")),
+            ValueError,
+        )[1]:
+            pass
+        except:  # noqa: E722
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def except_star_type_write(self, flag):
+        """Positive: a later except* handler runs after an earlier type is evaluated."""
+        try:
+            flag()
+        except* (
+            current_domain.repository_for(Customer).add(Customer(name="c")),
+            ValueError,
+        )[1]:
+            pass
+        except* TypeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def wildcard_case_returns(self, flag):
+        """Negative: no subject falls through a match with a wildcard case."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        match flag:
+            case 1:
+                raise SomeError
+            case _:
+                raise SomeError
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def capture_case_returns(self, flag):
+        """Negative: a capture pattern matches every subject."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        match flag:
+            case (1 | _) as captured:
+                raise SomeError(captured)
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def guarded_wildcard_falls_through(self, flag):
+        """Positive: a wildcard case with a guard can be skipped."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        match flag:
+            case _ if flag:
+                raise SomeError
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def endless_loop_raises(self, flag):
+        """Negative: a ``while True`` loop without a break never finishes."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        while True:
+            if flag():
+                raise SomeError
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def endless_loop_skips_else(self, flag):
+        """Negative: a ``while True`` loop never runs its ``else`` block."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        while True:
+            if flag():
+                break
+        else:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def endless_loop_breaks(self, flag):
+        """Positive: a break leaves a ``while True`` loop."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        while True:
+            if flag():
+                break
+        current_domain.repository_for(Customer).add(Customer(name="c"))
 
     def for_target_write(self, flag):
         """Positive: a for target runs before its loop body."""

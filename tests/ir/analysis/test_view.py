@@ -82,6 +82,9 @@ def mixed_view():
         mixed.ExceptStarReraiseMixHandler,
         mixed.FailedMatchGuardMixHandler,
         mixed.AssertMessageDoesNotMixHandler,
+        mixed.BareExceptHandler,
+        mixed.AugmentedAssignmentMixHandler,
+        mixed.HandlerTypeMixHandler,
         mixed.FlowCoverageHandler,
     )
     for handler in handlers:
@@ -215,6 +218,7 @@ class TestRepositoryWritePairs:
             mixed.FinallyCallBeforeLaterWriteHandler,
             mixed.LoopReturnsHandler,
             mixed.AssertMessageDoesNotMixHandler,
+            mixed.BareExceptHandler,
         ],
         ids=[
             "if-else",
@@ -227,6 +231,7 @@ class TestRepositoryWritePairs:
             "finally-keeps-return-separate",
             "loop-paths-return",
             "assert-message-is-exception-only",
+            "bare-except-stops-the-exception",
         ],
     )
     def test_separate_runs_have_no_pair(self, mixed_view, handler):
@@ -246,6 +251,8 @@ class TestRepositoryWritePairs:
             mixed.NonCallExceptionMixHandler,
             mixed.ExceptStarReraiseMixHandler,
             mixed.FailedMatchGuardMixHandler,
+            mixed.AugmentedAssignmentMixHandler,
+            mixed.HandlerTypeMixHandler,
         ],
         ids=[
             "write-after-branch",
@@ -259,6 +266,8 @@ class TestRepositoryWritePairs:
             "non-call-exception",
             "except-star-handler-reraises",
             "failed-match-guard",
+            "augmented-assignment",
+            "earlier-handler-type",
         ],
     )
     def test_one_normal_run_has_the_mixed_pair(self, mixed_view, handler):
@@ -293,6 +302,25 @@ class TestRepositoryWritePairs:
             "with_context_exception",
             "if_test_exception",
             "handler_type_exception",
+            "bare_handler_reraises",
+            "named_handler_misses",
+            "handler_type_raises_before_bare_handler",
+            "else_raises_after_bare_handler",
+            "base_exception_handler_misses",
+            "bare_handler_writes",
+            "augmented_assignment_exception",
+            "nested_function_exception",
+            "nested_class_exception",
+            "lambda_default_exception",
+            "match_pattern_exception",
+            "with_exit_exception",
+            "with_exit_exception_after_return",
+            "augmented_attribute_exception",
+            "augmented_subscript_exception",
+            "bare_handler_after_type_write",
+            "except_star_type_write",
+            "guarded_wildcard_falls_through",
+            "endless_loop_breaks",
             "for_target_write",
             "with_target_write",
         ],
@@ -315,6 +343,15 @@ class TestRepositoryWritePairs:
             "exception_through_finally",
             "break_through_finally",
             "except_star_reraise_escapes",
+            "bare_handler_with_finally",
+            "bare_handler_with_else",
+            "augmented_assignment_in_exclusive_branch",
+            "exclusive_handler_bodies",
+            "handler_type_after_match",
+            "wildcard_case_returns",
+            "capture_case_returns",
+            "endless_loop_raises",
+            "endless_loop_skips_else",
         ],
     )
     def test_additional_shapes_have_no_mixed_pair(self, mixed_view, method):
