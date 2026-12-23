@@ -441,14 +441,6 @@ def test_server_handler_overrides_resolve(load_toml):
     assert inventory.enable_dlq is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "ConfigResolver builds SubscriptionConfig from a field list that leaves "
-        "out dlq_retention_hours and dlq_alert_threshold, so the per-handler "
-        "DLQ overrides are dropped"
-    ),
-)
 def test_server_per_handler_dlq_overrides_resolve(load_toml):
     domain = load_toml("server.toml")
 

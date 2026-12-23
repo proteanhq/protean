@@ -4,7 +4,7 @@ import logging
 import math
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Any
 
@@ -172,9 +172,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
 # Lowercase built-in profile names, which a custom profile may not reuse.
 BUILTIN_PROFILE_NAMES: frozenset[str] = frozenset(p.value for p in SubscriptionProfile)
 
-# The fields a custom profile may set come from ``DEFAULT_CONFIG``, so the
-# allow-list always matches the fields the resolver applies. ``inherits`` selects
-# the base profile, and the resolver reads it apart from the config fields.
+# The fields a custom profile may set. The two DLQ overrides are set per handler,
+# so ``DEFAULT_CONFIG`` leaves them out. ``inherits`` selects the base profile, and
+# the resolver reads it apart from the config fields.
 PROFILE_FIELDS: frozenset[str] = frozenset(DEFAULT_CONFIG)
 
 
@@ -417,7 +417,11 @@ class SubscriptionConfig:
             ConfigurationError: An option is out of range, or ``enable_dlq`` is
                 set on an EVENT_STORE subscription.
         """
-        errors = _numeric_option_errors(self) + _event_store_option_errors(self)
+        errors = (
+            _numeric_option_errors(self)
+            + _dlq_override_errors(self)
+            + _event_store_option_errors(self)
+        )
 
         if self.subscription_type == SubscriptionType.EVENT_STORE:
             self._log_event_store_warning()
@@ -651,6 +655,18 @@ class SubscriptionConfig:
         }
 
 
+# The fields come from the dataclass, so the resolver passes on every option that
+# ``SubscriptionConfig`` accepts.
+SUBSCRIPTION_CONFIG_FIELDS: frozenset[str] = frozenset(
+    f.name for f in fields(SubscriptionConfig)
+)
+
+# The keys of a ``[server.subscriptions.<Handler>]`` section and of a handler's
+# ``subscription_config``. The resolver replaces ``profile`` with the profile's
+# values.
+HANDLER_CONFIG_KEYS: frozenset[str] = SUBSCRIPTION_CONFIG_FIELDS | {"profile"}
+
+
 def _numeric_option_errors(config: SubscriptionConfig) -> list[str]:
     """Return an error for each numeric option outside its allowed range."""
     errors: list[str] = []
@@ -673,12 +689,6 @@ def _numeric_option_errors(config: SubscriptionConfig) -> list[str]:
     if config.position_update_interval <= 0:
         errors.append("position_update_interval must be positive")
 
-    if config.dlq_retention_hours is not None and config.dlq_retention_hours <= 0:
-        errors.append("dlq_retention_hours must be positive when set")
-
-    if config.dlq_alert_threshold is not None and config.dlq_alert_threshold <= 0:
-        errors.append("dlq_alert_threshold must be positive when set")
-
     if config.circuit_breaker_threshold < 1:
         errors.append("circuit_breaker_threshold must be at least 1")
 
@@ -689,6 +699,23 @@ def _numeric_option_errors(config: SubscriptionConfig) -> list[str]:
         # because it never reaches HALF_OPEN. A nan passes the ``> 0`` test in
         # the gate and turns off the pause unnoticed.
         errors.append("circuit_breaker_reset_seconds must be positive and finite")
+
+    return errors
+
+
+def _dlq_override_errors(config: SubscriptionConfig) -> list[str]:
+    """Return an error for each DLQ override that is not a positive integer."""
+    errors: list[str] = []
+
+    for name in ("dlq_retention_hours", "dlq_alert_threshold"):
+        value: Any = getattr(config, name)
+        if value is None:
+            continue
+        # A ``${VAR}`` in domain.toml arrives as a string, and a bool is an int.
+        if not isinstance(value, int) or isinstance(value, bool):
+            errors.append(f"{name} must be an integer when set, got {value!r}")
+        elif value <= 0:
+            errors.append(f"{name} must be positive when set")
 
     return errors
 

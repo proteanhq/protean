@@ -183,9 +183,12 @@ def _default_config() -> dict[str, Any]:
                     "protean.exceptions.SendError",
                 ],
             },
+            # Lease and polling settings for partitioned streams. The keys are
+            # lease_ttl_ms, heartbeat_interval_seconds, poll_interval_seconds and
+            # reap_idle_ms.
+            "partitioning": {},
             # Keys are handler names such as "OrderEventHandler". A value sets any
-            # of profile, stream_category, subscription_type and the subscription
-            # config options.
+            # of profile, subscription_type and the subscription config options.
             "subscriptions": {},
             # Custom subscription profiles. Keys are profile names, and values are
             # dicts of subscription config overrides. A profile with

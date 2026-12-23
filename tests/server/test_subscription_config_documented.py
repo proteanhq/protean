@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-import dataclasses
+import re
+import textwrap
+import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from protean import Domain
+from protean.domain.validation import DomainValidator
 from protean.server.subscription.profiles import (
     BUILTIN_PROFILE_NAMES,
-    SubscriptionConfig,
+    SUBSCRIPTION_CONFIG_FIELDS,
 )
 
 # These tests read a markdown file and static metadata and need no domain, so
@@ -18,7 +23,7 @@ DOCS = Path(__file__).resolve().parents[2] / "docs"
 CONFIG_REFERENCE = DOCS / "reference" / "server" / "configuration.md"
 TUNING_GUIDE = DOCS / "guides" / "server" / "tuning-subscriptions.md"
 
-CONFIG_FIELDS = sorted(f.name for f in dataclasses.fields(SubscriptionConfig))
+CONFIG_FIELDS = sorted(SUBSCRIPTION_CONFIG_FIELDS)
 
 
 @pytest.fixture(scope="module")
@@ -69,7 +74,7 @@ class TestTuningGuideCoversTheTuningFeatures:
     @pytest.mark.parametrize(
         "topic",
         [
-            "subscription_profile",
+            'profile = "batch"',
             "server.profiles",
             "circuit_breaker_threshold",
             "sequential_by",
@@ -111,3 +116,62 @@ class TestCustomProfileFieldListIsCurrent:
             "A custom profile may set these fields, but the 'Allowed fields' "
             f"paragraph in the reference does not list them: {missing}"
         )
+
+
+def _documented_toml() -> list[tuple[str, str]]:
+    """Return the id and text of each TOML file or block in ``docs_src`` and ``docs``.
+
+    Migration guides and ADRs show the settings of their release, so they are out.
+    """
+    found = [
+        (str(path.relative_to(DOCS.parent)), path.read_text(encoding="utf-8"))
+        for path in sorted((DOCS.parent / "docs_src").rglob("*.toml"))
+    ]
+    for path in sorted(DOCS.rglob("*.md")):
+        name = str(path.relative_to(DOCS.parent))
+        if name.startswith(("docs/reference/migration/", "docs/adr/")):
+            continue
+        blocks = re.findall(
+            r"^( *)```toml[^\n]*\n(.*?)^\1```",
+            path.read_text(encoding="utf-8"),
+            re.DOTALL | re.MULTILINE,
+        )
+        found.extend(
+            (f"{name}-{number}", textwrap.dedent(body))
+            for number, (_, body) in enumerate(blocks)
+            if "--8<--" not in body
+        )
+    return found
+
+
+def _server_tables(text: str) -> list[dict[str, Any]]:
+    """Return the ``[server]`` table and each ``[<environment>.server]`` table."""
+    config = tomllib.loads(text)
+    tables = [config, *(value for value in config.values() if isinstance(value, dict))]
+    return [
+        table["server"] for table in tables if isinstance(table.get("server"), dict)
+    ]
+
+
+class TestDocumentedServerKeysAreRead:
+    """Protean reads every server key that the docs show (#2953)."""
+
+    def test_no_documented_key_is_unknown(self, caplog):
+        tables = [
+            (name, table)
+            for name, text in _documented_toml()
+            if "server" in text
+            for table in _server_tables(text)
+        ]
+        assert len(tables) > 0
+
+        unknown = {}
+        for name, table in tables:
+            caplog.clear()
+            domain = Domain(name="DocumentedKeys")
+            domain.config["server"].update(table)
+            DomainValidator(domain)._warn_unknown_server_keys()
+            if caplog.messages:
+                unknown[name] = list(caplog.messages)
+
+        assert unknown == {}

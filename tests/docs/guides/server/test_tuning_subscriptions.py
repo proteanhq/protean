@@ -1,9 +1,68 @@
+import re
+from pathlib import Path
+
 import pytest
 
+from protean import Aggregate, Domain, EventHandler
 from protean.exceptions import IncorrectUsageError
+from protean.server.subscription.config_resolver import ConfigResolver
+from protean.server.subscription.profiles import (
+    PROFILE_DEFAULTS,
+    SubscriptionProfile,
+)
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
+
+GUIDE = Path(__file__).parents[4] / "docs/guides/server/tuning-subscriptions.md"
+
+
+class Report(Aggregate):
+    pass
+
+
+class OrderReportProjector(EventHandler, part_of=Report):
+    pass
+
+
+class NotificationHandler(EventHandler, part_of=Report):
+    pass
+
+
+@pytest.mark.parametrize(
+    ("line", "handler", "base", "overrides"),
+    [
+        ('profile = "batch"', OrderReportProjector, SubscriptionProfile.BATCH, {}),
+        (
+            'profile = "fast"',
+            NotificationHandler,
+            SubscriptionProfile.FAST,
+            {"messages_per_tick": 25},
+        ),
+        (
+            'profile = "reporting"',
+            OrderReportProjector,
+            SubscriptionProfile.BATCH,
+            {"messages_per_tick": 1000, "max_retries": 10},
+        ),
+    ],
+    ids=["built_in", "one_override", "custom"],
+)
+def test_each_profile_block_resolves_to_its_settings(
+    tmp_path, line, handler, base, overrides
+):
+    blocks = re.findall(
+        r"^```toml\n(.*?)^```", GUIDE.read_text("utf-8"), re.MULTILINE | re.DOTALL
+    )
+    [block] = [block for block in blocks if line in block]
+    (tmp_path / "domain.toml").write_text(block, encoding="utf-8")
+
+    config = ConfigResolver(Domain(root_path=str(tmp_path), name="Guide")).resolve(
+        handler
+    )
+
+    expected = {**PROFILE_DEFAULTS[base], **overrides}
+    assert {name: getattr(config, name) for name in expected} == expected
 
 
 def test_sequential_by_partitions_the_order_stream_by_order_id():

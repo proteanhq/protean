@@ -5,7 +5,16 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean import Aggregate, Domain, Event, EventHandler, Subscriber
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    Subscriber,
+    handle,
+)
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.port.broker import BrokerCapabilities
@@ -15,6 +24,9 @@ from protean.server.dlq_maintenance import (
     _retention_cutoff,
 )
 from protean.server.engine import Engine
+from protean.server.subscription.partitioned_stream_subscription import (
+    PartitionedStreamSubscription,
+)
 from protean.server.subscription.profiles import (
     SubscriptionConfig,
     SubscriptionProfile,
@@ -80,11 +92,7 @@ class FakeBroker:
 
 
 class FakeSubscription:
-    """A fake subscription that carries DLQ overrides on ``config``.
-
-    The engine's own subscriptions expose no ``config``, so only a stand-in can
-    feed per-subscription overrides to the task.
-    """
+    """A fake subscription that carries DLQ overrides on ``config``."""
 
     def __init__(
         self,
@@ -202,8 +210,6 @@ class TestDLQMaintenanceTaskInit:
 
     @pytest.mark.no_test_domain
     def test_per_subscription_overrides(self):
-        # Until an engine subscription carries a ``config``, a real engine never
-        # applies these overrides. The test checks the indexing only.
         domain = _setup_domain()
         try:
             with domain.domain_context():
@@ -699,6 +705,111 @@ class TestEachDLQStreamIsMaintainedOnItsBroker:
         assert failure.dlq_stream == "partner-feed:dlq"
 
 
+class DLQMaintLedger(Aggregate):
+    name: String(required=True)
+
+
+class DLQMaintLedgerHandler(EventHandler, part_of=DLQMaintLedger):
+    pass
+
+
+class DLQMaintConfiguredHandler(
+    EventHandler,
+    part_of=DLQMaintAggregate,
+    subscription_config={"dlq_retention_hours": 24, "dlq_alert_threshold": 5},
+):
+    pass
+
+
+class DLQMaintCommand(Command, part_of=DLQMaintAggregate):
+    name: String()
+
+
+class DLQMaintConfiguredCommandHandler(
+    CommandHandler,
+    part_of=DLQMaintAggregate,
+    subscription_config={"dlq_retention_hours": 24, "dlq_alert_threshold": 5},
+):
+    @handle(DLQMaintCommand)
+    def on_command(self, command: DLQMaintCommand) -> None:
+        pass
+
+
+@pytest.fixture
+def stream_domain():
+    """Yield a domain whose handlers get stream subscriptions on an inline broker."""
+    domain = Domain(name="DLQOverrides")
+    domain.config["brokers"] = {"default": {"provider": "inline"}}
+    domain.config["server"]["default_subscription_type"] = "stream"
+    domain.config["server"]["dlq"] = _dlq_config(alert_threshold=100)
+    domain.register(DLQMaintAggregate)
+    domain.register(DLQMaintLedger)
+    domain.register(DLQMaintLedgerHandler)
+    with domain.domain_context():
+        yield domain
+    domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestAHandlerOverridesTheDLQDefaults:
+    """A handler's overrides apply to its own DLQ stream (#2952)."""
+
+    @pytest.mark.parametrize(
+        ("handler", "sections", "stream_suffix"),
+        [
+            (
+                DLQMaintHandler,
+                {
+                    "DLQMaintHandler": {
+                        "dlq_retention_hours": 24,
+                        "dlq_alert_threshold": 5,
+                    }
+                },
+                "",
+            ),
+            (DLQMaintConfiguredHandler, {}, ""),
+            (DLQMaintConfiguredCommandHandler, {}, ":command"),
+        ],
+        ids=["domain_toml", "subscription_config", "command_handler"],
+    )
+    @pytest.mark.asyncio
+    async def test_the_engine_applies_the_override_to_that_stream_only(
+        self, stream_domain, handler, sections, stream_suffix
+    ):
+        stream_domain.config["server"]["subscriptions"] = sections
+        stream_domain.register(DLQMaintCommand)
+        stream_domain.register(handler)
+        stream_domain.init(traverse=False)
+        broker = stream_domain.brokers["default"]
+        category = DLQMaintAggregate.meta_.stream_category
+        overridden = f"{category}{stream_suffix}:dlq"
+        other = f"{DLQMaintLedger.meta_.stream_category}:dlq"
+        for dlq_stream in (overridden, other):
+            _publish_failed(broker, dlq_stream, hours_ago=48)
+            for _ in range(5):
+                _publish_failed(broker, dlq_stream, hours_ago=1)
+
+        task, alerts = _task_with_recorded_alerts(stream_domain)
+        await task._maintenance_cycle()
+
+        assert broker.dlq_depth(overridden) == 5
+        assert broker.dlq_depth(other) == 6
+        assert alerts == [{"dlq_stream": overridden, "depth": 5, "threshold": 5}]
+
+    def test_a_partitioned_subscription_carries_its_config(self, stream_domain):
+        stream_domain.init(traverse=False)
+        config = SubscriptionConfig(dlq_retention_hours=24)
+
+        subscription = PartitionedStreamSubscription.from_partitioned_config(
+            engine=Engine(stream_domain, test_mode=True),
+            stream_category="orders",
+            handler=DLQMaintHandler,
+            config=config,
+        )
+
+        assert subscription.config is config
+
+
 class TestSubscriptionConfigDLQOverrides:
     def test_from_profile_defaults_none(self):
         config = SubscriptionConfig.from_profile(SubscriptionProfile.PRODUCTION)
@@ -720,10 +831,21 @@ class TestSubscriptionConfigDLQOverrides:
         [
             ({"dlq_retention_hours": -1}, "dlq_retention_hours must be positive"),
             ({"dlq_alert_threshold": 0}, "dlq_alert_threshold must be positive"),
+            ({"dlq_retention_hours": "24"}, "dlq_retention_hours must be an integer"),
+            ({"dlq_retention_hours": True}, "dlq_retention_hours must be an integer"),
+            ({"dlq_alert_threshold": 1.5}, "dlq_alert_threshold must be an integer"),
         ],
-        ids=["negative_retention", "zero_threshold"],
+        ids=[
+            "negative_retention",
+            "zero_threshold",
+            "string",
+            "bool",
+            "float",
+        ],
     )
-    def test_validation_rejects_non_positive_values(self, kwargs, message):
+    def test_validation_rejects_a_value_that_is_not_a_positive_integer(
+        self, kwargs, message
+    ):
         with pytest.raises(ConfigurationError, match=message):
             SubscriptionConfig(**kwargs)
 

@@ -10,6 +10,7 @@ from protean.server.subscription.config_resolver import ConfigResolver
 from protean.server.subscription.profiles import (
     DEFAULT_CONFIG,
     PROFILE_DEFAULTS,
+    SUBSCRIPTION_CONFIG_FIELDS,
     SubscriptionProfile,
     SubscriptionType,
 )
@@ -761,3 +762,70 @@ class TestUnknownSubscriptionKeysAreDropped:
         # SubscriptionConfig would have raised TypeError in resolve().
         assert config.messages_per_tick == 7
         assert "obsolete_option" not in config.to_dict()
+
+
+class TestHandlerDLQOverrides:
+    """A handler's DLQ overrides reach its subscription config (#2952)."""
+
+    def test_a_handler_section_sets_both_overrides(self, test_domain):
+        test_domain.config["server"]["default_subscription_type"] = "stream"
+        test_domain.config["server"]["subscriptions"]["OrderHandler"] = {
+            "dlq_retention_hours": 24,
+            "dlq_alert_threshold": 5,
+        }
+        test_domain.register(OrderHandler)
+
+        config = ConfigResolver(test_domain).resolve(OrderHandler)
+
+        assert config.dlq_retention_hours == 24
+        assert config.dlq_alert_threshold == 5
+
+    def test_every_config_option_reaches_the_subscription_config(self, test_domain):
+        values = {
+            "subscription_type": SubscriptionType.STREAM,
+            "messages_per_tick": 21,
+            "tick_interval": 22,
+            "blocking_timeout_ms": 23,
+            "max_retries": 24,
+            "retry_delay_seconds": 25,
+            "enable_dlq": False,
+            "position_update_interval": 26,
+            "origin_stream": "external",
+            "dlq_retention_hours": 27,
+            "dlq_alert_threshold": 28,
+            "circuit_breaker_threshold": 29,
+            "circuit_breaker_reset_seconds": 30,
+        }
+        assert set(values) == SUBSCRIPTION_CONFIG_FIELDS
+        test_domain.config["server"]["subscriptions"]["OrderHandler"] = values
+        test_domain.register(OrderHandler)
+
+        config = ConfigResolver(test_domain).resolve(OrderHandler)
+
+        assert {name: getattr(config, name) for name in values} == values
+
+
+class TestTheProfileKeysOfDomainToml:
+    """Each level names its profile with its own key (#2953)."""
+
+    @pytest.mark.no_test_domain
+    @pytest.mark.parametrize(
+        "server_config",
+        [
+            {"default_subscription_profile": "batch"},
+            {"subscriptions": {"OrderHandler": {"profile": "batch"}}},
+        ],
+        ids=["server", "handler"],
+    )
+    def test_the_profile_applies(self, server_config):
+        domain = Domain(name="ProfileKeys")
+        # Without the framework's server defaults, which outrank the profile that
+        # ``default_subscription_profile`` names.
+        domain.config["server"] = server_config
+        resolver = ConfigResolver(domain)
+
+        config = resolver.resolve(OrderHandler)
+
+        batch = resolver._profile_defaults("batch")["messages_per_tick"]
+        assert batch != DEFAULT_CONFIG["messages_per_tick"]
+        assert config.messages_per_tick == batch

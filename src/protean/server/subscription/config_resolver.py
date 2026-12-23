@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from protean.exceptions import ConfigurationError
 from protean.server.subscription.profiles import (
     DEFAULT_CONFIG,
+    SUBSCRIPTION_CONFIG_FIELDS,
     SubscriptionConfig,
     SubscriptionProfile,
     SubscriptionType,
@@ -340,22 +341,10 @@ class ConfigResolver:
     ) -> SubscriptionConfig:
         # Drop keys that SubscriptionConfig does not accept, such as
         # ``stream_category``.
-        known_fields = {
-            "subscription_type",
-            "messages_per_tick",
-            "tick_interval",
-            "blocking_timeout_ms",
-            "max_retries",
-            "retry_delay_seconds",
-            "enable_dlq",
-            "position_update_interval",
-            "origin_stream",
-            "circuit_breaker_threshold",
-            "circuit_breaker_reset_seconds",
-        }
-
         config_kwargs = {
-            key: value for key, value in resolved.items() if key in known_fields
+            key: value
+            for key, value in resolved.items()
+            if key in SUBSCRIPTION_CONFIG_FIELDS
         }
 
         return SubscriptionConfig(**config_kwargs)
