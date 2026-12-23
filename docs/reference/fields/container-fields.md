@@ -410,9 +410,13 @@ before you store it.
 
 The check runs on a bare annotation, an annotation with a default and an
 annotation with `field()`. It runs on build, on assignment and, on an entity or
-aggregate, on a change inside the stored value, as for `Dict()`. It also covers
-the annotations of a base class that is not a Pydantic model, such as a plain
-mixin.
+aggregate, on a change inside the stored value, as for `Dict()`.
+
+The check also covers an annotation, with or without a plain default, on a base
+class that is not a Pydantic model, such as a plain mixin. It skips an
+annotation that such a base declares with `field()` or a field function such as
+`Dict()`.
+
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.
 

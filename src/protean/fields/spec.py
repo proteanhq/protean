@@ -4196,7 +4196,8 @@ def resolve_fieldspecs(
     every bare annotation of a class the framework builds, such as a fact event.
     A free-form JSON annotation that goes to Pydantic, such as ``dict[str, Any]``,
     gets the JSON content check that ``Dict()`` runs on build and assignment. So
-    does one on a base that is not a Pydantic model, such as a plain mixin.
+    does one with no value or a plain default on a base that is not a Pydantic
+    model, such as a plain mixin.
 
     An annotated ``str`` with no ``| None`` refuses ``""``, and so does each
     item of a ``list[str]`` or ``set[str]``. A ``list``, ``set`` or ``dict``
@@ -4329,7 +4330,11 @@ def _free_form_json_checks(
 
 
 def _add_mixin_json_checks(cls: type, own_annots: Mapping[str, Any]) -> None:
-    """Add the JSON content check to each free-form JSON field ``cls`` takes from a plain mixin."""
+    """Add the JSON content check to the free-form JSON fields ``cls`` takes from plain mixins.
+
+    A field that the mixin declares with ``field()`` or a field function gets no
+    check.
+    """
     for mixin, mixin_annots in _plain_base_annotations(cls, own_annots):
         reader = _AnnotationReader(mixin, mixin_annots)
         evaluated = {
