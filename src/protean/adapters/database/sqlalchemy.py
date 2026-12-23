@@ -883,7 +883,7 @@ def _stores_json_form(column: typing.Any) -> bool:
 def _utc_items(value: typing.Any) -> typing.Any:
     """Return a datetime, or a list or tuple of them, with each aware one in UTC.
 
-    A save and a filter both apply it, because JSON text compares as text and
+    A write and a filter both apply it, because JSON text compares as text and
     equal instants need one offset. A naive datetime stays naive. A dict comes
     back unchanged, so a datetime in it keeps its offset.
     """
@@ -895,7 +895,7 @@ def _utc_items(value: typing.Any) -> typing.Any:
 
 
 def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
-    """Return ``value`` in the form ``column`` stores, for a filter or ``update_all``.
+    """Return ``value`` in the form ``column`` stores, for a filter or a single value.
 
     For a string column, a ``UUID`` alone or inside a list or tuple becomes its
     hyphenated string. For a column that stores the JSON form of list items, a
@@ -917,6 +917,17 @@ def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
     if isinstance(value, list):
         return [_uuid_as_str(item) for item in value]
     return _uuid_as_str(value)
+
+
+def _update_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
+    """Return ``value`` in the form a save writes to ``column``.
+
+    A list, a tuple or a dict becomes its JSON form, except on a native array
+    column. Any other ``value`` takes the form a filter compares.
+    """
+    if isinstance(value, (list, tuple, dict)) and not _is_native_array(column):
+        return json_form(_utc_items(value))
+    return _bind_value_for(column, value)
 
 
 def _partial_index_predicate(
@@ -3413,7 +3424,7 @@ class SADAO(
         qs = conn.query(self.database_model_cls).filter(self._build_filters(criteria))
         # ``Query.update`` keys its values by column or column name.
         values_by_column: dict[typing.Any, typing.Any] = {
-            name: _bind_value_for(getattr(self.database_model_cls, name, None), value)
+            name: _update_value_for(getattr(self.database_model_cls, name, None), value)
             for name, value in values.items()
         }
         try:
@@ -3661,7 +3672,10 @@ class SADAO(
             )
             claimable = and_(id_col.in_(candidate_ids), ~held)
 
-        values: dict[str, typing.Any] = dict(claim_fields)
+        values: dict[str, typing.Any] = {
+            name: _update_value_for(table.c.get(name), value)
+            for name, value in claim_fields.items()
+        }
         if "_version" in table.c:
             values["_version"] = table.c._version + 1
         stmt = update(table).where(claimable).values(**values).returning(table)
