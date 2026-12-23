@@ -530,14 +530,15 @@ This section configures OpenTelemetry distributed tracing and metrics.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `enabled` | bool | `false` | Master switch for all OTel instrumentation |
+| `enabled` | bool | `false` | Set up Protean's own tracer and meter providers and exporters |
 | `service_name` | string | domain name | Populates the OTel `service.name` resource attribute |
 | `exporter` | string | `"otlp"` | Span and metric exporter: `"otlp"` or `"console"` |
 | `endpoint` | string | SDK default | OTLP collector endpoint (gRPC) |
 | `resource_attributes` | table | `{}` | Additional OTel resource attributes |
 
-When disabled (the default), Protean sets up no exporter. A global OpenTelemetry
-provider that the application sets still receives Protean's spans and metrics.
+When disabled (the default), Protean sets up no exporter. A global
+`TracerProvider` that the application sets still receives the spans of Protean's
+domain and engine code, and a global `MeterProvider` receives the metrics.
 Requires `pip install "protean[telemetry]"`.
 
 Read more in [OpenTelemetry Integration](../../guides/server/opentelemetry.md).

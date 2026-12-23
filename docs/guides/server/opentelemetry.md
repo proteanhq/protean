@@ -54,9 +54,11 @@ enabled = true
 These attributes appear on every span and metric exported by the domain.
 
 Without the `opentelemetry` packages, the instrumentation does nothing. With the
-packages installed and telemetry off, Protean sets up no exporter. If your
-application sets a global OpenTelemetry provider, that provider still receives
-Protean's spans and metrics.
+packages installed and telemetry off, Protean sets up no exporter, FastAPI
+instrumentation or Observatory gauges. Its domain and engine instrumentation
+still uses OpenTelemetry's global providers. If your application sets a global
+`TracerProvider`, it receives those spans. If it sets a global `MeterProvider`,
+it receives those metrics.
 
 ---
 

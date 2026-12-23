@@ -1,1 +1,1 @@
-[Docs] The telemetry pages state that a global OpenTelemetry provider set by the application still receives Protean's spans and metrics when `[telemetry]` is off.
+[Docs] The telemetry pages state that global OpenTelemetry tracer and meter providers set by the application still receive the spans and metrics of Protean's domain and engine code when `[telemetry]` is off.
