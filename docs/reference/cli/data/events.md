@@ -248,8 +248,8 @@ The tree view is most useful for debugging because it shows causal
 relationships in one view. The flat view is useful when you need to see exact
 positions and timestamps for every message.
 
-See [Message Tracing](../../../guides/domain-behavior/message-tracing.md) for
-details on how correlation and causation IDs work, including the programmatic
+See [Correlation and Causation IDs](../../../guides/observability/correlation-and-causation.md)
+for details on how correlation and causation IDs work, including the programmatic
 causation chain API.
 
 ## `protean events catalog`

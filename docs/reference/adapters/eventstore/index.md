@@ -187,8 +187,8 @@ takes a correlation id:
 Here `chain` holds the `Deposit` command and then the `Deposited` event, and
 `effects` holds the `Deposited` event.
 
-See [Message Tracing](../../../guides/domain-behavior/message-tracing.md) for
-the full guide.
+See [Correlation and Causation IDs](../../../guides/observability/correlation-and-causation.md)
+for the full guide.
 
 ## Monitoring
 

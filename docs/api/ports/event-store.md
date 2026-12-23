@@ -68,8 +68,24 @@ the integrity check.
 
 ## CausationNode
 
-Tree node used by `build_causation_tree()` to represent the causation
-hierarchy of messages sharing a `correlation_id`.
+Tree node that `build_causation_tree()` returns. Each node is one message
+from the group that shares a `correlation_id`.
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `message_id` | `str` | The message's `headers.id` |
+| `message_type` | `str` | The message's type string, such as `Shipping.OrderPlaced.v1` |
+| `kind` | `str` | `"EVENT"` or `"COMMAND"` |
+| `stream` | `str` | The stream name |
+| `time` | <code>str &#124; None</code> | Write timestamp from `isoformat()`, or from `str()` when the stored value has no `isoformat()` |
+| `global_position` | <code>int &#124; None</code> | Global position in the event store |
+| `children` | `list[CausationNode]` | Messages caused by this message, in `global_position` order |
+| `handler` | <code>str &#124; None</code> | Handler that processed the message |
+| `duration_ms` | <code>float &#124; None</code> | How long the handler took, in milliseconds |
+| `delta_ms` | <code>float &#124; None</code> | Time since the parent message, in milliseconds |
+
+`build_causation_tree()` leaves `handler`, `duration_ms` and `delta_ms` as
+`None`. The Observatory fills them in.
 
 ::: protean.infra.causation.CausationNode
     options:

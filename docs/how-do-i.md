@@ -54,7 +54,7 @@ need by what you're trying to accomplish.
 | Change aggregate state safely                   | [Aggregate Mutation](./guides/domain-behavior/aggregate-mutation.md) |
 | Enforce allowed state transitions on a field    | [Status Transitions](./guides/domain-behavior/status-transitions.md) |
 | Raise domain events from an aggregate           | [Raising Events](./guides/domain-behavior/raising-events.md) |
-| Trace the full causal chain of commands and events | [Message Tracing](./guides/domain-behavior/message-tracing.md) |
+| Trace the full causal chain of commands and events | [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md) |
 | Inject tenant, user, or request context into every event and command | [Message Enrichment](./patterns/message-enrichment.md) |
 | Implement multi-tenancy in an event-driven system | [Multi-Tenancy](./patterns/multi-tenancy.md) |
 | Isolate data by tenant with row-level filtering | [Multi-Tenancy](./patterns/multi-tenancy.md) |
@@ -109,8 +109,8 @@ need by what you're trying to accomplish.
 | Listen to messages from an external broker      | [Subscribers](./guides/consume-state/subscribers.md) |
 | Use fact events for cross-context integration   | [Fact Events as Integration Contracts](./patterns/fact-events-as-integration-contracts.md) |
 | Publish events to external brokers for other bounded contexts | [External Event Dispatch](./guides/server/external-event-dispatch.md) |
-| Follow the causal chain of a business operation | [Message Tracing](./guides/domain-behavior/message-tracing.md) |
-| Traverse causation chains programmatically      | [Message Tracing](./guides/domain-behavior/message-tracing.md#traversing-the-causation-chain-programmatically) |
+| Follow the causal chain of a business operation | [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md) |
+| Traverse causation chains programmatically      | [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md#traversing-the-chain-programmatically) |
 | Serialize events to CloudEvents v1.0 for external systems | [CloudEvents Interoperability](./guides/consume-state/cloudevents.md) |
 | Consume CloudEvents from external systems       | [CloudEvents Interoperability](./guides/consume-state/cloudevents.md#consuming-cloudevents) |
 

@@ -79,24 +79,11 @@ Domain Model                    Enrichment Layer               Message Store
 └─────────────────┘             └──────────────────┘          └──────────────┘
 ```
 
-The enrichment layer sits between the domain model and the message store:
-
-1. **Enrichers are registered once** during domain initialization. They are
-   plain callables, no base class, no decorator protocol.
-
-2. **Enrichers read from ambient context** (Protean's `g`, which is a
-   thread-local/request-scoped namespace) rather than from the event payload
-   or aggregate state. This keeps the domain model unaware of operational
-   concerns.
-
-3. **Protean merges enriched data into `metadata.extensions`**, a dict on the
-   message's metadata that is persisted alongside headers, envelope, and domain
-   meta. Extensions survive serialization, round-trip through the event store,
-   and are available to every downstream handler.
-
-4. **Downstream handlers access extensions via `message.metadata.extensions`**
-   or `event._metadata.extensions`. They never see cross-cutting data mixed
-   into the event's business fields.
+Enrichers read from ambient context (Protean's `g`), so neither the event
+payload nor the aggregate has to carry operational data. Handlers read the
+result from `metadata.extensions`.
+[Message Enrichment](../guides/domain-behavior/message-enrichment.md) shows how
+to write and register an enricher.
 
 The result: the domain model stays clean. Every event and command automatically
 carries the operational context that infrastructure needs. Adding a new
@@ -120,12 +107,10 @@ early in the request lifecycle.
 
 ### Registering Enrichers
 
-With tenant context available in `g`, register enrichers that inject it into
-every event and command. Do this during domain setup, before `domain.init()`:
-
-```python
---8<-- "patterns/message-enrichment/001/domain.py:domain"
-```
+With tenant context in `g`, register enrichers that copy `tenant_id`, `user_id`
+and `request_id` into every event and command, as
+[Message Enrichment](../guides/domain-behavior/message-enrichment.md#registration)
+shows.
 
 ### Clean Domain Model
 
@@ -189,17 +174,10 @@ infrastructure.
 
 ### Functional Registration
 
-The decorator form (`@domain.event_enricher`) is convenient when enrichers are
-defined alongside the domain. For enrichers defined in separate modules or
-registered conditionally, use the functional form:
-
-```python
---8<-- "patterns/message-enrichment/saasapp/enrichers.py:functions"
-```
-
-```python
---8<-- "patterns/message-enrichment/saasapp/domain.py:registration"
-```
+For enrichers that you define in a separate module or register conditionally,
+call the
+[`register_*` methods](../guides/domain-behavior/message-enrichment.md#registration)
+in place of the decorators.
 
 ### Stamping Fields on the Aggregate
 
@@ -212,13 +190,9 @@ and [Track Audit and Lifecycle Fields](track-audit-fields.md).
 
 ### Testing with Enrichers
 
-Because enrichers read from `g`, tests that need enriched metadata must set up
-the global context. Tests that only care about business logic can ignore
-enrichers entirely. They just get empty extensions:
-
-```python
---8<-- "patterns/message-enrichment/001/domain.py:tests"
-```
+A test that checks enriched metadata sets the values on `g` first and then
+reads the event's
+[extensions](../guides/domain-behavior/message-enrichment.md#accessing-extensions).
 
 ### End-to-End: Multi-Tenant SaaS
 
@@ -384,4 +358,4 @@ never knows, and never needs to know, about the infrastructure.
     **Guides:**
 
     - [Raising Events](../guides/domain-behavior/raising-events.md): How events are raised and enriched.
-    - [Message Tracing](../guides/domain-behavior/message-tracing.md): Correlation and causation IDs.
+    - [Correlation and Causation IDs](../guides/observability/correlation-and-causation.md): Trace the messages of one business operation.

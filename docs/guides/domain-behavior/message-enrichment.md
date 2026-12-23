@@ -10,8 +10,8 @@ logic to every `raise_()` call, which is repetitive and easy to forget.
 
 **Message enrichment hooks** solve this by letting you register callables on
 the domain that automatically add custom metadata to every event and command.
-The enriched data is stored in `metadata.extensions`. A user-space dict that is
-persisted alongside all other metadata in the event store and survives
+Protean stores the enriched data in `metadata.extensions`, a dict that is yours
+to fill. The event store saves it with the rest of the metadata, and it survives
 serialization round-trips.
 
 ## Event Enrichers
@@ -186,7 +186,7 @@ are enriched automatically.
    persist extensions, making them available for filtering and correlation
    in downstream processing.
 
-4. **Combine with [message tracing](message-tracing.md)**: Enrichers
+4. **Combine with [message tracing](../observability/correlation-and-causation.md)**: Enrichers
    complement correlation and causation IDs. Use correlation_id for causal
    chains and extensions for contextual metadata (who, where, why).
 
@@ -195,7 +195,6 @@ are enriched automatically.
 !!! seealso "See also"
     **Related guides:**
 
-    - [Message Tracing](message-tracing.md): Correlation and causation IDs for distributed tracing, plus the programmatic causation chain API
-    - [Correlation and Causation IDs](../observability/correlation-and-causation.md): Complete guide covering HTTP headers, OTEL spans, Observatory, logging, and cross-service propagation
+    - [Correlation and Causation IDs](../observability/correlation-and-causation.md): Trace causal chains in code, HTTP headers, OTEL spans, the Observatory and logs
     - [Raising Events](raising-events.md): How aggregates raise domain events
     - [Commands](../../guides/change-state/commands.md): Command processing via `domain.process()`

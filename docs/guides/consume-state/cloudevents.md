@@ -179,7 +179,7 @@ reference but not mapped to a dedicated internal field.
 ---
 
 !!! note "Related"
-    - [Message Tracing](../domain-behavior/message-tracing.md): How `correlation_id` and
+    - [Correlation and Causation IDs](../observability/correlation-and-causation.md): How `correlation_id` and
       `causation_id` flow through causal chains.
     - [Message Enrichment](../domain-behavior/message-enrichment.md): How to attach custom
       metadata to events and commands.

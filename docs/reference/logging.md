@@ -198,7 +198,8 @@ handlers on the root logger.
 Installs handlers, configures structlog, and puts a `ProcessorFormatter` on
 each handler. The formatter renders `get_logger()` events and stdlib
 `logging.getLogger()` records with the same renderer. Its `foreign_pre_chain`
-adds the logger name, level and timestamp to a stdlib record.
+adds the logger name, level and timestamp to a stdlib record. A direct call does
+not read `domain.toml`.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -228,6 +229,20 @@ Merges `domain.toml [logging]` with explicit kwargs, calls
   `telemetry.enabled = true`
 
 Idempotent, calling it again replaces handlers and de-duplicates filters.
+
+The filters go on the handlers the root logger has at the time of the call. Add
+them yourself to these handlers:
+
+- a handler your application adds to the root logger afterwards
+- a handler your `dictConfig` puts on a named logger or on a logger that sets
+  `propagate = False`
+
+The file you pass to `--log-config` has to declare `ProteanRedactionFilter`
+itself when you need redaction, because the flag passes no `redact` list. A later
+direct call to
+`configure_logging()` replaces the root handlers and leaves the new ones
+without the correlation filter. Call `Domain.configure_logging()` again to
+attach it.
 
 ### `get_logger`
 

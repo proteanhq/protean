@@ -113,11 +113,14 @@ def traverse(some_message, command_message):
     effects = store.trace_effects(command_message)
     # Returns downstream events/commands in chronological order
 
+    # Find only the messages the command caused directly
+    direct = store.trace_effects(command_message, recursive=False)
+
     # Build the full tree for a correlation ID
     root = store.build_causation_tree("ext-123")
     # Returns a CausationNode with .children recursively populated
 
-    return chain, effects, root
+    return chain, effects, direct, root
 
 
 # --8<-- [end:traverse]

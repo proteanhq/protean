@@ -47,7 +47,7 @@ A guided, hands-on tutorial building a complete online bookstore.
 
 - [16. Message Tracing](./guides/getting-started/tutorial/16-message-tracing.md): Track commands and events with correlation and causation IDs.
 - [17. Dead Letter Queues](./guides/getting-started/tutorial/17-dead-letter-queues.md): Inspect, replay, and purge failed messages.
-- [18. Monitoring Health](./guides/getting-started/tutorial/18-monitoring.md): Monitor subscription health with the Observatory dashboard.
+- [18. Monitoring Subscription Health](./guides/getting-started/tutorial/18-monitoring.md): Monitor subscription health with the Observatory dashboard.
 - [19. Priority Lanes](./guides/getting-started/tutorial/19-priority-lanes.md): Bulk imports without starving production traffic.
 
 **Part V: System Mastery**
@@ -90,7 +90,7 @@ A guided, hands-on tutorial building an event-sourced digital banking ledger.
 - [15. Fact Events](./guides/getting-started/es-tutorial/15-fact-events.md): Emit the complete current state of an aggregate on every change.
 - [16. Message Tracing](./guides/getting-started/es-tutorial/16-message-tracing.md): Follow the causal chain of a command through correlation and causation IDs.
 - [17. Dead Letter Queues](./guides/getting-started/es-tutorial/17-dead-letter-queues.md): Find, diagnose, and replay messages that failed after retries.
-- [18. Monitoring Health](./guides/getting-started/es-tutorial/18-monitoring-health.md): Watch subscription lag and failures before users report them.
+- [18. Monitoring Subscription Health](./guides/getting-started/es-tutorial/18-monitoring-health.md): Watch subscription lag and failures before users report them.
 - [19. Priority Lanes](./guides/getting-started/es-tutorial/19-priority-lanes.md): Run a bulk migration without starving production traffic.
 
 **Part V: Mastery**
@@ -168,8 +168,7 @@ in detail.
 - [Status Transitions](./guides/domain-behavior/status-transitions.md): Enforce lifecycle state machines with the Status field.
 - [Raising Events](./guides/domain-behavior/raising-events.md): Notify other parts of the system through domain events.
 - [Message Enrichment](./guides/domain-behavior/message-enrichment.md): Register hooks that add custom metadata to every event and command.
-- [Message Tracing](./guides/domain-behavior/message-tracing.md): Track the full causal chain of commands and events with correlation and causation IDs, and traverse causation chains programmatically.
-- [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md): Complete guide to correlation and causation ID propagation across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
+- [Correlation and Causation IDs](./guides/observability/correlation-and-causation.md): Track the causal chain of commands and events, traverse it programmatically, and follow the IDs across HTTP headers, OTEL spans, Observatory traces, structured logging, and cross-service boundaries.
 - [Explore Your Domain in the Observatory](./guides/observability/exploring-your-domain.md): Use the Observatory's Domain Visualizer (topology, event flows, process managers) and Timeline (event browser, correlation chains, traces) to navigate a running domain.
 - [Domain Services](./guides/domain-behavior/domain-services.md): Complex domain logic that spans multiple aggregates.
 - [Error Handling](./guides/domain-behavior/error-handling.md): Raise, propagate, and handle domain exceptions.
@@ -555,3 +554,4 @@ Design reasoning and internal architecture for contributors and advanced users.
 - [Testing Protean](./community/contributing/testing.md): Test strategy, fixtures, and running the suite.
 - [Writing Docstrings and Comments](./community/contributing/docstrings.md): When Protean code gets a docstring or a comment, how each reads, and the ruff rules that check them.
 - [Mutation Testing](./community/contributing/mutation-testing.md): Find under-asserted code paths with `make mutation` and close them with new tests.
+- [Adding Telemetry](./community/contributing/telemetry.md): Conventions for adding a span or a metric to the framework.

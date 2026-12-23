@@ -105,15 +105,8 @@ log_request_headers = false
 log_response_headers = false
 ```
 
-| Key | Default | Effect |
-|-----|---------|--------|
-| `enabled` | `true` | Master switch. Set to `false` to suppress HTTP wide events entirely. |
-| `exclude_paths` | `[]` | Paths (exact match) that never emit. Use for liveness probes and high-volume health endpoints. |
-| `log_request_headers` | `false` | Include the full request headers dict. Redaction still applies to tokens and cookies. |
-| `log_response_headers` | `false` | Include the full response headers dict. Redaction still applies. |
-
-See the [reference](../../reference/logging.md#logginghttp) for full
-schema details.
+The [reference](../../reference/logging.md#logginghttp) gives the type, the
+default and the effect of each key.
 
 ### Override per-middleware
 

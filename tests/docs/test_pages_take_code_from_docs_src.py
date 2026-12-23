@@ -20,6 +20,7 @@ from tests.support.snippets import extract_blocks, extract_toml_blocks
 pytestmark = pytest.mark.no_test_domain
 
 PAGES = (
+    "community/contributing/telemetry.md",
     "community/contributing/testing.md",
     "concepts/async-processing/engine.md",
     "concepts/async-processing/outbox.md",
@@ -76,7 +77,6 @@ PAGES = (
     "guides/domain-behavior/error-handling.md",
     "guides/domain-behavior/invariants.md",
     "guides/domain-behavior/message-enrichment.md",
-    "guides/domain-behavior/message-tracing.md",
     "guides/domain-behavior/raising-events.md",
     "guides/domain-behavior/status-transitions.md",
     "guides/domain-behavior/validations.md",

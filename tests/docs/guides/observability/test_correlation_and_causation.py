@@ -1,12 +1,8 @@
-import logging
 import re
 
 import pytest
-import structlog
 
-from protean.integrations.logging import ProteanCorrelationFilter
 from protean.server import Engine
-from protean.utils.globals import g
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -141,9 +137,11 @@ def test_traverse_walks_up_down_and_builds_the_tree():
         Engine(example.domain, test_mode=True).run()
 
         by_type = _chain_messages(example.domain, "ext-123")
-        chain, effects, root = example.traverse(
-            by_type["Shipping.OrderConfirmed.v1"],
-            by_type["Shipping.PlaceOrder.v1"],
+        target = by_type["Shipping.OrderConfirmed.v1"]
+        command = by_type["Shipping.PlaceOrder.v1"]
+        chain, effects, direct, root = example.traverse(target, command)
+        chain_by_id, effects_by_id, direct_by_id, _ = example.traverse(
+            target.metadata.headers.id, command.metadata.headers.id
         )
 
     assert [m.metadata.headers.type for m in chain] == [
@@ -157,10 +155,70 @@ def test_traverse_walks_up_down_and_builds_the_tree():
         "Shipping.ConfirmOrder.v1",
         "Shipping.OrderConfirmed.v1",
     ]
+    assert [m.metadata.headers.type for m in direct] == ["Shipping.OrderPlaced.v1"]
+    assert chain_by_id == chain
+    assert effects_by_id == effects
+    assert direct_by_id == direct
     assert root.message_type == "Shipping.PlaceOrder.v1"
     assert [child.message_type for child in root.children] == [
         "Shipping.OrderPlaced.v1"
     ]
+
+
+def test_the_causation_tree_is_none_for_an_unknown_correlation_id():
+    example = _shipping_domain()
+
+    with example.domain.domain_context():
+        assert example.domain.event_store.build_causation_tree("ext-123") is None
+
+
+def test_sync_processing_produces_the_same_chain():
+    example = _shipping_domain()
+    example.domain.config["event_processing"] = "sync"
+    example.domain.config["command_processing"] = "sync"
+    example.domain.init()
+
+    with example.domain.domain_context():
+        example.domain.process(
+            example.PlaceOrder(customer_id="cust-123", items=ITEMS),
+            correlation_id="sync-1",
+        )
+        by_type = _chain_messages(example.domain, "sync-1")
+
+    place = by_type["Shipping.PlaceOrder.v1"]
+    placed = by_type["Shipping.OrderPlaced.v1"]
+    confirm = by_type["Shipping.ConfirmOrder.v1"]
+    confirmed = by_type["Shipping.OrderConfirmed.v1"]
+
+    assert place.metadata.domain.causation_id is None
+    assert placed.metadata.domain.causation_id == place.metadata.headers.id
+    assert confirm.metadata.domain.causation_id == placed.metadata.headers.id
+    assert confirmed.metadata.domain.causation_id == confirm.metadata.headers.id
+
+
+def test_the_dsl_groups_both_commands_under_one_correlation_id():
+    example = load_example(
+        "guides/observability/correlation-and-causation/005/domain.py"
+    )
+
+    with example.domain.domain_context():
+        result = example.place_and_reserve()
+        messages = {
+            m.metadata.headers.type: m for m in example.domain.event_store.read("$all")
+        }
+
+    assert result.aggregate.status == "RESERVED"
+    assert sorted(messages) == [
+        "Shipping.InventoryReserved.v1",
+        "Shipping.OrderPlaced.v1",
+        "Shipping.PlaceOrder.v1",
+        "Shipping.ReserveInventory.v1",
+    ]
+    assert {m.metadata.domain.correlation_id for m in messages.values()} == {
+        "checkout-42"
+    }
+    for command in ("Shipping.PlaceOrder.v1", "Shipping.ReserveInventory.v1"):
+        assert messages[command].metadata.domain.causation_id is None
 
 
 def test_print_chain_prints_each_message_in_causal_order(capsys):
@@ -316,65 +374,3 @@ def test_fulfillment_subscriber_commands_share_the_source_correlation_id():
         "Payments.ReserveInventory.v1",
     ]
     assert {c.metadata.domain.correlation_id for c in commands.values()} == {"ship-42"}
-
-
-def test_filter_goes_on_every_root_handler():
-    root = logging.getLogger()
-    handlers = [logging.StreamHandler(), logging.StreamHandler()]
-    root.handlers = handlers
-
-    load_example("guides/server/logging/005/domain.py")
-
-    for handler in handlers:
-        assert any(isinstance(f, ProteanCorrelationFilter) for f in handler.filters)
-
-
-def test_filter_tags_a_record_from_a_child_logger():
-    example = load_example(
-        "guides/observability/correlation-and-causation/001/domain.py"
-    )
-
-    root = logging.getLogger()
-    records = []
-
-    class Collect(logging.Handler):
-        def emit(self, record):
-            records.append(record)
-
-    root.handlers = [Collect()]
-    load_example("guides/server/logging/005/domain.py")
-
-    with example.domain.domain_context():
-        g.correlation_id = "job-9"
-        logging.getLogger("myapp.orders").warning("order synced")
-
-    assert len(records) == 1
-    assert records[0].correlation_id == "job-9"
-    assert records[0].causation_id == ""
-
-
-def test_structlog_processor_adds_both_ids():
-    example = load_example(
-        "guides/observability/correlation-and-causation/004/domain.py"
-    )
-
-    processors = structlog.get_config()["processors"]
-    assert len(processors) == 2
-    processor = processors[0]
-
-    with example.domain.domain_context():
-        g.correlation_id = "job-9"
-        event_dict = processor(None, "info", {"event": "order_synced"})
-
-    assert event_dict["correlation_id"] == "job-9"
-    assert event_dict["causation_id"] == ""
-
-
-def test_structlog_processor_leaves_both_ids_empty_without_a_context():
-    load_example("guides/observability/correlation-and-causation/004/domain.py")
-
-    processor = structlog.get_config()["processors"][0]
-    event_dict = processor(None, "info", {"event": "startup"})
-
-    assert event_dict["correlation_id"] == ""
-    assert event_dict["causation_id"] == ""
