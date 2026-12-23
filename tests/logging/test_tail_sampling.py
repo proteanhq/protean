@@ -968,6 +968,47 @@ class TestDirectStructlogEventSampling:
 
         assert records == []
 
+    @pytest.mark.parametrize("name", ["protean.access", "protean.access.http"])
+    def test_application_event_with_all_three_fields_is_kept(self, name):
+        records = self._records(0.0)
+
+        structlog.get_logger(name).info(
+            "probe.event",
+            sampling_decision="mine",
+            sampling_rule="manual",
+            sampling_rate=0.25,
+        )
+
+        assert len(records) == 1
+        assert records[0].sampling_decision == "mine"
+        assert records[0].sampling_rule == "manual"
+        assert records[0].sampling_rate == 0.25
+
+    def test_application_decision_on_error_renders_only_its_own_field(self, capsys):
+        records = self._records(0.0)
+
+        structlog.get_logger("protean.access").error(
+            "probe.event", sampling_decision="mine"
+        )
+
+        assert len(records) == 1
+        assert records[0].sampling_rule == "error"
+        captured = capsys.readouterr()
+        lines = _http_lines(captured.out + captured.err, "probe.event")
+        assert len(lines) == 1
+        assert lines[0]["sampling_decision"] == "mine"
+        assert "sampling_rule" not in lines[0]
+        assert "sampling_rate" not in lines[0]
+
+    def test_application_decision_on_another_nested_logger_is_kept(self):
+        records = self._records(0.0)
+
+        structlog.get_logger("protean.access.custom").info(
+            "probe.event", sampling_decision="mine"
+        )
+
+        assert len(records) == 1
+
     def test_stdlib_http_record_is_sampled_by_the_filter(self):
         records = self._records(0.0)
 

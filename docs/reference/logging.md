@@ -62,8 +62,9 @@ Rules apply in this order; first match wins:
 4. Random sampling at `default_rate`, kept with `sampling_rule="random"`.
 5. Otherwise dropped.
 
-Every kept event carries three sampling-metadata fields so aggregators can
-compute accurate throughput, `actual_count = sampled_count / sampling_rate`:
+Every event that sampling keeps carries three sampling-metadata fields, unless
+your code sets `sampling_decision` on a `structlog.get_logger()` event.
+Aggregators use the fields to compute accurate throughput, `actual_count = sampled_count / sampling_rate`:
 
 | Field | Type | Values |
 |-------|------|--------|
@@ -75,7 +76,16 @@ Sampling applies to the `protean.access` and `protean.access.http` loggers.
 A stdlib record on any other logger, including one nested under
 `protean.access`, reaches the handlers unsampled. A `structlog.get_logger()`
 event on `protean.access` or a logger under it is sampled once, in the structlog
-chain.
+chain, unless it already carries `sampling_decision`.
+
+Leave `sampling_decision` for Protean to set. When your code sets it on a
+`structlog.get_logger()` event, the output holds only the sampling fields you set,
+and the logger decides whether to keep the event:
+
+| Logger | Event kept |
+|--------|------------|
+| `protean.access`, `protean.access.http` | Always, when your code also sets `sampling_rule` and `sampling_rate`. Otherwise at level `ERROR` or above with `always_keep_errors` on, and at `default_rate` for the rest. |
+| Any other logger under `protean.access` | Always. |
 
 See [Logging concepts → Tail sampling](../concepts/observability/logging.md#tail-sampling-keep-what-matters-at-scale)
 for the design rationale.

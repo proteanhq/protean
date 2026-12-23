@@ -663,11 +663,12 @@ class TailSamplingFilter(logging.Filter):
 
     A ``structlog.get_logger()`` event whose event dict carries
     ``sampling_decision``, ``sampling_rule`` and ``sampling_rate`` passes. The filter
-    copies the three fields to the record and does not sample the event again.
+    copies the three fields to the record and does not sample the event.
 
     The filter sets ``sampling_decision``, ``sampling_rule`` and ``sampling_rate``
-    on a kept record. ``ProcessorFormatter`` and ``ExtraAdder`` carry them into the
-    rendered output. For a dropped record, :meth:`filter` returns ``False`` and
+    on a kept record. ``ExtraAdder`` carries them from a stdlib record into the
+    rendered output. A ``get_logger()`` event renders from its event dict, which the
+    filter leaves unchanged. For a dropped record, :meth:`filter` returns ``False`` and
     the record never reaches a handler.
 
     Args:
@@ -697,9 +698,9 @@ class TailSamplingFilter(logging.Filter):
         if name != _ACCESS_LOGGER_NAME and not name.startswith(_ACCESS_LOGGER_PREFIX):
             return True
 
-        # Application code can set ``sampling_decision`` alone, and
-        # ``TailSamplingProcessor`` passes that event on unsampled. Only all three
-        # fields together show that the processor sampled the event.
+        # ``TailSamplingProcessor`` sets all three fields on an event it keeps. It
+        # passes an event on unsampled when application code set
+        # ``sampling_decision``, so an event that lacks a field is sampled here.
         event = record.msg
         if isinstance(event, dict) and event.keys() >= _SAMPLING_FIELDS:
             for field in _SAMPLING_FIELDS:
