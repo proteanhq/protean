@@ -536,8 +536,9 @@ This section configures OpenTelemetry distributed tracing and metrics.
 | `endpoint` | string | SDK default | OTLP collector endpoint (gRPC) |
 | `resource_attributes` | table | `{}` | Additional OTel resource attributes |
 
-When disabled (the default), all tracing and metrics are no-ops with zero
-overhead. Requires `pip install "protean[telemetry]"`.
+When disabled (the default), Protean sets up no exporter. A global OpenTelemetry
+provider that the application sets still receives Protean's spans and metrics.
+Requires `pip install "protean[telemetry]"`.
 
 Read more in [OpenTelemetry Integration](../../guides/server/opentelemetry.md).
 

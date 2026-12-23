@@ -53,8 +53,10 @@ enabled = true
 
 These attributes appear on every span and metric exported by the domain.
 
-With telemetry off, or without the `opentelemetry` packages, the
-instrumentation does nothing.
+Without the `opentelemetry` packages, the instrumentation does nothing. With the
+packages installed and telemetry off, Protean sets up no exporter. If your
+application sets a global OpenTelemetry provider, that provider still receives
+Protean's spans and metrics.
 
 ---
 
