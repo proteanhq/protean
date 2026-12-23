@@ -56,9 +56,10 @@ Event Store → raw dict → Message.deserialize()
   doesn't match the current version.
 - **Automatic chaining**: Register individual steps (v1→v2, v2→v3) and the
   framework chains them into v1→v2→v3 automatically.
-- **Validated at startup**: During `domain.init()`, the framework validates
-  that chains are complete, have no gaps or cycles, and converge to the
-  current event version.
+- **Validated at startup**: `domain.init()` raises a `ConfigurationError` when
+  a chain has a duplicate or a cycle, or does not converge to the current event
+  version. A [version gap](#version-gaps-protean-check) passes `domain.init()`,
+  and `protean check` reports it.
 
 ---
 
@@ -276,14 +277,25 @@ class WrongTarget(Upcaster, event_type=OrderPlaced, from_version=1, to_version=9
 
 ### Version gaps (`protean check`)
 
-The errors above are *hard* failures at `domain.init()`. A subtler problem
-passes startup but fails at read time: the upcasters for an event do not cover
-every version below its `__version__`. Protean then cannot upcast an old stored
-payload to the current version. `protean check` flags this at build time as an
-`UPCASTER_GAP` **warning**. For example, an event at `__version__` 3 with only
-a `2→3` upcaster leaves stored `v1` payloads unreadable. Add an upcaster
-covering the missing versions (or ignore the warning if no payloads at those
-versions were ever stored).
+An event has a version gap when all its upcasters lead to the current
+`__version__` and an older version has no upcaster. For example, an event at
+`__version__` 3 with only a `2→3` upcaster has no path from version 1, and one
+with only a `1→3` upcaster has no path from version 2. An event above version 1
+with no upcasters at all has a gap at every older version. `domain.init()`
+accepts all three. A payload at an uncovered version raises a
+`DeserializationError` when Protean reads it.
+
+`protean check` reports the gap as an
+[`UPCASTER_GAP`](../../reference/fitness-functions.md#upcaster-gap) **warning**
+that names the event and the uncovered versions. Protean cannot tell from the
+code whether the event store or a broker holds payloads at those versions, so
+`domain.init()` succeeds:
+
+- If such payloads exist, add an upcaster for each missing version.
+- If none exist, the gap is valid and you can ignore the warning. This is
+  the case when the version never reached production, or when an
+  [operator migration](../../patterns/event-versioning-and-evolution.md#migration-strategies)
+  rewrote its events to a later version.
 
 ---
 
@@ -305,8 +317,8 @@ versions were ever stored).
 ### Don't
 
 - **Don't skip versions in the chain**: If the current version is v3, you need
-  both v1→v2 and v2→v3 upcasters. A direct v1→v3 upcaster is valid only if
-  there was no v2 in production.
+  both v1→v2 and v2→v3 upcasters. A direct v1→v3 upcaster on its own is valid
+  only for a [valid gap](#version-gaps-protean-check) at v2.
 - **Don't modify the stored event**: Upcasting transforms data in memory during
   deserialization and never modifies the event store. Rewriting stored events
   is a separate, deliberate operator migration (see

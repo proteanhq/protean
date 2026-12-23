@@ -8,8 +8,10 @@ import pytest
 
 from protean import Aggregate, Event, Upcaster
 from protean.domain import Domain
+from protean.exceptions import DeserializationError
 from protean.fields import String
 from protean.ir.builder import IRBuilder
+from protean.utils.eventing import Message
 from protean.utils.upcasting import missing_upcaster_source_versions
 
 
@@ -70,6 +72,16 @@ class UpcastV2ToV3(
     Upcaster,
     event_type=OrderPlaced,
     from_version=2,
+    to_version=3,
+):
+    def upcast(self, data):
+        return data
+
+
+class UpcastV1ToV3(
+    Upcaster,
+    event_type=OrderPlaced,
+    from_version=1,
     to_version=3,
 ):
     def upcast(self, data):
@@ -200,5 +212,83 @@ class TestUpcasterGapDiagnostic:
             gaps = [d for d in ir["diagnostics"] if d["code"] == "UPCASTER_GAP"]
             assert len(gaps) == 1
             assert "v1, v2" in gaps[0]["message"]
+        finally:
+            domain.close()
+
+
+def _stored_order_placed(domain, version):
+    """Return an ``OrderPlaced`` message in the shape an older deployment stored."""
+    type_string = f"{domain.camel_case_name}.OrderPlaced.v{version}"
+    return Message.deserialize(
+        {
+            "data": {"name": "Book"},
+            "metadata": {
+                "headers": {
+                    "id": "msg-1",
+                    "type": type_string,
+                    "time": "2025-01-01T00:00:00+00:00",
+                    "stream": "order-1",
+                },
+                "envelope": {"specversion": "1.0"},
+                "domain": {
+                    "fqn": f"{OrderPlaced.__module__}.OrderPlaced",
+                    "kind": "EVENT",
+                    "origin_stream": None,
+                    "stream_category": "order",
+                    "version": version,
+                    "sequence_id": "0",
+                    "asynchronous": True,
+                },
+            },
+        },
+        validate=False,
+    )
+
+
+@pytest.mark.no_test_domain
+class TestInitAcceptsAVersionGap:
+    """A version gap is valid when no payload is stored at the uncovered version.
+
+    ``domain.init()`` has no way to know what is stored, so it starts, and only
+    ``protean check`` reports the gap (#2948).
+    """
+
+    @pytest.mark.parametrize(
+        "upcasters, readable, uncovered",
+        [
+            pytest.param([UpcastV1ToV3], [1, 3], [2], id="v2-never-deployed"),
+            pytest.param([UpcastV2ToV3], [2, 3], [1], id="v1-events-rewritten"),
+            pytest.param([], [3], [1, 2], id="only-current-version-stored"),
+        ],
+    )
+    def test_domain_starts_and_only_the_uncovered_versions_fail_to_read(
+        self, upcasters, readable, uncovered
+    ):
+        domain = Domain(name="GapAtInit")
+        try:
+            for element in (Order, OrderPlaced, *upcasters):
+                domain.register(element)
+
+            domain.init(traverse=False)
+
+            with domain.domain_context():
+                for version in readable:
+                    event = _stored_order_placed(domain, version).to_domain_object()
+                    assert isinstance(event, OrderPlaced)
+                    assert event.name == "Book"
+                for version in uncovered:
+                    with pytest.raises(DeserializationError, match="is not registered"):
+                        _stored_order_placed(domain, version).to_domain_object()
+
+            gaps = [
+                d
+                for d in IRBuilder(domain).build()["diagnostics"]
+                if d["code"] == "UPCASTER_GAP"
+            ]
+            assert len(gaps) == 1
+            assert gaps[0]["level"] == "warning"
+            assert gaps[0]["element"].endswith(".OrderPlaced")
+            versions = ", ".join(f"v{v}" for v in uncovered)
+            assert f"stored payloads at {versions}, if any exist" in gaps[0]["message"]
         finally:
             domain.close()
