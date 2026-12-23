@@ -209,6 +209,25 @@ class TestReportedComparisons:
 
         assert 'no member of `OrderStatus` holds `"café"`' in message
 
+    @pytest.mark.parametrize(
+        ("method", "member"),
+        [("flag_zero", "Access.NONE"), ("flag_composite", "Access.ALL")],
+    )
+    def test_zero_and_composite_flag_members_are_named(self, corpus_ir, method, member):
+        finding = _one(corpus_ir, method)
+
+        assert f"is the value of `{member}`" in finding["message"]
+        assert finding["suggestion"] == f"self.access == {member}"
+
+    def test_unheld_flag_value_lists_every_member_without_aliases(self, corpus_ir):
+        message = _one(corpus_ir, "flag_unheld")["message"]
+
+        assert "no member of `Access` holds `8`" in message
+        assert (
+            "The members of `Access` are `Access.NONE`, `Access.READ`, "
+            "`Access.WRITE`, `Access.ALL`." in message
+        )
+
     def test_inherited_field_in_a_subclass_method_is_reported(self, corpus_ir):
         finding = _one(corpus_ir, "inherited_field", cls="SpecialOrder")
 
@@ -245,6 +264,10 @@ class TestComparisonsNotReported:
             "enum_name_is_assigned",
             "self_is_a_comprehension_target",
             "self_is_assigned",
+            "self_in_a_static_method",
+            "self_second_in_a_static_method",
+            "self_is_a_later_parameter",
+            "self_in_a_class_method",
         ],
     )
     def test_order_method_is_not_reported(self, corpus_ir, method):
@@ -290,6 +313,9 @@ class TestComparisonsNotReported:
                 "in_repeated_text",
                 "nested_enum",
                 "non_ascii_text",
+                "flag_zero",
+                "flag_composite",
+                "flag_unheld",
             )
         } | {
             ("SpecialOrder", "inherited_field"),

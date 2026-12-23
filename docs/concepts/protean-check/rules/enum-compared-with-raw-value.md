@@ -59,6 +59,8 @@ the element class. It skips these cases and reports nothing for them:
   method or a name the method assigns.
 - A comparison where the method rebinds `self`, such as
   `[self.status == "shipped" for self in others]`.
+- A comparison in a method whose `self` is not the element instance, such as a
+  static method with a parameter named `self`.
 - An element with no fields, such as a command handler or a repository, and a
   name that is no field, such as a property.
 - A comparison inside a nested function or a lambda.

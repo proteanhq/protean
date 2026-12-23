@@ -7,7 +7,7 @@ hold the cases that give no finding.
 """
 
 import datetime
-from enum import Enum, IntEnum, StrEnum
+from enum import Enum, IntEnum, IntFlag, StrEnum
 
 from protean import (
     Aggregate,
@@ -54,6 +54,14 @@ class Size(IntEnum):
     LARGE = 2
 
 
+class Access(IntFlag):
+    NONE = 0
+    READ = 1
+    WRITE = 2
+    ALL = 3
+    EMPTY = 0
+
+
 class Order(Aggregate):
     order_id = Identifier(identifier=True)
     status: OrderStatus
@@ -61,6 +69,7 @@ class Order(Aggregate):
     priority: Priority
     channel: Channel
     size: Size
+    access: Access
     shelf: Shelving.Shelf
     note = String(max_length=50)
     quantity = Integer()
@@ -132,6 +141,15 @@ class Order(Aggregate):
     def non_ascii_text(self):
         return self.status == "café"
 
+    def flag_zero(self):
+        return self.access == 0
+
+    def flag_composite(self):
+        return self.access == 3
+
+    def flag_unheld(self):
+        return self.access == 8
+
     def own_value(self):
         return self.status.value == "shipped"
 
@@ -186,6 +204,21 @@ class Order(Aggregate):
 
     def self_is_assigned(self, other):
         self = other  # noqa: PLW0642 - the case under test
+        return self.status == "shipped"
+
+    @staticmethod
+    def self_in_a_static_method(self):  # noqa: PLW0211 - the case under test
+        return self.status == "shipped"
+
+    @staticmethod
+    def self_second_in_a_static_method(other, self):
+        return self.status == "shipped"
+
+    def self_is_a_later_parameter(this, self):
+        return self.status == "shipped"
+
+    @classmethod
+    def self_in_a_class_method(self):
         return self.status == "shipped"
 
     def nested_function(self):

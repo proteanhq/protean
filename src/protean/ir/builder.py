@@ -419,6 +419,14 @@ def _receiver_parameter(node: _HelperNode) -> str | None:
     return positional[0].arg
 
 
+def _self_is_instance(method: MethodEntry) -> bool:
+    """Return whether the name ``self`` is the instance parameter of ``method``."""
+    return (
+        _receiver_parameter(method.node) == "self"
+        and "classmethod" not in method.decorators
+    )
+
+
 def _decorator_last_name(decorator: ast.expr) -> str | None:
     if isinstance(decorator, ast.Name):
         return decorator.id
@@ -498,9 +506,20 @@ def _live_enum_member(dotted: str | None) -> Enum | None:
     return None
 
 
+def _declared_members(enum_cls: type[Enum]) -> list[Enum]:
+    """Return the members of ``enum_cls`` in definition order, without aliases."""
+    # Iterating a ``Flag`` skips its zero and composite members.
+    return [
+        member for name, member in enum_cls.__members__.items() if name == member._name_
+    ]
+
+
 def _member_holding(enum_cls: type[Enum], value: str | int) -> Enum | None:
     """Return the member of ``enum_cls`` whose value is ``value``, else ``None``."""
-    return next((member for member in enum_cls if member._value_ == value), None)
+    return next(
+        (member for member in _declared_members(enum_cls) if member._value_ == value),
+        None,
+    )
 
 
 def _enum_display_name(enum_cls: type[Enum]) -> str:
@@ -4269,8 +4288,9 @@ class IRBuilder:
         The rule reads the comparison facts of every registered element's
         methods. It checks a comparison of ``self.<field>`` whose field type is
         an Enum class or ``<Enum> | None``. It skips an element without fields,
-        a name that is no field, a field with no ``_python_type``, and a
-        comparison where the method rebinds ``self``. A ``.value`` operand counts
+        a name that is no field, a field with no ``_python_type``, a method
+        whose ``self`` is not the element instance, and a comparison where the
+        method rebinds ``self``. A ``.value`` operand counts
         only when the dotted name before ``.value`` resolves to a live Enum
         member. The rule emits one diagnostic for each adjacent pair of a
         comparison chain.
@@ -4291,8 +4311,11 @@ class IRBuilder:
         every operand of the comparison.
         """
         field_map = element_fields(cls)
-        for method_name, facts in self.view.element_facts(cls).items():
-            for comparison in facts.comparisons:
+        facts_by_name = self.view.element_facts(cls)
+        for method in self.view.element_methods(cls):
+            if not _self_is_instance(method):
+                continue
+            for comparison in facts_by_name[method.name].comparisons:
                 if comparison.receiver != "self" or comparison.rebound_receiver:
                     continue
                 field = field_map.get(comparison.name)
@@ -4301,7 +4324,7 @@ class IRBuilder:
                     continue
                 values, complete = _comparison_values(comparison)
                 if values:
-                    yield method_name, comparison, enum_cls, values, complete
+                    yield method.name, comparison, enum_cls, values, complete
 
     def _emit_enum_compared_with_raw_value(
         self,
@@ -4337,7 +4360,9 @@ class IRBuilder:
             f"and the field holds a member of `{enum_name}`: {'; '.join(parts)}."
         )
         if len(held) < len(values):
-            members = ", ".join(f"`{enum_name}.{m.name}`" for m in enum_cls)
+            members = ", ".join(
+                f"`{enum_name}.{m.name}`" for m in _declared_members(enum_cls)
+            )
             message += f" The members of `{enum_name}` are {members}."
             suggestion = None
         elif not complete:
