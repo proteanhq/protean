@@ -8710,6 +8710,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>With <code>redact = []</code> or <code>redact = false</code> under <code>[logging]</code>, or <code>configure_logging(redact=[])</code>, the values of the <a href="../../logging/#default-redact-keys">default redact keys</a>, such as <code>password</code> and <code>session</code>, are logged as <code>[REDACTED]</code>. In 0.18 these settings turned redaction off.</td>
 <td>Log a value you need to read under a field name that is not a default redact key. To turn redaction off in your own process, call <code>domain.configure_logging(redact=None)</code> before <code>domain.init()</code>. Commands that apply <code>[logging]</code>, such as <code>protean server</code>, still mask the keys.</td>
 </tr>
+<tr>
+<td><strong id="each-configure_logging-call-sets-the-access-sampling-filters">Each <code>configure_logging()</code> call sets the access sampling filters</strong></td>
+<td>Each <code>Domain.configure_logging()</code> call removes every <code>TailSamplingFilter</code> from the <code>protean.access</code> and <code>protean.access.http</code> loggers, including one you attached by hand or declared in the call's <code>dict_config</code>. The call then attaches a new filter to both loggers when its own <code>[logging.sampling]</code> settings enable sampling. <code>domain.init()</code> does the same when it configures logging. In 0.18 a filter you attached stayed, and <code>protean.access</code> kept the filter of the first call that enabled sampling.</td>
+<td>Move the settings of a filter you attached to <code>[logging.sampling]</code>, or attach the filter after the last <code>Domain.configure_logging()</code> call. When several domains share a process, give each one the same <code>[logging.sampling]</code> settings, or call <code>configure_logging()</code> last on the domain whose settings you want.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="testing">Testing</h3>

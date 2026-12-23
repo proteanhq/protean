@@ -82,11 +82,15 @@ Every event that sampling keeps carries three sampling-metadata fields. Two kind
 
 Sampling applies to the `protean.access` and `protean.access.http` loggers. A stdlib record on any other logger, including one nested under `protean.access`, reaches the handlers unsampled. A `structlog.get_logger()` event on `protean.access` or a logger under it is sampled once, in the structlog chain. The two exceptions are a logger with an old processor chain and an event that already carries `sampling_decision`.
 
+Sampling settings are process-wide. Each `Domain.configure_logging()` call replaces the sampling settings of the call before it, for every domain in the process. A call with sampling disabled removes them.
+
 See [Logging concepts → Tail sampling](https://docs.proteanhq.com/dev/concepts/observability/logging/#tail-sampling-keep-what-matters-at-scale) for the design rationale.
 
 #### Loggers created before configuration
 
 Create and bind your loggers after `domain.configure_logging()` runs. A logger keeps its old processor chain when your code binds it before that call, or first uses it between an earlier `configure_logging()` call and that call. Sampling can then drop its slow events, its failed events below level `ERROR`, and its events that match `critical_streams`. The events it keeps can lack the sampling fields in the output.
+
+When the earlier call enabled sampling, the old chain still samples by the earlier call's settings. The sampling filter keeps every event that the old chain sampled and kept, whatever the later call's settings are. Call `structlog.get_logger()` again to get a logger with the new chain.
 
 #### Events that carry `sampling_decision`
 
@@ -225,8 +229,9 @@ Merges `domain.toml [logging]` with explicit kwargs, calls `configure_logging()`
 - `ProteanCorrelationFilter` on the root stdlib logger and on each of its handlers
 - `protean_correlation_processor` on the structlog pipeline
 - `OTelTraceContextFilter` + `protean_otel_processor` when `telemetry.enabled = true`
+- `TailSamplingProcessor` on the structlog pipeline, and a `TailSamplingFilter` on each of the `protean.access` and `protean.access.http` loggers, when `logging.sampling.enabled = true`
 
-Idempotent, calling it again replaces handlers and de-duplicates filters.
+Idempotent. Calling it again replaces the handlers and adds no duplicate of the root filters. Each call removes every `TailSamplingFilter` from the two access loggers, including one you attached yourself. When sampling is enabled, the new filter takes the position of the first one removed. When there was none, it goes before the first `ProteanRedactionFilter` on the logger, or last.
 
 The filters go on the handlers the root logger has at the time of the call. Add them yourself to these handlers:
 
