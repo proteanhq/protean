@@ -1,12 +1,4 @@
-"""The functional-registration example is the ``saasapp`` package.
-
-That section splits its code into ``enrichers.py`` and ``domain.py``. The
-package folder goes on ``sys.path``, so ``domain.py`` imports the enrichers by
-the package name. A reader's project imports them the same way.
-"""
-
 import asyncio
-import sys
 from uuid import UUID
 
 import pytest
@@ -14,14 +6,7 @@ import pytest
 from protean.server import Engine
 from protean.utils.eventing import TraceParent
 from protean.utils.globals import g
-from tests.docs.support import DOCS_SRC, load_example
-
-_PACKAGE_DIR = str(DOCS_SRC / "patterns" / "message-enrichment")
-if _PACKAGE_DIR not in sys.path:
-    sys.path.insert(0, _PACKAGE_DIR)
-
-import saasapp.domain
-import saasapp.enrichers
+from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -29,16 +14,6 @@ pytestmark = pytest.mark.no_test_domain
 def _context(example):
     example.domain.init()
     return example, example.domain.domain_context()
-
-
-def test_the_page_tests_pass_against_the_order_aggregate():
-    example, context = _context(
-        load_example("patterns/message-enrichment/001/domain.py")
-    )
-    with context:
-        tests = example.TestOrderPlacement()
-        tests.test_business_logic_without_enrichment(test_domain=example.domain)
-        tests.test_enrichment_with_tenant_context(test_domain=example.domain)
 
 
 def test_without_context_the_enrichers_write_none_values():
@@ -68,6 +43,25 @@ def test_without_context_the_enrichers_write_none_values():
             }
         ],
         "total": 0.0,
+    }
+
+
+def test_the_event_enrichers_add_tenant_user_and_request():
+    example, context = _context(
+        load_example("patterns/message-enrichment/001/domain.py")
+    )
+    with context:
+        g.tenant_id = "acme-corp"
+        g.user_id = "user-42"
+        g.request_id = "req-abc-123"
+        order = example.Order(customer_id="cust-1")
+        order.add_item(product_id="prod-1", quantity=1, price=5.0)
+        order.place()
+
+    assert order._events[0]._metadata.extensions == {
+        "tenant_id": "acme-corp",
+        "user_id": "user-42",
+        "request_id": "req-abc-123",
     }
 
 
@@ -236,31 +230,4 @@ def test_the_tracing_enricher_writes_none_without_a_traceparent():
     assert invoice._events[0]._metadata.extensions == {
         "trace_id": None,
         "span_id": None,
-    }
-
-
-def test_the_domain_registers_the_enrichers_imported_from_enrichers_py():
-    domain = saasapp.domain.domain
-
-    assert domain._event_enrichers == [
-        saasapp.enrichers.tenant_enricher,
-        saasapp.enrichers.audit_enricher,
-    ]
-    assert domain._command_enrichers == [saasapp.enrichers.tenant_command_enricher]
-
-
-def test_functionally_registered_enrichers_reach_events_and_commands():
-    example, context = _context(saasapp.domain)
-    with context:
-        g.tenant_id = "acme"
-        g.user_id = "user-42"
-        example.domain.process(example.CancelOrder(order_id="ord-1"))
-        order = example.Order()
-        order.cancel()
-
-    assert example.command_tenants == [{"tenant_id": "acme"}]
-    assert order._events[0]._metadata.extensions == {
-        "tenant_id": "acme",
-        "user_id": "user-42",
-        "request_id": None,
     }

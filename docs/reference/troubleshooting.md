@@ -272,8 +272,8 @@ protean events trace <correlation_id> --domain .
 `correlation_id` yourself when the ID comes from somewhere else, or when it must
 win over an `X-Correlation-ID` header.
 
-See [Message Tracing](../guides/domain-behavior/message-tracing.md) for the full
-guide.
+See [Correlation and Causation IDs](../guides/observability/correlation-and-causation.md)
+for the full guide.
 
 ---
 

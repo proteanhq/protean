@@ -21,62 +21,19 @@ keep them separate from your fast in-memory suite.
 ## Configuring for Real Infrastructure
 
 The key difference from application tests is the domain configuration. Override
-your database, broker, or event store settings in a dedicated `conftest.py`
-and use `DomainFixture` to manage the lifecycle:
+your database, broker, or event store settings in
+`tests/integration/conftest.py` and use `DomainFixture` to manage the lifecycle.
+[Custom domain configuration](./fixtures-and-patterns.md#custom-domain-configuration)
+has the `conftest.py`. The override changes the one `domain.config` that every
+test shares, so run the integration folder in its own pytest run, as the
+commands in [Separating integration tests](#separating-integration-tests) show.
+
+The feature files below start with a step that the same `conftest.py` defines:
 
 ```python
 # fragment
-# tests/integration/conftest.py
-import pytest
-from pytest_bdd import given
-
-from protean.integrations.pytest import DomainFixture
-
-from myapp import domain
-
-
-@pytest.fixture(scope="session")
-def app_fixture():
-    domain.config["databases"]["default"] = {
-        "provider": "postgresql",
-        "database_uri": "postgresql://postgres:postgres@localhost:5432/myapp_test",
-    }
-    domain.config["brokers"]["default"] = {
-        "provider": "redis",
-        "URI": "redis://localhost:6379/0",
-    }
-    domain.config["event_processing"] = "sync"
-    domain.config["command_processing"] = "sync"
-
-    fixture = DomainFixture(domain)
-    fixture.setup()    # domain.init() + create schema
-    yield fixture
-    fixture.teardown()  # drop schema
-
-
-@pytest.fixture(autouse=True)
-def _ctx(app_fixture):
-    with app_fixture.domain_context():  # resets all data on exit
-        yield
-
-
-@given("the domain is initialized")
-def domain_initialized():
-    pass
+--8<-- "guides/testing/integration-tests/integration/conftest.py:domain_step"
 ```
-
-!!!note
-    `DomainFixture.setup()` calls `domain.init()` and creates database
-    tables for all configured providers. `teardown()` drops them.
-    `domain_context()` resets all data (providers, brokers, event store)
-    after each test. The same application code and domain elements are
-    used, only the infrastructure changes.
-
-The override writes to the one `domain.config` that every test shares, and
-nothing restores it. In a single `pytest` run, tests outside
-`tests/integration/` that run after this fixture also use PostgreSQL and
-Redis. Run the integration folder in its own pytest run, as the commands in
-[Separating integration tests](#separating-integration-tests) show.
 
 ## Using Server Test Mode
 
@@ -276,38 +233,9 @@ tests/
     [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for the
     complete setup.
 
-For projects that need finer-grained control or want to switch individual
-adapters independently, use environment variables to switch configuration.
-This fixture goes in `tests/integration/conftest.py`, and `domain` is your
-application's domain (`from myapp import domain`):
-
-```python
-# fragment
---8<-- "guides/testing/integration-tests/integration/conftest.py:conftest"
-```
-
-Then switch adapters from the command line:
-
-```shell
-# Default: in-memory
-pytest tests/integration/
-
-# With PostgreSQL
-TEST_DB=postgresql DATABASE_URL=postgresql://localhost/myapp_test pytest tests/integration/
-
-# With SQLite
-TEST_DB=sqlite pytest tests/integration/
-```
-
-The integration feature files and step definitions then run unchanged against
-whichever adapter `TEST_DB` names. The domain logic is identical, only the
-infrastructure changes.
-
-## Per-Test Data Cleanup
-
-`DomainFixture.domain_context()` automatically resets data in all providers,
-brokers, and the event store after each test. If you use the recommended
-`_ctx` fixture pattern above, **no additional cleanup fixture is needed**.
+To switch one adapter at a time, pick it from an environment variable. See
+[Integration-Ready conftest.py](./fixtures-and-patterns.md#integration-ready-conftestpy).
+The feature files and step definitions run unchanged against each adapter.
 
 ## Coverage Reporting
 
@@ -323,10 +251,5 @@ pytest --cov=myapp --cov-append --cov-report=html tests/integration/
 coverage report --fail-under=100
 ```
 
-Exclude setup files from coverage in your `pyproject.toml`:
-
-```toml
-[tool.coverage.run]
-source = ["myapp"]
-omit = ["myapp/__init__.py", "myapp/config.py"]
-```
+[Coverage reporting](./fixtures-and-patterns.md#coverage-reporting) shows how to
+leave setup files out of the measurement.

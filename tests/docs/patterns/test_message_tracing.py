@@ -58,32 +58,19 @@ def test_endpoint_generates_a_correlation_id_when_the_header_is_missing(
     assert placed.metadata.domain.correlation_id == generated
 
 
-def test_causation_api_walks_up_down_and_builds_the_tree(example, client):
+def test_the_event_handler_reserves_the_stock_of_a_placed_order(example, client):
     order_id = _place_through_api(client, "req-abc-123")
+
     Engine(example.domain, test_mode=True).run()
-    placed = _order_messages(example, order_id)[0]
 
-    chain, _, _ = example.explain(placed, placed, "req-abc-123")
-    assert [m.metadata.headers.type for m in chain] == [
-        "MyApp.PlaceOrder.v1",
+    messages = _order_messages(example, order_id)
+    assert [m.metadata.headers.type for m in messages] == [
         "MyApp.OrderPlaced.v1",
-    ]
-    place_order = chain[0]
-    assert placed.metadata.domain.causation_id == place_order.metadata.headers.id
-
-    _, effects, root = example.explain(placed, place_order, "req-abc-123")
-    assert [m.metadata.headers.type for m in effects] == [
-        "MyApp.OrderPlaced.v1",
-        "MyApp.ReserveInventory.v1",
         "MyApp.InventoryReserved.v1",
     ]
-    assert all(m.metadata.domain.correlation_id == "req-abc-123" for m in effects)
-    assert root.message_type == "MyApp.PlaceOrder.v1"
-    (placed_node,) = root.children
-    assert placed_node.message_type == "MyApp.OrderPlaced.v1"
-    assert [c.message_type for c in placed_node.children] == [
-        "MyApp.ReserveInventory.v1"
-    ]
+    assert {m.metadata.domain.correlation_id for m in messages} == {"req-abc-123"}
+    order = example.domain.repository_for(example.Order).get(order_id)
+    assert order.status == "RESERVED"
 
 
 def _confirmations(example, order_id):
@@ -147,33 +134,3 @@ def test_engine_delivers_a_broker_message_to_the_subscriber(example, client):
 
     (confirmed,) = _confirmations(example, order_id)
     assert confirmed.metadata.domain.correlation_id == "pay-777"
-
-
-def test_dsl_records_a_generated_correlation_id_and_the_commands_id(example):
-    result = example.place_order_with_generated_ids()
-
-    (event,) = result.events
-    store = example.domain.event_store
-    (command,) = [
-        m
-        for m in store.trace_causation(event._metadata.headers.id)
-        if m.metadata.headers.type == "MyApp.PlaceOrder.v1"
-    ]
-    assert event._metadata.domain.causation_id == command.metadata.headers.id
-    assert command.metadata.domain.correlation_id == (
-        event._metadata.domain.correlation_id
-    )
-
-
-def test_dsl_forwarded_correlation_id_groups_both_commands(example):
-    first = example.place_order_with_generated_ids()
-    corr_id = first.events[0]._metadata.domain.correlation_id
-
-    result = example.reserve_in_the_same_operation(first)
-
-    assert result.events.types == [example.InventoryReserved]
-    assert result.aggregate.status == "RESERVED"
-    assert [e._metadata.domain.correlation_id for e in result.all_events] == [
-        corr_id,
-        corr_id,
-    ]

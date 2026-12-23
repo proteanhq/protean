@@ -97,40 +97,7 @@ The `domain.toml` configuration file supports environment-specific sections
 that are deep-merged on top of the base configuration when `PROTEAN_ENV` is set:
 
 ```toml
-# Base configuration (development)
-[databases.default]
-provider = "postgresql"
-database_uri = "postgresql://localhost/myapp_local"
-
-[event_store]
-provider = "message_db"
-database_uri = "postgresql://localhost:5433/message_store"
-
-[brokers.default]
-provider = "redis"
-URI = "redis://localhost:6379/0"
-
-# Test overlay: separate database, sync processing
-[test]
-event_processing = "sync"
-command_processing = "sync"
-
-[test.databases.default]
-database_uri = "postgresql://localhost/myapp_test"
-
-# Memory overlay: all in-memory adapters
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.event_store]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
+--8<-- "patterns/dual-mode-testing/domain.toml"
 ```
 
 When `PROTEAN_ENV=memory`, the `[memory]` section is deep-merged on top of
@@ -163,31 +130,12 @@ shell wins over the option and over its `test` default. Run
 
 ### Step 1: Add the `[memory]` Overlay to `domain.toml`
 
-Append to your existing `domain.toml`:
+Append the `[memory]` section of the [overlay file](#2-environment-overlays-in-domaintoml)
+above to your existing `domain.toml`.
 
-```toml
-# ──────────────────────────────────────────────
-# Memory overrides (PROTEAN_ENV=memory)
-# Fast in-memory adapters for quick test feedback.
-# No Docker, PostgreSQL, Redis, or Message DB required.
-# ──────────────────────────────────────────────
-[memory]
-event_processing = "sync"
-command_processing = "sync"
-
-[memory.databases.default]
-provider = "memory"
-
-[memory.event_store]
-provider = "memory"
-
-[memory.brokers.default]
-provider = "inline"
-```
-
-If your application has multiple bounded contexts, add this block to each
-domain's `domain.toml`. The block is identical across domains since memory
-adapters need no domain-specific configuration.
+If your application has multiple bounded contexts, add the section to each
+domain's `domain.toml`. It is identical across domains, because memory adapters
+need no domain-specific configuration.
 
 ### Step 2: Run Tests in Memory Mode
 

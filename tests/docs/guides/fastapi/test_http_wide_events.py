@@ -51,11 +51,6 @@ def test_every_request_emits_one_wide_event_with_the_request_envelope(http_event
     assert event.user_agent == "testclient"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The middleware writes the wide event after the domain context is "
-    "popped, so the correlation filter Protean installs blanks the id",
-)
 def test_the_correlation_id_survives_the_handler_that_auto_configuration_installs(
     caplog,
 ):

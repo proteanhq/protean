@@ -96,7 +96,9 @@ After chaining:
 | `Order.from_events([e1, e2])` | Unit testing aggregate logic directly, without the command pipeline. |
 
 Both patterns coexist. Event-based `given()` gives you precise control over the
-aggregate's history. Command chaining gives lifecycle-level testing.
+aggregate's history. Its fixtures need an update when the aggregate changes
+which events a command raises. Command chaining gives lifecycle-level testing,
+and a chained test keeps working through that change.
 
 ## Asserting Outcomes
 
@@ -222,6 +224,44 @@ prior successful commands:
 --8<-- "guides/testing/event-sourcing-tests/001/domain.py:rejection_mid_chain"
 ```
 
+## Process Managers and Projections
+
+`given()` also tests a process manager and a projection. Both run the events you
+pass and need no command. The examples add these elements to the domain above:
+
+??? example "The process manager and the projection under test"
+
+    ```python
+    # fragment
+    --8<-- "guides/testing/event-sourcing-tests/ordering_es/__init__.py:process_manager"
+    --8<-- "guides/testing/event-sourcing-tests/ordering_es/__init__.py:projection"
+    ```
+
+### Testing a Process Manager
+
+Pass the process manager class first, and then the events it reacts to:
+
+```python
+# fragment
+--8<-- "guides/testing/event-sourcing-tests/002/domain.py:process_manager"
+```
+
+The result gives you the state of the process manager, `transition_count` and
+`is_complete`.
+
+### Testing a Projection
+
+Pass only events, then name the projection and the record to load in `.then()`.
+The events go through their projectors and event handlers first:
+
+```python
+# fragment
+--8<-- "guides/testing/event-sourcing-tests/002/domain.py:projection"
+```
+
+`.has()` compares the record's fields, and fails the test when a value differs
+or the record is missing.
+
 ## Test Setup
 
 ### conftest.py for Event-Sourced Tests
@@ -247,44 +287,6 @@ Define reusable event fixtures for your aggregate's history in the same
 # fragment
 --8<-- "guides/testing/event-sourcing-tests/conftest.py:event_fixtures"
 ```
-
-## Design Notes
-
-### Why Integration Tests, Not Unit Tests
-
-`.process(command)` calls `domain.process()`. The same entry point as
-production code. Nothing is mocked. This gives you confidence that the full
-pipeline works correctly: command handler routing, aggregate loading from the
-event store, business method execution, event raising, and persistence.
-
-### Why `__getattr__` Proxy
-
-`order.status` works because `AggregateResult.__getattr__` delegates to
-the underlying aggregate. This keeps tests reading like domain language
-rather than test infrastructure.
-
-### Why EventLog Uses Python Operators
-
-`in` for presence, `[]` for access, `len` for count, `bool` for truthiness,
-`for` for iteration. No `.has_event()`, no `.event_count()`, no custom
-assertion methods. Python's built-in operators carry the meaning.
-
-### Why Multi-Command Chaining
-
-Event-based `given(Order, e1, e2)` requires hand-crafting events that
-encode knowledge of the aggregate's internal event structure. If the
-aggregate changes which events a command produces, all fixtures break.
-
-Multi-command chaining uses the real pipeline to build up state, so tests
-describe the user journey in terms of commands (the public API). If
-aggregate internals change, chained tests survive untouched.
-
-### Location at `protean.testing`
-
-Following the convention of `django.test`, `flask.testing`, and
-`unittest.mock`, a top-level testing module for test utilities. Separate from
-`protean.integrations.pytest`, which holds the pytest plugin and the fixture
-lifecycle manager (`DomainFixture`).
 
 ## API Reference
 

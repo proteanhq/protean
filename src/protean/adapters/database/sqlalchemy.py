@@ -61,9 +61,14 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.sql.elements import Grouping
+from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
 
-from protean.core.database_model import BaseDatabaseModel
+from protean.core.database_model import (
+    BaseDatabaseModel,
+    declared_attribute_names,
+    string_renames,
+)
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
 from protean.core.index import Index as ProteanIndex
 from protean.core.queryset import ResultSet
@@ -518,7 +523,8 @@ def _checked_identity_field(
     Returns ``None`` for an abstract element, an element of an event-sourced
     aggregate, an element with no identifier, an identifier the database
     assigns, and an element whose custom database model for ``provider``
-    declares the identity column.
+    declares the identity column. A column that only renames the identity
+    takes the field's type, so its field is checked.
     """
     meta = element_cls.meta_
     cluster = getattr(meta, "aggregate_cluster", None) or element_cls
@@ -541,7 +547,9 @@ def _checked_identity_field(
     if (
         custom_model is not None
         and attribute_name is not None
-        and isinstance(vars(custom_model).get(attribute_name), Column)
+        and _declares_column_type(
+            vars(custom_model).get(attribute_name), attribute_name
+        )
     ):
         return None
 
@@ -942,7 +950,7 @@ def _index_dialect_kwargs(
     index: ProteanIndex,
     name: str,
     column_for: Callable[[str], typing.Any],
-    attr_for: dict[str, str],
+    column_names: Mapping[str, str],
     dialect_name: str,
     owner_name: str,
     warn: bool = True,
@@ -971,7 +979,7 @@ def _index_dialect_kwargs(
     if index.include:
         if dialect_name in _INCLUDE_INDEX_DIALECTS:
             kwargs[f"{dialect_name}_include"] = [
-                attr_for.get(f, f) for f in index.include
+                column_names.get(f, f) for f in index.include
             ]
         elif warn:
             logger.warning(
@@ -1000,7 +1008,7 @@ def _raw_indexes_of(table: Table) -> list[RawIndex]:
 def _make_sa_indexes(
     declared: typing.Any,
     column_for: Callable[[str], typing.Any],
-    attr_for: dict[str, str],
+    column_names: Mapping[str, str],
     table_name: str,
     dialect_name: str,
     owner_name: str,
@@ -1008,7 +1016,8 @@ def _make_sa_indexes(
     """Translate ``Index`` declarations into SQLAlchemy indexes.
 
     ``column_for`` resolves a field to its column, so the mapped model and the
-    DDL renderer both use this function.
+    DDL renderer both use this function. ``column_names`` maps a field to the
+    name of that column in the table.
     """
     sa_indexes: list[SAIndex] = []
 
@@ -1022,7 +1031,7 @@ def _make_sa_indexes(
             for f in index.fields
         ]
         kwargs = _index_dialect_kwargs(
-            index, name, column_for, attr_for, dialect_name, owner_name
+            index, name, column_for, column_names, dialect_name, owner_name
         )
         sa_indexes.append(SAIndex(name, *columns, **kwargs))
 
@@ -1185,11 +1194,11 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
 
     entity_cls = model_cls.__dict__["meta_"].part_of
     table = model_cls.__table__
-    attr_for = _attribute_map(entity_cls)
+    column_names = _index_column_names(entity_cls, model_cls.__mapper__.columns)
     max_length = _max_identifier_length(engine_dialect)
 
     def column_for(field_name: str) -> typing.Any:
-        return table.c[attr_for.get(field_name, field_name)]
+        return table.c[column_names.get(field_name, field_name)]
 
     for index in getattr(entity_cls.meta_, "indexes", ()) or ():
         if not isinstance(index, ProteanIndex):
@@ -1220,7 +1229,7 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
             index,
             name,
             column_for,
-            attr_for,
+            column_names,
             dialect_name,
             entity_cls.__name__,
             warn=False,
@@ -1388,6 +1397,24 @@ def _attribute_map(entity_cls: typing.Any) -> dict[str, str]:
     return {
         name: field_obj.attribute_name or name
         for name, field_obj in fields(entity_cls).items()
+    }
+
+
+def _index_column_names(
+    entity_cls: typing.Any, declared: Mapping[str, typing.Any]
+) -> dict[str, str]:
+    """Map each name an index may use to the name of its column in the table.
+
+    An index may name a declared field or the persisted attribute behind it.
+    ``declared`` holds the model's columns, keyed by attribute name. An
+    attribute with no named column there keeps its own name.
+    """
+    attribute_for = {name: name for name in attributes(entity_cls)}
+    attribute_for.update(_attribute_map(entity_cls))
+    return {
+        name: getattr(_declared_column(declared.get(attribute)), "name", None)
+        or attribute
+        for name, attribute in attribute_for.items()
     }
 
 
@@ -2082,7 +2109,7 @@ def _build_sa_indexes(
     sa_indexes = _make_sa_indexes(
         declared,
         column_for,
-        attr_for,
+        _index_column_names(entity_cls, vars(model_cls)),
         model_cls.derive_schema_name(),
         dialect_name,
         entity_cls.__name__,
@@ -2114,6 +2141,18 @@ def _index_ddl_table_name(entity_cls: typing.Any, model_cls: typing.Any) -> str:
     return str(entity_cls.meta_.schema_name or entity_cls.derive_schema_name())
 
 
+def _index_field_names(declared: typing.Any) -> set[str]:
+    """Return every field the portable indexes use as a key, include or filter."""
+    referenced: set[str] = set()
+    for index in declared:
+        if isinstance(index, ProteanIndex):
+            referenced.update(index.fields)
+            referenced.update(index.include)
+            if index.where is not None:
+                referenced.update(_q_field_names(index.where))
+    return referenced
+
+
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     """Render an entity's index declarations to ``CREATE INDEX`` DDL strings.
 
@@ -2125,11 +2164,12 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     In an active domain context, the function reads the database model
     registered for the dialect's database type, or a model registered with no
     database type. The model's ``schema_name`` names the table and the default
-    index names, and the model's raw indexes whose dialect is exactly
-    ``dialect_name`` follow the entity's portable indexes. The ``mariadb``
-    dialect reads the ``mysql`` model and renders only its ``mariadb`` raw
-    indexes. With no context, or no such model, the table
-    name is the entity's schema name and no raw index is rendered.
+    index names, and each index names a renamed column by its stored name. The
+    model's raw indexes whose dialect is exactly ``dialect_name`` follow the
+    entity's portable indexes. The ``mariadb`` dialect reads the ``mysql``
+    model and renders only its ``mariadb`` raw indexes. With no context, or no
+    such model, the table name is the entity's schema name and no raw index is
+    rendered.
 
     Returns:
         One statement per portable index of the entity, then one per raw index
@@ -2167,29 +2207,28 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     ):
         _check_mssql_index_key_columns(declared, entity_cls)
 
-    attr_for = _attribute_map(entity_cls)
+    column_names = _index_column_names(
+        entity_cls, vars(model_cls) if model_cls is not None else {}
+    )
     table_name = _index_ddl_table_name(entity_cls, model_cls)
-
-    referenced: set[str] = set()
-    for index in declared:
-        if isinstance(index, ProteanIndex):
-            referenced.update(index.fields)
-            referenced.update(index.include)
-            if index.where is not None:
-                referenced.update(_q_field_names(index.where))
 
     metadata = MetaData()
     columns = {
-        field: Column(attr_for.get(field, field), sa_types.String())
-        for field in referenced
+        field: Column(column_names.get(field, field), sa_types.String())
+        for field in _index_field_names(declared)
     }
     table = Table(table_name, metadata, *columns.values())
 
     def column_for(field_name: str) -> typing.Any:
-        return table.c[attr_for.get(field_name, field_name)]
+        return table.c[column_names.get(field_name, field_name)]
 
     sa_indexes = _make_sa_indexes(
-        declared, column_for, attr_for, table_name, dialect_name, entity_cls.__name__
+        declared,
+        column_for,
+        column_names,
+        table_name,
+        dialect_name,
+        entity_cls.__name__,
     )
 
     # ``dialect_name`` is checked against the core constant above, and the
@@ -2608,19 +2647,17 @@ def _refuse_mssql_unbounded_key(
         )
 
 
-def _build_column(
+def _derived_column_type(
     field_obj: typing.Any,
+    col_args: dict[str, typing.Any],
     attribute_name: str,
     entity_cls: typing.Any,
     dialect_name: str,
-    required: bool,
-) -> Column[typing.Any]:
-    """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
+) -> typing.Any:
+    """Return the column type ``dialect_name`` stores ``field_obj`` in.
 
-    ``field_obj`` is the field itself, already unwrapped from any
-    ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
-    The column is NOT NULL when ``required`` is true or the field is the
-    identifier.
+    ``col_args`` holds the ``primary_key``, ``nullable`` and ``unique`` of the
+    column.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -2637,19 +2674,6 @@ def _build_column(
 
     if not sa_type_cls:
         sa_type_cls = sa_types.String
-
-    col_args: dict[str, typing.Any] = {
-        "primary_key": field_obj.identifier,
-        # PostgreSQL, MySQL and SQL Server store a primary key as NOT NULL.
-        # SQLite accepts a NULL key unless the column says NOT NULL.
-        "nullable": not required and not field_obj.identifier,
-        "unique": field_obj.unique,
-    }
-    if field_obj.identifier:
-        # The database assigns a key only for ``Auto(increment=True)``. Left
-        # to SQLAlchemy's default, any integer key becomes IDENTITY on SQL
-        # Server, which rejects the value the domain supplies.
-        col_args["autoincrement"] = bool(getattr(field_obj, "increment", False))
 
     type_kwargs = _column_type_kwargs(
         field_obj, sa_type_cls, resolved_type, dialect_name
@@ -2698,10 +2722,56 @@ def _build_column(
         sa_type_cls = _StoredInterval
         type_kwargs["impl"] = mssql.DATETIME2()  # type: ignore[no-untyped-call]
 
-    column_type = _with_utc_storage(
+    return _with_utc_storage(
         sa_type_cls(*type_args, **type_kwargs),
         dialect_name=dialect_name,
         resolved_type=resolved_type,
+    )
+
+
+def _build_column(
+    field_obj: typing.Any,
+    attribute_name: str,
+    entity_cls: typing.Any,
+    dialect_name: str,
+    required: bool,
+    declared: Column[typing.Any] | None = None,
+) -> Column[typing.Any]:
+    """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
+
+    ``field_obj`` is the field itself, already unwrapped from any
+    ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
+    The column is NOT NULL when ``required`` is true or the field is the
+    identifier. The type, ``nullable`` and ``unique`` that ``declared`` states
+    replace the ones the field would give.
+
+    Raises:
+        IncorrectUsageError: The dialect cannot store the field as a key
+            column, and ``declared`` states no type.
+    """
+    col_args: dict[str, typing.Any] = {
+        "primary_key": field_obj.identifier,
+        # PostgreSQL, MySQL and SQL Server store a primary key as NOT NULL.
+        # SQLite accepts a NULL key unless the column says NOT NULL.
+        "nullable": not required and not field_obj.identifier,
+        "unique": field_obj.unique,
+    }
+    if field_obj.identifier:
+        # The database assigns a key only for ``Auto(increment=True)``. Left
+        # to SQLAlchemy's default, any integer key becomes IDENTITY on SQL
+        # Server, which rejects the value the domain supplies.
+        col_args["autoincrement"] = bool(getattr(field_obj, "increment", False))
+
+    if declared is not None:
+        if declared._user_defined_nullable is not NULL_UNSPECIFIED:
+            col_args["nullable"] = declared.nullable
+        if declared.unique is not None:
+            col_args["unique"] = declared.unique
+        if not isinstance(declared.type, sa_types.NullType):
+            return Column(declared.type, **col_args)
+
+    column_type = _derived_column_type(
+        field_obj, col_args, attribute_name, entity_cls, dialect_name
     )
     return Column(column_type, **col_args)
 
@@ -2710,30 +2780,73 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
     """Set a ``Column`` on ``model_cls`` for every field of its entity.
 
     A field whose attribute ``model_cls`` already declares keeps that
-    declaration.
+    declaration. A declared ``Column`` that renames its attribute takes each
+    trait it leaves out from the column the field would get.
     """
     entity_cls = model_cls.__dict__["meta_"].part_of
+    dialect_name = model_cls.__dict__["engine"].dialect.name
     for field_obj in attributes(entity_cls).values():
         # ``attribute_name`` is ``None`` only on an unbound Field, and
         # ``attributes()`` returns only bound fields.
         attribute_name = field_obj.attribute_name or field_obj.field_name
         assert attribute_name is not None
 
-        if attribute_name not in model_cls.__dict__:
-            required = field_obj.required
-            if isinstance(field_obj, _ShadowField):
-                required = field_obj.stored_required
-                field_obj = field_obj.field_obj
+        declared = model_cls.__dict__.get(attribute_name)
+        if declared is not None and not _is_renaming_column(declared, attribute_name):
+            continue
 
-            dialect_name = model_cls.__dict__["engine"].dialect.name
-            column = _build_column(
-                field_obj,
-                attribute_name,
-                entity_cls,
-                dialect_name,
-                required,
-            )
+        required = field_obj.required
+        if isinstance(field_obj, _ShadowField):
+            required = field_obj.stored_required
+            field_obj = field_obj.field_obj
+        if declared is not None:
+            declared = _declared_column(declared)
+        column = _build_column(
+            field_obj, attribute_name, entity_cls, dialect_name, required, declared
+        )
+        if declared is None:
             setattr(model_cls, attribute_name, column)
+        else:
+            _fill_unstated_traits(declared, column)
+
+
+def _declared_column(value: typing.Any) -> typing.Any:
+    """Return the ``Column`` an ``orm.mapped_column()`` wraps, or ``value`` itself."""
+    return value.column if isinstance(value, orm.MappedColumn) else value
+
+
+def _is_renaming_column(value: typing.Any, attribute_name: str) -> bool:
+    """Return whether ``value`` is a ``Column`` or ``orm.mapped_column()`` whose name differs from ``attribute_name``."""
+    column = _declared_column(value)
+    return isinstance(column, Column) and column.name not in (None, attribute_name)
+
+
+def _declares_column_type(value: typing.Any, attribute_name: str) -> bool:
+    """Return whether ``value`` is a declared column that takes no type from the field."""
+    column = _declared_column(value)
+    return isinstance(column, Column) and not (
+        _is_renaming_column(value, attribute_name)
+        and isinstance(column.type, sa_types.NullType)
+    )
+
+
+def _fill_unstated_traits(
+    declared: Column[typing.Any], derived: Column[typing.Any]
+) -> None:
+    """Copy onto ``declared`` each trait of ``derived`` that ``declared`` leaves out.
+
+    The traits are the type, with its length, NOT NULL and UNIQUE. A primary
+    key on ``derived`` always makes ``declared`` a primary key.
+    """
+    if isinstance(declared.type, sa_types.NullType):
+        declared.type = derived.type
+    if declared._user_defined_nullable is NULL_UNSPECIFIED:
+        declared.nullable = derived.nullable
+    if declared.unique is None:
+        declared.unique = derived.unique
+    if derived.primary_key and not declared.primary_key:
+        declared.primary_key = True
+        declared.autoincrement = derived.autoincrement
 
 
 class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
@@ -2817,6 +2930,38 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     @override
     def __tablename__(cls) -> str:
         return cls.derive_schema_name()
+
+    @classmethod
+    @override
+    def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+        """Read ``name = sa.Column("full_name")`` or ``orm.mapped_column("full_name")`` as a rename of ``name``.
+
+        A ``Column`` with no name, such as ``sa.Column(sa.Text)``, declares a
+        type and reports no rename.
+        """
+        return {
+            name: _declared_column(value).name
+            for name in declared_attribute_names(model_cls)
+            if _is_renaming_column(value := vars(model_cls)[name], name)
+        }
+
+    @classmethod
+    @override
+    def _check_declarations(cls, model_cls: type[BaseDatabaseModel]) -> None:
+        """Refuse a string attribute, the rename form of the memory and Elasticsearch models.
+
+        Raises:
+            IncorrectUsageError: ``model_cls`` declares a string. The table
+                would have no column for that attribute.
+        """
+        strings = string_renames(model_cls)
+        if strings:
+            name, stored = next(iter(sorted(strings.items())))
+            raise IncorrectUsageError(
+                f"Database Model `{model_cls.__name__}` declares "
+                f'`{name} = "{stored}"`, which a SQLAlchemy model cannot '
+                f'store. Rename the column with `{name} = sa.Column("{stored}")`.'
+            )
 
     @classmethod
     @override
@@ -3731,6 +3876,8 @@ class SADatabase(
     _table_sources: list[Callable[[], Iterable[Table]]]
     _table_copy_lock: threading.Lock
 
+    database_model_class = SqlalchemyModel
+
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
@@ -4162,15 +4309,19 @@ class SADatabase(
 
     @override
     def drop_schema(self) -> None:
+        # Reading the property registers the tables. ``_metadata`` holds none
+        # until something has read it or built the model classes.
+        metadata = self.metadata
+
         conn = self._engine.connect()
         try:
             transaction = conn.begin()
-            self._metadata.drop_all(conn)
+            metadata.drop_all(conn)
             transaction.commit()
         finally:
             conn.close()
 
-        self._metadata.clear()
+        metadata.clear()
 
     @override
     def model_for(
@@ -4200,13 +4351,14 @@ class SADatabase(
             # guard proves it is a class at runtime.
             return typing.cast(type, database_model_cls)
         else:
-            # SQLAlchemy assigns a ``Column`` to one table only, so the new class
-            # gets deep copies: https://stackoverflow.com/a/62528033/1858466
+            # SQLAlchemy assigns a ``Column``, or the one a ``MappedColumn``
+            # wraps, to one table only, so the new class gets deep copies:
+            # https://stackoverflow.com/a/62528033/1858466
             columns = copy.deepcopy(
                 {
                     key: value
                     for key, value in vars(database_model_cls).items()
-                    if isinstance(value, Column)
+                    if isinstance(value, (Column, orm.MappedColumn))
                 }
             )
 
@@ -4221,7 +4373,7 @@ class SADatabase(
                     "__weakref__",
                     "__annotations__",
                 ]
-                and not isinstance(value, Column)
+                and not isinstance(value, (Column, orm.MappedColumn))
             }
 
             custom_attrs = {**custom_attrs, **columns}

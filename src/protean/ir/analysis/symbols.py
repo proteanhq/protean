@@ -770,22 +770,30 @@ def _parameter_names(method: FunctionNode) -> set[str]:
     return {param.arg for param in params}
 
 
+def definition_expressions(
+    node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef,
+) -> list[ast.expr]:
+    """Return what the enclosing scope evaluates to define ``node``, in order.
+
+    Annotations are left out: a ``__future__`` import or a newer Python leaves
+    them unevaluated, and the node shows neither.
+    """
+    if isinstance(node, ast.ClassDef):
+        keywords = (keyword.value for keyword in node.keywords)
+        return [*node.decorator_list, *node.bases, *keywords]
+    decorators = [] if isinstance(node, ast.Lambda) else node.decorator_list
+    kw_defaults = (default for default in node.args.kw_defaults if default is not None)
+    return [*decorators, *node.args.defaults, *kw_defaults]
+
+
 def _enclosing_scope_parts(
     node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef,
 ) -> list[ast.expr]:
     """Return the parts of a nested scope node that run in the scope enclosing it."""
-    parts: list[ast.expr] = []
-    if isinstance(node, ast.ClassDef):
-        parts.extend(node.decorator_list)
-        parts.extend(node.bases)
-        parts.extend(keyword.value for keyword in node.keywords)
+    parts = definition_expressions(node)
+    if isinstance(node, (ast.ClassDef, ast.Lambda)):
         return parts
     args = node.args
-    parts.extend(args.defaults)
-    parts.extend(default for default in args.kw_defaults if default is not None)
-    if isinstance(node, ast.Lambda):
-        return parts
-    parts.extend(node.decorator_list)
     every_arg = [*args.posonlyargs, *args.args, *args.kwonlyargs]
     every_arg.extend(arg for arg in (args.vararg, args.kwarg) if arg is not None)
     parts.extend(arg.annotation for arg in every_arg if arg.annotation is not None)

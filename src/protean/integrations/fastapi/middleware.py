@@ -92,7 +92,9 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     ``protean.access.http`` logger. The level is INFO for 2xx and 3xx, WARNING for
     4xx and ERROR for 5xx. The event carries the request method, path, status and
     duration, the commands dispatched during the request, and the request and
-    correlation IDs.
+    correlation IDs. Its correlation ID is the one in the response header. The
+    ``protean.access`` events of handlers that run in the request's domain context
+    carry the same request ID.
 
     Args:
         app: The ASGI application, which Starlette passes in.
@@ -258,6 +260,8 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                 # ``g.correlation_id``. Domain wide events inherit the same ID
                 # from message metadata.
                 g.correlation_id = correlation_id
+                # ``access_log_handler`` adds this ID to the domain wide events.
+                g._http_request_id = request_id
                 g._http_commands_dispatched = commands_dispatched
                 g._http_wide_event_extras = http_extras
 
@@ -285,36 +289,40 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                 assert correlation_id is not None
                 used_id: str = getattr(g, "used_correlation_id", None) or correlation_id
                 response.headers[_CORRELATION_HEADER] = used_id
+                # The records below carry the ID that the response reports.
+                # ``ProteanCorrelationFilter`` reads it from ``g``, so they are
+                # logged before the domain context closes.
+                correlation_id = g.correlation_id = used_id
 
-        if emit_wide_event:
-            duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
-            # The structlog contextvars hold the parent task's bindings, and
-            # ``http_extras`` holds the endpoint task's ``bind_event_context``
-            # bindings. The endpoint task's values win on a conflict.
-            app_context = {
-                **structlog.contextvars.get_contextvars(),
-                **http_extras,
-            }
-            self._emit_http_wide_event(
-                request=request,
-                response=response,
-                status_code=status_code,
-                duration_ms=duration_ms,
-                request_id=request_id,
-                correlation_id=correlation_id,
-                commands_dispatched=commands_dispatched,
-                error_info=error_info,
-                app_context=app_context,
-                config=http_config,
-            )
-        elif error_info is not None:
-            # No wide event records the error, so log it here.
-            logging.getLogger(__name__).error(
-                "Unhandled error in %s %s",
-                request.method,
-                request.url.path,
-                exc_info=(type(error_info), error_info, error_info.__traceback__),
-            )
+            if emit_wide_event:
+                duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
+                # The structlog contextvars hold the parent task's bindings, and
+                # ``http_extras`` holds the endpoint task's ``bind_event_context``
+                # bindings. The endpoint task's values win on a conflict.
+                app_context = {
+                    **structlog.contextvars.get_contextvars(),
+                    **http_extras,
+                }
+                self._emit_http_wide_event(
+                    request=request,
+                    response=response,
+                    status_code=status_code,
+                    duration_ms=duration_ms,
+                    request_id=request_id,
+                    correlation_id=correlation_id,
+                    commands_dispatched=commands_dispatched,
+                    error_info=error_info,
+                    app_context=app_context,
+                    config=http_config,
+                )
+            elif error_info is not None:
+                # No wide event records the error, so log it here.
+                logging.getLogger(__name__).error(
+                    "Unhandled error in %s %s",
+                    request.method,
+                    request.url.path,
+                    exc_info=(type(error_info), error_info, error_info.__traceback__),
+                )
 
         return response
 

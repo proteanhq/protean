@@ -69,8 +69,12 @@ In production, use the Redis cache:
 --8<-- "adapters/cache/index/redis.toml"
 ```
 
-`${REDIS_URL|...}` reads the URI from the `REDIS_URL` environment
-variable, and uses the value after `|` when it is not set.
+See [Environment variables](../../configuration/index.md#environment-variables)
+for the `${NAME|default}` syntax.
+
+Protean uses the `default` cache unless an element names another one. When the
+file defines no `default` cache, Protean provides one that uses the memory
+provider.
 
 ### Configuration Options
 
@@ -217,16 +221,13 @@ declares `PATTERN_MATCH` also subclasses `CachePatternPort`. The
 each, and [Write a Cache Adapter](../../../guides/write-an-adapter/cache.md)
 walks through a complete adapter.
 
-## Configuring a cache
+## Operating guidance
 
-1. **Rely on the `default` cache**: Protean uses it unless an element names
-   another cache. When the file defines no `default` cache, Protean provides
-   one that uses the memory provider.
-2. **Set appropriate TTLs**: Balance freshness against cache hit rate.
+1. **Set appropriate TTLs**: Balance freshness against cache hit rate.
    Projections that change frequently need shorter TTLs.
-3. **Use Redis in production**: The memory cache is not suitable for
+2. **Use Redis in production**: The memory cache is not suitable for
    multi-process deployments or when data must survive restarts.
-4. **Monitor cache health**: Use `cache.ping()` in your health check
+3. **Monitor cache health**: Use `cache.ping()` in your health check
    endpoints.
 
 ## Related pages

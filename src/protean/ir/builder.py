@@ -18,11 +18,12 @@ from collections.abc import Callable, Iterator
 from datetime import datetime
 from enum import Enum
 from functools import partial
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from pydantic import BaseModel
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel, renamed_stored_names
 from protean.core.index import Index, RawIndex
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError
@@ -2190,6 +2191,10 @@ class IRBuilder:
         schema_name = getattr(cls.meta_, "schema_name", None)
         if schema_name is not None:
             entry["schema_name"] = schema_name
+
+        stored_names = renamed_stored_names(cast("type[BaseDatabaseModel]", cls))
+        if stored_names:
+            entry["stored_names"] = stored_names
 
         return dict(sorted(entry.items()))
 

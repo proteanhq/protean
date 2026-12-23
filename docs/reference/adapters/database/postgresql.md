@@ -145,8 +145,11 @@ generates internally, allowing you full customization.
 ```
 
 !!!note
-    The column names specified in the model should exactly match the attribute
-    names of the Aggregate or Entity it represents.
+    Each class attribute of the model takes the name of an attribute of the
+    Aggregate or Entity it represents. A column stores under that attribute
+    name unless it names another column, such as
+    `name = sa.Column("full_name")`. See
+    [Renaming a stored column](../../../guides/change-state/database-models.md#renaming-a-stored-column).
 
 ## Raw Queries
 

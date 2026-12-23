@@ -203,7 +203,7 @@ class InfrastructureManager:
         domain._require_event_store().clear()
 
     def drop_database(self) -> None:
-        """Drop all database tables of managed providers.
+        """Drop the domain's tables in every managed provider.
 
         Databases with ``managed = false`` are skipped. An event store that
         declares ``SCHEMA_MANAGEMENT`` drops its tables first, even in a database

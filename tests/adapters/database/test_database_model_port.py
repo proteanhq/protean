@@ -19,10 +19,11 @@ PORT_SIGNATURES = {
     "from_entity": ["entity"],
     "to_entity": ["item"],
     "to_records": ["items", "fields"],
+    "stored_names": [],
 }
 
 
-def test_the_port_declares_the_three_class_methods():
+def test_the_port_declares_the_four_class_methods():
     assert DatabaseModelPort.__abstractmethods__ == frozenset(PORT_SIGNATURES)
 
 

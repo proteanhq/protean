@@ -1,5 +1,3 @@
-# --8<-- [start:conftest]
-# tests/integration/conftest.py
 import os
 
 import pytest
@@ -39,12 +37,13 @@ def _ctx(app_fixture):
         yield
 
 
-# --8<-- [end:conftest]
-
-
+# --8<-- [start:domain_step]
 from pytest_bdd import given
 
 
 @given("the domain is initialized")
 def domain_initialized():
     """The app_fixture above has already initialized the domain."""
+
+
+# --8<-- [end:domain_step]

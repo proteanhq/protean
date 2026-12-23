@@ -56,12 +56,8 @@ pytestmark = pytest.mark.no_test_domain
 SNIPPET_BASES = (REPO_ROOT / "docs_src", REPO_ROOT / "examples")
 
 # Folders the child interpreter imports from, ahead of everything else. A
-# tutorial page imports the ``bookshelf`` package its chapters build, and the
-# message-enrichment page's ``domain.py`` block imports from ``saasapp``.
-PYTHONPATH = (
-    REPO_ROOT / "docs_src" / "guides" / "getting-started" / "tutorial",
-    REPO_ROOT / "docs_src" / "patterns" / "message-enrichment",
-)
+# tutorial page imports the ``bookshelf`` package its chapters build.
+PYTHONPATH = (REPO_ROOT / "docs_src" / "guides" / "getting-started" / "tutorial",)
 
 # Folders under docs/ whose pages are not run: the decision records keep their
 # code as it was when the decision was made, and the API pages are generated.

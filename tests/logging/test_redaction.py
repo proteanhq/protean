@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from io import StringIO
@@ -231,6 +232,68 @@ class TestConfigureLoggingWiresRedaction:
 
         root = logging.getLogger()
         assert any(isinstance(f, ProteanRedactionFilter) for f in root.filters)
+
+    @pytest.mark.parametrize("key", DEFAULT_REDACT_KEYS)
+    def test_empty_redact_list_masks_the_default_keys(self, key, capsys):
+        with patch.dict("os.environ", {}, clear=True):
+            configure_logging(level="INFO", format="json", redact=[])
+
+        get_logger("app").info("structlog login", **{key: "hunter2"})
+        logging.getLogger("app").info("stdlib login", extra={key: "hunter2"})
+
+        lines = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+        assert [line[key] for line in lines] == ["[REDACTED]", "[REDACTED]"]
+
+    def test_empty_redact_list_masks_the_default_keys_under_a_dict_config(self, capsys):
+        dict_config = {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {
+                "json": {
+                    "()": structlog.stdlib.ProcessorFormatter,
+                    "processor": structlog.processors.JSONRenderer(),
+                    "foreign_pre_chain": [structlog.stdlib.ExtraAdder()],
+                }
+            },
+            "handlers": {
+                "console": {"class": "logging.StreamHandler", "formatter": "json"}
+            },
+            "root": {"handlers": ["console"], "level": "INFO"},
+        }
+        with patch.dict("os.environ", {}, clear=True):
+            configure_logging(dict_config=dict_config, redact=[])
+
+        get_logger("app").info("structlog login", password="hunter2")
+        logging.getLogger("app").info("stdlib login", extra={"password": "hunter2"})
+
+        lines = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+        assert [line["password"] for line in lines] == ["[REDACTED]", "[REDACTED]"]
+
+    def test_empty_redact_list_masks_get_logger_events_on_a_named_handler(self, capsys):
+        # Protean puts no redaction filter on a named logger's handler, so only the
+        # structlog processor masks this event.
+        dict_config = {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "handlers": {"own": {"class": "logging.StreamHandler"}},
+            "loggers": {
+                "app.named": {"handlers": ["own"], "level": "INFO", "propagate": False}
+            },
+        }
+        with patch.dict("os.environ", {}, clear=True):
+            configure_logging(dict_config=dict_config, redact=[])
+
+        try:
+            get_logger("app.named").info("login", password="hunter2")
+        finally:
+            named = logging.getLogger("app.named")
+            named.handlers.clear()
+            named.propagate = True
+            named.setLevel(logging.NOTSET)
+
+        err = capsys.readouterr().err
+        assert "[REDACTED]" in err
+        assert "hunter2" not in err
 
     def test_structlog_event_dict_is_redacted(self):
         buf = StringIO()

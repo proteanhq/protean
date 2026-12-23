@@ -76,8 +76,16 @@ For hand-written reference tables, see [Reference](../reference/index.md).
 
     ---
 
-    Event-sourcing test DSL.
+    Event-sourcing test DSL and `DomainFixture`.
 
     [:material-arrow-right-box: Testing](testing.md)
+
+-   **:material-alert-circle: Exceptions**
+
+    ---
+
+    The validation error and its messages.
+
+    [:material-arrow-right-box: Exceptions](exceptions.md)
 
 </div>

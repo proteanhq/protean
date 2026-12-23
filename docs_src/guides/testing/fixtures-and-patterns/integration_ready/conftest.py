@@ -23,6 +23,18 @@ def app_fixture():
         }
     # Default: in-memory (no override needed)
 
+    if "REDIS_URL" in os.environ:
+        domain.config["brokers"]["default"] = {
+            "provider": "redis",
+            "URI": os.environ["REDIS_URL"],
+        }
+
+    if "MESSAGE_DB_URL" in os.environ:
+        domain.config["event_store"] = {
+            "provider": "message_db",
+            "database_uri": os.environ["MESSAGE_DB_URL"],
+        }
+
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
 

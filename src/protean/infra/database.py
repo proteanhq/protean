@@ -329,6 +329,54 @@ def _known_database_types() -> set[str]:
     return known
 
 
+def _adapter_model_class(database_type: str) -> type["BaseDatabaseModel"]:
+    """Return the ``database_model_class`` of the adapter for ``database_type``.
+
+    The adapter registered under the name ``database_type`` is tried first.
+    The lookup loads adapter classes and opens no connection.
+
+    Raises:
+        ConfigurationError: No registered adapter of that type loads. The
+            message holds the load error of the adapter registered under the
+            name ``database_type``.
+    """
+    database_registry._discover_plugins()
+    names = sorted(database_registry.list(), key=lambda name: name != database_type)
+    load_error = None
+    for name in names:
+        try:
+            provider_cls = database_registry.get(name)
+        except Exception as exc:  # noqa: BLE001 - an adapter is third-party code
+            if name == database_type:
+                load_error = exc
+            continue
+        if provider_cls.database_type == database_type:
+            return provider_cls.database_model_class
+    if load_error is not None:
+        raise ConfigurationError(str(load_error)) from load_error
+    raise ConfigurationError(
+        f"No registered database adapter provides database_type `{database_type}`."
+    )
+
+
+def _adapter_model_classes() -> list[type["BaseDatabaseModel"]]:
+    """Return the ``database_model_class`` of every registered adapter that loads, each once.
+
+    An adapter that fails to load or to pass the registry's checks is skipped.
+    """
+    database_registry._discover_plugins()
+    model_classes: list[type[BaseDatabaseModel]] = []
+    for name in database_registry.list():
+        try:
+            model_cls = database_registry.get(name).database_model_class
+        except Exception as exc:  # noqa: BLE001 - an adapter is third-party code
+            logger.debug(f"Skipping database adapter '{name}': {exc}")
+            continue
+        if model_cls not in model_classes:
+            model_classes.append(model_cls)
+    return model_classes
+
+
 def _wildcard_database_type(element_cls: type[Any]) -> str | None:
     """Return the ``database_type`` that makes ``element_cls`` serve every database."""
     return "ALL" if element_cls.element_type == DomainObjects.REPOSITORY else None

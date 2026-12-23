@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.trace import SpanKind, StatusCode
+from opentelemetry.trace import SpanKind
 
 from protean.utils.telemetry import get_tracer_provider, shutdown_telemetry
 from tests.docs.support import load_example
@@ -119,32 +119,3 @@ def test_excluded_observatory_paths_produce_no_spans(otel_example):
     assert client.get("/api/orders").status_code == 200
     [span] = server_spans(exporter)
     assert span.attributes["http.route"] == "/api/orders"
-
-
-def test_span_pattern_records_the_attribute_and_leaves_status_unset(otel_example):
-    example = otel_example(load_example("guides/server/opentelemetry/004/domain.py"))
-    exporter = capture_spans(example.domain)
-
-    assert example.cache_get("sku-1") == "Blue mug"
-
-    [span] = spans_named(exporter, "protean.cache.get")
-    assert span.attributes["protean.cache.key"] == "sku-1"
-    assert span.status.status_code == StatusCode.UNSET
-    assert span.events == ()
-
-
-def test_span_pattern_marks_the_span_as_an_error_through_set_span_error(
-    otel_example,
-):
-    example = otel_example(load_example("guides/server/opentelemetry/004/domain.py"))
-    exporter = capture_spans(example.domain)
-
-    with pytest.raises(KeyError):
-        example.cache_get("sku-404")
-
-    [span] = spans_named(exporter, "protean.cache.get")
-    assert span.status.status_code == StatusCode.ERROR
-    assert "sku-404" in span.status.description
-    exception_events = [event for event in span.events if event.name == "exception"]
-    assert len(exception_events) == 1
-    assert exception_events[0].attributes["exception.type"] == "KeyError"

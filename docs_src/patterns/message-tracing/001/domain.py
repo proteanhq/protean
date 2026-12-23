@@ -134,28 +134,6 @@ def place_order(
 # --8<-- [end:endpoint]
 
 
-# --8<-- [start:causation_api]
-def explain(event_message, command_message, correlation_id: str):
-    store = domain.event_store
-
-    # Walk UP from a message to the root command
-    chain = store.trace_causation(event_message)
-    # Returns [root_command, ..., target_message]
-
-    # Walk DOWN from a command to find all its effects
-    effects = store.trace_effects(command_message)
-    # Returns downstream events/commands in chronological order
-
-    # Build the full tree for a correlation ID
-    root = store.build_causation_tree(correlation_id)
-    # Returns a CausationNode with .children recursively populated
-
-    return chain, effects, root
-
-
-# --8<-- [end:causation_api]
-
-
 # --8<-- [start:subscriber]
 class PaymentSubscriber(Subscriber, stream="payments"):
     def __call__(self, message: dict) -> None:
@@ -172,47 +150,5 @@ class PaymentSubscriber(Subscriber, stream="payments"):
 
 
 # --8<-- [end:subscriber]
-
-
-# --8<-- [start:dsl_generated]
-from protean.testing import given
-
-
-def place_order_with_generated_ids():
-    result = given(Order).process(
-        PlaceOrder(customer_id="cust-1", items=[{"sku": "BOOK-1", "qty": 2}])
-    )
-    assert result.events.types == [OrderPlaced]
-
-    # Verify correlation_id was generated
-    corr_id = result.events[0]._metadata.domain.correlation_id
-    assert corr_id is not None
-    assert len(corr_id) == 32  # UUID4 hex
-
-    # Verify causation chain
-    assert result.events[0]._metadata.domain.causation_id is not None
-    return result
-
-
-# --8<-- [end:dsl_generated]
-
-
-# --8<-- [start:dsl_forward]
-def reserve_in_the_same_operation(result):
-    corr_id = result.events[0]._metadata.domain.correlation_id
-    first_cause = result.events[0]._metadata.domain.causation_id
-
-    result2 = result.process(
-        ReserveInventory(order_id=result.aggregate.id),
-        correlation_id=corr_id,
-    )
-
-    # Same correlation_id, different causation_id
-    assert result2.events[0]._metadata.domain.correlation_id == corr_id
-    assert result2.events[0]._metadata.domain.causation_id != first_cause
-    return result2
-
-
-# --8<-- [end:dsl_forward]
 
 domain.init()

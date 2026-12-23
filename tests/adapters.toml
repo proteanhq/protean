@@ -311,7 +311,6 @@ paths = [
     "tests/docs/reference/migration/test_v0_15.py",
     "docs_src/guides/compose-a-domain/choosing-adapters/production.toml",
     "tests/docs/guides/compose_a_domain/test_choosing_adapters.py",
-    "docs_src/guides/compose-a-domain/production-configuration/elasticsearch.toml",
     "docs_src/guides/compose-a-domain/production-configuration/multiple_databases.toml",
     "tests/docs/guides/compose_a_domain/test_production_configuration.py",
     "docs_src/guides/multi-domain-applications/catalogue.toml",
@@ -348,6 +347,8 @@ paths = [
     "tests/docs/reference/adapters/eventstore/test_message_db.py",
     "docs_src/guides/getting-started/es-tutorial/",
     "tests/docs/guides/getting_started/test_es_tutorial_operations.py",
+    "docs_src/guides/testing/fixtures-and-patterns/integration_ready/",
+    "tests/docs/guides/testing/test_fixtures_and_patterns.py",
 ]
 markers = ["message_db"]
 enables = ["postgresql", "sqlite", "redis"]

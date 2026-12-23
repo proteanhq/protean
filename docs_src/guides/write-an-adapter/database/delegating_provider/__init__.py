@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from protean import Domain
-from protean.adapters.database.memory import MemoryDatabase
+from protean.adapters.database.memory import MemoryDatabase, MemoryModel
 from protean.infra import databases
 from protean.port.dao import DAOPort
 from protean.port.database import (
@@ -26,6 +26,9 @@ class DelegatingDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     # Selects the memory database models and repositories and the raw-query
     # language. Your adapter uses its own database's name.
     database_type = "memory"
+    # The base class of the provider's database models. The registry refuses a
+    # provider without one. Your adapter names its own model class.
+    database_model_class = MemoryModel
 
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
         self.name = name
