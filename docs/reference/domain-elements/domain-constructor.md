@@ -94,7 +94,7 @@ field uses the function. An `Auto` field uses it when the field sets
 ```
 
 On the `function` strategy with the `string` identity type, `Domain.init()`
-raises `ConfigurationError` for an aggregate, entity or database-backed
+raises `ConfigurationError` for a concrete aggregate, entity or database-backed
 projection that relies on the added `id`. Declare that element's identifier
 with the length the function returns, such as
 `id: str = field(identifier=True, max_length=14, default_factory=generate_id)`.

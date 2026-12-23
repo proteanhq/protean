@@ -26,8 +26,9 @@ The rule flags a field whose IR type is `String` or `Bytes` and that carries no
 - `payload: bytes`, which the SQLAlchemy adapter stores as an unbounded string
   column
 
-`Domain.init()` raises `IncorrectUsageError` for an index key field annotated
-`str` with no `max_length`, such as `name: str` or `name: str | None`.
+On a concrete element, `Domain.init()` raises `IncorrectUsageError` for an index
+key field annotated `str` with no `max_length`, such as `name: str` or
+`name: str | None`.
 `protean check` reports that error and skips the IR rules, so this rule never
 flags such a field. An `auto()` identifier annotated `str` on the `uuid`
 strategy raises nothing. The IR records `max_length: 36` for it, so this rule

@@ -104,7 +104,7 @@ Protean checks each identifier declared with `field(identifier=True)` or
   one. A default gives every object the same identity.
 
 Registration also raises `IncorrectUsageError` for a `str` identifier with no
-`max_length` on an aggregate, entity or database-backed projection. An
+`max_length` on a concrete aggregate, entity or database-backed projection. An
 `auto()` identifier on the `uuid` strategy is exempt. See
 [Defining fields](defining-fields.md) for the full rule.
 

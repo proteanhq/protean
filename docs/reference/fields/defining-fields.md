@@ -55,9 +55,10 @@ A `str` field that a database key covers needs a `max_length`. MySQL and SQL
 Server index a string column only when the column has a length, and MySQL
 counts four bytes for each character. Registration raises
 `IncorrectUsageError` for a `str` field with `unique=True` or
-`identifier=True` and no `max_length`, on an aggregate, an entity or a
+`identifier=True` and no `max_length`, on a concrete aggregate, entity or
 projection. `Domain.init()` raises it for a `str` field with no `max_length`
-that an `Index` lists in `fields`. Declare the length with the rule:
+that an `Index` on such an element lists in `fields`. Declare the length with
+the rule:
 
 ```python
 # fragment
@@ -91,8 +92,8 @@ skip this check.
 
 On the `function` strategy with the `string` identity type, the domain's
 identity function sets the length of each value. `Domain.init()` raises
-`ConfigurationError` for an aggregate, entity or database-backed projection
-that relies on the added `id` there. Declare the identifier with the length
+`ConfigurationError` for a concrete aggregate, entity or database-backed
+projection that relies on the added `id` there. Declare the identifier with the length
 your function produces:
 `id: str = field(identifier=True, max_length=N, default_factory=...)`.
 

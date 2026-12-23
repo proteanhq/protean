@@ -100,5 +100,5 @@ context, the added `id` keeps the value it is given.
 | `ConfigurationError` | An `Auto` field sets `identity_strategy="function"`, and neither the field nor `Domain(...)` has an `identity_function`. Raised when the field generates a value. |
 | `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field uses the function. An `Auto` field uses it when the field sets `identity_strategy="function"` and has no `identity_function`, `default` or `default_factory`. Raised by `Domain.init()`. |
 | `ConfigurationError` | An unknown `identity_strategy` or `identity_type` value is set in configuration. |
-| `ConfigurationError` | An aggregate, entity or database-backed projection relies on the added `id` on the `function` strategy with the `string` identity type. Raised by `Domain.init()`. |
+| `ConfigurationError` | A concrete aggregate, entity or database-backed projection relies on the added `id` on the `function` strategy with the `string` identity type. Raised by `Domain.init()`. |
 | `ConfigurationError` | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`. |
