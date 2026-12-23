@@ -248,8 +248,14 @@ On an aggregate or an entity, an in-place change, such as `append()` on a
 `List` field or `d["key"] = value` on a `Dict` field, counts as an assignment
 to the field. It runs the field's rules and the entity's invariants, and it
 marks the entity changed. A change to a list or dict nested inside the field's
-value counts the same way. A projection and a process manager hold a plain
-list or dict, and an in-place change to it runs no check.
+value counts the same way.
+
+A projection and a process manager hold a plain list or dict. `append()` on
+the list, or `d["key"] = value` on the dict, runs no check. When the field is
+assigned a value from a value object, an event, a command or a query, the
+lists and dicts nested inside it stay read-only, and a change to one raises
+`IncorrectUsageError`. To change the nested values, assign a
+`copy.deepcopy()` of the value.
 
 On a value object, an event, a command or a query, a list, dict or set field
 value refuses every in-place change, nested values included. The change raises

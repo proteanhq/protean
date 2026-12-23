@@ -813,9 +813,9 @@ under a new IR schema version.
 - `type(obj)(**obj.to_dict())` raises, and the merge form fails when
   the template comes from `to_dict()`. The round trip goes through
   `from_dict(..., rebuild=True)`.
-- A change made in place to a set field skips the item checks and the
-  invariants. A list or set field on a value object or a projection can
-  change in place. [ADR-0052](0052-track-in-place-changes-to-list-and-dict-fields.md)
+- A change made in place to a set field of an aggregate or an entity skips
+  the item checks and the invariants. So does a change made in place to a
+  list or set field of a projection. [ADR-0052](0052-track-in-place-changes-to-list-and-dict-fields.md)
   routes an in-place change to a list or dict field of an aggregate or an
   entity through assignment.
 - A `default_factory` or a time role on a value object can make two equal

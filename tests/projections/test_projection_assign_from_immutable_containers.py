@@ -1,0 +1,101 @@
+"""A projection or process manager field assigned from an event keeps the nested values read-only."""
+
+import copy
+from typing import Any
+
+import pytest
+
+from protean import Aggregate, Event, ProcessManager, Projection, handle
+from protean.exceptions import IncorrectUsageError
+from protean.fields import Identifier, field
+
+
+class Order(Aggregate):
+    name: str
+
+
+class OrderPlaced(Event, part_of=Order):
+    order_id: str
+    lines: list[Any] = field(default_factory=list)
+    prefs: dict[str, Any] = field(default_factory=dict)
+
+
+class OrderSummary(Projection):
+    order_id = Identifier(identifier=True)
+    lines: list[Any] = field(default_factory=list)
+    prefs: dict[str, Any] = field(default_factory=dict)
+
+
+class OrderFulfillment(ProcessManager, stream_categories=["order"]):
+    order_id = Identifier(identifier=True)
+    lines: list[Any] = field(default_factory=list)
+    prefs: dict[str, Any] = field(default_factory=dict)
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        self.lines = event.lines
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Order)
+    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderSummary)
+    test_domain.register(OrderFulfillment, stream_categories=["order"])
+    test_domain.init(traverse=False)
+
+
+@pytest.fixture
+def event(register_elements) -> OrderPlaced:
+    return OrderPlaced(order_id="1", lines=[["pen"]], prefs={"days": ["mon"]})
+
+
+HOLDERS = [
+    pytest.param(OrderSummary, id="projection"),
+    pytest.param(OrderFulfillment, id="process-manager"),
+]
+
+
+@pytest.mark.parametrize("holder_cls", HOLDERS)
+def test_the_outer_list_and_dict_change_on_the_holder_only(holder_cls, event):
+    holder = holder_cls(order_id="1")
+    holder.lines = event.lines
+    holder.prefs = event.prefs
+
+    holder.lines.append(["ink"])
+    holder.prefs["hour"] = 9
+
+    assert holder.lines == [["pen"], ["ink"]]
+    assert holder.prefs == {"days": ["mon"], "hour": 9}
+    assert event.lines == [["pen"]]
+    assert event.prefs == {"days": ["mon"]}
+
+
+@pytest.mark.parametrize("holder_cls", HOLDERS)
+def test_a_nested_list_refuses_a_change(holder_cls, event):
+    holder = holder_cls(order_id="1")
+    holder.lines = event.lines
+    holder.prefs = event.prefs
+
+    with pytest.raises(IncorrectUsageError):
+        holder.lines[0].append("ink")
+    with pytest.raises(IncorrectUsageError):
+        holder.prefs["days"].append("tue")
+
+    assert (holder.lines, holder.prefs) == ([["pen"]], {"days": ["mon"]})
+
+
+@pytest.mark.parametrize("holder_cls", HOLDERS)
+def test_a_deep_copy_accepts_nested_changes(holder_cls, event):
+    holder = holder_cls(order_id="1")
+    holder.lines = copy.deepcopy(event.lines)
+    holder.prefs = copy.deepcopy(event.prefs)
+
+    holder.lines[0].append("ink")
+    holder.prefs["days"].append("tue")
+
+    assert (holder.lines, holder.prefs) == (
+        [["pen", "ink"]],
+        {"days": ["mon", "tue"]},
+    )
+    assert (event.lines, event.prefs) == ([["pen"]], {"days": ["mon"]})
