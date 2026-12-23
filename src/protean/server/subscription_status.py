@@ -450,6 +450,7 @@ def _collect_stream_status(
 ) -> SubscriptionStatus:
     """Query Redis for consumer group info and stream length."""
     consumer_group = consumer_group_name or fqn(handler_cls)
+    dlq_depth = 0
 
     try:
         with domain.domain_context():
@@ -496,7 +497,13 @@ def _collect_stream_status(
         logger.debug(
             "Error collecting stream subscription status for %s: %s", name, exc
         )
-        return _unknown_status(name, handler_cls.__name__, "stream", stream_category)
+        return _unknown_status(
+            name,
+            handler_cls.__name__,
+            "stream",
+            stream_category,
+            dlq_depth=dlq_depth,
+        )
 
 
 class _GroupReading(NamedTuple):
@@ -651,6 +658,7 @@ def _collect_broker_status(
 ) -> SubscriptionStatus:
     """Query the broker for consumer group info on an external subscriber stream."""
     consumer_group = fqn(handler_cls)
+    dlq_depth = 0
 
     try:
         with domain.domain_context():
@@ -695,7 +703,9 @@ def _collect_broker_status(
         logger.debug(
             "Error collecting broker subscription status for %s: %s", name, exc
         )
-        return _unknown_status(name, handler_cls.__name__, "broker", stream_name)
+        return _unknown_status(
+            name, handler_cls.__name__, "broker", stream_name, dlq_depth=dlq_depth
+        )
 
 
 def _outbox_processor_names(

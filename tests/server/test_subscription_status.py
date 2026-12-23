@@ -378,6 +378,19 @@ class TestDiscovery:
         assert status.status == "unknown"
         assert status.dlq_depth == 2
 
+    def test_stream_dlq_depth_is_kept_when_a_later_read_fails(self, test_domain):
+        category = _register_order(test_domain)
+        test_domain.register(OrderMirror)
+        test_domain.init(traverse=False)
+        broker = test_domain.brokers["default"]
+        broker.publish(f"{category}:dlq", {"n": 1})
+
+        with patch.object(broker, "get_connection", side_effect=RuntimeError("down")):
+            status = _statuses(test_domain)[fqn(OrderMirror)]
+
+        assert status.status == "unknown"
+        assert status.dlq_depth == 1
+
     def test_sequential_by_on_a_non_partitioning_broker_reads_the_base_stream(
         self, test_domain
     ):
@@ -708,6 +721,8 @@ class TestBrokerStatusWithoutRedis:
         assert status.consumer_count == 0
 
     def test_consumer_groups_failure_is_unknown(self, test_domain):
+        self.broker.publish("partner-feed:dlq", {"n": 1})
+
         with patch.object(
             self.broker, "_consumer_groups", side_effect=RuntimeError("down")
         ):
@@ -716,6 +731,7 @@ class TestBrokerStatusWithoutRedis:
         assert status.subscription_type == "broker"
         assert status.status == "unknown"
         assert status.lag is None
+        assert status.dlq_depth == 1
 
     def test_dlq_depth_is_the_length_of_the_dlq_stream(self, test_domain):
         assert _statuses(test_domain)[fqn(PartnerFeed)].dlq_depth == 0
@@ -1617,6 +1633,7 @@ class TestRedisPartitionedStatus:
 
     def test_unreadable_partition_index_is_unknown(self, caplog):
         self._publish("a", 2)
+        self.redis.xadd(f"{self.category}:dlq", {"n": 1})
 
         with (
             patch.object(
@@ -1630,6 +1647,7 @@ class TestRedisPartitionedStatus:
 
         assert status.lag is None
         assert status.status == "unknown"
+        assert status.dlq_depth == 1
         assert _messages_about(caplog, *self.streams) == [
             f"Error listing partitions for {self.category}: index gone"
         ]
