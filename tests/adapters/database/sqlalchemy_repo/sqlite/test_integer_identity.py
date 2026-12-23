@@ -172,6 +172,10 @@ class Opened(Event, part_of=Account):
     name: String(max_length=50)
 
 
+class RecordWithoutIdentifier(Aggregate, auto_add_id_field=False):
+    name: String(max_length=50)
+
+
 # `register()` refuses a class declared abstract, so these two take the
 # `abstract` option at registration instead.
 class AbstractRecord(Aggregate):
@@ -539,6 +543,14 @@ class TestElementsWithNoSqlTableAreNotChecked:
         domain.register(Opened)
 
         domain.init(traverse=False)
+
+    def test_an_aggregate_with_no_identifier(self, sqlite_domain):
+        domain = sqlite_domain(identity_type="integer")
+        domain.register(RecordWithoutIdentifier)
+
+        domain.init(traverse=False)
+
+        assert id_field(RecordWithoutIdentifier) is None
 
     def test_an_abstract_aggregate(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
