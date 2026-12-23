@@ -10,12 +10,14 @@ for the same content.
 import functools
 import sys
 import typing
+import warnings
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import IntEnum, StrEnum
 from typing import Any, Optional, Union
 
 import pytest
+from pydantic import BaseModel, Field, PydanticUserError
 
 from protean import (
     Aggregate,
@@ -29,10 +31,11 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import Dict, Identifier, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import _require_json_content, _require_json_content_each
 from protean.utils.mixins import handle
 
-from .deferred_free_form_json import DeferredItem, Receipt
+from .deferred_free_form_json import DeferredItem, DeferredMixin, Receipt
 
 
 class Size(IntEnum):
@@ -649,3 +652,509 @@ class TestFieldsOutsideTheRule:
             ChildForms(**{form: WRAPS[form](datetime(2026, 1, 1))})
 
         assert list(exc_info.value.messages) == [form]
+
+
+class MetaMixin:
+    meta: dict[str, Any]
+    doc: dict[str, Any] | list[Any]
+
+
+class FormsMixin:
+    meta: dict[str, Any]
+    items: list[Any]
+    rows: list[dict[str, Any]]
+    payload: dict[str, Any] | list[Any]
+
+
+class OptionalFormsMixin:
+    meta: dict[str, Any] | None = None
+    items: list[Any] | None = None
+    rows: list[dict[str, Any]] | None = None
+    payload: dict[str, Any] | list[Any] | None = None
+
+
+class BareMetaMixin:
+    meta: dict[str, Any]
+
+
+class OneMetaMixin:
+    meta: dict[str, Any] | None = None
+
+
+class NullableMixin:
+    meta: dict[str, Any] | None
+
+
+class QuotedMixin:
+    meta: dict[str, "Any"] | None = None
+
+
+class PricesMixin:
+    meta: dict[str, Decimal]
+
+
+class PrivateMixin:
+    _cache: dict[str, Any] | None = None
+
+
+class WithMixin(MetaMixin, Aggregate):
+    pass
+
+
+class MixinForms(FormsMixin, Aggregate):
+    pass
+
+
+class OptionalMixinForms(OptionalFormsMixin, Aggregate):
+    pass
+
+
+class ChildMixinForms(MixinForms):
+    note: str | None = None
+
+
+class GrandchildMixinForms(ChildMixinForms):
+    pass
+
+
+class ChildOptionalMixinForms(OptionalMixinForms):
+    note: str | None = None
+
+
+class GrandchildOptionalMixinForms(ChildOptionalMixinForms):
+    pass
+
+
+class QuotedMixinForm(QuotedMixin, Aggregate):
+    pass
+
+
+class DeferredMixinForm(DeferredMixin, Aggregate):
+    pass
+
+
+class MixinItem(OneMetaMixin, Entity, part_of=WithMixin):
+    pass
+
+
+class MixinDetail(OneMetaMixin, ValueObject):
+    pass
+
+
+class MixinPlace(OneMetaMixin, Command, part_of=WithMixin):
+    pass
+
+
+class MixinPlaced(OneMetaMixin, Event, part_of=WithMixin):
+    pass
+
+
+class MixinBoard(OneMetaMixin, Projection):
+    board_id: Identifier(identifier=True)
+
+
+class FindMixinBoards(OneMetaMixin, Query, part_of=MixinBoard):
+    pass
+
+
+class MixinPlacing(
+    OneMetaMixin, ProcessManager, stream_categories=["test::with_mixin"]
+):
+    order_id: Identifier()
+
+    @handle(MixinPlaced, start=True, correlate="order_id")
+    def on_placed(self, event):
+        pass
+
+
+class Overrides(MetaMixin, Aggregate):
+    meta: dict[str, Decimal]
+
+
+class EarlierMixinWins(PricesMixin, MetaMixin, Aggregate):
+    pass
+
+
+class ChildOverrides(OptionalMixinForms):
+    meta: dict[str, Decimal]
+
+
+class WithPrivateMixin(PrivateMixin, Aggregate):
+    pass
+
+
+class DictOverMixin(BareMetaMixin, Aggregate):
+    meta = Dict()
+
+
+class DeclaresMeta(Aggregate):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+class DeclaresPrices(Aggregate):
+    meta: dict[str, Decimal]
+
+
+class MixinBeforeMeta(BareMetaMixin, DeclaresMeta):
+    pass
+
+
+class MixinBeforePrices(BareMetaMixin, DeclaresPrices):
+    pass
+
+
+class PricesBeforeMixin(DeclaresPrices, OneMetaMixin):
+    pass
+
+
+class NullableMixinForm(NullableMixin, Aggregate):
+    pass
+
+
+class FactoryMixin:
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class FactoryModel(FactoryMixin, BaseModel):
+    pass
+
+
+class WithFactory(FactoryModel, Aggregate):
+    pass
+
+
+class BoundedMixin:
+    meta: dict[str, Any] = Field(min_length=1)
+
+
+class BoundedModel(BoundedMixin, BaseModel):
+    pass
+
+
+class WithBound(BoundedModel, Aggregate):
+    pass
+
+
+class NoneOnTheClass:
+    """A data descriptor that reads as ``None`` on the class."""
+
+    def __get__(self, instance, owner=None):
+        return None if instance is None else instance.__dict__["meta"]
+
+    def __set__(self, instance, value):
+        instance.__dict__["meta"] = value
+
+
+class DescriptorMixin:
+    meta: dict[str, Any] | None = NoneOnTheClass()
+
+
+class WithDescriptor(DescriptorMixin, Aggregate):
+    pass
+
+
+@pytest.fixture
+def mixin_elements(test_domain):
+    for element in (
+        WithMixin,
+        MixinForms,
+        OptionalMixinForms,
+        ChildMixinForms,
+        GrandchildMixinForms,
+        ChildOptionalMixinForms,
+        GrandchildOptionalMixinForms,
+        QuotedMixinForm,
+        DeferredMixinForm,
+        MixinItem,
+        MixinDetail,
+        MixinPlace,
+        MixinPlaced,
+        MixinBoard,
+        FindMixinBoards,
+        MixinPlacing,
+        Overrides,
+        EarlierMixinWins,
+        ChildOverrides,
+        WithPrivateMixin,
+        DictOverMixin,
+        DeclaresMeta,
+        DeclaresPrices,
+        MixinBeforeMeta,
+        MixinBeforePrices,
+        PricesBeforeMixin,
+        NullableMixinForm,
+        WithFactory,
+        WithBound,
+        WithDescriptor,
+    ):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+
+@pytest.mark.usefixtures("mixin_elements")
+class TestFieldsFromAPlainMixin:
+    @pytest.mark.parametrize(
+        "values, messages",
+        [
+            (
+                {"meta": {"x": object()}, "doc": [1]},
+                {"meta": ["Value at 'x' is of type object, which is not a JSON type"]},
+            ),
+            (
+                {"meta": {"x": 1}, "doc": [object()]},
+                {"doc": ["Value at '[0]' is of type object, which is not a JSON type"]},
+            ),
+        ],
+    )
+    def test_non_json_content_is_rejected_on_build(self, values, messages):
+        with pytest.raises(ValidationError) as exc_info:
+            WithMixin(**values)
+
+        assert exc_info.value.messages == messages
+
+    def test_non_json_content_is_rejected_on_assignment(self):
+        instance = WithMixin(meta={"x": 1}, doc=[1])
+
+        with pytest.raises(ValidationError) as exc_info:
+            instance.meta = {"x": object()}
+
+        assert exc_info.value.messages == {
+            "meta": ["Value at 'x' is of type object, which is not a JSON type"]
+        }
+        assert instance.meta == {"x": 1}
+
+    def test_a_change_inside_the_stored_value_is_checked(self):
+        instance = WithMixin(meta={"x": 1}, doc=[1])
+
+        with pytest.raises(ValidationError) as exc_info:
+            instance.meta["placed"] = datetime(2026, 1, 1)
+
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+        assert instance.meta == {"x": 1}
+
+    def test_json_content_is_accepted(self):
+        instance = WithMixin(meta={"x": 1}, doc=[1])
+
+        assert instance.meta == {"x": 1}
+        assert instance.doc == [1]
+
+    @pytest.mark.parametrize("form", list(WRAPS))
+    @pytest.mark.parametrize(
+        "element",
+        [
+            MixinForms,
+            ChildMixinForms,
+            GrandchildMixinForms,
+            OptionalMixinForms,
+            ChildOptionalMixinForms,
+            GrandchildOptionalMixinForms,
+        ],
+    )
+    def test_each_form_carries_one_check(self, element, form):
+        content = WRAPS[form](datetime(2026, 1, 1))
+        assert len(_json_checks(element, form)) == 1
+
+        with pytest.raises(ValidationError) as exc_info:
+            element(**{**_good(), form: content})
+
+        assert exc_info.value.messages == {form: _dict_messages(content)}
+
+    @pytest.mark.parametrize("element", [MixinForms, ChildMixinForms])
+    def test_a_field_with_no_default_stays_required(self, element):
+        with pytest.raises(ValidationError) as exc_info:
+            element()
+
+        assert exc_info.value.messages == {form: ["is required"] for form in WRAPS}
+
+    @pytest.mark.parametrize("element", [OptionalMixinForms, ChildOptionalMixinForms])
+    def test_a_field_keeps_the_default_of_the_mixin(self, element):
+        instance = element()
+
+        assert {form: getattr(instance, form) for form in WRAPS} == dict.fromkeys(WRAPS)
+
+    @pytest.mark.parametrize("element", [QuotedMixinForm, DeferredMixinForm])
+    def test_a_quoted_annotation_is_checked(self, element):
+        with pytest.raises(ValidationError) as exc_info:
+            element(meta=BAD_CONTENT)
+
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
+    @pytest.mark.parametrize(
+        "element, identity",
+        [
+            (MixinItem, {}),
+            (MixinDetail, {}),
+            (MixinPlace, {}),
+            (MixinPlaced, {}),
+            (FindMixinBoards, {}),
+            (MixinBoard, {"board_id": "1"}),
+            (MixinPlacing, {}),
+        ],
+    )
+    def test_every_element_kind_checks_on_build(self, element, identity):
+        with pytest.raises(ValidationError) as exc_info:
+            element(**identity, meta=BAD_CONTENT)
+
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
+    @pytest.mark.parametrize(
+        "element, identity",
+        [(MixinItem, {}), (MixinBoard, {"board_id": "1"}), (MixinPlacing, {})],
+    )
+    def test_every_mutable_element_kind_checks_on_assignment(self, element, identity):
+        instance = element(**identity, meta={"ok": 1})
+
+        with pytest.raises(ValidationError) as exc_info:
+            instance.meta = BAD_CONTENT
+
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+        assert instance.meta == {"ok": 1}
+
+    def test_the_class_annotation_wins_over_the_mixin(self):
+        instance = Overrides(meta={"a": Decimal("1.5")}, doc=[1])
+
+        assert instance.meta == {"a": Decimal("1.5")}
+        assert _json_checks(Overrides, "meta") == []
+        assert len(_json_checks(Overrides, "doc")) == 1
+
+    def test_an_earlier_mixin_wins_over_a_later_one(self):
+        instance = EarlierMixinWins(meta={"a": Decimal("1.5")}, doc=[1])
+
+        assert instance.meta == {"a": Decimal("1.5")}
+        assert _json_checks(EarlierMixinWins, "meta") == []
+        assert len(_json_checks(EarlierMixinWins, "doc")) == 1
+
+    def test_a_subclass_annotation_wins_over_the_mixin(self):
+        instance = ChildOverrides(meta={"a": Decimal("1.5")})
+
+        assert instance.meta == {"a": Decimal("1.5")}
+        assert _json_checks(ChildOverrides, "meta") == []
+
+    def test_a_private_name_is_not_checked(self):
+        instance = WithPrivateMixin()
+        moment = datetime(2026, 1, 1)
+
+        instance._cache = {"at": moment}
+
+        assert instance._cache == {"at": moment}
+        assert "_cache" not in WithPrivateMixin.model_fields
+        assert "_cache" not in vars(WithPrivateMixin)
+
+    def test_a_dict_declaration_over_the_mixin_keeps_one_check(self):
+        assert len(_json_checks(DictOverMixin, "meta")) == 1
+
+    def test_a_field_copied_from_a_pydantic_base_keeps_its_default_and_check(self):
+        assert MixinBeforeMeta().meta == {}
+        assert len(_json_checks(MixinBeforeMeta, "meta")) == 1
+
+    def test_a_field_copied_from_a_pydantic_base_keeps_its_type(self):
+        instance = MixinBeforePrices(meta={"a": Decimal("1.5")})
+
+        assert instance.meta == {"a": Decimal("1.5")}
+        assert _json_checks(MixinBeforePrices, "meta") == []
+
+    def test_an_earlier_pydantic_base_wins_over_the_mixin(self):
+        instance = PricesBeforeMixin(meta={"a": Decimal("1.5")})
+
+        assert instance.meta == {"a": Decimal("1.5")}
+        assert _json_checks(PricesBeforeMixin, "meta") == []
+
+    def test_a_nullable_field_with_no_default_is_checked_and_stays_required(self):
+        with pytest.raises(ValidationError) as exc_info:
+            NullableMixinForm(meta=BAD_CONTENT)
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
+        with pytest.raises(ValidationError) as exc_info:
+            NullableMixinForm()
+        assert exc_info.value.messages == {"meta": ["is required"]}
+
+        assert NullableMixinForm(meta=None).meta is None
+
+    @pytest.mark.parametrize("element", [WithFactory, WithBound])
+    def test_a_pydantic_field_on_a_mixin_a_model_holds_is_checked(self, element):
+        with pytest.raises(ValidationError) as exc_info:
+            element(meta=BAD_CONTENT)
+
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
+    def test_a_pydantic_field_on_a_mixin_keeps_its_default_factory(self):
+        assert WithFactory().meta == {}
+        assert FactoryMixin.meta.metadata == []
+
+    @pytest.mark.parametrize(
+        "values, message",
+        [
+            ({}, "is required"),
+            (
+                {"meta": {}},
+                "Dictionary should have at least 1 item after validation, not 0",
+            ),
+        ],
+    )
+    def test_a_pydantic_field_on_a_mixin_keeps_its_constraints(self, values, message):
+        with pytest.raises(ValidationError) as exc_info:
+            WithBound(**values)
+
+        assert exc_info.value.messages == {"meta": [message]}
+        assert len(BoundedMixin.meta.metadata) == 1
+
+    def test_a_descriptor_default_is_read_from_the_class(self):
+        assert WithDescriptor().meta is None
+
+        with pytest.raises(ValidationError) as exc_info:
+            WithDescriptor(meta=BAD_CONTENT)
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
+
+def test_a_mixin_default_raises_no_shadow_warning_and_keeps_the_field_order():
+    class Ordered:
+        first: int
+        meta: dict[str, Any] | None = None
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+
+        class Element(Ordered, Aggregate):
+            last: int
+
+    assert list(Element.model_fields) == ["first", "meta", "last", "id"]
+    assert len(_json_checks(Element, "meta")) == 1
+    assert Ordered.meta is None
+
+
+def test_a_value_assigned_over_a_mixin_field_is_still_refused():
+    with pytest.raises(PydanticUserError, match="non-annotated attribute"):
+
+        class Assigned(OneMetaMixin, Aggregate):
+            meta = None
+
+
+def test_a_field_named_after_a_pydantic_method_stays_required():
+    class SchemaMixin:
+        schema: dict[str, Any]
+
+    class SchemaModel(SchemaMixin, BaseModel):
+        pass
+
+    class Element(SchemaModel, Aggregate):
+        pass
+
+    assert Element.model_fields["schema"].is_required()
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        pytest.param(lambda: field(default_factory=dict), id="field"),
+        pytest.param(Dict, id="Dict"),
+        pytest.param(lambda: ValueObjectField(MixinDetail), id="ValueObject"),
+    ],
+)
+def test_a_field_function_on_a_mixin_gets_no_check(declaration):
+    class Declared:
+        meta: dict[str, Any] = declaration()
+
+    class Element(Declared, Aggregate):
+        pass
+
+    assert _json_checks(Element, "meta") == []

@@ -3635,12 +3635,24 @@ def _mixin_annotations(
         if isinstance(base, type) and issubclass(base, BaseModel)
         for held in base.__mro__
     }
+    for base, fields in _plain_base_annotations(cls, own_annots):
+        if base not in checked:
+            yield base, fields
+
+
+def _plain_base_annotations(
+    cls: type, own_annots: Mapping[str, Any]
+) -> Iterator[tuple[type, dict[str, Any]]]:
+    """Yield each base of ``cls`` that is not a Pydantic model and adds annotations no earlier class in the MRO makes.
+
+    Each base comes with those annotations.
+    """
     # As in Pydantic, the first class in the MRO that annotates a name declares
     # the field, so a later annotation of that name is never a field.
     declared = set(own_annots)
     for base in cls.__mro__[1:]:
         base_annots = inspect.get_annotations(base)
-        if base not in checked:
+        if not issubclass(base, BaseModel):
             fields = {k: v for k, v in base_annots.items() if k not in declared}
             if fields:
                 yield base, fields
@@ -4186,7 +4198,10 @@ def resolve_fieldspecs(
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
     A free-form JSON annotation that goes to Pydantic, such as ``dict[str, Any]``,
-    gets the JSON content check that ``Dict()`` runs on build and assignment.
+    gets the JSON content check that ``Dict()`` runs on build and assignment. So
+    does one with no value or a plain default on a base that is not a Pydantic
+    model, such as a plain mixin. When it has no value and a Pydantic base has a
+    field of that name, ``cls`` takes the Pydantic base's field as it is.
 
     An annotated ``str`` with no ``| None`` refuses ``""``, and so does each
     item of a ``list[str]`` or ``set[str]``. A ``list``, ``set`` or ``dict``
@@ -4295,6 +4310,7 @@ def resolve_fieldspecs(
     # deferred ``field()`` just as an annotated override does.
     cls.__annotations__ = resolved_annots
     _defer_declarations(cls, deferred)
+    _add_mixin_json_checks(cls, resolved_annots)
 
     existing: dict[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
     # A plain annotation overrides an inherited field, so the parent's spec
@@ -4315,6 +4331,54 @@ def _free_form_json_checks(
         json_check = _free_form_json_validator(annotation)
         if json_check is not None:
             yield name, json_check
+
+
+def _add_mixin_json_checks(cls: type, own_annots: Mapping[str, Any]) -> None:
+    """Add the JSON content check to the free-form JSON fields ``cls`` takes from plain mixins.
+
+    A field that the mixin declares with ``field()`` or a field function gets no
+    check, and neither does a name that the class body assigns.
+    """
+    for mixin, mixin_annots in _plain_base_annotations(cls, own_annots):
+        reader = _AnnotationReader(mixin, mixin_annots)
+        evaluated = {
+            name: _resolve_nested(reader.evaluate(raw), reader)
+            for name, raw in mixin_annots.items()
+        }
+        for name, json_check in _free_form_json_checks(evaluated, {}):
+            _add_mixin_json_check(cls, name, json_check)
+
+
+def _add_mixin_json_check(cls: type, name: str, json_check: BeforeValidator) -> None:
+    # The class body's own value stays for Pydantic, which refuses a plain value
+    # with no annotation and reads a property as the field's default.
+    if name in vars(cls):
+        return
+    holder = next((base for base in cls.__mro__ if name in vars(base)), None)
+    if holder is not None and isinstance(
+        vars(holder)[name], (FieldSpec, FieldBase, _FieldDeclaration)
+    ):
+        return
+    # Pydantic reads the default with ``getattr``, which runs a descriptor, and
+    # skips a deprecated method of ``BaseModel``, such as ``schema``.
+    default: Any = _UNSET if holder in (None, BaseModel) else getattr(cls, name, _UNSET)
+    if default is _UNSET:
+        # With no default, Pydantic copies the field of a Pydantic base, and
+        # that field holds the checks of its own declaration.
+        if any(name in getattr(base, "model_fields", {}) for base in cls.__bases__):
+            return
+        info: FieldInfo = PydanticField()
+    elif isinstance(default, FieldInfo):
+        # The mixin's own object stays unchanged for the other classes that use it.
+        info = copy.copy(default)
+    else:
+        info = PydanticField(default=default)
+    # The check goes on a class attribute because an annotation on ``cls`` makes
+    # Pydantic warn that the field shadows the mixin's default. A subclass adds
+    # the check again: with a default in the MRO, Pydantic rebuilds the field
+    # from the mixin's annotation and drops the parent field's metadata.
+    info.metadata = [*info.metadata, json_check]
+    setattr(cls, name, info)
 
 
 def _is_datetime_list(tp: Any) -> bool:

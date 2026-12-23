@@ -57,7 +57,7 @@ class ServiceLineItem(BaseLineItem, part_of="Order"):
 
 **Important notes:**
 - Declare the base with a class statement and `abstract=True`. A base without `abstract=True` becomes a real entity with its own table.
-- The base class must subclass `Entity`. A plain mixin class does not contribute fields.
+- The base class must subclass `Entity`. When a decorator builds the entity from a class with no `Entity` base, a plain mixin class contributes no fields.
 
 ### `auto_add_id_field`
 
