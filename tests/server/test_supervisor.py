@@ -958,6 +958,7 @@ class TestWorkerEntry:
         assert len(keys) == 1
         assert "secret" in keys[0]
 
+    @pytest.mark.no_test_domain
     def test_worker_entry_keeps_redaction_with_an_empty_redact_list(
         self, domain_module, engine_calls
     ):
