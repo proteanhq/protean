@@ -910,7 +910,11 @@ class TestVerifyEnv:
         assert result.exit_code == 0, result.tests_output
         assert result.stages["tests"]["passed"] == 1
 
-    def test_a_pytest_run_the_tests_start_uses_its_own_option(self, tmp_path):
+    @pytest.mark.parametrize("addopts", ["", "-n1"], ids=["one-process", "xdist"])
+    def test_a_pytest_run_the_tests_start_uses_its_own_option(
+        self, tmp_path, monkeypatch, addopts
+    ):
+        monkeypatch.setenv("PYTEST_ADDOPTS", addopts)
         tests_dir = _copy_test(tmp_path / "tests", "starts_pytest")
         (tests_dir / "nested").mkdir()
         shutil.copyfile(
@@ -918,7 +922,7 @@ class TestVerifyEnv:
         )
         result = run_verify(_CLEAN_DOMAIN, str(tests_dir), env="test")
         assert result.exit_code == 0, result.tests_output
-        assert result.stages["tests"]["passed"] == 1
+        assert result.stages["tests"]["passed"] == 2
 
     def test_surrounding_spaces_are_stripped_from_env(self, tmp_path, monkeypatch):
         monkeypatch.delenv("PROTEAN_ENV", raising=False)

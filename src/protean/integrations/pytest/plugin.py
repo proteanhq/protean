@@ -15,7 +15,7 @@ import pytest
 
 from protean.domain.helpers import ENV_PINNED_VAR
 
-_ENV_APPLIED = pytest.StashKey[bool]()
+_ENV_PINNED = pytest.StashKey[bool]()
 
 
 class _ProteanEnvAction(argparse.Action):
@@ -62,14 +62,14 @@ def _apply_protean_env(config: pytest.Config, options: argparse.Namespace) -> No
     In the pytest run that ``protean verify`` starts, the option does not replace a
     ``PROTEAN_ENV`` that is set.
     """
-    # A test under ``verify`` can drop PROTEAN_ENV and start its own pytest. That
-    # run inherits the pinned variable and still has to use its own option.
-    pinned = ENV_PINNED_VAR in os.environ and "PROTEAN_ENV" in os.environ
+    # Removing the variable keeps the pin out of a pytest run that a test starts.
+    # That run still has to use its own option.
+    pinned = os.environ.pop(ENV_PINNED_VAR, None) is not None
     if getattr(options, "protean_env_passed", False) and not pinned:
         os.environ["PROTEAN_ENV"] = options.protean_env
     else:
         os.environ.setdefault("PROTEAN_ENV", "test")
-    config.stash[_ENV_APPLIED] = True
+    config.stash[_ENV_PINNED] = pinned
 
 
 def pytest_load_initial_conftests(early_config: pytest.Config) -> None:
@@ -87,8 +87,13 @@ def pytest_configure(config: pytest.Config) -> None:
     # ``conftest.py`` assigned. The first time is here only for a plugin that a
     # ``conftest.py`` registers through ``pytest_plugins``, because pytest does
     # not call ``pytest_load_initial_conftests`` on it.
-    if _ENV_APPLIED not in config.stash:
+    if _ENV_PINNED not in config.stash:
         _apply_protean_env(config, config.option)
+    # The workers of pytest-xdist inherit this environment and need the pin too. The
+    # process that starts them runs no tests, but a pytest run that one of its hooks
+    # starts inherits the pin. In a worker, ``dist`` is "no".
+    if config.stash[_ENV_PINNED] and config.getoption("dist", default="no") != "no":
+        os.environ[ENV_PINNED_VAR] = "1"
 
     if config.getoption("--update-snapshots", default=False):
         import protean.testing as _testing  # noqa: PLC0415

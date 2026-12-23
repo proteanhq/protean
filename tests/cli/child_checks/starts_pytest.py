@@ -3,9 +3,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 
-def test_a_nested_run_uses_its_own_option():
-    env = {k: v for k, v in os.environ.items() if k != "PROTEAN_ENV"}
+
+@pytest.mark.parametrize("dropped", [None, "PROTEAN_ENV"])
+def test_a_nested_run_uses_its_own_option(dropped):
+    env = {k: v for k, v in os.environ.items() if k not in (dropped, "PYTEST_ADDOPTS")}
     inner = Path(__file__).parent / "nested" / "inner.py"
     result = subprocess.run(
         [

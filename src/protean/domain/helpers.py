@@ -8,7 +8,8 @@ logger = logging.getLogger(__name__)
 
 # ``protean verify`` sets this variable for its pytest child. The pytest plugin
 # then keeps a ``PROTEAN_ENV`` that is set and ignores ``--protean-env``, which the
-# project's ``addopts`` can hold.
+# project's ``addopts`` can hold. The plugin, when loaded, removes the variable
+# before any test runs.
 ENV_PINNED_VAR = "_PROTEAN_ENV_PINNED"
 
 
