@@ -43,6 +43,12 @@ class TicketWithDefault(Aggregate):
     ticket_id = Auto(identifier=True, identity_strategy="function", default="fixed")
 
 
+class TicketWithDefaultFactory(Aggregate):
+    ticket_id = Auto(
+        identifier=True, identity_strategy="function", default_factory=_own_function
+    )
+
+
 class Ticket(Aggregate):
     ticket_id = Auto(identifier=True, identity_strategy="function")
 
@@ -126,6 +132,16 @@ class TestUnusedIdentityFunctionRaises:
         domain = Domain(name="Shop", identity_function=_counter_function())
         try:
             domain.register(TicketWithDefault)
+
+            with pytest.raises(ConfigurationError, match="`identity_function`"):
+                domain.init(traverse=False)
+        finally:
+            domain.close()
+
+    def test_auto_field_with_a_default_factory_does_not_use_the_domain_function(self):
+        domain = Domain(name="Shop", identity_function=_counter_function())
+        try:
+            domain.register(TicketWithDefaultFactory)
 
             with pytest.raises(ConfigurationError, match="`identity_function`"):
                 domain.init(traverse=False)

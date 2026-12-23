@@ -89,8 +89,9 @@ ValidationError: {'email': ['is required']}
 Protean generates a value for an `Auto` field, an
 `Identifier(identifier=True)` field, an `auto()` field and the `id` field it
 adds when you don't provide one. Any other identifier field, such as
-`String(identifier=True)` or `field(identifier=True)`, is required unless it
-has a `default` or a `default_factory`. See [Identity](../../reference/domain-elements/identity.md) for how
+`String(identifier=True)`, is required unless it has a `default` or a
+`default_factory`. An identifier declared with `field(identifier=True)` is
+required unless it has a `default_factory`, and it cannot have a `default`. See [Identity](../../reference/domain-elements/identity.md) for how
 identity generation is configured.
 
 A field annotated with a Python type, such as `body: str`, is required unless

@@ -65,6 +65,7 @@ def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
                 if (
                     spec.field_kind == "auto"
                     and spec.default is _UNSET
+                    and spec.default_factory is None
                     and getattr(spec, "_identity_strategy", None) == function_strategy
                     and not getattr(spec, "_identity_function", None)
                 ):
