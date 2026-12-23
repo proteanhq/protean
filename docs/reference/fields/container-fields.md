@@ -254,10 +254,12 @@ value counts the same way.
 
 A projection and a process manager hold a plain list or dict. `append()` on
 the list, or `d["key"] = value` on the dict, runs no check. When the field is
-assigned a value from a value object, an event, a command or a query, the
-lists, dicts and sets nested inside it stay read-only, and a change to one
-raises `IncorrectUsageError`. To change the nested values, assign a
-`copy.deepcopy()` of the value.
+assigned a value from a value object, an event, a command or a query, a list,
+dict or set nested where the field's type says `Any` stays read-only, and a
+change to it raises `IncorrectUsageError`. In a `list[Any]` field, each nested
+dict stays read-only. In a `list[dict[str, Any]]` field, each dict accepts
+changes, and a list inside that dict stays read-only. To change the nested
+values, assign a `copy.deepcopy()` of the value.
 
 On a value object, an event, a command or a query, a list, dict or set field
 value refuses in-place changes. A list, dict or set nested in lists and dicts

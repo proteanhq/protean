@@ -1,4 +1,4 @@
-"""A projection or process manager field assigned from an event keeps the nested values read-only."""
+"""A projection or process manager field assigned from an event keeps the values nested under ``Any`` read-only."""
 
 import copy
 from typing import Any
@@ -18,18 +18,21 @@ class OrderPlaced(Event, part_of=Order):
     order_id: str
     lines: list[Any] = field(default_factory=list)
     prefs: dict[str, Any] = field(default_factory=dict)
+    rows: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     lines: list[Any] = field(default_factory=list)
     prefs: dict[str, Any] = field(default_factory=dict)
+    rows: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderFulfillment(ProcessManager, stream_categories=["order"]):
     order_id = Identifier(identifier=True)
     lines: list[Any] = field(default_factory=list)
     prefs: dict[str, Any] = field(default_factory=dict)
+    rows: list[dict[str, Any]] = field(default_factory=list)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -83,6 +86,20 @@ def test_a_nested_list_refuses_a_change(holder_cls, event):
         holder.prefs["days"].append("tue")
 
     assert (holder.lines, holder.prefs) == ([["pen"]], {"days": ["mon"]})
+
+
+@pytest.mark.parametrize("holder_cls", HOLDERS)
+def test_a_dict_the_field_type_names_accepts_changes(holder_cls):
+    event = OrderPlaced(order_id="1", rows=[{"n": 1, "days": ["mon"]}])
+    holder = holder_cls(order_id="1")
+    holder.rows = event.rows
+
+    holder.rows[0]["n"] = 2
+    with pytest.raises(IncorrectUsageError):
+        holder.rows[0]["days"].append("tue")
+
+    assert holder.rows == [{"n": 2, "days": ["mon"]}]
+    assert event.rows == [{"n": 1, "days": ["mon"]}]
 
 
 @pytest.mark.parametrize("holder_cls", HOLDERS)

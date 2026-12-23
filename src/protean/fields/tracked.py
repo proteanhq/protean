@@ -124,9 +124,8 @@ def freeze(value: Any, message: str) -> Any:
 
     A change to a copy raises ``IncorrectUsageError`` with ``message``. A
     read-only container that already refuses with ``message`` is kept as it
-    is. A list or dict that appears twice in ``value`` is copied once. A tuple
-    or an instance of a ``list``, ``dict`` or ``set`` subclass, such as an
-    ``OrderedDict``, is shared, and so is a list inside it.
+    is. A list or dict that appears twice in ``value`` is copied once. The
+    shared values include a tuple, an ``OrderedDict`` and a list inside either.
     """
     freezer = _Freezer(message)
     result = freezer.copy_of(value)
