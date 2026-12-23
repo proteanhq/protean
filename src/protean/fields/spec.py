@@ -3990,8 +3990,10 @@ def _collection_floors(
 
     Examples are ``dict[str, Any]`` and ``list[Money]``. A string annotation that
     does not evaluate yet, such as ``list[Line]`` with ``Line`` declared later,
-    gets the floor when it names a ``list``, ``set`` or ``dict``. A class the
-    framework builds, a ``ClassVar`` and a name that starts with ``_`` get no floor.
+    gets the floor when it names a ``list``, ``set`` or ``dict``. So does a
+    string inside a union with ``None``, such as ``Optional["list[Line]"]``. A
+    class the framework builds, a ``ClassVar`` and a name that starts with ``_``
+    get no floor.
     """
     if vars(cls).get(FRAMEWORK_BUILT):
         return {}
@@ -4002,31 +4004,51 @@ def _collection_floors(
         has_default = name in namespace and namespace[name] is not Ellipsis
         if name in field_meta or has_default or name.startswith("_"):
             continue
-        if annotation is _UNRESOLVED:
-            declared = own_annots[name]
-            if _names_collection(declared, reader):
-                floors[name] = Annotated[declared, PydanticField(min_length=1)]
-            continue
-        if _is_class_variable(annotation, annotation) or not _is_collection_type(
-            _split_optional(annotation)[0]
-        ):
-            continue
-        floors[name] = Annotated[annotation, PydanticField(min_length=1)]
+        declared = own_annots[name] if annotation is _UNRESOLVED else annotation
+        if _declares_collection(declared, reader):
+            floors[name] = Annotated[declared, PydanticField(min_length=1)]
     return floors
 
 
+def _declares_collection(annotation: Any, reader: _AnnotationReader) -> bool:
+    """Return whether a field's annotation, with or without ``None``, is a ``list``, ``set`` or ``dict``.
+
+    A string is an annotation that does not evaluate yet. A ``ClassVar`` declares
+    no field.
+    """
+    if isinstance(annotation, str):
+        return _names_collection(annotation, reader)
+    if _is_class_variable(annotation, annotation):
+        return False
+    bare = _split_optional(annotation)[0]
+    if isinstance(bare, ForwardRef):
+        return _names_collection(bare.__forward_arg__, reader)
+    return _is_collection_type(bare)
+
+
 def _names_collection(declared: str, reader: _AnnotationReader) -> bool:
-    """Return whether a string annotation that does not evaluate names a ``list``, ``set`` or ``dict``.
+    """Return whether a string annotation names a ``list``, ``set`` or ``dict`` of some item type.
 
     ``list[Line]``, ``list[Line] | None`` and ``Optional[list[Line]]`` name a
-    list. The item may name a class that is declared later, so only the outer
+    list. So do the quoted form ``"list[Line]"`` and the ``typing`` alias
+    ``typing.List[Line]``. ``typing.Set`` and ``typing.Dict`` name a set and a
+    dict. The item may name a class that is declared later, so only the outer
     name is evaluated.
     """
-    node = _without_none_arm(ast.parse(declared, mode="eval").body, reader)
+    node = _unquoted(ast.parse(declared, mode="eval").body)
+    # The quotes can sit around the whole union or around its collection arm.
+    node = _unquoted(_without_none_arm(node, reader))
     if not isinstance(node, ast.Subscript):
         return False
     outer = reader.evaluate(ast.unparse(node.value))
-    return outer is not _UNRESOLVED and _is_one_of(outer, (list, set, dict))
+    return _is_one_of(get_origin(outer) or outer, (list, set, dict))
+
+
+def _unquoted(node: ast.expr) -> ast.expr:
+    """Return the expression a string constant holds, through every level of quotes, else ``node``."""
+    while isinstance(node, ast.Constant) and isinstance(node.value, str):
+        node = ast.parse(node.value, mode="eval").body
+    return node
 
 
 def _without_none_arm(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
