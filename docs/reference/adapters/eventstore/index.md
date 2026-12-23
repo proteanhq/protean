@@ -112,8 +112,8 @@ For production, point it at Message DB instead:
 --8<-- "adapters/eventstore/index/message_db.toml"
 ```
 
-`${MESSAGE_DB_URL|...}` reads the URI from the `MESSAGE_DB_URL` environment
-variable, and uses the value after `|` when it is not set.
+See [Environment variables](../../configuration/index.md#environment-variables)
+for the `${NAME|default}` syntax.
 
 ### Configuration Options
 

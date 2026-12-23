@@ -400,7 +400,6 @@ GUIDE_TOML_INCLUDES = {
         "guides/compose-a-domain/choosing-adapters/sql_event_store.toml",
     ],
     "guides/compose-a-domain/production-configuration.md": [
-        "guides/compose-a-domain/production-configuration/elasticsearch.toml",
         "guides/compose-a-domain/production-configuration/multiple_databases.toml",
     ],
     "guides/compose-a-domain/schema-migrations.md": [
@@ -427,6 +426,9 @@ GUIDE_TOML_INCLUDES = {
     "guides/write-an-adapter/event-store.md": [
         "guides/write-an-adapter/event-store/domain.toml",
         "guides/write-an-adapter/event-store/entry-points.toml",
+    ],
+    "patterns/dual-mode-testing.md": [
+        "patterns/dual-mode-testing/domain.toml",
     ],
     "patterns/eventual-consistency-in-uis.md": [
         "patterns/eventual-consistency-in-uis/sync.toml",

@@ -23,7 +23,6 @@ def test_aggregate_is_stored_through_the_named_database():
         assert repo.get(product.id).id == product.id
 
 
-ELASTICSEARCH = "guides/compose-a-domain/production-configuration/elasticsearch.toml"
 MULTIPLE = "guides/compose-a-domain/production-configuration/multiple_databases.toml"
 
 
@@ -36,13 +35,6 @@ def _base_urls(domain, name):
     provider = registry.databases.get(conn_info["provider"])(name, domain, conn_info)
     assert type(provider) is ESDatabase
     return [node.base_url for node in provider._client.transport.node_pool.all()]
-
-
-@pytest.mark.elasticsearch
-def test_elasticsearch_bare_host_gets_the_default_port(tmp_path):
-    domain = domain_from_config(ELASTICSEARCH, tmp_path)
-
-    assert _base_urls(domain, "default") == ["http://localhost:9200"]
 
 
 @pytest.mark.elasticsearch

@@ -98,9 +98,8 @@ how Protean finds the file.
 --8<-- "adapters/database/index/multiple_databases.toml"
 ```
 
-`${ELASTICSEARCH_HOST|...}` and `${DATABASE_URL|...}` read the host and the URI
-from those environment variables, and use the value after `|` when a variable
-is not set.
+See [Environment variables](../../configuration/index.md#environment-variables)
+for the `${NAME|default}` syntax.
 
 Each database configuration must specify:
 
@@ -316,29 +315,26 @@ it.
 
 Providers may register additional lookups beyond this required set.
 
-## Choosing and configuring a provider
+## Operating guidance
 
-1. **A default database is required**, even if it is only the memory provider
-   for development.
-
-2. **Start with in-memory, switch later**: Develop and test with the memory
+1. **Start with in-memory, switch later**: Develop and test with the memory
    provider, then switch to a production database by changing configuration
    only.
 
-3. **Check capabilities before using advanced features**: Not all providers
+2. **Check capabilities before using advanced features**: Not all providers
    support raw queries, native JSON, or native array columns.
 
-4. **Use appropriate providers for different concerns**:
+3. **Use appropriate providers for different concerns**:
     - Memory for fast unit tests
     - SQLite for local development with real SQL
     - PostgreSQL for production
     - Elasticsearch for search-heavy read models
 
-5. **Let Protean auto-generate database models**: Only declare a custom model
+4. **Let Protean auto-generate database models**: Only declare a custom model
    as a subclass of `DatabaseModel` when you need to customize column types,
    indices, or other database-specific details.
 
-6. **Monitor provider health**: Use `provider.ping()` to verify
+5. **Monitor provider health**: Use `provider.ping()` to verify
    connectivity during health checks.
 
 ## Indexes

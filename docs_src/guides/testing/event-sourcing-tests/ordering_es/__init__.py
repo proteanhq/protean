@@ -121,3 +121,59 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 # --8<-- [end:domain]
+
+
+# --8<-- [start:process_manager]
+from protean import ProcessManager
+
+
+class PaymentTracking(ProcessManager, stream_categories=["ordering::order"]):
+    order_id: Identifier()
+    status: String(default="new")
+
+    @handle(OrderConfirmed, start=True, correlate="order_id")
+    def on_order_confirmed(self, event: OrderConfirmed) -> None:
+        self.order_id = event.order_id
+        self.status = "awaiting_payment"
+
+    @handle(PaymentPending, correlate="order_id")
+    def on_payment_pending(self, event: PaymentPending) -> None:
+        self.status = "payment_pending"
+
+    @handle(PaymentFailed, correlate="order_id", end=True)
+    def on_payment_failed(self, event: PaymentFailed) -> None:
+        self.status = "failed"
+
+
+# --8<-- [end:process_manager]
+
+
+# --8<-- [start:projection]
+from protean import Projection, Projector
+from protean.core.projector import on
+
+
+class OrderSummary(Projection):
+    order_id: Identifier(identifier=True)
+    customer: String()
+    status: String()
+
+
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
+    @on(OrderCreated)
+    def on_order_created(self, event: OrderCreated) -> None:
+        current_domain.repository_for(OrderSummary).add(
+            OrderSummary(
+                order_id=event.order_id, customer=event.customer, status="CREATED"
+            )
+        )
+
+    @on(OrderConfirmed)
+    def on_order_confirmed(self, event: OrderConfirmed) -> None:
+        repo = current_domain.repository_for(OrderSummary)
+        summary = repo.get(event.order_id)
+        summary.status = "CONFIRMED"
+        repo.add(summary)
+
+
+# --8<-- [end:projection]

@@ -7,12 +7,11 @@ to handler to aggregate to events) and returns a result you assert against.
 See the [testing guide](../guides/testing/event-sourcing-tests.md) for how these
 fit together. The [pytest plugin reference](../reference/testing/pytest-plugin.md)
 covers the `--protean-env` and `--update-snapshots` options, the registered
-markers and the query-shape assertions, and
-[`DomainFixture`](../guides/testing/fixtures-and-patterns.md#domainfixture) sets
-up a domain for tests.
+markers and the query-shape assertions.
 
-Everything on this page is in `protean.testing.__all__`. Anything not on this
-page is internal, whatever its name suggests.
+Everything on this page is in `protean.testing.__all__`, except
+[`DomainFixture`](#domainfixture), which is in `protean.integrations.pytest`. A
+name in `protean.testing` that this page does not list is internal.
 
 ## Entry point
 
@@ -63,3 +62,13 @@ the single most common cause of a test that passes locally and flakes in CI.
         - assert_snapshot
         - get_generic_test_dir
       filters: []
+
+## DomainFixture
+
+`DomainFixture` sets up a domain for a test suite and clears its data after each
+test. [Fixtures and Patterns](../guides/testing/fixtures-and-patterns.md#domainfixture)
+has the `conftest.py` recipes.
+
+::: protean.integrations.pytest.DomainFixture
+    options:
+      show_root_heading: false

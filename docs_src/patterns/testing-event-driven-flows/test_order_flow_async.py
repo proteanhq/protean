@@ -1,9 +1,14 @@
 # --8<-- [start:level3]
 import pytest
-from ecommerce.domain import Inventory, Order, OrderDashboard, PlaceOrder, domain
+from ecommerce.domain import (
+    Inventory,
+    OrderDashboard,
+    OrderPlaced,
+    PlaceOrder,
+    domain,
+)
 
-from protean.exceptions import ObjectNotFoundError
-from protean.server.engine import Engine
+from protean.testing import drain, process_and_wait
 
 
 @pytest.fixture
@@ -16,48 +21,55 @@ def async_events():
 
 @pytest.mark.usefixtures("async_events")
 class TestOrderFlowAsync:
-    """Level 3: Test with the real async Engine in test mode."""
+    """Level 3: Run the async engine through the testing helpers."""
 
-    def test_full_async_flow(self):
-        """Command -> handler -> event -> engine processes -> projection updated."""
+    def test_process_and_wait_runs_the_whole_chain(self):
         domain.repository_for(Inventory).add(
             Inventory(product_id="prod-1", available_quantity=10)
         )
 
-        # Submit the command (sync command processing, async event processing)
-        domain.process(
+        outcome = process_and_wait(
             PlaceOrder(
                 order_id="ord-async-001",
                 customer_id="cust-123",
                 product_id="prod-1",
                 total=75.00,
-            )
+            ),
+            domain,
         )
 
-        # Nothing has processed the event yet
-        view = domain.view_for(OrderDashboard)
-        with pytest.raises(ObjectNotFoundError):
-            view.get("ord-async-001")
+        assert outcome.succeeded
+        assert OrderPlaced in outcome.events
 
-        # Run the engine in test mode until every subscription is idle
-        engine = Engine(domain, test_mode=True)
-        engine.run()
-
-        # After engine.run() completes, all pending events have been processed
-        dashboard = view.get("ord-async-001")
-
+        dashboard = domain.view_for(OrderDashboard).get("ord-async-001")
         assert dashboard.status == "placed"
         assert dashboard.total == 75.00
 
-        # Also verify the aggregate was persisted through the chain
-        order = domain.repository_for(Order).get("ord-async-001")
-        assert order.status == "placed"
+    def test_drain_waits_for_a_condition(self):
+        inventories = domain.repository_for(Inventory)
+        inventories.add(Inventory(product_id="prod-1", available_quantity=10))
+
+        domain.process(
+            PlaceOrder(
+                order_id="ord-async-002",
+                customer_id="cust-123",
+                product_id="prod-1",
+                total=75.00,
+            )
+        )
+        # Nothing has processed the event yet.
+        assert inventories.get("prod-1").available_quantity == 10
+
+        drain(domain, until=lambda: inventories.get("prod-1").available_quantity < 10)
+
+        assert inventories.get("prod-1").available_quantity == 9
 
 
 # --8<-- [end:level3]
 
 
 # --8<-- [start:priority]
+from protean.server.engine import Engine
 from protean.utils.processing import Priority
 
 

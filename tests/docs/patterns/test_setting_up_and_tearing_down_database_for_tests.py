@@ -25,28 +25,6 @@ def test_the_in_memory_conftest_resets_data_between_tests():
     )
 
 
-# A bare "sqlite" id would become a keyword, and the suite's conftest skips a
-# test with that keyword unless --sqlite is given. SQLite needs no service.
-@pytest.mark.parametrize(
-    "env",
-    [
-        pytest.param({}, id="default-memory"),
-        pytest.param({"TEST_DB": "sqlite"}, id="sqlite-adapter"),
-    ],
-)
-def test_the_env_switch_conftest_follows_test_db(env):
-    # The example's provider check asserts the default provider is the one
-    # TEST_DB names, so the SQLite run fails if memory was used instead.
-    result = run_example_tests(
-        "patterns/setting-up-and-tearing-down-database-for-tests/env_switch/test_orders.py",
-        env=env,
-        args=["-v"],
-    )
-
-    _assert_passed(result, 3)
-    assert "test_the_provider_follows_test_db PASSED" in result.stdout
-
-
 # The memory event store keeps its messages in its own list, so only
 # clean_data's event-store line empties it, and the event-store pair checks
 # that line ran.

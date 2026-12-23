@@ -54,9 +54,8 @@ The goal is **100% test coverage** on all business logic:
 - **Always cover:** Aggregates, entities, value objects, invariants, domain
   services, commands, command handlers, event handlers, application services,
   projections, projectors.
-- **Exclude from coverage targets:** Configuration files (`domain.toml`),
-  framework setup, adapter wiring, `__init__.py` files, and infrastructure
-  bootstrapping code.
+- **Exclude from coverage targets:** Framework setup, adapter wiring,
+  `__init__.py` files, and infrastructure bootstrapping code.
 
 ## Pytest Plugin and `DomainFixture`
 

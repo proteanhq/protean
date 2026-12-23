@@ -1,4 +1,3 @@
-# --8<-- [start:fixtures]
 import pytest
 from isolation_shop.domain import domain
 
@@ -20,6 +19,3 @@ def app_fixture():
 def _ctx(app_fixture):
     with app_fixture.domain_context():
         yield
-
-
-# --8<-- [end:fixtures]

@@ -35,7 +35,7 @@ def test_level_3_async_and_priority_lane_tests_pass():
         run_example_tests(
             "patterns/testing-event-driven-flows/test_order_flow_async.py"
         ),
-        2,
+        3,
     )
 
 
@@ -62,5 +62,5 @@ def test_all_example_files_pass_in_one_session():
             "patterns/testing-event-driven-flows/test_order_placement.py",
             args=others,
         ),
-        7,
+        8,
     )
