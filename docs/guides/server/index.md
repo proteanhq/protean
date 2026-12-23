@@ -43,7 +43,7 @@ protean db upgrade --domain=my_domain
 # Report the tables that differ from the table definitions
 protean db check --domain=my_domain
 
-# Drop all tables (requires confirmation)
+# Drop the domain's tables (requires confirmation)
 protean db drop --domain=my_domain
 protean db drop --domain=my_domain --yes  # Skip confirmation
 

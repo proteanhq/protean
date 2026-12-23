@@ -3160,7 +3160,7 @@ class Domain:
         self._infrastructure.truncate_database()
 
     def drop_database(self) -> None:
-        """Drop all database tables."""
+        """Drop the domain's tables in every managed database."""
         self._infrastructure.drop_database()
 
     def configure_logging(self, **kwargs: Any) -> None:

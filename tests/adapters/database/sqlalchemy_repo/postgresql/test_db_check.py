@@ -14,6 +14,7 @@ import sqlalchemy
 from tests.shared import POSTGRES_URI
 from tests.support.migrations import (
     MigrationsProject,
+    execute,
     fresh_database,
     make_project,
     no_change_model,
@@ -50,15 +51,6 @@ def start_at_head(project: MigrationsProject, model: str) -> None:
     project.run_ok("init")
     project.run_ok("migrate", "-m", "initial")
     project.run_ok("upgrade")
-
-
-def execute(url: str, statement: str) -> None:
-    engine = sqlalchemy.create_engine(url)
-    try:
-        with engine.begin() as connection:
-            connection.execute(sqlalchemy.text(statement))
-    finally:
-        engine.dispose()
 
 
 def test_an_unchanged_model_exits_0(project):

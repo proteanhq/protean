@@ -306,5 +306,5 @@ class TestDropPrompt:
         )
 
         assert result.exit_code != 0
-        assert "This will drop all database tables. Are you sure?" in result.output
+        assert "This will drop the domain's tables. Are you sure?" in result.output
         assert "stored event" not in result.output

@@ -4309,15 +4309,19 @@ class SADatabase(
 
     @override
     def drop_schema(self) -> None:
+        # Reading the property registers the tables. ``_metadata`` holds none
+        # until something has read it or built the model classes.
+        metadata = self.metadata
+
         conn = self._engine.connect()
         try:
             transaction = conn.begin()
-            self._metadata.drop_all(conn)
+            metadata.drop_all(conn)
             transaction.commit()
         finally:
             conn.close()
 
-        self._metadata.clear()
+        metadata.clear()
 
     @override
     def model_for(
