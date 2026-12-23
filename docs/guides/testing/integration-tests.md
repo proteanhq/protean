@@ -227,9 +227,8 @@ tests/
     pytest                        # Real adapters — default (test) overlay
     ```
 
-    No test code or fixture changes needed. The flag takes effect only when
-    `PROTEAN_ENV` is unset: a value already set in your shell wins, so run
-    `unset PROTEAN_ENV` first. See the
+    No test code or fixture changes needed. The flag replaces a `PROTEAN_ENV`
+    already set in your shell. See the
     [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for the
     complete setup.
 

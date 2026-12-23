@@ -128,9 +128,10 @@ A `[memory]` overlay lets the same test suite run against both in-memory and
 real adapters. See [Dual-Mode Testing](../../patterns/dual-mode-testing.md) for
 the overlay, the commands and the CI configuration.
 
-The plugin sets `PROTEAN_ENV` only when it is unset, so a value already set in
-your shell wins over `--protean-env` and over its `test` default. Run
-`unset PROTEAN_ENV` before `pytest --protean-env`.
+`--protean-env` replaces a `PROTEAN_ENV` already set in your shell. Without the
+option, the shell's value applies, as the
+[plugin reference](../../reference/testing/pytest-plugin.md#cli-options)
+describes.
 
 ---
 

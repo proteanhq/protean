@@ -208,7 +208,14 @@ class TestSQLAlchemyPoolDefaults:
 
 @pytest.mark.no_test_domain
 class TestLowPoolSizeWarning:
-    def test_warning_emitted_for_low_pool_size(self):
+    @pytest.fixture(autouse=True)
+    def _production_environment(self, monkeypatch):
+        # The pytest plugin sets ``PROTEAN_ENV=test``, which turns the warning off.
+        monkeypatch.setenv("PROTEAN_ENV", "production")
+
+    @pytest.mark.parametrize("env", ["production", "staging", ""])
+    def test_warning_emitted_for_low_pool_size(self, monkeypatch, env):
+        monkeypatch.setenv("PROTEAN_ENV", env)
         domain = Domain("Low Pool Warning Test")
         domain.config["databases"]["default"] = {
             "provider": "postgresql",
@@ -317,9 +324,13 @@ class TestLowPoolSizeWarning:
         warnings = domain._validator.warnings
         assert not any(w["code"] == "LOW_POOL_SIZE" for w in warnings)
 
-    def test_no_warning_in_development_env(self, monkeypatch):
-        monkeypatch.setenv("PROTEAN_ENV", "development")
-        domain = Domain("Dev Env Test")
+    @pytest.mark.parametrize("env", ["development", "test", "testing"])
+    def test_no_warning_in_development_and_test_environments(
+        self, monkeypatch, caplog, env
+    ):
+        """The warning stays off in ``test``, the environment the pytest plugin sets (#2950)."""
+        monkeypatch.setenv("PROTEAN_ENV", env)
+        domain = Domain("Small Pool Test")
         domain.config["databases"]["default"] = {
             "provider": "postgresql",
             "database_uri": "postgresql://user:pass@localhost/testdb",
@@ -329,16 +340,4 @@ class TestLowPoolSizeWarning:
 
         warnings = domain._validator.warnings
         assert not any(w["code"] == "LOW_POOL_SIZE" for w in warnings)
-
-    def test_no_warning_in_testing_env(self, monkeypatch):
-        monkeypatch.setenv("PROTEAN_ENV", "testing")
-        domain = Domain("Testing Env Test")
-        domain.config["databases"]["default"] = {
-            "provider": "postgresql",
-            "database_uri": "postgresql://user:pass@localhost/testdb",
-            "pool_size": 1,
-        }
-        domain._validator._warn_low_pool_size()
-
-        warnings = domain._validator.warnings
-        assert not any(w["code"] == "LOW_POOL_SIZE" for w in warnings)
+        assert "pool_size" not in caplog.text

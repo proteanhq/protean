@@ -12,8 +12,28 @@ To switch environments via `--protean-env`, see
 
 | Option | Default | Effect |
 |---|---|---|
-| `--protean-env=<name>` | `test` | Sets `PROTEAN_ENV` before test collection, unless the shell already set it, so the matching `[<name>]` overlay in `domain.toml` applies when the domain is constructed at import time. |
+| `--protean-env=<name>` | `test` | Sets `PROTEAN_ENV` before pytest loads the initial `conftest.py` files, so the matching `[<name>]` overlay in `domain.toml` applies when the domain is constructed at import time. |
 | `--update-snapshots` | off | Causes `assert_snapshot()` calls to regenerate their reference files instead of comparing. |
+
+The plugin sets `PROTEAN_ENV` to the first of these values that exists:
+
+1. The value passed with `--protean-env`, on the command line, in pytest's
+   `addopts` or in `PYTEST_ADDOPTS`.
+2. The `PROTEAN_ENV` already set in the shell, or by a plugin such as
+   pytest-env.
+3. The option's default.
+
+A blank `--protean-env=` counts as not passed. An empty `PROTEAN_ENV` in the
+shell selects the base configuration. `protean verify` ignores the option and
+runs the tests under [its own `--env`](../cli/verify.md#options).
+
+In a project that turns off plugin autoloading, load the plugin with
+`-p protean`. When a `conftest.py` registers it through `pytest_plugins`
+instead, pytest loads the plugin after that file. A domain the same
+`conftest.py` imports at module level then uses the base configuration.
+
+A `conftest.py` that assigns `os.environ["PROTEAN_ENV"]` replaces the value the
+plugin set.
 
 ## Registered markers
 

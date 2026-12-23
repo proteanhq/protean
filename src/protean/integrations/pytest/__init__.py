@@ -2,7 +2,7 @@
 
 ``DomainFixture`` sets up the domain for a test run, activates it for each test
 and tears it down. Pytest loads the plugin through the ``pytest11`` entry point.
-The plugin sets ``PROTEAN_ENV`` before test collection.
+The plugin sets ``PROTEAN_ENV`` before pytest loads ``conftest.py``.
 The query assertions check query shape and the number of database round trips::
 
     from protean.integrations.pytest import assert_query_count

@@ -1,21 +1,79 @@
-"""The tests call the plugin hooks with mock objects, so they run whether or not the ``pytest11`` entry point is installed."""
+"""The tests call the plugin hooks directly. ``test_protean_env.py`` runs them inside pytest."""
 
+import argparse
 import os
+from types import SimpleNamespace
 from unittest import mock
 
-from protean.integrations.pytest.plugin import pytest_addoption, pytest_configure
+import pytest
+
+from protean.integrations.pytest import pinned_env
+from protean.integrations.pytest.plugin import (
+    pytest_addoption,
+    pytest_configure,
+    pytest_load_initial_conftests,
+)
+
+
+def _early_config(*args: str) -> SimpleNamespace:
+    parser = argparse.ArgumentParser()
+    pytest_addoption(SimpleNamespace(addoption=parser.add_argument))
+    return SimpleNamespace(
+        known_args_namespace=parser.parse_args(args),
+        pluginmanager=pytest.PytestPluginManager(),
+        stash=pytest.Stash(),
+    )
+
+
+class TestProteanEnv:
+    @pytest.mark.parametrize(
+        "args, shell, expected",
+        [
+            ([], None, "test"),
+            ([], "staging", "staging"),
+            (["--protean-env=memory"], None, "memory"),
+            (["--protean-env=memory"], "staging", "memory"),
+            (["--protean-env=test"], "staging", "test"),
+            (["--protean-env=memory"], "", "memory"),
+            ([], "", ""),
+            (["--protean-env="], "staging", "staging"),
+            (["--protean-env="], None, "test"),
+            (["--protean-env= "], "staging", "staging"),
+            (["--protean-env= memory "], None, "memory"),
+        ],
+    )
+    def test_the_option_wins_then_the_shell_then_test(
+        self, monkeypatch, args, shell, expected
+    ):
+        # ``setenv`` first, so monkeypatch restores the variable after the hook sets it.
+        monkeypatch.setenv("PROTEAN_ENV", shell or "")
+        if shell is None:
+            monkeypatch.delenv("PROTEAN_ENV")
+
+        pytest_load_initial_conftests(_early_config(*args))
+
+        assert os.environ["PROTEAN_ENV"] == expected
+
+    def test_the_option_value_stays_test_when_not_passed(self, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "staging")
+
+        assert _early_config().known_args_namespace.protean_env == "test"
+
+
+class TestPinnedEnvironment:
+    """``protean verify`` pins ``PROTEAN_ENV`` for the pytest run it starts."""
+
+    def test_the_pin_wins_over_the_option(self, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "staging")
+        config = _early_config("--protean-env=memory")
+        config.pluginmanager.register(pinned_env, pinned_env.__name__)
+
+        pytest_load_initial_conftests(config)
+
+        assert os.environ["PROTEAN_ENV"] == "staging"
 
 
 class TestPluginHooks:
-    def test_protean_env_set_by_default(self):
-        config = mock.MagicMock()
-        config.getoption.return_value = "test"
-
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("PROTEAN_ENV", None)
-            pytest_configure(config)
-            assert os.environ.get("PROTEAN_ENV") == "test"
-
     def test_protean_env_option_registered(self):
         parser = mock.MagicMock()
         pytest_addoption(parser)
@@ -26,7 +84,7 @@ class TestPluginHooks:
         assert "--update-snapshots" in option_names
 
     def test_standard_markers_registered(self):
-        config = mock.MagicMock()
+        config = mock.MagicMock(option=argparse.Namespace())
         config.getoption.return_value = "test"
 
         with mock.patch.dict(os.environ, {}, clear=False):
@@ -45,7 +103,7 @@ class TestPluginHooks:
     def test_update_snapshots_sets_module_flag(self):
         import protean.testing as testing_mod
 
-        config = mock.MagicMock()
+        config = mock.MagicMock(option=argparse.Namespace())
 
         def _getoption(name, default=None):
             if name == "--update-snapshots":
@@ -62,11 +120,3 @@ class TestPluginHooks:
             assert testing_mod._update_snapshots is True
         finally:
             testing_mod._update_snapshots = original
-
-    def test_protean_env_respects_existing(self):
-        config = mock.MagicMock()
-        config.getoption.return_value = "test"
-
-        with mock.patch.dict(os.environ, {"PROTEAN_ENV": "staging"}):
-            pytest_configure(config)
-            assert os.environ["PROTEAN_ENV"] == "staging"

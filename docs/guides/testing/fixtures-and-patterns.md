@@ -11,12 +11,11 @@ boilerplate out of them.
 Protean ships with a pytest plugin that is **automatically activated** when
 Protean is installed and needs no configuration. The plugin provides:
 
-- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before test collection
-  (default: `test`), so `domain.toml` environment overlays are applied when
-  Domain instances are constructed at import time. The plugin sets the
-  variable only when it is unset: a `PROTEAN_ENV` already set in your shell
-  wins over the option and over its `test` default. Run `unset PROTEAN_ENV`
-  before `pytest --protean-env`.
+- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before pytest loads
+  `conftest.py` (default: `test`), so `domain.toml` environment overlays are
+  applied when Domain instances are constructed at import time. The option
+  replaces a `PROTEAN_ENV` already set in your shell. Without the option, the
+  shell's value applies.
 - **Standard markers**: Registers `domain`, `application`, `integration`,
   `slow`, and `bdd` markers so `--strict-markers` accepts them without
   an error.
@@ -366,11 +365,10 @@ This works by activating different `domain.toml` environment overlays. Add a
 [Dual-Mode Testing](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml)
 pattern has the TOML.
 
-Because `--protean-env` applies before test collection, a single `conftest.py`
-works for both modes, with no per-directory overrides. The option takes effect
-only when `PROTEAN_ENV` is unset in your shell. A value already set there wins,
-so run `unset PROTEAN_ENV` first. The "Integration-Ready conftest" recipe above
-still works, but `--protean-env` is the cleaner approach for most projects.
+Because `--protean-env` applies before pytest loads `conftest.py`, a single
+`conftest.py` works for both modes, with no per-directory overrides. The
+"Integration-Ready conftest" recipe above still works, but `--protean-env` is
+the cleaner approach for most projects.
 
 See the [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for
 the complete setup, CI configuration, and multi-domain guidance.

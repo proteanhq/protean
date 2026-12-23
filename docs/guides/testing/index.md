@@ -61,10 +61,9 @@ The goal is **100% test coverage** on all business logic:
 
 Protean ships with a **pytest plugin** that is automatically activated when
 Protean is installed. It sets `PROTEAN_ENV` from the `--protean-env` option
-before test collection (so `domain.toml` environment overlays are applied) and
-registers standard test-category markers. The plugin sets `PROTEAN_ENV` only
-when it is unset, so a value already set in your shell wins over the option.
-Run `unset PROTEAN_ENV` before `pytest --protean-env`.
+before pytest loads `conftest.py` (so `domain.toml` environment overlays are
+applied) and registers standard test-category markers. The option replaces a
+`PROTEAN_ENV` already set in your shell.
 
 Protean also provides `DomainFixture`, a test lifecycle manager that
 initializes the domain, sets up and tears down the database schema, and after

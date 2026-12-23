@@ -328,7 +328,7 @@ directly on the `[databases.<name>]` block:
 | `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field (SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server) |
 
 Setting `pool_size` below `5` makes `Domain.init()` log a `LOW_POOL_SIZE`
-warning (suppressed when `PROTEAN_ENV` is `development` or `testing`).
+warning (suppressed when `PROTEAN_ENV` is `development`, `test` or `testing`).
 `protean check` does not report it.
 
 Read more in [Adapters → Database](../adapters/database/index.md) or the
@@ -722,7 +722,7 @@ confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups.
 [Environment overlays in `domain.toml`](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml)
 has the complete file.
 
-Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the
-`--protean-env` option (default: `test`), unless the shell already set it. See the
+Protean's pytest plugin sets `PROTEAN_ENV` before pytest loads `conftest.py`, via
+the [`--protean-env` option](../testing/pytest-plugin.md#cli-options). See the
 [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for the
 full approach.

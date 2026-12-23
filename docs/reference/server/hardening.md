@@ -46,8 +46,12 @@ Set `max_connections` in `[event_store]`. Message DB passes it to its connection
 ### LOW_POOL_SIZE warning
 
 `Domain.init()` logs a `LOW_POOL_SIZE` warning for any SQLAlchemy database
-with `pool_size < 5` unless `PROTEAN_ENV` is `development` or `testing`. Memory
-providers are skipped. The warning is advisory. It does not block startup.
+with `pool_size < 5` unless `PROTEAN_ENV` is `development`, `test` or `testing`.
+`test` is the environment that Protean's
+[pytest plugin](../testing/pytest-plugin.md#cli-options) sets by default.
+`testing` is a separate name that the check also accepts, and it selects a
+`[testing]` overlay. Memory providers are skipped. The warning is advisory. It
+does not block startup.
 
 With `pool_size = 2` on a PostgreSQL provider, startup logs:
 
@@ -56,7 +60,7 @@ Database 'default' has pool_size=2 (production default is 5). Consider raising i
 ```
 
 `protean check` does not report this warning, so it does not change the exit
-code. Raise `pool_size` or set `PROTEAN_ENV` to `development`/`testing` to
+code. Raise `pool_size` or set `PROTEAN_ENV` to one of those three names to
 silence the warning.
 
 ## Health checks

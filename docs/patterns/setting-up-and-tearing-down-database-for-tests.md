@@ -124,10 +124,9 @@ The fixtures guide has a `conftest.py` for each of these:
     To switch every adapter between in-memory and real infrastructure at
     once, Protean's `--protean-env` flag is simpler than manual environment
     variables. Define a `[memory]` overlay in `domain.toml` and run
-    `pytest --protean-env memory`. The flag takes effect only when
-    `PROTEAN_ENV` is unset: a value already set in your shell wins, so run
-    `unset PROTEAN_ENV` first. See [Dual-Mode Testing](dual-mode-testing.md)
-    for the full setup.
+    `pytest --protean-env memory`. The flag replaces a `PROTEAN_ENV` already
+    set in your shell. See [Dual-Mode Testing](dual-mode-testing.md) for the
+    full setup.
 
 ---
 
