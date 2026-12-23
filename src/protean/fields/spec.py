@@ -3991,8 +3991,10 @@ def _collection_floors(
 
     Examples are ``dict[str, Any]`` and ``list[Money]``. A string annotation that
     does not evaluate yet, such as ``list[Line]`` with ``Line`` declared later,
-    gets the floor when it names a ``list``, ``set`` or ``dict``. A class the
-    framework builds, a ``ClassVar`` and a name that starts with ``_`` get no floor.
+    gets the floor when it names a ``list``, ``set`` or ``dict``. So does a
+    string inside a union with ``None``, such as ``Optional["list[Line]"]``. A
+    class the framework builds, a ``ClassVar`` and a name that starts with ``_``
+    get no floor.
     """
     if vars(cls).get(FRAMEWORK_BUILT):
         return {}
@@ -4003,31 +4005,58 @@ def _collection_floors(
         has_default = name in namespace and namespace[name] is not Ellipsis
         if name in field_meta or has_default or name.startswith("_"):
             continue
-        if annotation is _UNRESOLVED:
-            declared = own_annots[name]
-            if _names_collection(declared, reader):
-                floors[name] = Annotated[declared, PydanticField(min_length=1)]
-            continue
-        if _is_class_variable(annotation, annotation) or not _is_collection_type(
-            _split_optional(annotation)[0]
-        ):
-            continue
-        floors[name] = Annotated[annotation, PydanticField(min_length=1)]
+        declared = own_annots[name] if annotation is _UNRESOLVED else annotation
+        if _declares_collection(declared, reader):
+            floors[name] = Annotated[declared, PydanticField(min_length=1)]
     return floors
 
 
+def _declares_collection(annotation: Any, reader: _AnnotationReader) -> bool:
+    """Return whether a field's annotation, with or without ``None``, declares a collection.
+
+    An evaluated annotation declares one when it is a ``list``, a ``set``, a
+    ``dict``, or a union of lists and dicts such as ``dict[str, Any] | list[Any]``.
+    A string, alone or inside ``Optional``, declares one when it names a single
+    ``list``, ``set`` or ``dict``. A ``ClassVar`` declares no field.
+    """
+    if isinstance(annotation, str):
+        return _names_collection(annotation, reader)
+    if _is_class_variable(annotation, annotation):
+        return False
+    bare = _split_optional(annotation)[0]
+    if isinstance(bare, ForwardRef):
+        return _names_collection(bare.__forward_arg__, reader)
+    return _is_collection_type(bare)
+
+
 def _names_collection(declared: str, reader: _AnnotationReader) -> bool:
-    """Return whether a string annotation that does not evaluate names a ``list``, ``set`` or ``dict``.
+    """Return whether a string annotation names a ``list``, ``set`` or ``dict`` of some item type.
 
     ``list[Line]``, ``list[Line] | None`` and ``Optional[list[Line]]`` name a
-    list. The item may name a class that is declared later, so only the outer
+    list. So do the quoted form ``"list[Line]"`` and the ``typing`` alias
+    ``typing.List[Line]``. ``typing.Set`` and ``typing.Dict`` name a set and a
+    dict. The item may name a class that is declared later, so only the outer
     name is evaluated.
     """
-    node = _without_none_arm(ast.parse(declared, mode="eval").body, reader)
+    node = _without_quotes_and_none(ast.parse(declared, mode="eval").body, reader)
     if not isinstance(node, ast.Subscript):
         return False
     outer = reader.evaluate(ast.unparse(node.value))
-    return outer is not _UNRESOLVED and _is_one_of(outer, (list, set, dict))
+    return _is_one_of(get_origin(outer) or outer, (list, set, dict))
+
+
+def _without_quotes_and_none(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
+    """Return ``node`` without its outer quotes and ``None`` arms, at every level of nesting."""
+    while True:
+        # Quotes and ``None`` can wrap each other in any order, as in
+        # ``Optional["Optional['list[Line]']"]``.
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            inner = ast.parse(node.value, mode="eval").body
+        else:
+            inner = _without_none_arm(node, reader)
+        if inner is node:
+            return node
+        node = inner
 
 
 def _without_none_arm(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
@@ -4040,12 +4069,14 @@ def _without_none_arm(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
         arms = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
     else:
         return node
-    rest = [arm for arm in arms if not _is_none_node(arm)]
+    rest = [arm for arm in arms if not _is_none_node(arm, reader)]
     return rest[0] if len(rest) == 1 else node
 
 
-def _is_none_node(node: ast.expr) -> bool:
-    return isinstance(node, ast.Constant) and node.value is None
+def _is_none_node(node: ast.expr, reader: _AnnotationReader) -> bool:
+    """Return whether ``node`` evaluates to ``None`` or its type, such as ``type(None)``."""
+    value = reader.evaluate(ast.unparse(node))
+    return value is None or value is type(None)
 
 
 # Set while a framework site rebuilds an element from values it already holds,

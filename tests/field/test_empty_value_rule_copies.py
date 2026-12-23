@@ -11,13 +11,34 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, value_object_from_entity
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import List, String, field
+from protean.fields import HasMany, List, String, field
 from protean.scaffold.model_parser import ModelEmitError, emit_model, parse_model
+from protean.utils.reflection import fields
 from tests.field.empty_value_future_note import (
+    FutureClassVarOrder,
     FutureLine,
     FutureMaybeOrder,
+    FutureNestedMaybeOrder,
+    FutureNestedOrder,
     FutureNote,
     FutureOrder,
+    FutureQuotedBasket,
+    FutureQuotedItem,
+    FutureQuotedItemOrder,
+    FutureQuotedLiftedOrder,
+    FutureQuotedMaybeOrder,
+    FutureQuotedOrder,
+    FutureTypingBasket,
+    FutureTypingDictOrder,
+    FutureTypingItem,
+    FutureTypingMaybeOrder,
+    FutureTypingOrder,
+    FutureTypingSetOrder,
+)
+from tests.field.empty_value_quoted_note import (
+    QuotedLine,
+    QuotedMaybeNote,
+    QuotedNote,
 )
 
 
@@ -307,6 +328,148 @@ class TestPostponedAnnotations:
         order = FutureMaybeOrder(**self.NONE_VALUES)
 
         assert [order.lines, order.picks, order.kept, order.first] == [None] * 4
+
+    @pytest.mark.parametrize(
+        "order_cls, name, empty, one_item",
+        [
+            (FutureQuotedOrder, "lines", [], [FutureLine(sku="a")]),
+            (FutureNestedOrder, "quoted_twice", [], [FutureLine(sku="a")]),
+            (FutureTypingOrder, "lines", [], [FutureLine(sku="a")]),
+            (FutureTypingSetOrder, "tags", set(), {FutureLine(sku="a")}),
+            (FutureTypingDictOrder, "meta", {}, {"a": FutureLine(sku="a")}),
+            (FutureTypingMaybeOrder, "lines", [], [FutureLine(sku="a")]),
+        ],
+    )
+    def test_a_quoted_or_typing_alias_collection_refuses_only_the_empty_value(
+        self, test_domain, order_cls, name, empty, one_item
+    ):
+        test_domain.register(order_cls)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            order_cls(**{name: empty})
+
+        assert list(exc.value.messages) == [name]
+        assert getattr(order_cls(**{name: one_item}), name) == one_item
+
+    def test_an_optional_typing_alias_list_holds_none(self, test_domain):
+        test_domain.register(FutureTypingMaybeOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        assert FutureTypingMaybeOrder(lines=None).lines is None
+
+    @pytest.mark.parametrize("name", ["lines", "picks", "kept"])
+    def test_a_quoted_optional_list_refuses_the_empty_list_and_holds_none(
+        self, test_domain, name
+    ):
+        test_domain.register(FutureQuotedMaybeOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+        nones = {"lines": None, "picks": None, "kept": None}
+        one_item = [FutureLine(sku="a")]
+
+        with pytest.raises(ValidationError) as exc:
+            FutureQuotedMaybeOrder(**{**nones, name: []})
+
+        assert list(exc.value.messages) == [name]
+        assert getattr(FutureQuotedMaybeOrder(**nones), name) is None
+        order = FutureQuotedMaybeOrder(**{**nones, name: one_item})
+        assert getattr(order, name) == one_item
+
+    @pytest.mark.parametrize(
+        "name", ["quoted", "alias", "optional", "union", "type_call", "none_type"]
+    )
+    def test_a_list_nested_in_optionals_refuses_the_empty_list_and_holds_none(
+        self, test_domain, name
+    ):
+        test_domain.register(FutureNestedMaybeOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+        nones = {
+            "quoted": None,
+            "alias": None,
+            "optional": None,
+            "union": None,
+            "type_call": None,
+            "none_type": None,
+        }
+        one_item = [FutureLine(sku="a")]
+
+        with pytest.raises(ValidationError) as exc:
+            FutureNestedMaybeOrder(**{**nones, name: []})
+
+        assert list(exc.value.messages) == [name]
+        assert getattr(FutureNestedMaybeOrder(**nones), name) is None
+        order = FutureNestedMaybeOrder(**{**nones, name: one_item})
+        assert getattr(order, name) == one_item
+
+    def test_a_postponed_class_variable_gets_no_floor(self, test_domain):
+        test_domain.register(FutureClassVarOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        assert "seen" not in fields(FutureClassVarOrder)
+        assert FutureClassVarOrder(name="a").name == "a"
+
+    @pytest.mark.parametrize("note_cls", [QuotedNote, QuotedMaybeNote])
+    def test_a_quoted_alias_without_the_future_import_refuses_the_empty_list(
+        self, test_domain, note_cls
+    ):
+        test_domain.register(note_cls)
+        test_domain.register(QuotedLine)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            note_cls(lines=[])
+
+        assert list(exc.value.messages) == ["lines"]
+        assert note_cls(lines=[QuotedLine(sku="a")]).lines == [QuotedLine(sku="a")]
+
+    def test_a_quoted_list_with_a_default_or_min_length_zero_accepts_the_empty_list(
+        self, test_domain
+    ):
+        test_domain.register(FutureQuotedLiftedOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        order = FutureQuotedLiftedOrder(lines=[], picks=[], kept=[])
+        defaulted = FutureQuotedLiftedOrder(picks=[])
+
+        assert (order.lines, order.picks, order.kept) == ([], [], [])
+        assert (defaulted.lines, defaulted.kept) == ([], None)
+
+    def test_a_quoted_optional_value_object_gets_no_floor(self, test_domain):
+        test_domain.register(FutureQuotedItemOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+        line = FutureLine(sku="a")
+
+        empty = FutureQuotedItemOrder(first=None, last=None)
+        full = FutureQuotedItemOrder(first=line, last=line)
+
+        assert (empty.first, empty.last) == (None, None)
+        assert (full.first, full.last) == (line, line)
+
+    @pytest.mark.parametrize(
+        "basket_cls, item_cls",
+        [
+            (FutureQuotedBasket, FutureQuotedItem),
+            (FutureTypingBasket, FutureTypingItem),
+        ],
+    )
+    def test_a_quoted_or_typing_alias_list_of_a_child_entity_becomes_has_many(
+        self, test_domain, basket_cls, item_cls
+    ):
+        test_domain.register(basket_cls)
+        test_domain.register(item_cls)
+        test_domain.init(traverse=False)
+
+        basket = basket_cls(items=[item_cls(sku="a")])
+
+        assert isinstance(fields(basket_cls)["items"], HasMany)
+        assert [item.sku for item in basket.items] == ["a"]
 
 
 @pytest.mark.no_test_domain
