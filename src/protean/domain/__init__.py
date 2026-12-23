@@ -3242,10 +3242,19 @@ class Domain:
         # sampling filter of their own. Python skips a parent logger's filters
         # for a child's records, so ``protean.access.http`` gets its own copy.
         # Without it, HTTP wide events would reach the handlers unsampled.
-        if sampling_kwargs:
-            for logger in (access_logger, http_access_logger):
-                if not any(isinstance(f, TailSamplingFilter) for f in logger.filters):
-                    logger.addFilter(TailSamplingFilter(**sampling_kwargs))
+        #
+        # Logging configuration is process-wide, and the structlog chain follows
+        # the last call. Each call replaces the filters too, so both routes
+        # sample by the same settings.
+        for logger in (access_logger, http_access_logger):
+            filters = [
+                f for f in logger.filters if not isinstance(f, TailSamplingFilter)
+            ]
+            if sampling_kwargs:
+                filters.append(TailSamplingFilter(**sampling_kwargs))
+            # Bind a new list instead of mutating the old one, so a record being
+            # filtered on another thread finishes its pass over the old list.
+            logger.filters = filters
 
 
 # The helpers below are module functions, because a subclass of ``Domain``

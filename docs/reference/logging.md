@@ -81,6 +81,10 @@ event on `protean.access` or a logger under it is sampled once, in the structlog
 chain. The two exceptions are a logger with an old processor chain and an event
 that already carries `sampling_decision`.
 
+Sampling settings are process-wide. Each `Domain.configure_logging()` call
+replaces the sampling settings of the call before it, for every domain in the
+process. A call with sampling disabled removes them.
+
 See [Logging concepts → Tail sampling](../concepts/observability/logging.md#tail-sampling-keep-what-matters-at-scale)
 for the design rationale.
 

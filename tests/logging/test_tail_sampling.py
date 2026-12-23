@@ -577,6 +577,19 @@ def _clear_access_logger() -> None:
 
 
 @pytest.mark.no_test_domain
+def _domain_with_sampling(name: str, sampling: dict) -> Domain:
+    return Domain(
+        root_path=str(Path(__file__).parent),
+        name=name,
+        config={"logging": {"sampling": sampling}},
+    )
+
+
+def _sampling_filters(logger_name: str) -> list[TailSamplingFilter]:
+    filters = logging.getLogger(logger_name).filters
+    return [f for f in filters if isinstance(f, TailSamplingFilter)]
+
+
 class TestDomainConfigureLoggingWiresSampling:
     def setup_method(self) -> None:
         structlog.reset_defaults()
@@ -636,6 +649,67 @@ class TestDomainConfigureLoggingWiresSampling:
             access = logging.getLogger(name)
             installed = [f for f in access.filters if isinstance(f, TailSamplingFilter)]
             assert len(installed) == 1
+
+    def test_later_call_replaces_critical_streams(self):
+        _domain_with_sampling(
+            "SamplingPayments", {"enabled": True, "critical_streams": ["Payment*"]}
+        ).configure_logging()
+        _domain_with_sampling(
+            "SamplingOrders", {"enabled": True, "critical_streams": ["Order*"]}
+        ).configure_logging()
+
+        for name in ("protean.access", "protean.access.http"):
+            installed = _sampling_filters(name)
+            assert len(installed) == 1
+            assert installed[0].critical_streams == ("Order*",)
+
+    def test_later_disabled_call_removes_filter(self):
+        _domain_with_sampling("SamplingOn", {"enabled": True}).configure_logging()
+        for name in ("protean.access", "protean.access.http"):
+            assert len(_sampling_filters(name)) == 1
+
+        _domain_with_sampling("SamplingOff", {"enabled": False}).configure_logging()
+
+        for name in ("protean.access", "protean.access.http"):
+            assert _sampling_filters(name) == []
+
+    def test_changed_config_on_one_domain_replaces_filter(self):
+        domain = _domain_with_sampling(
+            "SamplingChanged", {"enabled": True, "default_rate": 0.1}
+        )
+        domain.configure_logging()
+
+        domain.config["logging"]["sampling"].update(
+            default_rate=0.5, always_keep_errors=False
+        )
+        domain.configure_logging()
+
+        for name in ("protean.access", "protean.access.http"):
+            installed = _sampling_filters(name)
+            assert len(installed) == 1
+            assert installed[0].default_rate == 0.5
+            assert installed[0].always_keep_errors is False
+
+    def test_other_filters_survive_each_call(self):
+        other = logging.Filter()
+        loggers = [
+            logging.getLogger(name)
+            for name in ("protean.access", "protean.access.http")
+        ]
+        for access in loggers:
+            access.addFilter(other)
+        try:
+            _domain_with_sampling("SamplingOn", {"enabled": True}).configure_logging()
+            for access in loggers:
+                assert other in access.filters
+                assert len(_sampling_filters(access.name)) == 1
+
+            _domain_with_sampling("SamplingOff", {"enabled": False}).configure_logging()
+            for access in loggers:
+                assert access.filters == [other]
+        finally:
+            for access in loggers:
+                access.removeFilter(other)
 
 
 def _sampled_http_domain(name: str, sampling: dict | None) -> Domain:
@@ -823,6 +897,59 @@ class TestHttpWideEventSampling:
         assert len(events) == 1
         assert "sampling_decision" not in events[0]
 
+    def test_later_full_rate_call_keeps_http_wide_event(self, capsys):
+        _sampled_http_domain("HttpFirstZero", {"enabled": True, "default_rate": 0.0})
+        domain = _sampled_http_domain(
+            "HttpThenFull", {"enabled": True, "default_rate": 1.0}
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "access.http_completed")
+        assert len(events) == 1
+        for name in ("protean.access", "protean.access.http"):
+            assert [f.default_rate for f in _sampling_filters(name)] == [1.0]
+
+    def test_later_disabled_call_keeps_http_wide_event(self, capsys):
+        _sampled_http_domain("HttpFirstZero", {"enabled": True, "default_rate": 0.0})
+        domain = _sampled_http_domain("HttpThenOff", {"enabled": False})
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "access.http_completed")
+        assert len(events) == 1
+        assert "sampling_decision" not in events[0]
+        for name in ("protean.access", "protean.access.http"):
+            assert _sampling_filters(name) == []
+
+    def test_later_full_rate_call_keeps_access_record_without_status(self, capsys):
+        _sampled_http_domain("HttpFirstZero", {"enabled": True, "default_rate": 0.0})
+        _sampled_http_domain("HttpThenFull", {"enabled": True, "default_rate": 1.0})
+
+        logging.getLogger("protean.access").info("custom.event")
+
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "custom.event")
+        assert len(events) == 1
+
+    def test_later_zero_rate_call_drops_http_wide_event(self, capsys):
+        _sampled_http_domain("HttpFirstFull", {"enabled": True, "default_rate": 1.0})
+        domain = _sampled_http_domain(
+            "HttpThenZero", {"enabled": True, "default_rate": 0.0}
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        assert _http_lines(captured.out + captured.err, "access.http_completed") == []
 
 class _RecordingHandler(logging.Handler):
     def __init__(self) -> None:
