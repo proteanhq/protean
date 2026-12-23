@@ -313,16 +313,42 @@ class TestAMixinFieldNamedId:
 
 
 class TestAMixinThatABaseHolds:
-    def test_a_subclass_of_an_element_that_replaced_an_empty_default_raises(self):
+    @pytest.mark.parametrize("mixin", [EmptyNickMixin, NickMixin])
+    def test_a_subclass_keeps_the_default_its_base_assigned(self, register, mixin):
+        class User(mixin, Aggregate):
+            nick = "anon"
+
+        class Admin(User):
+            pass
+
+        class Root(Admin):
+            pass
+
+        register(User, Admin, Root)
+
+        assert [Admin().nick, Root().nick] == ["anon", "anon"]
+        assert _messages(Root, nick="") == {"nick": [_TOO_SHORT]}
+
+    def test_a_subclass_replaces_the_default_its_base_assigned(self, register):
         class User(EmptyNickMixin, Aggregate):
             nick = "anon"
 
-        with pytest.raises(IncorrectUsageError) as exc:
+        class Admin(User):
+            nick = "root"
 
-            class Admin(User):
-                pass
+        assert register(Admin)().nick == "root"
 
-        assert str(exc.value) == _nick_error("Admin")
+    def test_a_value_on_a_mixin_before_the_base_replaces_its_default(self, register):
+        class User(EmptyNickMixin, Aggregate):
+            nick = "anon"
+
+        class RootNick:
+            nick = "root"
+
+        class Admin(RootNick, User):
+            pass
+
+        assert register(Admin)().nick == "root"
 
     def test_a_subclass_that_assigns_the_empty_string_raises(self):
         class User(NickMixin, Aggregate):

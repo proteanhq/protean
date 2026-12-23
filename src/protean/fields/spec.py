@@ -4059,12 +4059,12 @@ def _declares_collection(annotation: Any, reader: _AnnotationReader) -> bool:
     ``list``, ``set`` or ``dict``. A ``ClassVar`` declares no field.
     """
     if isinstance(annotation, str):
-        return _names_collection(annotation, reader)
+        return _collection_kind(annotation, reader) is not None
     if _is_class_variable(annotation, annotation):
         return False
     bare = _split_optional(annotation)[0]
     if isinstance(bare, ForwardRef):
-        return _names_collection(bare.__forward_arg__, reader)
+        return _collection_kind(bare.__forward_arg__, reader) is not None
     return _is_collection_type(bare)
 
 
@@ -4075,7 +4075,8 @@ def _apply_mixin_floors(
 
     A field with a floor becomes a Pydantic ``FieldInfo`` on ``cls``. Pydantic
     rebuilds a field with a default from the mixin's annotation in every
-    subclass, so each subclass gets the floors again. A string annotation that
+    subclass, so each subclass gets the floors again, with the default its base
+    resolved unless the subclass gives another. A string annotation that
     does not evaluate yet gets the floor ``_collection_floors`` gives it.
     ``_mixin_fields`` leaves out the fields that take no floor.
 
@@ -4112,7 +4113,21 @@ def _mixin_fields(
                 continue
             annotation = _mixin_annotation(raw, reader)
             if not _skips_legal_check(name, annotation, value):
-                yield mixin, name, annotation, value
+                yield mixin, name, annotation, _resolved_default(cls, name, value)
+
+
+def _resolved_default(cls: type, name: str, value: Any) -> Any:
+    """Return the default a base's field already took in place of the class value ``value``, or ``value``."""
+    holder = next((held for held in cls.__mro__ if name in vars(held)), None)
+    if holder is None:
+        return value
+    # Pydantic removes a field's default from the class that declares it, so the
+    # MRO shows the mixin's value even when a base replaced it.
+    for base in cls.__bases__:
+        fields: Mapping[str, FieldInfo] = getattr(base, "model_fields", {})
+        if name in fields and issubclass(base, holder):
+            return fields[name].default
+    return value
 
 
 def _can_take_mixin_floor(cls: type, name: str, value: Any) -> bool:
@@ -4130,13 +4145,21 @@ def _can_take_mixin_floor(cls: type, name: str, value: Any) -> bool:
 
 
 def _mixin_annotation(raw: Any, reader: _AnnotationReader) -> Any:
-    """Return the evaluated annotation, or ``list[Any]`` for a string that names a collection of a class declared later."""
+    """Return the evaluated annotation.
+
+    A string, alone or inside ``Optional``, that names a collection of a class
+    declared later comes back as the same kind of collection of ``Any``.
+    """
     annotation = _resolve_nested(reader.evaluate(raw), reader)
-    if annotation is _UNRESOLVED and _names_collection(raw, reader):
-        # Only the collection's own floor is known here, and it is the same for
-        # a ``list``, a ``set`` and a ``dict``.
-        return list[Any]
-    return annotation
+    declared = raw if annotation is _UNRESOLVED else _split_optional(annotation)[0]
+    if isinstance(declared, ForwardRef):
+        declared = declared.__forward_arg__
+    if not isinstance(declared, str):
+        return annotation
+    kind = _collection_kind(declared, reader)
+    if kind is None:
+        return annotation
+    return dict[str, Any] if kind is dict else types.GenericAlias(kind, (Any,))
 
 
 def _mixin_floors(annotation: Any, has_default: bool) -> tuple[int | None, Any]:
@@ -4261,8 +4284,8 @@ def _item_floor(info: FieldInfo) -> _ItemFloor | None:
     return next((item for item in info.metadata if isinstance(item, _ItemFloor)), None)
 
 
-def _names_collection(declared: str, reader: _AnnotationReader) -> bool:
-    """Return whether a string annotation names a ``list``, ``set`` or ``dict`` of some item type.
+def _collection_kind(declared: str, reader: _AnnotationReader) -> type | None:
+    """Return the ``list``, ``set`` or ``dict`` of some item type that a string annotation names, or ``None``.
 
     ``list[Line]``, ``list[Line] | None`` and ``Optional[list[Line]]`` name a
     list. So do the quoted form ``"list[Line]"`` and the ``typing`` alias
@@ -4272,9 +4295,10 @@ def _names_collection(declared: str, reader: _AnnotationReader) -> bool:
     """
     node = _without_quotes_and_none(ast.parse(declared, mode="eval").body, reader)
     if not isinstance(node, ast.Subscript):
-        return False
+        return None
     outer = reader.evaluate(ast.unparse(node.value))
-    return _is_one_of(get_origin(outer) or outer, (list, set, dict))
+    kind = get_origin(outer) or outer
+    return next((known for known in (list, set, dict) if kind is known), None)
 
 
 def _without_quotes_and_none(node: ast.expr, reader: _AnnotationReader) -> ast.expr:

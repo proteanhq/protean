@@ -18,6 +18,7 @@ from tests.field.empty_value_future_note import (
     FutureClassVarOrder,
     FutureLine,
     FutureMaybeOrder,
+    FutureMixedGroups,
     FutureMixedOrder,
     FutureNestedMaybeOrder,
     FutureNestedOrder,
@@ -28,6 +29,7 @@ from tests.field.empty_value_future_note import (
     FutureQuotedItemOrder,
     FutureQuotedLiftedOrder,
     FutureQuotedMaybeOrder,
+    FutureQuotedMixedOrder,
     FutureQuotedOrder,
     FutureTypingBasket,
     FutureTypingDictOrder,
@@ -561,6 +563,47 @@ class TestPostponedAnnotations:
             [],
             None,
         )
+
+    @pytest.mark.parametrize("name", ["quoted", "alias", "inside"])
+    def test_a_quoted_or_typing_alias_mixin_list_refuses_only_the_empty_list(
+        self, test_domain, name
+    ):
+        test_domain.register(FutureQuotedMixedOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+        line = FutureLine(sku="a")
+        valid = {"quoted": [line], "alias": [line], "inside": None}
+
+        with pytest.raises(ValidationError) as exc:
+            FutureQuotedMixedOrder(**{**valid, name: []})
+
+        assert list(exc.value.messages) == [name]
+        order = FutureQuotedMixedOrder(**{**valid, name: [line]})
+        assert getattr(order, name) == [line]
+        assert FutureQuotedMixedOrder(**valid).inside is None
+
+    @pytest.mark.parametrize(
+        "name, empty, kind",
+        [
+            ("rows", [], "List"),
+            ("by_sku", {}, "Dictionary"),
+            ("unique", set(), "Set"),
+        ],
+    )
+    def test_a_mixin_collection_of_a_class_declared_later_floors_the_base_field(
+        self, test_domain, name, empty, kind
+    ):
+        test_domain.register(FutureMixedGroups)
+        test_domain.init(traverse=False)
+        valid = {"rows": ["a"], "by_sku": {"a": "b"}, "unique": {"a"}}
+
+        with pytest.raises(ValidationError) as exc:
+            FutureMixedGroups(**{**valid, name: empty})
+
+        assert exc.value.messages == {
+            name: [f"{kind} should have at least 1 item after validation, not 0"]
+        }
+        assert FutureMixedGroups(**valid).unique == {"a"}
 
 
 @pytest.mark.no_test_domain
