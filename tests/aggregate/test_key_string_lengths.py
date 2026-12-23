@@ -361,6 +361,20 @@ class TestGeneratedUuidTextLength:
 
         assert Customer(id="a" * 36).id == "a" * 36
 
+    @pytest.mark.parametrize("factory", [Auto, Identifier])
+    @pytest.mark.parametrize("option", ["default", "default_factory"])
+    def test_an_identifier_with_its_own_default_has_no_cap(
+        self, test_domain, factory, option
+    ):
+        class Customer(Aggregate):
+            ref = factory(identifier=True, **{option: lambda: "a" * 60})
+
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        assert Customer().ref == "a" * 60
+        assert Customer(ref="b" * 37).ref == "b" * 37
+
     def test_a_stored_longer_id_still_loads(self, test_domain):
         """A row written before the cap, in a 255-character column, still loads."""
 
