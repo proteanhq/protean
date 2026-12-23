@@ -38,6 +38,7 @@ from protean.adapters.database.schema_migrator.autogenerate import (
     render_item,
 )
 from protean.adapters.database.sqlalchemy import _max_identifier_length
+from protean.exceptions import ConfigurationError
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
 
@@ -47,6 +48,33 @@ def metadata():
     metadata = MetaData()
     Table("product", metadata, Column("id", String(36), primary_key=True))
     return metadata
+
+
+def render_migration(connection, metadata):
+    """Return the source of the upgrade and of the downgrade for ``metadata``."""
+    context = MigrationContext.configure(
+        connection, opts=configure_options(metadata, "sqlite", connection)
+    )
+    script = produce_migrations(context, metadata)
+    _Comparison(metadata, connection).process_revision_directives(
+        context, None, [script]
+    )
+    upgrade, downgrade = (
+        render_python_code(container, render_as_batch=True, migration_context=context)
+        for container in (script.upgrade_ops, script.downgrade_ops)
+    )
+    return upgrade, downgrade
+
+
+def run_rendered(connection, metadata, source):
+    """Run ``source``, the body of a migration function, on ``connection``."""
+    context = MigrationContext.configure(
+        connection, opts=configure_options(metadata, "sqlite", connection)
+    )
+    # The first line comes unindented, and the rest indented for a function body.
+    exec(
+        textwrap.dedent(f"    {source}"), {"op": Operations(context), "sa": sqlalchemy}
+    )
 
 
 class TestIndexNames:
@@ -420,6 +448,49 @@ class TestCompareAcrossSchemas:
             "remove_index reporting.archive.ix_archive_title"
         ]
 
+    def create_two_archives_with_a_unique_title(self, connection):
+        connection.execute(text("DROP TABLE archive"))
+        for table in ("archive", "reporting.archive"):
+            connection.execute(
+                text(
+                    f"CREATE TABLE {table} (id VARCHAR(36) NOT NULL PRIMARY KEY, "
+                    "title VARCHAR(50), UNIQUE (title))"
+                )
+            )
+
+    def unique_columns(self, connection, schema):
+        constraints = sqlalchemy.inspect(connection).get_unique_constraints(
+            "archive", schema=schema
+        )
+        return [constraint["column_names"] for constraint in constraints]
+
+    @pytest.mark.parametrize("default_archive_is_owned", [False, True])
+    def test_a_migration_changes_the_table_in_its_own_schema(
+        self, connection, default_archive_is_owned
+    ):
+        self.create_two_archives_with_a_unique_title(connection)
+        metadata = self.metadata(Column("title", String(50)))
+        if default_archive_is_owned:
+            # Its longer ``title`` gives the default schema's table a change too.
+            Table(
+                "archive",
+                metadata,
+                Column("id", String(36), primary_key=True),
+                Column("title", String(80), unique=True),
+            )
+
+        upgrade, downgrade = render_migration(connection, metadata)
+        run_rendered(connection, metadata, upgrade)
+
+        assert self.unique_columns(connection, "reporting") == []
+        assert self.unique_columns(connection, None) == [["title"]]
+        assert self.compare(connection, metadata) == []
+
+        run_rendered(connection, metadata, downgrade)
+
+        assert self.unique_columns(connection, "reporting") == [["title"]]
+        assert self.unique_columns(connection, None) == [["title"]]
+
     def test_an_unnamed_unique_constraint_is_named_with_its_schema(self, connection):
         """The unowned ``archive`` in the default schema holds one too."""
         connection.execute(text("DROP TABLE archive"))
@@ -621,7 +692,7 @@ class TestNameUniqueConstraints:
 
 
 class TestRemovedUnnamedUniques:
-    """A SQLite ``product`` table, compared with a model that holds other constraints."""
+    """A SQLite ``product`` table whose unique constraints differ from the model's."""
 
     @pytest.fixture
     def connection(self):
@@ -653,23 +724,11 @@ class TestRemovedUnnamedUniques:
         )
         return metadata
 
-    def context(self, connection, metadata):
-        return MigrationContext.configure(
+    def compare(self, connection, metadata):
+        context = MigrationContext.configure(
             connection, opts=configure_options(metadata, "sqlite", connection)
         )
-
-    def compare(self, connection, metadata):
-        return _compare(self.context(connection, metadata), metadata)
-
-    def render_upgrade(self, connection, metadata):
-        context = self.context(connection, metadata)
-        script = produce_migrations(context, metadata)
-        _Comparison(metadata, connection).process_revision_directives(
-            context, None, [script]
-        )
-        return render_python_code(
-            script.upgrade_ops, render_as_batch=True, migration_context=context
-        )
+        return _compare(context, metadata)
 
     def test_each_constraint_the_model_lacks_is_reported(self, connection):
         self.create_product(connection, "UNIQUE (vendor, sku)", "UNIQUE (sku)")
@@ -684,6 +743,68 @@ class TestRemovedUnnamedUniques:
 
         assert self.compare(connection, self.model()) == []
 
+    def test_a_constraint_on_the_old_primary_key_is_not_reported(self, connection):
+        """The model moves the identifier from ``id`` to ``sku``."""
+        self.create_product(connection, "UNIQUE (id)", "UNIQUE (sku)")
+        metadata = MetaData()
+        Table(
+            "product",
+            metadata,
+            Column("id", String(36), nullable=False),
+            Column("vendor", String(20)),
+            Column("sku", String(20), primary_key=True, nullable=True),
+        )
+
+        assert self.compare(connection, metadata) == []
+
+    def test_a_named_constraint_on_the_primary_key_is_compared_off_sqlite(self):
+        metadata = self.model()
+        reflected = Table(
+            "product",
+            MetaData(),
+            Column("id", String(36), primary_key=True),
+            UniqueConstraint("id", name="uq_id"),
+        )
+        constraint = next(
+            c for c in reflected.constraints if isinstance(c, UniqueConstraint)
+        )
+        lines = {
+            dialect: _Comparison(
+                metadata, sqlalchemy.create_mock_engine(f"{dialect}://", None)
+            ).include_object(constraint, "uq_id", "unique_constraint", True, None)
+            for dialect in ("sqlite", "postgresql")
+        }
+
+        assert lines == {"sqlite": False, "postgresql": True}
+
+    @pytest.mark.parametrize(
+        "constraints",
+        [
+            ("UNIQUE (a_b, c)", "UNIQUE (a, b_c)"),
+            ("UNIQUE (a_b, c)", "CONSTRAINT product_a_b_c_key UNIQUE (a, b_c)"),
+        ],
+    )
+    def test_two_constraints_that_would_share_a_name_are_refused(
+        self, connection, constraints
+    ):
+        names = ("a_b", "c", "a", "b_c")
+        self.create_product(
+            connection, *(f"{name} VARCHAR(20)" for name in names), *constraints
+        )
+        metadata = self.model(
+            *(Column(name, String(20)) for name in names),
+            UniqueConstraint("a", "b_c", name=None),
+        )
+
+        with pytest.raises(ConfigurationError) as exc:
+            render_migration(connection, metadata)
+
+        message = str(exc.value)
+        assert "Table 'product'" in message
+        assert "(a_b, c)" in message
+        assert "(a, b_c)" in message
+        assert "'product_a_b_c_key'" in message
+
     @pytest.mark.parametrize(
         ("name", "lines"),
         [(None, []), ("uq_vendor_sku", ["add_constraint product.uq_vendor_sku"])],
@@ -691,7 +812,7 @@ class TestRemovedUnnamedUniques:
     def test_a_constraint_matches_the_model_by_its_columns(
         self, connection, name, lines
     ):
-        """Alembic compares a named one by name, so it reports the name as missing."""
+        """No line reports a removal. Alembic reports a name the database lacks."""
         self.create_product(connection, "UNIQUE (vendor, sku)")
         metadata = self.model(UniqueConstraint("sku", "vendor", name=name))
 
@@ -717,18 +838,13 @@ class TestRemovedUnnamedUniques:
         )
 
         metadata = self.model()
-        source = self.render_upgrade(connection, metadata)
+        source, _ = render_migration(connection, metadata)
 
         assert (
             "with op.batch_alter_table('product', schema=None, naming_convention="
             "{'uq': '%(table_name)s_%(column_0_N_name)s_key'}) as batch_op:" in source
         )
-        context = self.context(connection, metadata)
-        # The first line comes unindented, and the rest indented for a function body.
-        exec(
-            textwrap.dedent(f"    {source}"),
-            {"op": Operations(context), "sa": sqlalchemy},
-        )
+        run_rendered(connection, metadata, source)
         constraints = sqlalchemy.inspect(connection).get_unique_constraints("product")
         assert [constraint["column_names"] for constraint in constraints] == [["id"]]
         assert self.compare(connection, metadata) == []
@@ -749,7 +865,7 @@ class TestRemovedUnnamedUniques:
             Column("name", String(40)),
         )
 
-        source = self.render_upgrade(connection, metadata)
+        source, _ = render_migration(connection, metadata)
 
         assert "with op.batch_alter_table('vendor', schema=None) as batch_op:" in source
         assert source.count("naming_convention=") == 1

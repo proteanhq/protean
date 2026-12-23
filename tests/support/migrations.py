@@ -85,6 +85,10 @@ PRODUCT_WITH_UNIQUE_SKU_AND_CODE = (
     MODELS / "product_with_unique_sku_and_code.py"
 ).read_text(encoding="utf-8")
 
+PRODUCT_WITH_UNIQUE_SKU_AND_PRICE = (
+    MODELS / "product_with_unique_sku_and_price.py"
+).read_text(encoding="utf-8")
+
 PRODUCT_WITH_UNIQUE_SKU_AND_DESC_INDEX = (
     MODELS / "product_with_unique_sku_and_desc_index.py"
 ).read_text(encoding="utf-8")

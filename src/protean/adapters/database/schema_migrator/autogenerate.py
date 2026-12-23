@@ -171,18 +171,16 @@ class _Comparison:
             for model_index in table.indexes
         )
 
-    def _include_unique_constraint(
-        self, constraint: Any, reflected: bool, compare_to: Any
-    ) -> bool:
+    def _include_unique_constraint(self, constraint: Any, reflected: bool) -> bool:
         """Return False for a constraint the primary key already enforces.
 
-        One in the database is left out only on SQLite, and only when the model
-        has no match for it.
+        One in the database is left out only on SQLite. Alembic asks about a
+        constraint in the database only when the model has no match for it.
         """
         # The identifier field is marked unique as well as primary. On SQLite, a
         # table copy that drops an unnamed constraint also names the
         # identifier's, and Alembic then compares it.
-        if reflected and (compare_to is not None or not self.sqlite):
+        if reflected and not self.sqlite:
             return True
         return not _is_primary_key(constraint)
 
@@ -215,7 +213,7 @@ class _Comparison:
                 obj.referred_table.schema
             )
         if type_ == "unique_constraint":
-            return self._include_unique_constraint(obj, reflected, compare_to)
+            return self._include_unique_constraint(obj, reflected)
         return True
 
     def process_revision_directives(
@@ -238,6 +236,8 @@ class _Comparison:
         max_length = _max_identifier_length(context.dialect)
         _name_unique_constraints(script.upgrade_ops, max_length)
         _name_unique_constraints(script.downgrade_ops, max_length)
+        if self.sqlite:
+            _name_uniques_before_drops(context, script)
         # An empty migration adds a step to the history that does nothing.
         if script.upgrade_ops.is_empty():
             directives[:] = []
@@ -458,7 +458,8 @@ def _unique_constraint_name(
 
 
 # The name ``_unique_constraint_name`` gives, as a SQLAlchemy naming convention.
-# A migration drops an unnamed constraint by this name, so the two must agree.
+# A migration drops a constraint by this name on a database that holds it
+# unnamed, so the two must agree.
 _UNIQUE_NAMING_CONVENTION = {"uq": "%(table_name)s_%(column_0_N_name)s_key"}
 
 
@@ -477,6 +478,71 @@ def _render_name_uniques_and_modify_table(
         f"naming_convention={_UNIQUE_NAMING_CONVENTION!r}) as batch_op:"
     )
     return [header, *lines[1:]]
+
+
+def _name_uniques_before_drops(context: MigrationContext, script: Any) -> None:
+    """Make each table copy in ``script`` that drops a unique constraint name them first.
+
+    Raises:
+        ConfigurationError: Two unique constraints of such a table would get
+            the same name.
+    """
+    # Two databases at one revision can hold the same constraint with and
+    # without a name: a table copy and a downgrade name it, and ``db setup``
+    # does not. The drop has to find it on both.
+    connection = context.connection
+    assert connection is not None
+    max_length = _max_identifier_length(context.dialect)
+    for container in (script.upgrade_ops, script.downgrade_ops):
+        for position, op in enumerate(container.ops):
+            if not isinstance(op, ops.ModifyTableOps):
+                continue
+            drops = [
+                child
+                for child in op.ops
+                if isinstance(child, ops.DropConstraintOp)
+                and child.constraint_type == "unique"
+            ]
+            if drops:
+                _refuse_shared_unique_name(connection, op, drops, max_length)
+                container.ops[position] = _NameUniquesAndModifyTableOps(
+                    op.table_name, op.ops, schema=op.schema
+                )
+
+
+def _refuse_shared_unique_name(
+    connection: Connection,
+    op: ops.ModifyTableOps,
+    drops: list[ops.DropConstraintOp],
+    max_length: int,
+) -> None:
+    """Raise when a copy of the table gives one name to two unique constraints.
+
+    The constraints are those the database holds and those ``drops`` removes.
+    """
+    # Alembic keeps one constraint per name in a copy, so the other would be
+    # lost without an error.
+    constraints: list[tuple[Any, list[str]]] = [
+        (constraint["name"], constraint["column_names"])
+        for constraint in inspect(connection).get_unique_constraints(
+            op.table_name, schema=op.schema
+        )
+    ]
+    constraints += [
+        (drop.constraint_name, list(drop._reverse.columns))
+        for drop in drops
+        if isinstance(drop._reverse, ops.CreateUniqueConstraintOp)
+    ]
+    named: dict[str, list[str]] = {}
+    for name, columns in constraints:
+        name = name or _unique_constraint_name(op.table_name, columns, max_length)
+        other = named.setdefault(name, columns)
+        if other != columns:
+            raise ConfigurationError(
+                f"Table '{op.table_name}' has a unique constraint on "
+                f"({', '.join(other)}) and one on ({', '.join(columns)}), and the "
+                f"migration would name both '{name}'. Write this migration by hand."
+            )
 
 
 def _drop_removed_unnamed_uniques(
@@ -498,24 +564,21 @@ def _drop_removed_unnamed_uniques(
         if position is None:
             position = len(upgrade)
             upgrade.append(ops.ModifyTableOps(table.name, [], schema=table.schema))
-        changes = upgrade[position]
-        # The other changes may drop a column the constraint holds.
-        upgrade[position] = _NameUniquesAndModifyTableOps(
-            changes.table_name,
-            [
-                ops.DropConstraintOp(name, table.name, "unique", schema=table.schema),
-                *changes.ops,
-            ],
-            schema=changes.schema,
+        create = ops.CreateUniqueConstraintOp(
+            name, table.name, columns, schema=table.schema
+        )
+        upgrade[position].ops.insert(
+            0,
+            ops.DropConstraintOp(
+                name, table.name, "unique", schema=table.schema, _reverse=create
+            ),
         )
 
         position = _table_ops_position(owned, downgrade, table)
         if position is None:
             position = 0
             downgrade.insert(0, ops.ModifyTableOps(table.name, [], schema=table.schema))
-        downgrade[position].ops.append(
-            ops.CreateUniqueConstraintOp(name, table.name, columns, schema=table.schema)
-        )
+        downgrade[position].ops.append(create)
 
 
 def _table_ops_position(
@@ -539,11 +602,13 @@ def _removed_unnamed_uniques(
     """Return the table and columns of each unnamed constraint the model lacks.
 
     A constraint is matched to the model by its columns, in any order. One on
-    the primary key columns is never returned. Databases other than SQLite name
-    every unique constraint, so they return none.
+    the primary key columns of the model or of the database is never returned.
+    Databases other than SQLite name every unique constraint, so they return
+    none.
     """
-    # SQLite reports a constraint written inside CREATE TABLE without a name,
-    # and Alembic looks for removed constraints only among the named ones.
+    # ``unique=True`` puts a constraint inside CREATE TABLE without a name,
+    # SQLite reports it that way, and Alembic looks for removed constraints
+    # only among the named ones.
     if connection.dialect.name != "sqlite":
         return []
     existing = _existing_tables(connection, owned)
@@ -557,6 +622,8 @@ def _removed_unnamed_uniques(
             for constraint in table.constraints
             if isinstance(constraint, (PrimaryKeyConstraint, UniqueConstraint))
         }
+        primary_key = inspector.get_pk_constraint(table_name, schema=schema)
+        declared.add(frozenset(primary_key["constrained_columns"]))
         removed += [
             (table, constraint["column_names"])
             for constraint in inspector.get_unique_constraints(
@@ -610,10 +677,11 @@ def _rebuild_indexes_after_copy(
     each op that copies a table in the upgrade, each index the database holds
     before the migration is dropped and created again from the model when it
     is a named raw index or a declared index with an expression, such as a DESC
-    column. After each op that copies a table in the downgrade, each index the
-    database holds before the migration is dropped and created again from the
-    statement SQLite stored for it, so the downgrade restores the old
-    definition of an index the migration changes. Each index is dropped in the
+    column. A new index with an expression is created after the copy too. After
+    each op that copies a table in the downgrade, each index the database holds
+    before the migration is dropped and created again from the statement SQLite
+    stored for it, so the downgrade restores the old definition of an index the
+    migration changes. Each index is dropped in the
     schema of its table. A raw index is created by its DDL verbatim, so it lands
     in the schema the DDL names. A stored statement is created in the schema of
     its table.
@@ -628,7 +696,32 @@ def _rebuild_indexes_after_copy(
             op = container.ops[position]
             if isinstance(op, ops.ModifyTableOps) and _copies_table(op):
                 rebuilt = rebuild(connection, owned, op.schema, op.table_name)
-                container.ops[position + 1 : position + 1] = rebuilt
+                recreated = {
+                    child.index_name
+                    for child in rebuilt
+                    if isinstance(child, ops.CreateIndexOp)
+                }
+                container.ops[position + 1 : position + 1] = [
+                    create
+                    for create in _take_expression_index_creates(op)
+                    if create.index_name not in recreated
+                ] + rebuilt
+
+
+def _take_expression_index_creates(
+    op: ops.ModifyTableOps,
+) -> list[ops.CreateIndexOp]:
+    """Remove each create of an index with an expression from ``op``, and return them."""
+    # Alembic's table copy looks up each part of a new index as a column name,
+    # so it fails on an expression.
+    creates = [
+        child
+        for child in op.ops
+        if isinstance(child, ops.CreateIndexOp)
+        and not all(isinstance(part, (str, Column)) for part in child.columns)
+    ]
+    op.ops = [child for child in op.ops if child not in creates]
+    return creates
 
 
 def _index_rebuild(
