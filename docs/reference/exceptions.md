@@ -145,7 +145,8 @@ databases, one can commit before another fails.
 memory adapter, when a raw query is malformed. The SQL adapters raise the errors
 of SQLAlchemy.
 
-**What to do:** Read `original_exception` for the client library's error.
+**What to do:** Read `__cause__` for the original error. The Elasticsearch
+adapter also sets it as `original_exception`.
 
 ### `SendError`
 

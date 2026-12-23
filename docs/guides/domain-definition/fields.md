@@ -302,7 +302,8 @@ $ protean check --domain accounts.py --level info
 for removal in v2.3
 ```
 
-The finding has the `info` level and does not fail the check.
+The finding has the `info` level. It fails the check only when
+[`[lint].level`](../../reference/configuration/index.md#lint) is `"info"`.
 [Compatibility Checking](../../reference/compatibility/index.md) describes how a
 removal at or after the `removal` version counts as expected. To retire an event,
 see
