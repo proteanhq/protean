@@ -41,3 +41,11 @@ class TestOrderPlacement:
 
 
 # --8<-- [end:placement]
+
+from isolation_shop.domain import domain
+
+
+@pytest.fixture(autouse=True)
+def _domain_context():
+    with domain.domain_context():
+        yield
