@@ -12,5 +12,9 @@ class Receipt(Aggregate):
     meta: dict[str, Any]
 
 
+class DeferredMixin:
+    meta: dict[str, Any] | None = None
+
+
 class DeferredItem(Entity, part_of=Receipt):
     meta: dict[str, Any] = field(default_factory=dict)
