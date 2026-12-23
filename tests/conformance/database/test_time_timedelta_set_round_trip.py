@@ -205,14 +205,19 @@ class TestItemsOfAContainer:
 
         assert loaded.weights == {0.0, 1.5}
 
-    def test_a_naive_datetime_beside_an_aware_one_loads_naive(self, test_domain, db):
+    def test_a_naive_datetime_beside_an_aware_one_loads_naive_except_on_postgresql(
+        self, test_domain, db
+    ):
         naive = datetime(2026, 1, 1, 9)
+        aware = naive.replace(tzinfo=UTC)
+        # PostgreSQL gives the field a ``TIMESTAMP[]`` column, and Protean loads
+        # each item of that column as UTC-aware.
+        provider = test_domain.config["databases"]["default"]["provider"]
+        loaded_naive = aware if provider == "postgresql" else naive
 
-        loaded = self._loaded(
-            test_domain, Basket(readings=[naive, naive.replace(tzinfo=UTC)])
-        )
+        loaded = self._loaded(test_domain, Basket(readings=[naive, aware]))
 
-        assert loaded.readings == [naive, naive.replace(tzinfo=UTC)]
+        assert loaded.readings == [loaded_naive, aware]
 
     def test_bytes_that_are_not_utf8_load_equal(self, test_domain, db):
         loaded = self._loaded(

@@ -6,10 +6,12 @@ import pathlib
 import pytest
 from sqlalchemy import text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import InvalidRequestError, ProgrammingError
 
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
-from protean.fields import String, field
+from protean.exceptions import ValidationError
+from protean.fields import List, String, field
 from tests.shared import POSTGRES_URI, provider_adapter
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
@@ -49,10 +51,23 @@ class OptionalItems(Aggregate):
     unique_prices: set[Money | None] = field(default_factory=set)
 
 
+class Reading(Aggregate):
+    values = List(content_type=int | float)
+
+
 class Shift(Aggregate):
-    headcounts: list[int | None] = field(default_factory=list)
-    breaks: list[datetime.timedelta | None] = field(default_factory=list)
-    checkins: list[datetime.datetime | None] = field(default_factory=list)
+    headcounts: list[int | None] | None = None
+    breaks: list[datetime.timedelta | None] | None = None
+    checkins: list[datetime.datetime | None] | None = None
+    badges: set[int | None] | None = None
+    labels: set[str] | None = None
+    sizes: list[Size | None] | None = None
+    ratios: list[float | None] | None = None
+    flags: list[bool | None] | None = None
+    days: list[datetime.date | None] | None = None
+    opens: list[datetime.time | None] | None = None
+    rates: list[decimal.Decimal | None] | None = None
+    prices: list[Money | None] | None = None
 
 
 MIGRATION_GUIDE = (
@@ -78,7 +93,56 @@ CONVERT_DATETIME = """\
 SET TIME ZONE 'UTC';
 ALTER TABLE shift ALTER COLUMN checkins TYPE timestamp[]
     USING checkins::timestamptz[]::timestamp[];
+RESET TIME ZONE;
 """
+
+CONVERT_SET = """\
+ALTER TABLE shift ALTER COLUMN badges TYPE varchar[] USING badges::varchar[];
+"""
+
+
+def cast_statement(attribute, column_type):
+    """Build the guide's ``int`` statement for another column and type."""
+    return CONVERT_INT.replace("headcounts", attribute).replace(
+        "integer[]", column_type
+    )
+
+
+def column_type_of(domain, table, attribute):
+    """Return the type of a column in the database, such as ``integer[]``."""
+    engine = provider_adapter(domain, "default")._engine
+    with engine.connect() as connection:
+        return connection.scalar(
+            text(
+                "SELECT format_type(atttypid, NULL) FROM pg_attribute "
+                "WHERE attrelid = CAST(:table AS regclass) AND attname = :attribute"
+            ),
+            {"table": table, "attribute": attribute},
+        )
+
+
+def store_as_text(domain, attribute, stored, column_type="varchar[]"):
+    """Give the column the type ``column_type`` and store ``stored`` in one row.
+
+    Returns the identifier of the row.
+    """
+    shift = Shift()
+    domain.repository_for(Shift).add(shift)
+    engine = provider_adapter(domain, "default")._engine
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                f"ALTER TABLE shift ALTER COLUMN {attribute} TYPE {column_type} "
+                "USING NULL"
+            )
+        )
+        connection.execute(
+            text(f"UPDATE shift SET {attribute} = :stored"), {"stored": stored}
+        )
+    # A statement compiled before the change keeps the result processors of the
+    # old column type. An application that starts on the text column has none.
+    engine.clear_compiled_cache()
+    return shift.id
 
 
 @pytest.fixture
@@ -94,6 +158,7 @@ def domain():
     domain.register(TypedTagHolder)
     domain.register(TypedScoreHolder)
     domain.register(OptionalItems)
+    domain.register(Reading)
     domain.register(Shift)
     domain.init(traverse=False)
 
@@ -136,80 +201,116 @@ class TestTypedListColumns:
 
 class TestOptionalItems:
     @pytest.mark.parametrize(
-        ("attribute", "items"),
+        ("attribute", "column_type", "items"),
         [
-            ("counts", [2, None, 10]),
-            ("sizes", [Size.SMALL, None]),
-            ("unique_counts", {2, None, 10}),
-            ("times", [datetime.time(9, 30), None]),
-            ("unique_times", {datetime.time(9, 30), None}),
-            ("durations", [datetime.timedelta(hours=-1), None]),
-            ("unique_durations", {datetime.timedelta(days=2, hours=2), None}),
-            ("rates", [decimal.Decimal("1.50"), None]),
-            ("unique_rates", {decimal.Decimal("1.50"), None}),
-            ("prices", [Money(currency="USD", amount=10), None]),
-            ("unique_prices", {Money(currency="USD", amount=10), None}),
+            ("counts", "integer[]", [2, None, 10]),
+            ("sizes", "integer[]", [Size.SMALL, None]),
+            ("unique_counts", "integer[]", {2, None, 10}),
+            ("times", "time without time zone[]", [datetime.time(9, 30), None]),
+            ("unique_times", "time without time zone[]", {datetime.time(9, 30), None}),
+            ("durations", "interval[]", [datetime.timedelta(hours=-1), None]),
+            (
+                "unique_durations",
+                "interval[]",
+                {datetime.timedelta(days=2, hours=2), None},
+            ),
+            ("rates", "numeric[]", [decimal.Decimal("1.50"), None]),
+            ("unique_rates", "numeric[]", {decimal.Decimal("1.50"), None}),
+            ("prices", "json[]", [Money(currency="USD", amount=10), None]),
+            ("unique_prices", "json[]", {Money(currency="USD", amount=10), None}),
         ],
     )
-    def test_the_items_load_back(self, domain, attribute, items):
+    def test_the_items_load_back(self, domain, attribute, column_type, items):
         repo = domain.repository_for(OptionalItems)
         saved = OptionalItems(**{attribute: items})
         repo.add(saved)
 
+        assert column_type_of(domain, "optional_items", attribute) == column_type
         assert getattr(repo.get(saved.id), attribute) == items
 
+    def test_an_item_of_a_union_of_types_loads_back(self, domain):
+        repo = domain.repository_for(Reading)
+        reading = Reading(values=[1.5])
+        repo.add(reading)
 
-class TestConvertingAVarcharArray:
-    """The statements in the 0.19 migration guide convert a ``VARCHAR[]`` column."""
+        assert repo.get(reading.id).values == [1.5]
 
-    def convert(self, domain, attribute, stored, statements):
-        """Store ``stored`` as text items, run ``statements``, and load the field.
 
-        Returns the column's type in the database and the loaded items.
-        """
-        repo = domain.repository_for(Shift)
-        shift = Shift()
-        repo.add(shift)
+class TestConvertingATextColumn:
+    """The statements in the 0.19 migration guide convert the text columns of 0.18."""
+
+    def convert(self, domain, attribute, stored, statements, column_type="varchar[]"):
+        """Store ``stored`` as text, run ``statements``, and load the field."""
+        created_type = column_type_of(domain, "shift", attribute)
+        shift_id = store_as_text(domain, attribute, stored, column_type)
+
         engine = provider_adapter(domain, "default")._engine
-
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    f"ALTER TABLE shift ALTER COLUMN {attribute} TYPE varchar[] "
-                    f"USING {attribute}::varchar[]"
-                )
-            )
-            connection.execute(
-                text(f"UPDATE shift SET {attribute} = :items"), {"items": stored}
-            )
-
         with engine.connect() as connection:
+            # The statements must not depend on the time zone of the session.
+            connection.execute(text("SET TIME ZONE 'Asia/Kolkata'"))
             connection.execute(text(statements))
             connection.commit()
-            column_type = connection.scalar(
-                text(f"SELECT pg_typeof({attribute})::text FROM shift")
-            )
-            # The guide's session settings and temporary function must not
-            # return to the pool with the connection.
+            # The session settings and the temporary function must not return
+            # to the pool with the connection.
             connection.invalidate()
 
-        return column_type, getattr(repo.get(shift.id), attribute)
+        assert column_type_of(domain, "shift", attribute) == created_type
+        return getattr(domain.repository_for(Shift).get(shift_id), attribute)
 
     @pytest.mark.parametrize(
         "statements",
-        [CONVERT_INT, CONVERT_TIMEDELTA, CONVERT_DATETIME],
-        ids=["int", "timedelta", "datetime"],
+        [CONVERT_INT, CONVERT_TIMEDELTA, CONVERT_DATETIME, CONVERT_SET],
+        ids=["int", "timedelta", "datetime", "set"],
     )
     def test_the_guide_gives_the_statements(self, statements):
         assert f"```sql\n{statements}```" in MIGRATION_GUIDE.read_text(encoding="utf-8")
 
     def test_int_items(self, domain):
-        column_type, items = self.convert(
-            domain, "headcounts", ["2", None, "10"], CONVERT_INT
-        )
+        items = self.convert(domain, "headcounts", ["2", None, "10"], CONVERT_INT)
 
-        assert column_type == "integer[]"
+        assert column_type_of(domain, "shift", "headcounts") == "integer[]"
         assert items == [2, None, 10]
+
+    def test_enum_items_with_int_values(self, domain):
+        statement = cast_statement("sizes", "integer[]")
+
+        items = self.convert(domain, "sizes", ["2", None], statement)
+
+        assert items == [Size.SMALL, None]
+
+    @pytest.mark.parametrize(
+        ("label", "column_type", "attribute", "stored", "loaded"),
+        [
+            ("`float`", "float[]", "ratios", "1.5", 1.5),
+            ("`bool`", "boolean[]", "flags", "true", True),
+            (
+                "`date`",
+                "date[]",
+                "days",
+                "2026-01-01",
+                datetime.date(2026, 1, 1),
+            ),
+            ("`time`", "time[]", "opens", "09:30:00+02", datetime.time(9, 30)),
+            ("`Decimal`", "numeric[]", "rates", "1.50", decimal.Decimal("1.50")),
+            (
+                "A value object",
+                "json[]",
+                "prices",
+                '{"currency": "USD", "amount": 10}',
+                Money(currency="USD", amount=10),
+            ),
+        ],
+    )
+    def test_items_of_the_cast_table(
+        self, domain, label, column_type, attribute, stored, loaded
+    ):
+        row = f"| {label} | `{column_type}` |\n"
+        assert row in MIGRATION_GUIDE.read_text(encoding="utf-8")
+
+        statement = cast_statement(attribute, column_type)
+        items = self.convert(domain, attribute, [stored, None], statement)
+
+        assert items == [loaded, None]
 
     @pytest.mark.parametrize(
         "stored",
@@ -220,41 +321,125 @@ class TestConvertingAVarcharArray:
         ids=["iso-8601", "interval-text-of-0.18"],
     )
     def test_timedelta_items(self, domain, stored):
-        column_type, items = self.convert(domain, "breaks", stored, CONVERT_TIMEDELTA)
+        items = self.convert(domain, "breaks", stored, CONVERT_TIMEDELTA)
 
-        assert column_type == "interval[]"
+        assert column_type_of(domain, "shift", "breaks") == "interval[]"
         assert items == [
             datetime.timedelta(days=2, hours=2),
             None,
             datetime.timedelta(hours=-1),
         ]
 
+    @pytest.mark.parametrize("stored", [[], None], ids=["empty", "null"])
+    def test_a_timedelta_column_with_no_items(self, domain, stored):
+        assert self.convert(domain, "breaks", stored, CONVERT_TIMEDELTA) == stored
+
     def test_datetime_items_keep_their_instant(self, domain):
-        column_type, items = self.convert(
+        items = self.convert(
             domain,
             "checkins",
             ["2026-01-01T09:00:00+02:00", None, "2026-01-01T09:00:00"],
             CONVERT_DATETIME,
         )
 
-        assert column_type == "timestamp without time zone[]"
         assert items == [
             datetime.datetime(2026, 1, 1, 7, tzinfo=datetime.UTC),
             None,
             datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC),
         ]
 
-    def test_datetime_items_load_as_stored_before_conversion(self, domain):
-        column_type, items = self.convert(
+    @pytest.mark.parametrize(
+        ("stored", "loaded"),
+        [("{2,NULL,10}", {2, None, 10}), ("{}", set()), (None, None)],
+        ids=["items", "empty", "null"],
+    )
+    def test_a_set_of_int_items(self, domain, stored, loaded):
+        statements = CONVERT_SET + cast_statement("badges", "integer[]")
+
+        items = self.convert(domain, "badges", stored, statements, "varchar")
+
+        assert items == loaded
+
+    def test_a_set_of_str_items(self, domain):
+        statement = CONVERT_SET.replace("badges", "labels")
+
+        items = self.convert(domain, "labels", "{urgent,late}", statement, "varchar")
+
+        assert items == {"urgent", "late"}
+
+
+class TestBeforeConversion:
+    """The 0.19 migration guide lists what fails on an unconverted text column."""
+
+    @pytest.mark.parametrize("attribute", ["ratios", "rates"])
+    @pytest.mark.parametrize("stored", [["1.5"], [], None])
+    def test_a_numeric_list_fails_to_load(self, domain, attribute, stored):
+        shift_id = store_as_text(domain, attribute, stored)
+
+        with pytest.raises(InvalidRequestError, match="Unknown PG numeric type: 1015"):
+            domain.repository_for(Shift).get(shift_id)
+
+    @pytest.mark.parametrize(
+        ("attribute", "stored"),
+        [
+            ("sizes", "2"),
+            ("prices", '{"currency": "USD", "amount": 10}'),
+            ("breaks", "-1 days +23:00:00"),
+            ("opens", "09:30:00+00"),
+        ],
+    )
+    def test_an_item_fails_to_load(self, domain, attribute, stored):
+        shift_id = store_as_text(domain, attribute, [stored])
+
+        with pytest.raises(ValidationError) as error:
+            domain.repository_for(Shift).get(shift_id)
+
+        assert list(error.value.messages) == [attribute]
+
+    def test_datetime_items_load_as_stored(self, domain):
+        shift_id = store_as_text(
             domain,
             "checkins",
             ["2026-01-01T09:00:00+02:00", None, "2026-01-01T09:00:00"],
-            "SELECT 1",
         )
 
-        assert column_type == "character varying[]"
+        items = domain.repository_for(Shift).get(shift_id).checkins
+
         assert [item and item.isoformat() for item in items] == [
             "2026-01-01T09:00:00+02:00",
             None,
             "2026-01-01T09:00:00",
         ]
+
+    def test_a_new_datetime_item_loads_naive_in_utc(self, domain):
+        store_as_text(domain, "checkins", None)
+        repo = domain.repository_for(Shift)
+        nine_in_cairo = datetime.datetime(
+            2026, 1, 1, 9, tzinfo=datetime.timezone(datetime.timedelta(hours=2))
+        )
+        shift = Shift(checkins=[nine_in_cairo])
+        repo.add(shift)
+
+        assert repo.get(shift.id).checkins == [datetime.datetime(2026, 1, 1, 7)]
+
+    @pytest.mark.parametrize(
+        "criteria",
+        [
+            {"headcounts": [2]},
+            {"headcounts__contains": [2]},
+            {"headcounts__overlap": [2]},
+            {"headcounts__any": 2},
+        ],
+        ids=["exact", "contains", "overlap", "any"],
+    )
+    def test_a_filter_fails(self, domain, criteria):
+        store_as_text(domain, "headcounts", ["2"])
+        query = domain.repository_for(Shift)._dao.query.filter(**criteria)
+
+        with pytest.raises(ProgrammingError, match="operator does not exist"):
+            query.all()
+
+    def test_a_set_of_str_loads_as_single_characters(self, domain):
+        shift_id = store_as_text(domain, "labels", "{urgent}", "varchar")
+
+        assert domain.repository_for(Shift).get(shift_id).labels == set("{urgent}")

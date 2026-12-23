@@ -22,7 +22,7 @@ from protean.adapters.database.sqlalchemy import (
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String, field
+from protean.fields import List, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
@@ -207,6 +207,24 @@ class TestArrayColumns:
 
         assert compiled_type(holder, "postgresql", "plain") == expected
         assert compiled_type(holder, "postgresql", "optional") == expected
+
+    @pytest.mark.parametrize(
+        "content_type",
+        [
+            int | float,
+            int | str,
+            datetime.date | datetime.datetime,
+            int | float | None,
+        ],
+    )
+    def test_a_content_type_of_several_types_takes_string_items(self, content_type):
+        holder = type(
+            "Holder",
+            (Aggregate,),
+            {"__module__": __name__, "items": List(content_type=content_type)},
+        )
+
+        assert compiled_type(holder, "postgresql", "items") == "VARCHAR[]"
 
 
 class TestMysqlKeyWidths:

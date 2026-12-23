@@ -2443,8 +2443,10 @@ def _array_item_sa_type(python_type: typing.Any) -> typing.Any:
 
 def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typing.Any:
     """Return the SQLAlchemy type of one element in a PostgreSQL ``ARRAY`` column."""
-    # A PostgreSQL array holds NULL items whatever its item type is.
-    content_type = _union_column_arm(content_type)
+    # A column typed for the first arm of a union of several types would convert
+    # or refuse the items of the other arms, so that union keeps ``String``.
+    if not _is_multi_type_union(content_type):
+        content_type = _union_column_arm(content_type)
     # A ``ValueObject`` content type is a field instance, so it needs its own
     # check beside the class check.
     _is_vo = isinstance(content_type, ValueObject) or (
