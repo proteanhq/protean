@@ -6,7 +6,7 @@ import ast
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from protean.ir.analysis.symbols import NESTED_SCOPES
+from protean.ir.analysis.symbols import NESTED_SCOPES, definition_expressions
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -42,11 +42,16 @@ class _Flow:
 
 
 def find_write_pairs(
-    method: FunctionNode, writes_by_call: dict[ast.Call, int]
+    method: FunctionNode,
+    writes_by_call: dict[ast.Call, int],
+    suppressing_calls: frozenset[ast.Call] = frozenset(),
 ) -> tuple[tuple[int, int], ...]:
-    """Return source-index pairs that can occur before a normal method exit."""
+    """Return source-index pairs that can occur before a normal method exit.
+
+    ``suppressing_calls`` holds the ``contextlib.suppress(...)`` calls of the method.
+    """
     try:
-        flow = _RunWalker(writes_by_call).walk(method)
+        flow = _RunWalker(writes_by_call, suppressing_calls).walk(method)
     except (_AnalysisLimit, RecursionError):
         writes = sorted(set(writes_by_call.values()))
         return tuple(
@@ -61,8 +66,13 @@ def find_write_pairs(
 class _RunWalker:
     """Perform a forward may-analysis of one method body."""
 
-    def __init__(self, writes_by_call: dict[ast.Call, int]) -> None:
+    def __init__(
+        self,
+        writes_by_call: dict[ast.Call, int],
+        suppressing_calls: frozenset[ast.Call] = frozenset(),
+    ) -> None:
         self._writes_by_call = writes_by_call
+        self._suppressing_calls = suppressing_calls
         self._depth = 0
 
     def walk(self, method: FunctionNode) -> _Flow:
@@ -117,8 +127,25 @@ class _RunWalker:
         if isinstance(statement, ast.Continue):
             return _Flow(continue_=state)
         if isinstance(statement, NESTED_SCOPES):
-            return _Flow(normal=state)
+            return self._walk_definition(statement, state)
         return self._walk_simple_statement(statement, state)
+
+    def _walk_definition(
+        self,
+        statement: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+        state: _State,
+    ) -> _Flow:
+        flow = self._walk_expressions(definition_expressions(statement), state)
+        if isinstance(statement, ast.ClassDef):
+            body = self._walk_block(statement.body, cast("_State", flow.normal))
+            if statement.bases or statement.keywords:
+                # A base class or a metaclass can raise while it creates the class.
+                flow = _with_implicit_exception(flow)
+            flow = _Flow(
+                normal=body.normal,
+                exception=_join_states(flow.exception, body.exception),
+            )
+        return _with_implicit_exception(flow) if statement.decorator_list else flow
 
     def _walk_simple_statement(self, statement: ast.stmt, state: _State) -> _Flow:
         if isinstance(statement, ast.Assign):
@@ -127,7 +154,9 @@ class _RunWalker:
             # Python does not evaluate annotations on local variables.
             return self._walk_expressions((statement.value, statement.target), state)
         if isinstance(statement, ast.AugAssign):
-            return self._walk_expressions((statement.target, statement.value), state)
+            return _with_implicit_exception(
+                self._walk_expressions((statement.target, statement.value), state)
+            )
         if isinstance(statement, ast.Delete):
             return self._walk_expressions(statement.targets, state)
         if isinstance(statement, ast.Assert):
@@ -171,6 +200,9 @@ class _RunWalker:
         result = _Flow(exception=subject.exception)
         remaining = cast("_State", subject.normal)
         for case in statement.cases:
+            if _compares_subject(case.pattern):
+                # The comparison can raise.
+                result = _merge_flows(result, _Flow(exception=remaining))
             guard = (
                 self._walk_expression(case.guard, remaining)
                 if case.guard is not None
@@ -183,20 +215,35 @@ class _RunWalker:
                 remaining = cast("_State", _join_states(remaining, guard.normal))
             body = self._walk_block(case.body, cast("_State", guard.normal))
             result = _merge_flows(result, body, _Flow(exception=guard_exception))
+            if case.guard is None and _matches_everything(case.pattern):
+                return result
         return _merge_flows(result, _Flow(normal=remaining))
 
     def _walk_with(self, statement: ast.With | ast.AsyncWith, state: _State) -> _Flow:
-        current = state
-        exception: _State | None = None
-        for item in statement.items:
-            context = self._walk_expression(item.context_expr, current)
-            current = cast("_State", context.normal)
-            exception = _join_states(exception, context.exception, current)
-            target = self._walk_expressions((item.optional_vars,), current)
-            current = cast("_State", target.normal)
-            exception = _join_states(exception, target.exception)
-        body = self._walk_block(statement.body, current)
-        return _merge_flows(body, _Flow(exception=exception))
+        return self._walk_with_items(statement.items, statement.body, state)
+
+    def _walk_with_items(
+        self, items: list[ast.withitem], body: list[ast.stmt], state: _State
+    ) -> _Flow:
+        if not items:
+            return self._walk_block(body, state)
+        item, *inner_items = items
+        context = self._walk_expression(item.context_expr, state)
+        entered = cast("_State", context.normal)
+        target = self._walk_expressions((item.optional_vars,), entered)
+        inner = _merge_flows(
+            self._walk_with_items(inner_items, body, cast("_State", target.normal)),
+            _Flow(exception=target.exception),
+        )
+        entry = _Flow(exception=_join_states(context.exception, entered))
+        if item.context_expr in self._suppressing_calls:
+            # An exception that ``suppress`` stops continues after the block.
+            return _merge_flows(entry, inner, _Flow(normal=inner.exception))
+        # The context manager's exit can raise however the body finishes.
+        exit_exception = _join_states(
+            inner.normal, inner.returned, inner.break_, inner.continue_
+        )
+        return _merge_flows(entry, inner, _Flow(exception=exit_exception))
 
     def _walk_loop(
         self, statement: ast.For | ast.AsyncFor | ast.While, state: _State
@@ -214,10 +261,11 @@ class _RunWalker:
         while True:
             body_entry = head
             if isinstance(statement, ast.While):
-                test = self._walk_expression(statement.test, head)
-                exceptions = _join_states(exceptions, test.exception, test.normal)
-                body_entry = cast("_State", test.normal)
-                exhausted = _join_states(exhausted, body_entry)
+                if not _is_true_constant(statement.test):
+                    test = self._walk_expression(statement.test, head)
+                    exceptions = _join_states(exceptions, test.exception, test.normal)
+                    body_entry = cast("_State", test.normal)
+                    exhausted = _join_states(exhausted, body_entry)
             else:
                 exhausted = _join_states(exhausted, head)
                 exceptions = _join_states(exceptions, head)
@@ -236,8 +284,8 @@ class _RunWalker:
             head = cast("_State", new_head)
 
         after_else = (
-            self._walk_block(statement.orelse, cast("_State", exhausted))
-            if statement.orelse
+            self._walk_block(statement.orelse, exhausted)
+            if statement.orelse and exhausted is not None
             else _Flow(normal=exhausted)
         )
         return _Flow(
@@ -267,9 +315,7 @@ class _RunWalker:
             handlers = self._walk_try_star_handlers(statement.handlers, body.exception)
         else:
             handlers = self._walk_handlers(statement.handlers, body.exception)
-        # An exception can match no handler. Regular handler exceptions bypass
-        # siblings.
-        result = _merge_flows(result, handlers, _Flow(exception=body.exception))
+        result = _merge_flows(result, handlers)
         if statement.finalbody:
             return self._walk_finally(statement.finalbody, result)
         return result
@@ -277,39 +323,49 @@ class _RunWalker:
     def _walk_handlers(
         self, handlers: list[ast.ExceptHandler], exception: _State | None
     ) -> _Flow:
+        # Python evaluates handler types in order until one matches. A handler's
+        # own exceptions bypass its siblings.
+        unmatched = exception
         result = _Flow()
         for handler in handlers:
-            typed = self._walk_expressions((handler.type,), exception)
+            typed = self._walk_expressions((handler.type,), unmatched)
             body = (
                 self._walk_block(handler.body, typed.normal)
                 if typed.normal is not None
                 else _Flow()
             )
             result = _merge_flows(result, body, _Flow(exception=typed.exception))
-        return result
+            # A bare handler catches every exception that reaches it.
+            unmatched = None if handler.type is None else typed.normal
+        return _merge_flows(result, _Flow(exception=unmatched))
 
     def _walk_try_star_handlers(
         self, handlers: list[ast.ExceptHandler], exception: _State | None
     ) -> _Flow:
         # Later handlers also run after an earlier handler raises. Keep that
         # exceptional provenance separate from handlers that fell through.
+        unmatched = exception
         handled_normal = None
         handled_exception = None
         exits = _Flow()
         for handler in handlers:
-            new_normal = handled_normal
-            new_exception = handled_exception
-            sources = (
-                (exception, False),
-                (handled_normal, False),
-                (handled_exception, True),
+            # A handler that matches nothing still evaluates its type.
+            typed_unmatched, typed_normal, typed_exception = (
+                self._walk_expressions((handler.type,), source)
+                for source in (unmatched, handled_normal, handled_exception)
             )
-            for source, was_exception in sources:
-                if source is None:
+            unmatched = typed_unmatched.normal
+            new_normal = typed_normal.normal
+            new_exception = typed_exception.normal
+            for typed, was_exception in (
+                (typed_unmatched, False),
+                (typed_normal, False),
+                (typed_exception, True),
+            ):
+                if typed.normal is None:
                     continue
-                typed = self._walk_expressions((handler.type,), source)
                 exits = _merge_flows(exits, _Flow(exception=typed.exception))
-                body = self._walk_block(handler.body, cast("_State", typed.normal))
+                body = self._walk_block(handler.body, typed.normal)
                 exits = _merge_flows(
                     exits,
                     _Flow(
@@ -331,7 +387,8 @@ class _RunWalker:
             exits,
             _Flow(
                 normal=handled_normal,
-                exception=_join_states(exception, handled_exception),
+                # The rest of a group can leave after a handler finishes.
+                exception=_join_states(unmatched, handled_normal, handled_exception),
             ),
         )
 
@@ -392,7 +449,7 @@ class _RunWalker:
         ):
             return self._walk_comprehension_level(expression, 0, state)
         if isinstance(expression, ast.Lambda):
-            return _Flow(normal=state)
+            return self._walk_expressions(definition_expressions(expression), state)
         if isinstance(expression, ast.NamedExpr):
             return self._walk_expression(expression.value, state)
         if isinstance(expression, ast.Dict):
@@ -520,6 +577,30 @@ class _RunWalker:
             )
             body = self._walk_expressions(elements, current)
         return body.normal, skipped, _join_states(exception, body.exception)
+
+
+def _is_true_constant(test: ast.expr) -> bool:
+    return isinstance(test, ast.Constant) and bool(test.value)
+
+
+def _matches_everything(pattern: ast.pattern) -> bool:
+    """Return whether a pattern matches every subject, as ``_`` and a name do."""
+    if isinstance(pattern, ast.MatchAs):
+        return pattern.pattern is None or _matches_everything(pattern.pattern)
+    if isinstance(pattern, ast.MatchOr):
+        return any(_matches_everything(option) for option in pattern.patterns)
+    return False
+
+
+def _compares_subject(pattern: ast.pattern) -> bool:
+    """Return whether a pattern does more than bind the subject to a name.
+
+    ``Color.RED | _`` matches every subject, and still compares it first.
+    """
+    return any(
+        isinstance(node, ast.pattern) and not isinstance(node, ast.MatchAs)
+        for node in ast.walk(pattern)
+    )
 
 
 def _with_implicit_exception(flow: _Flow) -> _Flow:
