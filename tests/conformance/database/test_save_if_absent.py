@@ -236,6 +236,7 @@ class TestSaveIfAbsent:
         stored = test_domain.repository_for(KeyedRow).get(row.id)
         assert stored.note == "changed"
 
+    @pytest.mark.requires(DatabaseCapabilities.OPTIMISTIC_LOCKING)
     def test_resaving_a_stale_copy_of_a_stored_row_raises(self, test_domain):
         dao = _dao(test_domain)
         row = KeyedRow(key_a="m1", key_b="default", note="first")
