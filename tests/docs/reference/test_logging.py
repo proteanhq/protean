@@ -517,13 +517,6 @@ def test_log_snapshot_event_warns_on_the_snapshot_logger(caplog):
     assert record.causation_id == ""
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Domain.configure_logging skips redaction when [logging].redact is an "
-        "empty list, so the default keys are not applied"
-    ),
-)
 def test_an_empty_redact_list_keeps_the_default_keys(
     tmp_path, no_env_hints, monkeypatch, capsys
 ):

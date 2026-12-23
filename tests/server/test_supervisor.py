@@ -958,6 +958,17 @@ class TestWorkerEntry:
         assert len(keys) == 1
         assert "secret" in keys[0]
 
+    def test_worker_entry_keeps_redaction_with_an_empty_redact_list(
+        self, domain_module, engine_calls
+    ):
+        path = domain_module(_domain_source({"logging": {"redact": []}}))
+
+        with pytest.raises(SystemExit, match="0"):
+            _worker_entry(path, test_mode=True, worker_id=0)
+
+        [keys] = _redaction_keys()
+        assert "password" in keys
+
     def test_worker_entry_domain_derivation_failure(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)

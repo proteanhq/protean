@@ -3463,9 +3463,11 @@ def _logging_kwargs_from_config(logging_config: dict[str, Any]) -> dict[str, Any
     if per_logger:
         config_kwargs["per_logger"] = per_logger
 
+    # An empty list still masks the default keys, so only None is left out. Any
+    # other empty value, such as ``false``, counts as an empty list.
     redact = logging_config.get("redact")
-    if redact:
-        config_kwargs["redact"] = list(redact)
+    if redact is not None:
+        config_kwargs["redact"] = list(redact or [])
 
     return config_kwargs
 

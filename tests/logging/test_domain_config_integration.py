@@ -117,6 +117,52 @@ class TestDomainTomlLoggingSection:
         # This test checks only that the list reaches the domain config.
         assert domain.config["logging"]["redact"] == ["custom_field"]
 
+    @pytest.mark.parametrize(
+        "set_up_logging",
+        [lambda d: d.init(traverse=False), lambda d: d.configure_logging()],
+        ids=["init", "configure_logging"],
+    )
+    @pytest.mark.parametrize("redact", [[], False, ""])
+    def test_empty_redact_setting_masks_the_default_keys(
+        self, redact, set_up_logging, capsys
+    ):
+        domain = Domain(
+            root_path=str(Path(__file__).parent),
+            name="TestEmptyRedact",
+            config={"logging": {"level": "INFO", "format": "json", "redact": redact}},
+        )
+
+        _clear_root_logger()
+
+        with patch.dict(os.environ, {}, clear=True):
+            set_up_logging(domain)
+        capsys.readouterr()
+
+        structlog.get_logger("app").info("structlog login", password="hunter2")
+        logging.getLogger("app").info("stdlib login", extra={"password": "hunter2"})
+
+        lines = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+        assert [line["password"] for line in lines] == ["[REDACTED]", "[REDACTED]"]
+
+    def test_redact_none_argument_turns_off_the_configured_redaction(self, capsys):
+        domain = Domain(
+            root_path=str(Path(__file__).parent),
+            name="TestRedactNone",
+            config={"logging": {"level": "INFO", "format": "json", "redact": []}},
+        )
+
+        _clear_root_logger()
+
+        with patch.dict(os.environ, {}, clear=True):
+            domain.configure_logging(redact=None)
+            domain.init(traverse=False)
+        capsys.readouterr()
+
+        logging.getLogger("app").info("stdlib login", extra={"password": "hunter2"})
+
+        [line] = capsys.readouterr().err.splitlines()
+        assert json.loads(line)["password"] == "hunter2"
+
     def test_http_section_defaults_exposed(self):
         domain = Domain(
             root_path=str(Path(__file__).parent),
