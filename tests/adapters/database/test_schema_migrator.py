@@ -471,7 +471,7 @@ class TestTableInASecondSchema:
             connection.execute(
                 sqlalchemy.text(
                     "CREATE TABLE reporting.archive "
-                    "(title TEXT, id VARCHAR(255) NOT NULL PRIMARY KEY, "
+                    "(title TEXT, id VARCHAR(36) NOT NULL PRIMARY KEY, "
                     "_version INTEGER)"
                 )
             )
