@@ -3,6 +3,7 @@
 import logging
 from typing import TYPE_CHECKING, Any
 
+from protean.utils.eventing import MessageType
 from protean.utils.idempotency import SUCCESS
 
 if TYPE_CHECKING:
@@ -16,6 +17,11 @@ logger = logging.getLogger(__name__)
 def _idempotency_key(message: "Message") -> str | None:
     headers = message.metadata.headers if message.metadata else None
     return headers.idempotency_key if headers else None
+
+
+def _is_command(message: "Message") -> bool:
+    domain_meta = message.metadata.domain if message.metadata else None
+    return domain_meta is not None and domain_meta.kind == MessageType.COMMAND.value
 
 
 def is_handled(store: "IdempotencyStore", message: "Message") -> bool:
@@ -48,9 +54,14 @@ async def handle_once(
 ) -> bool:
     """Run ``handler`` on a broker message, and return whether it succeeded.
 
-    A message whose idempotency key is recorded as ``success`` counts as
-    handled, and the handler does not run.
+    A command whose idempotency key is recorded as ``success`` counts as
+    handled, and the handler does not run. The key of an event is not checked.
     """
+    # Several handlers consume one event. A key recorded by the first of them
+    # would stop the others.
+    if not _is_command(message):
+        return await engine.handle_message(handler, message, worker_id=worker_id)
+
     store = engine.domain.idempotency_store
     if is_handled(store, message):
         headers = message.metadata.headers if message.metadata else None

@@ -5,7 +5,15 @@ These tests need a running Redis instance and the ``--redis`` pytest flag.
 
 import pytest
 
-from protean import Aggregate, Command, CommandHandler, Domain, UnitOfWork
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    EventHandler,
+    UnitOfWork,
+)
 from protean.exceptions import DuplicateCommandError
 from protean.fields import field
 from protean.server import Engine
@@ -224,6 +232,38 @@ class TestIdempotencyKey:
         library.process(AddBook(isbn="1", title="Dune"), idempotency_key="add-1")
         _run_engine(library)
         assert handled == ["Dune"]
+
+
+def test_every_handler_of_an_event_with_a_key_runs(test_domain):
+    class BookAdded(Event, part_of=Book):
+        isbn: str
+
+    class Shelf(EventHandler, part_of=Book):
+        @handle(BookAdded)
+        def shelve(self, event: BookAdded) -> None:
+            handled.append("shelf")
+
+    class Mailer(EventHandler, part_of=Book):
+        @handle(BookAdded)
+        def mail(self, event: BookAdded) -> None:
+            handled.append("mailer")
+
+    test_domain.config["idempotency"]["redis_url"] = f"{REDIS_URI}/5"
+    test_domain._idempotency_store = None
+    for element in (BookAdded, Shelf, Mailer):
+        test_domain.register(element)
+    _init(test_domain)
+
+    book = Book(isbn="1", title="Dune")
+    book.raise_(BookAdded(isbn="1"))
+    message = Message.from_domain_object(book._events[0]).to_dict()
+    message["metadata"]["headers"]["idempotency_key"] = "event-1"
+    test_domain.brokers["default"].publish("test::book", message)
+
+    _run_engine(test_domain)
+
+    assert sorted(handled) == ["mailer", "shelf"]
+    assert test_domain.idempotency_store.check("event-1") is None
 
 
 def test_a_handler_that_issues_a_command_has_it_delivered(test_domain):
