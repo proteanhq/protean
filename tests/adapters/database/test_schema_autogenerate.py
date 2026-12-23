@@ -805,6 +805,54 @@ class TestRemovedUnnamedUniques:
         assert "(a, b_c)" in message
         assert "'product_a_b_c_key'" in message
 
+    def test_an_added_constraint_that_would_share_a_name_is_refused(self, connection):
+        names = ("a_b", "c", "a", "b_c")
+        self.create_product(
+            connection, *(f"{name} VARCHAR(20)" for name in names), "UNIQUE (a_b, c)"
+        )
+        metadata = self.model(
+            *(Column(name, String(20)) for name in names),
+            UniqueConstraint("a_b", "c", name=None),
+            UniqueConstraint("a", "b_c", name=None),
+        )
+
+        with pytest.raises(ConfigurationError, match="'product_a_b_c_key'"):
+            render_migration(connection, metadata)
+
+    @pytest.mark.parametrize(
+        "constraint",
+        ["UNIQUE (a_b, c)", "CONSTRAINT product_a_b_c_key UNIQUE (a_b, c)"],
+    )
+    def test_a_constraint_can_take_the_name_of_the_one_it_replaces(
+        self, connection, constraint
+    ):
+        names = ("a_b", "c", "a", "b_c")
+        self.create_product(
+            connection, *(f"{name} VARCHAR(20)" for name in names), constraint
+        )
+        metadata = self.model(
+            *(Column(name, String(20)) for name in names),
+            UniqueConstraint("a", "b_c", name=None),
+        )
+
+        def constraints():
+            return [
+                (constraint["name"], constraint["column_names"])
+                for constraint in sqlalchemy.inspect(connection).get_unique_constraints(
+                    "product"
+                )
+            ]
+
+        upgrade, downgrade = render_migration(connection, metadata)
+        run_rendered(connection, metadata, upgrade)
+
+        assert constraints() == [("product_a_b_c_key", ["a", "b_c"])]
+        assert self.compare(connection, metadata) == []
+
+        run_rendered(connection, metadata, downgrade)
+
+        assert constraints() == [("product_a_b_c_key", ["a_b", "c"])]
+
     @pytest.mark.parametrize(
         ("name", "lines"),
         [(None, []), ("uq_vendor_sku", ["add_constraint product.uq_vendor_sku"])],

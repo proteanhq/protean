@@ -519,15 +519,33 @@ def _refuse_shared_unique_name(
 ) -> None:
     """Raise when a copy of the table gives one name to two unique constraints.
 
-    The constraints are those the database holds and those ``drops`` removes.
+    The constraints are those the table holds before ``op`` runs: the ones in
+    the database, without those ``op`` creates and with those ``drops`` removes.
     """
     # Alembic keeps one constraint per name in a copy, so the other would be
     # lost without an error.
-    constraints: list[tuple[Any, list[str]]] = [
-        (constraint["name"], constraint["column_names"])
+    #
+    # The database is at the state before the upgrade. A downgrade starts from
+    # the state after it, which lacks what the downgrade creates.
+    created = [
+        (child.constraint_name, list(child.columns))
+        for child in op.ops
+        if isinstance(child, ops.CreateUniqueConstraintOp)
+    ]
+    existing = [
+        (
+            constraint["name"]
+            or _unique_constraint_name(
+                op.table_name, constraint["column_names"], max_length
+            ),
+            constraint["column_names"],
+        )
         for constraint in inspect(connection).get_unique_constraints(
             op.table_name, schema=op.schema
         )
+    ]
+    constraints: list[tuple[Any, list[str]]] = [
+        constraint for constraint in existing if constraint not in created
     ]
     constraints += [
         (drop.constraint_name, list(drop._reverse.columns))
@@ -536,7 +554,6 @@ def _refuse_shared_unique_name(
     ]
     named: dict[str, list[str]] = {}
     for name, columns in constraints:
-        name = name or _unique_constraint_name(op.table_name, columns, max_length)
         other = named.setdefault(name, columns)
         if other != columns:
             raise ConfigurationError(

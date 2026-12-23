@@ -213,7 +213,7 @@ copy names every other unnamed unique constraint of the table
 name of that form.
 
 On SQLite, `protean db migrate` stops with an error when it adds or removes a
-unique constraint and two unique constraints of the table would get the same
+unique constraint and the table would hold two unique constraints with the same
 name. The error names their columns, and the command writes no file.
 
 The migration misses a unique constraint change on SQL Server. Alembic cannot
