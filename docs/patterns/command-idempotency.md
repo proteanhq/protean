@@ -206,7 +206,7 @@ An entry has one of three statuses, named in `protean.utils.idempotency`:
 |---|---|---|---|
 | `accepted` | `domain.process()`, when it stores an async command for a worker | Duplicate: returns the stored result | Runs the handler |
 | `success` | `domain.process()` after a sync handler succeeds, or the event store subscription after an async handler succeeds | Duplicate: returns the stored result | Skips the handler |
-| `error` | `domain.process()` after a sync handler fails | Processes the command again | Runs the handler |
+| `error` | `domain.process()` after a sync handler fails, or after a sync command expires | Processes the command again | Does not apply. A sync command is never delivered to a subscription |
 
 1. **Cache hit (status `accepted` or `success`)**: Return the cached result
    immediately. For sync commands, this is the handler's return value. For
@@ -290,9 +290,8 @@ command for processing:
 
 1. If the command carries an idempotency key, check Redis.
 2. If found with status `success`, skip processing and advance the position.
-3. If not found, or found with status `accepted` or `error`, process the
-   message via the handler. An `accepted` entry means the command still waits
-   for a worker.
+3. If not found, or found with status `accepted`, process the message via the
+   handler. An `accepted` entry means that no successful run is recorded yet.
 4. Advance the position, whether or not the handler succeeded.
 5. When the handler succeeded, record the key as `success`. An `accepted` entry
    keeps its result, so a repeat submission still returns what
@@ -401,7 +400,8 @@ The version check alone does not stop a duplicate. When two copies run at the
 same time, both load the same version, the first commits, and the second
 fails its commit. A command handler then retries the second copy, because
 [version conflict auto-retry](../guides/server/error-handling.md#version-conflict-auto-retry)
-is on by default (`version_retry`, 3 retries). The retry loads the newer
+runs unless [`[server.version_retry]`](../reference/configuration/index.md#version-retry)
+turns it off. The retry loads the newer
 version, the check passes, and the deposit is applied a second time. A copy
 that arrives after the first one has committed takes the same path without
 any conflict. For both cases, pair the aggregate with an idempotency key
@@ -548,7 +548,8 @@ fails.
 - If a retry on an event store subscription succeeds, the subscription records
   the key as `success`.
 - If all retries are exhausted, a stream subscription moves the message to its
-  dead-letter stream (`enable_dlq`, on by default). An event store subscription
+  dead-letter stream, unless [`enable_dlq`](../reference/server/configuration.md#streamsubscription-options)
+  is off. An event store subscription
   instead marks the position exhausted in the event store's dead-letter queue.
 
 The key keeps its `accepted` entry while the retries run, and also after they
@@ -556,8 +557,8 @@ are exhausted. Until the entry's TTL ends:
 
 - A retry by the caller with the same idempotency key is a duplicate. Layer 1
   returns the position of the first submission and stores no second copy.
-- The command runs again only when a subscription retries it, or when an
-  operator replays it from the dead-letter queue. To submit it again sooner, the
+- The command runs again only when a subscription retries or redelivers it, or
+  when an operator replays it from the dead-letter queue. To submit it again sooner, the
   caller needs a new idempotency key.
 
 ---

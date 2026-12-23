@@ -77,8 +77,8 @@ provider's tables when the outbox is enabled, so `protean db migrate` and
 `protean db upgrade` create it. See
 [Run Schema Migrations](../compose-a-domain/schema-migrations.md).
 
-Each database provider that stores an aggregate has its own outbox table and
-its own processor. [How It Works](../../concepts/async-processing/outbox.md#how-it-works)
+Each managed database provider that stores an aggregate has its own outbox table
+and its own processor. [How It Works](../../concepts/async-processing/outbox.md#how-it-works)
 explains which providers get one. If a provider's outbox still holds
 unpublished rows after the last aggregate on it moved elsewhere, the Engine
 logs an `engine.outbox_rows_without_processor` warning at startup. If the
@@ -243,9 +243,9 @@ non-empty batch resets it to the base `tick_interval`. The backoff cuts wasted
 queries on a mostly idle deployment without adding latency under load, since a
 pending message returns polling to the base `tick_interval` on the next tick.
 
-Set `max_tick_interval` above `tick_interval` to turn the backoff on. Without
-it, or with a value at or below `tick_interval`, the processor polls at a
-constant `tick_interval`.
+Set `max_tick_interval` above a non-zero `tick_interval` to turn the backoff on.
+Without it, with a value at or below `tick_interval`, or with a `tick_interval`
+of `0`, the processor polls at a constant `tick_interval`.
 
 ---
 
@@ -277,7 +277,6 @@ when one of these numbers keeps rising:
   events, or the broker is slow or unreachable.
 - **Failed count**: The broker returns transient errors, or a downstream
   schema has drifted.
-- **Retry rate**: A broker problem persists, or the publishing side has a bug.
 - **Abandoned count**: A failure is chronic. Investigate it before cleanup
   removes the rows.
 
@@ -305,8 +304,8 @@ fails, another operator retries or discards it, or the row is deleted.
 When a handler category declares
 [`sequential_by`](../../reference/server/sequential-by.md), each outbox row
 carries a partition key, and the processor publishes a key's rows in commit
-order. An abandoned row halts its key: none of the key's later rows publish
-until you release it.
+order. An abandoned row halts its key: the key's later rows in the same priority
+lane, for the same broker, do not publish until you release it.
 [How the outbox keeps a key in order](../../reference/server/sequential-by.md#how-the-outbox-keeps-a-key-in-order)
 gives the full rules, including what a failed row holds back.
 
@@ -410,7 +409,7 @@ gives the full rules for each:
 - **Scope**: A run repairs events that event-sourced aggregates raised on the
   given provider. It skips a state-based aggregate's events.
 - **Age**: A run skips events older than the shorter of the two
-  `[outbox.cleanup]` retentions, because cleanup has already deleted their
+  `[outbox.cleanup]` retentions, because cleanup may have deleted their
   rows. Repair a crash before that time passes. If you raise the shorter
   retention, the next run can publish old events again.
 - **Order**: A rebuilt row gets priority 0 and the time of the run. For a

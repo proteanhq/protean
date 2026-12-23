@@ -207,7 +207,7 @@ max_tick_interval = 0.25
 A lower value picks up events sooner and reads the event store more often. A
 higher value reads less often and picks up events later. `0` turns the backoff
 off: the subscription waits `tick_interval` between reads, which is continuous
-polling with the default `tick_interval` of 0.
+polling when `tick_interval` is 0.
 
 This setting applies to event-store subscriptions only. A stream subscription
 waits on a blocking read instead, set by `blocking_timeout_ms`.

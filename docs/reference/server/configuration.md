@@ -181,10 +181,15 @@ a domain resolves to the `event_store` subscription type, and the engine turns
     `dlq_retention_hours` or `dlq_alert_threshold`. The engine therefore
     applies the `[server.dlq]` values to every handler.
 
-Set these options for the whole domain under `[server.stream_subscription]`. For
-one handler, set them under `[server.subscriptions.<HandlerName>]` or in the
-handler's `subscription_config` keyword. See [Configuration
-Methods](#configuration-methods).
+Set these options for the whole domain under `[server.stream_subscription]`,
+except the two `dlq_` overrides, whose domain-wide values are in `[server.dlq]`.
+For one event handler, projector or process manager, set them under
+`[server.subscriptions.<HandlerName>]` or in the handler's `subscription_config`
+keyword. See [Configuration Methods](#configuration-methods).
+
+The command handlers of one aggregate share a subscription, so a
+`[server.subscriptions.<HandlerName>]` block has no effect for a command
+handler.
 
 See [Server Hardening → Circuit breaker](./hardening.md#circuit-breaker) for
 the state machine, the metric, and the trace events. See

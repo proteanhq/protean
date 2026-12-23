@@ -10,6 +10,7 @@ from protean.exceptions import ConfigurationError
 from protean.server import Engine
 from protean.server.subscription.config_resolver import ConfigResolver
 from protean.server.subscription.event_store_subscription import (
+    DEFAULT_MAX_TICK_INTERVAL,
     EventStoreSubscription,
 )
 from protean.server.subscription.profiles import (
@@ -17,7 +18,7 @@ from protean.server.subscription.profiles import (
     SubscriptionProfile,
 )
 from protean.utils.mixins import _get_version_retry_config
-from tests.docs.support import DOCS_SRC, load_example
+from tests.docs.support import DOCS_SRC, load_example, table_defaults
 from tests.support.snippets import read_include
 
 pytestmark = pytest.mark.no_test_domain
@@ -400,6 +401,30 @@ def test_option_tables_show_the_defaults_a_bare_domain_resolves_to():
     assert resolved["circuit_breaker_reset_seconds"] == 60
     assert resolved["position_update_interval"] == 10
     assert resolved["origin_stream"] is None
+
+
+def test_the_event_store_subscription_table_states_every_default():
+    domain = load_example("guides/server/dead-letter-queues/001/domain.py").domain
+    domain.config["server"]["default_subscription_type"] = "event_store"
+    domain.init()
+    [subscription] = Engine(domain, test_mode=True)._subscriptions.values()
+
+    shown = table_defaults(
+        "reference/server/configuration.md", "\nprofile cannot override them.\n"
+    )
+
+    assert shown.pop("max_tick_interval") == DEFAULT_MAX_TICK_INTERVAL
+    assert shown == {name: getattr(subscription, name) for name in shown}
+    settings = Domain(name="Shop").config["server"]["event_store_subscription"]
+    assert settings.keys() - {"position_update_interval"} <= shown.keys()
+
+
+def test_the_broker_subscription_table_states_every_default():
+    shown = table_defaults(
+        "reference/server/configuration.md", "\n### BrokerSubscription Options\n"
+    )
+
+    assert shown == Domain(name="Shop").config["server"]["broker_subscription"]
 
 
 def test_outbox_with_event_store_subscriptions_is_a_conflict():

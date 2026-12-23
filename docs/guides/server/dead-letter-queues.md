@@ -22,7 +22,8 @@ on it:
 | `event_store`, the default | The event stays in the event store. The subscription records its position as `Exhausted` in its `failed-*` stream | [`protean eventstore dlq`](../../reference/cli/data/eventstore-dlq.md) |
 
 A subscriber always has a broker subscription. `protean subscriptions status`
-shows the type of every other handler. For an event-store subscription, go to
+shows the type of every other handler. `protean dlq` reads the `default` broker
+only, so it does not show the DLQ of a subscriber that names another broker. For an event-store subscription, go to
 [Fix and replay an event store
 position](#fix-and-replay-an-event-store-position).
 
@@ -66,8 +67,10 @@ $ protean dlq list --domain=library
 1 DLQ message(s) found.
 ```
 
-This output comes from the inline broker, which gives each entry a UUID. On
-Redis Streams the DLQ ID is the stream entry ID, such as `1708768400000-0`.
+This output comes from the inline broker, with the commands and the engine in one
+process. That broker gives each entry a UUID, and `list` shows its first 16
+characters. On Redis Streams the DLQ ID is the stream entry ID, such as
+`1708768400000-0`, and `list` shows it in full.
 
 Stream and broker subscriptions write no failure reason, so the column shows
 `unknown`. For a stream subscription, the exception text is in the
@@ -85,7 +88,7 @@ $ protean dlq list --subscription=library::book --domain=library
 
 ## Inspect a failure
 
-Use the DLQ ID from `list` to print the entry:
+Pass the full DLQ ID to print the entry:
 
 ```shell
 $ protean dlq inspect c49b4b20-9fe6-49da-86da-8c1a7fac7afc --domain=library
@@ -250,9 +253,10 @@ retries` and records the position as `Exhausted`.
     ```
 
     If the handler fails again, the command exits with `1` and reopens the
-    position. A running server retries it after its next restart.
+    position. The position then leaves the exhausted list, and a running server
+    retries it after its next restart.
 
-5. **Check** that the list is empty:
+5. **Check** the list for positions that still wait:
 
     ```shell
     $ protean eventstore dlq list --domain=library
@@ -293,7 +297,8 @@ example) the same actions are exposed as REST endpoints under `/api/dlq`. See
 ## Configure DLQ behavior
 
 A stream or broker subscription drops a message that uses up its attempts when
-`enable_dlq` is `false`. It acknowledges the message and logs a warning:
+`enable_dlq` is `false`. It acknowledges the message and logs a warning. A
+partitioned stream halts instead, whatever the setting:
 
 ```toml
 [server.stream_subscription]
@@ -338,7 +343,8 @@ The task skips a DLQ stream when its broker does not support dead letter queues.
 ### Route alerts to your paging system
 
 Point `alert_callback` at a dotted import path. The callable receives
-the breaching stream, its current depth, and the configured threshold:
+the breaching stream, its current depth, and the configured threshold as keyword
+arguments, so its parameters must be named `dlq_stream`, `depth` and `threshold`:
 
 ```toml
 [server.dlq]

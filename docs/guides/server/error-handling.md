@@ -250,7 +250,7 @@ domain's values. `retry_exceptions` replaces the configured set of exceptions.
 - **Outer unit of work**: A handler that runs inside an outer `UnitOfWork`, such
   as one called through `domain.process()` from another handler or a use case,
   does not retry. Its exception propagates to the outermost handler. That
-  handler runs the whole chain again when its own options cover the exception.
+  handler runs the whole chain again when its retry settings cover the exception.
   Otherwise the exception reaches the caller.
 - **Version conflicts**: `ExpectedVersionError` has its own retry, described
   above. The two combine, and each counts its own attempts.
@@ -273,7 +273,7 @@ implement custom error logic:
 The `handle_error()` callback receives the exception and the original message.
 After it returns, the engine reports the message as failed. The subscription's
 retry settings decide whether the message runs again, and `handle_error()` runs
-on each failed attempt.
+once for each failed delivery, after any version or transient retries.
 
 If `handle_error()` itself raises, the engine logs that exception as
 `engine.error_handler_failed`, or `broker.error_handler_failed` for a subscriber,

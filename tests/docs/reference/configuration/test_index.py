@@ -1,5 +1,3 @@
-import itertools
-import re
 import tomllib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -28,7 +26,7 @@ from protean.utils.consume_idempotency import (
 )
 from protean.utils.outbox import RetryPolicy
 from protean.utils.telemetry import init_telemetry, shutdown_telemetry
-from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example
+from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example, table_defaults
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -464,25 +462,6 @@ def test_server_per_handler_dlq_overrides_resolve(load_toml):
     assert order.dlq_alert_threshold == 25
 
 
-def _table_defaults(marker: str) -> dict[str, object]:
-    """Map each key to its Default cell in the first table after `marker`."""
-    page = (REPO_ROOT / "docs/reference/configuration/index.md").read_text()
-    assert page.count(marker) == 1, marker
-    lines = page.split(marker)[1].splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith("| Key "))
-    rows = itertools.takewhile(lambda line: line.startswith("|"), lines[start + 2 :])
-
-    defaults = {}
-    for row in rows:
-        key, _, default, _ = (
-            cell.strip().strip("`") for cell in re.split(r"(?<!\\)\|", row)[1:-1]
-        )
-        defaults[key] = (
-            None if default == "None" else tomllib.loads(f"value = {default}")["value"]
-        )
-    return defaults
-
-
 @pytest.mark.parametrize(
     ("marker", "section"),
     [
@@ -491,6 +470,8 @@ def _table_defaults(marker: str) -> dict[str, object]:
         ("\n`[outbox.cleanup]` keys:\n", ("outbox", "cleanup")),
         ("\n#### Version Retry\n", ("server", "version_retry")),
         ("\n#### Transient Retry\n", ("server", "transient_retry")),
+        ("\n#### DLQ Maintenance\n", ("server", "dlq")),
+        ("\n#### Priority Lanes\n", ("server", "priority_lanes")),
     ],
 )
 def test_the_tables_state_every_default(no_env, marker, section):
@@ -500,7 +481,7 @@ def test_the_tables_state_every_default(no_env, marker, section):
     # A nested table, such as `[outbox.retry]`, has a table of its own.
     expected = {k: v for k, v in config.items() if not isinstance(v, dict)}
 
-    assert _table_defaults(marker) == expected
+    assert table_defaults("reference/configuration/index.md", marker) == expected
 
 
 def test_the_outbox_sample_states_the_defaults(load_toml):
@@ -512,7 +493,7 @@ def test_the_outbox_sample_states_the_defaults(load_toml):
     sample = tomllib.loads((EXAMPLES / "outbox.toml").read_text())["outbox"]
     defaults = Domain(name="Defaults").config["outbox"]
     # The sample shows `max_tick_interval` commented out, because it is unset.
-    assert sample | {"max_tick_interval": None} == defaults
+    assert {"max_tick_interval": None} | sample == defaults
 
     # The engine builds one outbox processor from these values for each
     # provider that stores an aggregate.

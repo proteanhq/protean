@@ -612,7 +612,7 @@ restart, it reaches `max_retries = 2` and goes to the dead-letter queue.
 
 `reclaim_idle_seconds` must meet two conditions:
 
-- It must be longer than `circuit_breaker_reset_seconds` (60 by default) and
+- It must be longer than `circuit_breaker_reset_seconds` and
   longer than the longest batch. A consumer that is still running holds its
   entries for that long without acknowledging them. With a shorter threshold, a
   new start can claim those entries and handle them twice.

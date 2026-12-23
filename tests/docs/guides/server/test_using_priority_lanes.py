@@ -26,6 +26,21 @@ def _published(example, run):
         }
 
 
+def _row_priorities(example) -> dict[str, int]:
+    """Map each customer or product ID to the priority of its outbox row."""
+    domain = example.domain
+    with domain.domain_context():
+        rows = domain._get_outbox_repo("default").query.all().items
+    return {
+        row.data.get("customer_id") or row.data.get("product_id"): row.priority
+        for row in rows
+    }
+
+
+def _update(example, customer_id):
+    return example.UpdateCustomer(customer_id=customer_id, loyalty_tier="GOLD")
+
+
 def test_low_priority_commands_publish_to_the_backfill_stream():
     example = load_example("guides/server/using-priority-lanes/001/domain.py")
 
@@ -46,10 +61,7 @@ def test_the_explicit_priority_parameter_routes_one_command_to_backfill():
 
     assert [e["product_id"] for e in published["crm::product:backfill"]] == ["SKU-001"]
     assert published["crm::product"] == []
-
-
-def _update(example, customer_id):
-    return example.UpdateCustomer(customer_id=customer_id, loyalty_tier="GOLD")
+    assert _row_priorities(example) == {"SKU-001": Priority.BULK}
 
 
 def test_the_innermost_context_wins():
@@ -67,6 +79,11 @@ def test_the_innermost_context_wins():
         "cust-1",
         "cust-3",
     ]
+    assert _row_priorities(example) == {
+        "cust-1": Priority.LOW,
+        "cust-2": Priority.CRITICAL,
+        "cust-3": Priority.LOW,
+    }
 
 
 def test_the_explicit_parameter_beats_the_context_manager():
@@ -78,6 +95,7 @@ def test_the_explicit_parameter_beats_the_context_manager():
 
     assert [e["customer_id"] for e in published["crm::customer"]] == ["cust-1"]
     assert published["crm::customer:backfill"] == []
+    assert _row_priorities(example) == {"cust-1": Priority.CRITICAL}
 
 
 def test_normal_priority_commands_stay_on_the_primary_stream():

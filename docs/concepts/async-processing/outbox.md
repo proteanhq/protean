@@ -203,7 +203,7 @@ or discards it with `protean outbox retry` or `protean outbox discard`.
 | `PROCESSING` | Message claimed by a worker |
 | `PUBLISHED` | Successfully published to broker |
 | `FAILED` | Publishing failed, may be retried |
-| `ABANDONED` | Failed `max_attempts` publishes, given up |
+| `ABANDONED` | Failed `max_attempts` publishes, or has an invalid partition key. Not retried |
 | `DISCARDED` | Skipped by an operator, never published, kept for audit |
 
 ## Retry Mechanism

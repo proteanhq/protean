@@ -160,9 +160,8 @@ connections before the engine starts shutting down. For the full probe
 reference (response bodies, status codes, and how to move the port) see [Server
 Hardening reference](../../reference/server/hardening.md#health-checks).
 
-`replicas: 3` runs three independent server processes, which is safe only when
-every handler uses a stream subscription. Set `replicas: 1` for a domain with an
-event-store subscription. See [Scaling
+`replicas: 3` runs three independent server processes. A domain with an
+event-store subscription cannot run that way. See [Scaling
 Considerations](#scaling-considerations).
 
 ### Several workers in one pod

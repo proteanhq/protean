@@ -117,7 +117,7 @@ when it is:
 - null or empty,
 - contains a colon (`:`),
 - equals a reserved lane/DLQ token (`dlq`, or the configured
-  `[server.priority_lanes]` `backfill_suffix`, default `backfill`), or
+  `[server.priority_lanes]` `backfill_suffix`), or
 - matches the reserved `__name__` sentinel form (double-underscore delimited,
   e.g. `__partitions__`).
 

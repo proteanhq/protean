@@ -390,7 +390,7 @@ fails with `ExpectedVersionError`.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `true` | Retry a version conflict inside the handler. When `false`, the error goes straight to the subscription. |
+| `enabled` | bool | `true` | Retry a version conflict inside the handler. When `false`, the error leaves the handler at once. |
 | `max_retries` | int | `3` | Retries after the first attempt. |
 | `base_delay_seconds` | float | `0.05` | Wait before the first retry. Each further retry doubles it. |
 | `max_delay_seconds` | float | `1.0` | Longest wait before a retry. |
@@ -403,12 +403,12 @@ auto-retry](../../guides/server/error-handling.md#version-conflict-auto-retry).
 The `[server.transient_retry]` section configures the retries of a handler that
 fails with a transient infrastructure error. It is **disabled by default**. A
 handler's `retries`, `backoff` and `retry_exceptions` options override
-`max_retries`, `backoff` and `exceptions`, and setting `retries` turns the
-retry on for that handler.
+`max_retries`, `backoff` and `exceptions`. A `retries` value above 0 turns the
+retry on for that handler, and `0` turns it off.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `false` | Retry transient errors in every handler. |
+| `enabled` | bool | `false` | Retry transient errors in every command handler, event handler and projector. |
 | `max_retries` | int | `3` | Retries after the first attempt. |
 | `backoff` | str | `"exponential"` | How the wait grows. `"exponential"` doubles it, `"linear"` adds `base_delay_seconds` each time, and `"fixed"` keeps it the same. |
 | `base_delay_seconds` | float | `0.1` | Wait before the first retry. |
@@ -432,11 +432,11 @@ on each entry.
 | `retention_hours` | int | `168` | Trim DLQ entries older than this window (default 7 days). |
 | `alert_threshold` | int | `100` | Emit a `WARNING` log and invoke `alert_callback` when a DLQ stream reaches this depth. |
 | `check_interval_seconds` | int | `60` | How often the maintenance cycle runs. |
-| `alert_callback` | str \| None | `None` | Dotted import path to a callable invoked on threshold breach. Signature: `(dlq_stream: str, depth: int, threshold: int) -> None`. Exceptions raised by the callback are caught and logged. |
+| `alert_callback` | str \| None | `None` | Dotted import path to a callable invoked on threshold breach. Signature: `(dlq_stream: str, depth: int, threshold: int) -> None`. The task passes them as keyword arguments, so the parameter names must match. Exceptions raised by the callback are caught and logged. |
 
 A handler's `[server.subscriptions.<HandlerName>]` block accepts
-`dlq_retention_hours` and `dlq_alert_threshold`. See the known issue under
-[StreamSubscription Options](../server/configuration.md#streamsubscription-options).
+`dlq_retention_hours` and `dlq_alert_threshold`, but they have no effect yet.
+See the known issue under [StreamSubscription Options](../server/configuration.md#streamsubscription-options).
 
 For the operational workflow (discover, inspect, replay, purge) see [Dead
 Letter Queues](../../guides/server/dead-letter-queues.md).
@@ -501,11 +501,11 @@ delivery. The outbox is automatically enabled when
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `broker` | str | `"default"` | Name of the configured broker that receives every outbox row. |
+| `broker` | str | `"default"` | Name of the configured broker that the outbox publishes every message to. |
 | `external_brokers` | list[str] | `[]` | Broker names that also receive published events. See [External Event Dispatch](../../guides/server/external-event-dispatch.md). |
 | `messages_per_tick` | int | `50` | Most rows the outbox processor claims in one tick. |
 | `tick_interval` | float | `0.01` | Seconds between ticks. |
-| `max_tick_interval` | float \| None | `None` | Longest wait of an idle processor, in seconds. Each empty tick doubles the wait up to this value. When it is unset, or not above `tick_interval`, the wait stays at `tick_interval`. See [Reduce idle polling](../../guides/server/outbox.md#reduce-idle-polling). |
+| `max_tick_interval` | float \| None | `None` | Longest wait of an idle processor, in seconds. Each empty tick doubles the wait up to this value. When it is unset, not above `tick_interval`, or when `tick_interval` is `0`, the wait stays at `tick_interval`. See [Reduce idle polling](../../guides/server/outbox.md#reduce-idle-polling). |
 
 `[outbox.retry]` keys:
 

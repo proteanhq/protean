@@ -77,7 +77,7 @@ instances that connect to the configured message broker:
 When the outbox is enabled (via `default_subscription_type = "stream"`), the
 Engine creates `OutboxProcessor`s, which publish outbox rows to the configured
 broker. [How It Works](./outbox.md#how-it-works) explains which database
-providers get one:
+providers get one. This configuration turns the outbox on:
 
 ```toml
 # Configuration in domain.toml

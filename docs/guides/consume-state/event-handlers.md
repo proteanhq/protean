@@ -289,7 +289,9 @@ the profiles and the keys `subscription_config` accepts.
 
 A stream subscription (`subscription_type="stream"`) retries a failed message
 and moves it to a dead letter queue after `max_retries` attempts, the first
-included. With `enable_dlq` set to `False`, it drops the message instead:
+included. With `enable_dlq` set to `False`, it drops the message instead. A
+partitioned stream [halts](../../reference/server/sequential-by.md#how-the-consumer-enforces-ordering)
+in both cases:
 
 ```python
 --8<-- "guides/consume-state/event-handlers/002/domain.py:dlq"

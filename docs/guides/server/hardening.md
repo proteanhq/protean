@@ -62,8 +62,9 @@ is the more common failure than under-sizing Protean's pool.
 
 ### Async engine (`protean server`)
 
-The engine embeds a lightweight HTTP server. The server binds loopback
-(`127.0.0.1`), but a Kubernetes liveness/readiness check
+The engine embeds a lightweight HTTP server. Until you set
+[`host`](../../reference/server/hardening.md#serverhealth), the server accepts
+local connections only, and a Kubernetes liveness/readiness check
 connects over the pod network. To reach the probes from that check,
 set `host = "0.0.0.0"`:
 
@@ -120,7 +121,7 @@ warns when a queue grows:
 ```toml
 [server.dlq]
 enabled = true
-alert_callback = "myapp.alerts.on_dlq_alert"
+alert_callback = "myapp.alerts.page_oncall"
 ```
 
 See [Trim old entries and alert on

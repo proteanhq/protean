@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain, EventHandler
-from protean.fields import String
 
 # --8<-- [start:profile-imports]
 from protean.server.subscription.profiles import SubscriptionProfile
@@ -9,8 +8,7 @@ from protean.server.subscription.profiles import SubscriptionProfile
 domain = Domain(name="Orders")
 
 
-class Order(Aggregate):
-    status = String(default="PLACED")
+class Order(Aggregate): ...
 
 
 # --8<-- [start:profile]

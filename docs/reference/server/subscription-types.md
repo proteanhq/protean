@@ -107,10 +107,10 @@ debugging. It holds these fields:
 |-------|---------|
 | `original_stream` | Stream the message failed on |
 | `original_id` | Broker ID of the message on that stream |
-| `consumer_group` | Fully qualified name of the handler |
+| `consumer_group` | Fully qualified name of the handler. For a command, the name of the dispatcher that serves the aggregate's command handlers |
 | `consumer` | Consumer that made the last attempt: handler name, host, process ID and a random suffix |
 | `failed_at` | Time of the last failure |
-| `retry_count` | Attempts made |
+| `retry_count` | Attempts made. A message that cannot be deserialized records `max_retries` |
 
 ##### Managing DLQ Messages
 
