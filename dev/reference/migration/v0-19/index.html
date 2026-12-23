@@ -7863,6 +7863,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Read the error from stderr, for example with <code>2&gt;&amp;1</code>. Capture stderr to keep a record, because <code>--log-config</code> handlers no longer receive the error.</td>
 </tr>
 <tr>
+<td><strong id="protean-db-drop-drops-the-tables-of-a-sql-database"><code>protean db drop</code> drops the tables of a SQL database</strong></td>
+<td><code>protean db drop</code> deletes the domain's tables and their rows. In 0.18 it left every table in place and still printed "Database tables dropped successfully." <code>domain.drop_database()</code> left the tables the same way when nothing had used them earlier in the process.</td>
+<td>Remove <code>protean db drop</code> from a script that has to keep its data. <code>protean db setup</code> alone creates the missing tables.</td>
+</tr>
+<tr>
 <td><strong id="protean-new-drops-the-migrate-target-and-lists-empty-folders"><code>protean new</code> drops the <code>migrate</code> target and lists empty folders</strong></td>
 <td>A project that <code>protean new</code> generates has no <code>migrate</code> Makefile target, so <code>make migrate</code> stops with "No rule to make target". The <code>--dry-run</code> list and the <code>create_project</code> return value include empty folders with a trailing <code>/</code>.</td>
 <td>Run <code>make db-migrate m="message"</code> and <code>make db-upgrade</code> on a SQL project (<a href="../../cli/project/new/#schema-migrations">Schema migrations</a>). Skip or handle list entries that end in <code>/</code>.</td>

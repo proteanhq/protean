@@ -6483,7 +6483,7 @@ path (defaults to the current directory).</p>
 </tr>
 <tr>
 <td><code>protean db drop</code></td>
-<td>Drop all database tables</td>
+<td>Drop the domain's tables</td>
 <td>Yes</td>
 </tr>
 <tr>
@@ -6545,10 +6545,23 @@ domain model.</p>
 </tbody>
 </table>
 <h2 id="protean-db-drop"><code>protean db drop</code></h2>
-<p>Drops all database tables and schema objects for every configured provider.
-With the <code>sql</code> event store, it first drops the store's tables. That deletes
-every stored event, also when the store has its own <code>database_uri</code>. The
-confirmation prompt names the stored events only for the <code>sql</code> event store.</p>
+<p>Drops the tables of the domain's aggregates, entities and projections, its
+<code>outbox</code> table and its <code>processed_message</code> table, and deletes their rows. It
+finds each table by the name the domain declares now, so it leaves every other
+table in the database, such as the old table of an aggregate you renamed. It
+skips these tables in a provider that sets <code>managed = false</code>.</p>
+<p>With the <code>sql</code> event store, the command first drops the store's <code>messages</code> and
+<code>snapshots</code> tables. That deletes every stored event, also when the store has its
+own <code>database_uri</code> and when its provider sets <code>managed = false</code>. If a later drop
+fails, the events are already deleted. The confirmation prompt names the stored
+events only for the <code>sql</code> event store.</p>
+<p>Domains that share a database share the <code>outbox</code>, <code>processed_message</code>,
+<code>messages</code> and <code>snapshots</code> tables. A drop from one domain removes them for
+every domain.</p>
+<p>The command leaves Alembic's <code>alembic_version</code> table, so a later
+<code>protean db upgrade</code> starts from the last applied migration and does not create
+the dropped tables again. On a database under migrations, run
+<code>protean db downgrade base</code> to remove the tables.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Interactive — prompts for confirmation</span>
 protean<span class="w"> </span>db<span class="w"> </span>drop<span class="w"> </span>--domain<span class="o">=</span>my_domain
 
@@ -7017,6 +7030,8 @@ protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> <
 protean<span class="w"> </span>db<span class="w"> </span>drop<span class="w"> </span>--domain<span class="o">=</span>my_package.domain<span class="w"> </span>--yes
 protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="o">=</span>my_package.domain
 </code></pre></div>
+<p>On a database under migrations, run <code>protean db downgrade base</code> and then
+<code>protean db upgrade</code>.</p>
 
 
 

@@ -38212,7 +38212,7 @@ protean db upgrade --domain=my_domain
 # Report the tables that differ from the table definitions
 protean db check --domain=my_domain
 
-# Drop all tables (requires confirmation)
+# Drop the domain's tables (requires confirmation)
 protean db drop --domain=my_domain
 protean db drop --domain=my_domain --yes  # Skip confirmation
 
@@ -70936,7 +70936,7 @@ The domain and its databases, brokers and event store have lifecycle methods for
 | Method                                                                 | Purpose                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain.setup_database()`                                              | Create tables, indexes, and constraints for all registered aggregates, entities, and projections in every managed database, and the event store's tables when the event store declares `SCHEMA_MANAGEMENT` |
-| `domain.drop_database()`                                               | Drop all tables and schema objects in every managed database, and the event store's tables when the event store declares `SCHEMA_MANAGEMENT`                                                               |
+| `domain.drop_database()`                                               | Drop the domain's tables in every managed database, and the event store's tables when the event store declares `SCHEMA_MANAGEMENT`                                                                         |
 | `provider.clear()`, for each `provider` in `domain.databases.values()` | Truncate all tables, preserving schema                                                                                                                                                                     |
 
 ### Brokers (`domain.brokers`)
@@ -76272,7 +76272,11 @@ The rule reports two shapes:
 
 For the handler shape, the rule's control-flow analysis reports a method only when it can place both writes in one normal run. A normal run ends at the method's end or at a `return`. The rule drops a run that ends in an exception the method does not catch.
 
-The rule does not evaluate conditions. It also treats a generator expression as consumed where the expression appears, even when the method never iterates it. If nesting exceeds the analysis bound, the rule uses every pair of writes in the method. These approximations can report a method even when no concrete run makes both writes. The two tests in the following example exclude each other at run time:
+The rule does not evaluate conditions, except that a `while True:` loop ends only at a `break`. It does not resolve exception types either. It assumes that an exception can miss every named handler, `except BaseException:` included. It also assumes that `contextlib.suppress(...)` with an exception type can stop an exception or let it through, and that every other context manager lets it through. A bare `except:` catches every exception of its `try` body. An exception raised in a handler, in the `else` or `finally` block, or while a handler's type is evaluated still leaves the `try`. The rule assumes that a call or a name lookup in any of those places can raise.
+
+The rule reads a write in a decorator, a default value or a base class of a nested definition. It leaves out a write in an annotation, or in the body of a nested function, lambda or class.
+
+The rule also treats a generator expression as consumed where the expression appears, even when the method never iterates it. If nesting exceeds the analysis bound, the rule uses every pair of writes in the method. These approximations can report a method even when no concrete run makes both writes. The two tests in the following example exclude each other at run time:
 
 ```
 # fragment
@@ -82011,7 +82015,7 @@ Most commands accept a domain instance. They load and initialize the domain so t
 | [`protean dx install`](https://docs.proteanhq.com/dev/reference/cli/project/dx/index.md)              | Write a project's agent-facing files (AGENTS.md, the CLAUDE.md bridge, `.mcp.json`, and the per-editor files) |
 | [`protean ir show`](https://docs.proteanhq.com/dev/reference/cli/ir/index.md)                         | Display the domain's IR as JSON or summary                                                                    |
 | [`protean db setup`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)             | Create all database tables                                                                                    |
-| [`protean db drop`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)              | Drop all database tables                                                                                      |
+| [`protean db drop`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)              | Drop the domain's tables                                                                                      |
 | [`protean db truncate`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)          | Delete all data, preserve schema                                                                              |
 | [`protean db init`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)              | Create a migrations folder                                                                                    |
 | [`protean db migrate`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md)           | Write a migration for model changes                                                                           |
@@ -83081,7 +83085,7 @@ To change tables with migrations from the dev box to production, follow [Run Sch
 | Command                | Description                                          | Confirmation |
 | ---------------------- | ---------------------------------------------------- | ------------ |
 | `protean db setup`     | Create all database tables                           | No           |
-| `protean db drop`      | Drop all database tables                             | Yes          |
+| `protean db drop`      | Drop the domain's tables                             | Yes          |
 | `protean db truncate`  | Delete all rows, preserve schema                     | Yes          |
 | `protean db init`      | Create the migrations folder for one provider        | No           |
 | `protean db migrate`   | Write a migration for the model's changes            | No           |
@@ -83107,7 +83111,13 @@ Run this before starting the server for the first time, or after modifying your 
 
 ## `protean db drop`
 
-Drops all database tables and schema objects for every configured provider. With the `sql` event store, it first drops the store's tables. That deletes every stored event, also when the store has its own `database_uri`. The confirmation prompt names the stored events only for the `sql` event store.
+Drops the tables of the domain's aggregates, entities and projections, its `outbox` table and its `processed_message` table, and deletes their rows. It finds each table by the name the domain declares now, so it leaves every other table in the database, such as the old table of an aggregate you renamed. It skips these tables in a provider that sets `managed = false`.
+
+With the `sql` event store, the command first drops the store's `messages` and `snapshots` tables. That deletes every stored event, also when the store has its own `database_uri` and when its provider sets `managed = false`. If a later drop fails, the events are already deleted. The confirmation prompt names the stored events only for the `sql` event store.
+
+Domains that share a database share the `outbox`, `processed_message`, `messages` and `snapshots` tables. A drop from one domain removes them for every domain.
+
+The command leaves Alembic's `alembic_version` table, so a later `protean db upgrade` starts from the last applied migration and does not create the dropped tables again. On a database under migrations, run `protean db downgrade base` to remove the tables.
 
 ```
 # Interactive — prompts for confirmation
@@ -83385,6 +83395,8 @@ On a database under migrations, run `protean db migrate` and then `protean db up
 protean db drop --domain=my_package.domain --yes
 protean db setup --domain=my_package.domain
 ```
+
+On a database under migrations, run `protean db downgrade base` and then `protean db upgrade`.
 
 # `protean dlq`
 
@@ -95940,6 +95952,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`check` exits 2 when the domain module raises at import**            | When the domain module raises an error other than `ImportError` at import, `protean check` prints the error and exits 2. Seven other commands that load the domain print the error envelope and exit 2 under `--json`.                                                                                                                                    | Read exit code 2 from `protean check` as a domain that did not load.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **A domain module's output during a CLI load goes to stderr**          | Output that a domain module or a custom lint rule writes to stdout while a CLI command loads the domain goes to stderr, in commands such as `protean check` and `protean ir show` and the MCP tools. The command's result stays on stdout.                                                                                                                | Read a domain module's printed output from stderr, for example with `2>&1` or `2>domain.log`.                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **A domain or IR load error goes to stderr**                           | When the domain or `--ir` file fails to load, `protean ir show`, `schema show`, `schema generate`, `schema render` and `docs generate` write the error to stderr and leave stdout empty. The exit code stays 1.                                                                                                                                           | Read the error from stderr, for example with `2>&1`. Capture stderr to keep a record, because `--log-config` handlers no longer receive the error.                                                                                                                                                                                                                                                                                                                                                                           |
+| **`protean db drop` drops the tables of a SQL database**               | `protean db drop` deletes the domain's tables and their rows. In 0.18 it left every table in place and still printed "Database tables dropped successfully." `domain.drop_database()` left the tables the same way when nothing had used them earlier in the process.                                                                                     | Remove `protean db drop` from a script that has to keep its data. `protean db setup` alone creates the missing tables.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **`protean new` drops the `migrate` target and lists empty folders**   | A project that `protean new` generates has no `migrate` Makefile target, so `make migrate` stops with "No rule to make target". The `--dry-run` list and the `create_project` return value include empty folders with a trailing `/`.                                                                                                                     | Run `make db-migrate m="message"` and `make db-upgrade` on a SQL project ([Schema migrations](https://docs.proteanhq.com/dev/reference/cli/project/new/#schema-migrations)). Skip or handle list entries that end in `/`.                                                                                                                                                                                                                                                                                                    |
 | **`protean check` reads imports inside a method**                      | `protean check` resolves names imported inside a method, so a domain that imports inside methods can get new or fewer findings. `protean ir check` reports a materialized IR as stale.                                                                                                                                                                    | Run `protean check` and fix or suppress each new finding. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **`protean check` reports a `__post_init__` method**                   | `protean check` reports the warning `POST_INIT_NEVER_CALLED` for each concrete element that defines or inherits `__post_init__`. At the default `[lint].level = "warn"` the run exits `1`, and `protean ir check` reports the IR as stale.                                                                                                                | On an aggregate, entity or value object, move each validation rule into an `@invariant.post` method. On a command, event, query, projection or process manager, state the rule as a field option such as `required` or `max_length`. Move other setup into a field default or into the code that creates the element, or suppress the finding. See [Fitness functions](https://docs.proteanhq.com/dev/reference/fitness-functions/#post-init-never-called). Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). |

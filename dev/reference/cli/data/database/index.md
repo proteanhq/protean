@@ -9,7 +9,7 @@ To change tables with migrations from the dev box to production, follow [Run Sch
 | Command                | Description                                          | Confirmation |
 | ---------------------- | ---------------------------------------------------- | ------------ |
 | `protean db setup`     | Create all database tables                           | No           |
-| `protean db drop`      | Drop all database tables                             | Yes          |
+| `protean db drop`      | Drop the domain's tables                             | Yes          |
 | `protean db truncate`  | Delete all rows, preserve schema                     | Yes          |
 | `protean db init`      | Create the migrations folder for one provider        | No           |
 | `protean db migrate`   | Write a migration for the model's changes            | No           |
@@ -35,7 +35,13 @@ Run this before starting the server for the first time, or after modifying your 
 
 ## `protean db drop`
 
-Drops all database tables and schema objects for every configured provider. With the `sql` event store, it first drops the store's tables. That deletes every stored event, also when the store has its own `database_uri`. The confirmation prompt names the stored events only for the `sql` event store.
+Drops the tables of the domain's aggregates, entities and projections, its `outbox` table and its `processed_message` table, and deletes their rows. It finds each table by the name the domain declares now, so it leaves every other table in the database, such as the old table of an aggregate you renamed. It skips these tables in a provider that sets `managed = false`.
+
+With the `sql` event store, the command first drops the store's `messages` and `snapshots` tables. That deletes every stored event, also when the store has its own `database_uri` and when its provider sets `managed = false`. If a later drop fails, the events are already deleted. The confirmation prompt names the stored events only for the `sql` event store.
+
+Domains that share a database share the `outbox`, `processed_message`, `messages` and `snapshots` tables. A drop from one domain removes them for every domain.
+
+The command leaves Alembic's `alembic_version` table, so a later `protean db upgrade` starts from the last applied migration and does not create the dropped tables again. On a database under migrations, run `protean db downgrade base` to remove the tables.
 
 ```
 # Interactive — prompts for confirmation
@@ -313,3 +319,5 @@ On a database under migrations, run `protean db migrate` and then `protean db up
 protean db drop --domain=my_package.domain --yes
 protean db setup --domain=my_package.domain
 ```
+
+On a database under migrations, run `protean db downgrade base` and then `protean db upgrade`.
