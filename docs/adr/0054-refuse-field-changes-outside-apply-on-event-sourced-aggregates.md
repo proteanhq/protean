@@ -61,10 +61,10 @@ refused a few writes: a time field or a frozen field changed outside
 **Positive:**
 
 - A field assignment, a deletion, an in-place change to a list, dict or set
-  field, or an `add_`/`remove_` call reaches the event store as an event, or
-  Protean raises at the write. The exception is an in-place change that writes
-  the built-in type's storage directly, such as `set.add(board.labels, "x")` or
-  a `heapq` function.
+  field, an `add_`/`remove_` call, or a call such as `append()` on a `HasMany`
+  list reaches the event store as an event, or Protean raises at the write. The
+  exception is an in-place change that writes the built-in type's storage
+  directly, such as `set.add(board.labels, "x")` or a `heapq` function.
 - Apart from in-place changes to containers Protean does not track, an
   event-sourced aggregate keeps every change it accepts, as a state-stored
   aggregate does.
@@ -79,7 +79,7 @@ refused a few writes: a time field or a frozen field changed outside
   too, because its class belongs to an event-sourced aggregate. Inside an
   `@apply` handler the assignment passes.
 - Protean does not track some containers of an aggregate or an entity: a
-  `HasMany` list, a `ValueObjectList` field, and the nested containers that
+  `ValueObjectList` field, and the nested containers that
   [ADR-0052](0052-track-in-place-changes-to-list-and-dict-fields.md) leaves
   out, such as an `OrderedDict` or a list inside a tuple. An in-place change to
   one of them, such as `append()`, skips the field's write path. A state-stored

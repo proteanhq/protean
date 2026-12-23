@@ -1204,28 +1204,55 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         refuse_frozen_child_change(self, name)
 
     def _change_children(
-        self, field_obj: HasMany, children: list[Any], change: Callable[[], None]
+        self,
+        field_obj: HasMany,
+        plan: Callable[[], tuple[list[Any], Callable[[], None]]],
     ) -> None:
-        """Run ``change`` on the child list of ``field_obj``, undoing it on failure.
+        """Make one change to the child list of ``field_obj``, undoing it on failure.
 
-        ``children`` holds every child the change adds or removes. The root
-        runs its invariant checks once before and once after the change. The
-        constructor runs its own checks and undoes nothing.
+        ``plan`` returns every child the change adds or removes, and the function
+        that makes the change. It raises when the list cannot take the change.
+        The root runs its invariant checks once before and once after the change.
+        The constructor runs its own checks and undoes nothing.
         """
+        children, change = plan()
         if not self._initialized:
             change()
             return
         assert field_obj.field_name is not None
         target = self._root if self._root is not None else self
-        target._precheck()
         snapshots = self._snapshot_association_change(
             target, field_obj.field_name, field_obj, children
         )
         target._add_to_open_blocks(snapshots)
         with _undo_on_failure(snapshots):
+            # A pre-check can change a child list. Its change joins the snapshots,
+            # as in an open block, and puts the first plan out of date.
+            target._atomic_snapshots.append(snapshots)
+            try:
+                target._precheck()
+                children, change = plan()
+                if snapshots:
+                    self._snapshot_late_children(target, field_obj, children)
+            finally:
+                target._atomic_snapshots.pop()
             with _checks_off(target):
                 change()
             target._postcheck()
+
+    def _snapshot_late_children(
+        self, target: "BaseEntity", field_obj: HasMany, children: list[Any]
+    ) -> None:
+        """Add to every open block a snapshot of each child in ``children`` that one lacks."""
+        known = {id(snapshot.entity) for snapshot in target._atomic_snapshots[-1]}
+        late = [child for child in children if id(child) not in known]
+        if late:
+            assert field_obj.field_name is not None
+            target._add_to_open_blocks(
+                self._snapshot_association_change(
+                    target, field_obj.field_name, field_obj, late
+                )
+            )
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:

@@ -1,8 +1,9 @@
 """Fields that link an entity to other entities."""
 
 import copy
+import operator
 from abc import abstractmethod
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, NoReturn, Self, SupportsIndex, override
@@ -642,9 +643,11 @@ class _ChildList(list[Any]):
         IncorrectUsageError: An added child is in the list, or another object
             with its identity is, or a call adds one identity twice. The parent
             is in an event-sourced aggregate, and no ``@apply`` method runs.
+        IndexError: ``pop`` or ``del`` takes an index that the list does not have.
         NotSupportedError: A call places, repeats or reorders children.
         ValidationError: An added item is not an instance of the target entity,
             the field is frozen, or a rule or an invariant fails.
+        ValueError: ``remove`` takes a child that is not in the list.
     """
 
     __slots__ = ("_field", "_owner")
@@ -689,28 +692,47 @@ class _ChildList(list[Any]):
     @override
     def remove(self, item: Any) -> None:
         self._open()
-        try:
-            index = self.index(item)
-        except ValueError:
-            raise ValueError(f"{item!r} is not in {self._name()}") from None
-        self._take_out(index)
+
+        def without(children: list[Any]) -> list[Any]:
+            # ``list.remove`` compares with ``==``, which a child class can redefine.
+            if isinstance(item, self._field._target_cls):
+                key = _child_key(item)
+                for index, child in enumerate(children):
+                    if _child_key(child) == key:
+                        del children[index]
+                        return children
+            raise ValueError(f"{item!r} is not in {self._name()}")
+
+        _replace_children(self._field, self._owner, self, without)
 
     @override
     def pop(self, index: SupportsIndex = -1) -> Any:
         self._open()
-        item = list(self).pop(index)
-        self._take_out(index)
-        return item
+        position = operator.index(index)
+        popped: Any = None
+
+        def without(children: list[Any]) -> list[Any]:
+            nonlocal popped
+            popped = children.pop(position)
+            return children
+
+        _replace_children(self._field, self._owner, self, without)
+        return popped
 
     @override
     def clear(self) -> None:
-        self._open()
-        self._take_out(slice(None))
+        del self[:]
 
     @override
     def __delitem__(self, index: SupportsIndex | slice) -> None:
         self._open()
-        self._take_out(index)
+
+        def without(children: list[Any]) -> list[Any]:
+            del children[index]
+            return children
+
+        if len(without(list(self))) != len(self):
+            _replace_children(self._field, self._owner, self, without)
 
     @override
     def insert(self, index: SupportsIndex, item: Any) -> NoReturn:
@@ -769,19 +791,17 @@ class _ChildList(list[Any]):
             return
         _check_item_types(self._field, items)
         _refuse_duplicates(self._field, self._owner, items)
-        _refuse_held_identities(self._field, self._owner, self, items)
-        for item in items:
-            if any(child is item for child in self):
-                raise exceptions.IncorrectUsageError(
-                    f"The {_describe_child(item)} is already in {self._name()}."
-                )
-        _replace_children(self._field, self._owner, self, [*self, *items])
 
-    def _take_out(self, index: SupportsIndex | slice) -> None:
-        children = list(self)
-        del children[index]
-        if len(children) != len(self):
-            _replace_children(self._field, self._owner, self, children)
+        def with_items(children: list[Any]) -> list[Any]:
+            _refuse_held_identities(self._field, self._owner, children, items)
+            for item in items:
+                if any(child is item for child in children):
+                    raise exceptions.IncorrectUsageError(
+                        f"The {_describe_child(item)} is already in {self._name()}."
+                    )
+            return [*children, *items]
+
+        _replace_children(self._field, self._owner, self, with_items)
 
 
 class HasMany(Association):
@@ -805,8 +825,10 @@ class HasMany(Association):
 
     Raises:
         IncorrectUsageError: An assigned list holds one identity twice, or holds
-            another object with the identity of a current child.
-        ValidationError: An assigned item is not an instance of the target entity.
+            another object with the identity of a current child. The parent is in
+            an event-sourced aggregate, and no ``@apply`` method runs.
+        ValidationError: An assigned item is not an instance of the target entity,
+            the field is frozen, or a rule or an invariant fails.
     """
 
     @override
@@ -843,8 +865,12 @@ class HasMany(Association):
         # ``HasMany`` has no rules, and its constructor accepts the child twice.
         if instance._initialized:
             _refuse_duplicates(self, instance, values)
-        _refuse_held_identities(self, instance, held, values)
-        _replace_children(self, instance, held, values)
+
+        def replaced(children: list[Any]) -> list[Any]:
+            _refuse_held_identities(self, instance, children, values)
+            return values
+
+        _replace_children(self, instance, held, replaced)
 
     def add(self, instance: Any, items: Any) -> None:
         """Add one or more child entities to the parent.
@@ -1127,29 +1153,51 @@ def _refuse_held_identities(
 
 
 def _replace_children(
-    field: HasMany, instance: Any, held: _ChildList, children: list[Any]
+    field: HasMany,
+    instance: Any,
+    held: _ChildList,
+    edit: Callable[[list[Any]], list[Any]],
 ) -> None:
-    """Make ``held`` hold ``children``, as one change of ``instance``.
+    """Make ``held`` hold what ``edit`` returns, as one change of ``instance``.
 
-    Records and links each child that ``held`` gains, and records each child it
-    loses. The aggregate runs its invariants once before and once after.
+    ``edit`` takes a copy of the children in ``held``. Records and links each
+    child that ``held`` gains, and records each child it loses. The aggregate
+    runs its invariants once before and once after.
     """
-    before = {_child_key(child): child for child in held}
-    after = {_child_key(child) for child in children}
-    added = [child for child in children if _child_key(child) not in before]
-    removed = [child for key, child in before.items() if key not in after]
 
-    def change() -> None:
-        Association.__set__(field, instance, added)
-        cache = instance._temp_cache.setdefault(field.field_name, HasManyChanges())
-        for child in removed:
-            _record_removed(cache, _identity_or_none(child), child)
-            _unlink_from_shared_child(field, instance, child)
-        for child in added:
-            _record_added(field, instance, cache, child)
-        list.__setitem__(held, slice(None), children)
+    def plan() -> tuple[list[Any], Callable[[], None]]:
+        children = edit(list(held))
+        before = {_child_key(child): child for child in held}
+        after = {_child_key(child) for child in children}
+        added = [child for child in children if _child_key(child) not in before]
+        removed = [child for key, child in before.items() if key not in after]
 
-    instance._change_children(field, [*added, *removed], change)
+        def change() -> None:
+            Association.__set__(field, instance, added)
+            cache = instance._temp_cache.setdefault(field.field_name, HasManyChanges())
+            for child in removed:
+                _record_removed(cache, _identity_or_none(child), child)
+                _unlink_from_shared_child(field, instance, child)
+            for child in added:
+                if _cancels_removal(cache, child):
+                    _link_added(field, instance, child)
+                else:
+                    _record_added(field, instance, cache, child)
+            list.__setitem__(held, slice(None), children)
+
+        return [*added, *removed], change
+
+    instance._change_children(field, plan)
+
+
+def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
+    """Forget the pending delete of a stored ``child``, and return whether there was one."""
+    # The save would delete the rows under the child too, and write back only the
+    # child.
+    return (
+        child.state_.is_persisted
+        and cache.removed.pop(_identity_or_none(child), None) is not None
+    )
 
 
 def _record_added(
@@ -1157,6 +1205,10 @@ def _record_added(
 ) -> None:
     # When one item is added twice, the cache keeps the last one.
     cache.added[_identity_or_none(item)] = item
+    _link_added(field, instance, item)
+
+
+def _link_added(field: HasMany, instance: Any, item: Any) -> None:
     _link_has_many_child(field, instance, item, _id_field_name(instance))
     item._stamp_added()
 
@@ -1180,8 +1232,8 @@ def _id_field_name(entity_or_cls: Any) -> str:
 
 
 def _identity_or_none(entity: Any) -> Any:
-    """Return the entity's identity, or None when ``entity`` is falsy."""
-    if not entity:
+    """Return the entity's identity, or None when ``entity`` is None."""
+    if entity is None:
         return None
     return getattr(entity, _id_field_name(entity))
 

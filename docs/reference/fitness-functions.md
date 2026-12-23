@@ -151,8 +151,12 @@ writes in the method's own body. It does not report these writes:
 - A call of `append`, `extend`, `remove`, `pop` or `clear` on a `HasMany`
   field, or a `del` of its items, such as `self.entries.append(entry)`.
 
+The rule does not report `insert`, `sort`, `reverse` or an index assignment on
+a `HasMany` field. Each of them raises `NotSupportedError` at run time, inside
+an `@apply` method too.
+
 Outside an `@apply` method of an event-sourced aggregate, Protean still raises
-`IncorrectUsageError` at run time for each of these writes. The rule also
+`IncorrectUsageError` at run time for each write in the list above. The rule also
 leaves out an in-place change to a container that Protean does not track, such
 as `self.labels.add("vip")` on a `set` field.
 

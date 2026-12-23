@@ -82,6 +82,57 @@ class Invoice(Aggregate):
 checks: list[str] = []
 
 
+class Unit(Entity, part_of="Machine"):
+    bolts: list["Bolt"] = field(default_factory=list)
+
+
+class Bolt(Entity, part_of="Unit"):
+    size: int = 1
+
+
+class KitItem(Entity, part_of="Kit"):
+    sku: str
+
+
+class Kit(Aggregate):
+    name: str = "Kit"
+    items: list[KitItem] = field(default_factory=list)
+
+    @invariant.pre
+    def adds_the_waiting_items(self):
+        if waiting:
+            # The nested call runs this check again.
+            item = waiting.pop()
+            self.items.append(item)
+            if item.sku == "refused":
+                raise ValidationError({"_entity": ["Refused item"]})
+
+    @invariant.post
+    def refuses_a_bad_item(self):
+        if "bad" in skus(self):
+            raise ValidationError({"_entity": ["Bad item"]})
+
+
+# Each item that the pre-check of ``Kit`` adds to the list.
+waiting: list[KitItem] = []
+
+# Each desk that the pre-check of ``Firm`` removes from the list.
+leaving: list[Entity] = []
+
+
+def _hold_pairs(bottles):
+    if len(bottles) % 2:
+        raise ValueError("must hold pairs")
+
+
+class Bottle(Entity, part_of="Crate"):
+    sku: str
+
+
+class Crate(Aggregate):
+    bottles: list[Bottle] = field(default_factory=list, validators=[_hold_pairs])
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element in (
@@ -202,6 +253,8 @@ class TestRecordedCalls:
         order.items.append(item)
 
         assert changes(order) == ([item], [], [])
+        assert item._root is order
+        assert item._owner is order
         loaded = store(order)
         assert skus(loaded) == ["A-1"]
         assert loaded.items[0].order_id == order.id
@@ -275,8 +328,78 @@ class TestRecordedCalls:
 
         order.items.append(item)
 
+        assert changes(order) == ([], [], [])
         assert skus(store(order)) == ["a"]
         assert stored_skus(OrderItem) == ["a"]
+
+    @pytest.mark.parametrize(
+        "take_out",
+        [
+            lambda items, item: items.pop(),
+            lambda items, item: items.remove(item),
+            lambda items, item: items.clear(),
+        ],
+        ids=["pop", "remove", "clear"],
+    )
+    @pytest.mark.parametrize("reloaded", [False, True], ids=["same", "reloaded"])
+    def test_a_stored_child_added_again_keeps_its_own_children(
+        self, take_out, reloaded
+    ):
+        order = store(
+            Order(items=[OrderItem(sku="a", parts=[Part(name="1"), Part(name="2")])])
+        )
+        item = order.items[0]
+        take_out(order.items, item)
+        assert changes(order) == ([], [], [item])
+        if reloaded:
+            item = load(order).items[0]
+        item.sku = "b"
+        item.parts.append(Part(name="3"))
+
+        order.items.append(item)
+
+        loaded = store(order)
+        assert skus(loaded) == ["b"]
+        assert sorted(part.name for part in loaded.items[0].parts) == ["1", "2", "3"]
+
+    def test_a_new_child_with_a_removed_identity_replaces_the_stored_one(self):
+        order = store(Order(items=[OrderItem(sku="a", parts=[Part(name="1")])]))
+        removed = order.items.pop()
+        new = OrderItem(id=removed.id, sku="new")
+
+        order.items.append(new)
+
+        assert changes(order) == ([new], [], [removed])
+        loaded = store(order)
+        assert skus(loaded) == ["new"]
+        assert loaded.items[0].parts == []
+
+    def test_removing_a_changed_child_drops_its_pending_update(self):
+        order = stored_order("a")
+        item = order.items[0]
+        item.sku = "b"
+        order.add_items(item)
+        assert changes(order) == ([], [item], [])
+
+        order.items.remove(item)
+
+        assert changes(order) == ([], [], [item])
+        assert skus(store(order)) == []
+        assert stored_skus(OrderItem) == []
+
+    def test_pop_reads_its_index_once(self):
+        class Shifting:
+            reads = 0
+
+            def __index__(self):
+                self.reads += 1
+                return self.reads - 1
+
+        order = stored_order("a", "b")
+        first, second = order.items
+
+        assert order.items.pop(Shifting()) is first
+        assert order.items == [second]
 
     def test_remove_matches_a_separately_loaded_copy(self):
         order = stored_order("a", "b")
@@ -420,7 +543,7 @@ class TestChecks:
         order = store(order)
         item = order.items[0]
         assert [part.name for part in item.parts] == ["bolt"]
-        removed = [item]
+        removed = None
 
         with pytest.raises(ValidationError) as exc:
             if in_block:
@@ -431,7 +554,7 @@ class TestChecks:
             else:
                 take_out(order)
 
-        assert removed == [item]
+        assert removed == ([item] if in_block else None)
         assert exc.value.messages == {"_entity": ["An order keeps its pinned item"]}
         assert len(order.items) == 1
         assert order.items[0] is item
@@ -499,6 +622,274 @@ class TestChecks:
         assert skus(order) == ["a", "d"]
         assert sorted(skus(store(order))) == ["a", "d"]
 
+    def test_a_list_built_in_an_undone_block_is_held_again(self):
+        order = Order()
+        # A deep copy builds its child list at the first read.
+        item = copy.deepcopy(OrderItem(sku="a", parts=[Part(name="1")]))
+        with pytest.raises(ValidationError):
+            with atomic_change(order):
+                order.items.append(item)
+                parts = item.parts
+                parts.append(Part(name="2"))
+                order.items.extend([OrderItem(sku="b"), OrderItem(sku="c")])
+
+        parts.append(Part(name="3"))
+
+        assert item.parts is parts
+        assert [part.name for part in parts] == ["1", "3"]
+        order.items.append(item)
+        loaded = store(order)
+        assert sorted(part.name for part in loaded.items[0].parts) == ["1", "3"]
+
+    def test_a_nested_list_call_runs_the_invariants_of_the_root(self, test_domain):
+        @test_domain.aggregate
+        class Machine(Aggregate):
+            units: list[Unit] = field(default_factory=list)
+
+            @invariant.post
+            def holds_one_bolt_at_most(self):
+                if sum(len(unit.bolts) for unit in self.units) > 1:
+                    raise ValidationError({"_entity": ["One bolt at most"]})
+
+        test_domain.register(Unit)
+        test_domain.register(Bolt)
+        test_domain.init(traverse=False)
+        bolt = Bolt()
+        machine = Machine(units=[Unit(bolts=[bolt]), Unit()])
+
+        with pytest.raises(ValidationError) as exc:
+            machine.units[1].bolts.append(Bolt())
+
+        assert exc.value.messages == {"_entity": ["One bolt at most"]}
+        assert machine.units[0].bolts == [bolt]
+        assert machine.units[1].bolts == []
+
+
+class TestPreCheckThatChangesTheList:
+    @pytest.fixture(autouse=True)
+    def register_kit(self, test_domain):
+        test_domain.register(Kit)
+        test_domain.register(KitItem)
+        test_domain.init(traverse=False)
+        waiting.clear()
+
+    @pytest.mark.parametrize(
+        ("change", "expected"),
+        [
+            (lambda kit, new: kit.items.append(new), ["a", "early", "new"]),
+            (lambda kit, new: kit.items.extend([new]), ["a", "early", "new"]),
+            (lambda kit, new: kit.items.remove(kit.items[0]), ["early"]),
+            (lambda kit, new: kit.items.pop(), ["a"]),
+            (lambda kit, new: kit.items.clear(), []),
+            (lambda kit, new: setattr(kit, "items", [new]), ["new"]),
+        ],
+        ids=["append", "extend", "remove", "pop", "clear", "assignment"],
+    )
+    def test_the_list_and_its_record_agree(self, change, expected):
+        kit = Kit(items=[KitItem(sku="a")])
+        waiting.append(KitItem(sku="early"))
+
+        change(kit, KitItem(sku="new"))
+
+        assert waiting == []
+        assert skus(kit) == expected
+        assert changes(kit) == (list(kit.items), [], [])
+        assert sorted(skus(store(kit))) == sorted(expected)
+
+    def test_pop_returns_the_child_it_removed(self):
+        kit = Kit(items=[KitItem(sku="a")])
+        early = KitItem(sku="early")
+        waiting.append(early)
+
+        assert kit.items.pop() is early
+
+    def test_a_refused_call_undoes_the_change_of_the_pre_check(self):
+        a = KitItem(sku="a")
+        kit = Kit(items=[a])
+        waiting.append(KitItem(sku="early"))
+
+        with pytest.raises(ValidationError):
+            kit.items.append(KitItem(sku="bad"))
+
+        assert waiting == []
+        assert kit.items == [a]
+        assert changes(kit) == ([a], [], [])
+
+    def test_a_failed_pre_check_undoes_its_own_change(self):
+        a, refused = KitItem(sku="a"), KitItem(sku="refused")
+        kit = Kit(items=[a])
+        waiting.append(refused)
+
+        with pytest.raises(ValidationError, match="Refused item"):
+            kit.items.append(KitItem(sku="new"))
+
+        assert kit.items == [a]
+        assert changes(kit) == ([a], [], [])
+        assert refused.kit_id is None
+        assert refused._owner is None
+
+
+class TestChildClassesWithTheirOwnMethods:
+    @pytest.fixture
+    def shelf_cls(self, test_domain):
+        @test_domain.entity(part_of="Shelf")
+        class Box(Entity):
+            sku: str
+
+            def __len__(self):
+                return 0
+
+            def __eq__(self, other):
+                if other.sku == "broken":
+                    raise ValueError("cannot compare")
+                return self.sku == other.sku
+
+            __hash__ = Entity.__hash__
+
+        @test_domain.aggregate
+        class Shelf(Aggregate):
+            boxes: list[Box] = field(default_factory=list)
+
+        test_domain.init(traverse=False)
+        return Shelf
+
+    @pytest.mark.parametrize(
+        "fill",
+        [
+            lambda cls, boxes: cls(boxes=boxes),
+            lambda cls, boxes: _filled(cls(), lambda s: s.add_boxes(boxes)),
+            lambda cls, boxes: _filled(cls(), lambda s: s.boxes.extend(boxes)),
+            lambda cls, boxes: _filled(cls(), lambda s: setattr(s, "boxes", boxes)),
+        ],
+        ids=["constructor", "add", "extend", "assignment"],
+    )
+    def test_every_child_with_a_length_of_zero_is_saved(self, shelf_cls, fill):
+        box_cls = shelf_cls.__dict__["boxes"].to_cls
+
+        shelf = fill(shelf_cls, [box_cls(sku="a"), box_cls(sku="b")])
+
+        assert len(changes(shelf, "boxes")[0]) == 2
+        assert sorted(box.sku for box in store(shelf).boxes) == ["a", "b"]
+
+    def test_a_held_child_with_a_length_of_zero_is_refused(self, shelf_cls):
+        box = shelf_cls.__dict__["boxes"].to_cls(sku="a")
+        shelf = shelf_cls(boxes=[box])
+
+        with pytest.raises(IncorrectUsageError, match="Change that child in place"):
+            shelf.boxes.append(type(box)(id=box.id, sku="twin"))
+
+        assert len(shelf.boxes) == 1
+
+    @pytest.mark.parametrize("sku", ["same", "broken"])
+    def test_remove_matches_the_identity_and_not_the_equality(self, shelf_cls, sku):
+        box_cls = shelf_cls.__dict__["boxes"].to_cls
+        first, second = box_cls(sku="same"), box_cls(sku=sku)
+        shelf = shelf_cls(boxes=[first, second])
+
+        shelf.boxes.remove(second)
+
+        assert len(shelf.boxes) == 1
+        assert shelf.boxes[0] is first
+
+
+def _filled(shelf, fill):
+    fill(shelf)
+    return shelf
+
+
+class TestTwoFieldsOfOneChildClass:
+    @pytest.fixture
+    def firm_cls(self, test_domain):
+        @test_domain.entity(part_of="Desk")
+        class Drawer(Entity):
+            name: str
+
+        @test_domain.entity(part_of="Firm")
+        class Desk(Entity):
+            name: str
+            drawers: list[Drawer] = field(default_factory=list)
+
+        @test_domain.aggregate
+        class Firm(Aggregate):
+            used: list[Desk] = field(default_factory=list, via="used_by")
+            spare: list[Desk] = field(default_factory=list, via="spare_of")
+
+            strict: bool = False
+
+            @invariant.pre
+            def removes_the_leaving_desks(self):
+                if leaving:
+                    self.used.remove(leaving.pop())
+
+            @invariant.post
+            def keeps_two_desks_when_strict(self):
+                if self.strict and len(self.used) < 2:
+                    raise ValidationError({"_entity": ["Two desks at least"]})
+
+            @invariant.post
+            def refuses_a_bad_desk(self):
+                if any(desk.name == "bad" for desk in self.used):
+                    raise ValidationError({"_entity": ["Bad desk"]})
+
+        test_domain.init(traverse=False)
+        leaving.clear()
+        return Firm
+
+    def desk(self, firm_cls, name):
+        desk_cls = firm_cls.__dict__["used"].to_cls
+        drawer_cls = desk_cls.__dict__["drawers"].to_cls
+        return desk_cls(name=name, drawers=[drawer_cls(name="top")])
+
+    def test_a_moved_child_loads_only_in_its_new_field(self, firm_cls):
+        firm = store(firm_cls(used=[self.desk(firm_cls, "D")]))
+
+        desk = firm.used.pop()
+        assert desk.used_by is None
+        firm.spare.append(desk)
+
+        loaded = store(firm)
+        assert loaded.used == []
+        assert [found.name for found in loaded.spare] == ["D"]
+        assert [drawer.name for drawer in loaded.spare[0].drawers] == ["top"]
+
+    def test_a_child_moved_out_and_back_stays_stored(self, firm_cls):
+        firm = store(firm_cls(used=[self.desk(firm_cls, "D")]))
+
+        firm.spare.append(firm.used.pop())
+        firm.used.append(firm.spare.pop())
+
+        loaded = store(firm)
+        assert [found.name for found in loaded.used] == ["D"]
+        assert loaded.spare == []
+        assert [drawer.name for drawer in loaded.used[0].drawers] == ["top"]
+
+    def test_a_refused_assignment_restores_the_link_of_a_dropped_child(self, firm_cls):
+        desk = self.desk(firm_cls, "D")
+        firm = firm_cls(used=[desk])
+
+        with pytest.raises(ValidationError):
+            firm.used = [self.desk(firm_cls, "bad")]
+
+        assert firm.used == [desk]
+        assert desk.used_by == firm.id
+
+    @pytest.mark.parametrize("index", [0, -1])
+    def test_a_refused_call_restores_each_child_that_the_pre_check_reached(
+        self, firm_cls, index
+    ):
+        desks = [self.desk(firm_cls, name) for name in ("a", "b", "extra")]
+        firm = firm_cls(used=desks)
+        firm.strict = True
+        leaving.append(desks[2])
+
+        with pytest.raises(ValidationError, match="Two desks at least"):
+            firm.used.pop(index)
+
+        assert leaving == []
+        assert firm.used == desks
+        assert [desk.used_by for desk in desks] == [firm.id] * 3
+        assert changes(firm, "used") == (desks, [], [])
+
 
 class TestRefusedOperations:
     @pytest.fixture
@@ -545,6 +936,23 @@ class TestRefusedOperations:
     def test_removing_a_missing_child_raises_value_error(self, order):
         with pytest.raises(ValueError, match="is not in `Order.items`"):
             order.items.remove(OrderItem(sku="a"))
+
+        self.assert_unchanged(order)
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            lambda item: item.id,
+            lambda item: None,
+            lambda item: Part(id=item.id, name="1"),
+        ],
+        ids=["identity", "none", "other class"],
+    )
+    def test_removing_anything_but_a_target_entity_raises_value_error(
+        self, order, other
+    ):
+        with pytest.raises(ValueError, match="is not in `Order.items`"):
+            order.items.remove(other(order.items[0]))
 
         self.assert_unchanged(order)
 
@@ -623,8 +1031,11 @@ class TestAssignment:
         a, b = order.items
         c = OrderItem(sku="c")
 
+        assert order.state_.is_changed is False
+
         order.items = [b, c]
 
+        assert order.state_.is_changed is True
         assert changes(order) == ([c], [], [a])
         assert sorted(skus(store(order))) == sorted([b.sku, "c"])
         assert stored_skus(OrderItem) == sorted([b.sku, "c"])
@@ -743,8 +1154,9 @@ class TestFieldRules:
             lambda lines: lines.append(InvoiceLine(sku="b")),
             lambda lines: lines.remove(lines[0]),
             lambda lines: lines.clear(),
+            lambda lines: lines.__delitem__(0),
         ],
-        ids=["append", "remove", "clear"],
+        ids=["append", "remove", "clear", "del"],
     )
     @pytest.mark.parametrize("in_block", [False, True], ids=["alone", "in_block"])
     def test_a_frozen_list_refuses_each_call(self, change, in_block):
@@ -761,6 +1173,27 @@ class TestFieldRules:
 
         assert exc.value.messages == {"lines": ["is frozen and cannot be changed"]}
         assert invoice.lines == [line]
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda crate: crate.bottles.append(Bottle(sku="c")),
+            lambda crate: crate.bottles.pop(),
+            lambda crate: setattr(crate, "bottles", [Bottle(sku="c")]),
+        ],
+        ids=["append", "pop", "assignment"],
+    )
+    def test_a_field_validator_refuses_a_list_call(self, test_domain, change):
+        test_domain.register(Crate)
+        test_domain.register(Bottle)
+        test_domain.init(traverse=False)
+        crate = Crate(bottles=[Bottle(sku="a"), Bottle(sku="b")])
+
+        with pytest.raises(ValidationError) as exc:
+            change(crate)
+
+        assert exc.value.messages == {"bottles": ["must hold pairs"]}
+        assert [bottle.sku for bottle in crate.bottles] == ["a", "b"]
 
 
 class TestCopies:

@@ -205,8 +205,9 @@ an event store snapshot also goes through the constructor and runs the checks.
 When the snapshot breaks a check, the event store discards the snapshot and
 replays the events.
 
-A child sits in one field of its parent, once. The constructor raises
-`ValidationError` under the field when a list holds one child twice. An
+A child sits in one field of its parent, once. When a list given to the
+constructor holds one child twice, an annotated field raises `ValidationError`
+under the field. A `HasMany("Item")` field accepts that list. An
 assignment, `append`, `extend` or `+=` that would put a child in the list twice
 raises `IncorrectUsageError`. The checks raise `ValidationError` under the field
 when a child is in a second field of the parent. Moving a child from one field to

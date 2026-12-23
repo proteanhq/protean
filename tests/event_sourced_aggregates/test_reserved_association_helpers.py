@@ -1,4 +1,6 @@
 import copy
+import math
+import pickle
 from uuid import uuid4
 
 import pytest
@@ -257,6 +259,11 @@ def test_replay_still_raises_on_a_near_miss_of_a_reserved_name(name):
         cart._replaying = False
 
 
+def _enter(items):
+    with items:
+        pass
+
+
 def test_replay_drops_list_calls_on_a_reserved_name():
     opened = _opened()
     calls = ListCallsMade(cart_id=opened.cart_id, name="pen")
@@ -286,6 +293,16 @@ def test_replay_drops_list_calls_on_a_reserved_name():
         abs,
         lambda items: items.insert(0, CartItem(name="pen")),
         lambda items: items.index("pen"),
+        copy.copy,
+        copy.deepcopy,
+        pickle.dumps,
+        format,
+        round,
+        bytes,
+        complex,
+        math.floor,
+        next,
+        _enter,
     ],
     ids=[
         "iter",
@@ -302,6 +319,16 @@ def test_replay_drops_list_calls_on_a_reserved_name():
         "abs",
         "insert",
         "find",
+        "copy",
+        "deepcopy",
+        "pickle",
+        "format",
+        "round",
+        "bytes",
+        "complex",
+        "floor",
+        "next",
+        "with",
     ],
 )
 def test_replay_raises_on_any_other_use_of_a_reserved_name(use):

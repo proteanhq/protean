@@ -210,6 +210,7 @@ order with `sorted(post.comments, key=...)`.
 `append()`, `extend()` and `+=` raise `IncorrectUsageError` for an entity that
 the list holds. Those three and an assignment raise it for another object with
 the identity of an entity in the list. Change the entity in the list instead.
+They also raise it for an entity given twice.
 
 To make several changes and run the invariants once at the end, wrap the calls
 in [`atomic_change`](../domain-behavior/invariants.md).

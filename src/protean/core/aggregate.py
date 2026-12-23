@@ -128,8 +128,8 @@ class _DroppedChildList:
     do nothing.
 
     Raises:
-        AttributeError: An ``@apply`` method reads, compares or reorders the
-            list, or uses it as an operand.
+        AttributeError: An ``@apply`` method reads, compares, copies or reorders
+            the list, or uses it as an operand.
     """
 
     __slots__ = ("_name",)
@@ -168,6 +168,10 @@ class _DroppedChildList:
     __rshift__ = __rrshift__ = __xor__ = __rxor__ = _refuse
     __or__ = __ror__ = __and__ = __rand__ = _refuse
     __neg__ = __pos__ = __abs__ = __invert__ = _refuse
+    __round__ = __trunc__ = __floor__ = __ceil__ = __complex__ = _refuse
+    __format__ = __bytes__ = __copy__ = __deepcopy__ = __reduce_ex__ = _refuse
+    __enter__ = __exit__ = __aenter__ = __aexit__ = _refuse
+    __next__ = __await__ = __aiter__ = __anext__ = _refuse
 
 
 def _next_event_identity(

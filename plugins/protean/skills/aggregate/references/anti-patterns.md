@@ -338,7 +338,7 @@ A value object's fields are stored in the parent's record, with no table of thei
 ```python
 # fragment
 # The caller changes the order's items directly, so no aggregate
-# method names the operation or raises its event
+# method names the operation
 order.line_items.append(OrderLine(sku="SKU-1"))
 ```
 
@@ -351,6 +351,9 @@ domain = Domain(name="ExposingCollections")
 
 class Order(Aggregate):
     line_items = HasMany("OrderLine")
+
+    def order_product(self, sku: str) -> None:
+        self.line_items.append(OrderLine(sku=sku))
 
     @invariant.post
     def cannot_exceed_50_items(self):
@@ -372,10 +375,10 @@ domain.init()
 
 with domain.domain_context():
     order = Order()
-    order.add_line_items(OrderLine(sku="SKU-1"))  # Checks invariants, tracked for persistence
+    order.order_product("SKU-1")  # Checks invariants, tracked for persistence
 ```
 
-`HasMany` generates `add_line_items()`, `remove_line_items()`, `get_one_from_line_items()` and `filter_line_items()`. Outside the aggregate, change the collection only through these helpers, or through aggregate methods. Inside a method, `self.line_items.append(line)` and `self.line_items.remove(line)` run the same checks and are tracked for persistence too.
+`HasMany` generates `add_line_items()`, `remove_line_items()`, `get_one_from_line_items()` and `filter_line_items()`. Outside the aggregate, change the collection only through aggregate methods or these helpers. Inside a method, `self.line_items.append(line)` and `self.line_items.remove(line)` run the same checks and are tracked for persistence too.
 
 ---
 
