@@ -453,6 +453,32 @@ def db(test_domain):
     test_domain.registry._reset()
 
 
+REDIS_ADAPTER_MODULES = (
+    "protean.adapters.broker.redis",
+    "protean.adapters.broker.redis_pubsub",
+    "protean.adapters.cache.redis",
+)
+
+
+def _on_redis(broker_or_cache) -> bool:
+    """Return True when the broker or cache talks to a Redis server."""
+    return type(broker_or_cache._adapter).__module__ in REDIS_ADAPTER_MODULES
+
+
+def clear_brokers_and_caches(domain, clear_redis: bool) -> None:
+    """Clear the domain's brokers and caches, and its Redis ones only when clear_redis."""
+    # Some test domains point at a real Redis. On a host where Redis stays up,
+    # a flush from a run without --redis deletes the streams of another run
+    # that is using that Redis database.
+    for broker in domain.brokers.values():
+        if clear_redis or not _on_redis(broker):
+            broker.clear()
+
+    for cache in domain.caches.values():
+        if clear_redis or not _on_redis(cache):
+            cache.clear()
+
+
 @pytest.fixture(autouse=True)
 def run_around_tests(test_domain, request):
     yield
@@ -467,13 +493,7 @@ def run_around_tests(test_domain, request):
                 # still close the connections, or they leak.
                 provider.close()
 
-        for broker_name in test_domain.brokers:
-            broker = test_domain.brokers[broker_name]
-            broker.clear()
-
-        for cache_name in test_domain.caches:
-            cache = test_domain.caches[cache_name]
-            cache.clear()
+        clear_brokers_and_caches(test_domain, request.config.getoption("--redis"))
 
         if test_domain.event_store._adapter:
             try:
