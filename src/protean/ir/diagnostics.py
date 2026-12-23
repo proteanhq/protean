@@ -49,6 +49,7 @@ class DiagnosticCode(StrEnum):
     CROSS_AGGREGATE_REFERENCE = "CROSS_AGGREGATE_REFERENCE"
     DEPRECATED_ELEMENT = "DEPRECATED_ELEMENT"
     DEPRECATED_FIELD = "DEPRECATED_FIELD"
+    ENUM_COMPARED_WITH_RAW_VALUE = "ENUM_COMPARED_WITH_RAW_VALUE"
     ES_AGGREGATE_NO_EVENTS = "ES_AGGREGATE_NO_EVENTS"
     ES_APPEND_MIXED_WITH_DATABASE_WRITE = "ES_APPEND_MIXED_WITH_DATABASE_WRITE"
     ES_EVENT_MISSING_APPLY = "ES_EVENT_MISSING_APPLY"
@@ -437,6 +438,23 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "writing it will break at the removal version."
         ),
         fix=("Migrate to the replacement field before the scheduled removal version."),
+    ),
+    DiagnosticCode.ENUM_COMPARED_WITH_RAW_VALUE: CodeMeta(
+        category="aggregate_design",
+        level="warning",
+        meaning="A method compares an Enum field with a raw value.",
+        rationale=(
+            "A field annotated with an Enum class holds an Enum member. A plain "
+            "Enum member never equals its value, so a comparison such as "
+            '`self.status == "shipped"` is always false. A `StrEnum` or '
+            "`IntEnum` member equals its value, and the check reports it too, "
+            "so every Enum field is compared in one form."
+        ),
+        fix=(
+            "Compare the field with the Enum member, such as "
+            "`self.status == OrderStatus.SHIPPED`. When no member holds the "
+            "value, add the member or correct the value."
+        ),
     ),
     DiagnosticCode.ES_AGGREGATE_NO_EVENTS: CodeMeta(
         category="aggregate_design",

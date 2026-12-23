@@ -24,11 +24,13 @@ from protean.ir.analysis.facts import (
     RAISE_METHOD,
     AttributeFact,
     CallFact,
+    ComparisonFact,
     ConstructionFact,
     FactCatalog,
     MethodFacts,
     ReceiverRole,
     SourceLocation,
+    ValueRef,
 )
 from protean.ir.analysis.source_provider import SourceProvider
 from protean.ir.analysis.symbols import SymbolResolver
@@ -48,6 +50,7 @@ __all__ = [
     "BlockCoverage",
     "CallFact",
     "ClassEntry",
+    "ComparisonFact",
     "ConstructionFact",
     "DataflowAnalyzer",
     "DefKind",
@@ -65,5 +68,6 @@ __all__ = [
     "SourceLocation",
     "SourceProvider",
     "SymbolResolver",
+    "ValueRef",
     "WithContext",
 ]

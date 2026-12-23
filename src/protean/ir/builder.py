@@ -11,6 +11,7 @@ import itertools
 import json
 import logging
 import math
+import sys
 import types as _types
 import typing
 from collections import Counter, deque
@@ -18,7 +19,7 @@ from collections.abc import Callable, Iterator
 from datetime import datetime
 from enum import Enum
 from functools import partial
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, cast
 
 from pydantic import BaseModel
 
@@ -41,12 +42,14 @@ from protean.ir.analysis import (
     AttributeFact,
     BehavioralView,
     CallFact,
+    ComparisonFact,
     ElementIndex,
     MethodEntry,
     MethodFacts,
     ReceiverRole,
     RepositoryWrite,
     SourceProvider,
+    ValueRef,
 )
 from protean.ir.analysis.symbols import (
     NESTED_SCOPES,
@@ -73,7 +76,9 @@ from protean.utils.reflection import (
     association_fields,
     attributes,
     declared_fields,
+    has_fields,
 )
+from protean.utils.reflection import fields as element_fields
 from protean.utils.upcasting import (
     missing_upcaster_source_versions,
     upcaster_event_name,
@@ -414,12 +419,116 @@ def _receiver_parameter(node: _HelperNode) -> str | None:
     return positional[0].arg
 
 
+def _self_is_instance(method: MethodEntry) -> bool:
+    """Return whether the name ``self`` is the instance parameter of ``method``."""
+    return (
+        _receiver_parameter(method.node) == "self"
+        and "classmethod" not in method.decorators
+    )
+
+
 def _decorator_last_name(decorator: ast.expr) -> str | None:
     if isinstance(decorator, ast.Name):
         return decorator.id
     if isinstance(decorator, ast.Attribute):
         return decorator.attr
     return None
+
+
+def _enum_class(python_type: Any) -> type[Enum] | None:
+    """Return the Enum class of an ``<Enum>`` or ``<Enum> | None`` type, else ``None``."""
+    origin = typing.get_origin(python_type)
+    if origin is _types.UnionType or origin is typing.Union:
+        members = [a for a in typing.get_args(python_type) if a is not type(None)]
+        if len(members) != 1:
+            return None
+        python_type = members[0]
+    if isinstance(python_type, type) and issubclass(python_type, Enum):
+        return python_type
+    return None
+
+
+def _comparison_values(comparison: ComparisonFact) -> tuple[list[str | int], bool]:
+    """Return the raw values a comparison tests and whether every operand gave one.
+
+    A literal is its own value. A ``.value`` operand gives the value of the live
+    Enum member it names when that value is a ``str`` or an ``int``. Any other
+    ``.value`` operand is left out. The values keep source order, without
+    repeats.
+    """
+    values: list[str | int] = []
+    complete = comparison.complete
+    for operand in comparison.operands:
+        if not isinstance(operand, ValueRef):
+            values.append(operand)
+            continue
+        member = _live_enum_member(operand.fqn)
+        value = None if member is None else member._value_
+        if _is_raw_value(value):
+            values.append(value)
+        else:
+            complete = False
+    return list(dict.fromkeys(values)), complete
+
+
+def _is_raw_value(value: object) -> TypeGuard[str | int]:
+    return isinstance(value, str) or (
+        isinstance(value, int) and not isinstance(value, bool)
+    )
+
+
+def _live_enum_member(dotted: str | None) -> Enum | None:
+    """Return the Enum member a dotted FQN names in an imported module, else ``None``.
+
+    The lookup reads ``sys.modules`` and imports nothing. The longest imported
+    module prefix wins, and the rest of the name is read as attributes of that
+    module and of the classes under it. A read can run a module's or a
+    metaclass's ``__getattr__``, and any error it raises gives ``None``.
+    """
+    if dotted is None:
+        return None
+    parts = dotted.split(".")
+    for cut in range(len(parts) - 1, 0, -1):
+        target: Any = sys.modules.get(".".join(parts[:cut]))
+        if target is None:
+            continue
+        for name in parts[cut:]:
+            if not isinstance(target, _types.ModuleType | type):
+                return None
+            try:
+                target = getattr(target, name, None)
+            except Exception as exc:  # noqa: BLE001 - a user __getattr__ can raise anything
+                logging.getLogger(__name__).debug(
+                    "Reading %r for a comparison raised %r", dotted, exc
+                )
+                return None
+        return target if isinstance(target, Enum) else None
+    return None
+
+
+def _declared_members(enum_cls: type[Enum]) -> list[Enum]:
+    """Return the members of ``enum_cls`` in definition order, without aliases."""
+    # Iterating a ``Flag`` skips its zero and composite members.
+    return [
+        member for name, member in enum_cls.__members__.items() if name == member._name_
+    ]
+
+
+def _member_holding(enum_cls: type[Enum], value: str | int) -> Enum | None:
+    """Return the member of ``enum_cls`` whose value is ``value``, else ``None``."""
+    return next(
+        (member for member in _declared_members(enum_cls) if member._value_ == value),
+        None,
+    )
+
+
+def _enum_display_name(enum_cls: type[Enum]) -> str:
+    """Return the dotted class path of ``enum_cls`` in its module, such as ``Order.Status``.
+
+    An Enum defined inside a function has no such path, so it gives its bare name.
+    """
+    qualname = enum_cls.__qualname__
+    return enum_cls.__name__ if "<locals>" in qualname else qualname
 
 
 class _ClusterMethod(NamedTuple):
@@ -3151,6 +3260,7 @@ class IRBuilder:
         self._diagnose_command_handler_cross_cluster(ir)
         self._diagnose_unbounded_indexed_string(ir)
         self._diagnose_unindexed_filter_path(ir)
+        self._diagnose_enum_compared_with_raw_value()
         self._diagnose_event_handler_foreign_event(ir)
         self._diagnose_post_init_never_called()
         # Error-level rules, for code the framework refuses at run time.
@@ -4169,6 +4279,107 @@ class IRBuilder:
                 f"the query scans the whole table.",
                 field=field_name,
                 suggestion=f'Index("{field_name}")  # add to `{aggregate["name"]}` indexes',
+            )
+        )
+
+    def _diagnose_enum_compared_with_raw_value(self) -> None:
+        """Report ENUM_COMPARED_WITH_RAW_VALUE for an Enum field compared with a raw value.
+
+        The rule reads the comparison facts of every registered element's
+        methods. It checks a comparison of ``self.<field>`` whose field type is
+        an Enum class or ``<Enum> | None``. It skips an element without fields,
+        a name that is no field, a field with no ``_python_type``, a method
+        whose ``self`` is not the element instance, and a comparison where the
+        method rebinds ``self``. A ``.value`` operand counts
+        only when the dotted name before ``.value`` resolves to a live Enum
+        member. The rule emits one diagnostic for each adjacent pair of a
+        comparison chain.
+        """
+        for element_fqn, cls in self._registered_elements_by_key():
+            if not has_fields(cls):
+                continue
+            for found in self._enum_raw_comparisons(cls):
+                self._emit_enum_compared_with_raw_value(element_fqn, cls, *found)
+
+    def _enum_raw_comparisons(
+        self, cls: type
+    ) -> Iterator[tuple[str, ComparisonFact, type[Enum], list[str | int], bool]]:
+        """Yield each comparison of an Enum field of ``cls`` with raw values.
+
+        Each item is the method name, the comparison, the field's Enum class,
+        the raw values the comparison names, and whether the values stand for
+        every operand of the comparison.
+        """
+        field_map = element_fields(cls)
+        facts_by_name = self.view.element_facts(cls)
+        for method in self.view.element_methods(cls):
+            if not _self_is_instance(method):
+                continue
+            for comparison in facts_by_name[method.name].comparisons:
+                if comparison.receiver != "self" or comparison.rebound_receiver:
+                    continue
+                field = field_map.get(comparison.name)
+                enum_cls = _enum_class(getattr(field, "_python_type", None))
+                if enum_cls is None:
+                    continue
+                values, complete = _comparison_values(comparison)
+                if values:
+                    yield method.name, comparison, enum_cls, values, complete
+
+    def _emit_enum_compared_with_raw_value(
+        self,
+        element_fqn: str,
+        cls: type,
+        method_name: str,
+        comparison: ComparisonFact,
+        enum_cls: type[Enum],
+        values: list[str | int],
+        complete: bool,
+    ) -> None:
+        """Append one ENUM_COMPARED_WITH_RAW_VALUE finding for a comparison.
+
+        The message names the member that holds each value, or states that no
+        member holds it and lists the Enum's members. The suggestion rewrites
+        the comparison with members only when ``complete`` is true and a member
+        holds every value. Otherwise the registry's fix stands.
+        """
+        enum_name = _enum_display_name(enum_cls)
+        held: list[str] = []
+        parts: list[str] = []
+        for value in values:
+            text = json.dumps(value, ensure_ascii=False)
+            member = _member_holding(enum_cls, value)
+            if member is None:
+                parts.append(f"no member of `{enum_name}` holds `{text}`")
+            else:
+                held.append(f"{enum_name}.{member.name}")
+                parts.append(f"`{text}` is the value of `{held[-1]}`")
+        message = (
+            f"Method `{method_name}` of `{cls.__name__}` compares Enum field "
+            f"`{comparison.name}` with a raw value (line {comparison.location.line}), "
+            f"and the field holds a member of `{enum_name}`: {'; '.join(parts)}."
+        )
+        if len(held) < len(values):
+            members = ", ".join(
+                f"`{enum_name}.{m.name}`" for m in _declared_members(enum_cls)
+            )
+            message += f" The members of `{enum_name}` are {members}."
+            suggestion = None
+        elif not complete:
+            suggestion = None
+        elif comparison.operator in ("==", "!="):
+            suggestion = f"self.{comparison.name} {comparison.operator} {held[0]}"
+        else:
+            # A one-item tuple needs its trailing comma.
+            items = ", ".join(held) + ("," if len(held) == 1 else "")
+            suggestion = f"self.{comparison.name} {comparison.operator} ({items})"
+        self._diagnostics.append(
+            build_diagnostic(
+                DiagnosticCode.ENUM_COMPARED_WITH_RAW_VALUE,
+                element=element_fqn,
+                field=comparison.name,
+                message=message,
+                suggestion=suggestion,
             )
         )
 

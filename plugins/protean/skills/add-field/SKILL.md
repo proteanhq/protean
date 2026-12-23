@@ -8,7 +8,7 @@ metadata:
   version: "0.1"
   category: workflow
   composes: [aggregate, entity, value-object]
-  diagnostic_codes: [UNBOUNDED_INDEXED_STRING, UNINDEXED_FILTER_PATH]
+  diagnostic_codes: [UNBOUNDED_INDEXED_STRING, UNINDEXED_FILTER_PATH, ENUM_COMPARED_WITH_RAW_VALUE]
 ---
 
 # Add Field
@@ -129,6 +129,11 @@ status = String(choices=["draft", "published", "archived"])
 # Format validators
 email = String(validators=[RegexValidator(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")])
 ```
+
+A field annotated with an Enum class, such as `status: OrderStatus`, holds an Enum member.
+Compare it with the member, as in `self.status == OrderStatus.SHIPPED`. `protean check`
+reports `ENUM_COMPARED_WITH_RAW_VALUE` for a comparison with the raw value, such as
+`self.status == "shipped"`, which is always false for a plain Enum.
 
 ### Step 4: Choose validation layer
 

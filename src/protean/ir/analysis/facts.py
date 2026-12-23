@@ -1,10 +1,10 @@
-"""Collect the calls, attribute accesses and constructions in a method body.
+"""Collect the calls, attribute accesses, constructions and comparisons in a method body.
 
 :class:`FactCatalog` reads one method body through the parsed trees of
 :class:`~protean.ir.analysis.source_provider.SourceProvider`, the class index of
 :class:`~protean.ir.analysis.element_index.ElementIndex` and the name resolver
-:class:`~protean.ir.analysis.symbols.SymbolResolver`. It reports the three kinds
-of fact a behavioral rule of ``protean check`` needs:
+:class:`~protean.ir.analysis.symbols.SymbolResolver`. It reports these kinds of
+fact for the behavioral rules of ``protean check``:
 
 - A call fact is a call site. It carries the callee's fully qualified name (FQN)
   where the name resolves, the keyword field names the call passes, and the
@@ -16,6 +16,10 @@ of fact a behavioral rule of ``protean check`` needs:
 - A construction fact is a call whose callee resolves to a registered domain
   element, such as ``Order(...)``. A rule uses it to find where a method builds
   an aggregate.
+- A comparison fact is an ``==``, ``!=``, ``in`` or ``not in`` test of an
+  attribute against a ``str`` or ``int`` literal, the ``.value`` of a dotted
+  name such as ``Status.SHIPPED.value``, or a list, tuple or set literal of
+  those, such as ``self.status == "shipped"``.
 
 Nothing here is re-exported from ``protean`` or ``protean.ir``.
 
@@ -247,6 +251,54 @@ class ConstructionFact:
 
 
 @dataclass(frozen=True, slots=True)
+class ValueRef:
+    """The ``.value`` of a dotted name, such as ``Status.SHIPPED.value``, in a comparison."""
+
+    #: FQN the method scope resolves for the dotted name before ``.value``, or
+    #: ``None`` when the name does not resolve or the method binds its root
+    #: other than by an import, such as by a parameter or an assignment.
+    fqn: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ComparisonFact:
+    """An equality or membership test of an attribute against literal values.
+
+    The catalog records a fact for each adjacent pair of a comparison chain that
+    has an attribute on one side and a recognized operand on the other. For
+    ``==`` and ``!=`` the attribute may sit on either side, and the operand is a
+    ``str`` or ``int`` literal, a negated ``int`` literal or a
+    :class:`ValueRef`. For ``in`` and ``not in`` the attribute sits on the left,
+    the operand is a list, tuple or set literal, and :attr:`operands` keeps the
+    items of those kinds. A pair with any other operand, such as
+    ``self.status == self.kind``, gives no fact. A ``bool`` is no ``int``
+    literal here.
+    """
+
+    #: Attribute name, such as ``status`` for ``self.status``.
+    name: str
+    #: Receiver name when the receiver is a plain name (``self`` for
+    #: ``self.status``), or ``None`` for a more complex expression.
+    receiver: str | None
+    #: ``"=="``, ``"!="``, ``"in"`` or ``"not in"``.
+    operator: str
+    #: The compared values in source order. Never empty.
+    operands: tuple[str | int | ValueRef, ...]
+    location: SourceLocation
+    #: ``False`` when a container operand holds an item that is not recognized,
+    #: so :attr:`operands` leaves part of the container out.
+    complete: bool = True
+    #: Whether the method rebinds ``receiver`` at this comparison, other than as
+    #: a parameter: anywhere in its body, or in a comprehension around the
+    #: comparison that binds the name as a target.
+    rebound_receiver: bool = False
+
+    @override
+    def __repr__(self) -> str:
+        return f"<ComparisonFact {self.name} {self.operator} line {self.location.line}>"
+
+
+@dataclass(frozen=True, slots=True)
 class MethodFacts:
     """Every fact of one method body, split by kind.
 
@@ -257,11 +309,12 @@ class MethodFacts:
     calls: tuple[CallFact, ...]
     attributes: tuple[AttributeFact, ...]
     constructions: tuple[ConstructionFact, ...]
+    comparisons: tuple[ComparisonFact, ...]
 
 
 #: Empty result for every fail-open path. Every such path returns this one
 #: instance, so the results compare equal and no new object is built.
-_NO_FACTS = MethodFacts((), (), ())
+_NO_FACTS = MethodFacts((), (), (), ())
 
 
 class FactCatalog:
@@ -336,6 +389,7 @@ class FactCatalog:
         calls: list[CallFact] = []
         attributes: list[AttributeFact] = []
         constructions: list[ConstructionFact] = []
+        comparisons: list[ComparisonFact] = []
         # The scope resolves each name from the method's own imports first, then
         # from the module table. Building the scope is iterative, so the
         # recursion guard below need not cover it.
@@ -347,6 +401,7 @@ class FactCatalog:
             ),
             partial(self._attribute_fact, path),
             attributes,
+            partial(_record_comparison, scope, path, comparisons),
         )
         try:
             for statement in method.body:
@@ -363,6 +418,7 @@ class FactCatalog:
             tuple(sorted(calls, key=_position)),
             tuple(sorted(attributes, key=_position)),
             tuple(sorted(constructions, key=_position)),
+            tuple(sorted(comparisons, key=_position)),
         )
 
     def _record_call(
@@ -527,6 +583,7 @@ class _FactWalker:
         record_call: Receives each call node.
         attribute_fact: Builds the fact for an attribute read or write.
         attributes: List the walker appends each attribute fact to.
+        record_comparison: Receives each comparison node.
     """
 
     def __init__(
@@ -534,10 +591,12 @@ class _FactWalker:
         record_call: Callable[[ast.Call], None],
         attribute_fact: Callable[[ast.Attribute], AttributeFact],
         attributes: list[AttributeFact],
+        record_comparison: Callable[[ast.Compare], None],
     ) -> None:
         self._record_call = record_call
         self._attribute_fact = attribute_fact
         self._attributes = attributes
+        self._record_comparison = record_comparison
 
     def _visit(self, node: ast.AST, is_callee: bool) -> None:
         if isinstance(node, NESTED_SCOPES):
@@ -559,8 +618,131 @@ class _FactWalker:
                 self._attributes.append(self._attribute_fact(node))
             self._visit(node.value, False)
             return
+        if isinstance(node, ast.Compare):
+            # The operands still carry their own attribute and call facts, so
+            # the walk descends into them below.
+            self._record_comparison(node)
         for child in ast.iter_child_nodes(node):
             self._visit(child, False)
+
+
+#: Comparison operators a comparison fact records, by the text it stores.
+_COMPARISON_OPERATORS: dict[type[ast.cmpop], str] = {
+    ast.Eq: "==",
+    ast.NotEq: "!=",
+    ast.In: "in",
+    ast.NotIn: "not in",
+}
+
+#: Operators whose operand is a container literal rather than a single value.
+_MEMBERSHIP_OPERATORS = frozenset({"in", "not in"})
+
+
+def _record_comparison(
+    scope: MethodScope,
+    path: str | None,
+    comparisons: list[ComparisonFact],
+    node: ast.Compare,
+) -> None:
+    """Append a comparison fact for each recognized adjacent pair of a chain."""
+    left = node.left
+    for op, right in zip(node.ops, node.comparators, strict=True):
+        operator = _COMPARISON_OPERATORS.get(type(op))
+        if operator is not None:
+            fact = _comparison_fact(scope, path, operator, left, right)
+            if fact is not None:
+                comparisons.append(fact)
+        left = right
+
+
+def _comparison_fact(
+    scope: MethodScope,
+    path: str | None,
+    operator: str,
+    left: ast.expr,
+    right: ast.expr,
+) -> ComparisonFact | None:
+    """Return the fact for one pair, or ``None`` when the pair is not recognized.
+
+    For ``==`` and ``!=`` the attribute may sit on either side, and the left side
+    is tried first. For ``in`` and ``not in`` it must sit on the left.
+    """
+    sides = [(left, right)]
+    if operator not in _MEMBERSHIP_OPERATORS:
+        sides.append((right, left))
+    for attribute, other in sides:
+        if not isinstance(attribute, ast.Attribute):
+            continue
+        operands, complete = _comparison_operands(scope, operator, other)
+        if operands:
+            receiver = (
+                attribute.value.id if isinstance(attribute.value, ast.Name) else None
+            )
+            return ComparisonFact(
+                attribute.attr,
+                receiver,
+                operator,
+                operands,
+                _location(path, attribute),
+                complete,
+                receiver is not None and scope.rebinds(attribute),
+            )
+    return None
+
+
+def _comparison_operands(
+    scope: MethodScope, operator: str, node: ast.expr
+) -> tuple[tuple[str | int | ValueRef, ...], bool]:
+    """Return the recognized values of an operand and whether every item is recognized."""
+    if operator not in _MEMBERSHIP_OPERATORS:
+        value = _scalar_operand(scope, node)
+        return ((), False) if value is None else ((value,), True)
+    if not isinstance(node, ast.List | ast.Tuple | ast.Set):
+        return (), False
+    items = [_scalar_operand(scope, item) for item in node.elts]
+    operands = tuple(item for item in items if item is not None)
+    return operands, len(operands) == len(items)
+
+
+def _scalar_operand(scope: MethodScope, node: ast.expr) -> str | int | ValueRef | None:
+    """Return a ``str`` or ``int`` literal or a ``.value`` reference, or ``None``.
+
+    A ``-`` before an ``int`` literal gives the negative ``int``.
+    """
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, ast.USub)
+        and isinstance(node.operand, ast.Constant)
+    ):
+        value = _literal(node.operand)
+        return -value if isinstance(value, int) else None
+    if isinstance(node, ast.Constant):
+        return _literal(node)
+    if (
+        isinstance(node, ast.Attribute)
+        and node.attr == "value"
+        and isinstance(node.value, ast.Attribute)
+        and _is_dotted_name(node.value)
+    ):
+        # ``resolve`` answers a parameter or an assigned name from the module.
+        shadowed = scope.binds_locally(node.value)
+        return ValueRef(None if shadowed else scope.resolve(node.value))
+    return None
+
+
+def _literal(node: ast.Constant) -> str | int | None:
+    value = node.value
+    # ``True`` is an ``int``, so ``bool`` is excluded first.
+    if isinstance(value, bool) or not isinstance(value, str | int):
+        return None
+    return value
+
+
+def _is_dotted_name(node: ast.expr) -> bool:
+    """Return whether ``node`` is a name or a chain of attributes on a name."""
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return isinstance(node, ast.Name)
 
 
 def _keyword_fields(node: ast.Call) -> tuple[tuple[str, ...], bool]:
@@ -613,6 +795,6 @@ def _location(path: str | None, node: ast.AST) -> SourceLocation:
 
 
 def _position(
-    fact: CallFact | AttributeFact | ConstructionFact,
+    fact: CallFact | AttributeFact | ConstructionFact | ComparisonFact,
 ) -> tuple[int, int]:
     return (fact.location.line, fact.location.col)

@@ -1,6 +1,6 @@
 import pytest
 
-from tests.docs.support import load_example
+from tests.docs.support import DOCS_SRC, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -100,3 +100,67 @@ def test_suppress_checks_silences_the_unindexed_filter():
     )
 
     assert _findings(example, "UNINDEXED_FILTER_PATH") == []
+
+
+def test_an_enum_field_compared_with_text_is_flagged():
+    example = load_example(
+        "concepts/protean-check/rules/enum-compared-with-raw-value/001/domain.py"
+    )
+
+    findings = _findings(example, "ENUM_COMPARED_WITH_RAW_VALUE")
+
+    assert len(findings) == 1
+    assert findings[0]["element"].endswith(".Order")
+    assert findings[0]["level"] == "warning"
+    assert "Method `is_shipped`" in findings[0]["message"]
+    assert "`OrderStatus.SHIPPED`" in findings[0]["message"]
+
+
+def test_an_enum_field_compared_with_its_member_is_not_flagged():
+    example = load_example(
+        "concepts/protean-check/rules/enum-compared-with-raw-value/002/domain.py"
+    )
+
+    assert _findings(example, "ENUM_COMPARED_WITH_RAW_VALUE") == []
+
+
+def test_suppress_checks_silences_the_enum_comparison():
+    example = load_example(
+        "concepts/protean-check/rules/enum-compared-with-raw-value/003/domain.py"
+    )
+
+    assert _findings(example, "ENUM_COMPARED_WITH_RAW_VALUE") == []
+
+
+def _load_variant(tmp_path, path, old, new):
+    """Load the example at ``path`` with ``old`` replaced by ``new`` in its source."""
+    source = (DOCS_SRC / path).read_text()
+    assert old in source
+    target = tmp_path / path
+    target.parent.mkdir(parents=True)
+    target.write_text(source.replace(old, new))
+    return load_example(path, root=tmp_path)
+
+
+def test_the_compliant_example_with_a_text_is_flagged(tmp_path):
+    """Control for the compliant example: its comparison is what keeps it clean."""
+    example = _load_variant(
+        tmp_path,
+        "concepts/protean-check/rules/enum-compared-with-raw-value/002/domain.py",
+        "self.status == OrderStatus.SHIPPED",
+        'self.status == "shipped"',
+    )
+
+    assert len(_findings(example, "ENUM_COMPARED_WITH_RAW_VALUE")) == 1
+
+
+def test_the_suppressed_example_without_suppression_is_flagged(tmp_path):
+    """Control for the suppressed example: its comparison gives a finding."""
+    example = _load_variant(
+        tmp_path,
+        "concepts/protean-check/rules/enum-compared-with-raw-value/003/domain.py",
+        ', suppress_checks=["ENUM_COMPARED_WITH_RAW_VALUE"]',
+        "",
+    )
+
+    assert len(_findings(example, "ENUM_COMPARED_WITH_RAW_VALUE")) == 1
