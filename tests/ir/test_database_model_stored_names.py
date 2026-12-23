@@ -706,7 +706,7 @@ class TestValueObjectStoredNames:
 
 @pytest.mark.no_test_domain
 def test_the_default_names_match_those_the_builder_records():
-    """A model with no rename records the names the rules assume without one."""
+    """Adding a model reports only the ``referenced_as`` name, since every other name is the default."""
     ir = IRBuilder(_value_object_domain()).build()
     ((fqn, cluster),) = ir["clusters"].items()
     without_model = {

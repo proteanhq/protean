@@ -20,7 +20,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Remove field from any persisted element | **Breaking** |
 | Remove a field deprecated past its removal version | Safe (expected removal), unless it moves an event's Protobuf field number (see the `field_number_changed` row) |
 | Remove a field from an event-sourced aggregate that declares the name `reserved` | Safe (`reserved`) |
-| Rename a field of a command, event, value object or event-sourced aggregate via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, stops the field from accepting `None` (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
+| Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, stops the field from accepting `None` with no change to its `Decimal` shape (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`) |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
@@ -32,7 +32,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Change the value type of a `List`, `Set` or `Dict` field or a value-object collection | **Breaking** (`field_type_changed`) |
 | Remove a `List`, `Set` or `Dict` field's value type | **Breaking** (`field_type_changed`) |
 | Make a field, or the items of a collection field, accept `None` | Safe (`field_made_nullable`) |
-| Stop a field, or the items of a collection field, from accepting `None` | **Breaking** (`field_made_non_nullable`) |
+| Stop a field, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape | **Breaking** (`field_made_non_nullable`) |
 | Remove an element | **Breaking** |
 | Add a new element | Safe |
 | Visibility public to internal | **Breaking** |
@@ -67,9 +67,11 @@ A saved element is an aggregate, an entity of an aggregate, or a projection.
 An aggregate that is event-sourced in either IR, and its entities, are not
 saved elements. A repository reads a saved element by the stored name of each
 field. The stored name is the column in a table or the key in a document. By
-default, it is the field's own name. A
+default, it is the field's own name. For a `Reference` field, the default is the
+column that holds the link, such as `order_id` for the field `order`. A
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column)
-can give a field another stored name.
+can give a field another stored name. A `HasOne` or `HasMany` field has no
+stored name, so a rename with `renamed_from` is a safe `field_renamed`.
 
 | Change to a saved element | Classification |
 |---------------------------|----------------|
@@ -77,11 +79,12 @@ can give a field another stored name.
 | Rename `name` to `full_name` with `renamed_from`, and no database model keeps `name` | **Breaking** (`stored_name_changed`) |
 | Rename `name` to `full_name` with neither | **Breaking** (`field_removed`, and `required_field_added` when `full_name` is required and has no default) |
 | Give `name` another stored name in the database model | **Breaking** (`stored_name_changed`) |
-| Rename an attribute of a value object that the element holds in a list, set or dict | **Breaking** (`stored_name_changed`, for the key in the stored document) |
+| Rename an attribute, with `renamed_from`, of a value object that the element holds in a list, set or dict | **Breaking** (`stored_name_changed`, for the key in the stored document) |
 | Change `schema_name` in the database model | **Breaking** (`stored_name_changed`) |
 
 An attribute of a single value object field, such as `address.city`, has a stored
-name of its own. The check compares it by the same rules.
+name of its own. The check compares it by the same rules. An attribute renamed
+without `renamed_from` is also a breaking `field_removed` on the value object.
 
 The check compares each database model of the element separately. When one model
 keeps the stored name and another changes it, the report holds a safe
@@ -110,7 +113,9 @@ collection field accept `None`.
 | <code>scores: list[int &#124; None]</code> | `scores: list[int]` | **Breaking** (`field_made_non_nullable`) |
 
 When the same field also changes its type, its value type or its `Decimal`
-shape, the check reports that change alone. The Avro verdict is `BACKWARD` for
+shape, the check reports that change alone. So a `Decimal` field that gains
+precision and stops accepting `None` gets only the safe
+`field_precision_widened`, although a stored `None` no longer loads. The Avro verdict is `BACKWARD` for
 `field_made_nullable` and `FORWARD` for `field_made_non_nullable`.
 
 ### Comparing with an older IR
@@ -123,13 +128,13 @@ applies these rules:
 - The type `Identifier` compares as `String`. On an identifier field, it
   compares as the type that the domain's `identity_type` gives.
 - A field accepts `None` in the older IR when it is optional and has no default.
-  An identifier and an association never do. The check compares the result with
-  the newer IR.
+  An identifier, a `HasMany` field and a `Reference` field never do. The check
+  compares the result with the newer IR.
 - For a field with a default, an optional list of value objects, and the items
   of every collection, the older IR does not show whether `None` is accepted.
   The check reports no `None` change for them.
-- A rename with `renamed_from` is safe on every element, and the check compares
-  no stored names and no table names.
+- The check compares no stored names and no table names. A rename with
+  `renamed_from` follows the rule for a command or an event on every element.
 
 When the right IR is older than v0.5.0, the check compares no stored names,
 no table names and no `None` changes.
@@ -150,9 +155,11 @@ A `Decimal` field that stays `Decimal` is compared on its `precision` and
 
 Widening is safe because every old value still fits, both in a JSON payload and
 in a wider `NUMERIC(p, s)` column. The same rules apply to a field renamed with
-`renamed_from`: a widening rename reports both `field_renamed` and
-`field_precision_widened`, and any other shape change reports only
-`field_type_changed`.
+`renamed_from`. A widening rename reports `field_precision_widened` beside the
+entry for the rename. Any other shape change reports `field_type_changed`. On a
+[saved element](#stored-names), the report also holds the entry for the rename,
+which is `field_renamed` or `stored_name_changed`. On any other element,
+`field_type_changed` replaces `field_renamed`.
 
 The Avro verdict for `field_precision_widened` is `NONE`, even though the report
 calls it safe. Avro matches two `decimal` types only when precision and scale
@@ -181,7 +188,9 @@ The message names both value types: "Field 'tier_prices' value type changed
 from 'unset' to 'TierPrice'". An untyped `Dict()` records no value type and
 shows as `unset`. An untyped `List()` records `Any` and shows as `Any`. When a
 field renamed with `renamed_from` also changes its value type, the check
-reports `field_type_changed` in place of `field_renamed`.
+reports `field_type_changed`. On a [saved element](#stored-names), the report
+also holds the entry for the rename. On any other element, `field_type_changed`
+replaces `field_renamed`.
 
 The check compares only the value type's name, so a change that keeps the name
 is not reported. These changes give no entry:
@@ -201,8 +210,8 @@ lists the breaks in `contracts.breaking_changes`. `diff_ir()` sets
 `summary.has_breaking_changes` from that list. The published-contract check
 applies the same field rules as the compatibility report: a field type change,
 a collection value type change, a breaking `Decimal` precision or scale
-change, a field or item that stops accepting `None`, and a required field added
-without a default. So for a published
+change, a field or item that [stops accepting `None`](#fields-that-accept-none),
+and a required field added without a default. So for a published
 event's fields, the two lists flag the same field breaks, with these
 exceptions:
 
@@ -227,11 +236,11 @@ names the key under `contracts` that holds each entry:
 | Entry `type` | List | When | Keys |
 |--------------|------|------|------|
 | `contract_field_type_changed` | `breaking_changes` | A field's type changes, a collection field's value type changes, or a `Decimal` field's shape changes in a breaking way. A field renamed with `renamed_from` carries `renamed_to`; a field that keeps its name does not. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
-| `contract_field_made_non_nullable` | `breaking_changes` | A field, or the items of a collection field, stops accepting `None`. A field renamed with `renamed_from` carries `renamed_to`. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
+| `contract_field_made_non_nullable` | `breaking_changes` | A field, or the items of a collection field, stops accepting `None`, and the type, value type and `Decimal` shape stay the same. A field renamed with `renamed_from` carries `renamed_to`. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
 | `contract_required_field_added` | `breaking_changes` | A required field without a default is added | `fqn`, `field`, `message` |
 | `contract_field_removed` | `breaking_changes` | A field is removed, no rename claims it, and the next row does not apply | `fqn`, `field`, `classification`, `message`, and `deprecated` when the field was deprecated |
 | `contract_field_removed` | `expected_removals` | A deprecated field is removed at or after its removal version, and the caller passed `current_version` to `diff_ir()`. This is not a break. `protean ir diff` and the `protean-check-compat` hook do not pass `current_version`, so there the removal is a `premature_removal` in `breaking_changes`. | `fqn`, `field`, `classification` (always `expected_removal`), `deprecated`, `message` |
-| `contract_field_renamed` | `renamed_fields` | A plain rename: a field with `renamed_from` and no type change, value type change, breaking `Decimal` shape change or loss of `None`. This is not a break. | `fqn`, `field`, `renamed_to`, `message` |
+| `contract_field_renamed` | `renamed_fields` | A field is renamed with `renamed_from`, and the rename gives neither `contract_field_type_changed` nor `contract_field_made_non_nullable`. This is not a break. | `fqn`, `field`, `renamed_to`, `message` |
 
 `protean ir diff` prints the report's breaking changes and
 `contracts.breaking_changes` under "Breaking Changes". When the report and

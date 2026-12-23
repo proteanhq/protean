@@ -96,8 +96,8 @@ The compatibility checker reads `renamed_from` and reports a **rename**, not a
 remove-plus-add (more on that [below](#check-compatibility-protean-ir-diff)).
 
 This rule covers the fields of events and commands. A saved aggregate, entity
-or projection is read by its stored names, so a rename there also needs a
-database model that keeps the old column. See
+or projection is read by its stored names. When you rename a field that has a
+column there, you also need a database model that keeps the old column. See
 [Rename a field of a saved aggregate, entity or projection](compatibility-checking.md#rename-a-field-of-a-saved-aggregate-entity-or-projection).
 
 ## Bump the version and write upcasters

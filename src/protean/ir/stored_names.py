@@ -67,7 +67,7 @@ class StoredRename:
     new_field: Mapping[str, Any]
     # Whether ``renamed_from`` on the new field names the old one.
     declared: bool
-    # Whether the element stores a column for the field on both sides.
+    # Whether the field has a column on each side that pairs with one on the other.
     stored: bool
     # Whether at least one database model keeps every stored name of the field.
     kept: bool
@@ -96,7 +96,8 @@ class _Column:
 class _StoredField:
     """A field with its columns, keyed by value object attribute.
 
-    A field that is no value object has one column, under ``None``.
+    The one column of any other field is under ``None``. A child association has
+    no column.
     """
 
     entry: Mapping[str, Any]

@@ -285,8 +285,11 @@ compatibility verdict, and the same section defines each verdict.
 #### Rename a field of a saved aggregate, entity or projection
 
 A repository reads each saved record by its stored names. When you rename a
-field, its column gets the new name too, and `protean ir diff` reports a
-breaking `stored_name_changed`. You can clear it in one of two ways:
+field that has a column, the column gets the new name too, unless a database
+model keeps the old one. When the column changes, `protean ir diff` reports a
+breaking `stored_name_changed` for a field with `renamed_from`. Without
+`renamed_from`, the command reports a breaking `field_removed`. You can clear
+the break in one of two ways:
 
 - **Keep the old column.** Give the renamed field its old stored name in a
   [database model](change-state/database-models.md#renaming-a-stored-column).

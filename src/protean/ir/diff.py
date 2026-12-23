@@ -76,8 +76,9 @@ class _VersionRules:
         """Return *left* in the form the right IR would record it in.
 
         Two IRs on the same side of ``_STORED_FORM_VERSION`` compare as they
-        are. A key that one of the two IRs could not record takes the value
-        *right* has, so it compares equal.
+        are. Otherwise a nullability key takes the value *right* has, so it
+        compares equal. An older *left* gets its ``type`` as stored, and its
+        own ``nullable`` when its entry shows whether it accepts ``None``.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left
