@@ -94,6 +94,17 @@ A field declared by its annotation refuses an empty value:
 - Each item of a `list[str]` or `set[str]` refuses `""`. `list[str | None]` accepts `""` as an item.
 - A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or `{}`. `tags: list[str] | None = None` has a default, so it accepts `[]`.
 
+The same rules cover an annotation on a plain mixin when the annotation has no value or a plain default. A plain mixin is a base class that is neither a Protean element nor a Pydantic model. A mixin with `body: str` gives `class Note(BodyMixin, Aggregate)` a `body` that refuses `""`. To accept an empty value, declare the field on the element class with `field(min_length=0)`. For a `str` field, `| None` also accepts `""`.
+
+A mixin can come before a base element that has a field with the same name, as in `class Memo(BodyMixin, Note)`. When `body` is a `str` on both, `Memo` refuses `""`, even when `Note` declares `min_length=0` or the choice `""`. When neither the mixin nor `Memo` gives `body` a value, the field keeps the type, the default and the other constraints that `Note` declares. When `Note` declares `max_length=0`, creating `Memo` raises `IncorrectUsageError`.
+
+The rules skip a mixin field in these cases:
+
+- The mixin declares the field with `field()` or a field function.
+- The element class, or a base class listed before the mixin, declares a field with the same name.
+- The field is the `id` of an aggregate, an entity or a projection.
+- A Pydantic model that is not a Protean element already inherits the mixin, and the element class inherits that model.
+
 Two declarations lift the rule for a field whose empty value is valid:
 
 - `caption: str = field(min_length=0)` accepts `""`, and `slots: list[str] = field(min_length=0)` accepts `[]`. The items of `slots` still refuse `""`.

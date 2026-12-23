@@ -10604,6 +10604,11 @@ accepted <code>[]</code> and <code>[""]</code>, and <code>nick: str = ""</code> 
   <code>min_length</code>.</li>
 <li>A fact event or a value object that <code>value_object_from_entity</code> builds keeps
   the <code>min_length</code> of each field it copies.</li>
+<li>An annotation on a plain mixin follows the same rules when it has no value or
+  a plain default. A plain mixin is a base class that is neither a Protean
+  element nor a Pydantic model.
+  <a href="../../fields/defining-fields/">Defining fields</a> lists the mixin fields the
+  rules skip.</li>
 </ul>
 <p>A <code>str | None</code> field accepts <code>""</code>, and so does an item of a
 <code>list[str | None]</code>. A field function such as <code>String()</code> or <code>List()</code> keeps its
@@ -10645,9 +10650,10 @@ item's name. A field validator's error, such as the boolean check on a
 <code>list</code>, <code>set</code> or <code>dict</code> in a collection field that has no default, now gets a
 <code>ValidationError</code>. A class that declares a <code>str</code> field with no <code>| None</code> and no
 <code>min_length</code>, and gives it the default <code>""</code>, fails when Python creates it.</p>
-<p>Stored data that holds an empty value no longer loads. A repository that reads
-a row with <code>""</code> in such a <code>str</code> field, or with <code>[]</code> in such a collection
-field, raises <code>ValidationError</code>. A stored event with such a value raises
+<p>Stored data that holds an empty value no longer loads, and this includes a field
+that a plain mixin annotates. A repository that reads a row with <code>""</code> in such a
+<code>str</code> field, with <code>[]</code> in such a collection field, or with <code>[""]</code> in a
+<code>list[str]</code> field, raises <code>ValidationError</code>. A stored event with such a value raises
 <code>DeserializationError</code> when <code>to_domain_object()</code> builds it. So a projection
 rebuild or an event-sourced aggregate that replays old events fails on that
 event.</p>
@@ -10668,6 +10674,8 @@ give a collection field a default factory:</p>
 <span class="n">slots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_length</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>            <span class="c1"># accepts []</span>
 <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>     <span class="c1"># accepts [], defaults to []</span>
 </code></pre></div>
+<p>For a field that a plain mixin annotates, add the declaration to the element
+class. Protean applies no empty-value rule to a <code>field()</code> on the mixin.</p>
 <p><code>field(min_length=0)</code> on <code>slots</code> sets the list's minimum length to 0, and each
 item still refuses <code>""</code>. Declare <code>slots: list[str | None]</code> when an item may be
 empty.</p>

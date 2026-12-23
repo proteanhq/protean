@@ -2159,6 +2159,11 @@ Protean now applies these rules to a field declared by its annotation:
   `min_length`.
 - A fact event or a value object that `value_object_from_entity` builds keeps
   the `min_length` of each field it copies.
+- An annotation on a plain mixin follows the same rules when it has no value or
+  a plain default. A plain mixin is a base class that is neither a Protean
+  element nor a Pydantic model.
+  [Defining fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) lists the mixin fields the
+  rules skip.
 
 A `str | None` field accepts `""`, and so does an item of a
 `list[str | None]`. A field function such as `String()` or `List()` keeps its
@@ -2214,9 +2219,10 @@ Code that builds an element with `""` in a `str` field, or with an empty
 `ValidationError`. A class that declares a `str` field with no `| None` and no
 `min_length`, and gives it the default `""`, fails when Python creates it.
 
-Stored data that holds an empty value no longer loads. A repository that reads
-a row with `""` in such a `str` field, or with `[]` in such a collection
-field, raises `ValidationError`. A stored event with such a value raises
+Stored data that holds an empty value no longer loads, and this includes a field
+that a plain mixin annotates. A repository that reads a row with `""` in such a
+`str` field, with `[]` in such a collection field, or with `[""]` in a
+`list[str]` field, raises `ValidationError`. A stored event with such a value raises
 `DeserializationError` when `to_domain_object()` builds it. So a projection
 rebuild or an event-sourced aggregate that replays old events fails on that
 event.
@@ -2243,6 +2249,9 @@ give a collection field a default factory:
 caption: str = field(min_length=0) # accepts "" nick: str = field(default="", min_length=0) # was nick: str = "" slots: list[str] = field(min_length=0) # accepts [] tags: list[str] = field(default_factory=list) # accepts [], defaults to []
 
 ```
+
+For a field that a plain mixin annotates, add the declaration to the element
+class. Protean applies no empty-value rule to a `field()` on the mixin.
 
 `field(min_length=0)` on `slots` sets the list's minimum length to 0, and each
 item still refuses `""`. Declare `slots: list[str | None]` when an item may be
