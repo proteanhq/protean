@@ -4099,7 +4099,10 @@ def _mixin_annotation(raw: Any, reader: _AnnotationReader) -> Any:
 
 
 def _takes_mixin_floor(cls: type, name: str, annotation: Any, value: Any) -> bool:
-    """Return whether Pydantic builds the field from the mixin's annotation and a plain default."""
+    """Return whether Pydantic builds the field from the mixin's annotation, with a plain default or no default.
+
+    An annotation that does not evaluate returns ``False``.
+    """
     if _skips_legal_check(name, annotation, value):
         return False
     if isinstance(value, _FieldDeclaration) or _is_descriptor(value):
