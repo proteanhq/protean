@@ -5176,11 +5176,15 @@ maintenance task to automate retention and depth alerts:</p>
 <p>When <code>enabled = true</code> and a DLQ-capable broker is configured (the
 inline or Redis Streams broker), the Engine runs a background task that:</p>
 <ol>
-<li>Trims entries older than <code>retention_hours</code> from every DLQ stream.</li>
-<li>Measures each stream's depth every <code>check_interval_seconds</code>.</li>
+<li>Trims entries older than <code>retention_hours</code> from every DLQ stream, on the
+   broker that holds it. A subscriber's DLQ stream is on the broker its <code>broker=</code>
+   option names. Every other DLQ stream is on the <code>default</code> broker.</li>
+<li>Measures each stream's depth on the same broker every
+   <code>check_interval_seconds</code>.</li>
 <li>Logs a <code>WARNING</code> and invokes <code>alert_callback</code> (if set) when depth
    reaches <code>alert_threshold</code>.</li>
 </ol>
+<p>The task skips a DLQ stream when its broker does not support dead letter queues.</p>
 <h3 id="route-alerts-to-your-paging-system">Route alerts to your paging system</h3>
 <p>Point <code>alert_callback</code> at a dotted import path. The callable receives
 the breaching stream, its current depth, and the configured threshold:</p>
