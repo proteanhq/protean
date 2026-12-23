@@ -56,7 +56,7 @@ the telemetry module.
 ## Adding a metric
 
 The `DomainMetrics` class in `src/protean/utils/telemetry.py` defines every
-instrument.
+counter and histogram.
 
 1. Create the instrument in `DomainMetrics.__init__()`:
 

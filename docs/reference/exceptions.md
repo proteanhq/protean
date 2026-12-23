@@ -41,11 +41,12 @@ input fails again.
 
 ### `InvalidDataError`
 
-**What raises it:** A stored or received message is neither a command nor an
-event, so Protean cannot turn it into a domain object. Application code can raise
-it for data of the wrong type.
+**What raises it:** Application code, for data of the wrong type. When a message
+is neither a command nor an event, Protean raises a
+[`DeserializationError`](#deserializationerror) with an `InvalidDataError` as its
+`__cause__`.
 
-**What to do:** Look at the producer of the message. A retry fails again.
+**What to do:** Look at the producer of the data. A retry fails again.
 
 ### `InvalidStateError`
 
@@ -122,14 +123,16 @@ describes.
 
 ### `TransactionError`
 
-**What raises it:** `UnitOfWork.commit()`, for any failure other than a version
-conflict or a configuration error. It also raises when a nested Unit of Work
-rolled back, or when another domain's context is active.
+**What raises it:** `UnitOfWork.commit()`, in these cases:
 
-**What to do:** Read `__cause__` for the original error. The transaction did not
-commit, except in the case that
-[A stored append is the command's success](../guides/change-state/unit-of-work.md#a-stored-append-is-the-commands-success)
-describes.
+- The database commit fails for a reason other than a version conflict.
+- A nested Unit of Work called `rollback()` without an exception.
+- Another domain's context is active.
+- A synchronous event handler or a deferred command fails after the commit.
+
+**What to do:** Read `__cause__` for the original error. In the last case the
+changes are already stored, so a retry of the command can apply them
+twice. In the other cases nothing is committed.
 
 ## Infrastructure
 
@@ -152,8 +155,8 @@ transient retry is enabled.
 ### `DeserializationError`
 
 **What raises it:** Reading a stored or received message, when a required field is
-missing, the data does not fit the command or event, or the checksum does not
-match.
+missing, the data does not fit the command or event, the checksum does not match,
+or the message is neither a command nor an event.
 
 **What to do:** Read `message_id`, `error` and `context`, then correct the message
 or add an [upcaster](../guides/consume-state/event-upcasting.md).

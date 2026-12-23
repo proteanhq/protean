@@ -23,14 +23,8 @@ reach it from another machine.
 
 ## Key metrics
 
-Scrape `/metrics` in production, and start with these four gauges:
-
-- `protean_broker_up`: Whether the broker answers
-- `protean_outbox_pending_count`: Messages that wait to be published
-- `protean_subscription_consumer_lag`: How far each handler is behind
-- `protean_subscription_dlq_depth`: Messages in the dead-letter queue
-
-The [metrics reference](../../reference/server/observability.md#prometheus-metrics-get-metrics)
+Scrape `/metrics` in production. The
+[metrics reference](../../reference/server/observability.md#prometheus-metrics-get-metrics)
 lists every metric, and says which ones change when OpenTelemetry is on.
 
 ## Monitoring subscription lag

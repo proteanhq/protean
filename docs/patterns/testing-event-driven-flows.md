@@ -121,7 +121,8 @@ assert dashboard.status == "placed"
 ```
 
 When the test sends the command itself, or waits for a later step of the chain,
-use `drain(domain, until=...)`. It runs the engine until the condition holds.
+use `drain(domain, until=...)`. It runs the engine until the condition holds or
+`max_cycles` passes have run.
 [Driving flows with `process_and_wait`](../guides/testing/integration-tests.md#driving-flows-with-process_and_wait)
 covers both helpers.
 
