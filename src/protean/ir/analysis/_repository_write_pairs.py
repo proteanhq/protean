@@ -1,4 +1,7 @@
-"""Find repository writes that one normal run of a method can make together."""
+"""Find the calls that one run of a method can make together, and their order.
+
+A run is one path through the method body.
+"""
 
 from __future__ import annotations
 
@@ -24,9 +27,9 @@ class _AnalysisLimit(Exception):
 
 @dataclass(frozen=True, slots=True)
 class _State:
-    """Writes and unordered write pairs that may precede one program point."""
+    """Calls and ``(earlier, later)`` call pairs that may precede one program point."""
 
-    writes: frozenset[int] = frozenset()
+    calls: frozenset[int] = frozenset()
     pairs: frozenset[tuple[int, int]] = frozenset()
 
 
@@ -60,7 +63,38 @@ def find_write_pairs(
             for second in writes[index + 1 :]
         )
     normal = _join_states(flow.normal, flow.returned)
-    return () if normal is None else tuple(sorted(normal.pairs))
+    if normal is None:
+        return ()
+    # A loop makes two writes in both orders, and callers want each pair once.
+    return tuple(sorted({(min(pair), max(pair)) for pair in normal.pairs}))
+
+
+def find_calls_after(
+    method: FunctionNode,
+    first_calls: Sequence[ast.Call],
+    later_calls: Sequence[ast.Call],
+    suppressing_calls: frozenset[ast.Call] = frozenset(),
+) -> tuple[ast.Call, ...]:
+    """Return the ``later_calls`` that some run reaches after one of ``first_calls``.
+
+    A run counts however it ends, by an exception included. The result keeps the
+    order of ``later_calls``. It is empty when nesting exceeds the walk's bound.
+    ``suppressing_calls`` holds the ``contextlib.suppress(...)`` calls of the method.
+    """
+    calls = (*first_calls, *later_calls)
+    index_by_call = {call: index for index, call in enumerate(calls)}
+    try:
+        flow = _RunWalker(index_by_call, suppressing_calls).walk(method)
+    except (_AnalysisLimit, RecursionError):
+        return ()
+    finished = _join_states(flow.normal, flow.returned, flow.exception)
+    if finished is None:
+        return ()
+    first_later = len(first_calls)
+    reached = {
+        later for earlier, later in finished.pairs if earlier < first_later <= later
+    }
+    return tuple(calls[index] for index in sorted(reached))
 
 
 class _RunWalker:
@@ -68,10 +102,10 @@ class _RunWalker:
 
     def __init__(
         self,
-        writes_by_call: dict[ast.Call, int],
+        index_by_call: dict[ast.Call, int],
         suppressing_calls: frozenset[ast.Call] = frozenset(),
     ) -> None:
-        self._writes_by_call = writes_by_call
+        self._index_by_call = index_by_call
         self._suppressing_calls = suppressing_calls
         self._depth = 0
 
@@ -210,7 +244,7 @@ class _RunWalker:
             )
             guard_exception = guard.exception
             if case.guard is not None:
-                # A false guard reaches later cases with its writes already made.
+                # A false guard reaches later cases with its calls already made.
                 guard_exception = _join_states(guard.exception, guard.normal)
                 remaining = cast("_State", _join_states(remaining, guard.normal))
             body = self._walk_block(case.body, cast("_State", guard.normal))
@@ -393,7 +427,7 @@ class _RunWalker:
         )
 
     def _walk_finally(self, body: list[ast.stmt], incoming: _Flow) -> _Flow:
-        # The block's internal writes and pairs do not depend on its input.
+        # The block's internal calls and pairs do not depend on its input.
         # Replay that summary for each exit kind to preserve their separation.
         summary = self._walk_block(body, _State())
         result = _Flow()
@@ -473,20 +507,17 @@ class _RunWalker:
             ),
             state,
         )
-        normal = self._apply_write(cast("_State", flow.normal), call)
-        # A repository write counts once its ``add`` is called, even when that
-        # call raises and an enclosing handler catches the exception.
+        normal = self._apply_call(cast("_State", flow.normal), call)
+        # A call counts once it is made, even when it raises and an enclosing
+        # handler catches the exception.
         return _Flow(normal=normal, exception=_join_states(flow.exception, normal))
 
-    def _apply_write(self, state: _State, call: ast.Call) -> _State:
-        write = self._writes_by_call.get(call)
-        if write is None:
+    def _apply_call(self, state: _State, call: ast.Call) -> _State:
+        later = self._index_by_call.get(call)
+        if later is None:
             return state
-        pairs = set(state.pairs)
-        for earlier in state.writes:
-            if earlier != write:
-                pairs.add((min(earlier, write), max(earlier, write)))
-        return _State(state.writes | {write}, frozenset(pairs))
+        pairs = {(earlier, later) for earlier in state.calls if earlier != later}
+        return _State(state.calls | {later}, state.pairs | pairs)
 
     def _walk_short_circuit(
         self, first: ast.expr, rest: Sequence[ast.expr], state: _State
@@ -626,11 +657,11 @@ def _replay_state(summary: _State | None, initial: _State) -> _State | None:
     if summary is None:
         return None
     pairs = set(initial.pairs) | set(summary.pairs)
-    for earlier in initial.writes:
-        for later in summary.writes:
+    for earlier in initial.calls:
+        for later in summary.calls:
             if earlier != later:
-                pairs.add((min(earlier, later), max(earlier, later)))
-    return _State(initial.writes | summary.writes, frozenset(pairs))
+                pairs.add((earlier, later))
+    return _State(initial.calls | summary.calls, frozenset(pairs))
 
 
 def _continue_exit(flow: _Flow, kind: str) -> _Flow:
@@ -674,6 +705,6 @@ def _join_states(*states: _State | None) -> _State | None:
     if not present:
         return None
     return _State(
-        writes=frozenset().union(*(state.writes for state in present)),
+        calls=frozenset().union(*(state.calls for state in present)),
         pairs=frozenset().union(*(state.pairs for state in present)),
     )

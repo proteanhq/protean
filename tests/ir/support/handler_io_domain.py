@@ -1,9 +1,10 @@
 """Domain module for the HANDLER_PERSISTS_AND_CALLS_OUT tests.
 
 The rule reads each handler's method bodies through the behavioral view. It
-flags a method where a `repository_for(...)` call and a call into a known I/O
-library both resolve. The rule parses this source and runs none of it, so the
-HTTP calls need no server and the repository calls need no database.
+flags a method where one run makes a `repository_for(...)` call and then calls a
+known I/O library. A run is one path through the method body. The rule parses
+this source and runs none of it, so the HTTP calls need no server and the
+repository calls need no database.
 
 Both calls must resolve for the rule to fire. The `repo.get(...)` and
 `repo.add(...)` calls resolve to nothing, so the rule detects persistence from
@@ -170,8 +171,8 @@ class PersistsThenReachesAnUnambiguousName(EventHandler, part_of=IoOrder):
 class PersistsThenCallsOutOnOneLine(EventHandler, part_of=IoOrder):
     """Positive case: the persist call and the call out share one line, with the call out second.
 
-    The rule compares columns as well as lines to find the order. The
-    ``fmt: off`` comments stop ``ruff format`` from splitting the line at the
+    The rule reads the order from the statements, so a shared line changes
+    nothing. The ``fmt: off`` comments stop ``ruff format`` from splitting the line at the
     semicolon.
     """
 
@@ -181,3 +182,176 @@ class PersistsThenCallsOutOnOneLine(EventHandler, part_of=IoOrder):
         repo = current_domain.repository_for(IoOrder); httpx.post(PARTNER_URL)
         # fmt: on
         repo.add(IoOrder(name="oneline"))
+
+
+class PersistsInIfCallsOutInElse(EventHandler, part_of=IoOrder):
+    """Negative case: the `if` branch persists and the `else` branch calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        if event.order_id:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        else:
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsInIfCallsOutInElif(EventHandler, part_of=IoOrder):
+    """Negative case: the `if` branch persists and the `elif` branch calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        if event.order_id == "1":
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        elif event.order_id == "2":
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsAndCallsOutInSeparateCases(EventHandler, part_of=IoOrder):
+    """Negative case: one `case` block persists and another calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        match event.order_id:
+            case "1":
+                current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            case _:
+                httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsAndReturnsBeforeTheCall(EventHandler, part_of=IoOrder):
+    """Negative case: the branch that persists returns before the call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        if event.order_id:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            return
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsAndRaisesBeforeTheCall(EventHandler, part_of=IoOrder):
+    """Negative case: the branch that persists raises before the call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        if event.order_id:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            raise ValueError("rejected")
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class CallsOutInTryPersistsInFinally(EventHandler, part_of=IoOrder):
+    """Negative case: the `finally` block persists after the `try` body calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        try:
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+        finally:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+
+
+class LoopPersistsAndReturnsBeforeTheCall(EventHandler, part_of=IoOrder):
+    """Negative case: the loop's persisting branch returns, so no later iteration calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        for attempt in range(3):
+            if attempt:
+                current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+                return
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsThenCallsOut(EventHandler, part_of=IoOrder):
+    """Positive case: the call follows the persist with no branch between them."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsInIfThenCallsOut(EventHandler, part_of=IoOrder):
+    """Positive case: the run that takes the `if` branch persists and then calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        if event.order_id:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsCallsOutThenRaises(EventHandler, part_of=IoOrder):
+    """Positive case: the run ends in an exception, and the call has already held the transaction."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+        raise ValueError("rejected")
+
+
+class PersistsInTryCallsOutInExcept(EventHandler, part_of=IoOrder):
+    """Positive case: the handler of a failure after the persist calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        try:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        except ValueError:
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class LoopCallsOutThenPersists(EventHandler, part_of=IoOrder):
+    """Positive case: the second iteration calls out after the first one persists."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        for _ in range(3):
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+
+
+class PersistsAndReturnsInTryCallsOutInFinally(EventHandler, part_of=IoOrder):
+    """Positive case: the `finally` block calls out after the `try` body persists and returns."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        try:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            return
+        finally:
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsAndCallsOutUnderOppositeTests(EventHandler, part_of=IoOrder):
+    """Positive case: the two tests exclude each other, and the rule evaluates no condition."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        if event.order_id:
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        if not event.order_id:
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class ReadsARepositoryInTheCallArguments(EventHandler, part_of=IoOrder):
+    """Positive case: Python reads the repository before it sends the request."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        httpx.post(
+            PARTNER_URL,
+            json=current_domain.repository_for(IoOrder).get(event.order_id).to_dict(),
+        )
+
+
+class CallsOutBeforeAndAfterPersisting(EventHandler, part_of=IoOrder):
+    """Positive case: only the second call runs after the persist."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        httpx.get(PARTNER_URL)
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})

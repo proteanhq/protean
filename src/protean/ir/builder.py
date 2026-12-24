@@ -56,11 +56,7 @@ from protean.ir.analysis.symbols import (
     names_bound_by,
     names_rebound_through_global,
 )
-from protean.ir.constants import (
-    VOLATILE_IR_KEYS,
-    is_external_io_call,
-    is_persistence_call,
-)
+from protean.ir.constants import VOLATILE_IR_KEYS
 from protean.ir.diagnostics import Diagnostic, DiagnosticCode, build_diagnostic
 from protean.ir.source_hash import source_hash, validator_entry
 from protean.port.database import element_database
@@ -4661,8 +4657,9 @@ class IRBuilder:
     def _diagnose_handler_persists_and_calls_out(self, ir: dict[str, Any]) -> None:
         """Report HANDLER_PERSISTS_AND_CALLS_OUT for I/O after a handler persists.
 
-        A handler method counts when it calls a known I/O library after its
-        first ``repository_for(...)`` call. The rule scans event handlers,
+        A handler method counts when one run of it calls a known I/O library
+        after a ``repository_for(...)`` call. The rule reports the first such
+        I/O call of each method, in source order. It scans event handlers,
         command handlers, projectors and process managers. Both calls must
         resolve statically, and only the method's own body is read. See
         ADR-0031.
@@ -4691,16 +4688,14 @@ class IRBuilder:
         )
 
         for element_fqn, cls in scanned:
-            for method_name, facts in self.view.element_facts(cls).items():
-                io = self._io_call_after_persist(facts)
-                if io is None:
-                    continue
+            for calls in self.view.external_calls_after_persist(cls).values():
+                io = calls[0]
                 self._diagnostics.append(
                     build_diagnostic(
                         DiagnosticCode.HANDLER_PERSISTS_AND_CALLS_OUT,
                         element=element_fqn,
                         message=f"Handler `{cls.__name__}` method "
-                        f"`{method_name}` persists, then calls "
+                        f"`{io.method_name}` persists, then calls "
                         f"`{io.callee_fqn}` (line {io.location.line}), which "
                         f"can hold the transaction open across the call.",
                     )
@@ -4889,37 +4884,6 @@ class IRBuilder:
             ):
                 return typing.cast("type", command)
         return None
-
-    @staticmethod
-    def _io_call_after_persist(facts: Any) -> Any | None:
-        """Return a method's first I/O call after its first persistence call.
-
-        Returns ``None`` when the method makes no persistence call, or no I/O
-        call after it.
-        """
-        # The position is ``(line, col)``, so a persist and an I/O call on one
-        # line still order correctly.
-        persist_pos = min(
-            (
-                (call.location.line, call.location.col)
-                for call in facts.calls
-                if is_persistence_call(call.callee_fqn)
-            ),
-            default=None,
-        )
-        if persist_pos is None:
-            return None
-        # Only an I/O call after the first repository access can be inside the
-        # transaction. One before it runs outside.
-        return next(
-            (
-                call
-                for call in facts.calls
-                if (call.location.line, call.location.col) > persist_pos
-                and is_external_io_call(call.callee_fqn)
-            ),
-            None,
-        )
 
     def _diagnose_unraised_event(self, ir: dict[str, Any]) -> None:
         """Report UNRAISED_EVENT for each cluster event that no cluster method raises.

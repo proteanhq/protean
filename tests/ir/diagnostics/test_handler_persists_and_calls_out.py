@@ -1,5 +1,7 @@
 """Test the rule behind the decision that a handler method persists or calls out, never both (ADR-0031)."""
 
+import inspect
+
 import pytest
 
 from protean import Domain
@@ -62,7 +64,7 @@ class TestHandlerPersistsAndCallsOut:
         ids=["persist-and-call-on-one-line", "unambiguous-io-name"],
     )
     def test_a_call_after_a_persist_is_flagged(self, handler, callee):
-        """The rule orders a persist and a call by `(line, column)`, so a call after a persist on one line is flagged.
+        """The rule follows the order of the statements, so a call after a persist on one line is flagged.
 
         `urllib.request.urlopen` is in `UNAMBIGUOUS_IO_NAMES` and resolves from
         its module, so it counts without the module and verb check. This case
@@ -139,6 +141,58 @@ class TestTheRuleStaysSilent:
         domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
+
+
+class TestTheRuleFollowsTheRunsOfAMethod:
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            handler_io_domain.PersistsInIfCallsOutInElse,
+            handler_io_domain.PersistsInIfCallsOutInElif,
+            handler_io_domain.PersistsAndCallsOutInSeparateCases,
+            handler_io_domain.PersistsAndReturnsBeforeTheCall,
+            handler_io_domain.PersistsAndRaisesBeforeTheCall,
+            handler_io_domain.CallsOutInTryPersistsInFinally,
+            handler_io_domain.LoopPersistsAndReturnsBeforeTheCall,
+        ],
+        ids=lambda handler: handler.__name__,
+    )
+    def test_a_call_that_no_run_reaches_after_a_persist_is_not_flagged(self, handler):
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
+
+        assert _findings(IRBuilder(domain).build(), CODE) == []
+
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            handler_io_domain.PersistsThenCallsOut,
+            handler_io_domain.PersistsInIfThenCallsOut,
+            handler_io_domain.PersistsCallsOutThenRaises,
+            handler_io_domain.PersistsInTryCallsOutInExcept,
+            handler_io_domain.LoopCallsOutThenPersists,
+            handler_io_domain.PersistsAndReturnsInTryCallsOutInFinally,
+            handler_io_domain.PersistsAndCallsOutUnderOppositeTests,
+            handler_io_domain.ReadsARepositoryInTheCallArguments,
+        ],
+        ids=lambda handler: handler.__name__,
+    )
+    def test_a_call_that_one_run_reaches_after_a_persist_is_flagged(self, handler):
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
+
+        findings = _findings(IRBuilder(domain).build(), CODE)
+        assert [finding["element"] for finding in findings] == [fqn(handler)]
+        assert "`on_placed`" in findings[0]["message"]
+        assert "`httpx.post`" in findings[0]["message"]
+
+    def test_the_message_names_the_call_after_the_persist(self):
+        handler = handler_io_domain.CallsOutBeforeAndAfterPersisting
+        domain = _build_handler_io_domain("IoBeforeAndAfter", handler)
+        lines, start = inspect.getsourcelines(handler)
+        [offset] = [i for i, line in enumerate(lines) if "httpx.post(" in line]
+
+        findings = _findings(IRBuilder(domain).build(), CODE)
+        assert len(findings) == 1
+        assert f"`httpx.post` (line {start + offset})" in findings[0]["message"]
 
 
 class TestSuppression:

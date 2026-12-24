@@ -753,15 +753,41 @@ after each method. So splitting a method in two records two transitions where
 you wanted one. Have the process manager raise an event and let a plain handler
 make the call instead.
 
-The rule is import-driven. It fires only when two signals resolve in the same
-method: a `repository_for(...)` call, and a call into a known I/O library after
-the first `repository_for`. The rule does not resolve the `repo.get(...)` and
-`repo.add(...)` calls that follow a `repository_for`, and never guesses
-at them.
+The rule is import-driven. It resolves two kinds of call in a method: a
+`repository_for(...)` call, which counts as the persist, and a call into a known
+I/O library. The rule does not resolve the `repo.get(...)` and `repo.add(...)`
+calls that follow a `repository_for`, and never guesses at them.
 
-It reads one method body at a time and reports nothing it cannot see
-statically, so it trades completeness for no false positives. The rule does not
-flag a persist delegated to a helper the method calls, a repository held on
+A run is one path through the method body. The rule reports an I/O call only
+when one run reaches the call after a persist. A persist in an `if` branch and a
+call in its `else` branch sit on separate runs, so the rule does not report
+them. The same holds when the branch that persists returns or raises before the
+call.
+
+The iterations of a loop belong to one run. A loop whose body calls out and then
+persists is reported, because the second iteration calls out while the first
+iteration's write is still in the open transaction.
+
+The arguments of a call run before the call. The rule reports
+`httpx.post(url, json=...)` when an argument calls `repository_for(...)`.
+
+The rule never evaluates conditions. It assumes that an `if` test can pass or
+fail, so it reports a method that persists under `if event.name:` and calls out
+under a later `if not event.name:`. Add `HANDLER_PERSISTS_AND_CALLS_OUT` to the
+handler's `suppress_checks` for such a method. A `while True:` loop ends only at
+a `break`, a `return` or an exception.
+
+[`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](#es-append-mixed-with-database-write)
+follows the same run rules for exceptions, context managers and nested
+definitions. The two rules differ in two ways:
+
+- **Exceptions:** `HANDLER_PERSISTS_AND_CALLS_OUT` also counts a run that ends in
+  an exception, because the call already held the transaction open.
+- **Deep nesting:** `HANDLER_PERSISTS_AND_CALLS_OUT` reports nothing for a method
+  whose nesting exceeds the analysis bound.
+
+The rule reads one method body at a time and reports only calls it can resolve
+statically. The rule does not flag a persist delegated to a helper the method calls, a repository held on
 `self`, a persist through the event store instead of `repository_for`, an I/O
 client reached through a local variable or a subscript, or a port or adapter
 held on `self`. A port held on `self` is missed whatever its method is called.
