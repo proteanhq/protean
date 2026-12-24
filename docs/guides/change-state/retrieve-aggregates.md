@@ -248,7 +248,7 @@ also takes `None` or an `F` column reference.
 
 Two databases refuse some of these filters with `NotImplementedError`.
 Elasticsearch refuses `exact` and `in` on every list or set field. PostgreSQL
-refuses `in`, and `exact` with any value except `None`, on a field it stores as
+refuses to compare a collection or a dict with a field it stores as
 `JSON`, such as a `Dict`, a list of dicts, a list of value objects, or a list
 with no item type.
 
