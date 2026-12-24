@@ -385,9 +385,12 @@ A filter compares the values as times and durations on every database. So
 A `time` field holds a time with no `tzinfo` or UTC offset. The field raises
 `ValidationError` for an aware `time`, for text with an offset, such as
 `"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or
-a dict. A `time` default or choice with a `tzinfo` raises `IncorrectUsageError`
-when Python creates the class. A filter or an `update_all()` on the field raises
-`ValidationError` for a `time` with a `tzinfo`.
+a dict.
+
+On a field declared by its annotation, a `time` default with a `tzinfo` raises
+`IncorrectUsageError` when Python creates the class. So does a choice with a
+`tzinfo`. A repository query that filters on the field raises `ValidationError`
+for a `time` with a `tzinfo`. So does an `update_all()` that sets the field.
 
 Keep the time zone in a second field:
 
