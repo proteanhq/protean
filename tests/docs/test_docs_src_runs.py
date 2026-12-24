@@ -148,7 +148,7 @@ def discover_examples(root: Path) -> list[str]:
     loads the ``domain.py`` of each subfolder beside it, so those ``domain.py``
     files are not listed on their own. Every other file is listed.
     """
-    packages = list(package_dirs(root).values())
+    packages = set(package_dirs(root).values())
     loaded_by_apps = {
         sub / "domain.py"
         for app in root.rglob("app.py")
@@ -157,12 +157,10 @@ def discover_examples(root: Path) -> list[str]:
     }
 
     def listed(path: Path) -> bool:
-        if any(path.is_relative_to(package) for package in packages):
-            return False
-        return path not in loaded_by_apps
+        return packages.isdisjoint(path.parents) and path not in loaded_by_apps
 
     files = [path for path in root.rglob("*.py") if listed(path)]
-    return sorted(path.relative_to(root).as_posix() for path in files + packages)
+    return sorted(path.relative_to(root).as_posix() for path in [*files, *packages])
 
 
 def _independent_example_count(root: Path) -> int:

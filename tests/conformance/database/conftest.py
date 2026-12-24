@@ -19,7 +19,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     # fixtures that register the test's elements, so it creates their tables.
     for item in items:
         if (
-            item.path.is_relative_to(DATABASE_SUITE_DIR)
+            DATABASE_SUITE_DIR in item.path.parents
             and "no_test_domain" not in item.keywords
             and "db" not in item.fixturenames
         ):
