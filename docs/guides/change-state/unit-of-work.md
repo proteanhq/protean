@@ -104,8 +104,8 @@ that one (see [Nested Units of Work](#nested-units-of-work)).
 
 ## Nested Units of Work
 
-When you start a UnitOfWork while another is already active on the same
-context, the new UnitOfWork takes part in the outer one and opens no
+When you start a UnitOfWork while another of the same domain is already active
+on the same context, the new UnitOfWork takes part in the outer one and opens no
 transaction of its own. Protean does not use savepoints, so the nested UoW
 joins the outermost UoW. It does not push onto the context stack, so every
 write, read, and event routes to the outermost UoW, and only that UoW commits
@@ -119,6 +119,30 @@ Nesting happens most often through composition: a command handler calls an
 application service (`@use_case`) inside its UoW. The application service then
 joins the handler's transaction and does not commit independently. That is
 intended, so the whole use case stays atomic.
+
+### A Unit of Work holds the work of one domain
+
+Inside an open Unit of Work of one domain, starting a Unit of Work under
+another domain's context raises `TransactionError`. A read or write through a
+repository of the other domain raises the same error, with or without a Unit of
+Work of its own.
+
+Run each domain's work in its own domain context, one Unit of Work after the
+other:
+
+```python
+# fragment
+with sales.domain_context():
+    with UnitOfWork():
+        sales.repository_for(Order).add(order)
+
+with billing.domain_context():
+    with UnitOfWork():
+        billing.repository_for(Invoice).add(invoice)
+```
+
+Each Unit of Work is its own transaction. When the second one fails, the first
+one stays committed.
 
 ### Why joining, not independent inner transactions
 

@@ -314,8 +314,14 @@ def save(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
 
 
 def _record_state(dao: DAO, entity_obj: Any) -> None:
-    """Let the Unit of Work keep the flags of ``entity_obj`` before a write changes them."""
+    """Let the Unit of Work keep the flags of ``entity_obj`` before a write changes them.
+
+    Raises:
+        TransactionError: The Unit of Work started in another domain than
+            ``dao``'s. It keeps nothing.
+    """
     if not dao.is_standalone:
+        current_uow._reject_work_of(dao.domain)
         current_uow._state_undo.record_flags(dao.provider.name, entity_obj)
 
 

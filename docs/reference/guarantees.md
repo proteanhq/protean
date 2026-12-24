@@ -95,8 +95,8 @@ guarantee but blocks where PostgreSQL skips.
   Elasticsearch is not recommended as a claim store.
 - **Memory**: A single-process test and development store, with no
   cross-process coordination.
-- **Nested Units of Work**: A Unit of Work started inside another joins the
-  outer transaction. There are no savepoints, so a nested rollback rolls back
+- **Nested Units of Work**: A Unit of Work started inside another of the same
+  domain joins the outer transaction. There are no savepoints, so a nested rollback rolls back
   the whole transaction. This holds on every adapter.
 - **Ordering**: Without sort keys, SQLAlchemy appends `ORDER BY <pk> ASC` and
   Memory keeps insertion order. Neither is part of the contract. Pass

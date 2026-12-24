@@ -132,10 +132,24 @@ describes.
 - After the commit, publishing to a broker, a synchronous event handler or a
   deferred command fails.
 
-**What to do:** Read `__cause__` for the original error. Check what is stored
-before you retry, because a retry can apply the changes twice. In the last case
-the changes are already stored. When a Unit of Work writes to several
-databases, one can commit before another fails.
+`UnitOfWork.rollback()` raises it when another domain's context is active.
+
+Work of a second domain raises it in these cases:
+
+- A Unit of Work starts under one domain's context inside an open Unit of Work
+  of another domain.
+- A repository of one domain reads or writes inside an open Unit of Work of
+  another domain.
+- `add()` runs with no Unit of Work open, on a repository of a domain other than
+  the active one.
+
+**What to do:** For a failed commit, read `__cause__` for the original error.
+Check what is stored before you retry, because a retry can apply the changes
+twice. When publishing, a synchronous event handler or a deferred command
+failed, the changes are already stored. When a Unit of Work writes to several
+databases, one can commit before another fails. For work of a second domain, run
+[each domain's work in its own domain context](../guides/change-state/unit-of-work.md#a-unit-of-work-holds-the-work-of-one-domain),
+one Unit of Work after the other.
 
 ## Infrastructure
 
