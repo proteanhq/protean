@@ -73,7 +73,7 @@ A Unit of Work can hold changes to several aggregates and commits them all in on
 
 ## Nested Units of Work
 
-A Unit of Work started while another is active joins the outer one. There are no savepoints. Only the outermost Unit of Work commits or rolls back, and a rollback inside dooms the whole transaction. So:
+A Unit of Work started while another of the same domain is active joins the outer one. One of another domain raises `TransactionError`. There are no savepoints. Only the outermost Unit of Work commits or rolls back, and a rollback inside dooms the whole transaction. So:
 
 - A `with UnitOfWork():` inside a `@use_case` method adds nothing.
 - A use case that calls another use case runs both in one transaction. The inner one does not commit on its own.

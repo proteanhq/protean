@@ -385,9 +385,13 @@ class DAO:
         block or the commit raises an ``Exception``, it rolls the session back
         through the provider and re-raises. It always closes the
         session.
+
+        Raises:
+            TransactionError: The Unit of Work started in another domain than
+                this DAO's.
         """
         if not self.is_standalone:
-            yield current_uow.get_session(self.provider.name)
+            yield current_uow.get_session(self.provider.name, domain=self.domain)
             return
 
         session = self.provider._new_session()
@@ -409,8 +413,13 @@ class DAO:
         records the write before the write runs, so a write that changes no
         row still counts, such as an insert-if-absent that finds the row
         already stored.
+
+        Raises:
+            TransactionError: The Unit of Work started in another domain than
+                this DAO's. It records no write.
         """
         if not self.is_standalone:
+            current_uow._reject_work_of(self.domain)
             current_uow._record_write(self.provider.name, self.entity_cls)
         with self.session_scope() as session:
             yield session
@@ -869,6 +878,8 @@ class DAO:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
+            TransactionError: The Unit of Work started in another domain than
+                this DAO's. Nothing is applied or written.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
             ExpectedVersionError: The stored aggregate has a newer version.

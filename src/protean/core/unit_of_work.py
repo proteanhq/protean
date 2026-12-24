@@ -210,8 +210,8 @@ class UnitOfWork:
     of their own, so an explicit one usually appears only in application
     services and scripts.
 
-    A UnitOfWork started while another is active on the same context joins the
-    outermost one. Every write, read and event goes to the outermost
+    A UnitOfWork started while another of the same domain is active on the
+    same context joins the outermost one. Every write, read and event goes to the outermost
     UnitOfWork, and only that one commits or rolls back. A rollback in a nested
     UnitOfWork rolls back the whole transaction. There are no savepoints. An
     inner UnitOfWork cannot commit on its own. A commit of the outermost
@@ -244,6 +244,10 @@ class UnitOfWork:
     ``commit()`` and ``rollback()`` run under the domain context the
     UnitOfWork started in, and raise ``TransactionError`` under another
     domain's context.
+
+    A UnitOfWork holds the work of one domain. While it is active, starting a
+    UnitOfWork under another domain's context raises ``TransactionError``, and
+    so does a read or write through another domain's repository.
     """
 
     def __init__(self) -> None:
@@ -273,9 +277,9 @@ class UnitOfWork:
         # transaction writes to once another domain's context is pushed.
         self._started_in: Domain | None = None
 
-        # ``_nested`` marks a UnitOfWork started while another is active on this
-        # context. Such a UnitOfWork joins the outer transaction (see
-        # ``start``). A nested rollback sets ``_rollback_only`` on the outermost
+        # ``_nested`` marks a UnitOfWork started while another of the same domain
+        # is active on this context. Such a UnitOfWork joins the outer
+        # transaction (see ``start``). A nested rollback sets ``_rollback_only`` on the outermost
         # UnitOfWork, and the whole transaction then rolls back.
         # ``_rollback_cause`` keeps the first exception that failed a nested
         # UnitOfWork. The outermost commit raises it for the caller.
@@ -557,22 +561,31 @@ class UnitOfWork:
         handler method that reaches no repository runs no transaction and holds
         no pooled connection (see ADR-0031).
 
-        When another UnitOfWork is already active on this context, this one
-        joins it and is not pushed onto the stack. ``current_uow`` stays the
+        When another UnitOfWork of the same domain is already active on this
+        context, this one joins it and is not pushed onto the stack. ``current_uow`` stays the
         outermost UnitOfWork, and this one's ``commit`` and ``rollback`` defer
         to it.
+
+        Raises:
+            TransactionError: If the active UnitOfWork started in another
+                domain. This UnitOfWork does not start.
         """
+        outermost = _uow_stack.top
+        if outermost is not None:
+            outermost._reject_work_of(_quiet_find_domain())
+
         # A UnitOfWork can be reused. Every start sets these flags again.
         # Without the reset, a UnitOfWork used as nested and then reused as the
         # outermost would keep ``_nested=True``. Its commit would then drop the
         # transaction, and the UnitOfWork would stay on the context stack.
-        self._nested = _uow_stack.top is not None
+        self._nested = outermost is not None
         self._rollback_only = False
         self._rollback_cause = None
         self._dropped_rows = set()
         self._in_progress = True
 
-        if self._nested:
+        if outermost is not None:
+            self._started_in = outermost._started_in
             return
 
         self._transaction = object()
@@ -1044,6 +1057,14 @@ class UnitOfWork:
             "commits and rolls back under the domain context it started in."
         )
 
+    def _reject_work_of(self, domain: "Domain | None") -> None:
+        """Raise ``TransactionError`` when this UnitOfWork started in a domain other than ``domain``.
+
+        Passes when ``domain`` is None, and when this UnitOfWork started with no
+        domain context.
+        """
+        _reject_mixed_domains(domain, self._started_in)
+
     def rollback(self) -> None:
         """Roll back all changes and close sessions.
 
@@ -1118,7 +1139,17 @@ class UnitOfWork:
 
         A new session comes from ``domain``'s provider, or from the active
         domain's when ``domain`` is None.
+
+        Raises:
+            TransactionError: If this UnitOfWork started in a domain other than
+                that one. No session is opened. A UnitOfWork started with no
+                domain context does not raise, and neither does a call with no
+                ``domain`` and no active domain.
         """
+        # ``current_domain`` is a proxy, and the check compares domains by identity.
+        if domain is None or domain is current_domain:
+            domain = _quiet_find_domain()
+        self._reject_work_of(domain)
         if provider_name in self._sessions:
             return self._sessions[provider_name]
         else:
@@ -1178,6 +1209,42 @@ class UnitOfWork:
         ``broker_name`` is None or names no broker of the domain.
         """
         self._messages_to_dispatch.append((stream, message, broker_name))
+
+
+def _reject_mixed_domains(domain: "Domain | None", started_in: "Domain | None") -> None:
+    """Raise ``TransactionError`` when ``domain`` is not ``started_in``.
+
+    Passes when either is None, as for a UnitOfWork started with no domain
+    context.
+    """
+    # Domains can share a name, so they are compared by identity.
+    if domain is None or started_in is None or domain is started_in:
+        return
+    raise TransactionError(
+        f"Domain '{domain.name}' cannot work inside a UnitOfWork started in "
+        f"domain '{started_in.name}'. Run each domain's work in its own domain "
+        "context, outside the other domain's UnitOfWork."
+    )
+
+
+def _reject_add_of(domain: "Domain") -> None:
+    """Raise ``TransactionError`` when ``add()`` on a repository of ``domain`` would run in another domain's UnitOfWork.
+
+    With no UnitOfWork active, ``add()`` starts one in the active domain, so
+    that domain is compared.
+    """
+    uow = _uow_stack.top
+    if uow is not None:
+        uow._reject_work_of(domain)
+        return
+    active = _quiet_find_domain()
+    if active is None or active is domain:
+        return
+    raise TransactionError(
+        f"A repository of domain '{domain.name}' cannot add while domain "
+        f"'{active.name}' is active. Call add() in the repository's own domain "
+        "context."
+    )
 
 
 def _record_events_raised(all_events: defaultdict[str, list[Any]]) -> None:

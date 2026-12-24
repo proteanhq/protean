@@ -6,7 +6,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
-from protean.core.unit_of_work import UnitOfWork
+from protean.core.unit_of_work import UnitOfWork, _reject_add_of
 from protean.domain.context import has_domain_context
 from protean.exceptions import (
     IncorrectUsageError,
@@ -222,6 +222,9 @@ class BaseRepository(Element, OptionsMixin):
         Raises:
             IncorrectUsageError: The aggregate is inside an open
                 ``atomic_change`` block. No row is written.
+            TransactionError: The active Unit of Work started in another
+                domain, or no Unit of Work is active and another domain's
+                context is. No row is written.
         """
         if has_domain_context():
             g._access_log_repo_saves = getattr(g, "_access_log_repo_saves", 0) + 1
@@ -244,6 +247,7 @@ class BaseRepository(Element, OptionsMixin):
 
     def _do_add(self, item: Any) -> Any:
         # Reject before a Unit of Work starts, so nothing needs a rollback.
+        _reject_add_of(self._domain)
         _reject_save_inside_atomic_change(item)
 
         # Command and event handlers run inside a Unit of Work, so one in

@@ -416,7 +416,8 @@ def test_a_unit_of_work_of_another_domain_saves_no_row_of_this_one():
             with UnitOfWork():
                 with library.domain_context():
                     library.process(AddBook(isbn="1", title="Dune"))
-                    assert _rows(library) == []
+                    outbox = library._get_outbox_repo("default")._dao.outside_uow()
+                    assert outbox.query.all().items == []
             with pytest.raises(RuntimeError), UnitOfWork():
                 with library.domain_context():
                     library.process(AddBook(isbn="2", title="Emma"))

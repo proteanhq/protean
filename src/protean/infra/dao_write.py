@@ -314,8 +314,14 @@ def save(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
 
 
 def _record_state(dao: DAO, entity_obj: Any) -> None:
-    """Let the Unit of Work keep the flags of ``entity_obj`` before a write changes them."""
+    """Let the Unit of Work keep the flags of ``entity_obj`` before a write changes them.
+
+    Raises:
+        TransactionError: The Unit of Work started in another domain than
+            ``dao``'s. It keeps nothing.
+    """
     if not dao.is_standalone:
+        current_uow._reject_work_of(dao.domain)
         current_uow._state_undo.record_flags(dao.provider.name, entity_obj)
 
 
@@ -598,6 +604,9 @@ def _apply_update(
             f"does not exist."
         )
 
+    if not dao.is_standalone:
+        # Before the values are applied, so a refused update leaves the entity as it was.
+        current_uow._reject_work_of(dao.domain)
     entity_obj._update_data(*data, **kwargs)
     # ``save`` checks no unique field on an update, so the check runs here first.
     _validate_unique(dao, entity_obj, create=False)

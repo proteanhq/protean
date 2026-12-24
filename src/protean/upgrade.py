@@ -315,8 +315,9 @@ def _check_unit_of_work_transaction(domain: Domain) -> list[UpgradeFinding]:
     """Report nested Unit of Work blocks and external calls inside a block.
 
     A Unit of Work runs as one database transaction (ADR-0027). A nested block
-    joins the outermost transaction and gets no savepoint. An inner rollback then
-    rolls back the whole transaction.
+    of the same domain joins the outermost transaction and gets no savepoint. An
+    inner rollback then rolls back the whole transaction. A nested block of
+    another domain raises ``TransactionError``.
     External I/O inside a block holds row locks for the length of the call. The
     user's code did not change. So a diff of that code shows neither risk.
     """
@@ -330,10 +331,12 @@ def _check_unit_of_work_transaction(domain: Domain) -> list[UpgradeFinding]:
                 level="warning",
                 title=f"{len(nested)} nested Unit of Work block(s)",
                 detail=(
-                    "A Unit of Work opened while another is active now joins the "
-                    "outermost transaction instead of running independently "
-                    "(ADR-0027). There are no savepoints, so a rollback in the "
-                    "inner block rolls back the outer one too. Found at: "
+                    "A Unit of Work opened while another of the same domain is "
+                    "active now joins the outermost transaction instead of "
+                    "running independently (ADR-0027). There are no savepoints, "
+                    "so a rollback in the inner block rolls back the outer one "
+                    "too. One of another domain raises `TransactionError`. "
+                    "Found at: "
                     f"{_summarise(nested)}."
                 ),
                 remediation=(
@@ -360,8 +363,10 @@ def _check_unit_of_work_transaction(domain: Domain) -> list[UpgradeFinding]:
                 ),
                 remediation=(
                     "Walk the call graph under these blocks looking for another "
-                    "`UnitOfWork()`. Nesting is safe as long as nothing inside "
-                    "relies on rolling back independently."
+                    "`UnitOfWork()`. Nesting within one domain is safe as long "
+                    "as nothing inside relies on rolling back independently. "
+                    "Move a Unit of Work of another domain outside the block, "
+                    "because starting it inside raises `TransactionError`."
                 ),
             )
         )

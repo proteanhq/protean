@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, override
 
 from protean import exceptions
 from protean.exceptions import ValidationError
-from protean.utils.globals import current_domain
+from protean.utils.globals import _uow_context_stack, current_domain
 from protean.utils.inflection import underscore
 from protean.utils.reflection import (
     fields,
@@ -36,6 +36,19 @@ def _loading_children_of(owner: Any) -> Iterator[None]:
         yield
     finally:
         _loading_owners.reset(token)
+
+
+def _repository_for(element_cls: Any) -> Any:
+    """Return the repository an association loads ``element_cls`` through.
+
+    It belongs to the domain of the open Unit of Work when that domain registers
+    ``element_cls``, and to the active domain otherwise.
+    """
+    uow = _uow_context_stack.top
+    started_in = uow._started_in if uow is not None else None
+    if started_in is not None and started_in.registry._holds(element_cls):
+        return started_in.repository_for(element_cls)
+    return current_domain.repository_for(element_cls)
 
 
 # The child and attribute an association is writing as the child's link to its
@@ -283,7 +296,7 @@ class Reference(FieldCacheMixin, Field):
         )
 
     def _fetch_objects(self, key: str, value: Any) -> Any:
-        return current_domain.repository_for(self.to_cls).find_by(**{key: value})
+        return _repository_for(self.to_cls).find_by(**{key: value})
 
     @override
     def _load(self, value: Any) -> Any:
@@ -595,7 +608,7 @@ class HasOne(Association):
     @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> Any:
         try:
-            repo = current_domain.repository_for(self.to_cls)
+            repo = _repository_for(self.to_cls)
             with _loading_children_of(instance):
                 obj = repo._dao.find_by(**{key: value})
 
@@ -792,7 +805,7 @@ class HasMany(Association):
         assert entity_id_fld is not None
         assert entity_id_fld.field_name is not None
 
-        children_repo = current_domain.repository_for(self._target_cls)
+        children_repo = _repository_for(self._target_cls)
         with _loading_children_of(instance):
             data = children_repo._dao.query.filter(**{key: value}).all().items
 

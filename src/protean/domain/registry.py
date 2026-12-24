@@ -195,6 +195,13 @@ class _DomainRegistry:
         )
         return record is not None and record.internal
 
+    def _holds(self, element_cls: type[Any]) -> bool:
+        """Return whether ``element_cls`` itself is registered, not only its name."""
+        record = self._elements[element_cls.element_type.value].get(
+            _fully_qualified_name(element_cls)
+        )
+        return record is not None and record.cls is element_cls
+
     @property
     def elements(self) -> dict[str, list[Any]]:
         """Map each property name, such as ``"aggregates"``, to its element classes.

@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import logging
 import time
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard
 from uuid import uuid4
 
@@ -755,16 +754,17 @@ class CommandProcessor:
         run_after_commit(save_row_and_accept_key)
 
     def _save_outbox_row(self, command: BaseCommand) -> None:
+        with self._own_context(), UnitOfWork() as uow:
+            uow._queued_commands.append(command)
+
+    def _own_context(self) -> AbstractContextManager[Any]:
+        """Return a context manager whose block runs under this domain's context."""
         # The end of a context runs the application's teardown functions, so a
         # context of this domain that is already active stays in use.
         active = _domain_context_stack.top
-        context = (
-            nullcontext()
-            if active is not None and active.domain is self._domain
-            else self._domain.domain_context()
-        )
-        with context, UnitOfWork() as uow:
-            uow._queued_commands.append(command)
+        if active is not None and active.domain is self._domain:
+            return nullcontext()
+        return self._domain.domain_context()
 
     def _handles_in_process(self, asynchronous: bool) -> bool:
         """Return whether this process handles the command.
@@ -795,11 +795,13 @@ class CommandProcessor:
         priority: int,
     ) -> None:
         """Handle ``command`` once ``uow`` has committed."""
-        uow._deferred_commands.append(
-            partial(
-                self._run_deferred, command, handler_class, idempotency_key, priority
-            )
-        )
+
+        def run() -> None:
+            # ``uow`` can belong to another domain, whose context is then active.
+            with self._own_context():
+                self._run_deferred(command, handler_class, idempotency_key, priority)
+
+        uow._deferred_commands.append(run)
         # A repeat of the key in this transaction finds it here and returns None
         # instead of deferring a second copy. The outcome reaches the store when
         # the command runs.

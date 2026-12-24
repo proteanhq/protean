@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
-from protean.core.unit_of_work import UnitOfWork
+from protean.core.unit_of_work import UnitOfWork, _reject_add_of
 from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
@@ -91,6 +91,9 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         Raises:
             IncorrectUsageError: ``aggregate`` is inside an open
                 ``atomic_change`` block. No event is stored.
+            TransactionError: The active Unit of Work started in another
+                domain, or no Unit of Work is active and another domain's
+                context is. No event is stored.
         """
         tracer = self._domain.tracer
 
@@ -119,6 +122,7 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         if aggregate is None:
             raise IncorrectUsageError("Aggregate object to persist is invalid")
 
+        _reject_add_of(self._domain)
         _reject_save_inside_atomic_change(aggregate)
 
         if len(aggregate._events) > 0:
@@ -185,6 +189,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
             IncorrectUsageError: When the domain has no event store configured.
             ValidationError: When the identifier field holds a ``UUID`` and
                 ``identifier`` is not a UUID.
+            TransactionError: When the active Unit of Work started in another
+                domain.
         """
         tracer = self._domain.tracer
 
@@ -254,6 +260,9 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
                 "Cannot specify both `at_version` and `as_of`; "
                 "they are mutually exclusive."
             )
+
+        if current_uow:
+            current_uow._reject_work_of(self._domain)
 
         is_temporal = at_version is not None or as_of is not None
 
