@@ -129,8 +129,10 @@ error.
 
 A DAO from `outside_uow()` uses a session of its own, so it can read and write
 an aggregate of the other domain that has no `HasOne` or `HasMany` field. An
-aggregate with such a field reads its stored children through the open Unit of
-Work when it is built or loaded, and that read raises `TransactionError`.
+aggregate that has such a field and is not event-sourced reads its stored
+children through the open Unit of Work when it is built or loaded. That read
+raises `TransactionError`. A `HasMany` field reads nothing when the constructor
+receives its children.
 
 Run each domain's work in its own domain context, one Unit of Work after the
 other:
