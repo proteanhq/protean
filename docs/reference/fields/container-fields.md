@@ -389,8 +389,9 @@ built in. Items that do not compare with each other are sorted by their
 `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field
 loads the list back as a `set`.
 
-An `exact` or `in` filter on the field takes a set, a list or a tuple, and
-ignores the order of its items and repeated items. Elasticsearch
+An `exact` filter on the field takes a set, a list or a tuple. An `in` filter
+takes a list of them, such as `[{"a", "b"}, {"c"}]`. Both ignore the order of
+the items in each collection and repeated items. Elasticsearch
 [refuses both lookups](../adapters/database/elasticsearch.md#limitations) on a
 set field.
 
