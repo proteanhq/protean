@@ -16,10 +16,10 @@ name: CI
 # - docs.yml publishes the docs on every push to main.
 # - Every run builds the docs in strict mode in the `Docs lane`, and each
 #   `Python X Tests` leg fails when that build fails.
-# - A PR that changes only files under docs/, mkdocs.yml or changes/*.md runs
-#   the `Docs lane` in place of the test suite: the strict docs build and the
-#   tests that read those files. The required checks still report, and the
-#   push to main runs the full suite.
+# - A PR that changes only files under docs/, mkdocs.yml, changes/*.md or the
+#   Markdown of the skills runs the `Docs lane` in place of the test suite: the
+#   strict docs build and the tests that read those files. The required checks
+#   still report, and the push to main runs the full suite.
 #
 # Every required check runs on the PR itself. A `workflow_dispatch` run never
 # counts toward a PR's checks, even when it runs on the PR's head commit.
@@ -56,7 +56,8 @@ jobs:
         with:
           fetch-depth: 2
 
-      # `docs_src/` holds tested code, so a change there is not docs-only.
+      # `docs_src/` holds tested code, so a change there is not docs-only. The
+      # same holds for a skill's Python files.
       - name: Classify the changed files
         id: detect
         env:
@@ -70,7 +71,7 @@ jobs:
           git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
           cat "$RUNNER_TEMP/changed-files.txt"
           if [ -s "$RUNNER_TEMP/changed-files.txt" ] \
-            && ! grep -vqE '^(docs/|mkdocs\.yml$|changes/[^/]+\.md$)' "$RUNNER_TEMP/changed-files.txt"; then
+            && ! grep -vqE '^(docs/|mkdocs\.yml$|changes/[^/]+\.md$|(src/protean/dx/pack|plugins/protean)/skills/.+\.md$)' "$RUNNER_TEMP/changed-files.txt"; then
             echo "docs-only=true" >> "$GITHUB_OUTPUT"
           else
             echo "docs-only=false" >> "$GITHUB_OUTPUT"
@@ -80,9 +81,9 @@ jobs:
   # build too, because mkdocstrings renders docstrings from src/. The
   # `Python X Tests` legs fail when this job fails, so a broken page blocks the
   # merge. On a docs-only PR it also runs the docs tests in place of the test
-  # suite: every test file that names docs/, mkdocs.yml or changes/, or loads
-  # pages through tests/support/snippets.py, plus tests/docs. Adapter tests
-  # need services and stay in the full run.
+  # suite: every test file that names docs/, mkdocs.yml, changes/ or the skill
+  # pack, or loads pages through tests/support/snippets.py, plus tests/docs and
+  # tests/dx. Adapter tests need services and stay in the full run.
   docs-lane:
     needs: changes
     runs-on: ubuntu-latest
@@ -114,13 +115,15 @@ jobs:
         run: |
           {
             echo tests/docs
+            echo tests/dx
             grep -rlE --include='test_*.py' \
               -e '"docs"|docs/[A-Za-z_]|mkdocs|"changes"|changes/' \
               -e 'support\.snippets|support import snippets' \
+              -e 'protean\.dx|dx/pack|"dx" / "pack"' \
               tests
-          } | grep -vE '^tests/(docs/|adapters/)' | sort -u > "$RUNNER_TEMP/docs-tests.txt"
+          } | grep -vE '^tests/(docs/|dx/|adapters/)' | sort -u > "$RUNNER_TEMP/docs-tests.txt"
           cat "$RUNNER_TEMP/docs-tests.txt"
-          xargs uv run pytest -q --durations=20 -p no:cacheprovider < "$RUNNER_TEMP/docs-tests.txt"
+          xargs uv run pytest -q -n logical --dist loadgroup --durations=20 -p no:cacheprovider <"$RUNNER_TEMP/docs-tests.txt"
 
   test:
     needs: [changes, docs-lane]
