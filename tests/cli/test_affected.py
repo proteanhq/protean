@@ -41,6 +41,10 @@ READS = "tests/test_reads.py"
 TOTAL = f"{TESTS}::test_total"
 WEIGHT = f"{TESTS}::TestBasket::test_weight"
 DISCOUNT = f"{TESTS}::test_discount"
+NOT_READ = "no test in the maps read it"
+NEW = "it is new, and no test in the maps reads 50 files next to it"
+NEWER = "it is newer than the maps, and no test in the maps reads 50 files next to it"
+FIFTY = f"{READS}::test_reads_fifty_pages"
 SHOP_TESTS = {
     TOTAL,
     WEIGHT,
@@ -76,6 +80,16 @@ class Project:
         del lines[start : start + count]
         (self.root / path).write_text("".join(lines), encoding="utf-8")
 
+    def change_file(self, path: str, change: str) -> None:
+        """Edit, delete or untrack a file."""
+        match change:
+            case "edit":
+                self.put_file(path, "changed\n")
+            case "delete":
+                (self.root / path).unlink()
+            case "untrack":
+                self.git("rm", "-q", "--cached", path)
+
     def put_file(self, path: str, text: str = "") -> None:
         (self.root / path).parent.mkdir(parents=True, exist_ok=True)
         (self.root / path).write_text(text, encoding="utf-8")
@@ -102,6 +116,11 @@ class Project:
         map_dir.mkdir(exist_ok=True)
         write_coverage_map(map_dir, revision, functions.items())
         write_reads_map(map_dir, revision, readers)
+
+    def write_reads(self, revision: str, readers: dict[str, list[str]]) -> None:
+        """Write maps in which the tests only read files."""
+        write_coverage_map(self.map_dir, revision, [])
+        write_reads_map(self.map_dir, revision, readers)
 
     def select(self, base: str = "HEAD") -> Selection | FullSuite:
         return select_tests(self.root, base, self.map_dir)
@@ -156,7 +175,7 @@ class TestSharedFiles:
     def test_a_data_file_in_the_support_folder_is_not_shared(self, project: Project):
         project.put_file("tests/support/data.json", "{}")
 
-        assert "can affect every test" not in project.reason()
+        assert project.selected() == set()
 
 
 class TestTestFiles:
@@ -268,23 +287,63 @@ class TestDoctests:
 
         assert project.selected() == {self.DOCTEST, f"{TESTS}::test_helper"}
 
+    GUIDE = "tests/guide.rst"
+    GUIDE_DOCTEST = f"{GUIDE}::guide.rst"
+
+    def test_a_text_file_no_test_read_selects_its_doctests(self, project: Project):
+        project.put_file(self.GUIDE, ">>> 1\n1\n")
+        project.commit()
+        project.write_maps()
+        project.put_file(self.GUIDE, ">>> 2\n2\n")
+
+        assert project.select() == Selection(
+            {self.GUIDE_DOCTEST: "in a changed test file"}
+        )
+
+    def test_a_text_file_also_selects_the_tests_that_read_it(self, project: Project):
+        project.put_file(self.GUIDE, ">>> 1\n1\n")
+        project.write_reads(project.commit(), {self.GUIDE: [TOTAL]})
+        project.put_file(self.GUIDE, ">>> 2\n2\n")
+
+        assert project.selected() == {self.GUIDE_DOCTEST, TOTAL}
+
+    def test_a_new_text_file_also_selects_the_tests_that_scan_its_folder(
+        self, project: Project
+    ):
+        readers = {f"tests/{number}.txt": [FIFTY] for number in range(50)}
+        project.write_reads(project.git("rev-parse", "HEAD"), readers)
+        project.put_file(self.GUIDE, ">>> 1\n1\n")
+
+        assert project.selected() == {self.GUIDE_DOCTEST, FIFTY}
+
 
 class TestRemovedTests:
     """A test that was removed since the maps were built is never selected."""
 
-    def test_a_reader_is_left_out(self, project: Project):
-        project.edit_file(READS, "def test_reads_a_page(", "def test_renamed(")
+    @pytest.mark.parametrize(
+        ("test", "path", "reason"),
+        [
+            (
+                "test_reads_a_page",
+                "docs/page.md",
+                "the tests that read it were removed",
+            ),
+            ("test_reads_fifty_pages", "pages/new.txt", NEW),
+        ],
+    )
+    def test_a_reader_is_left_out(
+        self, project: Project, test: str, path: str, reason: str
+    ):
+        project.edit_file(READS, f"def {test}(", "def test_renamed(")
         base = project.commit()
-        project.put_file("docs/page.md", "# Changed\n")
+        project.put_file(path, "changed\n")
 
-        assert project.reason(base) == "no test in the maps read docs/page.md"
+        selection = project.select(base)
 
-    def test_a_folder_scan_is_left_out(self, project: Project):
-        project.edit_file(READS, "def test_reads_fifty_pages(", "def test_renamed(")
-        base = project.commit()
-        project.put_file("pages/new.txt")
-
-        assert "no test in the maps reads 50 files" in project.reason(base)
+        assert isinstance(selection, Selection)
+        assert f"{READS}::{test}" not in selection.tests
+        assert f"{READS}::test_renamed" in selection.tests
+        assert selection.files_without_tests == {path: reason}
 
     def test_a_test_that_loads_a_file_is_left_out(self, project: Project):
         project.edit_file(TESTS, "def test_weight(", "def test_renamed(")
@@ -302,15 +361,77 @@ class TestAddedFiles:
 
         assert project.selected() == {f"{READS}::test_reads_fifty_pages"}
 
-    @pytest.mark.parametrize("path", ["docs/new.md", "new.md", "src/protean/new.py"])
-    def test_a_new_file_no_test_scans_for_needs_the_full_suite(
+    def test_a_new_python_file_selects_the_tests_that_scan_its_folder(
+        self, project: Project
+    ):
+        project.put_file("pages/new.py")
+
+        assert project.selected() == {FIFTY}
+
+    def test_a_new_python_file_no_test_scans_for_needs_the_full_suite(
+        self, project: Project
+    ):
+        project.put_file("src/protean/new.py")
+
+        assert project.reason() == (
+            "no test in the maps reads 50 files next to the new file src/protean/new.py"
+        )
+
+    @pytest.mark.parametrize("path", ["docs/new.md", "new.md"])
+    def test_another_new_file_no_test_scans_for_selects_nothing(
         self, project: Project, path: str
     ):
         project.put_file(path)
 
-        assert project.reason() == (
-            f"no test in the maps reads 50 files next to the new file {path}"
+        assert project.select() == Selection({}, {path: NEW})
+
+    def test_a_new_file_that_the_maps_hold_selects_the_tests_that_read_it(
+        self, project: Project
+    ):
+        base = project.git("rev-parse", "HEAD")
+        project.put_file("pages/new.txt")
+        readers = {f"pages/{number:02}.txt": [FIFTY] for number in range(50)}
+        project.write_reads(project.commit(), readers | {"pages/new.txt": [TOTAL]})
+
+        assert project.select(base) == Selection(
+            {
+                TOTAL: "read pages/new.txt",
+                FIFTY: "reads 50 or more files in pages/, as pages/new.txt is new",
+            }
         )
+
+
+class TestFilesNewerThanTheMaps:
+    """The base holds the changed file, and the commit of the maps lacks it."""
+
+    @staticmethod
+    def _change(project: Project, path: str, change: str) -> str:
+        project.put_file(path, "first\n")
+        base = project.commit()
+        project.change_file(path, change)
+        return base
+
+    @pytest.mark.parametrize("change", ["edit", "delete", "untrack"])
+    def test_a_change_selects_the_tests_that_scan_the_folder(
+        self, project: Project, change: str
+    ):
+        base = self._change(project, "pages/new.txt", change)
+
+        assert project.select(base) == Selection(
+            {
+                f"{READS}::test_reads_fifty_pages": (
+                    "reads 50 or more files in pages/, as pages/new.txt is newer than the maps"
+                )
+            }
+        )
+
+    @pytest.mark.parametrize("path", ["docs/new.md", "new.md"])
+    def test_a_change_no_test_scans_for_selects_nothing(
+        self, project: Project, path: str
+    ):
+        base = self._change(project, path, "edit")
+
+        assert project.select(base) == Selection({}, {path: NEWER})
 
 
 class TestFunctions:
@@ -500,10 +621,55 @@ class TestOtherFiles:
 
         assert project.selected() == {f"{READS}::test_reads_a_page"}
 
-    def test_a_file_no_test_read_needs_the_full_suite(self, project: Project):
-        project.put_file("docs/unread.md", "# Changed\n")
+    def test_every_test_that_read_the_file_is_selected(self, project: Project):
+        project.put_file("pages/00.txt", "changed\n")
 
-        assert project.reason() == "no test in the maps read docs/unread.md"
+        assert project.selected() == {FIFTY, f"{READS}::test_reads_forty_nine_pages"}
+
+    @pytest.mark.parametrize("change", ["edit", "delete", "untrack"])
+    def test_a_file_no_test_read_selects_nothing(self, project: Project, change: str):
+        project.change_file("docs/unread.md", change)
+
+        assert project.select() == Selection({}, {"docs/unread.md": NOT_READ})
+
+    def test_a_file_no_test_read_leaves_out_the_tests_that_scan_its_folder(
+        self, project: Project
+    ):
+        project.put_file("pages/unread.txt")
+        project.commit()
+        project.write_maps()
+        project.put_file("pages/unread.txt", "changed\n")
+
+        assert project.select() == Selection({}, {"pages/unread.txt": NOT_READ})
+
+    def test_a_file_that_replaced_a_folder_is_newer_than_the_maps(
+        self, project: Project
+    ):
+        project.put_file("pages/sub/page.txt")
+        project.commit()
+        project.write_maps()
+        shutil.rmtree(project.root / "pages" / "sub")
+        project.put_file("pages/sub", "first\n")
+        base = project.commit()
+        project.put_file("pages/sub", "second\n")
+
+        assert project.selected(base) == {FIFTY}
+
+    def test_a_file_no_test_read_leaves_the_tests_of_another_change(
+        self, project: Project
+    ):
+        project.put_file("docs/unread.md", "# Changed\n")
+        project.edit_file(SHOP, "price - 1", "price - 2")
+
+        assert project.selected() == {DISCOUNT}
+
+    def test_a_file_no_test_read_leaves_the_full_suite_of_another_change(
+        self, project: Project
+    ):
+        project.put_file("docs/unread.md", "# Changed\n")
+        project.edit_file(SHOP, "RATE = 2", "RATE = 3")
+
+        assert project.reason() == f"module-level code changed in {SHOP}"
 
 
 class TestMapChecks:
@@ -528,6 +694,12 @@ class TestMapChecks:
         path.write_text(json.dumps(document | {"tests": []}), encoding="utf-8")
 
         assert project.reason() == f"the maps in {project.map_dir} are unreadable"
+
+    def test_an_empty_file_read_map_needs_the_full_suite(self, project: Project):
+        project.write_reads(project.git("rev-parse", "HEAD"), {})
+        project.put_file("docs/page.md", "# Changed\n")
+
+        assert project.reason() == "the file-read map is empty"
 
     def test_a_map_that_names_no_commit_needs_the_full_suite(self, project: Project):
         path = project.map_dir / COVERAGE_MAP
@@ -586,7 +758,10 @@ class TestMapChecks:
     def test_a_renamed_file_counts_as_added_and_deleted(self, project: Project):
         project.git("mv", "docs/page.md", "docs/moved.md")
 
-        assert project.reason().endswith("next to the new file docs/moved.md")
+        assert project.select() == Selection(
+            {f"{READS}::test_reads_a_page": "read docs/page.md"},
+            {"docs/moved.md": NEW},
+        )
 
     def test_a_folder_is_no_part_of_a_longer_name(self, project: Project):
         revision = project.git("rev-parse", "HEAD")
@@ -594,7 +769,7 @@ class TestMapChecks:
         write_reads_map(project.map_dir, revision, readers)
         project.put_file("docs/new.md")
 
-        assert project.reason().endswith("next to the new file docs/new.md")
+        assert project.select() == Selection({}, {"docs/new.md": NEW})
 
     def test_a_test_file_changed_back_to_the_mapped_version_is_selected(
         self, project: Project
@@ -1010,6 +1185,28 @@ class TestCommand:
             "tests/test_stages.py",
         }
 
+    def test_list_prints_each_file_that_selects_no_test(self, project: Project):
+        project.put_file("docs/new.md")
+        project.put_file("docs/unread.md", "# Changed\n")
+        project.edit_file(SHOP, "price - 1", "price - 2")
+
+        result = self._run("HEAD", "--list")
+
+        assert result.exit_code == 0
+        assert result.output == (
+            f"No test for docs/new.md: {NEW}\n"
+            "No test for docs/unread.md: no test in the maps read it\n"
+            f"{DISCOUNT}\tran discount in {SHOP}\n"
+        )
+
+    def test_list_prints_the_files_of_an_empty_selection(self, project: Project):
+        project.put_file("docs/unread.md", "# Changed\n")
+
+        result = self._run("HEAD", "--list")
+
+        assert result.exit_code == 0
+        assert result.stdout == f"No test for docs/unread.md: {NOT_READ}\n"
+
     def test_a_map_dir_is_read_with_no_download(
         self, project: Project, github: FakeGitHub, tmp_path: Path
     ):
@@ -1124,8 +1321,15 @@ class TestCommand:
         assert "test_reads.py" in ran
         assert "FAILED tests/test_shop.py::test_total" in ran
 
-    def test_an_empty_selection_exits_0(self, project: Project, capfd):
-        project.edit_file(SHOP, "RATE = 2", "RATE = 2  # per item")
+    @pytest.mark.parametrize(
+        ("path", "text"),
+        [(SHOP, "# A comment\n"), ("docs/unread.md", "# Changed\n")],
+    )
+    def test_an_empty_selection_exits_0(
+        self, project: Project, capfd, path: str, text: str
+    ):
+        with (project.root / path).open("a", encoding="utf-8") as file:
+            file.write(text)
 
         result = self._run("HEAD")
 

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import assert_never
@@ -48,9 +48,14 @@ class CollectionError(RuntimeError):
 
 @dataclass(frozen=True)
 class Selection:
-    """The selected test functions, each with the rule that selected it."""
+    """The selected test functions, each with the rule that selected it.
+
+    `files_without_tests` holds each changed non-Python file that selects no test,
+    with the reason.
+    """
 
     tests: Mapping[str, str]
+    files_without_tests: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -207,6 +212,7 @@ class _Selector:
         # The tests in every changed test file, by file.
         self.current: dict[str, list[str]] = {}
         self.selected: dict[str, str] = {}
+        self.files_without_tests: dict[str, str] = {}
 
     def select(self) -> Selection:
         changes = changed_files(self.repo, self.base)
@@ -227,7 +233,7 @@ class _Selector:
             self._select_for(path, changes[path])
         for path in sorted(self.current.keys() & self.since_maps.keys()):
             self._add(self.current[path], IN_TEST_FILE_NEWER_THAN_MAPS)
-        return Selection(self.selected)
+        return Selection(self.selected, self.files_without_tests)
 
     def _add(self, tests: Iterable[str], rule: str) -> None:
         for test in sorted(tests):
@@ -238,14 +244,15 @@ class _Selector:
             self._add(self.current[path], IN_CHANGED_TEST_FILE)
         if path in self.current and _is_test_file(path):
             if status == "A":
-                self._add(self._folder_scans(path), self._scan_rule(path))
-        elif status == "A":
-            self._select_folder_scans(path)
+                self._add_folder_scans(path)
         elif not path.endswith(".py"):
-            readers = self._existing(self.maps.readers.get(path, ()))
-            if not readers:
-                raise _NeedsFullSuite(f"no test in the maps read {path}")
-            self._add(readers, f"read {path}")
+            self._select_for_other_file(path, status)
+        elif status == "A":
+            if not self._add_folder_scans(path):
+                raise _NeedsFullSuite(
+                    f"no test in the maps reads {FOLDER_SCAN} files next to the new "
+                    f"file {path}"
+                )
         elif status == "D":
             raise _NeedsFullSuite(f"{path} was deleted")
         else:
@@ -260,8 +267,11 @@ class _Selector:
             or test in self.current.get(file_of(test), ())
         }
 
-    def _folder_scans(self, path: str) -> set[str]:
-        """Return the tests that read many files of the top folder of `path`."""
+    def _add_folder_scans(self, path: str, cause: str = "is new") -> bool:
+        """Add the tests that read many files of the top folder of `path`.
+
+        Returns whether there are any.
+        """
         folder, slash, _ = path.partition("/")
         reads = Counter(
             test
@@ -269,20 +279,42 @@ class _Selector:
             if slash and file.startswith(folder + slash)
             for test in tests
         )
-        return self._existing(t for t, count in reads.items() if count >= FOLDER_SCAN)
+        scans = self._existing(t for t, count in reads.items() if count >= FOLDER_SCAN)
+        self._add(
+            scans, f"reads {FOLDER_SCAN} or more files in {folder}/, as {path} {cause}"
+        )
+        return bool(scans)
 
-    def _scan_rule(self, path: str) -> str:
-        folder = path.partition("/")[0]
-        return f"reads {FOLDER_SCAN} or more files in {folder}/, as {path} is new"
-
-    def _select_folder_scans(self, path: str) -> None:
-        scans = self._folder_scans(path)
-        if not scans:
-            raise _NeedsFullSuite(
-                f"no test in the maps reads {FOLDER_SCAN} files next to the new "
-                f"file {path}"
+    def _select_for_other_file(self, path: str, status: str) -> None:
+        """Select for a non-Python file, or record why it selects no test."""
+        if not self.maps.readers:
+            raise _NeedsFullSuite("the file-read map is empty")
+        mapped = self.maps.readers.get(path, ())
+        readers = self._existing(mapped)
+        self._add(readers, f"read {path}")
+        scanned = False
+        if status == "A" or not self._in_maps_commit(path, status):
+            # The maps cannot name the readers of a file that their commit lacks.
+            cause = "is new" if status == "A" else "is newer than the maps"
+            scanned = self._add_folder_scans(path, cause)
+            reason = (
+                f"it {cause}, and no test in the maps reads {FOLDER_SCAN} files "
+                "next to it"
             )
-        self._add(scans, self._scan_rule(path))
+        elif mapped:
+            reason = "the tests that read it were removed"
+        else:
+            reason = "no test in the maps read it"
+        # `current` holds the doctests of a file that is no test file.
+        if not (readers or scanned or path in self.current):
+            self.files_without_tests[path] = reason
+
+    def _in_maps_commit(self, path: str, status: str) -> bool:
+        """Whether the maps' commit holds a file that changed since the base."""
+        if path in self.since_maps:
+            return self.since_maps[path] != "A"
+        # The file is the same in the maps' commit and in the working tree.
+        return status != "D"
 
     def _select_for_code(self, path: str) -> None:
         try:
