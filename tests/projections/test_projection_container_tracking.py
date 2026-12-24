@@ -2,6 +2,7 @@
 
 import copy
 import pickle
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -29,6 +30,7 @@ class CappedView(Projection):
 class FrozenView(Projection):
     person_id = Identifier(identifier=True)
     tags: list[str] = field(default_factory=list, frozen=True)
+    prefs: dict[str, Any] = field(default_factory=dict, frozen=True)
 
 
 class Colour(Enum):
@@ -184,6 +186,41 @@ class TestChecks:
 
         assert exc.value.messages == {"tags": ["is frozen and cannot be changed"]}
         assert view.tags == ["a"]
+        assert view.state_.is_changed is False
+
+    def test_setdefault_with_a_key_the_dict_holds_is_no_change(self):
+        view = _loaded(FrozenView, prefs={"sms": True})
+
+        assert view.prefs.setdefault("sms", False) is True
+        assert view.state_.is_changed is False
+
+        with pytest.raises(ValidationError):
+            view.prefs.setdefault("email", True)
+        assert view.prefs == {"sms": True}
+
+    @pytest.mark.parametrize(
+        ("change", "path"),
+        [
+            pytest.param(lambda view, at: view.prefs.update(at=at), "at", id="outer"),
+            pytest.param(
+                lambda view, at: view.prefs["email"].update(at=at),
+                "email.at",
+                id="nested",
+            ),
+        ],
+    )
+    def test_a_value_json_cannot_hold_is_refused(self, change, path):
+        view = _loaded(prefs={"email": {"daily": False}})
+
+        with pytest.raises(ValidationError) as exc:
+            change(view, datetime(2026, 1, 1))
+
+        assert exc.value.messages == {
+            "prefs": [
+                f"Value at '{path}' is of type datetime, which is not a JSON type"
+            ]
+        }
+        assert view.prefs == {"email": {"daily": False}}
         assert view.state_.is_changed is False
 
     def test_a_validator_refuses_the_change(self):

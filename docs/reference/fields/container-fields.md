@@ -431,8 +431,8 @@ event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
 ```
 
 The check runs when you build the object and when you assign the field. On an
-entity or aggregate, it also runs on a change made inside the stored dict or
-list. `user.payload["at"] = datetime.now()` raises the same `ValidationError`
+aggregate, an entity or a projection, it also runs on a change made inside the
+stored dict or list. `user.payload["at"] = datetime.now()` raises the same `ValidationError`
 and leaves the dict unchanged.
 
 `Dict(max_length=1)` refuses a dict with two keys, and a list value with two
@@ -462,8 +462,9 @@ range or a generator is stored as a list. A set has no fixed order, so sort it
 before you store it.
 
 The check runs on a bare annotation, an annotation with a default and an
-annotation with `field()`. It runs on build, on assignment and, on an entity or
-aggregate, on a change inside the stored value, as for `Dict()`.
+annotation with `field()`. It runs on build and on assignment, as for `Dict()`.
+On an aggregate, an entity or a projection, it also runs on a change inside the
+stored value.
 
 The check also covers an annotation, with or without a plain default, on a base
 class that is not a Pydantic model, such as a plain mixin. It skips an
