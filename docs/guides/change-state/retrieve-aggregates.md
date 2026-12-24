@@ -204,7 +204,8 @@ Queries use lookup suffixes appended to field names with double underscores
 (`__`) to express comparison operators. When no suffix is used, `exact` match
 is assumed.
 
-- **`exact`**: Match exact value (default when no suffix is used)
+- **`exact`**: Match exact value (default when no suffix is used). On a list or
+  set field it takes a collection and compares the whole of it
 - **`iexact`**: Case-insensitive exact match
 - **`contains`**: Substring containment (case-sensitive). On a list or set
   field it takes a list and matches a row whose field holds every item in it
@@ -215,10 +216,26 @@ is assumed.
 - **`gte`**: Greater than or equal to
 - **`lt`**: Less than
 - **`lte`**: Less than or equal to
-- **`in`**: Value is in a given list
+- **`in`**: Value is in a given list. On a list or set field it takes a list of
+  collections and matches a row equal to one of them
 - **`isnull`**: Field is null (`True`) or not null (`False`)
 - **`any`**: A list field contains any of the given values
 - **`overlap`**: A list field shares any element with the given list
+
+`tags=["a", "b"]` matches a row whose `tags` is `["a", "b"]`.
+`tags__in=[["a", "b"], []]` matches that row and a row whose `tags` is empty.
+On a list field, the order of the items and repeated items count. On a set
+field, neither counts, and a filter takes a set, a list or a tuple. An empty
+collection matches an empty one and never matches `None`.
+
+`exact` and `in` on a list or set field raise `IncorrectUsageError` for a
+single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item,
+use `tags__any="a"`. `exact` also takes `None` or an `F` column reference.
+
+Two databases refuse some of these filters with `NotImplementedError`.
+Elasticsearch refuses `exact` and `in` on every list or set field. PostgreSQL
+refuses them on a field it stores as `JSON`, such as a `Dict`, a list of value
+objects, or a list with no item type.
 
 On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap`
 and `contains` raise `NotImplementedError` on every adapter. On a list that

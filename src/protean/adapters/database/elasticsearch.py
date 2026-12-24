@@ -81,6 +81,7 @@ from protean.fields.resolved import (
     _without_optional,
     enum_value_type,
     identity_value,
+    is_free_form_list,
     is_list_or_set_field,
     json_form,
     literal_value_type,
@@ -104,7 +105,7 @@ from protean.utils.class_form import (
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
-from protean.utils.reflection import attributes, id_field, value_object_fields
+from protean.utils.reflection import attributes, fields, id_field, value_object_fields
 
 if typing.TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -820,11 +821,38 @@ def _document_field(field_name: str) -> str:
     return "entity_version" if field_name == "_version" else field_name
 
 
+def _refuse_whole_collection(dao: "ElasticsearchDAO", name: str, lookup: str) -> None:
+    """Raise ``NotImplementedError`` for ``exact`` or ``in`` on a list or set field.
+
+    Elasticsearch indexes the items of an array and keeps neither their order
+    nor their duplicates, so no query compares the whole array.
+    """
+    if lookup not in ("exact", "in"):
+        return
+    field_obj = fields(dao.entity_cls).get(name) or attributes(dao.entity_cls).get(name)
+    if isinstance(field_obj, _ShadowField):
+        field_obj = field_obj.field_obj
+    if not is_list_or_set_field(field_obj):
+        return
+    hint = f"Use `{name}__any` or `{name}__overlap` to match items"
+    if is_free_form_list(field_obj):
+        hint = (
+            f"Declare its item type, such as `list[str]`, and use `{name}__any` or "
+            f"`{name}__overlap` to match items"
+        )
+    raise NotImplementedError(
+        f"Lookup `{lookup}` on `{name}` is not supported: Elasticsearch cannot "
+        f"compare a whole list or set. {hint}, and `{name}__isnull` to match a "
+        f"missing value."
+    )
+
+
 def _lookup_expression(
     dao: "ElasticsearchDAO", child: tuple[str, _Any], negated: bool
 ) -> _Any:
     """Return the query expression for one ``(lookup key, value)`` criterion."""
     stripped_key, lookup_name = split_lookup_key(child[0])
+    _refuse_whole_collection(dao, stripped_key, lookup_name)
     stripped_key = _document_field(stripped_key)
     # Every lookup registered on ``ESDatabase`` is a ``DefaultLookup``, which
     # declares ``as_expression``; ``get_lookup`` returns the wider type.

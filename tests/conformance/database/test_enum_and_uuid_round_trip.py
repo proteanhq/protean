@@ -380,10 +380,10 @@ def test_a_q_leaf_takes_the_stored_form(test_domain):
     query = test_domain.repository_for(Swatch)._dao.query
 
     stored = query._stored_form_q(
-        ~Q(color=Color.RED) | Q(ref=str(ref).upper(), sizes__in=[Size.LARGE])
+        ~Q(color=Color.RED) | Q(ref=str(ref).upper(), sizes__in=[[Size.LARGE]])
     )
 
     negated, plain = stored.children
     assert negated.negated is True
     assert negated.children == [("color", "red")]
-    assert sorted(plain.children) == [("ref", str(ref)), ("sizes__in", [2])]
+    assert sorted(plain.children) == [("ref", str(ref)), ("sizes__in", [[2]])]

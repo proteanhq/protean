@@ -345,11 +345,8 @@ class TestMicrosecondFilters:
 
 
 def skip_without_whole_set_filter(test_domain):
-    config = test_domain.config["databases"]["default"]
-    if config["provider"] == "elasticsearch":
-        pytest.skip("Elasticsearch's term query takes no list of values")
-    if str(config.get("database_uri", "")).startswith("mysql"):
-        pytest.skip("MySQL compares a JSON column with a bound list as unequal")
+    if test_domain.config["databases"]["default"]["provider"] == "elasticsearch":
+        pytest.skip("Elasticsearch refuses `exact` on a list or set field")
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)

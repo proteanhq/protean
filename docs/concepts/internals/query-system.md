@@ -388,8 +388,20 @@ A free-form list is a list field that declares no item type, such as `List()`
 or `list[Any]`. On a free-form list, the query layer raises
 `NotImplementedError` for `any`, `overlap` and `contains` before any adapter
 runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column
-has no equality or ordering operator, so PostgreSQL raises an error for
-`exact`, `in`, the comparison lookups and `order_by` on such a field.
+has no equality or ordering operator. The PostgreSQL lookups for `exact` and
+`in` raise `NotImplementedError` on such a field, and on any other field stored
+as `JSON`. PostgreSQL raises a database error for the comparison lookups and
+`order_by`.
+
+On a list or set field, `exact` and `in` compare the whole collection. The
+query layer raises `IncorrectUsageError` when the value for `exact`, or a
+member of the `in` list, is a single item. It converts each collection to the
+form the database stores. For a set field, it sorts the items and removes the
+repeated ones. MySQL compares a `JSON` column with JSON text as unequal, so the
+MySQL lookups cast the value to `JSON`. Elasticsearch indexes the items of an
+array and keeps neither their order nor their duplicates, so the Elasticsearch
+adapter raises `NotImplementedError` for `exact` and `in` on a list or set
+field.
 
 On a list or set that declares its item type, such as `list[str]`, `contains`
 takes a non-empty list of single values. It matches a row whose field holds

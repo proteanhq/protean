@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import List, field
 from protean.utils.query import F, Q
 
@@ -167,15 +167,29 @@ class TestFilterRefusesAnAwareTime:
 
     @pytest.mark.parametrize(
         ("name", "value"),
-        [("aliased", [AWARE]), ("nested", [[AWARE]]), ("named", {"mon": AWARE})],
+        [
+            ("aliased", [AWARE]),
+            ("nested", [[AWARE]]),
+            ("named", {"mon": AWARE}),
+            ("breaks", (NINE, AWARE)),
+            ("alarms", {AWARE}),
+            ("alarms", [Opening.AWARE]),
+        ],
     )
     def test_a_time_inside_a_collection(self, dao, name, value):
         refused(name, lambda: dao.query.filter(**{name: value}))
 
+    @pytest.mark.parametrize("name", ["breaks", "alarms"])
+    def test_a_time_inside_a_member_of_an_in_list(self, dao, name):
+        value = [[NINE], [AWARE]]
+
+        refused(name, lambda: dao.query.filter(**{f"{name}__in": value}))
+
     @pytest.mark.parametrize("value", [deque([AWARE]), deque([Opening.AWARE])])
     def test_a_deque(self, dao, value):
         refused("opens", lambda: dao.query.filter(opens__in=value))
-        refused("breaks", lambda: dao.query.filter(breaks=value))
+        with pytest.raises(IncorrectUsageError, match="compares the whole collection"):
+            dao.query.filter(breaks=value)
 
     def test_find_by(self, dao):
         refused("opens", lambda: dao.find_by(opens=AWARE))

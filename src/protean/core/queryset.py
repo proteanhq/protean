@@ -9,12 +9,17 @@ from typing import TYPE_CHECKING, Any, Self, override
 from protean._deprecation import warn_from_registry
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.embedded import _ShadowField
-from protean.fields.naive_time import stored_filter_value, stored_update_value
+from protean.fields.naive_time import (
+    refuse_aware_time,
+    stored_filter_value,
+    stored_update_value,
+)
 from protean.fields.resolved import (
     holds_one_str,
     holds_one_uuid,
     is_free_form_list,
     is_list_or_set_field,
+    whole_collection_value,
 )
 from protean.utils.globals import _find_uow
 from protean.utils.query import F, Q, split_lookup_key
@@ -43,6 +48,10 @@ _TEXT_LOOKUPS = frozenset({"iexact", "contains", "icontains", "startswith", "end
 _ITEM_COLLECTIONS = (list, tuple, set, frozenset)
 
 
+# On a list or set field, these lookups compare the whole collection.
+_WHOLE_COLLECTION_LOOKUPS = frozenset({"exact", "in"})
+
+
 def _refuse_element_lookup(
     field_obj: Any, name: str, lookup_name: str, value: Any
 ) -> None:
@@ -51,8 +60,9 @@ def _refuse_element_lookup(
     Raises:
         NotImplementedError: The lookup filters a free-form list by element, or
             a ``uuid.UUID`` field that is not an identifier by text.
-        IncorrectUsageError: A ``contains`` value does not fit the field, as
-            ``_check_contains_value`` states.
+        IncorrectUsageError: A ``contains``, ``exact`` or ``in`` value does not
+            fit the field, as ``_check_contains_value`` and
+            ``_check_whole_collection`` state.
     """
     if isinstance(field_obj, _ShadowField):
         # A value object's field reaches the query as the column that holds it.
@@ -71,6 +81,41 @@ def _refuse_element_lookup(
         )
     if lookup_name == "contains":
         _check_contains_value(field_obj, name, value)
+    if lookup_name in _WHOLE_COLLECTION_LOOKUPS and is_list_or_set_field(field_obj):
+        _check_whole_collection(field_obj, name, lookup_name, value)
+
+
+def _check_whole_collection(
+    field_obj: Any, name: str, lookup_name: str, value: Any
+) -> None:
+    """Raise ``IncorrectUsageError`` for a value a list or set field cannot equal.
+
+    ``exact`` takes a list, a tuple, a set, ``None`` or an ``F`` column
+    reference. ``in`` takes ``None``, an ``F`` column reference, or a
+    collection whose members are each a list, a tuple, a set or ``None``.
+    """
+    if value is None or isinstance(value, F):
+        return
+    hint = f"To match one item, use `{name}__any`."
+    if is_free_form_list(field_obj):
+        hint = (
+            f"To match one item, declare the item type, such as `list[str]`, and "
+            f"use `{name}__any`."
+        )
+    if lookup_name == "exact":
+        if not isinstance(value, _ITEM_COLLECTIONS):
+            raise IncorrectUsageError(
+                f"`exact` on `{name}` compares the whole collection, and "
+                f"{value!r} is not a list, a tuple or a set. {hint}"
+            )
+        return
+    if not isinstance(value, _ITEM_COLLECTIONS) or not all(
+        member is None or isinstance(member, _ITEM_COLLECTIONS) for member in value
+    ):
+        raise IncorrectUsageError(
+            f"`in` on `{name}` compares the whole collection and takes a list of "
+            f"collections, such as `[[...], [...]]`, not {value!r}. {hint}"
+        )
 
 
 def _check_contains_value(field_obj: Any, name: str, value: Any) -> None:
@@ -130,6 +175,14 @@ def _filter_value(field_obj: Any, name: str, lookup_name: str, value: Any) -> An
     # Every adapter reads an ``in`` target as a list or a tuple.
     if lookup_name == "in" and isinstance(value, (set, frozenset)):
         value = list(value)
+    source = field_obj.field_obj if isinstance(field_obj, _ShadowField) else field_obj
+    if lookup_name in _WHOLE_COLLECTION_LOOKUPS and is_list_or_set_field(source):
+        if lookup_name == "in" and isinstance(value, (list, tuple)):
+            stored: Any = [whole_collection_value(source, member) for member in value]
+        else:
+            stored = whole_collection_value(source, value)
+        refuse_aware_time(source, name, stored)
+        return stored
     return stored_filter_value(field_obj, name, value)
 
 
@@ -397,8 +450,8 @@ class QuerySet:
         Raises:
             NotImplementedError: A leaf filters a free-form list by element, or
                 a ``uuid.UUID`` field that is not an identifier by text.
-            IncorrectUsageError: A leaf's ``contains`` value does not fit its
-                field, as ``_check_contains_value`` states.
+            IncorrectUsageError: A leaf's value does not fit its field, as
+                ``_refuse_element_lookup`` states.
             ValidationError: A leaf's field refuses an aware ``time``, and its
                 value is or holds one.
         """

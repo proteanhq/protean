@@ -196,6 +196,10 @@ The index is named `articles`, from the database model's `schema_name` option.
   is indexed immediately on write.
 - **Eventual Consistency**: Newly indexed documents may not be immediately
   searchable. Elasticsearch refreshes indices periodically (default: 1 second).
+- **No Whole-Collection Filters**: `exact` and `in` on a list or set field raise
+  `NotImplementedError`. Elasticsearch indexes the items of an array and keeps
+  neither their order nor their duplicates. Use `any` or `overlap` to match
+  items.
 - **No Raw Queries**: The `raw()` method is not supported. Use the
   Elasticsearch DSL directly if you need advanced query features.
 - **Requires Running Service**: Elasticsearch must be installed and running.
