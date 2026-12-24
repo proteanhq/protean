@@ -182,15 +182,16 @@ A state-stored aggregate gets a fact event when the repository saves:
 
 - a new aggregate
 - a change to the aggregate's own fields
-- a change to the fields of an existing child entity
+- a change to the fields of a child entity
 - a `HasOne` child that is set, replaced or cleared
-- a new list assigned to a `HasMany` field
+- a `HasMany` child that is added or removed, or a new list assigned to the field
 
-If the only state change is a child added with `add_<field>()` or removed with
-`remove_<field>()`, the repository saves the change and raises no fact event,
-even when the method raises an event of its own. To publish one, change a field
-of the aggregate in the same method, such as an item count.
-[Issue 3065](https://github.com/proteanhq/protean/issues/3065) tracks this limit.
+A change to a child counts at any depth. A save that holds several of these
+changes raises one fact event. A save with none of them raises no fact event.
+
+The event is raised before the save sets the timestamps of child entities. In
+the event, a new child's `auto_now` and `auto_now_add` fields are `None`, and an
+edited child's `auto_now` field holds its previous value.
 
 The event name has the format `<AggregateName>FactEvent`. The stream name is
 `<stream_category>-fact-<aggregate_id>`, where `stream_category` is the

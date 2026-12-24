@@ -7,6 +7,9 @@
 > Amended October 2026, see
 [Amendment](#amendment-october-2026-hold-back) below.
 
+> Amended December 2026, see the amendment on added and removed children in
+> Decision.
+
 **Date:** June 2026
 
 ## Context
@@ -177,6 +180,15 @@ race the way concurrent edits of the same existing data do. Assigning or
 replacing a `HasOne` child (`aggregate.child = ...`) is different. It goes
 through the root's own `__setattr__`, marks the root changed, and is
 version-guarded like any root-field change.
+
+*Amended (December 2026, #3065): adding or removing a `HasMany` child, at any
+depth, re-saves the root and advances `_version`. Concurrent adds of distinct
+children do race when an invariant covers the collection. Two adds to an order
+one item below its limit each passed the invariant, both were stored, and the
+order no longer loaded. A message id also comes from the version, so a fact
+event raised without a version advance would share its id with the next one, and
+the outbox would drop it. The cost is that two concurrent adds conflict, and the
+second caller has to load the aggregate again.*
 
 Because an aggregate that has child rows forces its root `UPDATE` out at
 `repo.add` time (a flush to materialize the parent row before the child inserts

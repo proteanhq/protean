@@ -245,7 +245,7 @@ def test_an_in_place_append_is_stored_when_a_summary_field_is_assigned(
     assert reloaded.summary.tags == ["a", "b"]
 
 
-def test_two_copies_that_each_add_a_comment_both_save(test_domain, stored_post):
+def test_two_copies_that_each_add_a_comment_conflict(test_domain, stored_post):
     repo = test_domain.repository_for(Post)
     first = repo.get(stored_post.id)
     second = repo.get(stored_post.id)
@@ -253,11 +253,12 @@ def test_two_copies_that_each_add_a_comment_both_save(test_domain, stored_post):
     second.add_comments(Comment(body="b"))
 
     repo.add(first)
-    repo.add(second)
+    with pytest.raises(ExpectedVersionError):
+        repo.add(second)
 
     reloaded = repo.get(stored_post.id)
-    assert sorted(comment.body for comment in reloaded.comments) == ["a", "b"]
-    assert reloaded._version == 0
+    assert [comment.body for comment in reloaded.comments] == ["a"]
+    assert reloaded._version == 1
 
 
 def test_two_copies_that_add_a_comment_and_change_the_title_conflict(
