@@ -272,9 +272,9 @@ class TestStandaloneStaleWrite:
     DatabaseCapabilities.CRUD, DatabaseCapabilities.OPTIMISTIC_LOCKING
 )
 class TestChildOnlyMutationVersioning:
-    # The aggregate root is the concurrency boundary. A child-only edit advances
-    # the root's ``_version``, so a stale child-only write raises and the stored
-    # value stays.
+    # The aggregate root is the concurrency boundary. A child-only change
+    # advances the root's ``_version``, so a stale child-only write raises and
+    # the stored value stays.
     def _seed_order(self, test_domain):
         """Persist an order with one line at version 0 and return its id."""
         with UnitOfWork():
@@ -356,9 +356,7 @@ class TestChildOnlyMutationVersioning:
 
         assert test_domain.repository_for(Order).get(order_id)._version == 0
 
-    # Adding or removing a HasMany child leaves the version unchanged. That gap
-    # is a known scope limit. The intended end behaviour advances the version.
-    def test_adding_a_child_alone_does_not_bump_version(self, test_domain):
+    def test_adding_a_child_alone_bumps_root_version(self, test_domain):
         order_id = self._seed_order(test_domain)
 
         with UnitOfWork():
@@ -367,10 +365,10 @@ class TestChildOnlyMutationVersioning:
             test_domain.repository_for(Order).add(loaded)
 
         persisted = test_domain.repository_for(Order).get(order_id)
-        assert persisted._version == 0
+        assert persisted._version == 1
         assert len(persisted.lines) == 2
 
-    def test_removing_a_child_alone_does_not_bump_version(self, test_domain):
+    def test_removing_a_child_alone_bumps_root_version(self, test_domain):
         with UnitOfWork():
             order = Order(label="seed")
             order.add_lines(OrderLine(sku="A", quantity=1))
@@ -384,8 +382,85 @@ class TestChildOnlyMutationVersioning:
             test_domain.repository_for(Order).add(loaded)
 
         persisted = test_domain.repository_for(Order).get(order_id)
+        assert persisted._version == 1
+        assert len(persisted.lines) == 1
+
+    def test_adding_and_removing_a_grandchild_bumps_root_version(self, test_domain):
+        repo = test_domain.repository_for(Warehouse)
+        warehouse = Warehouse(label="seed")
+        zone = Zone(name="A")
+        zone.add_bins(Bin(code="A-1"))
+        warehouse.add_zones(zone)
+        repo.add(warehouse)
+
+        loaded = repo.get(warehouse.id)
+        loaded.zones[0].add_bins(Bin(code="A-2"))
+        repo.add(loaded)
+        assert repo.get(warehouse.id)._version == 1
+
+        loaded = repo.get(warehouse.id)
+        loaded.zones[0].remove_bins(loaded.zones[0].bins[0])
+        repo.add(loaded)
+
+        persisted = repo.get(warehouse.id)
+        assert persisted._version == 2
+        assert len(persisted.zones[0].bins) == 1
+
+    def test_a_child_added_and_removed_before_the_save_does_not_bump_version(
+        self, test_domain
+    ):
+        order_id = self._seed_order(test_domain)
+        repo = test_domain.repository_for(Order)
+
+        loaded = repo.get(order_id)
+        line = OrderLine(sku="B", quantity=2)
+        loaded.add_lines(line)
+        loaded.remove_lines(line)
+        repo.add(loaded)
+
+        persisted = repo.get(order_id)
         assert persisted._version == 0
         assert len(persisted.lines) == 1
+
+    def test_stale_add_of_another_child_raises_expected_version_error(
+        self, test_domain
+    ):
+        order_id = self._seed_order(test_domain)
+        repo = test_domain.repository_for(Order)
+        copy1 = repo.get(order_id)
+        copy2 = repo.get(order_id)
+
+        copy1.add_lines(OrderLine(sku="B"))
+        with UnitOfWork():
+            repo.add(copy1)
+
+        copy2.add_lines(OrderLine(sku="C"))
+        with pytest.raises(ExpectedVersionError), UnitOfWork():
+            repo.add(copy2)
+
+        final = repo.get(order_id)
+        assert final._version == 1
+        assert sorted(line.sku for line in final.lines) == ["A", "B"]
+
+    def test_stale_remove_of_another_child_raises_expected_version_error(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(Order)
+        order = Order(lines=[OrderLine(sku=sku) for sku in ("A", "B", "C")])
+        repo.add(order)
+        copy1 = repo.get(order.id)
+        copy2 = repo.get(order.id)
+
+        copy1.remove_lines(copy1.get_one_from_lines(sku="A"))
+        with UnitOfWork():
+            repo.add(copy1)
+
+        copy2.remove_lines(copy2.get_one_from_lines(sku="B"))
+        with pytest.raises(ExpectedVersionError), UnitOfWork():
+            repo.add(copy2)
+
+        final = repo.get(order.id)
+        assert sorted(line.sku for line in final.lines) == ["B", "C"]
 
     def test_stale_child_only_write_raises_expected_version_error(self, test_domain):
         order_id = self._seed_order(test_domain)

@@ -176,6 +176,12 @@ The method names are derived from the field name: `add_<field>`,
 --8<-- "guides/domain-definition/relationships/002/domain.py:helpers"
 ```
 
+A save that adds or removes a `HasMany` child advances the aggregate's version.
+When two callers load the same aggregate and each adds a child, the second save
+raises `ExpectedVersionError`. A command or event handler
+[retries the conflict](../server/error-handling.md#version-conflict-auto-retry)
+by default.
+
 !!!note
     `HasOne` fields do not generate helper methods, assign directly (e.g. `blog.settings = BlogSettings(...)`).
 

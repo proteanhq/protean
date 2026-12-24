@@ -98,6 +98,14 @@ class TestProjectionStateTracking:
 
         assert person.state_.is_persisted is True
 
+    def test_saving_an_unchanged_projection_keeps_it(self, test_domain):
+        repo = test_domain.repository_for(PersonProjection)
+        repo.add(PersonProjection(person_id="1", first_name="John"))
+
+        repo.add(repo.get("1"))
+
+        assert repo.get("1").first_name == "John"
+
     def test_retrieved_state(self, test_domain):
         repo = test_domain.repository_for(PersonProjection)
         person = PersonProjection(person_id="1", first_name="John")

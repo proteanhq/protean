@@ -92,6 +92,7 @@ class Line(Entity, part_of="Basket"):
 class Basket(Aggregate):
     name: String(max_length=50)
     lines = HasMany(Line)
+    updated_at: datetime.datetime = timestamp(on="save")
 
 
 class OrderBoard(Projection):
@@ -369,6 +370,20 @@ class TestSave:
 
         stored = test_domain.repository_for(Basket).get(basket.id)
         assert stored.lines[0].changed_at == T2
+
+    def test_adding_a_child_refreshes_the_save_role_of_the_aggregate(
+        self, test_domain, clock
+    ):
+        repo = test_domain.repository_for(Basket)
+        basket = Basket()
+        repo.add(basket)
+
+        clock.advance(T2 - T1)
+        loaded = repo.get(basket.id)
+        loaded.add_lines(Line())
+        repo.add(loaded)
+
+        assert repo.get(basket.id).updated_at == T2
 
     def test_a_database_projection_save_role_is_refreshed(self, test_domain, clock):
         board = OrderBoard(order_id="o1", name="a")

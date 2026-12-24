@@ -291,19 +291,16 @@ class BaseRepository(Element, OptionsMixin):
         self._domain.repository_for(child_cls)._dao.delete(item)
 
     def _has_changed_child(self, entity: Any) -> bool:
-        """Return whether a child entity at any depth was edited directly.
+        """Return whether a child below ``entity`` was edited, added or removed.
 
-        The aggregate root carries the version for optimistic concurrency. A
-        change confined to a child still re-saves the root to advance its
-        ``_version``. A child whose own attribute was edited carries
-        ``state_.is_changed``. An ``add_`` or ``remove_`` on a collection does
-        not count. An added child is new, so ``mark_changed`` does nothing and
-        ``is_changed`` stays False. The association's temp cache holds a
-        removed child until the sync, and the walk covers only the collection.
-        The sync writes both, and they do not race the way concurrent edits of
-        the same data do.
+        A ``HasOne`` child set or cleared on ``entity`` itself does not count,
+        because the assignment marks ``entity`` changed.
         """
-        return any(
+        # The root carries the version for optimistic concurrency, so a change
+        # confined to its children re-saves the root. Two adds loaded from one
+        # version could otherwise both be stored and together break an
+        # invariant that each one passed.
+        return _has_pending_add_or_remove(entity) or any(
             child.state_.is_changed or self._has_changed_child(child)
             for child in _direct_children(entity)
         )
@@ -470,6 +467,19 @@ def _raise_fact_event(item: Any) -> Any:
     item.raise_(fact_event)
     # ``raise_`` stores an enriched copy of the event.
     return item._events[-1]
+
+
+def _has_pending_add_or_remove(entity: Any) -> bool:
+    """Return whether a ``HasMany`` field of ``entity`` has a child to insert or delete."""
+    # Neither change marks a flag the walk over the children can see: an added
+    # child is new, and a removed one has left the collection. A repository
+    # also saves projections, which have no association fields and no
+    # ``_temp_cache``.
+    return any(
+        isinstance(changes := entity._temp_cache.get(field_name), HasManyChanges)
+        and (changes.added or changes.removed)
+        for field_name in association_fields(entity)
+    )
 
 
 def _direct_children(entity: Any) -> Iterator[Any]:
