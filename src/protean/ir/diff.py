@@ -38,7 +38,7 @@ AvroVerdict = Literal["FULL", "BACKWARD", "FORWARD", "NONE"]
 _VERSION_SUFFIX = re.compile(r"\.v\d+$")
 
 # The first schema version whose IR records ``nullable``, stored names and the
-# type a value is stored as. It never moves with ``SCHEMA_VERSION``.
+# type of a field's annotation. It never moves with ``SCHEMA_VERSION``.
 _STORED_FORM_VERSION = (0, 5, 0)
 
 # The type that an IR from ``_STORED_FORM_VERSION`` on records for a field that
