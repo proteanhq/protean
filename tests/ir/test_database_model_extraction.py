@@ -1,5 +1,9 @@
 import pytest
+from jsonschema import ValidationError, validate
 
+from protean import Aggregate, DatabaseModel, Domain, Entity, Projection
+from protean.fields import HasMany, Identifier, String
+from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 
 from .elements import build_database_model_domain
@@ -80,3 +84,52 @@ class TestDatabaseModelExtraction:
             if model["name"] == name:
                 return model
         pytest.fail(f"Database model '{name}' not found")
+
+
+@pytest.mark.no_test_domain
+class TestTheElementAModelServes:
+    @pytest.fixture
+    def ir(self):
+        domain = Domain(name="Served", root_path=".")
+
+        class OrderItem(Entity, domain=domain, part_of="Order"):
+            sku = String(max_length=50)
+
+        class Order(Aggregate, domain=domain):
+            items = HasMany(OrderItem)
+
+        class OrderItemModel(DatabaseModel, part_of=OrderItem, domain=domain):
+            pass
+
+        class OrderSummary(Projection, domain=domain):
+            order_id = Identifier(identifier=True)
+
+        class OrderSummaryModel(DatabaseModel, part_of=OrderSummary, domain=domain):
+            pass
+
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+
+    def test_an_entity_model_names_the_entity_and_the_aggregate(self, ir):
+        ((order_fqn, cluster),) = ir["clusters"].items()
+        (item_fqn,) = cluster["entities"]
+        (model,) = cluster["database_models"].values()
+
+        assert model["name"] == "OrderItemModel"
+        assert model["element"] == item_fqn
+        assert model["part_of"] == order_fqn
+
+    def test_a_projection_lists_its_models(self, ir):
+        ((projection_fqn, group),) = ir["projections"].items()
+        (model,) = group["database_models"].values()
+
+        assert model["name"] == "OrderSummaryModel"
+        assert model["element"] == projection_fqn
+
+    def test_the_schema_accepts_the_key(self, ir):
+        validate(instance=ir, schema=load_schema())
+
+        model = next(iter(ir["projections"].values()))["database_models"]
+        next(iter(model.values()))["element"] = ""
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())

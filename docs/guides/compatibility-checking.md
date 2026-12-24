@@ -282,6 +282,58 @@ The CLI reference lists the [exit codes](../reference/cli/ir.md#protean-ir-diff)
 including how `strictness` changes them. The command also prints an Avro
 compatibility verdict, and the same section defines each verdict.
 
+#### Rename a field of a saved aggregate, entity or projection
+
+A repository reads each saved record by its stored names. When you rename a
+field that has a column, the column gets the new name too, unless a database
+model or the field's `referenced_as` keeps the old one. When the column changes,
+`protean ir diff` reports a breaking `stored_name_changed` for a field with
+`renamed_from`. Without `renamed_from`, the command reports a breaking
+`field_removed` when no database model keeps a column of the field. When a
+database model keeps one and another column of the field changes, the command
+reports a breaking `stored_name_changed`. That happens when the element has two
+database models and only one keeps the old name, or when a model keeps only some
+columns of a value object field.
+
+The command reads `referenced_as` only on an element with a database model. On
+any other element, it reports the break although `referenced_as` keeps the
+column. When you add or change `referenced_as` there, the column changes and the
+command reports nothing.
+
+You can clear a reported `stored_name_changed` in one of two ways:
+
+- **Keep the old column.** Give the renamed field its old stored name in every
+  [database model](change-state/database-models.md#renaming-a-stored-column) of
+  the element.
+  The command then reports a safe `field_renamed`. It can still report a breaking
+  `stored_name_changed` for a database model that only one IR holds, because it
+  compares that model with the field's
+  [default stored name](../reference/compatibility/index.md#stored-names) in the
+  other IR. That can happen when you remove a database model or rename its
+  class. It can also happen when you add one and the baseline stored the old
+  field under another name than its default, such as a `referenced_as`.
+- **Move the data.** Rename the column in a database migration, and
+  [land the change as a deliberate break](#landing-a-deliberate-breaking-change).
+
+A new `schema_name` on a database model gives the table a new name, and the
+command reports it as `stored_name_changed` too.
+
+#### Stop a field from accepting `None`
+
+When you change a field from <code>str &#124; None</code> to `str`, a stored
+record or message that holds `None` no longer loads. The command reports a
+breaking `field_made_non_nullable`. Fill the empty values in stored records
+before you deploy. For an event, bump `__version__` and
+[register an upcaster](evolving-events.md#bump-the-version-and-write-upcasters)
+that gives the field a value.
+
+#### Compare with a baseline from an older Protean
+
+A baseline from before IR schema v0.5.0 holds no stored names, so the command
+cannot report a changed column against it. Regenerate the baseline before you
+rename a field. The reference lists
+[what the command compares with an older IR](../reference/compatibility/index.md#comparing-with-an-older-ir).
+
 For the full CLI reference, see [`protean ir`](../reference/cli/ir.md).
 
 ---

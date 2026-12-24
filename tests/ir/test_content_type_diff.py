@@ -85,9 +85,11 @@ def _breaks(left: dict[str, Any], right: dict[str, Any], fqn: str = PRICE_FQN):
     ]
 
 
-def _safe_fields(left: dict[str, Any], right: dict[str, Any]) -> list[str]:
+def _safe_fields(
+    left: dict[str, Any], right: dict[str, Any], fqn: str = PRICE_FQN
+) -> list[str]:
     report = classify_changes(diff_ir(left, right), left, right)
-    return [c.message for c in report.safe_changes if c.element_fqn == PRICE_FQN]
+    return [c.message for c in report.safe_changes if c.element_fqn == fqn]
 
 
 def _contract_breaks(left: dict[str, Any], right: dict[str, Any]):
@@ -343,17 +345,23 @@ class TestRenames:
             )
         )
 
-        assert _breaks(left, right) == [
+        assert _breaks(left, right, EVENT_FQN) == [
             (
                 "field_type_changed",
                 "tiers",
                 (
                     "Field 'tiers' renamed to 'tier_prices' with a value type change "
-                    f"from 'unset' to 'TierPrice' in AGGREGATE '{PRICE_FQN}'"
+                    f"from 'unset' to 'TierPrice' in EVENT '{EVENT_FQN}'"
                 ),
             )
         ]
-        assert not any("renamed" in message for message in _safe_fields(left, right))
+        assert _safe_fields(left, right, EVENT_FQN) == []
+        # The aggregate is saved by its stored names, so its column moved too.
+        assert [(kind, field) for kind, field, _ in _breaks(left, right)] == [
+            ("field_type_changed", "tiers"),
+            ("stored_name_changed", "tiers"),
+        ]
+        assert _safe_fields(left, right) == []
 
         result = diff_ir(left, right)
         assert result["contracts"]["breaking_changes"] == [
@@ -381,9 +389,9 @@ class TestRenames:
             )
         )
 
-        assert _breaks(left, right) == []
-        assert _safe_fields(left, right) == [
-            f"Field 'tiers' renamed to 'tier_prices' in AGGREGATE '{PRICE_FQN}'"
+        assert _breaks(left, right, EVENT_FQN) == []
+        assert _safe_fields(left, right, EVENT_FQN) == [
+            f"Field 'tiers' renamed to 'tier_prices' in EVENT '{EVENT_FQN}'"
         ]
         result = diff_ir(left, right)
         assert result["contracts"].get("breaking_changes", []) == []

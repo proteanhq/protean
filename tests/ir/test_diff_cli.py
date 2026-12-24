@@ -8,9 +8,13 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
+from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.cli import app
 from protean.exceptions import ConfigurationError
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
+from protean.ir.diff import classify_changes, diff_ir
 from tests.ir.support.git_repo import commit_ir
 from tests.shared import close_support_domains
 
@@ -624,6 +628,128 @@ class TestDiffExitCodes:
             app, ["ir", "diff", "-l", left, "-r", right, "-f", "json"]
         )
         assert result.exit_code == 1
+
+
+def _address_ir(renamed: bool, keep_column: bool = False) -> dict:
+    """Build the IR of an ``Order`` that embeds an ``Address``.
+
+    *renamed* turns ``Address.city`` into ``town``. *keep_column* adds a
+    database model that stores ``town`` under the old column name.
+    """
+    domain = Domain(name="Shop", root_path=".")
+    attributes = (
+        {"town": String(renamed_from="city")} if renamed else {"city": String()}
+    )
+    address = type("Address", (ValueObject,), {"__module__": "shop", **attributes})
+    domain.register(address)
+    order = type(
+        "Order",
+        (Aggregate,),
+        {"__module__": "shop", "shipping_address": ValueObjectField(address)},
+    )
+    domain.register(order)
+    if keep_column:
+        names = {"shipping_address_town": "shipping_address_city"}
+        model = type("OrderModel", (DatabaseModel,), {"__module__": "shop", **names})
+        domain.register(model, part_of=order, database_type="memory")
+    domain.init(traverse=False)
+    try:
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
+
+
+def _tags_ir(annotation: object) -> dict:
+    """Build the IR of an ``Order`` whose ``tags`` field has *annotation*."""
+    domain = Domain(name="Shop", root_path=".")
+    order = type(
+        "Order",
+        (Aggregate,),
+        {"__module__": "shop", "__annotations__": {"tags": annotation}},
+    )
+    domain.register(order)
+    domain.init(traverse=False)
+    try:
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestDiffReportsStoredDataBreaks:
+    @staticmethod
+    def _diff(tmp_path, left, right):
+        result = runner.invoke(
+            app,
+            [
+                "ir",
+                "diff",
+                "--left",
+                _write_ir(tmp_path, "left.json", left),
+                "--right",
+                _write_ir(tmp_path, "right.json", right),
+            ],
+        )
+        return result.exit_code, " ".join(result.output.split())
+
+    def test_a_changed_stored_name_exits_1(self, tmp_path):
+        def build(**names: str) -> dict:
+            model = {
+                "element": "app.Order",
+                "element_type": "DATABASE_MODEL",
+                "part_of": "app.Order",
+                **({"stored_names": names} if names else {}),
+            }
+            cluster = _make_cluster(
+                "Order",
+                fields={"email": {"kind": "standard", "type": "String"}},
+                database_models={"app.OrderModel": model},
+            )
+            return _minimal_ir(clusters={"app.Order": cluster}, ir_version="0.5.0")
+
+        code, output = self._diff(tmp_path, build(), build(email="email_address"))
+        assert code == 1
+        assert "changes its stored name from 'email' to 'email_address'" in output
+
+    def test_a_renamed_value_object_attribute_exits_1(self, tmp_path):
+        code, output = self._diff(tmp_path, _address_ir(False), _address_ir(True))
+        assert code == 1
+        assert "from 'shipping_address_city' to 'shipping_address_town'" in output
+        assert "in AGGREGATE 'shop.Order'" in output
+
+    def test_a_model_that_keeps_the_column_makes_the_rename_safe(self, tmp_path):
+        left, right = _address_ir(False), _address_ir(True, keep_column=True)
+        code, output = self._diff(tmp_path, left, right)
+        assert code == 3
+        assert "Breaking Changes" not in output
+
+        report = classify_changes(diff_ir(left, right), left, right)
+        assert ("shop.Order", "field_renamed") in {
+            (c.element_fqn, c.change_type) for c in report.safe_changes
+        }
+
+    def test_equal_entries_of_an_aggregate_that_drop_none_exit_1(self, tmp_path):
+        """The older entry means ``None`` is accepted, and the newer one refuses it."""
+
+        def build(ir_version: str) -> dict:
+            fields = {"note": {"kind": "standard", "type": "String"}}
+            clusters = {"app.Order": _make_cluster("Order", fields=fields)}
+            return _minimal_ir(clusters=clusters, ir_version=ir_version)
+
+        left, right = build("0.4.0"), build("0.5.0")
+        assert diff_ir(left, right)["summary"]["has_changes"] is False
+
+        code, output = self._diff(tmp_path, left, right)
+        assert code == 1
+        assert "No changes detected" not in output
+        assert "Field 'note' no longer accepts None in AGGREGATE 'app.Order'" in output
+
+    def test_an_item_type_that_drops_none_exits_1(self, tmp_path):
+        code, output = self._diff(
+            tmp_path, _tags_ir(list[str | None]), _tags_ir(list[str])
+        )
+        assert code == 1
+        assert "Field 'tags' no longer accepts None as an item" in output
 
 
 class TestDiffRefusesRemovalVersionWrittenAsANumber:

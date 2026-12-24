@@ -431,19 +431,25 @@ def _std(type_name: str = "String", **extra: object) -> dict:
     return {"kind": "standard", "type": type_name, **extra}
 
 
+def _with_order(fields: dict, options: dict | None = None, **ir: object) -> dict:
+    """Return an IR whose only aggregate is ``app.Order`` with *fields*."""
+    cluster = _make_cluster("Order", fields=fields, options=options)
+    return _minimal_ir(clusters={"app.Order": cluster}, **ir)
+
+
+def _with_event(fields: dict, **ir: object) -> dict:
+    """Return an IR whose only event is ``app.OrderPlaced`` with *fields*."""
+    event = _make_event("OrderPlaced", "app.OrderPlaced", fields=fields)
+    cluster = _make_cluster("Order", events={"app.OrderPlaced": event})
+    return _minimal_ir(clusters={"app.Order": cluster}, **ir)
+
+
 class TestClassifyFieldRename:
     def test_declared_rename_is_safe_not_remove_add(self):
-        left = _minimal_ir(
-            clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
+        report = _run(
+            _with_event({"name": _std()}),
+            _with_event({"customer_name": _std(renamed_from=["name"])}),
         )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order", fields={"customer_name": _std(renamed_from=["name"])}
-                )
-            }
-        )
-        report = _run(left, right)
 
         assert report.is_breaking is False
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
@@ -455,122 +461,396 @@ class TestClassifyFieldRename:
 
     def test_required_field_rename_is_still_safe(self):
         """The alias resolves old payloads, so a rename to a required field is not a 'required field added without default'."""
-        left = _minimal_ir(
-            clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
+        report = _run(
+            _with_event({"name": _std()}),
+            _with_event({"customer_name": _std(required=True, renamed_from=["name"])}),
         )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order",
-                    fields={
-                        "customer_name": _std(required=True, renamed_from=["name"])
-                    },
-                )
-            }
-        )
-        report = _run(left, right)
         assert report.is_breaking is False
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
 
     def test_rename_without_matching_alias_is_still_breaking(self):
-        left = _minimal_ir(
-            clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
+        report = _run(
+            _with_event({"name": _std()}), _with_event({"customer_name": _std()})
         )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster("Order", fields={"customer_name": _std()})
-            }
-        )
-        report = _run(left, right)
         assert report.is_breaking is True
         assert "field_removed" in {c.change_type for c in report.breaking_changes}
         assert "field_renamed" not in {c.change_type for c in report.safe_changes}
 
     def test_alias_naming_a_still_present_field_is_not_a_rename(self):
         """renamed_from must name a removed field, so an alias of a field that still exists makes a plain addition."""
-        left = _minimal_ir(
-            clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
+        report = _run(
+            _with_event({"name": _std()}),
+            _with_event({"name": _std(), "customer_name": _std(renamed_from=["name"])}),
         )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order",
-                    fields={
-                        "name": _std(),
-                        "customer_name": _std(renamed_from=["name"]),
-                    },
-                )
-            }
-        )
-        report = _run(left, right)
         assert "field_renamed" not in {c.change_type for c in report.safe_changes}
         assert "optional_field_added" in {c.change_type for c in report.safe_changes}
 
     def test_multiple_aliases_one_matches_removed_field(self):
-        left = _minimal_ir(
-            clusters={"app.Order": _make_cluster("Order", fields={"name": _std()})}
+        report = _run(
+            _with_event({"name": _std()}),
+            _with_event({"customer_name": _std(renamed_from=["ancient", "name"])}),
         )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order",
-                    fields={"customer_name": _std(renamed_from=["ancient", "name"])},
-                )
-            }
-        )
-        report = _run(left, right)
         assert report.is_breaking is False
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
 
-    def test_renamed_field_on_event_is_safe(self):
-        left_event = _make_event(
-            "OrderPlaced", "app.OrderPlaced", fields={"name": _std()}
+    def test_renamed_field_on_an_event_sourced_aggregate_is_safe(self):
+        """An event-sourced aggregate saves events, so no stored name applies."""
+        report = _run(
+            _with_order({"name": _std()}, _es_options(), ir_version="0.5.0"),
+            _with_order(
+                {"customer_name": _std(renamed_from=["name"])},
+                _es_options(),
+                ir_version="0.5.0",
+            ),
         )
-        right_event = _make_event(
-            "OrderPlaced",
-            "app.OrderPlaced",
-            fields={"customer_name": _std(renamed_from=["name"])},
-        )
-        left = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order", events={"app.OrderPlaced": left_event}
-                )
-            }
-        )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order", events={"app.OrderPlaced": right_event}
-                )
-            }
-        )
-        report = _run(left, right)
-        assert report.is_breaking is False
+        assert report.breaking_changes == []
         assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
+
+    def test_renamed_field_on_an_aggregate_whose_model_keeps_the_name_is_safe(self):
+        left = _with_order({"name": _std()}, ir_version="0.5.0")
+        right = _with_order(
+            {"customer_name": _std(renamed_from=["name"])}, ir_version="0.5.0"
+        )
+        right["clusters"]["app.Order"]["database_models"] = {
+            "app.OrderModel": {
+                "element": "app.Order",
+                "element_type": "DATABASE_MODEL",
+                "fields": {},
+                "fqn": "app.OrderModel",
+                "name": "OrderModel",
+                "part_of": "app.Order",
+                "stored_names": {"customer_name": "name"},
+            }
+        }
+        report = _run(left, right)
+        assert report.breaking_changes == []
+        assert sorted(c.change_type for c in report.safe_changes) == [
+            "element_added",
+            "field_renamed",
+        ]
+        assert any(
+            "its stored name is unchanged" in c.message for c in report.safe_changes
+        )
 
     def test_rename_with_type_change_is_breaking(self):
         """An old payload's value cannot satisfy the new type, so a rename that also changes the type is breaking."""
-        left = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster("Order", fields={"amount": _std("Integer")})
-            }
+        report = _run(
+            _with_event({"amount": _std("Integer")}),
+            _with_event({"total": _std("Float", renamed_from=["amount"])}),
         )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order",
-                    fields={"total": _std("Float", renamed_from=["amount"])},
-                )
-            }
-        )
-        report = _run(left, right)
         assert report.is_breaking is True
         change = report.breaking_changes[0]
         assert change.change_type == "field_type_changed"
         assert "amount" in change.message and "total" in change.message
         assert "Integer" in change.message and "Float" in change.message
         assert "field_renamed" not in {c.change_type for c in report.safe_changes}
+
+    def test_rename_that_drops_none_is_breaking(self):
+        report = _run(
+            _with_event({"name": _std(nullable=True)}),
+            _with_event({"customer_name": _std(renamed_from=["name"])}),
+        )
+        assert report.safe_changes == []
+        assert [(c.change_type, c.field_name) for c in report.breaking_changes] == [
+            ("field_made_non_nullable", "name")
+        ]
+        assert "customer_name" in report.breaking_changes[0].message
+
+    def test_rename_that_adds_none_is_safe(self):
+        report = _run(
+            _with_event({"name": _std()}),
+            _with_event({"customer_name": _std(nullable=True, renamed_from=["name"])}),
+        )
+        assert report.breaking_changes == []
+        assert [c.change_type for c in report.safe_changes] == [
+            "field_renamed",
+            "field_made_nullable",
+        ]
+
+
+class TestClassifyNullability:
+    """A field that starts or stops accepting ``None``."""
+
+    def test_an_added_none_is_safe_and_breaks_old_readers(self):
+        report = _run(
+            _with_order({"note": _std()}), _with_order({"note": _std(nullable=True)})
+        )
+        assert report.is_breaking is False
+        (change,) = report.safe_changes
+        assert (change.change_type, change.field_name, change.forward_safe) == (
+            "field_made_nullable",
+            "note",
+            False,
+        )
+        assert report.avro_verdict == "BACKWARD"
+
+    def test_a_dropped_none_is_breaking(self):
+        report = _run(
+            _with_order({"note": _std(nullable=True)}), _with_order({"note": _std()})
+        )
+        assert report.safe_changes == []
+        (change,) = report.breaking_changes
+        assert (change.change_type, change.field_name) == (
+            "field_made_non_nullable",
+            "note",
+        )
+        assert change.message == (
+            "Field 'note' no longer accepts None in AGGREGATE 'app.Order'"
+        )
+
+    def test_a_dropped_none_on_the_items_is_breaking(self):
+        left = {"kind": "list", "content_type": "String", "content_nullable": True}
+        right = {"kind": "list", "content_type": "String"}
+        report = _run(_with_order({"tags": left}), _with_order({"tags": right}))
+        (change,) = report.breaking_changes
+        assert change.change_type == "field_made_non_nullable"
+        assert "no longer accepts None as an item" in change.message
+
+        widened = _run(_with_order({"tags": right}), _with_order({"tags": left}))
+        assert widened.breaking_changes == []
+        assert [c.change_type for c in widened.safe_changes] == ["field_made_nullable"]
+
+    def test_a_dropped_none_wins_over_an_added_one(self):
+        left = {"kind": "list", "content_type": "String", "content_nullable": True}
+        right = {"kind": "list", "content_type": "String", "nullable": True}
+        report = _run(_with_order({"tags": left}), _with_order({"tags": right}))
+        assert [c.change_type for c in report.breaking_changes] == [
+            "field_made_non_nullable"
+        ]
+        assert report.safe_changes == []
+
+    @pytest.mark.parametrize(
+        ("left", "right"),
+        [
+            (_std("String", nullable=True), _std("Integer")),
+            (_std("String"), _std("Integer", nullable=True)),
+            (
+                _std("Decimal", precision=10, scale=2, nullable=True),
+                _std("Decimal", precision=10, scale=4),
+            ),
+        ],
+    )
+    def test_a_type_or_decimal_change_wins(self, left, right):
+        report = _run(_with_order({"amount": left}), _with_order({"amount": right}))
+        assert [c.change_type for c in report.breaking_changes] == [
+            "field_type_changed"
+        ]
+        assert report.safe_changes == []
+
+    def test_a_widened_decimal_hides_a_dropped_none(self):
+        report = _run(
+            _with_order(
+                {"amount": _std("Decimal", precision=10, scale=2, nullable=True)}
+            ),
+            _with_order({"amount": _std("Decimal", precision=12, scale=2)}),
+        )
+        assert report.breaking_changes == []
+        assert [c.change_type for c in report.safe_changes] == [
+            "field_precision_widened"
+        ]
+
+    @pytest.mark.parametrize("section", ["value_objects", "commands"])
+    def test_other_elements_follow_the_same_rule(self, section):
+        def build(field: dict) -> dict:
+            entry = _make_command("Thing", "app.Thing", fields={"note": field})
+            cluster = _make_cluster("Order", **{section: {"app.Thing": entry}})
+            return _minimal_ir(clusters={"app.Order": cluster})
+
+        narrowed = _run(build(_std(nullable=True)), build(_std()))
+        assert [(c.change_type, c.element_fqn) for c in narrowed.breaking_changes] == [
+            ("field_made_non_nullable", "app.Thing")
+        ]
+        assert narrowed.avro_verdict == "FORWARD"
+
+        widened = _run(build(_std()), build(_std(nullable=True)))
+        assert widened.breaking_changes == []
+        assert widened.avro_verdict == "BACKWARD"
+
+    def test_an_upcaster_covers_a_dropped_none(self):
+        left = _with_event({"note": _std(nullable=True)})
+        right = _with_event(
+            {"note": _std()},
+            upcasters={"OrderPlaced": [{"from_version": 1, "to_version": 2}]},
+        )
+        event = right["clusters"]["app.Order"]["events"]["app.OrderPlaced"]
+        event["__version__"] = 2
+        event["__type__"] = "Test.OrderPlaced.v2"
+        report = _run(left, right)
+        mitigated = [
+            c for c in report.safe_changes if c.change_type == "field_made_non_nullable"
+        ]
+        assert [c.mitigated_by for c in mitigated] == ["upcaster OrderPlaced v1->v2"]
+        assert report.is_breaking is False
+
+
+class TestClassifyAcrossIRVersions:
+    """A baseline from before 0.5.0 records other types and no ``nullable``."""
+
+    @staticmethod
+    def _report(
+        left: dict,
+        right: dict,
+        identity_type: str | None = "string",
+        versions: tuple[object, str] = ("0.4.0", "0.5.0"),
+    ) -> CompatibilityReport:
+        old = _with_order({"field": left}, ir_version=versions[0])
+        old["domain"]["identity_type"] = identity_type
+        return _run(old, _with_order({"field": right}, ir_version=versions[1]))
+
+    @pytest.mark.parametrize(
+        ("left", "right", "identity_type"),
+        [
+            ({"kind": "text", "type": "Text"}, "String", "string"),
+            ({"kind": "status", "type": "Status"}, "String", "string"),
+            ({"kind": "identifier", "type": "Identifier"}, "String", "string"),
+            ({"kind": "identifier", "type": "Identifier"}, "String", "integer"),
+        ],
+    )
+    def test_a_type_stored_the_same_way_records_nothing(
+        self, left, right, identity_type
+    ):
+        report = self._report(
+            {**left, "required": True}, _std(right, required=True), identity_type
+        )
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
+    @pytest.mark.parametrize(
+        ("identity_type", "stored"),
+        [
+            ("string", "String"),
+            (None, "String"),
+            ("integer", "Integer"),
+            ("uuid", "UUID"),
+        ],
+    )
+    def test_an_identity_maps_by_the_identity_type(self, identity_type, stored):
+        left = {"kind": "identifier", "type": "Identifier", "identifier": True}
+        report = self._report(left, _std(stored, identifier=True), identity_type)
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
+    def test_an_integer_identity_declared_as_str_is_breaking(self):
+        left = {"kind": "identifier", "type": "Identifier", "identifier": True}
+        report = self._report(left, _std(identifier=True), "integer")
+        (change,) = report.breaking_changes
+        assert change.change_type == "field_type_changed"
+        assert "Integer" in change.message and "String" in change.message
+
+    @pytest.mark.parametrize("text_on_the_left", [True, False])
+    def test_two_older_irs_compare_the_recorded_types(self, text_on_the_left):
+        sides = [{"kind": "text", "type": "Text"}, _std()]
+        if not text_on_the_left:
+            sides.reverse()
+        report = self._report(*sides, versions=("0.4.0", "0.4.0"))
+        assert [c.change_type for c in report.breaking_changes] == [
+            "field_type_changed"
+        ]
+
+    def test_a_string_identity_keeps_its_type_in_an_integer_domain(self):
+        report = self._report(_std(identifier=True), _std(identifier=True), "integer")
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
+    @pytest.mark.parametrize("kind", ["standard", "value_object_list"])
+    def test_a_required_field_that_accepts_none_reads_as_made_nullable(self, kind):
+        """The older entry of a required ``str | None`` equals that of ``str``."""
+        entry = {"kind": kind, "type": "String", "required": True}
+        report = self._report(entry, {**entry, "nullable": True})
+        assert report.breaking_changes == []
+        assert [c.change_type for c in report.safe_changes] == ["field_made_nullable"]
+
+    def test_equal_entries_of_a_projection_that_drop_none_are_breaking(self):
+        def build(ir_version: str) -> dict:
+            group = {"projection": {"fields": {"note": _std()}, "options": {}}}
+            return _minimal_ir(
+                projections={"app.Summary": group}, ir_version=ir_version
+            )
+
+        left, right = build("0.4.0"), build("0.5.0")
+        diff = diff_ir(left, right)
+        assert diff["summary"]["has_changes"] is False
+        report = classify_changes(diff, left, right)
+        assert [(c.change_type, c.element_fqn) for c in report.breaking_changes] == [
+            ("field_made_non_nullable", "app.Summary")
+        ]
+
+    @pytest.mark.parametrize("version", [None, "0.4.0", "draft"])
+    def test_a_baseline_with_no_usable_version_counts_as_older(self, version):
+        report = self._report(
+            {"kind": "text", "type": "Text"},
+            _std(nullable=True),
+            versions=(version, "0.5.0"),
+        )
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
+    def test_an_optional_field_that_becomes_non_nullable_is_breaking(self):
+        """The two entries are equal, so the raw diff is empty."""
+        left = _with_order({"note": _std()}, ir_version="0.4.0")
+        right = _with_order({"note": _std()}, ir_version="0.5.0")
+        diff = diff_ir(left, right)
+        assert diff["summary"]["has_changes"] is False
+        report = classify_changes(diff, left, right)
+        assert [(c.change_type, c.field_name) for c in report.breaking_changes] == [
+            ("field_made_non_nullable", "note")
+        ]
+        assert report.safe_changes == []
+
+    @pytest.mark.parametrize(
+        ("left", "right"),
+        [
+            (_std(), _std(nullable=True)),
+            (_std(default="new"), _std(default="new")),
+            (_std(default="new"), _std(default="new", nullable=True)),
+            (_std(required=True), _std(required=True)),
+            (_std(identifier=True), _std(identifier=True)),
+            ({"kind": "has_many", "target": "a.B"}, {"kind": "has_many"}),
+            ({"kind": "reference", "target": "a.B"}, {"kind": "reference"}),
+            (
+                {"kind": "value_object_list", "required": True},
+                {"kind": "value_object_list", "required": True},
+            ),
+            ({"kind": "value_object_list"}, {"kind": "value_object_list"}),
+            (
+                {"kind": "list", "content_type": "String"},
+                {
+                    "kind": "list",
+                    "content_type": "String",
+                    "nullable": True,
+                    "content_nullable": True,
+                },
+            ),
+            (
+                {"kind": "dict", "type": "Dict"},
+                {"kind": "standard", "type": "Dict", "nullable": True},
+            ),
+            (
+                {"kind": "custom", "type": "Money", "required": True},
+                {"kind": "standard", "type": "Money", "required": True},
+            ),
+        ],
+    )
+    def test_a_field_whose_meaning_is_unchanged_records_nothing(self, left, right):
+        report = self._report(left, right)
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
+    def test_a_newer_baseline_gets_no_nullability_check(self):
+        report = self._report(_std(nullable=True), _std(), versions=("0.5.0", "0.4.0"))
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
+    def test_a_renamed_event_field_compares_its_stored_type(self):
+        report = _run(
+            _with_event({"note": {"kind": "text", "type": "Text"}}, ir_version="0.4.0"),
+            _with_event(
+                {"remark": _std(nullable=True, renamed_from=["note"])},
+                ir_version="0.5.0",
+            ),
+        )
+        assert report.breaking_changes == []
+        assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
 
 
 class TestContractFieldRename:

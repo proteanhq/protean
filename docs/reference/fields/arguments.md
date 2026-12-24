@@ -453,7 +453,19 @@ When a stored `OrderPlaced` payload carries the old `name` key, Protean loads
 the value into `customer_name`. If a payload carries both keys, Protean keeps
 the value under the current name. Protean drops any stale alias keys. Protean
 also writes the rename into the IR, so `protean ir diff` reports a safe
-`field_renamed` change instead of a breaking remove + add. On an event, a
+`field_renamed` change instead of a breaking remove + add on a command, an
+event, a value object, or an event-sourced aggregate and its entities. On any
+other aggregate and its entities, and on a projection, a field with a column is
+safe to rename only when the element has a database model and each of its
+database models keeps the [stored name](../compatibility/index.md#stored-names).
+The rename can still be breaking when only one of the two IRs holds one of the
+element's database models, because the check compares that model with the
+field's default stored name in the other IR.
+A field annotated with
+child entities, such as `items: list[Item]`, has no column, so its rename is safe
+there too. The IR does not record a `renamed_from` passed to `HasOne()` or
+`HasMany()`, so `protean ir diff` reports that rename as a breaking
+`field_removed`. On an event, a
 rename that moves a Protobuf field number within one `__version__` is also
 reported as a breaking `field_number_changed` change. The generated Avro
 schema carries an `aliases` entry, so an external Avro consumer resolves the

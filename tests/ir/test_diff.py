@@ -202,6 +202,29 @@ class TestDiffFields:
         assert field_change["max_length"] == {"left": 100, "right": 200}
 
 
+class TestDiffFieldsAcrossIRVersions:
+    def test_the_raw_delta_shows_what_the_two_irs_record(self):
+        """Only the classifier and the contract check read the stored form."""
+        old = {"kind": "text", "type": "Text"}
+        new = {"kind": "standard", "type": "String", "nullable": True}
+        left = _minimal_ir(
+            clusters={"app.Order": _make_cluster("Order", fields={"note": old})},
+            ir_version="0.4.0",
+        )
+        right = _minimal_ir(
+            clusters={"app.Order": _make_cluster("Order", fields={"note": new})},
+            ir_version="0.5.0",
+        )
+
+        delta = diff_ir(left, right)["clusters"]["changed"]["app.Order"]
+        changed = delta["aggregate"]["fields"]["changed"]["note"]
+        assert changed == {
+            "kind": {"left": "text", "right": "standard"},
+            "type": {"left": "Text", "right": "String"},
+            "nullable": {"left": None, "right": True},
+        }
+
+
 class TestDiffClusterSubsections:
     def test_added_event(self):
         event = _make_event("OrderPlaced", "app.OrderPlaced")

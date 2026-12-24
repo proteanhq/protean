@@ -331,8 +331,9 @@ and type as on command handlers.
 ### Other Cluster Elements
 
 `application_services`, `repositories`, and `database_models` carry base
-attributes plus `part_of`. Database models additionally carry `database` and
-`schema_name`. A database model that declares `Index.from_sql` entries carries
+attributes plus `part_of`. Database models additionally carry `element`. They
+carry `database` and `schema_name` only when the model sets them. `element` is the FQN of the aggregate or entity
+that the model stores, and `part_of` is the FQN of the cluster's aggregate. A database model that declares `Index.from_sql` entries carries
 an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and
 `name` when the declaration gives one. The aggregate, entity and projection
 entries list only portable indexes.
@@ -340,9 +341,20 @@ entries list only portable indexes.
 A database model whose stored names differ from the defaults carries a
 `stored_names` map. Each key is a domain name, such as `name` or
 `address__street`, and each value is the stored name. The map holds only the
-entries that a rename, a `referenced_as` or a `via` changes, sorted by key,
-such as `{"name": "full_name"}`. The key is absent when no stored name
-differs.
+names that differ from the defaults, sorted by key, such as
+`{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such
+a name. The default name of the link to a parent is `<parent>_<identifier>`, such
+as `order_id`. A child field declared by annotation, when no other field holds the
+child, gives the link another name in two cases:
+
+- The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")`
+  gives `{"order_id": "parent_ref"}` on the model of `Item`.
+- The field sets no `via`, and the parent's identifier is not `id`. An `Order`
+  with the identifier `order_code` gives `{"order_order_code": "order_id"}`.
+
+When several fields hold one child, the map holds at most one of their links.
+
+The key is absent when no stored name differs.
 
 ### Method Edges
 
@@ -659,7 +671,8 @@ local read-side operations, not cross-context messages. Format:
 **Query handlers** have standard handler maps keyed by query `__type__`.
 
 **Database models** registered with `part_of` naming the projection have the
-shape of a cluster's database models, with `part_of` set to the projection FQN.
+shape of a cluster's database models, with `part_of` and `element` set to the
+projection FQN.
 The `database_models` key is absent when the projection has no database model.
 
 ---

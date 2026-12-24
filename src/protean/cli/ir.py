@@ -283,12 +283,26 @@ def _echo_diff(
         typer.echo(_render_text(result, report), nl=False)
 
 
+def _nothing_to_report(
+    result: dict[str, Any], report: CompatibilityReport | None
+) -> bool:
+    """Return whether the diff, the contracts and the report are all empty.
+
+    Two equal entries can still differ in meaning, when an older schema version
+    records one of them. The raw diff is then empty and the report is not.
+    """
+    summary = result.get("summary", {})
+    if summary.get("has_changes", False) or summary.get("has_breaking_changes", False):
+        return False
+    return report is None or not (report.breaking_changes or report.safe_changes)
+
+
 def _exit_for_diff(
     result: dict[str, Any], report: CompatibilityReport, config: CompatConfig
 ) -> NoReturn:
     """Exit with the CI exit code the diff and the strictness setting call for."""
     summary = result.get("summary", {})
-    if not summary.get("has_changes", False):
+    if _nothing_to_report(result, report):
         raise typer.Exit(code=EXIT_OK)
     elif report.is_breaking:
         if config.strictness == "warn":
@@ -458,12 +472,11 @@ def _print_diff_text(
     ``report`` is the classification over every persisted element. Without it,
     the only breaking changes printed are those to published-event contracts.
     """
-    summary = result.get("summary", {})
-
-    if not summary.get("has_changes", False):
+    if _nothing_to_report(result, report):
         print("[green]No changes detected.[/green]")
         return
 
+    summary = result.get("summary", {})
     _print_diff_header(summary)
 
     # Breaking changes come from the published-event contract diff and from

@@ -26,12 +26,17 @@ pytestmark = pytest.mark.no_test_domain
 _V020_SCHEMA = SCHEMA_PATH.parent.parent / "v0.2.0" / "schema.json"
 
 
-def _build(**fields: Any) -> dict[str, Any]:
+def _build(event_sourced: bool = False, **fields: Any) -> dict[str, Any]:
     """Build the IR of a domain with one aggregate ``Account`` holding *fields*."""
     domain = Domain(name="Decimals")
     try:
         domain.register(
-            type("Account", (Aggregate,), {"__module__": __name__, **fields})
+            type(
+                "Account",
+                (Aggregate,),
+                {"__module__": __name__, **fields},
+                event_sourced=event_sourced,
+            )
         )
         domain.init(traverse=False)
         return IRBuilder(domain).build()
@@ -734,18 +739,33 @@ class TestDiff:
     )
     def test_rename_with_a_breaking_shape_change_is_breaking(self, renamed, delta):
         report = _report(
-            _build(x=Decimal(precision=19, scale=2)),
-            _build(amount=Decimal(renamed_from="x", **renamed)),
+            _build(event_sourced=True, x=Decimal(precision=19, scale=2)),
+            _build(event_sourced=True, amount=Decimal(renamed_from="x", **renamed)),
         )
 
         assert _kinds(report.breaking_changes) == ["field_type_changed"]
         assert "field_renamed" not in _kinds(report.safe_changes)
         assert f"({delta})" in report.breaking_changes[0].message
 
+    def test_rename_of_a_saved_field_reports_the_shape_and_the_stored_name(self):
+        report = _report(
+            _build(x=Decimal(precision=19, scale=2)),
+            _build(amount=Decimal(precision=10, scale=2, renamed_from="x")),
+        )
+
+        assert _kinds(report.breaking_changes) == [
+            "field_type_changed",
+            "stored_name_changed",
+        ]
+        assert report.safe_changes == []
+
     def test_rename_that_widens_precision_reports_both(self):
         report = _report(
-            _build(x=Decimal(precision=10, scale=2)),
-            _build(amount=Decimal(precision=19, scale=2, renamed_from="x")),
+            _build(event_sourced=True, x=Decimal(precision=10, scale=2)),
+            _build(
+                event_sourced=True,
+                amount=Decimal(precision=19, scale=2, renamed_from="x"),
+            ),
         )
 
         assert report.breaking_changes == []
@@ -756,8 +776,11 @@ class TestDiff:
 
     def test_rename_that_keeps_the_shape_is_a_plain_rename(self):
         report = _report(
-            _build(x=Decimal(precision=19, scale=2)),
-            _build(amount=Decimal(precision=19, scale=2, renamed_from="x")),
+            _build(event_sourced=True, x=Decimal(precision=19, scale=2)),
+            _build(
+                event_sourced=True,
+                amount=Decimal(precision=19, scale=2, renamed_from="x"),
+            ),
         )
 
         assert report.breaking_changes == []

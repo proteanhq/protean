@@ -338,13 +338,9 @@ def _check_compat_single(
             c for c in report.breaking_changes if not config.is_excluded(c.element_fqn)
         ]
 
-    summary = result.get("summary", {})
-    if not summary.get("has_changes", False):
-        return True
-
-    has_breaking = report.is_breaking or summary.get("has_breaking_changes", False)
-
-    if has_breaking:
+    # Two equal entries can still break, when an older schema version records them
+    # with another meaning. The raw diff omits that break, and the report holds it.
+    if report.is_breaking or result["summary"].get("has_breaking_changes", False):
         return _report_breaking(domain_module, result, report, config)
 
     return True
