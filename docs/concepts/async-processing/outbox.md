@@ -56,8 +56,8 @@ Three things happen, in order:
 any events it raised are written to the outbox table *within the same
 transaction* as the aggregate state. If the transaction rolls back,
 both disappear together; if it commits, both are durable. An asynchronous
-command whose handler uses a stream subscription is written to the outbox too.
-Its row commits with the transaction that submitted the command. Outside a
+command is written to the outbox too when a stream subscription reads its stream
+category. Its row commits with the transaction that submitted the command. Outside a
 transaction, the row commits on its own before `domain.process()` returns.
 
 **2. Outbox processing.** The `OutboxProcessor` runs as part of the

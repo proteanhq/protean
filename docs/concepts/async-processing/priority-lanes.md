@@ -121,8 +121,8 @@ The resolved priority is stored in two places:
    backfill) to publish to.
 
 Lanes route every message that goes through the outbox. An asynchronous command
-goes through the outbox when its handler uses a stream subscription. Any other
-command has no lane. Its priority reaches the lanes through the events its
+goes through the outbox when a stream subscription reads its stream category. Any
+other command has no lane. Its priority reaches the lanes through the events its
 handler raises.
 
 ---
