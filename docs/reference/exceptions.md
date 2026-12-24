@@ -64,7 +64,6 @@ Protean raises it in these cases:
 - Code changes an identifier that is already set.
 - An aggregate raises an event before the database has assigned its identifier.
 - Code commits or rolls back a Unit of Work that is not in progress.
-- The SQL event store cannot join or repeat a Unit of Work's transaction.
 
 **What to do:** Correct the calling code. The message names the operation.
 
@@ -129,6 +128,8 @@ describes.
 - The database commit fails for a reason other than a version conflict.
 - A nested Unit of Work called `rollback()` without an exception.
 - Another domain's context is active.
+- Code commits a Unit of Work again after a failed commit in which the SQL event
+  store wrote its messages.
 - After the commit, publishing to a broker, a synchronous event handler or a
   deferred command fails.
 
