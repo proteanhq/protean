@@ -2668,7 +2668,8 @@ objects.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">286</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">285</span>
+<span class="normal">286</span>
 <span class="normal">287</span>
 <span class="normal">288</span>
 <span class="normal">289</span>
@@ -2823,11 +2824,12 @@ objects.</p>
     <span class="k">else</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">root_path</span> <span class="o">=</span> <span class="n">root_path</span>
 
-    <span class="n">caller_frame</span> <span class="o">=</span> <span class="n">inspect</span><span class="o">.</span><span class="n">stack</span><span class="p">()[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="c1"># ``inspect.stack()`` reads the source of every frame on the stack.</span>
+    <span class="n">caller_frame</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">_getframe</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
     <span class="c1"># This file already ran, also when ``sys.modules`` holds no module from</span>
     <span class="c1"># it, as after IPython's ``%run`` or ``runpy.run_path()``.</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">_created_in</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">caller_frame</span><span class="o">.</span><span class="n">filename</span><span class="p">)</span>
-    <span class="n">caller_module</span> <span class="o">=</span> <span class="n">caller_frame</span><span class="o">.</span><span class="n">frame</span><span class="o">.</span><span class="n">f_globals</span><span class="p">[</span><span class="s2">"__name__"</span><span class="p">]</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_created_in</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">caller_frame</span><span class="o">.</span><span class="n">f_code</span><span class="o">.</span><span class="n">co_filename</span><span class="p">)</span>
+    <span class="n">caller_module</span> <span class="o">=</span> <span class="n">caller_frame</span><span class="o">.</span><span class="n">f_globals</span><span class="p">[</span><span class="s2">"__name__"</span><span class="p">]</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_created_by</span> <span class="o">=</span> <span class="n">folders</span><span class="o">.</span><span class="n">record_module_load</span><span class="p">(</span><span class="n">caller_module</span><span class="p">)</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span> <span class="k">if</span> <span class="n">name</span> <span class="k">else</span> <span class="n">caller_module</span>
 

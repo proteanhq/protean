@@ -53,11 +53,12 @@ def __init__(
     else:
         self.root_path = root_path
 
-    caller_frame = inspect.stack()[1]
+    # ``inspect.stack()`` reads the source of every frame on the stack.
+    caller_frame = sys._getframe(1)
     # This file already ran, also when ``sys.modules`` holds no module from
     # it, as after IPython's ``%run`` or ``runpy.run_path()``.
-    self._created_in: str = os.path.realpath(caller_frame.filename)
-    caller_module = caller_frame.frame.f_globals["__name__"]
+    self._created_in: str = os.path.realpath(caller_frame.f_code.co_filename)
+    caller_module = caller_frame.f_globals["__name__"]
     self._created_by = folders.record_module_load(caller_module)
     self.name = name if name else caller_module
 
