@@ -32,7 +32,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Change the value type of a `List`, `Set` or `Dict` field or a value-object collection | **Breaking** (`field_type_changed`) |
 | Remove a `List`, `Set` or `Dict` field's value type | **Breaking** (`field_type_changed`) |
 | Make a field, or the items of a collection field, accept `None` | Safe (`field_made_nullable`) |
-| Stop a field, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape | **Breaking** (`field_made_non_nullable`) |
+| Stop a field other than a `Reference`, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape | **Breaking** (`field_made_non_nullable`) |
 | Remove an element | **Breaking** |
 | Add a new element | Safe |
 | Visibility public to internal | **Breaking** |
@@ -66,9 +66,10 @@ numbers, and the check does not report it.
 A saved element is an aggregate, an entity of an aggregate, or a projection.
 An aggregate that is event-sourced in either IR, and its entities, are not
 saved elements. A repository reads a saved element by the stored name of each
-field. The stored name is the column in a table or the key in a document. By
-default, it is the field's own name. For a `Reference` field, the default is the
-column that holds the link, such as `order_id` for the field `order`. A
+field. The stored name is the column in a table or the key in a document. It is
+the field's `referenced_as` when that is set, and the field's own name
+otherwise. A `Reference` field with no `referenced_as` is stored under the name
+of its link, such as `order_id` for the field `order`. A
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column)
 can give a field another stored name. A `HasOne` or `HasMany` field has no
 stored name, so a rename with `renamed_from` is a safe `field_renamed`.
@@ -89,12 +90,12 @@ without `renamed_from` is also a breaking `field_removed` on the value object.
 The check compares each database model of the element separately. When one model
 keeps the stored name and another changes it, the report holds a safe
 `field_renamed` entry and a breaking `stored_name_changed` entry that names the
-second model. A database model that only one IR holds is compared with the
-default stored names.
+second model. A database model that only one IR holds is compared with the names
+that the fields have with no `referenced_as` and no database model.
 
 The IR records a field's `referenced_as` in the `stored_names` map of a database
 model. On an element with no database model, the check does not see
-`referenced_as`.
+`referenced_as` and compares the names that the fields have without it.
 
 A new stored name does not change an Avro schema, which holds the field's own
 name. So `stored_name_changed` lowers the Avro verdict only when the field is
@@ -103,7 +104,8 @@ also renamed. The verdict then follows the rename.
 ### Fields that accept `None`
 
 The check compares whether a field accepts `None`, and whether the items of a
-collection field accept `None`.
+collection field accept `None`. The IR does not record whether a `Reference`
+field accepts `None`, so the check reports no `None` change for it.
 
 | From | To | Classification |
 |------|----|----------------|

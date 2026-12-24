@@ -1175,12 +1175,10 @@ class CompatibilityChange:
     mitigated_by: str | None = None
     # ``backward_safe`` and ``forward_safe`` override the Avro safety that
     # ``_AVRO_CHANGE_SAFETY`` gives the change type. ``None`` means the table
-    # default applies. A producer sets one only where safety depends on the field
-    # and the change type does not fix it. ``field_removed`` and ``field_renamed``
-    # set ``forward_safe``, which depends on the old field's optionality. For an
-    # added required field, the producer sets ``backward_safe=False`` when Avro
-    # cannot emit the field's default. Avro cannot emit a callable default, or a
-    # Decimal default that the field's Avro decimal type cannot hold.
+    # default applies. An entry whose safety depends on the field sets them. An
+    # added required field sets ``backward_safe=False`` when Avro cannot emit the
+    # field's default. Avro cannot emit a callable default, or a Decimal default
+    # that the field's Avro decimal type cannot hold.
     backward_safe: bool | None = None
     forward_safe: bool | None = None
     # The field the entry is about. Only the change types about one field set
@@ -1207,8 +1205,9 @@ _AVRO_CHANGE_SAFETY: dict[str, tuple[bool, bool]] = {
     "optional_field_added": (True, True),
     "required_field_with_default_added": (True, True),
     "required_field_added": (False, True),
-    # Removing or renaming a field is backward-safe. A new reader ignores the
-    # absent old field. A rename resolves through the emitted Avro ``aliases``.
+    # A new reader ignores a removed field. It reads a renamed field through the
+    # emitted Avro ``aliases``, which hold the names in ``renamed_from``. A rename
+    # found by its stored name alone has no alias and sets its backward safety.
     # Forward safety depends on the old field and is set per change. The table
     # default is False. A change with ``forward_safe`` unset then counts as
     # forward-incompatible.
@@ -1222,8 +1221,9 @@ _AVRO_CHANGE_SAFETY: dict[str, tuple[bool, bool]] = {
     # Avro reads a plain type as a union with ``null``, and never the reverse.
     "field_made_nullable": (True, False),
     "field_made_non_nullable": (False, True),
-    # An Avro schema names each field by its domain name. A rename that moves the
-    # stored name sets both values per change.
+    # An Avro schema names each field by its domain name. When an element's own
+    # field is renamed and no database model keeps its stored name, the entry sets
+    # both values.
     "stored_name_changed": (True, True),
     "type_string_changed": (False, False),
     # Visibility flips change the publication contract and leave the payload

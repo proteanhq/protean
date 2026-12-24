@@ -87,7 +87,7 @@ class StoredNameDiff:
 @dataclass(frozen=True)
 class _Column:
     key: str  # The key in a database model's ``stored_names``.
-    default: str  # The stored name when no database model renames the column.
+    default: str  # The stored name when ``stored_names`` has no such key.
     path: str  # The name a report gives the field.
     entry: Mapping[str, Any]
 
@@ -174,7 +174,11 @@ def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
 
 
 def _stored_field(name: str, element: StoredElement) -> _StoredField:
-    """Return the columns of a field, named as ``BaseDatabaseModel.stored_names()`` names them."""
+    """Return the columns of a field, keyed as ``BaseDatabaseModel.stored_names()`` keys them.
+
+    The default names ignore ``referenced_as``, which the IR records only in a
+    database model's ``stored_names``.
+    """
     entry = element.fields[name]
     kind = entry.get("kind")
     columns: dict[str | None, _Column] = {}

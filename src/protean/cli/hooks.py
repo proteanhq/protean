@@ -339,7 +339,7 @@ def _check_compat_single(
         ]
 
     # Two equal entries can still break, when an older schema version records them
-    # with another meaning. So the check reads the report and never the raw diff.
+    # with another meaning. The raw diff omits that break, and the report holds it.
     if report.is_breaking or result["summary"].get("has_breaking_changes", False):
         return _report_breaking(domain_module, result, report, config)
 

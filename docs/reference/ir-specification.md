@@ -331,8 +331,8 @@ and type as on command handlers.
 ### Other Cluster Elements
 
 `application_services`, `repositories`, and `database_models` carry base
-attributes plus `part_of`. Database models additionally carry `database`,
-`schema_name` and `element`. `element` is the FQN of the aggregate or entity
+attributes plus `part_of`. Database models additionally carry `element`. They
+carry `database` and `schema_name` only when the model sets them. `element` is the FQN of the aggregate or entity
 that the model stores, and `part_of` is the FQN of the cluster's aggregate. A database model that declares `Index.from_sql` entries carries
 an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and
 `name` when the declaration gives one. The aggregate, entity and projection
