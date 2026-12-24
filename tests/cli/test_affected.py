@@ -555,6 +555,8 @@ class TestMapChecks:
             (READS_MAP, {"readers": {"docs/page.md": None}}),
             (READS_MAP, {"readers": {"docs/page.md": f"{READS}::test_reads_a_page"}}),
             (READS_MAP, {"readers": {"docs/page.md": [1]}}),
+            (READS_MAP, {"readers": {"docs/page.md": [""]}}),
+            (READS_MAP, {"readers": {"docs/page.md": [["::"]]}}),
         ],
     )
     def test_a_map_of_another_shape_needs_the_full_suite(

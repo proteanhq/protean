@@ -21,6 +21,11 @@ class MapError(Exception):
     """The maps are missing, incomplete or unreadable."""
 
 
+def function_id(nodeid: str) -> str:
+    """Return a pytest node ID without its parametrize suffix."""
+    return nodeid.partition("[")[0]
+
+
 def file_of(test: str) -> str:
     """Return the file of a test function ID."""
     return test.partition("::")[0]
@@ -128,8 +133,10 @@ class TestMaps:
 
 
 def _test_ids(value: Any) -> list[str]:
-    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
-        raise TypeError("the test IDs are no list of strings")
+    if not isinstance(value, list) or not all(
+        isinstance(test, str) and "::" in test for test in value
+    ):
+        raise ValueError("the value is no list of test IDs")
     return value
 
 

@@ -10,7 +10,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import assert_never
 
-from protean.cli._map_download import download_newer_maps
+from protean.cli._map_download import contains, has_commit, newest_maps
 from protean.cli._source_changes import (
     Owner,
     OwnerKind,
@@ -178,9 +178,9 @@ def select_tests(repo: Path, base: str, map_dir: Path | None) -> Selection | Ful
     revision = resolved.stdout.decode().strip()
     try:
         if map_dir is None:
-            map_dir = repo / MAP_DIR
-            download_newer_maps(repo, map_dir)
-        maps = TestMaps(map_dir)
+            maps = newest_maps(repo, repo / MAP_DIR)
+        else:
+            maps = TestMaps(map_dir)
         _check_history(repo, maps.revision)
         return _Selector(repo, revision, maps).select()
     except (MapError, _NeedsFullSuite) as exc:
@@ -191,10 +191,9 @@ def select_tests(repo: Path, base: str, map_dir: Path | None) -> Selection | Ful
 def _check_history(repo: Path, revision: str) -> None:
     """Refuse maps that describe a commit outside the history of `HEAD`."""
     built_at = f"the maps were built at {revision[:9]}"
-    if _git(repo, "cat-file", "-e", f"{revision}^{{commit}}").returncode != 0:
+    if not has_commit(repo, revision):
         raise _NeedsFullSuite(f"{built_at}, a commit this clone does not have")
-    result = _git(repo, "merge-base", "--is-ancestor", revision, "HEAD")
-    if result.returncode != 0:
+    if not contains(repo, "HEAD", revision):
         raise _NeedsFullSuite(f"{built_at}, which is not an ancestor of HEAD")
 
 

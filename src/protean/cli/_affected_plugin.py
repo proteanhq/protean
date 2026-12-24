@@ -5,15 +5,10 @@ from typing import Any
 
 import pytest
 
-from protean.cli._test_maps import file_of
+from protean.cli._test_maps import file_of, function_id
 
 _selection = pytest.StashKey[set[str]]()
 _paths = pytest.StashKey[set[str]]()
-
-
-def function_id(nodeid: str) -> str:
-    """Return a node ID without its parametrize suffix."""
-    return nodeid.partition("[")[0]
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

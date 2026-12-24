@@ -26,8 +26,8 @@ class _Artifact:
     revision: str
 
 
-def download_newer_maps(repo: Path, map_dir: Path) -> None:
-    """Replace the maps in `map_dir` when `main` has newer ones.
+def newest_maps(repo: Path, map_dir: Path) -> TestMaps:
+    """Return the maps in `map_dir`, replaced first when `main` has newer ones.
 
     Maps that were built at the artifact's commit or later stay, and so do maps that
     were built on the current branch. Without an artifact, the maps stay too.
@@ -36,7 +36,7 @@ def download_newer_maps(repo: Path, map_dir: Path) -> None:
         MapError: The download failed, or there are neither maps nor an artifact.
     """
     try:
-        local = TestMaps(map_dir).revision
+        local = TestMaps(map_dir)
     except MapError:
         local = None
     newest = _newest_artifact()
@@ -45,11 +45,13 @@ def download_newer_maps(repo: Path, map_dir: Path) -> None:
             raise DownloadError(
                 f"{map_dir} holds no maps, and {REPOSITORY} has no {ARTIFACT} artifact"
             )
-    elif local is None or _is_older(repo, local, newest.revision):
-        try:
-            _download(newest, map_dir)
-        except OSError as exc:
-            raise DownloadError(f"writing the test maps to {map_dir} failed") from exc
+        return local
+    if local is not None and not _is_older(repo, local.revision, newest.revision):
+        return local
+    try:
+        return _download(newest, map_dir)
+    except OSError as exc:
+        raise DownloadError(f"writing the test maps to {map_dir} failed") from exc
 
 
 def _newest_artifact() -> _Artifact | None:
@@ -72,37 +74,40 @@ def _newest_artifact() -> _Artifact | None:
 
 def _is_older(repo: Path, local: str, newest: str) -> bool:
     """Whether the newest artifact should replace the maps built at `local`."""
-    if local == newest or _contains(repo, local, newest):
+    if local == newest or contains(repo, local, newest):
         return False
-    on_a_branch = _contains(repo, "HEAD", local) and not _contains(repo, newest, local)
+    on_a_branch = contains(repo, "HEAD", local) and not contains(repo, newest, local)
     # A clone that has not fetched the newest commit cannot compare the two.
-    return not (on_a_branch and _has_commit(repo, newest))
+    return not (on_a_branch and has_commit(repo, newest))
 
 
-def _has_commit(repo: Path, revision: str) -> bool:
+def has_commit(repo: Path, revision: str) -> bool:
+    """Whether the clone holds the commit."""
     cmd = ["git", "-C", str(repo), "cat-file", "-e", f"{revision}^{{commit}}"]
     return subprocess.run(cmd, capture_output=True, check=False).returncode == 0
 
 
-def _contains(repo: Path, revision: str, ancestor: str) -> bool:
+def contains(repo: Path, revision: str, ancestor: str) -> bool:
+    """Whether `ancestor` is in the history of `revision`."""
     cmd = ["git", "-C", str(repo), "merge-base", "--is-ancestor", ancestor, revision]
     return subprocess.run(cmd, capture_output=True, check=False).returncode == 0
 
 
-def _download(artifact: _Artifact, map_dir: Path) -> None:
+def _download(artifact: _Artifact, map_dir: Path) -> TestMaps:
     with tempfile.TemporaryDirectory() as folder:
         _gh(
             *("run", "download", str(artifact.run_id)),
             *("--repo", REPOSITORY, "--name", ARTIFACT, "--dir", folder),
         )
         # Refuse an incomplete artifact before it replaces the maps.
-        TestMaps(Path(folder))
+        maps = TestMaps(Path(folder))
         map_dir.mkdir(parents=True, exist_ok=True)
         for name in (COVERAGE_MAP, READS_MAP):
             # Another command can read the maps while this one replaces them.
             partial = map_dir / f"{name}.{os.getpid()}"
             shutil.copyfile(Path(folder) / name, partial)
             partial.replace(map_dir / name)
+    return maps
 
 
 def _gh(*args: str) -> str:

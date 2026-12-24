@@ -14,6 +14,8 @@ import protean_map_recorder
 import pytest
 from coverage import Coverage
 
+from protean.cli._test_maps import function_id
+
 # The contexts being recorded, innermost last.
 _stack: list[str] = [""]
 
@@ -37,11 +39,6 @@ def _leave() -> None:
     _switch()
 
 
-def _function_id(item: pytest.Item) -> str:
-    """Return the node ID without its parametrize suffix."""
-    return item.nodeid.partition("[")[0]
-
-
 def _fixture_context(fixturedef: pytest.FixtureDef[Any]) -> str:
     return f"{protean_map_recorder.FIXTURE_PREFIX}{fixturedef.baseid}::{fixturedef.argname}"
 
@@ -57,7 +54,7 @@ def pytest_configure() -> None:
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item: pytest.Item) -> Generator[None, Any, Any]:
-    _enter(_function_id(item))
+    _enter(function_id(item.nodeid))
     try:
         return (yield)
     finally:
@@ -71,7 +68,7 @@ def pytest_runtest_teardown(item: pytest.Item) -> None:
     request = getattr(item, "_request", None)
     if recorder is None or not request:
         return
-    test = _function_id(item)
+    test = function_id(item.nodeid)
     for fixturedef in request._fixture_defs.values():
         if fixturedef.scope != "function":
             recorder.uses(test, _fixture_context(fixturedef))
