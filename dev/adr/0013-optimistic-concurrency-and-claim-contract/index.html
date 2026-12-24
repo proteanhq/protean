@@ -6049,6 +6049,8 @@
 <p>Superseded in part by <a href="../0050-annotation-states-the-type-field-states-the-rules/">ADR-0050</a>: the note on the <code>add_</code> and <code>remove_</code> collection methods.</p>
 <p>Amended October 2026, see
 <a href="#amendment-october-2026-hold-back">Amendment</a> below.</p>
+<p>Amended December 2026, see the amendment on added and removed children in
+Decision.</p>
 </blockquote>
 <p><strong>Date:</strong> June 2026</p>
 <h2 id="context">Context</h2>
@@ -6203,6 +6205,14 @@ race the way concurrent edits of the same existing data do. Assigning or
 replacing a <code>HasOne</code> child (<code>aggregate.child = ...</code>) is different. It goes
 through the root's own <code>__setattr__</code>, marks the root changed, and is
 version-guarded like any root-field change.</p>
+<p><em>Amended (December 2026, #3065): adding or removing a <code>HasMany</code> child, at any
+depth, re-saves the root and advances <code>_version</code>. Concurrent adds of distinct
+children do race when an invariant covers the collection. Two adds to an order
+one item below its limit each passed the invariant, both were stored, and the
+order no longer loaded. A message id also comes from the version, so a fact
+event raised without a version advance would share its id with the next one, and
+the outbox would drop it. The cost is that two concurrent adds conflict, and the
+second caller has to load the aggregate again.</em></p>
 <p>Because an aggregate that has child rows forces its root <code>UPDATE</code> out at
 <code>repo.add</code> time (a flush to materialize the parent row before the child inserts
 that reference it, since Protean emits no SQLAlchemy foreign-key metadata to let

@@ -5091,15 +5091,15 @@ with new events, however many events the save holds.</p>
 <ul>
 <li>a new aggregate</li>
 <li>a change to the aggregate's own fields</li>
-<li>a change to the fields of an existing child entity</li>
+<li>a change to the fields of a child entity</li>
 <li>a <code>HasOne</code> child that is set, replaced or cleared</li>
-<li>a new list assigned to a <code>HasMany</code> field</li>
+<li>a <code>HasMany</code> child that is added or removed, or a new list assigned to the field</li>
 </ul>
-<p>If the only state change is a child added with <code>add_&lt;field&gt;()</code> or removed with
-<code>remove_&lt;field&gt;()</code>, the repository saves the change and raises no fact event,
-even when the method raises an event of its own. To publish one, change a field
-of the aggregate in the same method, such as an item count.
-<a href="https://github.com/proteanhq/protean/issues/3065">Issue 3065</a> tracks this limit.</p>
+<p>A change to a child counts at any depth. A save that holds several of these
+changes raises one fact event. A save with none of them raises no fact event.</p>
+<p>The event is raised before the save sets the timestamps of child entities. In
+the event, a new child's <code>auto_now</code> and <code>auto_now_add</code> fields are <code>None</code>, and an
+edited child's <code>auto_now</code> field holds its previous value.</p>
 <p>The event name has the format <code>&lt;AggregateName&gt;FactEvent</code>. The stream name is
 <code>&lt;stream_category&gt;-fact-&lt;aggregate_id&gt;</code>, where <code>stream_category</code> is the
 aggregate's <a href="../../../concepts/async-processing/stream-categories/">stream category</a>.</p>

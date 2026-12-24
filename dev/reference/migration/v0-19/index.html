@@ -7897,8 +7897,13 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-loaded-hasone-child-is-unchanged">A loaded <code>HasOne</code> child is unchanged</strong></td>
-<td>Saving a loaded aggregate with no field change and no raised event writes nothing and leaves <code>_version</code> as it was, also when it has a <code>HasOne</code> child. Two concurrent saves that each add or remove a <code>HasMany</code> child no longer raise <code>ExpectedVersionError</code>.</td>
+<td>Saving a loaded aggregate with no field change, no added or removed child and no raised event writes nothing and leaves <code>_version</code> as it was, also when it has a <code>HasOne</code> child.</td>
 <td>Change a field on the aggregate before the save to advance <code>_version</code> or keep the version check. Change a field on the <code>HasOne</code> child to rewrite it.</td>
+</tr>
+<tr>
+<td><strong id="adding-or-removing-a-hasmany-child-advances-the-version">Adding or removing a <code>HasMany</code> child advances the version</strong></td>
+<td>A save of a state-stored aggregate that only adds or removes <code>HasMany</code> children, at any depth, now writes the aggregate's row and advances <code>_version</code>. It also refreshes the aggregate's <code>timestamp(on="save")</code> and <code>auto_now</code> fields. When two callers load the same aggregate and each adds or removes a child, the second save raises <code>ExpectedVersionError</code>. Before, both saves could be stored, and together break an invariant that each one passed. With <code>fact_events=True</code>, such a save now raises a fact event, also when the method raises an event of its own.</td>
+<td>Command and event handlers retry the conflict by default. Elsewhere, load the aggregate again and repeat the change when <code>ExpectedVersionError</code> is raised. Check that consumers of the fact events accept the additional events.</td>
 </tr>
 <tr>
 <td><strong id="a-projections-order_by-option-sorts-its-queries">A projection's <code>order_by</code> option sorts its queries</strong></td>

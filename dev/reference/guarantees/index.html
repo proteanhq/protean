@@ -6718,8 +6718,9 @@ Protean's portable claim, a guarded read-then-update, which gives the same
 guarantee but blocks where PostgreSQL skips.</p>
 <h3 id="persistence-exceptions">Known exceptions</h3>
 <ul>
-<li><strong>Child entities</strong>: A change to a child entity is caught by OCC only if it
-  also advances the root's <code>_version</code>. Children are not versioned on their own.</li>
+<li><strong>Child entities</strong>: Children are not versioned on their own. Editing, adding
+  or removing a child advances the root's <code>_version</code>, so two concurrent saves
+  that change different children of one aggregate conflict.</li>
 <li><strong>Elasticsearch</strong>: Has no transactions. Each write takes effect at once and
   is not rolled back, so other readers still see the writes of a rolled-back
   Unit of Work. A lost claim race surfaces as a version conflict, so

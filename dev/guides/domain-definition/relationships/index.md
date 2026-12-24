@@ -219,6 +219,8 @@ with domain.domain_context():
     post.remove_comments(bob_comment)
 ```
 
+A save that adds or removes a `HasMany` child advances the aggregate's version. When two callers load the same aggregate and each adds a child, the second save raises `ExpectedVersionError`. A command or event handler [retries the conflict](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry) by default.
+
 Note
 
 `HasOne` fields do not generate helper methods, assign directly (e.g. `blog.settings = BlogSettings(...)`).

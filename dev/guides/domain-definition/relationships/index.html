@@ -5379,6 +5379,11 @@ are created:</p>
     <span class="c1"># Remove</span>
     <span class="n">post</span><span class="o">.</span><span class="n">remove_comments</span><span class="p">(</span><span class="n">bob_comment</span><span class="p">)</span>
 </code></pre></div>
+<p>A save that adds or removes a <code>HasMany</code> child advances the aggregate's version.
+When two callers load the same aggregate and each adds a child, the second save
+raises <code>ExpectedVersionError</code>. A command or event handler
+<a href="../../server/error-handling/#version-conflict-auto-retry">retries the conflict</a>
+by default.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code>HasOne</code> fields do not generate helper methods, assign directly (e.g. <code>blog.settings = BlogSettings(...)</code>).</p>
