@@ -499,6 +499,15 @@ class TestWhichDeclarationAnElementTakes:
 
         assert register(Memo)().note == "longer value"
 
+    def test_a_field_function_in_the_class_body_takes_no_mixin_default_or_option(
+        self, register
+    ):
+        class Memo(NoteMixin, Aggregate):
+            note = String(max_length=20)
+
+        assert register(Memo)().note is None
+        assert Memo(note="longer value").note == "longer value"
+
     def test_a_field_call_with_no_annotation_raises(self):
         class Unannotated(NoteMixin):
             note = field(default="yo")

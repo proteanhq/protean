@@ -96,13 +96,20 @@ field then behaves as one the element class declares:
 - A plain value with no annotation, such as `note = "yo"` on the element class,
   replaces the default. The other options stay.
 
-Protean does not apply a mixin's `field()` in two cases:
+The element class does not take the default or the options of a mixin's `field()`
+in these cases:
 
+- The element class assigns the same name a field function such as `String()`.
+  The field function then declares the whole field. With
+  `note = String(max_length=20)` on `Memo`, `Memo().note` is `None`.
 - A Pydantic model that is not a Protean element already inherits the mixin, and
   the element class inherits that model.
 - A plain mixin listed before it assigns the same name a field function with no
   annotation, such as `note = String()`. Creating the element without `note`
   then raises `ValidationError`.
+- The element class, or a base class listed before the mixin, assigns the same
+  name a method, a property, a `ValueObject(...)` field or an
+  [association field](association-fields.md), with no annotation.
 
 A mixin with no `field()` can come before a base element that has a field with
 the same name, as in `class Memo(BodyMixin, Note)`. When `body` is a `str` on
