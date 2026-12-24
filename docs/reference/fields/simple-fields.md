@@ -385,7 +385,9 @@ A filter compares the values as times and durations on every database. So
 A `time` field that you declare on an element class holds a time with no
 `tzinfo` or UTC offset. The field raises `ValidationError` for an aware `time`,
 for text with an offset, such as `"09:00:00Z"`, and for a number. The rule covers
-each `time` in a list, a set or a dict.
+each `time` in a list, a set or a dict. An element that inherits the field can
+lose these checks when a plain mixin gives the same name a value. Remove the
+value from the mixin to keep them.
 
 When an element class declares a `time` field by its annotation, a default or a
 choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python
