@@ -143,8 +143,10 @@ it:
 - With `items: list[Item]` as the only field that holds the child, the name is
   the field's `via`. With no `via`, it is `<parent>_id`, such as `order_id`.
 
-The IR records the name only in a database model of the child. When neither IR
-has a database model for the child, the check reports no change to the link.
+The check reads the name only from a database model of the child. When neither
+IR has a database model for the child, the check reports no change to the link.
+The IR also records a `via` on the parent's field, and `ir diff` lists a changed
+`via` as a changed attribute that is neither safe nor breaking.
 When only one IR has a model, the check compares it with the name
 `<parent>_<identifier>`. It can then report a break although the column stays
 the same.
