@@ -2788,7 +2788,7 @@
 <li><code>--no-adapters</code>: <code>PR</code> only. Skip the adapter suites. <code>PR</code> rejects it together with <code>--no-core</code>.</li>
 <li><code>--no-coverage</code>: <code>FULL</code> only. Run the suites without measuring coverage, and write no coverage data or report.</li>
 <li><code>--affected BASE</code>: <code>CORE</code> only. Run the core tests that the changes since the commit <code>BASE</code> can affect. See <a href="#run-only-the-affected-tests">Run only the affected tests</a>.</li>
-<li><code>--list</code>: With <code>--affected</code> only. Print the selected tests and run nothing.</li>
+<li><code>--list</code>: With <code>--affected</code> only. Print the selected tests and the changed non-Python files that select no test. Run nothing.</li>
 <li><code>--map-dir PATH</code>: With <code>--affected</code> only. Read the maps from this folder and download nothing.</li>
 </ul>
 <p>Categories:</p>
@@ -2848,6 +2848,12 @@ branched from:</p>
 separated by a tab. It runs nothing:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--affected<span class="w"> </span>main<span class="w"> </span>--list
 </code></pre></div>
+<p>Before the tests, it prints one line for each changed non-Python file that selects
+no test, with the reason:</p>
+<div class="highlight"><pre><span></span><code>No test for SECURITY.md: no test in the maps read it
+</code></pre></div>
+<p>When the full core suite is needed, <code>--list</code> prints that reason and every core test
+instead.</p>
 <h4 id="test-maps">Test maps</h4>
 <p>The command reads two maps from <code>.test-map/</code>, which git ignores. Each records the
 commit it was built at:</p>
@@ -2897,12 +2903,16 @@ that holds doctests also selects those doctests:</p>
 <td>Every test in it</td>
 </tr>
 <tr>
-<td>An added file</td>
-<td>The tests that read 50 or more files in its top folder</td>
+<td>An added Python file</td>
+<td>The tests that read 50 or more files in its top folder. The full core suite when there are none</td>
 </tr>
 <tr>
-<td>A non-Python file</td>
-<td>The tests that read it</td>
+<td>A non-Python file that is new since <code>&lt;base&gt;</code> or since the maps were built</td>
+<td>The tests that read it, and the tests that read 50 or more files in its top folder. None when there are neither</td>
+</tr>
+<tr>
+<td>Any other non-Python file</td>
+<td>The tests that read it. None when no test read it</td>
 </tr>
 <tr>
 <td>A docstring, a comment or a blank line in a Python file</td>
@@ -2941,13 +2951,14 @@ prints the reason on one line first:</p>
 <ul>
 <li>GitHub cannot be reached, or the download failed.</li>
 <li>There are no maps in <code>.test-map/</code> and none to download.</li>
-<li>The maps are unreadable, or were built at two different commits.</li>
+<li>The maps are unreadable, or were built at two different commits. An empty
+  file-read map counts as unreadable when a non-Python file changed.</li>
 <li>The commit of the maps is not an ancestor of <code>HEAD</code>. After a nightly run, this
   holds for a branch that lacks the newest commits of <code>main</code>. Rebase the branch,
   or pass <code>--map-dir</code> with maps built at an older commit.</li>
-<li>A change selects no test by its rule. Examples are a function that no test ran,
-  a file that no test read and a deleted Python file. A docstring, a comment or a
-  blank line is the exception.</li>
+<li>A change to Python code selects no test by its rule. Examples are a function
+  that no test ran, a new file in a folder that no test scans and a deleted file.
+  A docstring, a comment or a blank line is the exception.</li>
 <li>A changed Python file does not parse. For a test file, the command prints
   pytest's error and exits 1 instead.</li>
 </ul>
@@ -2961,10 +2972,16 @@ selection can leave out a test in these cases:</p>
   that filled the cache ran the function.</li>
 <li>A test reads a Python file as text, or a program other than Python reads a file
   for the test.</li>
+<li>A test reads a non-Python file that was added after the maps were built. The file
+  is in the repo root, or the test reads fewer than 50 files in its top folder.</li>
+<li>A test file reads a non-Python file while pytest imports it, or a test checks that
+  a file exists and never opens it.</li>
+<li>A new file changes how pytest itself runs, as a <code>pytest.ini</code> does.</li>
 <li>A changed test file holds a helper that the tests of another file use.</li>
-<li>The maps are newer than <code>&lt;base&gt;</code>, and the changed file was added in between.</li>
+<li>The maps are newer than <code>&lt;base&gt;</code>, and the changed Python file was added in
+  between.</li>
 <li>A commit made after the maps were built added a call to the function you
-  change, or changed a shared file such as a <code>conftest.py</code>.</li>
+  change or a read of the file you change, or changed a shared file such as a <code>conftest.py</code>.</li>
 <li>A new method overrides an inherited one, or a file moved after the maps were
   built.</li>
 </ul>
