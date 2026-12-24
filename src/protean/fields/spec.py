@@ -714,6 +714,9 @@ def _parse_utc_datetime(v: Any) -> Any:
     first. A string that does not parse is returned unchanged, and the type
     check reports it.
     """
+    # Pydantic refuses a UTC offset with seconds in text, and ``isoformat()``
+    # writes one.
+    v = _read_isoformat(v)
     if isinstance(v, str):
         try:
             v = _DATETIME_ADAPTER.validate_python(v)
@@ -1022,6 +1025,10 @@ def _datetime_validators(spec: FieldSpec) -> list[Any]:
         # element type and expect a plain ``datetime``.
         validators.append(BeforeValidator(_parse_utc_datetime_each))
         validators.append(AfterValidator(_utc_datetime_each))
+    elif isoformat_reader := _isoformat_reader(spec.python_type):
+        # A ``set``, a ``dict`` or a ``list[datetime | None]`` keeps the offset
+        # of each item. Pydantic refuses an offset with seconds in text.
+        validators.append(BeforeValidator(isoformat_reader))
     return validators
 
 
@@ -2524,9 +2531,9 @@ def _has_factory_type(annotation: Any) -> bool:
 
 
 def _is_factory_item(item: Any) -> bool:
-    # A ``bytes | None`` item builds a spec so that it gets the base64 reader.
-    # Other optional items stay with Pydantic.
-    return item in _FACTORY_TYPES or _split_optional(item)[0] is bytes
+    # A ``bytes | None`` or ``datetime | None`` item builds a spec so that it
+    # gets its text reader. Other optional items stay with Pydantic.
+    return item in _FACTORY_TYPES or _split_optional(item)[0] in (bytes, _dt.datetime)
 
 
 def associated_field_message(owner: str, name: str, annotation: str) -> str:
@@ -4807,16 +4814,43 @@ def _base64_reader(python_type: Any) -> Callable[[Any], Any] | None:
     The types are ``bytes``, ``list[bytes]``, ``set[bytes]`` and a ``dict``
     with ``bytes`` values, each with or without ``| None``.
     """
+    return _text_reader(python_type, bytes, _decode_base64)
+
+
+def _isoformat_reader(python_type: Any) -> Callable[[Any], Any] | None:
+    """Return the ``isoformat()`` text reader for a ``datetime`` type, or ``None`` for any other type.
+
+    The types are ``datetime``, ``list[datetime]``, ``set[datetime]`` and a
+    ``dict`` with ``datetime`` values, each with or without ``| None`` on the
+    type and on the item.
+    """
+    return _text_reader(python_type, _dt.datetime, _read_isoformat)
+
+
+def _text_reader(
+    python_type: Any, value_type: type, read: Callable[[Any], Any]
+) -> Callable[[Any], Any] | None:
+    """Return ``read`` in the form that fits where ``python_type`` holds ``value_type``.
+
+    A ``list`` or ``set`` type applies ``read`` to each item, and a ``dict``
+    type to each value. A type that does not hold ``value_type`` gives ``None``.
+    """
     tp = _split_optional(python_type)[0]
-    if tp is bytes:
-        return _decode_base64
+    if tp is value_type:
+        return read
     args = get_args(tp)
     origin = get_origin(tp)
-    if (origin is list or origin is set) and len(args) == 1:
-        return _decode_base64_each if _split_optional(args[0])[0] is bytes else None
-    if origin is dict and len(args) == 2:
-        return _decode_base64_values if _split_optional(args[1])[0] is bytes else None
-    return None
+    if origin is list and len(args) == 1:
+        walk = _read_each
+    elif origin is set and len(args) == 1:
+        walk = _read_set
+    elif origin is dict and len(args) == 2:
+        walk = _read_values
+    else:
+        return None
+    if _split_optional(args[-1])[0] is not value_type:
+        return None
+    return functools.partial(walk, read=read)
 
 
 def _decode_base64(v: Any) -> Any:
@@ -4837,24 +4871,47 @@ def _decode_base64(v: Any) -> Any:
         ) from exc
 
 
-def _decode_base64_each(v: Any) -> Any:
-    """Apply :func:`_decode_base64` to each item of an iterable Pydantic accepts as a list.
+def _read_isoformat(v: Any) -> Any:
+    """Return the datetime whose ``isoformat()`` is the text ``v``, with its offset.
+
+    Any other value is returned unchanged, so Pydantic checks it.
+    """
+    if not isinstance(v, str):
+        return v
+    try:
+        parsed = _dt.datetime.fromisoformat(v)
+    except ValueError:
+        return v
+    # ``fromisoformat()`` also reads forms that ``isoformat()`` never writes,
+    # such as a space separator with seconds in the offset.
+    return parsed if parsed.isoformat() == v else v
+
+
+def _read_each(v: Any, *, read: Callable[[Any], Any]) -> Any:
+    """Apply ``read`` to each item of an iterable Pydantic accepts as a list.
 
     The items come back as a list. Any other value is returned unchanged.
     """
     if not _is_list_input(v):
         return v
-    return [_decode_base64(item) for item in v]
+    return [read(item) for item in v]
 
 
-def _decode_base64_values(v: Any) -> Any:
-    """Apply :func:`_decode_base64` to each value of a mapping.
+def _read_set(v: Any, *, read: Callable[[Any], Any]) -> Any:
+    """Apply ``read`` to each item, as :func:`_read_each` does, and return a set for a set."""
+    items = _read_each(v, read=read)
+    # A strict model refuses a list for a ``set`` field.
+    return set(items) if isinstance(v, set) else items
+
+
+def _read_values(v: Any, *, read: Callable[[Any], Any]) -> Any:
+    """Apply ``read`` to each value of a mapping.
 
     Any other value is returned unchanged.
     """
     if not isinstance(v, Mapping):
         return v
-    return {key: _decode_base64(item) for key, item in v.items()}
+    return {key: read(item) for key, item in v.items()}
 
 
 def _reject_bool(v: Any) -> Any:

@@ -2,11 +2,13 @@
 
 import json
 import uuid
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta, timezone
 
 import pytest
 from hypothesis import given
 
+from protean import Aggregate, Command, Domain, handle
+from protean.core.command_handler import BaseCommandHandler
 from protean.utils.eventing import Message
 from tests.serialization.strategies import (
     Schedule,
@@ -17,8 +19,13 @@ from tests.serialization.strategies import (
     roundtrip_settings,
     scheduled_st,
 )
+from tests.shared import init_without_logging
 
 pytestmark = pytest.mark.no_test_domain
+
+LOCAL_MEAN_TIME = datetime(
+    1900, 1, 1, 10, tzinfo=timezone(timedelta(hours=5, minutes=53, seconds=28))
+)
 
 
 @roundtrip_settings
@@ -62,5 +69,45 @@ def test_raised_event_with_json_form_fields_builds_a_message():
         "wait": "PT2H",
         "blob": "AP9oaQ==",
         "tags": ["a", "b"],
+        "seen": [],
     }
     json.dumps(message.to_dict())
+
+
+def test_raised_event_keeps_a_utc_offset_with_seconds():
+    """``raise_()`` rebuilds an event whose datetime has a UTC offset with seconds (#2787)."""
+    schedule = Schedule()
+    schedule.raise_(Scheduled(seen={LOCAL_MEAN_TIME}))
+    [event] = schedule._events
+
+    assert event.seen == {LOCAL_MEAN_TIME}
+    assert event.payload["seen"] == ["1900-01-01T10:00:00+05:53:28"]
+
+
+def test_processed_command_keeps_a_utc_offset_with_seconds():
+    """``domain.process()`` hands over a datetime whose UTC offset has seconds (#2787)."""
+    received = []
+
+    class Venue(Aggregate):
+        seen: set[datetime] | None = None
+
+    class OpenVenue(Command):
+        seen: set[datetime] | None = None
+
+    class VenueCommandHandler(BaseCommandHandler):
+        @handle(OpenVenue)
+        def open_venue(self, command):
+            received.append(command.seen)
+
+    domain = Domain(name="Venues")
+    domain.register(Venue)
+    domain.register(OpenVenue, part_of=Venue)
+    domain.register(VenueCommandHandler, part_of=Venue)
+    init_without_logging(domain)
+
+    with domain.domain_context():
+        domain.process(OpenVenue(seen={LOCAL_MEAN_TIME}), asynchronous=False)
+
+    assert received == [{LOCAL_MEAN_TIME}]
+    [seen] = received[0]
+    assert seen.utcoffset() == timedelta(hours=5, minutes=53, seconds=28)

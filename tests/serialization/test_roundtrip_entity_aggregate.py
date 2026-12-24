@@ -19,6 +19,7 @@ SCHEDULE_FIELDS = (
     "wait",
     "blob",
     "tags",
+    "seen",
     "refs",
     "times",
     "waits",

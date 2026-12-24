@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from pydantic import ConfigDict
 
 from protean import Aggregate, value_object_from_entity
 from protean.exceptions import ValidationError
@@ -33,10 +34,17 @@ class FactBlob(Aggregate, fact_events=True):
     chunks: list[bytes] = field(default_factory=list)
 
 
+class StrictBlob(Aggregate):
+    model_config = ConfigDict(strict=True)
+
+    unique_chunks: set[bytes] = field(default_factory=set)
+
+
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(Blob)
     test_domain.register(FactBlob)
+    test_domain.register(StrictBlob)
     test_domain.register(FutureBlob)
     test_domain.init(traverse=False)
 
@@ -205,3 +213,7 @@ class TestValuesTheReaderLeavesAlone:
     def test_none_dict_value_stays_none(self):
         blob = Blob(data=RAW, maybe_named={"a": None, "b": TEXT})
         assert blob.maybe_named == {"a": None, "b": RAW}
+
+    def test_a_strict_model_takes_a_set_and_a_set_default(self):
+        assert StrictBlob().unique_chunks == set()
+        assert StrictBlob(unique_chunks={RAW}).unique_chunks == {RAW}
