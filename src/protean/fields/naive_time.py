@@ -2,6 +2,7 @@
 
 import functools
 import numbers
+from collections.abc import Iterator
 from datetime import time
 from typing import Any
 
@@ -100,16 +101,28 @@ def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
         return stored
     read: Any = validator.func
     try:
-        return read(stored)
+        stored = read(stored)
+        # The reader leaves a value of the wrong shape to Pydantic, such as one
+        # ``time`` for a ``list[time]`` field. An update runs no Pydantic check.
+        for leaf in _leaves(stored):
+            read_naive_time(leaf)
+        return stored
     except PydanticCustomError as exc:
         raise ValidationError({name: [exc.message()]}) from exc
 
 
 def _has_aware_time(value: Any) -> bool:
-    if isinstance(value, time):
-        return value.tzinfo is not None
+    return any(
+        isinstance(leaf, time) and leaf.tzinfo is not None for leaf in _leaves(value)
+    )
+
+
+def _leaves(value: Any) -> Iterator[Any]:
+    """Yield each value inside nested collections, or ``value`` itself when it is no collection."""
     if isinstance(value, dict):
         value = value.values()
     elif not isinstance(value, (list, tuple, set, frozenset)):
-        return False
-    return any(_has_aware_time(item) for item in value)
+        yield value
+        return
+    for item in value:
+        yield from _leaves(item)

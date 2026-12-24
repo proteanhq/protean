@@ -213,6 +213,15 @@ class TestWritesRefuseAnAwareTime:
             ("named", {"mon": AWARE}, MESSAGE),
             ("window_opens", AWARE, MESSAGE),
             ("window_opens", "09:00:00Z", MESSAGE),
+            # The value does not have the shape of the field.
+            ("breaks", AWARE, MESSAGE),
+            ("breaks", "09:00:00Z", MESSAGE),
+            ("breaks", 3600, NUMBER_MESSAGE),
+            ("breaks", {"mon": AWARE}, MESSAGE),
+            ("nested", [AWARE], MESSAGE),
+            ("named", AWARE, MESSAGE),
+            ("named", [3600], NUMBER_MESSAGE),
+            ("opens", [AWARE], MESSAGE),
         ],
     )
     def test_each_value_the_field_refuses(self, dao, name, value, message):
