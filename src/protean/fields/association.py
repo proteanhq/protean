@@ -657,12 +657,6 @@ class _ChildList(list[Any]):
         self._owner = owner
         self._field = field
 
-    def _belongs_to(self, instance: Any) -> bool:
-        # A shallow copy of a child entity shares its state, and with it this list
-        # and the record of its changes, so the list stays with the first entity.
-        # A shallow copy of an aggregate has its own state and its own list.
-        return self._owner is instance or self._owner._state is instance._state
-
     @override
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
         return (list, (list(self),))
@@ -836,7 +830,8 @@ class HasMany(Association):
     @override
     def __get__(self, instance: Any, owner: Any) -> Any:
         value = super().__get__(instance, owner)
-        if isinstance(value, _ChildList) and value._belongs_to(instance):
+        # The state of a shallow copy still holds the list of its source.
+        if isinstance(value, _ChildList) and value._owner is instance:
             return value
         if isinstance(value, list):
             value = _ChildList(instance, self, value)

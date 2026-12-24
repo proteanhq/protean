@@ -158,7 +158,7 @@ an `@apply` method too.
 Outside an `@apply` method of an event-sourced aggregate, Protean still raises
 `IncorrectUsageError` at run time for each write in the list above. The rule also
 leaves out an in-place change to a container that Protean does not track, such
-as `self.labels.add("vip")` on a `set` field.
+as `self.amounts.append(amount)` on a `ValueObjectList` field.
 
 **Fix.** Raise an event that carries the new value, and change the field in
 that event's `@apply` method:

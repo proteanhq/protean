@@ -1540,15 +1540,23 @@ class TestCopies:
         assert part._root is copied
         assert skus(order) == ["a"]
 
-    def test_a_shallow_copy_of_a_child_shares_the_list_of_the_child(self):
-        order = Order(items=[OrderItem(sku="a", parts=[Part(name="1")])])
+    def test_a_list_call_on_a_shallow_copy_of_a_child_changes_only_the_copy(self):
+        order = store(Order(items=[OrderItem(sku="a", parts=[Part(name="1")])]))
         item = order.items[0]
         parts = item.parts
+        one = parts[0]
 
         copied = copy.copy(item)
+        copied_parts = copied.parts
+        two = Part(name="2")
+        copied.parts.append(two)
 
-        assert copied.parts is parts
+        assert copied.parts is copied_parts
+        assert copied_parts == [one, two]
         assert item.parts is parts
+        assert parts == [one]
+        assert changes(copied, "parts") == ([two], [], [])
+        assert changes(item, "parts") == ([], [], [])
 
     def test_a_pickled_list_loads_as_a_plain_list(self):
         items = Order().items
