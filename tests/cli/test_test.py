@@ -1425,9 +1425,11 @@ class TestTestAdapterCommand:
 
     def test_success_with_single_capability(self, capsys):
         # A successful run returns without raising typer.Exit.
-        cli_test_adapter(provider="memory", capabilities="RAW_QUERIES")
+        cli_test_adapter(provider="memory", capabilities="RAW_QUERIES", verbose=True)
 
-        rows = _report_rows(capsys.readouterr().out)
+        out = capsys.readouterr().out
+        assert "Testing capability: RAW_QUERIES" in out
+        rows = _report_rows(out)
         assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
     def test_unknown_provider_exits(self, capsys):
@@ -1484,12 +1486,6 @@ class TestTestAdapterCommand:
         captured = capsys.readouterr()
         assert "No applicable capabilities" in captured.out
 
-    def test_verbose_flag(self, capsys):
-        cli_test_adapter(provider="memory", capabilities="RAW_QUERIES", verbose=True)
-
-        captured = capsys.readouterr()
-        assert "Testing capability: RAW_QUERIES" in captured.out
-
     def test_a_target_runs_the_adapter_it_configures(self):
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
@@ -1534,12 +1530,25 @@ def _option(cmd: list[str], name: str) -> str:
     return cmd[cmd.index(name) + 1]
 
 
+def _capabilities_run(mock_run: Mock) -> list[str]:
+    return [_option(cmd, "--capability") for cmd in _pytest_calls(mock_run)]
+
+
+@pytest.fixture
+def passing_rows():
+    """Replace each row's pytest run with one that reports a passed test."""
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
+        yield mock_run
+
+
 @pytest.mark.no_test_domain
 class TestPortConformance:
     """Run the port suites under ``tests/conformance/`` through ``test-adapter --port``.
 
-    The tests use the real memory and inline adapters and real pytest subprocess
-    runs.
+    One test per port runs its suite for real on the memory or inline adapter. A
+    test that takes ``passing_rows`` starts no pytest process and checks the
+    commands and the report.
     """
 
     def test_the_broker_suite_passes_every_declared_flag_on_inline(self, capsys):
@@ -1751,11 +1760,12 @@ class TestPortConformance:
             cli_test_adapter(port="cache", provider="memory")
         assert calls == ["close", "rows"]
 
-    def test_requested_flags_restrict_the_rows(self, capsys):
+    def test_requested_flags_restrict_the_rows(self, capsys, passing_rows):
         cli_test_adapter(
             port="event_store", provider="memory", capabilities="DURABLE,WRITE"
         )
 
+        assert _capabilities_run(passing_rows) == ["WRITE"]
         rows = _report_rows(capsys.readouterr().out)
         assert [(name, status) for name, status, _ in rows] == [
             ("WRITE", "PASS"),
@@ -1763,16 +1773,13 @@ class TestPortConformance:
         ]
         assert rows[1][2] == "(not declared)"
 
-    def test_a_named_set_stands_for_its_flags(self, capsys):
+    def test_a_named_set_stands_for_its_flags(self, capsys, passing_rows):
         cli_test_adapter(port="event_store", provider="memory", capabilities="BASIC")
 
+        flags = ["WRITE", "READ_STREAM", "READ_CATEGORY", "READ_ALL"]
+        assert _capabilities_run(passing_rows) == flags
         rows = _report_rows(capsys.readouterr().out)
-        assert [name for name, _, _ in rows] == [
-            "WRITE",
-            "READ_STREAM",
-            "READ_CATEGORY",
-            "READ_ALL",
-        ]
+        assert [name for name, _, _ in rows] == flags
 
     def test_only_undeclared_flags_requested_exits_0(self, capsys):
         with pytest.raises(typer.Exit) as exc_info:
@@ -1810,11 +1817,12 @@ class TestPortConformance:
         rows = _report_rows(capsys.readouterr().out)
         assert rows[0] == ("unmarked", "FAIL", "0/1 (1 failed)")
 
-    def test_verbose_prints_each_row(self, capsys):
+    def test_verbose_prints_each_row(self, capsys, passing_rows):
         cli_test_adapter(
             port="cache", provider="memory", capabilities="TTL", verbose=True
         )
 
+        assert _capabilities_run(passing_rows) == ["TTL"]
         assert "Testing capability: TTL" in capsys.readouterr().out
 
     def test_missing_suite_folder_needs_a_source_checkout(
@@ -1994,7 +2002,7 @@ class TestPortAdapterConfig:
 
 @pytest.mark.no_test_domain
 class TestDatabaseCapabilityNames:
-    def test_a_marker_name_warns_and_runs_its_flags(self, capsys):
+    def test_a_marker_name_warns_and_runs_its_flags(self, capsys, passing_rows):
         with pytest.warns(RemovedInProtean021Warning, match=r"v0\.21\.0") as record:
             cli_test_adapter(
                 port="database", provider="memory", capabilities="raw_queries"
@@ -2002,10 +2010,11 @@ class TestDatabaseCapabilityNames:
 
         (deprecation,) = [w for w in record if w.category is RemovedInProtean021Warning]
         assert "`raw_queries`" in str(deprecation.message)
+        assert _capabilities_run(passing_rows) == ["RAW_QUERIES"]
         rows = _report_rows(capsys.readouterr().out)
         assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
-    def test_a_flag_name_runs_without_a_warning(self, capsys):
+    def test_a_flag_name_runs_without_a_warning(self, capsys, passing_rows):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             cli_test_adapter(
@@ -2015,6 +2024,7 @@ class TestDatabaseCapabilityNames:
         assert not [
             w for w in caught if issubclass(w.category, ProteanDeprecationWarning)
         ]
+        assert _capabilities_run(passing_rows) == ["RAW_QUERIES"]
         rows = _report_rows(capsys.readouterr().out)
         assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
@@ -2067,7 +2077,7 @@ class TestDatabaseCapabilityNames:
         assert exc_info.value.exit_code == 1
         assert "No row collected a test from" in capsys.readouterr().out
 
-    def test_test_dir_warns_and_still_runs(self, capsys):
+    def test_test_dir_warns_and_still_runs(self, capsys, passing_rows):
         with pytest.warns(RemovedInProtean021Warning, match="--test-dir"):
             cli_test_adapter(
                 provider="memory",
@@ -2075,6 +2085,7 @@ class TestDatabaseCapabilityNames:
                 test_dir=str(CONFORMANCE_DIR / "database"),
             )
 
+        assert _capabilities_run(passing_rows) == ["RAW_QUERIES"]
         rows = _report_rows(capsys.readouterr().out)
         assert [(name, status) for name, status, _ in rows] == [("RAW_QUERIES", "PASS")]
 
