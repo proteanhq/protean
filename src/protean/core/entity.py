@@ -1136,10 +1136,19 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         assignment does nothing, so there is nothing to undo. That covers
         event replay, and every assignment inside an ``atomic_change`` block,
         whose entry snapshot already holds this entity.
+
+        A pre-check that a child list call runs can assign a field with checks
+        on. The snapshot then joins that call, which undoes the write when it
+        fails.
         """
         if target._disable_invariant_checks:
             return []
-        return [_snapshot_entity(self, copy_containers=False)]
+        # Later writes in the same call can change a list or dict in place.
+        snapshots = [
+            _snapshot_entity(self, copy_containers=bool(target._atomic_snapshots))
+        ]
+        target._add_to_open_blocks(snapshots)
+        return snapshots
 
     def _snapshot_association_change(
         self, target: "BaseEntity", name: str, descriptor: Any, incoming: Any
@@ -1226,8 +1235,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         )
         target._add_to_open_blocks(snapshots)
         with _undo_on_failure(snapshots):
-            # A pre-check can change a child list. Its change joins the snapshots,
-            # as in an open block, and puts the first plan out of date.
+            # A pre-check can change any entity of the aggregate. Its change joins
+            # the snapshots, as in an open block. A change to a child list puts the
+            # first plan out of date.
             target._atomic_snapshots.append(snapshots)
             try:
                 target._precheck()

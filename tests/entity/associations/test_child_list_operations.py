@@ -141,6 +141,48 @@ waiting: list[KitItem] = []
 leaving: list[Entity] = []
 
 
+# What an invariant of ``Depot`` does to the depot, as ``(stage, change)``.
+depot_changes: list[tuple] = []
+
+
+class Crane(Entity, part_of="Depot"):
+    label: str
+    hooks: list["Hook"] = field(default_factory=list)
+
+
+class Hook(Entity, part_of="Crane"):
+    size: int = 1
+
+
+class Depot(Aggregate):
+    note: str = "old"
+    tags: list[str] = field(default_factory=list)
+    cranes: list[Crane] = field(default_factory=list)
+
+    @invariant.pre
+    def changes_the_depot_before(self):
+        self._make_the_change("pre")
+
+    @invariant.post
+    def changes_the_depot_after(self):
+        self._make_the_change("post")
+
+    def _make_the_change(self, stage):
+        if depot_changes and depot_changes[0][0] == stage:
+            # A write in an invariant runs the invariants again.
+            depot_changes.pop()[1](self)
+
+    @invariant.post
+    def refuses_a_big_hook(self):
+        if any(hook.size > 5 for crane in self.cranes for hook in crane.hooks):
+            raise ValidationError({"_entity": ["Hook too big"]})
+
+
+def _set_note_then_tag(depot):
+    depot.note = "new"
+    depot.tags.append("new")
+
+
 def _hold_pairs(bottles):
     if len(bottles) % 2:
         raise ValueError("must hold pairs")
@@ -861,6 +903,62 @@ class TestPreCheckThatChangesTheList:
         assert changes(kit) == ([a], [], [])
         assert refused.kit_id is None
         assert refused._owner is None
+
+
+class TestInvariantThatChangesAnotherEntity:
+    @pytest.fixture(autouse=True)
+    def register_depot(self, test_domain):
+        for element in (Depot, Crane, Hook):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        depot_changes.clear()
+
+    @pytest.mark.parametrize("stage", ["pre", "post"])
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda depot: setattr(depot, "note", "new"),
+            lambda depot: depot.tags.append("new"),
+            _set_note_then_tag,
+            lambda depot: setattr(depot.cranes[0], "label", "new"),
+            lambda depot: depot.cranes.append(Crane(label="new")),
+        ],
+        ids=["root_field", "root_list", "root_both", "sibling_field", "root_child"],
+    )
+    def test_a_refused_nested_call_undoes_the_change(self, stage, change):
+        depot = store(
+            Depot(
+                tags=["old"],
+                cranes=[Crane(label="a"), Crane(label="b", hooks=[Hook()])],
+            )
+        )
+        before = depot.to_dict()
+        crane = depot.cranes[1]
+        hooks = list(crane.hooks)
+        depot.state_.mark_saved()
+        depot_changes.append((stage, change))
+
+        with pytest.raises(ValidationError, match="Hook too big"):
+            crane.hooks.append(Hook(size=9))
+
+        assert depot_changes == []
+        assert depot.to_dict() == before
+        assert crane.hooks == hooks
+        assert changes(crane, "hooks") == ([], [], [])
+        assert changes(depot, "cranes") == ([], [], [])
+        assert depot.state_.is_changed is False
+        assert depot._atomic_snapshots == []
+
+    @pytest.mark.parametrize("stage", ["pre", "post"])
+    def test_an_accepted_nested_call_keeps_the_change(self, stage):
+        depot = Depot(tags=["old"], cranes=[Crane(label="a")])
+        depot_changes.append((stage, _set_note_then_tag))
+
+        depot.cranes[0].hooks.append(Hook())
+
+        assert depot.note == "new"
+        assert depot.tags == ["old", "new"]
+        assert len(depot.cranes[0].hooks) == 1
 
 
 class TestChildClassesWithTheirOwnMethods:
