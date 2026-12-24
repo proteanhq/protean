@@ -152,12 +152,21 @@ old payload's value cannot satisfy the new type. The checker reports that as a
 `field_type_changed` change. Write an upcaster to convert the old value to the
 new type. A `Decimal` field renamed with a lower or newly added `precision`, or
 a different `scale`, is breaking the same way. So is a `Dict` or `List` field
-renamed with a value type that was added, changed or removed. A renamed field
-that stops accepting `None` is breaking too, and the checker reports it as
-`field_made_non_nullable`. Write an upcaster that gives an empty field a value.
-When a `Decimal` field also gains precision in that rename, the checker reports
-only the safe `field_renamed` and `field_precision_widened`. A stored `None`
-still fails to load, so the field needs the upcaster there too.
+renamed with a value type that was added, changed or removed.
+
+A stored `None` no longer loads when a renamed field stops accepting `None`.
+Write an upcaster that gives an empty field a value. What the checker reports
+depends on what else the rename changes:
+
+- **Type, value type and `Decimal` shape stay the same:** a breaking
+  `field_made_non_nullable`.
+- **A `Decimal` field's `precision` is raised or removed:** only the safe
+  `field_renamed` and `field_precision_widened`. The checker does not report the
+  lost `None`.
+- **The type or value type changes, or the `Decimal` shape changes in a breaking
+  way:** only the `field_type_changed` described above.
+- **The field is a `Reference`:** no entry for the lost `None`, because the IR
+  does not record whether a `Reference` accepts it.
 
 A rename on an event that moves a Protobuf field number needs a version bump
 too. See the
