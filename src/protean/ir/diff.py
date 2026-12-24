@@ -2352,8 +2352,8 @@ def _classify_stored_names(
         message = f"{change.detail} in {subject.element_type} '{subject.fqn}'"
         if change.model is not None:
             message += f" under database model '{change.model}'"
-        # A rename that a model keeps has its own ``field_renamed`` entry, which
-        # carries its Avro safety. Any other rename has only this entry.
+        # A rename that no model keeps has no ``field_renamed`` entry, so this
+        # entry carries the rename's Avro safety.
         moved = _rename_that_moved(stored, change.field_name)
         report.breaking_changes.append(
             CompatibilityChange(
@@ -2392,7 +2392,7 @@ def _attribute_change(
     moved = _rename_that_moved(stored, path)
     if moved is None:
         return removal
-    # The rename has no entry of its own, so the removal carries its Avro safety.
+    # The rename has no ``field_renamed`` entry, so the removal carries its Avro safety.
     return replace(
         removal,
         backward_safe=_rename_backward_safe(moved),
