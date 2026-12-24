@@ -536,8 +536,10 @@ def _refuse_identifier_on_plain_base(cls: type) -> None:
     The identifier is one that a field function such as ``Identifier()``
     declares, or any identifier on a base of a decorated class that does not
     subclass ``Projection``. Protean builds no field from it, and would add
-    ``id`` in its place. A class statement that subclasses ``Projection`` has
-    already taken a mixin's ``field(identifier=True)`` as its own.
+    ``id`` in its place. The same holds for a mixin that a Pydantic model
+    outside Protean already inherits. A class statement that subclasses
+    ``Projection`` has already taken any other mixin's
+    ``field(identifier=True)`` as its own.
 
     Raises:
         IncorrectUsageError: *cls* does not declare the identifier that a plain

@@ -112,7 +112,9 @@ The rules skip a mixin field in these cases:
 - The mixin declares the field with a field function such as `String()`.
 - The element class, or a base class listed before the mixin, declares a field
   with the same name.
-- The field is the `id` of an aggregate, an entity or a projection.
+- The field is the `id` of an aggregate, an entity or a projection, and the
+  mixin's annotation has no value or a plain default. An `id` that the mixin
+  declares with `field(identifier=True)` refuses `""`.
 - A Pydantic model that is not a Protean element already inherits the mixin, and
   the element class inherits that model.
 
