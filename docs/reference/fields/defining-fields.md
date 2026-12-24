@@ -91,14 +91,18 @@ field then behaves as one the element class declares:
   refuses a value longer than 5 characters.
 - An annotation of `note` on the element class replaces the mixin's
   declaration, with or without `field()`.
-- When another base class also declares `note`, the element class takes the
-  declaration of the base listed first.
+- When another plain mixin annotates `note`, or a base element has a `note`
+  field, the element class takes the declaration of the base listed first.
 - A plain value with no annotation, such as `note = "yo"` on the element class,
   replaces the default. The other options stay.
 
-Protean does not apply a mixin's `field()` when a Pydantic model that is not a
-Protean element already inherits the mixin, and the element class inherits that
-model.
+Protean does not apply a mixin's `field()` in two cases:
+
+- A Pydantic model that is not a Protean element already inherits the mixin, and
+  the element class inherits that model.
+- A plain mixin listed before it assigns the same name a field function with no
+  annotation, such as `note = String()`. Creating the element without `note`
+  then raises `ValidationError`.
 
 A mixin with no `field()` can come before a base element that has a field with
 the same name, as in `class Memo(BodyMixin, Note)`. When `body` is a `str` on
