@@ -58,6 +58,19 @@ def test_repeated_snapshot_writes_are_not_counted(test_domain):
     assert report.stream_count == 1
 
 
+def test_events_of_an_aggregate_named_snapshot_are_counted(test_domain):
+    store = test_domain.event_store._adapter
+    stream = "test::snapshot-abc"
+    for name in ("Taken", "Renamed"):
+        store.write_message(stream, name, {"n": 1}, _metadata(stream, name, name))
+
+    report = test_domain.event_store.verify()
+
+    assert report.violations == ()
+    assert report.message_count == 2
+    assert report.stream_count == 1
+
+
 def test_empty_store_passes(test_domain):
     report = test_domain.event_store.verify()
 

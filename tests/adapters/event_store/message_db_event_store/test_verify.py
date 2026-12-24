@@ -44,6 +44,22 @@ class TestMessageDBVerify:
         assert report.message_count == 2
         assert report.stream_count == 1
 
+    def test_events_of_an_aggregate_named_snapshot_are_counted(self, test_domain):
+        store = test_domain.event_store._adapter
+        stream = "test::snapshot-abc"
+        metadata = {
+            "domain": {"kind": "EVENT"},
+            "headers": {"type": "Taken", "stream": stream},
+        }
+        store.write_message(stream, "Taken", {"n": 1}, metadata)
+        store.write_message(stream, "Taken", {"n": 2}, metadata)
+
+        report = test_domain.event_store.verify()
+
+        assert report.violations == ()
+        assert report.message_count == 2
+        assert report.stream_count == 1
+
     def test_repeated_snapshot_writes_are_not_counted(self, test_domain):
         store = test_domain.event_store._adapter
         metadata = {

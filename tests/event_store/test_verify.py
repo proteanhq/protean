@@ -403,6 +403,7 @@ def test_messages_missing_required_field_are_flagged_malformed():
 
     assert report.ok is False
     assert report.message_count == 2
+    assert report.stream_count == 0
     kinds = [v.kind for v in report.violations]
     assert kinds == [
         ViolationKind.MALFORMED_MESSAGE,
@@ -667,9 +668,10 @@ def test_a_snapshot_read_apart_from_all_with_an_event_id_is_flagged():
     ]
 
 
-def test_a_scanned_snapshot_without_an_id_is_reported_once():
+@pytest.mark.parametrize("field", ["id", "position"])
+def test_a_scanned_snapshot_without_a_required_field_is_reported_once(field):
     snapshot = _msg(1, "test::user:snapshot-orphan", 0, data={"_version": 0})
-    del snapshot["id"]
+    del snapshot[field]
     store = _ListStore([snapshot])
 
     report = verify(store)
@@ -677,6 +679,7 @@ def test_a_scanned_snapshot_without_an_id_is_reported_once():
     assert [(v.kind, v.stream) for v in report.violations] == [
         (ViolationKind.MALFORMED_MESSAGE, "test::user:snapshot-orphan")
     ]
+    assert field in report.violations[0].detail
     assert report.message_count == 0
     assert report.stream_count == 0
 
@@ -714,6 +717,68 @@ def test_a_position_gap_in_a_scanned_snapshot_stream_is_flagged_and_not_counted(
     ]
     assert report.message_count == 1
     assert report.stream_count == 1
+
+
+@pytest.mark.parametrize(
+    "stream",
+    ["shop::snapshot-1", "shop::snapshot-fact-1", "shop::snapshot_policy-1"],
+)
+def test_an_event_stream_with_snapshot_in_its_category_is_counted(stream):
+    store = _ListStore([_msg(1, stream, 0), _msg(2, stream, 1)])
+
+    report = verify(store)
+
+    assert report.violations == ()
+    assert report.message_count == 2
+    assert report.stream_count == 1
+
+
+def test_a_malformed_row_in_a_snapshot_aggregates_stream_is_reported_once():
+    row = _msg(1, "shop::snapshot-1", 0)
+    del row["id"]
+
+    report = verify(_ListStore([row]))
+
+    assert [(v.kind, v.stream) for v in report.violations] == [
+        (ViolationKind.MALFORMED_MESSAGE, "shop::snapshot-1")
+    ]
+    assert report.message_count == 1
+
+
+@pytest.mark.parametrize(
+    "version, expected",
+    [
+        (1, []),
+        (2, [(ViolationKind.SNAPSHOT_AHEAD_OF_STREAM, "shop::snapshot:snapshot-1")]),
+    ],
+)
+def test_a_snapshot_of_a_snapshot_aggregate_checks_that_aggregates_stream(
+    version, expected
+):
+    store = _ListStore(
+        [
+            _msg(1, "shop::snapshot-1", 0),
+            _msg(2, "shop::snapshot-1", 1),
+            _msg(3, "shop::snapshot:snapshot-1", 0, data={"_version": version}),
+        ]
+    )
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == expected
+    assert report.message_count == 2
+    assert report.stream_count == 1
+
+
+def test_an_event_row_kept_apart_as_a_snapshot_is_flagged():
+    row = _msg(1, "shop::snapshot-1", 0, data={"name": "x"})
+    store = _SnapshotsApartStore([], {"shop::snapshot-1": row})
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == [
+        (ViolationKind.MALFORMED_SNAPSHOT, "shop::snapshot-1")
+    ]
 
 
 class _ClearedSnapshotStore(_SnapshotsApartStore):
