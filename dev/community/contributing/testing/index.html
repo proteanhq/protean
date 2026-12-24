@@ -1460,6 +1460,45 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#run-only-the-affected-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run only the affected tests
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Run only the affected tests">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test-maps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test maps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#selection-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selection rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2160,6 +2199,45 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#run-only-the-affected-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run only the affected tests
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Run only the affected tests">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test-maps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test maps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#selection-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selection rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2709,6 +2787,9 @@
 <li><code>--no-core</code>: <code>PR</code> and <code>FULL</code> only. Skip the core suite in <code>PR</code>, and the tests that need no service in <code>FULL</code>.</li>
 <li><code>--no-adapters</code>: <code>PR</code> only. Skip the adapter suites. <code>PR</code> rejects it together with <code>--no-core</code>.</li>
 <li><code>--no-coverage</code>: <code>FULL</code> only. Run the suites without measuring coverage, and write no coverage data or report.</li>
+<li><code>--affected BASE</code>: <code>CORE</code> only. Run the core tests that the changes since the commit <code>BASE</code> can affect. See <a href="#run-only-the-affected-tests">Run only the affected tests</a>.</li>
+<li><code>--list</code>: With <code>--affected</code> only. Print the selected tests and run nothing.</li>
+<li><code>--map-dir PATH</code>: With <code>--affected</code> only. Read the maps from this folder and download nothing.</li>
 </ul>
 <p>Categories:</p>
 <ul>
@@ -2754,6 +2835,140 @@
 <p>A test that passes alone but fails in a parallel run depends on state that another test left behind. The root <code>conftest.py</code> already resets the domain, the adapters, the global logging configuration, and the structlog context after every test. Fix that shared state in the test or its fixtures. To run the suite in one process, for example to rule out ordering, run:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--workers<span class="w"> </span><span class="m">0</span>
 </code></pre></div>
+<h3 id="run-only-the-affected-tests">Run only the affected tests</h3>
+<p><code>protean test --affected</code> runs the core tests that your changes can affect:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--affected<span class="w"> </span>main
+</code></pre></div>
+<p>The command compares the working tree with the commit you name. Untracked files
+count as added. When <code>main</code> has moved on since you branched, name the commit you
+branched from:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--affected<span class="w"> </span><span class="k">$(</span>git<span class="w"> </span>merge-base<span class="w"> </span>main<span class="w"> </span>HEAD<span class="k">)</span>
+</code></pre></div>
+<p><code>--list</code> prints each selected test function and the rule that selected it,
+separated by a tab. It runs nothing:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--affected<span class="w"> </span>main<span class="w"> </span>--list
+</code></pre></div>
+<h4 id="test-maps">Test maps</h4>
+<p>The command reads two maps from <code>.test-map/</code>, which git ignores. Each records the
+commit it was built at:</p>
+<ul>
+<li><code>coverage.json</code>, the coverage map, holds the functions and methods each test
+  function ran in <code>src/protean</code>, <code>tests/</code> and <code>docs_src/</code>. A function that a
+  fixture runs counts for every test that uses the fixture. A function that a
+  child process runs counts for the test that started the process, unless a signal
+  ends the process.</li>
+<li><code>reads.json</code>, the file-read map, holds the test functions that read each
+  tracked non-Python file and each tracked file under <code>tests/</code>. An import does
+  not count.</li>
+</ul>
+<p>A nightly CI job builds the maps on <code>main</code> and uploads them as the <code>test-map</code>
+artifact, which GitHub keeps for 7 days. <code>protean test --affected</code> downloads the
+newest artifact with the <a href="https://cli.github.com">GitHub CLI</a> when <code>.test-map/</code>
+is missing or holds older maps. Maps that you built on the current branch stay.
+Run <code>gh auth login</code> once before you use the command, which asks GitHub for the
+newest artifact on every run.</p>
+<p><code>--map-dir</code> reads the maps from another folder and downloads nothing. Use it to
+work offline with the maps you have:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--affected<span class="w"> </span>main<span class="w"> </span>--map-dir<span class="w"> </span>.test-map
+</code></pre></div>
+<p>To build the maps yourself, commit your changes and run:</p>
+<div class="highlight"><pre><span></span><code>make<span class="w"> </span>test-map
+</code></pre></div>
+<p>The target runs the core suite once under coverage.py, so it takes longer than
+<code>protean test</code>. A failing test stops the build and leaves no maps.</p>
+<h4 id="selection-rules">Selection rules</h4>
+<p>Each change selects tests by the first rule that fits it. An added test file also selects
+the tests that read 50 or more files in <code>tests/</code>. A changed file under <code>tests/</code>
+that holds doctests also selects those doctests:</p>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Tests selected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A <code>conftest.py</code>, <code>pyproject.toml</code>, <code>uv.lock</code>, <code>tests/adapters.toml</code>, <code>tests/shared.py</code>, or a Python file under <code>tests/support/</code></td>
+<td>The full core suite</td>
+</tr>
+<tr>
+<td>A test file that pytest collects</td>
+<td>Every test in it</td>
+</tr>
+<tr>
+<td>An added file</td>
+<td>The tests that read 50 or more files in its top folder</td>
+</tr>
+<tr>
+<td>A non-Python file</td>
+<td>The tests that read it</td>
+</tr>
+<tr>
+<td>A docstring, a comment or a blank line in a Python file</td>
+<td>None</td>
+</tr>
+<tr>
+<td>A Python file outside <code>src/protean</code>, <code>tests/</code> and <code>docs_src/</code></td>
+<td>The full core suite</td>
+</tr>
+<tr>
+<td>An import on its own line, outside a function or class</td>
+<td>One test that ran the file</td>
+</tr>
+<tr>
+<td>Other module-level code</td>
+<td>The full core suite</td>
+</tr>
+<tr>
+<td>A function, method or class whose name the file did not have when the maps were built</td>
+<td>Every test in the test files changed since the maps were built</td>
+</tr>
+<tr>
+<td>A function or method</td>
+<td>The tests that ran its body</td>
+</tr>
+<tr>
+<td>A decorator of a function, or a class outside its methods</td>
+<td>The full core suite</td>
+</tr>
+</tbody>
+</table>
+<p>The selection also holds every test in the test files changed since the maps were
+built. An empty selection exits 0.</p>
+<p>The command runs the full core suite when it cannot name the affected tests, and
+prints the reason on one line first:</p>
+<ul>
+<li>GitHub cannot be reached, or the download failed.</li>
+<li>There are no maps in <code>.test-map/</code> and none to download.</li>
+<li>The maps are unreadable, or were built at two different commits.</li>
+<li>The commit of the maps is not an ancestor of <code>HEAD</code>. After a nightly run, this
+  holds for a branch that lacks the newest commits of <code>main</code>. Rebase the branch,
+  or pass <code>--map-dir</code> with maps built at an older commit.</li>
+<li>A change selects no test by its rule. Examples are a function that no test ran,
+  a file that no test read and a deleted Python file. A docstring, a comment or a
+  blank line is the exception.</li>
+<li>A changed Python file does not parse. For a test file, the command prints
+  pytest's error and exits 1 instead.</li>
+</ul>
+<p>The rules do not follow every link between a test and the code it depends on. The
+selection can leave out a test in these cases:</p>
+<ul>
+<li>A function runs while pytest imports the test files, as a decorator or a field
+  factory does. A change to the function selects only the tests that also call it
+  while they run.</li>
+<li>A function caches its result, as with <code>functools.cache</code>. Only the tests
+  that filled the cache ran the function.</li>
+<li>A test reads a Python file as text, or a program other than Python reads a file
+  for the test.</li>
+<li>A changed test file holds a helper that the tests of another file use.</li>
+<li>The maps are newer than <code>&lt;base&gt;</code>, and the changed file was added in between.</li>
+<li>A commit made after the maps were built added a call to the function you
+  change, or changed a shared file such as a <code>conftest.py</code>.</li>
+<li>A new method overrides an inherited one, or a file moved after the maps were
+  built.</li>
+</ul>
+<p>Run <code>protean test</code> before you open a pull request. CI runs the full core suite when a change touches code.</p>
 <h2 id="multi-version-testing-with-nox">Multi-Version Testing with Nox</h2>
 <p>Protean supports Python 3.12, 3.13, 3.14, and 3.15. Development uses Python 3.15.3, and <code>.python-version</code> at the repository root sets it. To run tests across all supported versions locally, Protean uses <a href="https://nox.thea.codes/">Nox</a> with a <code>noxfile.py</code> at the repository root.</p>
 <h3 id="prerequisites">Prerequisites</h3>
