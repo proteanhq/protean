@@ -170,6 +170,7 @@ class Schedule(Aggregate, domain=serialization_domain):
     wait: timedelta | None = None
     blob: bytes | None = None
     tags: set[str] = field(default_factory=set)
+    seen: set[datetime] = field(default_factory=set)
     refs: list[uuid.UUID] = field(default_factory=list)
     times: list[time] = field(default_factory=list)
     waits: list[timedelta] = field(default_factory=list)
@@ -185,6 +186,7 @@ class Scheduled(Event, domain=serialization_domain, part_of="Schedule"):
     wait: timedelta | None = None
     blob: bytes | None = None
     tags: set[str] = field(default_factory=set)
+    seen: set[datetime] = field(default_factory=set)
 
 
 init_without_logging(serialization_domain)
@@ -215,21 +217,25 @@ dates = st.dates()
 # through the isoformat round-trip. Named ``st.timezones()`` zones would make the
 # suite nondeterministic and need ``tzdata``. Fixed offsets still vary the
 # serialized offset.
-timezones = st.sampled_from(
-    [
-        None,
-        UTC,
-        timezone(timedelta(hours=5, minutes=30)),
-        timezone(timedelta(hours=-8)),
-        timezone(timedelta(hours=13)),
-    ]
+_zones = [
+    None,
+    UTC,
+    timezone(timedelta(hours=5, minutes=30)),
+    timezone(timedelta(hours=-8)),
+    timezone(timedelta(hours=13)),
+]
+timezones = st.sampled_from(_zones)
+# Local mean time has offsets with seconds. A ``time`` with such an offset does
+# not read back, so only ``datetimes`` draws this one.
+datetime_timezones = st.sampled_from(
+    [*_zones, timezone(timedelta(hours=5, minutes=53, seconds=28))]
 )
 # A day inside each end of the range keeps every offset above convertible to
 # UTC, which field validation does.
 datetimes = st.datetimes(
     min_value=datetime.min + timedelta(days=1),
     max_value=datetime.max - timedelta(days=1),
-    timezones=timezones,
+    timezones=datetime_timezones,
 )
 identifiers = st.uuids().map(str)
 uuids = st.uuids()
@@ -288,6 +294,7 @@ def schedule_st(draw: st.DrawFn) -> Schedule:
         wait=draw(optional(durations)),
         blob=draw(optional(blobs)),
         tags=draw(st.sets(st.text(min_size=1, max_size=16), max_size=5)),
+        seen=draw(st.sets(datetimes, max_size=3)),
         refs=draw(st.lists(uuids, max_size=3)),
         times=draw(st.lists(times, max_size=3)),
         waits=draw(st.lists(durations, max_size=3)),
@@ -306,6 +313,7 @@ def scheduled_st(draw: st.DrawFn) -> Scheduled:
         wait=draw(optional(durations)),
         blob=draw(optional(blobs)),
         tags=draw(st.sets(st.text(min_size=1, max_size=16), max_size=5)),
+        seen=draw(st.sets(datetimes, max_size=3)),
     )
 
 

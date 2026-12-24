@@ -45,6 +45,7 @@ from protean.fields.spec import (
     FieldSpec,
     _base64_reader,
     _FieldDeclaration,
+    _isoformat_reader,
     _item_floor,
     fill_time_roles,
     is_rebuilding,
@@ -908,9 +909,9 @@ def _project_resolved_field(
         annotations[key], namespace[key] = custom_field_declaration(finfo)
         return
     # The copy class builds no field spec, so it takes the source's
-    # ``min_length``, the item floor of a mixin field and the base64 reader
-    # here. Without the reader, the base64 text of the source's ``to_dict()``
-    # reads as UTF-8 bytes.
+    # ``min_length``, the item floor of a mixin field and the text readers
+    # here. Without them, the base64 text of the source's ``to_dict()`` reads as
+    # UTF-8 bytes, and Pydantic refuses datetime text with seconds in the offset.
     metadata: list[Any] = []
     if item_floor := _item_floor(finfo):
         metadata.append(item_floor)
@@ -918,6 +919,8 @@ def _project_resolved_field(
         metadata.append(PydanticField(min_length=value.min_length))
     if base64_reader := _base64_reader(finfo.annotation):
         metadata.append(BeforeValidator(base64_reader))
+    if isoformat_reader := _isoformat_reader(finfo.annotation):
+        metadata.append(BeforeValidator(isoformat_reader))
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
     )
