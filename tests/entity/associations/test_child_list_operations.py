@@ -269,6 +269,26 @@ class TestReading:
 
 
 class TestRecordedCalls:
+    def test_the_generated_helpers_change_the_list_in_place(self):
+        order = stored_order("a", "b")
+        items = order.items
+        c = OrderItem(sku="c")
+
+        order.remove_items(items[0])
+        order.add_items(c)
+
+        assert order.items is items
+        assert items[-1] is c
+        assert len(items) == 2
+
+    def test_a_loop_over_a_copy_of_the_list_removes_every_child(self):
+        order = stored_order("a", "b")
+
+        for item in list(order.items):
+            order.remove_items(item)
+
+        assert store(order).items == []
+
     def test_an_appended_child_is_saved_with_its_link(self):
         order = Order()
         item = OrderItem(sku="A-1")
@@ -1342,14 +1362,95 @@ class TestCopies:
             assert type(copied) is list
             assert copied == order.items
 
-    def test_a_shallow_copy_shares_the_list(self):
-        order = Order(items=[OrderItem(sku="a")])
-        items = order.items
+    @pytest.mark.parametrize("source_was_read", [True, False])
+    def test_a_shallow_copy_has_its_own_list_of_the_same_children(
+        self, source_was_read
+    ):
+        order = store(Order(items=[OrderItem(sku="a")]))
+        if source_was_read:
+            assert skus(order) == ["a"]
 
         copied = copy.copy(order)
+        copied_items, items = copied.items, order.items
 
-        assert copied.items is items
+        assert copied_items is not items
+        assert type(copied_items) is type(items)
+        assert copied.items is copied_items
         assert order.items is items
+        if source_was_read:
+            assert copied_items[0] is items[0]
+
+    def test_a_list_call_on_a_shallow_copy_changes_only_the_copy(self):
+        order = store(Order(items=[OrderItem(sku="a")]))
+        a = order.items[0]
+        copied = copy.copy(order)
+        copied_items, items = copied.items, order.items
+        b = OrderItem(sku="b")
+
+        copied.items.append(b)
+        copied.items.remove(a)
+
+        assert copied.items is copied_items
+        assert copied_items == [b]
+        assert b._root is copied
+        assert changes(copied) == ([b], [], [a])
+        assert order.items is items
+        assert items == [a]
+        assert changes(order) == ([], [], [])
+
+    def test_a_list_call_on_the_source_leaves_the_shallow_copy(self):
+        order = store(Order(items=[OrderItem(sku="a")]))
+        a = order.items[0]
+        copied = copy.copy(order)
+
+        order.items.clear()
+
+        assert order.items == []
+        assert copied.items == [a]
+        assert changes(copied) == ([], [], [])
+
+    def test_adding_to_a_shallow_copy_in_place_leaves_the_shared_child(self):
+        order = store(Order(items=[OrderItem(sku="a")]))
+        a = order.items[0]
+        copied = copy.copy(order)
+
+        copied.items += [OrderItem(sku="b")]
+
+        assert skus(copied) == ["a", "b"]
+        assert a._root is order
+        assert a._owner is order
+
+    def test_a_refused_assignment_on_a_shallow_copy_keeps_the_root_of_the_child(self):
+        order = store(Order(items=[OrderItem(sku="a", parts=[Part(name="1")])]))
+        a = order.items[0]
+        part = a.parts[0]
+        copied = copy.copy(order)
+
+        with pytest.raises(ValidationError):
+            copied.items = [a, OrderItem(sku="b"), OrderItem(sku="c")]
+
+        assert a._root is order
+        assert a._owner is order
+        assert part._root is order
+        assert copied.items == [a]
+        assert changes(copied) == ([], [], [])
+
+        copied.items = [a, OrderItem(sku="b")]
+
+        assert a._root is copied
+        assert a._owner is copied
+        assert part._root is copied
+        assert skus(order) == ["a"]
+
+    def test_a_shallow_copy_of_a_child_shares_the_list_of_the_child(self):
+        order = Order(items=[OrderItem(sku="a", parts=[Part(name="1")])])
+        item = order.items[0]
+        parts = item.parts
+
+        copied = copy.copy(item)
+
+        assert copied.parts is parts
+        assert item.parts is parts
 
     def test_a_pickled_list_loads_as_a_plain_list(self):
         items = Order().items

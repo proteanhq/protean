@@ -1210,8 +1210,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     ) -> None:
         """Make one change to the child list of ``field_obj``, undoing it on failure.
 
-        ``plan`` returns every child the change adds or removes, and the function
-        that makes the change. It raises when the list cannot take the change.
+        ``plan`` returns every child the change adds, moves or removes, and the
+        function that makes the change. It raises when the list cannot take the change.
         The root runs its invariant checks once before and once after the change.
         The constructor runs its own checks and undoes nothing.
         """

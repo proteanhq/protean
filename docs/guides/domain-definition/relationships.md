@@ -212,6 +212,10 @@ the list holds. Those three and an assignment raise it for another object with
 the identity of an entity in the list. Change the entity in the list instead.
 They also raise it for an entity given twice.
 
+Each list call, `add_<field>` and `remove_<field>` change the list in place. A
+loop that adds or removes entities reads a copy, as in
+`for comment in list(post.comments)`.
+
 To make several changes and run the invariants once at the end, wrap the calls
 in [`atomic_change`](../domain-behavior/invariants.md).
 

@@ -658,8 +658,9 @@ class _ChildList(list[Any]):
         self._field = field
 
     def _belongs_to(self, instance: Any) -> bool:
-        # A shallow copy of an entity shares its state, and with it this list and
-        # the record of its changes, so the list stays with the first entity.
+        # A shallow copy of a child entity shares its state, and with it this list
+        # and the record of its changes, so the list stays with the first entity.
+        # A shallow copy of an aggregate has its own state and its own list.
         return self._owner is instance or self._owner._state is instance._state
 
     @override
@@ -871,7 +872,7 @@ class HasMany(Association):
             _refuse_held_identities(self, instance, children, values)
             return values
 
-        _replace_children(self, instance, held, replaced)
+        _replace_children(self, instance, held, replaced, assigned=values)
 
     def add(self, instance: Any, items: Any) -> None:
         """Add one or more child entities to the parent.
@@ -1141,12 +1142,14 @@ def _replace_children(
     instance: Any,
     held: _ChildList,
     edit: Callable[[list[Any]], list[Any]],
+    assigned: Iterable[Any] = (),
 ) -> None:
     """Make ``held`` hold what ``edit`` returns, as one change of ``instance``.
 
     ``edit`` takes a copy of the children in ``held``. Records and links each
-    child that ``held`` gains, and records each child it loses. The aggregate
-    runs its invariants once before and once after.
+    child that ``held`` gains, and records each child it loses. Moves each child
+    in ``assigned`` under ``instance``. The aggregate runs its invariants once
+    before and once after.
     """
 
     def plan() -> tuple[list[Any], Callable[[], None]]:
@@ -1155,9 +1158,15 @@ def _replace_children(
         after = {child_key(child) for child in children}
         added = [child for child in children if child_key(child) not in before]
         removed = [child for key, child in before.items() if key not in after]
+        # A shallow copy of an aggregate holds children that belong to its source.
+        moved = [
+            child
+            for child in assigned
+            if child_key(child) in before and child._owner is not instance
+        ]
 
         def change() -> None:
-            Association.__set__(field, instance, added)
+            Association.__set__(field, instance, [*added, *moved])
             cache = instance._temp_cache.setdefault(field.field_name, HasManyChanges())
             cache.rekey()
             for child in removed:
@@ -1170,7 +1179,7 @@ def _replace_children(
                     _record_added(field, instance, cache, child)
             list.__setitem__(held, slice(None), children)
 
-        return [*added, *removed], change
+        return [*added, *moved, *removed], change
 
     instance._change_children(field, plan)
 
