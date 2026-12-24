@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stands in for the GitHub CLI. FAKE_GH names a folder with the answers:
+# artifacts.json for the artifact list, and maps/ for the artifact's files.
+echo "$@" >> "$FAKE_GH/calls"
+if [ -f "$FAKE_GH/error" ]; then
+    cat "$FAKE_GH/error" >&2
+    exit 1
+fi
+case "$1" in
+    api) cat "$FAKE_GH/artifacts.json" ;;
+    run)
+        for folder; do :; done
+        cp "$FAKE_GH"/maps/* "$folder"
+        ;;
+esac

@@ -130,6 +130,33 @@ def test_nightly_gates_on_every_leg_and_keeps_the_floor_on_3_14():
     assert {"python-version": "3.15", "resolution": "highest"} in legs
 
 
+def test_nightly_uploads_the_maps_of_main():
+    job = _load(WORKFLOWS / "nightly.yml")["jobs"]["test-map"]
+    runs = [step["run"] for step in job["steps"] if "run" in step]
+    upload = [s for s in job["steps"] if "upload-artifact" in s.get("uses", "")]
+
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert all("continue-on-error" not in part for part in [job, *job["steps"]])
+    assert "make test-map" in runs
+    assert len(upload) == 1
+    assert upload[0]["with"] == {
+        "name": "test-map",
+        "path": ".test-map/",
+        "include-hidden-files": True,
+        "if-no-files-found": "error",
+        "retention-days": 7,
+    }
+
+
+def test_nightly_reports_a_failure_of_every_job():
+    jobs = _load(WORKFLOWS / "nightly.yml")["jobs"]
+    notify = jobs.pop("notify")
+
+    assert set(notify["needs"]) == set(jobs)
+    assert "failure()" in notify["if"]
+    assert "contains(needs.*.result, 'cancelled')" in notify["if"]
+
+
 def test_action_pins_uv_and_checks_the_python_version():
     action = _load(ACTION)
     names = [step.get("name") for step in action["runs"]["steps"]]

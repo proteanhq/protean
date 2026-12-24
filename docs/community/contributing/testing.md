@@ -20,6 +20,9 @@ Options:
 - `--no-core`: `PR` and `FULL` only. Skip the core suite in `PR`, and the tests that need no service in `FULL`.
 - `--no-adapters`: `PR` only. Skip the adapter suites. `PR` rejects it together with `--no-core`.
 - `--no-coverage`: `FULL` only. Run the suites without measuring coverage, and write no coverage data or report.
+- `--affected BASE`: `CORE` only. Run the core tests that the changes since the commit `BASE` can affect. See [Run only the affected tests](#run-only-the-affected-tests).
+- `--list`: With `--affected` only. Print the selected tests and run nothing.
+- `--map-dir PATH`: With `--affected` only. Read the maps from this folder and download nothing.
 
 Categories:
 
@@ -85,6 +88,122 @@ A test that passes alone but fails in a parallel run depends on state that anoth
 ```shell
 protean test --workers 0
 ```
+
+### Run only the affected tests
+
+`protean test --affected` runs the core tests that your changes can affect:
+
+```shell
+protean test --affected main
+```
+
+The command compares the working tree with the commit you name. Untracked files
+count as added. When `main` has moved on since you branched, name the commit you
+branched from:
+
+```shell
+protean test --affected $(git merge-base main HEAD)
+```
+
+`--list` prints each selected test function and the rule that selected it,
+separated by a tab. It runs nothing:
+
+```shell
+protean test --affected main --list
+```
+
+#### Test maps
+
+The command reads two maps from `.test-map/`, which git ignores. Each records the
+commit it was built at:
+
+- `coverage.json`, the coverage map, holds the functions and methods each test
+  function ran in `src/protean`, `tests/` and `docs_src/`. A function that a
+  fixture runs counts for every test that uses the fixture. A function that a
+  child process runs counts for the test that started the process, unless a signal
+  ends the process.
+- `reads.json`, the file-read map, holds the test functions that read each
+  tracked non-Python file and each tracked file under `tests/`. An import does
+  not count.
+
+A nightly CI job builds the maps on `main` and uploads them as the `test-map`
+artifact, which GitHub keeps for 7 days. `protean test --affected` downloads the
+newest artifact with the [GitHub CLI](https://cli.github.com) when `.test-map/`
+is missing or holds older maps. Maps that you built on the current branch stay.
+Run `gh auth login` once before you use the command, which asks GitHub for the
+newest artifact on every run.
+
+`--map-dir` reads the maps from another folder and downloads nothing. Use it to
+work offline with the maps you have:
+
+```shell
+protean test --affected main --map-dir .test-map
+```
+
+To build the maps yourself, commit your changes and run:
+
+```shell
+make test-map
+```
+
+The target runs the core suite once under coverage.py, so it takes longer than
+`protean test`. A failing test stops the build and leaves no maps.
+
+#### Selection rules
+
+Each change selects tests by the first rule that fits it. An added test file also selects
+the tests that read 50 or more files in `tests/`:
+
+| Change | Tests selected |
+|---|---|
+| A `conftest.py`, `pyproject.toml`, `uv.lock`, `tests/adapters.toml`, `tests/shared.py`, or a Python file under `tests/support/` | The full core suite |
+| A test file that pytest collects | Every test in it |
+| An added file | The tests that read 50 or more files in its top folder |
+| A non-Python file | The tests that read it |
+| A docstring, a comment or a blank line in a Python file | None |
+| A Python file outside `src/protean`, `tests/` and `docs_src/` | The full core suite |
+| An import on its own line, outside a function or class | One test that ran the file |
+| Other module-level code | The full core suite |
+| A function, method or class whose name the file did not have when the maps were built | Every test in the test files changed since the maps were built |
+| A function or method | The tests that ran its body |
+| A decorator of a function, or a class outside its methods | The full core suite |
+
+The selection also holds every test in the test files changed since the maps were
+built. An empty selection exits 0.
+
+The command runs the full core suite when it cannot name the affected tests, and
+prints the reason on one line first:
+
+- GitHub cannot be reached, or the download failed.
+- There are no maps in `.test-map/` and none to download.
+- The maps are unreadable, or were built at two different commits.
+- The commit of the maps is not an ancestor of `HEAD`. After a nightly run, this
+  holds for a branch that lacks the newest commits of `main`. Rebase the branch,
+  or pass `--map-dir` with maps built at an older commit.
+- A change selects no test by its rule. Examples are a function that no test ran,
+  a file that no test read and a deleted Python file. A docstring, a comment or a
+  blank line is the exception.
+- A changed Python file does not parse. For a test file, the command prints
+  pytest's error and exits 1 instead.
+
+The rules do not follow every link between a test and the code it depends on. The
+selection can leave out a test in these cases:
+
+- A function runs while pytest imports the test files, as a decorator or a field
+  factory does. A change to the function selects only the tests that also call it
+  while they run.
+- A function caches its result, as with `functools.cache`. Only the tests
+  that filled the cache ran the function.
+- A test reads a Python file as text, or a program other than Python reads a file
+  for the test.
+- A changed test file holds a helper that the tests of another file use.
+- The maps are newer than `<base>`, and the changed file was added in between.
+- A commit made after the maps were built added a call to the function you
+  change, or changed a shared file such as a `conftest.py`.
+- A new method overrides an inherited one, or a file moved after the maps were
+  built.
+
+Run `protean test` before you open a pull request. CI runs the full core suite when a change touches code.
 
 ## Multi-Version Testing with Nox
 
