@@ -279,6 +279,39 @@ class TestRenamedFieldOfASavedElement:
             f"under database model '{SQL}'"
         )
 
+    @pytest.mark.parametrize(
+        "old_models, new_models, moved",
+        [
+            pytest.param(
+                {MEMORY: _model(stored_names={"name": "nm"})},
+                {
+                    MEMORY: _model(stored_names={"full_name": "nm"}),
+                    SQL: _model(stored_names={"full_name": "nm"}),
+                },
+                "from 'name' to 'nm'",
+                id="added",
+            ),
+            pytest.param(
+                {MEMORY: _model(), SQL: _model()},
+                {MEMORY: _model(stored_names={"full_name": "name"})},
+                "from 'name' to 'full_name'",
+                id="removed",
+            ),
+        ],
+    )
+    def test_a_model_on_one_side_compares_a_rename_with_the_default_name(
+        self, old_models, new_models, moved
+    ):
+        report = _classify(
+            _order_ir({"name": _field()}, models=old_models),
+            _order_ir({"full_name": _field()}, models=new_models),
+        )
+        assert _about(report.safe_changes) == [("field_renamed", None)]
+        assert _about(report.breaking_changes) == [("stored_name_changed", "name")]
+        message = report.breaking_changes[0].message
+        assert moved in message
+        assert message.endswith(f"under database model '{SQL}'")
+
     def test_an_unrelated_removal_and_addition_stay_apart(self):
         report = _classify(_order_ir({"name": _field()}), _order_ir({"note": _field()}))
         assert _about(report.breaking_changes) == [("field_removed", "name")]

@@ -109,18 +109,25 @@ compares only the class name there. So it reports no `field_type_changed` when
 the new class has the same name and comes from another module.
 
 Two fields can swap names, each with the other's name in `renamed_from`. Three
-or more fields can swap in a circle. The check then also compares each old field
-with the field that now names it. When
-`name` is a `String` and `label` is an `Integer` on both sides, a swap reports a
-breaking `field_type_changed` for each field, even when a database model keeps
-both stored names. Outside a swap, a field that is still in the element keeps
-its own data. The check then ignores its name in another field's `renamed_from`.
+or more fields can swap in a circle. When at least one of those `renamed_from`
+names is new since the old IR, the check also compares each old field with the
+field that now names it. When both IRs declare all of them, the check compares
+each field only with the old field of the same name. So when two fields swap
+back and add no `renamed_from`, it reports a `stored_name_changed` only for a
+name that a database model now stores under another name.
+
+When `name` is a `String` and `label` is an `Integer` on both sides, a swap that
+adds a `renamed_from` reports a breaking `field_type_changed` for each field,
+even when a database model keeps both stored names. Outside a swap, a field that
+is still in the element keeps its own data. The check then ignores its name in
+another field's `renamed_from`.
 
 The check compares each database model of the element separately. When one model
 keeps the stored name and another changes it, the report holds a safe
 `field_renamed` entry and a breaking `stored_name_changed` entry that names the
-second model. A database model that only one IR holds is compared with the names
-that the fields have with no `referenced_as` and no database model.
+second model. The check compares a database model that only one IR holds with
+the default stored names of the fields in the other IR. A default stored name is
+the name a field has with no `referenced_as` and no database model.
 
 The IR records a field's `referenced_as` in the `stored_names` map of a database
 model. On an element with no database model, the check does not see

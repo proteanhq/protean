@@ -305,9 +305,13 @@ You can clear a reported `stored_name_changed` in one of two ways:
 - **Keep the old column.** Give the renamed field its old stored name in every
   [database model](change-state/database-models.md#renaming-a-stored-column) of
   the element.
-  The command then reports a safe `field_renamed`. When the baseline holds no
-  database model for the element and the old field had a `referenced_as`, the
-  command still reports a breaking `stored_name_changed`.
+  The command then reports a safe `field_renamed`. It can still report a breaking
+  `stored_name_changed` for a database model that only one IR holds, because it
+  compares that model with the field's
+  [default stored name](../reference/compatibility/index.md#stored-names) in the
+  other IR. That can happen when you remove a database model or rename its
+  class. It can also happen when you add one and the baseline stored the old
+  field under another name than its default, such as a `referenced_as`.
 - **Move the data.** Rename the column in a database migration, and
   [land the change as a deliberate break](#landing-a-deliberate-breaking-change).
 
