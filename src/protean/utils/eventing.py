@@ -43,6 +43,7 @@ from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_frozen,
@@ -490,6 +491,7 @@ class BaseMessageType(
         # ``__pydantic_init_subclass__`` fills this in once Pydantic builds the fields.
         setattr(cls, _FIELDS, {})
 
+        adopt_mixin_declarations(cls)
         cls._convert_vo_descriptors()
 
         # ``_resolve_fieldspecs`` must run before Pydantic reads the annotations.

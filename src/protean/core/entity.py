@@ -77,6 +77,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     deferred_fields,
     drop_unset_time_roles,
     field,
@@ -676,6 +677,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         required model field from it in place of the descriptor, so the method
         drops the annotation too.
         """
+        adopt_mixin_declarations(cls)
         own_annots: dict[str, Any] = inspect.get_annotations(cls)
         namespace = vars(cls)
         to_remove: list[str] = []

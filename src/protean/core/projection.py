@@ -46,6 +46,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     deferred_fields,
     fill_time_roles,
     is_rebuilding,
@@ -239,6 +240,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
+        adopt_mixin_declarations(cls)
         # Python puts the value of ``field: ValueObject(Email)`` into
         # ``__annotations__``, outside ``vars(cls)``. Pydantic and
         # ``__pydantic_init_subclass__`` look for descriptors in ``vars(cls)``,
@@ -531,12 +533,15 @@ def _refuse_projection_id_without_identifier_role(cls: type) -> None:
 def _refuse_identifier_on_plain_base(cls: type) -> None:
     """Raise when a base of projection *cls* that is not a Pydantic model declares an identifier.
 
-    Protean builds fields only from projection classes, so it would drop that
-    identifier and add ``id`` in its place.
+    The identifier is one that a field function such as ``Identifier()``
+    declares, or any identifier on a base of a decorated class that does not
+    subclass ``Projection``. Protean builds no field from it, and would add
+    ``id`` in its place. A class statement that subclasses ``Projection`` has
+    already taken a mixin's ``field(identifier=True)`` as its own.
 
     Raises:
-        IncorrectUsageError: A plain base class of *cls* declares a field
-            marked ``identifier=True``.
+        IncorrectUsageError: *cls* does not declare the identifier that a plain
+            base class of *cls* marks ``identifier=True``.
     """
     # A name that the class or an earlier base declares shadows the base's.
     shadowed = {*vars(cls), *inspect.get_annotations(cls)}

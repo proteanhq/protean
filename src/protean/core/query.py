@@ -24,6 +24,7 @@ from protean.fields.resolved import ResolvedField, validation_error_from_pydanti
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
     rebuilding,
@@ -132,6 +133,7 @@ class BaseQuery(
         # ``model_fields``.
         setattr(cls, _FIELDS, {})
 
+        adopt_mixin_declarations(cls)
         cls._convert_vo_descriptors()
 
         # Pydantic reads the annotations after this hook returns. The

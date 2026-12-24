@@ -1145,7 +1145,6 @@ def test_a_field_named_after_a_pydantic_method_stays_required():
 @pytest.mark.parametrize(
     "declaration",
     [
-        pytest.param(lambda: field(default_factory=dict), id="field"),
         pytest.param(Dict, id="Dict"),
         pytest.param(lambda: ValueObjectField(MixinDetail), id="ValueObject"),
     ],
@@ -1158,3 +1157,17 @@ def test_a_field_function_on_a_mixin_gets_no_check(declaration):
         pass
 
     assert _json_checks(Element, "meta") == []
+
+
+def test_a_field_call_on_a_mixin_gets_the_check_once():
+    class Declared:
+        meta: dict[str, Any] = field(default_factory=dict)
+
+    class Element(Declared, Aggregate):
+        pass
+
+    class Child(Element):
+        pass
+
+    assert len(_json_checks(Element, "meta")) == 1
+    assert len(_json_checks(Child, "meta")) == 1

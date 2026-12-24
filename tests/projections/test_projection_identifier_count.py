@@ -251,7 +251,22 @@ class TestIdentifierOnAPlainBase:
             "classes. Declare `code` on `Prices` or on an abstract projection base."
         )
 
-    def test_a_subclass_path_projection_raises(self):
+    def test_a_subclass_path_projection_takes_a_field_call_identifier(
+        self, test_domain
+    ):
+        class Prices(KeyMixin, Projection):
+            name: str
+
+        test_domain.register(Prices)
+        test_domain.init(traverse=False)
+
+        assert id_field(Prices).field_name == "code"
+        assert set(Prices.model_fields) == {"code", "name"}
+
+    def test_a_subclass_path_projection_raises_for_a_field_function(self):
+        class KeyMixin:
+            code = Identifier(identifier=True)
+
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Prices(KeyMixin, Projection):

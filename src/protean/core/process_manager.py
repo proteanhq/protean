@@ -34,6 +34,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
     rebuilding,
@@ -218,6 +219,7 @@ class BaseProcessManager(
     def _init_process_manager_subclass(cls) -> None:
         setattr(cls, _FIELDS, {})
 
+        adopt_mixin_declarations(cls)
         for name, value in vars(cls).items():
             refuse_association_field(cls.__name__, cls.element_type, name, value)
 

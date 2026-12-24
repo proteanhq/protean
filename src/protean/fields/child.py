@@ -11,7 +11,7 @@ entity checks the required, count and validator options it records in
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -24,6 +24,7 @@ from typing import (
 )
 
 from inflection import underscore
+from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -525,9 +526,19 @@ def build_child_fields(cls: type) -> dict[str, Any]:
         built.append(name)
         del evaluated[name]
     if built:
-        _drop_built_annotations(cls, own_annots, built, plain_defaults)
-        evaluated.update(dict.fromkeys(plain_defaults, ClassVar[Any]))
+        on_mixins = _names_on_plain_bases(cls, built)
+        _drop_built_annotations(cls, own_annots, built, plain_defaults, on_mixins)
+        evaluated.update(dict.fromkeys(plain_defaults | on_mixins, ClassVar[Any]))
     return evaluated
+
+
+def _names_on_plain_bases(cls: type, names: Iterable[str]) -> set[str]:
+    """Return the names in ``names`` that a base of ``cls`` outside Pydantic annotates."""
+    annotated: set[str] = set()
+    for base in cls.__mro__[1:]:
+        if not issubclass(base, BaseModel):
+            annotated.update(inspect.get_annotations(base))
+    return annotated.intersection(names)
 
 
 def refuse_shared_child_type(owner: str, name: str, annotation: Any) -> None:
@@ -560,12 +571,23 @@ def _is_child_annotation(annotation: Any) -> bool:
 
 
 def _drop_built_annotations(
-    cls: type, own_annots: Mapping[str, Any], built: list[str], plain_defaults: set[str]
+    cls: type,
+    own_annots: Mapping[str, Any],
+    built: list[str],
+    plain_defaults: set[str],
+    on_mixins: set[str],
 ) -> None:
-    """Remove the annotations of the built child fields from ``cls``."""
+    """Remove the annotations of the built child fields from ``cls``.
+
+    A name in ``on_mixins`` keeps a ``ClassVar`` annotation.
+    """
     annots = dict(own_annots)
     for name in built:
-        if name in plain_defaults:
+        if name in on_mixins:
+            # Pydantic also reads the annotations of a plain mixin, for ``cls``
+            # and for each subclass, and would build a model field from it.
+            annots[name] = ClassVar[Any]
+        elif name in plain_defaults:
             # Pydantic took the plain default for a field before this hook
             # ran, and refuses an attribute with no annotation. A
             # ``ClassVar`` annotation passes, and ``drop_placeholders``
@@ -574,12 +596,24 @@ def _drop_built_annotations(
         else:
             del annots[name]
     cls.__annotations__ = annots
-    if plain_defaults:
-        cls.__protean_child_placeholders__ = plain_defaults  # type: ignore[attr-defined]
+    placeholders = plain_defaults - on_mixins
+    if placeholders:
+        cls.__protean_child_placeholders__ = placeholders  # type: ignore[attr-defined]
 
 
 def drop_placeholders(cls: Any) -> None:
-    """Remove the ``ClassVar`` annotations that ``build_child_fields`` left for Pydantic."""
+    """Remove the ``ClassVar`` annotations that ``build_child_fields`` left for Pydantic.
+
+    The annotation that hides a plain mixin's stays, and its name leaves the
+    model's class variables, which an instance cannot assign.
+    """
+    cls.__class_vars__.difference_update(
+        [
+            name
+            for name in cls.__class_vars__
+            if isinstance(inspect.getattr_static(cls, name, None), Association)
+        ]
+    )
     names = vars(cls).get("__protean_child_placeholders__")
     if not names:
         return
@@ -628,6 +662,9 @@ def replace_with_child_field(
     cls.__pydantic_fields__.pop(name, None)
     annots = dict(inspect.get_annotations(cls))
     annots.pop(name, None)
+    if _names_on_plain_bases(cls, [name]):
+        # A later subclass would build a model field from the mixin's annotation.
+        annots[name] = ClassVar[Any]
     cls.__annotations__ = annots
     meta = dict(getattr(cls, "__protean_field_meta__", {}))
     if meta.pop(name, None) is not None:

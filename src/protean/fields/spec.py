@@ -30,6 +30,7 @@ from typing import (
     NamedTuple,
     Never,
     Optional,
+    Self,
     TypeAliasType,
     TypeGuard,
     Union,
@@ -1215,6 +1216,32 @@ class _FieldDeclaration:
         self.options: dict[str, Any] = dict(options or {})
         self.passed: frozenset[str] = frozenset()
         self._auto = False
+
+    def __get__(self, instance: Any, owner: type | None = None) -> Self:
+        """Raise ``AttributeError``, or return the declaration on a Pydantic model outside Protean.
+
+        Pydantic reads defaults with ``getattr``, so it sees a declaration on
+        an element or a plain mixin as no default.
+        """
+        if (
+            owner is not None
+            and issubclass(owner, BaseModel)
+            and not hasattr(owner, "element_type")
+        ):
+            return self
+        raise AttributeError("A field declaration has no value on its class.")
+
+    def with_default(self, default: Any) -> "_FieldDeclaration":
+        """Return a copy that has ``default`` in place of its own default or default factory.
+
+        ``...`` removes the default, as it does in ``name: str = ...``.
+        """
+        copied = _FieldDeclaration(
+            _UNSET if default is Ellipsis else default, None, self.options
+        )
+        copied.passed = self.passed
+        copied._auto = self._auto
+        return copied
 
     def __get_pydantic_core_schema__(self, source: Any, handler: Any) -> Any:
         """Raise when a declaration reaches Pydantic inside ``Annotated[...]``.
@@ -2634,6 +2661,16 @@ def _spec_from_bare_annotation(
     return _spec_from_annotation(annotation, default, None)
 
 
+def _unannotated_declaration_error(
+    name: str, declaration: _FieldDeclaration
+) -> IncorrectUsageError:
+    call = "auto()" if declaration._auto else "field()"
+    return IncorrectUsageError(
+        f"Field `{name}` is declared with `{call}` and has no type annotation. "
+        f"Annotate it with its type, as in `{name}: str = {call}`."
+    )
+
+
 def _spec_from_declaration(
     owner: str, name: str, declaration: _FieldDeclaration, annotation: Any
 ) -> FieldSpec:
@@ -2653,13 +2690,8 @@ def _spec_from_declaration(
             accepts ``None`` or is not exactly ``str``, ``int`` or
             ``uuid.UUID``, or the identifier has a ``default``.
     """
-    declaration_name = "auto()" if declaration._auto else "field()"
     if annotation is _UNSET:
-        raise IncorrectUsageError(
-            f"Field `{name}` is declared with `{declaration_name}` and has no type "
-            f"annotation. Annotate it with its type, as in "
-            f"`{name}: str = {declaration_name}`."
-        )
+        raise _unannotated_declaration_error(name, declaration)
     if name.startswith("_"):
         raise IncorrectUsageError(
             f"`{name}` starts with an underscore, so it is not a field and takes "
@@ -3381,8 +3413,10 @@ def _plain_default(value: Any, annotation: Any) -> tuple[Any, Any]:
     annotation declares no default. The annotation carries the merged
     constraints, and is ``_UNSET`` when the merge sets ``validate_default=False``.
     """
-    if value is Ellipsis or (
-        not isinstance(value, FieldInfo) and _is_descriptor(value)
+    if (
+        value is Ellipsis
+        or isinstance(value, _FieldDeclaration)
+        or (not isinstance(value, FieldInfo) and _is_descriptor(value))
     ):
         return _UNSET, _UNSET
     if value is _UNSET:
@@ -3670,10 +3704,70 @@ def _plain_base_annotations(
 
 
 def _class_value(cls: type, name: str) -> Any:
-    """Return the value the first class in the MRO holds for ``name``, or ``_UNSET``."""
-    return next(
+    """Return the value the first class in the MRO holds for ``name``, or ``_UNSET``.
+
+    A ``field()`` declaration counts as no value, as it does for Pydantic.
+    """
+    value = next(
         (vars(held)[name] for held in cls.__mro__ if name in vars(held)), _UNSET
     )
+    return _UNSET if isinstance(value, _FieldDeclaration) else value
+
+
+def adopt_mixin_declarations(cls: type) -> None:
+    """Move each ``field()`` that ``cls`` takes from a plain mixin onto ``cls``, with its annotation.
+
+    ``cls`` then declares the field itself. The mixin stays unchanged. A mixin
+    that a Pydantic base of ``cls`` already holds is left out. An annotation
+    resolves in the mixin's module, and one that does not resolve moves as
+    written.
+
+    A plain value for the name on ``cls``, or on a class before the mixin in the
+    MRO, replaces the declaration's default. A field function or a descriptor
+    there keeps the declaration off ``cls``.
+
+    Raises:
+        IncorrectUsageError: ``cls``, or a class before the mixin in the MRO,
+            gives the name a ``field()`` and no annotation.
+    """
+    own_annots = inspect.get_annotations(cls)
+    adopted: dict[str, Any] = {}
+    # Pydantic orders the fields from the last class in the MRO to the first.
+    for mixin, fields in reversed(list(_mixin_annotations(cls, own_annots))):
+        reader = _AnnotationReader(mixin, inspect.get_annotations(mixin))
+        for name, raw in fields.items():
+            declaration = _mixin_declaration(cls, mixin, name)
+            if declaration is None:
+                continue
+            annotation = _resolve_nested(reader.evaluate(raw), reader)
+            adopted[name] = raw if annotation is _UNRESOLVED else annotation
+            setattr(cls, name, declaration)
+    if adopted:
+        cls.__annotations__ = {**adopted, **own_annots}
+
+
+def _mixin_declaration(cls: type, mixin: type, name: str) -> _FieldDeclaration | None:
+    """Return the ``field()`` that ``cls`` takes for ``name``, which ``mixin`` annotates, or ``None``."""
+    before_mixin = cls.__mro__[: cls.__mro__.index(mixin)]
+    # A field can share its name with a method of ``BaseModel``, such as ``schema``.
+    override = next(
+        (
+            vars(held)[name]
+            for held in before_mixin
+            if held is not BaseModel and name in vars(held)
+        ),
+        _UNSET,
+    )
+    if isinstance(override, _FieldDeclaration):
+        raise _unannotated_declaration_error(name, override)
+    declaration = vars(mixin).get(name)
+    if not isinstance(declaration, _FieldDeclaration):
+        return None
+    if override is _UNSET:
+        return declaration
+    if isinstance(override, (FieldSpec, FieldBase)) or _is_descriptor(override):
+        return None
+    return declaration.with_default(override)
 
 
 def _reassigned_defaults(
@@ -3707,7 +3801,7 @@ def _mixin_defaults(
         if (
             name.startswith("_")
             or _is_class_variable(annotation, raw)
-            or isinstance(value, (FieldSpec, FieldBase, _FieldDeclaration))
+            or isinstance(value, (FieldSpec, FieldBase))
         ):
             continue
         default, validated = _plain_default(value, annotation)
@@ -3824,7 +3918,6 @@ def _check_empty_default(
     ):
         return
     name = declared.name
-    # Protean applies no rule to a ``field()`` on a plain mixin.
     remedy = (
         "add `min_length=0` to the field"
         if mixin_user is None
@@ -4135,15 +4228,15 @@ def _resolved_default(cls: type, name: str, value: Any) -> Any:
 def _can_take_mixin_floor(cls: type, name: str, value: Any) -> bool:
     """Return whether the name and class value of a mixin annotation allow a floor.
 
-    A private name, a ``field()`` value and a descriptor return ``False``. So
-    does the ``id`` of an aggregate, an entity or a projection, because a field
-    with that name on the class itself must be its identifier.
+    A private name and a descriptor return ``False``. So does the ``id`` of an
+    aggregate, an entity or a projection, because a field with that name on the
+    class itself must be its identifier.
     """
     if name.startswith("_"):
         return False
     if name == "id" and getattr(cls, "element_type", None) in _IDENTIFIED_ELEMENTS:
         return False
-    return not isinstance(value, _FieldDeclaration) and not _is_descriptor(value)
+    return not _is_descriptor(value)
 
 
 def _mixin_annotation(raw: Any, reader: _AnnotationReader) -> Any:
@@ -4528,8 +4621,9 @@ def resolve_fieldspecs(
 
     A field built from a bare annotation on a plain mixin follows the same rule,
     with two exceptions: the ``id`` of an aggregate, an entity or a projection,
-    and a mixin that a Pydantic model outside Protean already inherits. A
-    ``field()`` or a field function on the mixin does not follow it. When the
+    and a mixin that a Pydantic model outside Protean already inherits. A field
+    function on the mixin does not follow it. ``adopt_mixin_declarations`` moves
+    a ``field()`` on a mixin to ``cls`` first, so it counts as ``cls``'s own. When the
     mixin gives no value and comes before a base that has the field, the rule
     applies to that base's field, which keeps its type, default and other
     constraints. Both fields must be a ``str``, with or without ``choices``, or
@@ -4670,9 +4764,9 @@ def _add_mixin_json_checks(
 ) -> None:
     """Add the JSON content check to the free-form JSON fields ``cls`` takes from plain mixins.
 
-    A field that the mixin declares with ``field()`` or a field function gets no
-    check, and neither does a name in ``body_names``, the names that the class
-    body assigns.
+    A field that the mixin declares with a field function gets no check. Neither
+    does a ``field()`` on a mixin that a Pydantic base already holds, nor a name
+    in ``body_names``, the names that ``cls`` already holds.
     """
     for mixin, mixin_annots in _plain_base_annotations(cls, own_annots):
         reader = _AnnotationReader(mixin, mixin_annots)

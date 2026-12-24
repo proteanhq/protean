@@ -46,6 +46,7 @@ from protean.fields.spec import (
     _base64_reader,
     _FieldDeclaration,
     _item_floor,
+    adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
     rebuilding,
@@ -465,6 +466,7 @@ class BaseValueObject(
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
         """Turn ``ValueObject()`` descriptors and FieldSpec declarations into Pydantic annotations."""
+        adopt_mixin_declarations(cls)
         # ``resolve_fieldspecs`` removes the FieldSpec declarations that this
         # check reads.
         _reject_vo_field_constraints(cls)

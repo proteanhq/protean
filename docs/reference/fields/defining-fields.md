@@ -76,22 +76,40 @@ A field declared by its annotation refuses an empty value:
   `{}`. `tags: list[str] | None = None` has a default, so it accepts `[]`.
 
 The same rules cover an annotation on a plain mixin when the annotation has no
-value or a plain default. A plain mixin is a base class that is neither a
-Protean element nor a Pydantic model. A mixin with `body: str` gives
+value, a plain default or a `field()`. A plain mixin is a base class that is
+neither a Protean element nor a Pydantic model. A mixin with `body: str` gives
 `class Note(BodyMixin, Aggregate)` a `body` that refuses `""`. To accept an
-empty value, declare the field on the element class with `field(min_length=0)`.
-For a `str` field, `| None` also accepts `""`.
+empty value, declare the field with `field(min_length=0)`, on the mixin or on
+the element class. For a `str` field, `| None` also accepts `""`.
 
-A mixin can come before a base element that has a field with the same name, as
-in `class Memo(BodyMixin, Note)`. When `body` is a `str` on both, `Memo` refuses
-`""`, even when `Note` declares `min_length=0` or the choice `""`. When neither
-the mixin nor `Memo` gives `body` a value, the field keeps the type, the default
-and the other constraints that `Note` declares. When `Note` declares
-`max_length=0`, creating `Memo` raises `IncorrectUsageError`.
+A plain mixin may declare a field with `field()`, `auto()` or `timestamp()`. The
+field then behaves as one the element class declares:
+
+- The options and the default apply on the element class. With
+  `note: str = field(default="hi", max_length=5)` on `NoteMixin`,
+  `class Memo(NoteMixin, Aggregate)` has a `note` that defaults to `"hi"` and
+  refuses a value longer than 5 characters.
+- An annotation of `note` on the element class replaces the mixin's
+  declaration, with or without `field()`.
+- When another base class also declares `note`, the element class takes the
+  declaration of the base listed first.
+- A plain value with no annotation, such as `note = "yo"` on the element class,
+  replaces the default. The other options stay.
+
+Protean does not apply a mixin's `field()` when a Pydantic model that is not a
+Protean element already inherits the mixin, and the element class inherits that
+model.
+
+A mixin with no `field()` can come before a base element that has a field with
+the same name, as in `class Memo(BodyMixin, Note)`. When `body` is a `str` on
+both, `Memo` refuses `""`, even when `Note` declares `min_length=0` or the
+choice `""`. When neither the mixin nor `Memo` gives `body` a value, the field
+keeps the type, the default and the other constraints that `Note` declares. When
+`Note` declares `max_length=0`, creating `Memo` raises `IncorrectUsageError`.
 
 The rules skip a mixin field in these cases:
 
-- The mixin declares the field with `field()` or a field function.
+- The mixin declares the field with a field function such as `String()`.
 - The element class, or a base class listed before the mixin, declares a field
   with the same name.
 - The field is the `id` of an aggregate, an entity or a projection.
@@ -343,10 +361,11 @@ names the class, the field and the form to write:
 
 Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and
-the message then names the mixin. It skips a name that starts with `_`, a
-`ClassVar`, a field function such as `String()`, an association such as
-`ValueObject(Money)`, and a string annotation that names a class Protean cannot
-find yet. `domain.init()` checks that annotation once it resolves the name.
+the message then names the mixin. For a field that the mixin declares with
+`field()`, the message names the element class. The check skips a name that
+starts with `_`, a `ClassVar`, a field function such as `String()`, an
+association such as `ValueObject(Money)`, and a string annotation that names a
+class Protean cannot find yet. `domain.init()` checks that annotation once it resolves the name.
 It also skips the `id` field that Protean adds, and the classes that
 Protean builds itself, such as a fact event.
 
