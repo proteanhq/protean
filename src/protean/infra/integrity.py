@@ -53,9 +53,10 @@ class IntegrityReport:
 
     ``message_count`` counts every scanned message outside a ``:snapshot-``
     stream. ``stream_count`` counts the streams outside ``:snapshot-`` that held
-    at least one positioned message. ``ok`` is ``True`` exactly when the report
-    holds no violations. The shape of ``as_dict()``, with ``ok``, is the stable
-    contract of ``protean eventstore verify --json``.
+    at least one message with both an ``id`` and a ``position``. ``ok`` is
+    ``True`` exactly when the report holds no violations. The shape of
+    ``as_dict()``, with ``ok``, is the stable contract of
+    ``protean eventstore verify --json``.
     """
 
     message_count: int
