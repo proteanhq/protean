@@ -17,6 +17,7 @@ def forty_characters() -> str:
 
 class Coupon(Aggregate):
     code: str = field(identifier=True, max_length=20)
+    campaign: str = field(unique=True, max_length=30)
 
 
 class Customer(Aggregate):
@@ -103,6 +104,7 @@ def uuid_strategy_columns():
     "table, column, expected",
     [
         ("coupon", "code", "VARCHAR(20)"),
+        ("coupon", "campaign", "VARCHAR(30)"),
         ("customer", "id", "VARCHAR(36)"),
         ("ticket", "ticket_id", "VARCHAR(36)"),
         ("account", "ref", "VARCHAR(36)"),

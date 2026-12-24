@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, Command, Domain, Event
-from protean.fields import Auto, auto, field
+from protean import Aggregate, Command, Domain, Entity, Event, Projection
+from protean.fields import Auto, HasMany, Identifier, auto, field
 from protean.ir.builder import IRBuilder
 
 pytestmark = pytest.mark.no_test_domain
@@ -50,6 +50,38 @@ def test_an_auto_str_identifier_records_36_characters():
     )
 
     assert entry["max_length"] == 36
+
+
+@pytest.mark.parametrize("factory", [Auto, Identifier])
+def test_an_auto_or_identifier_field_records_36_characters(factory):
+    entry = _identifier_entry("ref", {"ref": factory(identifier=True)})
+
+    assert entry["max_length"] == 36
+
+
+def test_an_entity_and_a_projection_added_id_record_36_characters():
+    domain = Domain(name="Accounts")
+    try:
+
+        class Account(Aggregate, domain=domain):
+            holders = HasMany("Holder")
+
+        class Holder(Entity, part_of=Account):
+            name: str | None = None
+
+        class Balance(Projection, domain=domain):
+            total: int = 0
+
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+    finally:
+        domain.close()
+
+    (cluster,) = ir["clusters"].values()
+    (holder,) = cluster["entities"].values()
+    (group,) = ir["projections"].values()
+    assert holder["fields"]["id"]["max_length"] == 36
+    assert group["projection"]["fields"]["id"]["max_length"] == 36
 
 
 def test_a_declared_max_length_is_recorded_as_declared():

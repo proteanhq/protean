@@ -11,7 +11,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import field
+from protean.fields import Identifier, field
 
 
 class TestDatabaseProjection:
@@ -84,6 +84,34 @@ class TestCacheProjection:
         test_domain.init(traverse=False)
 
         assert Session(token="t" * 64).token == "t" * 64
+
+    def test_a_37_character_added_id_raises(self, test_domain):
+        class Session(Projection, cache="default"):
+            total: int = 0
+
+        test_domain.register(Session)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Session(id="a" * 37)
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"]
+        }
+
+    def test_a_37_character_identifier_field_value_raises(self, test_domain):
+        class Session(Projection, cache="default"):
+            token = Identifier(identifier=True)
+
+        test_domain.register(Session)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Session(token="t" * 37)
+
+        assert exc.value.messages == {
+            "token": ["String should have at most 36 characters"]
+        }
 
     def test_an_identifier_str_in_an_index_raises_at_init(self, test_domain):
         class Session(Projection, cache="default", indexes=[Index("token")]):

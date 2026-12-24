@@ -4,6 +4,8 @@ from protean import Aggregate, Entity
 from protean.adapters.database.sqlalchemy import (
     _IDENTITY_STRING_LENGTH,
     _MYSQL_BYTES_PER_CHAR,
+    _identifier_string_length,
+    _link_target_id_field,
     _mysql_field_key_width,
 )
 from protean.domain import Domain
@@ -121,6 +123,13 @@ def test_a_link_to_an_unresolved_class_takes_the_domain_identity_width(domain):
         "uuid": 32 * _MYSQL_BYTES_PER_CHAR,
     }
     assert _key_width(link) == expected[domain.config["identity_type"]]
+
+
+def test_a_link_to_an_unresolved_class_takes_a_255_character_column():
+    link = attributes(Loan)["borrower_id"]
+    assert isinstance(link.reference.to_cls, str)
+
+    assert _identifier_string_length(_link_target_id_field(link)) == 255
 
 
 class Product(Aggregate):

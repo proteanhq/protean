@@ -138,6 +138,7 @@ The handler below records a `Notification`, so define that aggregate first:
 
 ```python
 class Notification(Aggregate):
+    notification_id: Identifier(identifier=True, max_length=255)
     message: String(required=True)
 ```
 

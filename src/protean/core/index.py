@@ -227,8 +227,9 @@ def refuse_unbounded_key_strings(
             continue
         raise IncorrectUsageError(
             f"{_element_label(element_cls)} declares `{name}` as {role} `str` "
-            f"with no `max_length`. {_KEY_LENGTH_REASON} Declare it as "
-            f"`{name}: str = {_declaration(field_obj)}({option}, max_length=...)`."
+            f"with no `max_length`. {_KEY_LENGTH_REASON} Add `max_length` to the "
+            f"declaration, as in `{name}: str = "
+            f"{_declaration(field_obj)}({option}, max_length=...)`."
         )
 
 
@@ -236,7 +237,7 @@ def refuse_unbounded_key_strings(
 # and SQL Server, which refuse an unlengthed key column.
 _KEY_LENGTH_REASON = (
     "A unique, identifier or index key string needs a length, because MySQL "
-    "and SQL Server index only a string column that has one."
+    "and SQL Server refuse a key over a whole string column that has none."
 )
 
 

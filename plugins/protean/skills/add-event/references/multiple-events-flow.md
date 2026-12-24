@@ -72,6 +72,7 @@ The notification handler belongs to a separate `Notification` aggregate:
 
 ```python
 class Notification(Aggregate):
+    notification_id: Identifier(identifier=True, max_length=255)
     recipient: String(required=True)
     message: String(required=True)
     notification_type: String(required=True)

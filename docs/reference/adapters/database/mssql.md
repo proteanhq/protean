@@ -79,8 +79,11 @@ and `protean db setup` creates the indexes:
 ## String columns used as keys
 
 SQL Server rejects an unbounded `VARCHAR` in a primary key or a unique
-constraint. Protean catches this when it generates the schema and raises
-`IncorrectUsageError` with the field's name. Without this check, the database
+constraint. For a field declared with a field function such as `String()`,
+Protean raises `IncorrectUsageError` with the field's name when it generates
+the schema. For a field annotated `str`,
+[the length rule](../../fields/defining-fields.md) raises earlier, at
+registration. Without this check, the database
 fails with its own message about a column being invalid as a key:
 
 ```python

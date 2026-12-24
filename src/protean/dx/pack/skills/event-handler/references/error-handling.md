@@ -32,7 +32,7 @@ class ShipmentDispatched(Event, part_of=Shipment):
     shipment_id: Identifier(required=True)
 
 class ShipmentLog(Aggregate):
-    log_id: Identifier(identifier=True)
+    log_id: Identifier(identifier=True, max_length=255)
     shipment_id: Identifier(required=True)
     message: Text(required=True)
 

@@ -34,9 +34,11 @@ under the `uuid` strategy.
 each type, and raises `ConfigurationError` for any other.
 
 Under the `function` strategy, the function has to return a value of the
-configured type. The added `id` treats that value as it treats
-[a passed `id`](#automatic-identity-field), so under `string` or `integer` a
-value of another type can stay as it is. Pydantic validates the value against the
+configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for
+a concrete aggregate, entity or database-backed projection that relies on the
+added `id`. In every other case, the added `id` treats the returned value as it
+treats [a passed `id`](#automatic-identity-field), so under `string` or
+`integer` a value of another type can stay as it is. Pydantic validates the value against the
 annotation of an `auto()` field, and an `Auto` or `Identifier` field holds it as
 text.
 
@@ -52,8 +54,16 @@ it has no `max_length`:
   on the `string` identity type
 - an `auto()` identifier annotated `str`
 
-A value over 36 characters for such an identifier raises `ValidationError`.
-Declare a `max_length` to accept longer values.
+When the caller passes such an identifier a value over 36 characters, the
+constructor and `_create_new()` raise `ValidationError`. Declare a `max_length`
+to accept longer values. The settings of the domain that holds the class decide
+the limit. The limit also covers a cache-backed projection, which has no column.
+
+Two values over 36 characters raise nothing:
+
+- a value in a row that a repository loads
+- a value that an `@apply` handler gives to its own aggregate or to a child of
+  that aggregate
 
 ### Automatic identity field
 
@@ -71,7 +81,7 @@ Under `uuid`, a repository's `get()` also accepts the object or its text. Compar
 the identity with a `uuid.UUID`, or compare `str(obj.id)` with text.
 
 Build and load objects inside `domain.domain_context()`. Outside a domain
-context, the added `id` keeps the value it is given.
+context, the added `id` keeps the type of the value it is given.
 
 ## Declarations that generate a value
 

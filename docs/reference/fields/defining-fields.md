@@ -52,7 +52,7 @@ A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
 `name: str` accepts a value that `name: String(required=True)` refuses.
 
 A `str` field that a database key covers needs a `max_length`. MySQL and SQL
-Server index a string column only when the column has a length, and MySQL
+Server refuse a key over a whole string column that has no length, and MySQL
 counts four bytes for each character. Registration raises
 `IncorrectUsageError` for a `str` field with `unique=True` or
 `identifier=True` and no `max_length`, on a concrete aggregate, entity or
@@ -68,9 +68,8 @@ class Product(Aggregate):
 ```
 
 The rule covers fields declared with a `str` annotation, with or without
-`field()` or `auto()`, and a `str` field with `choices`. A field function
-chooses its own column, so `String()`, `Text()`, `Identifier()` and `Auto()`
-stay outside it. The rule skips abstract elements, commands and events. The
+`field()` or `auto()`, and a `str` field with `choices`. `String()`, `Text()`,
+`Identifier()` and `Auto()` stay outside the rule. The rule skips abstract elements, commands and events. The
 identifier of a cache-backed projection needs no `max_length` unless an `Index`
 lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
 strategy needs no `max_length`. `Domain.init()` checks each field again, after
@@ -87,14 +86,15 @@ value over 36 characters for that identifier raises `ValidationError`. On the
 - an `auto()` identifier annotated `str`, on the `string` or `uuid` identity
   type
 
-A row loaded from the database and an identifier set by an `@apply` handler
-skip this check.
+A row loaded from the database skips this check. So does an identifier that an
+`@apply` handler sets on its own aggregate or on a child of that aggregate. A
+cache-backed projection runs the check too.
 
-On the `function` strategy with the `string` identity type, the domain's
-identity function sets the length of each value. `Domain.init()` raises
-`ConfigurationError` for a concrete aggregate, entity or database-backed
-projection that relies on the added `id` there. Declare the identifier with the length
-your function produces:
+On the `function` strategy with the `string` identity type, your identity
+function sets the length of each value. A concrete aggregate, entity or
+database-backed projection cannot rely on the added `id` there, and
+`Domain.init()` raises `ConfigurationError`. Declare the identifier with the
+longest length your function returns:
 `id: str = field(identifier=True, max_length=N, default_factory=...)`.
 
 `field()` sets the rules of a plain type, such as `max_length`, `min_value`

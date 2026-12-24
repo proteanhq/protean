@@ -7,6 +7,7 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Index, ValueObject
 from protean.core.aggregate import BaseAggregate, apply
+from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
 from protean.fields import Auto, HasMany, Identifier, String, Text, auto, field
 from protean.fields import ValueObject as ValueObjectField
@@ -88,6 +89,33 @@ class TestUniqueStr:
             del globals()["CouponCode"]
 
         assert "Aggregate `Coupon` declares `code` as unique" in str(exc.value)
+
+    def test_a_unique_int_with_choices_passes(self, test_domain):
+        class Coupon(Aggregate):
+            code: int = field(unique=True, choices=[1, 2])
+
+        test_domain.register(Coupon)
+        test_domain.init(traverse=False)
+
+        assert Coupon(code=2).code == 2
+
+    def test_domain_check_reports_a_unique_str_behind_a_later_alias(self, test_domain):
+        class Coupon(Aggregate):
+            # ``CouponCode`` is bound only during ``check()``, so the field is deferred.
+            code: "CouponCode" = field(unique=True)  # noqa: F821
+
+        test_domain.register(Coupon)
+        globals()["CouponCode"] = str
+        try:
+            result = test_domain.check(traverse=False)
+        finally:
+            del globals()["CouponCode"]
+
+        assert result["status"] == "fail"
+        assert any(
+            "Aggregate `Coupon` declares `code` as unique" in str(error)
+            for error in result["errors"]
+        )
 
     def test_a_unique_text_field_passes(self, test_domain):
         class Article(Aggregate):
@@ -194,6 +222,22 @@ class TestAbstractAggregates:
         test_domain.register(AbstractRole, abstract=True)
 
         assert fqn(AbstractRole) in test_domain.registry.aggregates
+
+    def test_an_abstract_entity_passes_and_its_subclass_raises(self, test_domain):
+        class Warehouse(Aggregate):
+            bins: HasMany("Shelf")
+
+        @test_domain.entity(abstract=True, part_of=Warehouse)
+        class Storage:
+            label: str = field(unique=True)
+
+        class Shelf(Storage):
+            pass
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Shelf, part_of=Warehouse)
+
+        assert "Entity `Shelf` declares `label` as unique" in str(exc.value)
 
 
 class TestAutoIdentifier:
@@ -352,6 +396,84 @@ class TestGeneratedUuidTextLength:
             "id": ["String should have at most 36 characters"]
         }
 
+    @pytest.mark.no_test_domain
+    def test_a_37_character_id_raises_with_no_active_domain(self):
+        domain = Domain(name="Inactive")
+        try:
+
+            class Customer(Aggregate, domain=domain):
+                name: str | None = None
+
+            domain.init(traverse=False)
+            assert not has_domain_context()
+            with pytest.raises(ValidationError) as exc:
+                Customer(id="a" * 37)
+        finally:
+            domain.close()
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"]
+        }
+
+    def test_the_holding_domain_sets_the_cap(self, test_domain):
+        """The active domain's identity settings leave the class's cap alone."""
+
+        class Customer(Aggregate):
+            name: str | None = None
+
+        class Supplier(Aggregate):
+            name: str | None = None
+
+        integers = Domain(name="Integers", config={"identity_type": "integer"})
+        try:
+            integers.register(Customer)
+            integers.init(traverse=False)
+            test_domain.register(Supplier)
+            test_domain.init(traverse=False)
+
+            # ``test_domain`` is active, on the ``string`` identity type.
+            assert Customer(id=10**40).id == 10**40
+
+            with integers.domain_context(), pytest.raises(ValidationError) as exc:
+                Supplier(id="a" * 37)
+        finally:
+            integers.close()
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"]
+        }
+
+    def test_the_error_carries_the_string_too_long_code(self, test_domain):
+        class Customer(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer(id="a" * 37)
+
+        assert exc.value.codes == ["string_too_long"]
+
+    def test_a_long_id_and_an_invalid_value_object_raise_together(self, test_domain):
+        class Address(ValueObject):
+            city: str = field(max_length=5)
+
+        class Customer(Aggregate):
+            address = ValueObjectField(Address)
+
+        test_domain.register(Address)
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer(id="a" * 37, address="Hyderabad")
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"],
+            "address": ["Value is not a valid type for this field."],
+        }
+
     def test_a_36_character_id_passes(self, test_domain):
         class Customer(Aggregate):
             name: str | None = None
@@ -500,6 +622,20 @@ class TestIndexKeyStrings:
         assert "Index `Index('city', 'name')`" in message
         assert "names `name`" in message
         assert "`city`" not in message
+
+    def test_an_unbounded_key_in_a_second_index_raises(self, test_domain):
+        class Customer(
+            Aggregate,
+            indexes=[Index("city", name="ix_city"), Index("name", name="ix_name")],
+        ):
+            city: str | None = field(default=None, max_length=40)
+            name: str | None = None
+
+        test_domain.register(Customer)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Index `ix_name` on Aggregate `Customer` names `name`" in str(exc.value)
 
     def test_an_unbounded_include_column_passes(self, test_domain):
         class Customer(

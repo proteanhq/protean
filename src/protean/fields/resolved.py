@@ -24,6 +24,7 @@ from protean.fields.base import (
 )
 from protean.fields.canonical_json import canonical_json
 from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
+from protean.utils.class_form import HELD_BY
 
 # The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
 GENERATED_UUID_TEXT_LENGTH = 36
@@ -405,25 +406,23 @@ def generated_identity_overflow(element: Any) -> tuple[str, ValidationError] | N
     """Return the identifier's name and error when its UUID text runs past 36 characters.
 
     An integer value counts by the length of its text, which the column
-    stores. Returns ``None`` outside a domain context, while a repository
-    rebuilds the element, or when the identifier has no generated UUID text
-    length.
+    stores. The identity settings come from the domain that holds the element's
+    class, whichever domain is active. Returns ``None`` while a repository
+    rebuilds the element, when no domain holds the class, or when the
+    identifier has no generated UUID text length.
     """
-    # Imported here because ``protean.domain`` imports the fields package.
-    from protean.domain.context import has_domain_context  # noqa: PLC0415
+    # Imported here because these modules import this one.
     from protean.fields.spec import is_rebuilding  # noqa: PLC0415
-    from protean.utils.globals import current_domain  # noqa: PLC0415
     from protean.utils.reflection import id_field  # noqa: PLC0415
 
-    # An element built outside a domain context has no domain to read the
-    # identity settings from.
-    if is_rebuilding() or not has_domain_context():
+    domain = type(element).__dict__.get(HELD_BY)
+    if domain is None or is_rebuilding():
         return None
     field = id_field(type(element))
     if field is None:
         return None
     name = field.field_name
-    limit = generated_uuid_text_length(field, current_domain.config)
+    limit = generated_uuid_text_length(field, domain.config)
     if name is None or limit is None:
         return None
     value = getattr(element, name, None)

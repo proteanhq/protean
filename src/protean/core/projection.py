@@ -679,10 +679,10 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
         IncorrectUsageError: The projection has a field named ``id`` that is
             not its identifier, or does not declare the identifier that a
             plain base class marks.
-            Or it is not abstract and declares a unique ``str`` field, or a
-            ``str`` identifier while it is stored in a database, with no
-            ``max_length``. An ``auto()`` identifier on the ``uuid`` identity
-            strategy needs none.
+            A concrete projection also raises it for a unique ``str`` field
+            with no ``max_length``, and for such an identifier when a database
+            stores the projection. An ``auto()`` identifier on the ``uuid``
+            identity strategy needs none.
         NotSupportedError: The projection marks more than one identifier
             field, or names neither a database nor a cache.
     """
