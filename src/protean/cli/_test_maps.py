@@ -136,6 +136,9 @@ def _test_ids(value: Any) -> list[str]:
 def _tests_by_function(entry: Any, tests: list[str]) -> dict[str, set[str]]:
     by_function: dict[str, set[str]] = {name: set() for name in entry["functions"]}
     for functions, test_ids in entry["ran"]:
+        # Python reads a negative index from the end of the list.
+        if min([*functions, *test_ids], default=0) < 0:
+            raise ValueError("an index is negative")
         names = [tests[test_id] for test_id in test_ids]
         for function in functions:
             by_function[entry["functions"][function]].update(names)

@@ -543,6 +543,14 @@ class TestMapChecks:
             (COVERAGE_MAP, {"files": {SHOP: {}}}),
             (COVERAGE_MAP, {"files": {SHOP: {"functions": ["f"], "ran": 3}}}),
             (COVERAGE_MAP, {"files": {SHOP: {"functions": ["f"], "ran": [[[0]]]}}}),
+            (
+                COVERAGE_MAP,
+                {"files": {SHOP: {"functions": ["f"], "ran": [[[-1], [0]]]}}},
+            ),
+            (
+                COVERAGE_MAP,
+                {"files": {SHOP: {"functions": ["f"], "ran": [[[0], [-1]]]}}},
+            ),
             (COVERAGE_MAP, {"tests": "tests/test_shop.py::test_discount"}),
             (READS_MAP, {"readers": {"docs/page.md": None}}),
             (READS_MAP, {"readers": {"docs/page.md": f"{READS}::test_reads_a_page"}}),

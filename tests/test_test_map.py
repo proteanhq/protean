@@ -181,12 +181,14 @@ def test_a_change_during_the_run_leaves_no_maps(checkout: Path):
     assert list((checkout / ".test-map").iterdir()) == []
 
 
-def test_a_commit_during_the_run_leaves_no_maps(checkout: Path):
+def test_a_moved_head_leaves_no_maps(checkout: Path):
     stages = checkout / STAGES
     text = stages.read_text(encoding="utf-8")
-    cmd = 'subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "New"])'
+    # A commit needs a git identity, which a CI runner does not have.
+    cmd = 'subprocess.run(["git", "reset", "-q", "--soft", "HEAD~1"], check=True)'
     stages.write_text(text.replace("    pass\n", f"    {cmd}\n"), encoding="utf-8")
-    git(checkout, "commit", "-q", "-a", "-m", "Commit in a test")
+    git(checkout, "commit", "-q", "-a", "-m", "Move HEAD in a test")
+    git(checkout, "commit", "-q", "--allow-empty", "-m", "Same files")
 
     result = _build_map(checkout)
 
