@@ -388,10 +388,10 @@ A free-form list is a list field that declares no item type, such as `List()`
 or `list[Any]`. On a free-form list, the query layer raises
 `NotImplementedError` for `any`, `overlap` and `contains` before any adapter
 runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column
-has no equality or ordering operator. The PostgreSQL lookups for `exact` and
-`in` raise `NotImplementedError` on such a field, and on any other field stored
-as `JSON`. PostgreSQL raises a database error for the comparison lookups and
-`order_by`.
+has no equality or ordering operator. On such a field, and on any other field
+stored as `JSON`, the PostgreSQL lookups raise `NotImplementedError` for `in`,
+and for `exact` with any value except `None`. PostgreSQL raises a database
+error for the comparison lookups and `order_by`.
 
 On a list or set field, `exact` and `in` compare the whole collection. The
 query layer raises `IncorrectUsageError` when the value for `exact`, or a

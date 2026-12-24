@@ -1,4 +1,4 @@
-"""``exact`` and ``in`` compare the whole collection on every database adapter."""
+"""``exact`` and ``in`` compare the whole collection, or raise ``NotImplementedError``."""
 
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
