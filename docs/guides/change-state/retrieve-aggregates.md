@@ -252,10 +252,10 @@ Two databases refuse some of these filters with `NotImplementedError`:
 - **Elasticsearch**: It refuses `exact` and `in` on every list or set field, for
   any value except a single item. That includes `None` and an `F` column
   reference.
-- **PostgreSQL**: It refuses to compare a collection, a dict or an `F` column
-  reference with a field it stores as `JSON`. Such a field is a `Dict`, a list
-  of dicts, a list of value objects, or a list with no item type. `exact` with
-  `None` works.
+- **PostgreSQL**: It refuses `in`, and `exact` with any value except `None`, on
+  a field it stores as `JSON`. Examples are a `Dict`, a list of dicts, a list of
+  value objects, and a list with no item type. A single item on a list field
+  still raises `IncorrectUsageError`.
 
 On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap`
 and `contains` raise `NotImplementedError` on every adapter. On a list that

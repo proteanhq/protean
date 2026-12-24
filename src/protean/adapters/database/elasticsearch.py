@@ -822,7 +822,7 @@ def _document_field(field_name: str) -> str:
 
 
 def _holds_value_objects(field_obj: _Any) -> bool:
-    """Return whether each item of a list or set field is a value object."""
+    """Return whether the ``content_type`` of ``field_obj`` is a value object class."""
     item_type = _without_optional(field_obj.content_type)
     return isinstance(item_type, type) and issubclass(item_type, BaseValueObject)
 

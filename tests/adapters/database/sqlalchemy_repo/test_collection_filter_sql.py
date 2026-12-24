@@ -209,6 +209,8 @@ class TestPostgreSQL:
             (PostgresqlExact, "exact", [{"x": 1}]),
             (PostgresqlIn, "in", [[{"x": 1}]]),
             (PostgresqlIn, "in", [None]),
+            (PostgresqlExact, "exact", "a"),
+            (PostgresqlIn, "in", ["a"]),
         ],
     )
     def test_a_json_column_raises(self, name, lookup_cls, lookup, value):
