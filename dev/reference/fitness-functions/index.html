@@ -5804,7 +5804,7 @@
   <span class="md-ellipsis">
     
   
-    0052 · Track in-place changes to list and dict fields
+    0052 · Track in-place changes to list, dict and set fields
   
 
     
@@ -7163,6 +7163,10 @@ writes in the method's own body. It does not report these writes:</p>
 <li>A write in a command handler, an event handler or an application service.</li>
 <li>An in-place change to a list or dict that a call returns, such as
   <code>self.meta.get("history").append(value)</code>.</li>
+<li>A method call that changes a set field, such as <code>self.labels.add("x")</code>. The
+  rule does report an augmented assignment, such as <code>self.labels |= {"x"}</code>.</li>
+<li>A call of a method that lists and dicts lack, on a set inside an untyped
+  <code>List()</code> field, such as <code>self.rows[0].add("x")</code>.</li>
 <li>A field assignment in a <code>model_post_init</code> override, after the call to
   <code>super().model_post_init(context)</code>.</li>
 </ul>

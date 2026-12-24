@@ -203,7 +203,7 @@ class Order(Aggregate, event_sourced=True):
 
 Key points for ES aggregates:
 
-- Business methods **only raise events**, and the `@apply` handler changes the state. Assigning or deleting a field outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. So does an in-place change to a `List` or `Dict` field, such as `append()`. An `add_<field>()` or `remove_<field>()` call outside a handler raises it too.
+- Business methods **only raise events**, and the `@apply` handler changes the state. Assigning or deleting a field outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. So does an in-place change to a list, dict or set field, such as `append()` or `add()`. An `add_<field>()` or `remove_<field>()` call outside a handler raises it too.
 - `raise_()` wraps the `@apply` call inside `atomic_change()`, so **invariants are checked** before and after the state change.
 - Every event raised **must** have a corresponding `@apply` handler. Raising an event without one throws `IncorrectUsageError`.
 - If the `@apply` handler or an invariant check raises, the event is not recorded. `raise_()` leaves the pending events and the version as they were. It then re-raises the error. When an invariant check fails, the field changes the handler made are undone too. When the handler raises its own error, its field changes stay. If the handler breaks a post-invariant and then raises, the invariant's `ValidationError` replaces the handler's error.

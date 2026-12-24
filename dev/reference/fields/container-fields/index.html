@@ -5373,7 +5373,7 @@
   <span class="md-ellipsis">
     
   
-    0052 · Track in-place changes to list and dict fields
+    0052 · Track in-place changes to list, dict and set fields
   
 
     
@@ -6395,28 +6395,45 @@ In<span class="w"> </span><span class="o">[</span><span class="m">7</span><span 
 Out<span class="o">[</span><span class="m">7</span><span class="o">]</span>:<span class="w"> </span><span class="m">3</span>
 </code></pre></div>
 <h3 id="in-place-changes">In-place changes</h3>
-<p>On an aggregate or an entity, an in-place change, such as <code>append()</code> on a
-<code>List</code> field or <code>d["key"] = value</code> on a <code>Dict</code> field, counts as an assignment
-to the field. It runs the field's rules and the entity's invariants, and it
-marks the entity changed. A change to a list or dict nested inside the field's
-value counts the same way.</p>
-<p>A projection and a process manager hold a plain list or dict. <code>append()</code> on
-the list, or <code>d["key"] = value</code> on the dict, runs no check. When the field is
-assigned a value from a value object, an event, a command or a query, a list,
-dict or set nested where the field's type says <code>Any</code> stays read-only, and a
-change to it raises <code>IncorrectUsageError</code>. An untyped <code>List()</code> or <code>Dict()</code>
-field follows the same rule. In a <code>list[Any]</code> field, each nested dict stays
-read-only. In a <code>list[dict[str, Any]]</code> field, each dict accepts changes, and a
-list inside that dict stays read-only. To change the nested values, assign a
-<code>copy.deepcopy()</code> of the value.</p>
+<p>On an aggregate, an entity or a projection, an in-place change counts as an
+assignment to the field. <code>append()</code> on a <code>List</code> field, <code>d["key"] = value</code> on a
+<code>Dict</code> field and <code>add()</code> on a <code>set</code> field are such changes. The change runs the
+field's rules and marks the element changed, so the next save stores it. On an
+aggregate or an entity it also runs the invariants. A change to a list, dict or
+set nested inside the field's value counts the same way.</p>
+<p>An untyped <code>List()</code> field can hold a set. Protean stores that set as a list, so
+a stored <code>[{1}]</code> loads as <code>[[1]]</code>. A call to <code>add()</code> on the loaded item raises
+<code>AttributeError</code>.</p>
+<p>The outer list, dict or set of a process manager field is a plain one. A change
+to it, such as <code>append()</code> on the list, runs no check. The exception is a stored
+value that breaks a rule of its field, such as a list longer than <code>max_length</code>.
+After a load, that value is read-only, and a change to it raises
+<code>IncorrectUsageError</code>. To change it, assign a new value. A list, dict or set
+nested where the field's type says <code>Any</code> keeps the behaviour of its source:</p>
+<ul>
+<li><strong>Assigned from a value object, an event, a command or a query:</strong> the nested
+  value stays read-only, and a change to it raises <code>IncorrectUsageError</code>.</li>
+<li><strong>Loaded with the process manager:</strong> Protean rebuilds the fields from the
+  stored event before each later handler run, so the nested value is read-only
+  too. <code>self.prefs["email"]["daily"] = True</code> raises in that run.</li>
+<li><strong>Assigned from an aggregate, an entity or a projection:</strong> the nested value
+  still belongs to that element's field. A change to it runs that element's
+  checks and marks that element changed.</li>
+</ul>
+<p>An untyped <code>List()</code> or <code>Dict()</code> field follows the same rules. When the source
+is read-only, each dict nested in a <code>list[Any]</code> field stays read-only. In a
+<code>list[dict[str, Any]]</code> field, each dict accepts changes, and a list inside that
+dict stays read-only. To change the nested values, assign a <code>copy.deepcopy()</code>
+of the value, and change the copy.</p>
 <p>On a value object, an event, a command or a query, a list, dict or set field
 value refuses in-place changes. A list, dict or set nested in lists and dicts
 inside the value refuses them too. The change raises the <code>IncorrectUsageError</code>
 that assignment to the field raises, and the value stays as it was built. To
 change a copy, call <code>list()</code>, <code>dict()</code> or <code>set()</code> on the value. A copy made
 this way keeps nested values read-only, and <code>copy.deepcopy()</code> copies every
-level. An aggregate or entity field assigned such a value holds its own copy of
-these lists, dicts and sets, and the copy accepts changes.</p>
+level. A field of an aggregate, an entity or a projection that is assigned such
+a value holds its own copy of these lists, dicts and sets, and the copy accepts
+changes.</p>
 <p>Two kinds of call still change such a value, because they write its storage
 directly: a <code>heapq</code> function, such as <code>heapq.heappush(event.tags, "rush")</code>, and
 a call through the built-in class, such as <code>list.append(event.tags, "rush")</code>.
@@ -6428,11 +6445,11 @@ command or a query. An element with a longer value takes longer to build.</p>
 or an <code>OrderedDict</code>. Protean stores such an object as it is. The
 <code>OrderedDict</code>, and a plain list inside the tuple, accept in-place changes on
 every kind of element. A list taken from a field of a value object, an event, a
-command or a query stays read-only inside the tuple. An aggregate field assigned
-the value shares the object.</p>
-<p>When a rule or an invariant of an aggregate or an entity refuses the change,
-the call raises <code>ValidationError</code> and the field keeps its value from before the
-call:</p>
+command or a query stays read-only inside the tuple. A field of an aggregate, an
+entity or a projection assigned the value shares the object.</p>
+<p>On an aggregate, an entity or a projection, when a field rule or an invariant
+refuses the change, the call raises <code>ValidationError</code> and the field keeps its
+value from before the call:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Basket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
@@ -6441,22 +6458,29 @@ call:</p>
 <span class="n">basket</span> <span class="o">=</span> <span class="n">Basket</span><span class="p">(</span><span class="n">items</span><span class="o">=</span><span class="p">[</span><span class="s2">"apple"</span><span class="p">,</span> <span class="s2">"pear"</span><span class="p">])</span>
 <span class="n">basket</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"plum"</span><span class="p">)</span>  <span class="c1"># raises ValidationError, items stays two long</span>
 </code></pre></div>
-<p>A list or dict that the field no longer holds, because the field was assigned
-a new value or the item was removed from the field's value, is a plain value.
-Protean does not mark the entity changed when it changes.</p>
+<p>An invariant or a validator can change another field's list, dict or set in
+place and then refuse the value. The change to the other field stays, and it
+does not mark the element changed. Write invariants and validators that only
+read the fields.</p>
+<p>A list, dict or set that the field no longer holds, because the field was
+assigned a new value or the item was removed from the field's value, is a plain
+value. Protean does not mark the element changed when it changes.</p>
 <p>Protean does not track these changes:</p>
 <ul>
 <li>A call through a <code>heapq</code> function, such as <code>heapq.heappush(order.tags,
   "rush")</code>, which writes the list's storage directly.</li>
-<li>A change to a <code>list</code> or <code>dict</code> subclass nested in the value, such as an
-  <code>OrderedDict</code>, or to a list or dict inside a tuple.</li>
+<li>A call through the built-in class, such as <code>set.add(order.labels, "rush")</code>.</li>
+<li>A change to a <code>list</code>, <code>dict</code> or <code>set</code> subclass nested in the value, such as
+  an <code>OrderedDict</code>, or to a list, dict or set inside a tuple.</li>
 </ul>
-<p>To mark the entity changed after such a call, assign the field its own value,
+<p>To mark the element changed after such a call, assign the field its own value,
 as in <code>order.tags = order.tags</code>. That assignment runs the same checks as any
-other assignment: the <code>frozen</code> check, the field's validation and the invariants.</p>
-<p>Each in-place call copies the field's whole value and runs its checks. A loop
-of many calls on a long list takes longer than one assignment of the final
-list.</p>
+other assignment.</p>
+<p>Each in-place call copies the field's whole value and runs its checks. A call
+that leaves the value equal, such as <code>add()</code> of an item the set holds, does so
+too. A loop of many such calls on a long list takes longer than one assignment
+of the final list. The exception is <code>setdefault()</code>: a call with a key the dict
+already holds returns the stored value and runs no check.</p>
 <h2 id="sets">Sets</h2>
 <p>A field annotated <code>set[T]</code> holds a Python <code>set</code>, as in
 <code>tags: set[str] = field(default_factory=set)</code>. <code>to_dict()</code> writes the set as a
@@ -6579,8 +6603,8 @@ for example with <code>isoformat()</code> for a <code>datetime</code> or <code>s
 <span class="c1"># which is not a JSON type"]}</span>
 </code></pre></div>
 <p>The check runs when you build the object and when you assign the field. On an
-entity or aggregate, it also runs on a change made inside the stored dict or
-list. <code>user.payload["at"] = datetime.now()</code> raises the same <code>ValidationError</code>
+aggregate, an entity or a projection, it also runs on a change made inside the
+stored dict or list. <code>user.payload["at"] = datetime.now()</code> raises the same <code>ValidationError</code>
 and leaves the dict unchanged.</p>
 <p><code>Dict(max_length=1)</code> refuses a dict with two keys, and a list value with two
 items. <code>min_length</code> sets the fewest keys or items. Each count applies to the top
@@ -6605,8 +6629,9 @@ field also holds <code>None</code>.</p>
 range or a generator is stored as a list. A set has no fixed order, so sort it
 before you store it.</p>
 <p>The check runs on a bare annotation, an annotation with a default and an
-annotation with <code>field()</code>. It runs on build, on assignment and, on an entity or
-aggregate, on a change inside the stored value, as for <code>Dict()</code>.</p>
+annotation with <code>field()</code>. It runs on build and on assignment, as for <code>Dict()</code>.
+On an aggregate, an entity or a projection, it also runs on a change inside the
+stored value.</p>
 <p>The check also covers an annotation, with or without a plain default, on a base
 class that is not a Pydantic model, such as a plain mixin. It skips an
 annotation that such a base declares with <code>field()</code> or a field function such as

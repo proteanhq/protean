@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
-  <title>0052 · Track in-place changes to list and dict fields - Protean</title>
+  <title>0052 · Track in-place changes to list, dict and set fields - Protean</title>
 
     
       <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="0052 · Track in-place changes to list and dict fields - Protean">
+    <meta property="og:title" content="0052 · Track in-place changes to list, dict and set fields - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/adr/0052-track-in-place-changes-to-list-and-dict-fields/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="0052 · Track in-place changes to list and dict fields - Protean">
+    <meta name="twitter:title" content="0052 · Track in-place changes to list, dict and set fields - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -94,7 +94,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#adr-0052-track-in-place-changes-to-list-and-dict-fields" class="md-skip">
+        <a href="#adr-0052-track-in-place-changes-to-list-dict-and-set-fields" class="md-skip">
           Skip to content
         </a>
       
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              0052 · Track in-place changes to list and dict fields
+              0052 · Track in-place changes to list, dict and set fields
             
           </span>
         </div>
@@ -5218,7 +5218,7 @@
   <span class="md-ellipsis">
     
   
-    0052 · Track in-place changes to list and dict fields
+    0052 · Track in-place changes to list, dict and set fields
   
 
     
@@ -5236,7 +5236,7 @@
   <span class="md-ellipsis">
     
   
-    0052 · Track in-place changes to list and dict fields
+    0052 · Track in-place changes to list, dict and set fields
   
 
     
@@ -5977,65 +5977,75 @@
   
 
 
-<h1 id="adr-0052-track-in-place-changes-to-list-and-dict-fields">ADR-0052: Track in-place changes to list and dict fields</h1>
+<h1 id="adr-0052-track-in-place-changes-to-list-dict-and-set-fields">ADR-0052: Track in-place changes to list, dict and set fields</h1>
 <p><strong>Status:</strong> Accepted</p>
 <p><strong>Date:</strong> December 2026</p>
 <h2 id="context">Context</h2>
-<p>Before this decision, a <code>List</code> or <code>Dict</code> field held a built-in <code>list</code> or
-<code>dict</code>. A call that changed the value in place, such as
+<p>Before this decision, a list, dict or set field held a built-in <code>list</code>, <code>dict</code>
+or <code>set</code>. A call that changed the value in place, such as
 <code>order.tags.append("rush")</code> or <code>customer.prefs["email"]["daily"] = True</code>,
 changed the value and ran no check. The entity stayed unchanged.</p>
 <ul>
 <li>A save of a loaded aggregate with no other change skipped the entity, so the
   store kept the old value and raised no error.</li>
+<li>A save of a loaded projection lost the change in the same way.</li>
 <li>The call ran no field rule and no invariant, so it could put a value on the
   entity that an assignment would refuse.</li>
-<li>The docs told the reader to assign a new list or dict, and nothing checked
-  that code followed that advice.</li>
+<li>The docs told the reader to assign a new value, and nothing checked that code
+  followed that advice.</li>
 </ul>
 <p>A field of free-form JSON, such as <code>dict[str, Any]</code>, holds lists and dicts
 nested at any depth. A change to a nested value had the same faults.</p>
 <h2 id="decision">Decision</h2>
 <ol>
-<li>An in-place change to a <code>List</code> or <code>Dict</code> field is an assignment to the
-   field. The field holds a <code>list</code> or <code>dict</code> subclass bound to its entity and
-   field. The subclass behaves as the built-in type for <code>isinstance</code>,
-   iteration, comparison and serialization, and stays out of the public API.
-   Authors follow one rule for every way to change a field.</li>
+<li>An in-place change to a list, dict or set field of an aggregate, an entity
+   or a projection is an assignment to the field. The field holds a <code>list</code>,
+   <code>dict</code> or <code>set</code> subclass bound to its element and field. The subclass
+   behaves as the built-in type for <code>isinstance</code>, iteration, comparison and
+   serialization, and stays out of the public API. Authors follow one rule for
+   every way to change a field.</li>
 <li>Each in-place call is one change, checked as an assignment. It runs the
-   field's type, limits, choices and validators, the <code>frozen</code> flag and the
-   entity's invariants. When a check fails, the call raises what the
-   assignment raises and the container keeps its value from before the call.
-   The error appears on the line that made the change. Inside an
-   <code>atomic_change</code> block, Protean runs the invariants when the block exits.
-   <code>tags += [...]</code> is one change, checked once.</li>
+   field's type, limits, choices and validators, and the <code>frozen</code> flag. On an
+   aggregate or an entity it also runs the invariants. A projection has no
+   invariants. When a check fails, the call raises what the assignment raises
+   and the container keeps its value from before the call. The error appears on
+   the line that made the change. Inside an <code>atomic_change</code> block, Protean runs
+   the invariants when the block exits. <code>tags += [...]</code> is one change, checked
+   once. <code>setdefault</code> with a key the dict already holds is the exception: it
+   returns the stored value, changes nothing and runs no check.</li>
 <li>Protean tracks the methods that change the container. On a list these are
    <code>append</code>, <code>extend</code>, <code>insert</code>, <code>remove</code>, <code>pop</code>, <code>clear</code>, <code>sort</code>, <code>reverse</code>,
    <code>+=</code>, <code>*=</code>, and setting or deleting an index or a slice. On a dict these are
    setting or deleting a key, <code>update</code>, <code>setdefault</code>, <code>pop</code>, <code>popitem</code>, <code>clear</code>
-   and <code>|=</code>. A function that calls one of these methods, such as
-   <code>bisect.insort</code> or <code>random.shuffle</code>, is tracked too. A function that writes
-   the built-in list's storage directly bypasses tracking: the <code>heapq</code>
-   functions, and calling <code>__init__</code> on the field's value. Such a call does
-   not mark the entity changed. An assignment of the field afterwards marks
-   it.</li>
-<li>Protean tracks the lists and dicts nested at every depth of the field's
-   value, inside other lists and dicts. Protean checks a change to a nested
-   value as an assignment to the field that holds it. Free-form JSON holds
-   nested values, and with top-level tracking alone their changes would be
-   lost. A subclass of <code>list</code> or <code>dict</code> nested in the value, such as an
-   <code>OrderedDict</code> inside an untyped <code>List()</code> field, keeps its type, and Protean
-   does not track its changes. The same holds for a list or dict inside a
-   tuple.</li>
-<li>A list or dict that the field no longer holds is a plain value. This covers
-   the old value after an assignment, an item removed from the field's value,
-   and a copy. Protean does not mark the entity changed when it changes.
-   Protean copies a list assigned from another entity's field, so two entities
-   never share a container.</li>
+   and <code>|=</code>. On a set these are <code>add</code>, <code>remove</code>, <code>discard</code>, <code>pop</code>, <code>clear</code>,
+   <code>update</code>, <code>difference_update</code>, <code>intersection_update</code>,
+   <code>symmetric_difference_update</code>, <code>|=</code>, <code>&amp;=</code>, <code>-=</code> and <code>^=</code>. A function that
+   calls one of these methods, such as <code>bisect.insort</code> or <code>random.shuffle</code>, is
+   tracked too. A function that writes the built-in type's storage directly
+   bypasses tracking: the <code>heapq</code> functions, calling <code>__init__</code> on the
+   field's value, and a call through the built-in class, such as
+   <code>set.add(order.labels, "rush")</code>. Such a call does not mark the element
+   changed. An assignment of the field afterwards marks it.</li>
+<li>Protean tracks the lists, dicts and sets nested at every depth of the
+   field's value, inside other lists and dicts. Protean checks a change to a
+   nested value as an assignment to the field that holds it. Free-form JSON
+   holds nested values, and with top-level tracking alone their changes would
+   be lost. A subclass of <code>list</code>, <code>dict</code> or <code>set</code> nested in the value, such as
+   an <code>OrderedDict</code> inside an untyped <code>List()</code> field, keeps its type, and
+   Protean does not track its changes. The same holds for a list, dict or set
+   inside a tuple. A save stores an <code>OrderedDict</code> as JSON, so a load returns a
+   dict that Protean tracks.</li>
+<li>A list, dict or set that the field no longer holds is a plain value. This
+   covers the old value after an assignment, an item removed from the field's
+   value, and a copy. Protean does not mark the element changed when it
+   changes. Protean copies a value assigned from another element's field, so
+   two aggregates, entities or projections share no tracked container. They do
+   share the containers that decision 4 leaves untracked, such as an
+   <code>OrderedDict</code> or a list inside a tuple.</li>
 <li>The change ships with no setting and no deprecation period. A call that
    breaks a rule raises in the next minor release, with a migration entry.
    ADR-0004 allows this under "Exception: Silent Correctness Bug": the old
-   behaviour accepted a value the entity's own checks refuse, and behaviour
+   behaviour accepted a value the element's own checks refuse, and behaviour
    that accepts invalid state always falls under that exception.</li>
 </ol>
 <h2 id="consequences">Consequences</h2>
@@ -6044,23 +6054,36 @@ nested at any depth. A change to a nested value had the same faults.</p>
 <li><code>order.tags.append("rush")</code> followed by a save stores the change.</li>
 <li>An in-place change that breaks a field rule or an invariant raises on the
   line that made it.</li>
-<li>A caller that holds a list or dict the field still holds sees every later
-  change, also after a call that raised.</li>
+<li>A caller that holds a list, dict or set the field still holds sees every
+  later change, also after a call that raised.</li>
 </ul>
 <p><strong>Negative:</strong></p>
 <ul>
-<li>Each in-place call copies the field's value and runs the field's checks and
-  the entity's invariants. A loop of many calls on a large value costs more
-  than the same loop on a built-in list. <code>atomic_change</code> defers only the
-  invariants.</li>
+<li>Each in-place call copies the field's value and runs the field's checks, and
+  on an aggregate or an entity the invariants. A call that leaves the value
+  equal, such as <code>add()</code> of an item the set holds, costs the same. <code>setdefault</code>
+  with a key the dict holds copies nothing and runs no check. A loop of
+  many such calls on a large value costs more than the same loop on a built-in
+  list. <code>atomic_change</code> defers only the invariants.</li>
 <li>An in-place call that breaks a rule now raises.</li>
-<li>An invariant that changes a list or dict field in place runs the invariants
-  again, as an assignment inside an invariant does.</li>
-<li>Tracking covers the <code>List</code> and <code>Dict</code> fields of entities and aggregates. An
-  in-place change to a <code>set</code> field of an aggregate or an entity, or to a list,
-  dict or set field of a projection, does not mark the element changed. A save
-  can lose the change. A list, dict or set field of a value object, an event, a
-  command or a query refuses an in-place change with <code>IncorrectUsageError</code>.</li>
+<li>An invariant that changes a list, dict or set field in place runs the
+  invariants again, as an assignment inside an invariant does.</li>
+<li>An invariant or a validator can change another field's list, dict or set in
+  place and then refuse the value. The change to the other field stays, and it
+  does not mark the element changed.</li>
+<li>The outer list, dict or set of a process manager field is a plain one. An
+  in-place change to it runs no check. A process manager stores its field values
+  in the event of each handler run, so the change is saved. The exception is a
+  stored value that breaks a rule of its field, such as a list longer than
+  <code>max_length</code>. A load keeps that value read-only, and an in-place change to it
+  raises <code>IncorrectUsageError</code>.</li>
+<li>A list or dict nested under <code>Any</code> in a process manager field keeps the
+  behaviour of its source. One that a load rebuilt from the stored event refuses
+  an in-place change with <code>IncorrectUsageError</code>. One assigned from the field of
+  an aggregate, an entity or a projection still belongs to that field, so a
+  change to it runs the checks of that element and marks it changed.</li>
+<li>A list, dict or set field of a value object, an event, a command or a query
+  refuses an in-place change with <code>IncorrectUsageError</code>.</li>
 </ul>
 <h2 id="alternatives-considered">Alternatives Considered</h2>
 <ul>

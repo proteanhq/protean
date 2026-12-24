@@ -81,6 +81,8 @@ The rule reads the methods of aggregates and entities. It reads only `self` writ
 - An assignment, an augmented assignment, a delete or a helper call in a method whose expressions nest deeper than Python's recursion limit. The rule reads no facts for such a method and reports only its in-place changes.
 - A write in a command handler, an event handler or an application service.
 - An in-place change to a list or dict that a call returns, such as `self.meta.get("history").append(value)`.
+- A method call that changes a set field, such as `self.labels.add("x")`. The rule does report an augmented assignment, such as `self.labels |= {"x"}`.
+- A call of a method that lists and dicts lack, on a set inside an untyped `List()` field, such as `self.rows[0].add("x")`.
 - A field assignment in a `model_post_init` override, after the call to `super().model_post_init(context)`.
 
 Protean still raises `IncorrectUsageError` at run time for each of these writes. The rule also leaves out an in-place change to a container that Protean does not track, such as `self.entries.sort()` on a `HasMany` field.

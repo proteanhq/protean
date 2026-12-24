@@ -5504,7 +5504,7 @@
   <span class="md-ellipsis">
     
   
-    0052 · Track in-place changes to list and dict fields
+    0052 · Track in-place changes to list, dict and set fields
   
 
     
@@ -7143,12 +7143,12 @@ under a new IR schema version.</p>
 <li><code>type(obj)(**obj.to_dict())</code> raises, and the merge form fails when
   the template comes from <code>to_dict()</code>. The round trip goes through
   <code>from_dict(..., rebuild=True)</code>.</li>
-<li>A change made in place to a set field of an aggregate or an entity skips
-  the item checks and the invariants. A change made in place to a list, dict or
-  set field of a projection skips the item checks.
-  <a href="../0052-track-in-place-changes-to-list-and-dict-fields/">ADR-0052</a>
-  routes an in-place change to a list or dict field of an aggregate or an
-  entity through assignment.</li>
+<li>A change made in place to a list, dict or set field of a process manager
+  skips the item checks.
+  <a href="../0052-track-in-place-changes-to-list-and-dict-fields/">ADR-0052</a> routes
+  such a change on an aggregate, an entity or a projection through assignment.
+  On a process manager loaded from its events, a list or dict nested under <code>Any</code>
+  is read-only, and so is a whole value that breaks a rule of its field.</li>
 <li>A <code>default_factory</code> or a time role on a value object can make two equal
   values compare unequal.</li>
 <li>A <code>frozen=True</code> field can be set from any <code>@apply</code> method, so an event

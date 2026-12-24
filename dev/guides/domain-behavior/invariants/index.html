@@ -5139,15 +5139,12 @@ entities: plain fields, <code>ValueObject</code> fields with their embedded attr
 the same way, including the removal of the child's own children. The
 assignment is also undone when an invariant fails with an error other than
 <code>ValidationError</code>, such as a <code>TypeError</code> from comparing <code>None</code>.</p>
-<p>A change made to a <code>List</code> or <code>Dict</code> field in place, such as
-<code>self.tags.append("x")</code> or <code>self.tags += ["x"]</code>, counts as an assignment of the
-changed value. When a check fails, the call raises <code>ValidationError</code> and the
-field keeps its value from before the call. An in-place change to a <code>set</code>
-field, such as <code>self.labels.add("x")</code> on a <code>labels: set[str]</code> field, runs no
-check. To have the change checked, assign a new value:
-<code>self.labels = self.labels | {"x"}</code>.
-Inside an <code>atomic_change</code> block, in-place changes are undone as well, because
-the block keeps a copy of every field from block entry.</p>
+<p>A change made to a list, dict or set field in place, such as
+<code>self.tags.append("x")</code>, <code>self.tags += ["x"]</code> or <code>self.labels.add("x")</code>, counts
+as an assignment of the changed value. When a check fails, the call raises
+<code>ValidationError</code> and the field keeps its value from before the call. Inside an
+<code>atomic_change</code> block, in-place changes are undone as well, because the block
+keeps a copy of every field from block entry.</p>
 <p>An <code>atomic_change</code> block is rolled back as a whole: when the check at its end
 fails, the aggregate and its child entities go back to their state from block
 entry, including association changes (see below). Events raised inside the

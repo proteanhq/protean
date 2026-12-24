@@ -209,6 +209,28 @@ def from_dict(cls, data: dict[str, Any]) -> Self:
     return build_from_dict(cls, data)
 ```
 
+### __copy__
+
+```
+__copy__() -> Self
+```
+
+Return a shallow copy with its own state and its own lists, dicts and sets.
+
+Source code in `src/protean/core/projection.py`
+
+```
+@override
+def __copy__(self) -> Self:
+    """Return a shallow copy with its own state and its own lists, dicts and sets."""
+    copied = super().__copy__()
+    copied._state = self._state.copy()
+    # A shallow copy shares the field's lists, dicts and sets, which belong
+    # to this projection, so a change through the copy would assign this one.
+    bind_fields(copied)
+    return copied
+```
+
 ### to_dict
 
 ```

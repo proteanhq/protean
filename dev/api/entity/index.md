@@ -442,6 +442,33 @@ def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
     return new_obj
 ```
 
+## __copy__
+
+```
+__copy__() -> Self
+```
+
+Return a shallow copy with its own state that holds the same child entities.
+
+Source code in `src/protean/core/entity.py`
+
+```
+@override
+def __copy__(self) -> Self:
+    """Return a shallow copy with its own state that holds the same child entities."""
+    copied = super().__copy__()
+    copied._state = self._state.copy()
+    copied._temp_cache = AssociationCache(
+        {name: changes.copy() for name, changes in self._temp_cache.items()}
+    )
+    # The pseudo-methods in the copied ``__dict__`` are bound to this entity.
+    _bind_association_methods(copied)
+    # A shallow copy shares the field's lists, dicts and sets, which belong to
+    # this entity, so a change through the copy would assign this entity.
+    bind_fields(copied)
+    return copied
+```
+
 ## invariant
 
 `@invariant.pre` and `@invariant.post` mark methods of an aggregate, an entity, a value object or a domain service. See [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) for usage.

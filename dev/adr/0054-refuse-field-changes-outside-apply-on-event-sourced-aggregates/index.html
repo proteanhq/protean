@@ -5209,7 +5209,7 @@
   <span class="md-ellipsis">
     
   
-    0052 · Track in-place changes to list and dict fields
+    0052 · Track in-place changes to list, dict and set fields
   
 
     
@@ -5983,7 +5983,7 @@
 <h2 id="context">Context</h2>
 <p>Before this decision, code could assign or delete a field of an event-sourced
 aggregate, or of an entity inside it, outside an <code>@apply</code> handler. It could
-also change a <code>List</code> or <code>Dict</code> field in place, or call <code>add_&lt;field&gt;()</code> and
+also change a list, dict or set field in place, or call <code>add_&lt;field&gt;()</code> and
 <code>remove_&lt;field&gt;()</code>. The change held in memory and raised no error.</p>
 <p>The event-sourced repository stores only the aggregate's events. A load
 rebuilds the aggregate by running its <code>@apply</code> handlers over those events. A
@@ -6003,13 +6003,13 @@ refused a few writes: a time field or a frozen field changed outside
 <ol>
 <li>Protean raises <code>IncorrectUsageError</code> when code changes a field of a built
    event-sourced aggregate, or of one of its entities, outside an <code>@apply</code>
-   handler of that aggregate. The rule covers assignment, deletion, an
-   in-place change to a <code>List</code> or <code>Dict</code> field, <code>model_copy(update=...)</code>,
-   and the <code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> methods. A child that an
-   aggregate holds, or has removed, links only under a parent in that
-   aggregate. An <code>@apply</code> handler that moves a child adds the new parent to
-   the aggregate first. A handler that needs a child for another aggregate
-   builds a new one from the event's data, so a replay can build it again.</li>
+   handler of that aggregate. The rule covers assignment, deletion, an in-place
+   change to a list, dict or set field, <code>model_copy(update=...)</code>, and the
+   <code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> methods. A child that an aggregate
+   holds, or has removed, links only under a parent in that aggregate. An
+   <code>@apply</code> handler that moves a child adds the new parent to the aggregate
+   first. A handler that needs a child for another aggregate builds a new one
+   from the event's data, so a replay can build it again.</li>
 <li>The rule exempts the values passed to the constructor, Protean's own
    initialization, a load from the event store or a snapshot, and Protean's
    own link from a child to its parent. These paths build the aggregate from
@@ -6029,9 +6029,11 @@ refused a few writes: a time field or a frozen field changed outside
 <h2 id="consequences">Consequences</h2>
 <p><strong>Positive:</strong></p>
 <ul>
-<li>A field assignment, a deletion, an in-place change to a <code>List</code> or <code>Dict</code>
+<li>A field assignment, a deletion, an in-place change to a list, dict or set
   field, or an <code>add_</code>/<code>remove_</code> call reaches the event store as an event, or
-  Protean raises at the write.</li>
+  Protean raises at the write. The exception is an in-place change that writes
+  the built-in type's storage directly, such as <code>set.add(board.labels, "x")</code> or
+  a <code>heapq</code> function.</li>
 <li>Apart from in-place changes to containers Protean does not track, an
   event-sourced aggregate keeps every change it accepts, as a state-stored
   aggregate does.</li>
@@ -6046,10 +6048,11 @@ refused a few writes: a time field or a frozen field changed outside
   too, because its class belongs to an event-sourced aggregate. Inside an
   <code>@apply</code> handler the assignment passes.</li>
 <li>Protean does not track some containers of an aggregate or an entity: a
-  <code>HasMany</code> list, a <code>ValueObjectList</code> field and a set field. An in-place
-  change to one of them, such as <code>append()</code>, skips the field's write path.
-  A state-stored aggregate loses that change too, and this decision does not
-  cover it.</li>
+  <code>HasMany</code> list, a <code>ValueObjectList</code> field, and the nested containers that
+  <a href="../0052-track-in-place-changes-to-list-and-dict-fields/">ADR-0052</a> leaves
+  out, such as an <code>OrderedDict</code> or a list inside a tuple. An in-place change to
+  one of them, such as <code>append()</code>, skips the field's write path. A state-stored
+  aggregate loses that change too, and this decision does not cover it.</li>
 <li>The rule does not cover the constructor. A load still loses a field that
   only the constructor sets.</li>
 </ul>
