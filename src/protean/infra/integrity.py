@@ -52,9 +52,9 @@ class IntegrityViolation:
 class IntegrityReport:
     """The result of [`verify`][protean.infra.event_store.EventStore.verify].
 
-    ``message_count`` counts every scanned message outside a ``:snapshot-``
-    stream. ``stream_count`` counts the streams outside ``:snapshot-`` that held
-    at least one message with both an ``id`` and a ``position``. ``ok`` is
+    ``message_count`` counts every scanned message outside a snapshot stream.
+    ``stream_count`` counts the other streams that held at least one message
+    with both an ``id`` and a ``position``. ``ok`` is
     ``True`` exactly when the report holds no violations. The shape of
     ``as_dict()``, with ``ok``, is the stable contract of
     ``protean eventstore verify --json``.
@@ -189,9 +189,9 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     - each stream's ``position`` runs from 0 with no gaps,
     - ``global_position`` strictly increases across the store,
     - message ids are unique,
-    - every row outside a ``:snapshot-`` stream has a body that is an
+    - every row outside a snapshot stream has a body that is an
       object (``data`` is a dict, not NULL, an array or a scalar),
-    - each ``:snapshot-`` stream holds a well-formed snapshot whose
+    - each snapshot stream holds a well-formed snapshot whose
       ``_version`` is not past the head of its aggregate stream.
 
     A corrupt row, such as one missing a required field, a message with a
@@ -201,11 +201,14 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     position. A row the adapter cannot decode, such as invalid JSON in a
     SQLite column, makes the adapter's read raise, and ``verify`` raises.
 
-    ``message_count`` and ``stream_count`` leave out ``:snapshot-`` streams on
-    every adapter. A stream of an aggregate named ``Snapshot``, such as
-    ``shop::snapshot-1``, is an event stream. Events a Unit of Work holds until commit are not in the
-    store, so a snapshot written in the same Unit of Work can read as ahead of
-    its stream.
+    A snapshot stream has a name such as ``shop::order:snapshot-1``. When
+    ``$all`` returns ``shop::snapshot-1``, a stream of an aggregate named
+    ``Snapshot``, ``verify`` checks and counts it as an event stream.
+    ``message_count`` and ``stream_count`` leave out snapshot streams on every
+    adapter.
+
+    Events a Unit of Work holds until commit are not in the store, so a
+    snapshot written in the same Unit of Work can read as ahead of its stream.
     """
     violations: list[IntegrityViolation] = []
 
