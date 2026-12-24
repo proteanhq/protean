@@ -51,10 +51,11 @@ class IntegrityViolation:
 class IntegrityReport:
     """The result of [`verify`][protean.infra.event_store.EventStore.verify].
 
-    ``message_count`` counts every scanned message. ``stream_count`` counts the
-    streams that held at least one positioned message. ``ok`` is ``True`` exactly
-    when the report holds no violations. The shape of ``as_dict()``, with ``ok``,
-    is the stable contract of ``protean eventstore verify --json``.
+    ``message_count`` counts every scanned message outside a ``:snapshot-``
+    stream. ``stream_count`` counts the streams outside ``:snapshot-`` that held
+    at least one positioned message. ``ok`` is ``True`` exactly when the report
+    holds no violations. The shape of ``as_dict()``, with ``ok``, is the stable
+    contract of ``protean eventstore verify --json``.
     """
 
     message_count: int
@@ -181,8 +182,8 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     position. A row the adapter cannot decode, such as invalid JSON in a
     SQLite column, makes the adapter's read raise, and ``verify`` raises.
 
-    A snapshot read apart from ``$all`` adds nothing to ``message_count`` or
-    ``stream_count``. Events a Unit of Work holds until commit are not in the
+    ``message_count`` and ``stream_count`` leave out ``:snapshot-`` streams on
+    every adapter. Events a Unit of Work holds until commit are not in the
     store, so a snapshot written in the same Unit of Work can read as ahead of
     its stream.
     """
@@ -204,7 +205,6 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     # Scan raw rows: ``read_all`` leaves out snapshot rows and raises on
     # malformed rows, and this check must inspect both.
     for msg in _iter_all_messages(adapter):
-        message_count += 1
         stream = msg.get("stream_name")
         position = msg.get("position")
         global_position = msg.get("global_position")
@@ -223,6 +223,8 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
         prev_global_position = global_position
         if isinstance(stream, str) and _SNAPSHOT_MARKER in stream:
             scanned_snapshots.add(stream)
+        else:
+            message_count += 1
 
         # The remaining checks need the required fields. On a row without them,
         # the checks would crash or report a false gap.
@@ -259,7 +261,7 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
 
     return IntegrityReport(
         message_count=message_count,
-        stream_count=len(stream_head),
+        stream_count=sum(_SNAPSHOT_MARKER not in stream for stream in stream_head),
         violations=tuple(violations),
     )
 

@@ -41,8 +41,21 @@ def test_clean_store_passes(test_domain):
 
     assert report.ok is True
     assert report.violations == ()
-    assert report.message_count == 3
-    assert report.stream_count == 2
+    assert report.message_count == 2
+    assert report.stream_count == 1
+
+
+def test_repeated_snapshot_writes_are_not_counted(test_domain):
+    store = test_domain.event_store._adapter
+    _seed_two_events(store)
+    store.write_message("test::user:snapshot-abc", "SNAPSHOT", {"_version": 0})
+    store.write_message("test::user:snapshot-abc", "SNAPSHOT", {"_version": 1})
+
+    report = test_domain.event_store.verify()
+
+    assert report.ok is True
+    assert report.message_count == 2
+    assert report.stream_count == 1
 
 
 def test_empty_store_passes(test_domain):
@@ -141,6 +154,8 @@ def test_snapshot_whose_stream_has_no_events_is_ahead(test_domain):
     assert [(v.kind, v.stream) for v in report.violations] == [
         (ViolationKind.SNAPSHOT_AHEAD_OF_STREAM, "test::user:snapshot-orphan")
     ]
+    assert report.message_count == 0
+    assert report.stream_count == 0
 
 
 def test_malformed_snapshot_whose_stream_has_no_events_is_caught(test_domain):

@@ -264,6 +264,8 @@ def test_snapshot_with_non_int_version_is_flagged_malformed():
     assert len(report.violations) == 1
     assert report.violations[0].kind == ViolationKind.MALFORMED_SNAPSHOT
     assert report.violations[0].stream == "test::user:snapshot-abc"
+    assert report.message_count == 1
+    assert report.stream_count == 1
 
 
 def test_snapshot_with_non_dict_data_is_flagged_malformed():
@@ -350,8 +352,8 @@ def test_multiple_violations_accumulate_in_one_report():
         ViolationKind.POSITION_GAP,
         ViolationKind.SNAPSHOT_AHEAD_OF_STREAM,
     ]
-    assert report.message_count == 5
-    assert report.stream_count == 3
+    assert report.message_count == 4
+    assert report.stream_count == 2
 
 
 def test_iterator_pages_across_batches():
@@ -675,6 +677,43 @@ def test_a_scanned_snapshot_without_an_id_is_reported_once():
     assert [(v.kind, v.stream) for v in report.violations] == [
         (ViolationKind.MALFORMED_MESSAGE, "test::user:snapshot-orphan")
     ]
+    assert report.message_count == 0
+    assert report.stream_count == 0
+
+
+def test_a_scanned_snapshot_with_an_event_id_is_flagged_and_not_counted():
+    store = _ListStore(
+        [
+            _msg(1, "test::user-abc", 0, id="dup"),
+            _msg(2, "test::user:snapshot-abc", 0, id="dup", data={"_version": 0}),
+        ]
+    )
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == [
+        (ViolationKind.DUPLICATE_MESSAGE_ID, "test::user:snapshot-abc")
+    ]
+    assert report.message_count == 1
+    assert report.stream_count == 1
+
+
+def test_a_position_gap_in_a_scanned_snapshot_stream_is_flagged_and_not_counted():
+    store = _ListStore(
+        [
+            _msg(1, "test::user-abc", 0),
+            _msg(2, "test::user:snapshot-abc", 0, data={"_version": 0}),
+            _msg(3, "test::user:snapshot-abc", 2, data={"_version": 0}),
+        ]
+    )
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream, v.position) for v in report.violations] == [
+        (ViolationKind.POSITION_GAP, "test::user:snapshot-abc", 2)
+    ]
+    assert report.message_count == 1
+    assert report.stream_count == 1
 
 
 class _ClearedSnapshotStore(_SnapshotsApartStore):

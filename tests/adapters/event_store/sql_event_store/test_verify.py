@@ -21,6 +21,18 @@ def test_a_valid_snapshot_passes(store):
     assert report.stream_count == 1
 
 
+def test_repeated_snapshot_writes_are_not_counted(store):
+    seed(store)
+    store.write_message("user:snapshot-1", "SNAPSHOT", {"_version": 0})
+    store.write_message("user:snapshot-1", "SNAPSHOT", {"_version": 1})
+
+    report = verify(store)
+
+    assert report.ok is True
+    assert report.message_count == 2
+    assert report.stream_count == 1
+
+
 def test_a_malformed_snapshot_is_caught(store):
     seed(store)
     store.write_message("user:snapshot-1", "SNAPSHOT", {"state": "no version"})
