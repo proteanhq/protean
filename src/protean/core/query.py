@@ -24,6 +24,7 @@ from protean.fields.resolved import ResolvedField, validation_error_from_pydanti
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
     rebuilding,
@@ -127,11 +128,12 @@ class BaseQuery(
 
     @classmethod
     def _init_query_subclass(cls) -> None:
-        _reject_invariants(cls, cls.element_type)
+        _reject_invariants(cls, DomainObjects.QUERY)
         # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
         # ``model_fields``.
         setattr(cls, _FIELDS, {})
 
+        adopt_mixin_declarations(cls)
         cls._convert_vo_descriptors()
 
         # Pydantic reads the annotations after this hook returns. The
@@ -225,7 +227,7 @@ class BaseQuery(
     def __validate_for_basic_field_types(cls) -> None:
         for field_name, field_obj in vars(cls).items():
             refuse_association_field(
-                cls.__name__, cls.element_type, field_name, field_obj
+                cls.__name__, DomainObjects.QUERY, field_name, field_obj
             )
 
     @classmethod

@@ -975,14 +975,9 @@ class TestWhichClassDeclaresAPlainMixinField:
         assert Kinded()._note == ""
         assert set(Kinded.model_fields) == {"id"}
 
-    @pytest.mark.parametrize(
-        "declaration", [field(), String()], ids=["field", "String"]
-    )
-    def test_a_field_declaration_on_the_mixin_gets_no_floor(
-        self, test_domain, declaration
-    ):
+    def test_a_field_function_on_the_mixin_gets_no_floor(self, test_domain):
         class BodyMixin:
-            body: str = declaration
+            body: str = String()
 
         class Note(BodyMixin, Aggregate):
             pass
@@ -991,6 +986,20 @@ class TestWhichClassDeclaresAPlainMixinField:
         test_domain.init(traverse=False)
 
         assert Note(body="").body == ""
+
+    def test_a_field_call_on_the_mixin_gets_the_floor(self, test_domain):
+        class BodyMixin:
+            body: str = field()
+            caption: str = field(default="", min_length=0)
+
+        class Note(BodyMixin, Aggregate):
+            pass
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        assert _messages(Note, body="") == {"body": [_TOO_SHORT]}
+        assert Note(body="a").caption == ""
 
     def test_a_list_of_a_class_declared_later_refuses_the_empty_list(self, test_domain):
         test_domain.register(Shipment)

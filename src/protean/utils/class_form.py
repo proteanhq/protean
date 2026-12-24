@@ -9,6 +9,8 @@ in that domain through the same factory as the decorator form.
 
 import copy
 import difflib
+import re
+import warnings
 import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,7 +18,7 @@ from dataclasses import dataclass
 from types import FunctionType
 from typing import TYPE_CHECKING, Any, get_args
 
-from pydantic import ConfigDict
+from pydantic import BaseModel, ConfigDict
 from pydantic._internal._model_construction import (
     ModelMetaclass,
     build_lenient_weakvaluedict,
@@ -848,6 +850,46 @@ def _refuse_pydantic_settings(cls_name: str, kwargs: dict[str, Any]) -> None:
     raise ConfigurationError(message)
 
 
+class MixinDeclaration:
+    """Base class of a ``field()`` declaration, which an element class takes from a plain mixin."""
+
+    __slots__ = ()
+
+
+def _reassigned_mixin_fields(bases: tuple[type[Any], ...]) -> set[str]:
+    """Return the ``field()`` names of the plain mixins in *bases* that a mixin gives a plain value."""
+    mixins = [base for base in bases if not issubclass(base, BaseModel)]
+    declared = {
+        name
+        for mixin in mixins
+        for held in mixin.__mro__
+        for name, value in vars(held).items()
+        if isinstance(value, MixinDeclaration)
+    }
+    # A declaration raises ``AttributeError`` on its class, so only another
+    # value passes ``hasattr``.
+    return {name for name in declared if any(hasattr(mixin, name) for mixin in mixins)}
+
+
+@contextmanager
+def _without_shadow_warnings(names: set[str]) -> Iterator[None]:
+    """Drop Pydantic's warning that a field in *names* shadows a value on a parent class.
+
+    The element class takes the field from the mixin, so no attribute is lost.
+    """
+    if not names:
+        yield
+        return
+    choices = "|".join(re.escape(name) for name in sorted(names))
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=f'Field name "({choices})" in .* shadows an attribute in parent',
+            category=UserWarning,
+        )
+        yield
+
+
 class _ElementModelMetaclass(ModelMetaclass):
     """The metaclass of the Pydantic element kinds.
 
@@ -883,16 +925,17 @@ class _ElementModelMetaclass(ModelMetaclass):
                 parent_frame_namespace()
             )
 
-        cls = super().__new__(
-            mcs,
-            cls_name,
-            bases,
-            namespace,
-            __pydantic_generic_metadata__,
-            False,
-            _create_model_module,
-            **kwargs,
-        )
+        with _without_shadow_warnings(_reassigned_mixin_fields(bases)):
+            cls = super().__new__(
+                mcs,
+                cls_name,
+                bases,
+                namespace,
+                __pydantic_generic_metadata__,
+                False,
+                _create_model_module,
+                **kwargs,
+            )
         register_class_statement(cls)
         return cls
 

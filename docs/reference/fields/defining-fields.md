@@ -76,25 +76,81 @@ A field declared by its annotation refuses an empty value:
   `{}`. `tags: list[str] | None = None` has a default, so it accepts `[]`.
 
 The same rules cover an annotation on a plain mixin when the annotation has no
-value or a plain default. A plain mixin is a base class that is neither a
-Protean element nor a Pydantic model. A mixin with `body: str` gives
+value, a plain default or a `field()`. A plain mixin is a base class that is
+neither a Protean element nor a Pydantic model. A mixin with `body: str` gives
 `class Note(BodyMixin, Aggregate)` a `body` that refuses `""`. To accept an
-empty value, declare the field on the element class with `field(min_length=0)`.
-For a `str` field, `| None` also accepts `""`.
+empty value, declare the field with `field(min_length=0)`, on the mixin or on
+the element class. For a `str` field, `| None` also accepts `""`.
 
-A mixin can come before a base element that has a field with the same name, as
-in `class Memo(BodyMixin, Note)`. When `body` is a `str` on both, `Memo` refuses
-`""`, even when `Note` declares `min_length=0` or the choice `""`. When neither
-the mixin nor `Memo` gives `body` a value, the field keeps the type, the default
-and the other constraints that `Note` declares. When `Note` declares
-`max_length=0`, creating `Memo` raises `IncorrectUsageError`.
+A plain mixin may declare a field with `field()`, `auto()` or `timestamp()`. An
+element class that subclasses its element base, as in
+`class Memo(NoteMixin, Aggregate)`, takes that field as if it declared the field
+itself:
+
+- The options and the default apply on the element class. With
+  `note: str = field(default="hi", max_length=5)` on `NoteMixin`, `Memo` has a
+  `note` that defaults to `"hi"` and refuses a value longer than 5 characters.
+- An annotation of `note` on the element class replaces the mixin's
+  declaration, with or without `field()`.
+- When another plain mixin annotates `note`, or a base element declares a `note`
+  field, the element class takes the declaration that comes first in its method
+  resolution order (`Memo.__mro__`).
+- A plain value with no annotation, such as `note = "yo"` on the element class,
+  replaces the default of a `field()` or an `auto()`. The other options stay.
+  With Pydantic 2.13 or earlier, `None` or a `datetime` in the body of the
+  element class raises `PydanticUserError`. Annotate the field there, as in
+  `note: str | None = None`.
+- A plain value with no annotation raises `IncorrectUsageError` when the mixin
+  declares the field with `timestamp()` or as an identifier. Protean fills a
+  `timestamp()` field from the domain clock, and an identifier takes no default.
+- A method with the field's name, on the element class or on a class before the
+  mixin in the method resolution order, raises `IncorrectUsageError` when Python
+  creates the element class.
+
+The element class does not take the default or the options of a mixin's `field()`
+in these cases:
+
+- An element decorator, such as the aggregate decorator, turns a plain
+  `class Memo(NoteMixin)` into the element. Protean drops the plain base classes,
+  so `Memo` has no `note` field. Write `class Memo(NoteMixin, Aggregate)`.
+- The mixin's `field()` has no annotation, as in `note = field(default="hi")`.
+  The element class then has no `note` field.
+- The element class assigns the same name a field function such as `String()`.
+  The field function then declares the whole field. With
+  `note = String(max_length=20)` on `Memo`, `Memo().note` is `None`.
+- A Pydantic model that is not a Protean element already inherits the mixin, and
+  the element class inherits that model.
+- A plain mixin listed before it assigns the same name a field function with no
+  annotation, such as `note = String()`. Creating the element without `note`
+  then raises `ValidationError`.
+- An aggregate or an entity, or a base class it lists before the mixin, assigns
+  the same name a `ValueObject(...)` field or an
+  [association field](association-fields.md), with no annotation. That field
+  replaces the mixin's. On any other element, give the `ValueObject(...)` field
+  a different name.
+- The element class, or a base class listed before the mixin, has a property with
+  the same name. Creating the element without `note` then raises
+  `ValidationError`.
+
+Do not apply `@dataclass` to a mixin that holds a `field()`. A dataclass treats
+the field as one with no default. Python raises `TypeError` when a field with a
+default comes before it.
+
+A mixin with no `field()` can come before a base element that has a field with
+the same name, as in `class Memo(BodyMixin, Note)`. When `body` is a `str` on
+both, `Memo` refuses `""`, even when `Note` declares `min_length=0` or the
+choice `""`. When neither the mixin nor `Memo` gives `body` a value, the field
+keeps the type, the default and the other constraints that `Note` declares. When
+`Note` declares `max_length=0`, creating `Memo` raises `IncorrectUsageError`.
 
 The rules skip a mixin field in these cases:
 
-- The mixin declares the field with `field()` or a field function.
+- The mixin declares the field with a field function such as `String()`.
 - The element class, or a base class listed before the mixin, declares a field
   with the same name.
-- The field is the `id` of an aggregate, an entity or a projection.
+- The field is the `id` of an aggregate, an entity or a projection, and the
+  mixin's annotation has no value or a plain default. An `id` that the mixin
+  declares with `field(identifier=True)` refuses `""`.
 - A Pydantic model that is not a Protean element already inherits the mixin, and
   the element class inherits that model.
 
@@ -343,10 +399,11 @@ names the class, the field and the form to write:
 
 Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and
-the message then names the mixin. It skips a name that starts with `_`, a
-`ClassVar`, a field function such as `String()`, an association such as
-`ValueObject(Money)`, and a string annotation that names a class Protean cannot
-find yet. `domain.init()` checks that annotation once it resolves the name.
+the message then names the mixin. For a field that the mixin declares with
+`field()`, the message names the element class. The check skips a name that
+starts with `_`, a `ClassVar`, a field function such as `String()`, an
+association such as `ValueObject(Money)`, and a string annotation that names a
+class Protean cannot find yet. `domain.init()` checks that annotation once it resolves the name.
 It also skips the `id` field that Protean adds, and the classes that
 Protean builds itself, such as a fact event.
 

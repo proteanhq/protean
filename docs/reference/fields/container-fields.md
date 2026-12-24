@@ -476,10 +476,14 @@ annotation with `field()`. It runs on build and on assignment, as for `Dict()`.
 On an aggregate, an entity or a projection, it also runs on a change inside the
 stored value.
 
-The check also covers an annotation, with or without a plain default, on a base
-class that is not a Pydantic model, such as a plain mixin. It skips an
-annotation that such a base declares with `field()` or a field function such as
-`Dict()`.
+The check also covers an annotation on a base class that is not a Pydantic
+model, such as a plain mixin. The annotation may have no value, a plain default
+or a `field()`. The check skips a base class's annotation in these cases:
+
+- The base class declares the field with a field function such as `Dict()`.
+- The base class's annotation has no value or a `field()`, a Pydantic model that
+  is not a Protean element already inherits the base class, and the element
+  inherits that model.
 
 Two cases depend on a Pydantic base class, such as another element:
 

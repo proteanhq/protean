@@ -47,6 +47,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     deferred_fields,
     fill_time_roles,
     is_rebuilding,
@@ -169,7 +170,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @classmethod
     def _init_projection_subclass(cls) -> None:
-        _reject_invariants(cls, cls.element_type)
+        _reject_invariants(cls, DomainObjects.PROJECTION)
         setattr(cls, _FIELDS, {})
 
         # Resolve FieldSpec declarations before Pydantic processes annotations
@@ -241,6 +242,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
+        adopt_mixin_declarations(cls)
         # Python puts the value of ``field: ValueObject(Email)`` into
         # ``__annotations__``, outside ``vars(cls)``. Pydantic and
         # ``__pydantic_init_subclass__`` look for descriptors in ``vars(cls)``,
@@ -279,7 +281,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         """
         for field_name, field_obj in vars(cls).items():
             refuse_association_field(
-                cls.__name__, cls.element_type, field_name, field_obj
+                cls.__name__, DomainObjects.PROJECTION, field_name, field_obj
             )
 
     @classmethod
@@ -597,14 +599,16 @@ def _refuse_projection_id_without_identifier_role(cls: type) -> None:
 
 
 def _refuse_identifier_on_plain_base(cls: type) -> None:
-    """Raise when a base of projection *cls* that is not a Pydantic model declares an identifier.
+    """Raise when a plain base class of projection *cls* declares an identifier that *cls* does not take.
 
-    Protean builds fields only from projection classes, so it would drop that
-    identifier and add ``id`` in its place.
+    A plain base class is one that is not a Pydantic model. The function does
+    not check a name that *cls* or an earlier base declares. A mixin field that
+    *cls* took as its own counts as declared by *cls*.
 
     Raises:
-        IncorrectUsageError: A plain base class of *cls* declares a field
-            marked ``identifier=True``.
+        IncorrectUsageError: A plain base class of *cls* marks a name
+            ``identifier=True``, and neither *cls* nor an earlier base declares
+            that name.
     """
     # A name that the class or an earlier base declares shadows the base's.
     shadowed = {*vars(cls), *inspect.get_annotations(cls)}
@@ -624,8 +628,8 @@ def _refuse_identifier_on_plain_base(cls: type) -> None:
                 raise IncorrectUsageError(
                     f"Projection `{cls.__name__}` inherits the identifier "
                     f"`{name}` from `{base.__name__}`, which is not a "
-                    f"projection. Protean reads fields only from projection "
-                    f"classes. Declare `{name}` on `{cls.__name__}` or on an "
+                    f"projection. `{cls.__name__}` does not take that "
+                    f"identifier. Declare `{name}` on `{cls.__name__}` or on an "
                     f"abstract projection base."
                 )
 
@@ -669,8 +673,8 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
 
     Raises:
         IncorrectUsageError: The projection has a field named ``id`` that is
-            not its identifier, or inherits an identifier from a base that is
-            not a projection.
+            not its identifier, or does not declare the identifier that a
+            plain base class marks.
         NotSupportedError: The projection marks more than one identifier
             field, or names neither a database nor a cache.
     """

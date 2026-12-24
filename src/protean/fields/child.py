@@ -11,7 +11,7 @@ entity checks the required, count and validator options it records in
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -24,11 +24,12 @@ from typing import (
 )
 
 from inflection import underscore
+from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields.association import Association, HasMany, HasOne, Reference
-from protean.fields.base import normalize_field_renamed_from
+from protean.fields.base import FieldBase, normalize_field_renamed_from
 from protean.fields.legal_types import (
     check_annotation,
     check_element_reference,
@@ -39,6 +40,7 @@ from protean.fields.spec import (
     DEFERRED_FIELDS,
     _AnnotationReader,
     _FieldDeclaration,
+    _plain_base_annotations,
     _resolve_nested,
     _split_optional,
     _type_name,
@@ -525,9 +527,37 @@ def build_child_fields(cls: type) -> dict[str, Any]:
         built.append(name)
         del evaluated[name]
     if built:
-        _drop_built_annotations(cls, own_annots, built, plain_defaults)
-        evaluated.update(dict.fromkeys(plain_defaults, ClassVar[Any]))
+        held = plain_defaults | _names_on_plain_bases(cls, built)
+        _drop_built_annotations(cls, own_annots, built, held)
+        evaluated.update(dict.fromkeys(held, ClassVar[Any]))
     return evaluated
+
+
+def hide_mixin_annotations(cls: type) -> None:
+    """Keep Pydantic from building a model field over a field object such as ``HasMany(...)``.
+
+    It hides a plain mixin's annotation when ``cls``, or a class before the mixin
+    in the MRO, holds a field object under the same name.
+    """
+    own_annots = inspect.get_annotations(cls)
+    hidden: dict[str, Any] = {}
+    for mixin, fields in _plain_base_annotations(cls, own_annots):
+        before_mixin = cls.__mro__[: cls.__mro__.index(mixin)]
+        for name in fields:
+            holder = next((held for held in before_mixin if name in vars(held)), None)
+            if holder is not None and isinstance(vars(holder)[name], FieldBase):
+                hidden[name] = ClassVar[Any]
+    if hidden:
+        cls.__annotations__ = {**own_annots, **hidden}
+
+
+def _names_on_plain_bases(cls: type, names: Iterable[str]) -> set[str]:
+    """Return the names in ``names`` that a base of ``cls`` outside Pydantic annotates."""
+    annotated: set[str] = set()
+    for base in cls.__mro__[1:]:
+        if not issubclass(base, BaseModel):
+            annotated.update(inspect.get_annotations(base))
+    return annotated.intersection(names)
 
 
 def refuse_shared_child_type(owner: str, name: str, annotation: Any) -> None:
@@ -560,26 +590,40 @@ def _is_child_annotation(annotation: Any) -> bool:
 
 
 def _drop_built_annotations(
-    cls: type, own_annots: Mapping[str, Any], built: list[str], plain_defaults: set[str]
+    cls: type, own_annots: Mapping[str, Any], built: list[str], held: set[str]
 ) -> None:
-    """Remove the annotations of the built child fields from ``cls``."""
+    """Remove the annotations of the built child fields from ``cls``.
+
+    A name in ``held`` has a ``ClassVar`` annotation until ``drop_placeholders`` runs.
+    """
     annots = dict(own_annots)
     for name in built:
-        if name in plain_defaults:
-            # Pydantic took the plain default for a field before this hook
-            # ran, and refuses an attribute with no annotation. A
-            # ``ClassVar`` annotation passes, and ``drop_placeholders``
-            # removes it once Pydantic has built the model.
+        if name in held:
+            # Pydantic took the plain default for a field before this hook ran,
+            # and refuses an attribute with no annotation. It also builds a field
+            # from the annotation of a plain mixin. A ``ClassVar`` annotation on
+            # ``cls`` prevents both.
             annots[name] = ClassVar[Any]
         else:
             del annots[name]
     cls.__annotations__ = annots
-    if plain_defaults:
-        cls.__protean_child_placeholders__ = plain_defaults  # type: ignore[attr-defined]
+    if held:
+        cls.__protean_child_placeholders__ = held  # type: ignore[attr-defined]
 
 
 def drop_placeholders(cls: Any) -> None:
-    """Remove the ``ClassVar`` annotations that ``build_child_fields`` left for Pydantic."""
+    """Remove the ``ClassVar`` annotations that ``build_child_fields`` left for Pydantic.
+
+    A field object that ``hide_mixin_annotations`` hid also leaves the model's
+    class variables, because an instance cannot assign a class variable.
+    """
+    cls.__class_vars__.difference_update(
+        [
+            name
+            for name in cls.__class_vars__
+            if isinstance(inspect.getattr_static(cls, name, None), FieldBase)
+        ]
+    )
     names = vars(cls).get("__protean_child_placeholders__")
     if not names:
         return

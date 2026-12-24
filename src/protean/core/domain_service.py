@@ -15,7 +15,7 @@ from protean.utils import (
     _derive_element_class,
     _register_invariants,
 )
-from protean.utils.class_form import ADDED_BY_DOMAIN, check_held
+from protean.utils.class_form import ADDED_BY_DOMAIN, MixinDeclaration, check_held
 from protean.utils.container import Element, OptionsMixin
 
 if TYPE_CHECKING:
@@ -175,6 +175,9 @@ def wrap_methods_with_invariant_calls[T](cls: type[T]) -> type[T]:
     messages.
     """
     for method_name, method in inspect.getmembers(cls, predicate=inspect.isroutine):
+        # ``inspect.isroutine`` accepts a ``field()`` on a plain mixin.
+        if isinstance(method, MixinDeclaration):
+            continue
         if (
             (
                 not (method_name.startswith("__") and method_name.endswith("__"))

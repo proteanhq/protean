@@ -43,6 +43,7 @@ from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    adopt_mixin_declarations,
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_frozen,
@@ -386,6 +387,12 @@ _MESSAGE_IMMUTABLE = (
 )
 
 
+def _message_kind(cls: type) -> str:
+    """Return ``EVENT`` or ``COMMAND``, also while ``cls`` holds a field named ``element_type``."""
+    kinds = (vars(base).get("element_type") for base in cls.__mro__)
+    return next((kind for kind in kinds if isinstance(kind, DomainObjects)), "")
+
+
 class BaseMessageType(
     Element, ReadOnlyFields, OptionsMixin, metaclass=ElementModelMetaclass
 ):
@@ -486,10 +493,11 @@ class BaseMessageType(
         if not cls.meta_.abstract:
             cls._resolve_declared_version()
 
-        _reject_invariants(cls, cls.element_type)
+        _reject_invariants(cls, _message_kind(cls))
         # ``__pydantic_init_subclass__`` fills this in once Pydantic builds the fields.
         setattr(cls, _FIELDS, {})
 
+        adopt_mixin_declarations(cls)
         cls._convert_vo_descriptors()
 
         # ``_resolve_fieldspecs`` must run before Pydantic reads the annotations.
@@ -559,7 +567,9 @@ class BaseMessageType(
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
         resolve_fieldspecs(cls)
-        kind = "A command" if cls.element_type == DomainObjects.COMMAND else "An event"
+        kind = (
+            "A command" if _message_kind(cls) == DomainObjects.COMMAND else "An event"
+        )
         refuse_transitions(cls, kind)
         refuse_frozen(cls, kind)
         refuse_save_time_role(cls, kind)
@@ -568,7 +578,7 @@ class BaseMessageType(
     def __validate_for_basic_field_types(cls) -> None:
         for field_name, field_obj in vars(cls).items():
             refuse_association_field(
-                cls.__name__, cls.element_type, field_name, field_obj
+                cls.__name__, _message_kind(cls), field_name, field_obj
             )
 
     @classmethod
