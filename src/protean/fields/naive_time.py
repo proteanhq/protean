@@ -2,7 +2,7 @@
 
 import functools
 import numbers
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import time
 from enum import Enum
 from typing import Any
@@ -112,34 +112,34 @@ def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
             or holds an aware ``time``, text with a UTC offset or a number. The
             error names ``name``.
     """
-    validator = _validator_of(field_obj)
-    if validator is None:
+    if _validator_of(field_obj) is None:
         return serialize_custom_value(field_obj, value)
-    read: Any = validator.func
     try:
         # The items are read first, because a set is stored in the sorted order
         # of its times.
-        stored = serialize_custom_value(field_obj, _read_times(value))
-        # The field's reader also takes an iterable such as a ``deque``.
-        return read(stored)
+        return serialize_custom_value(field_obj, _read_times(value))
     except PydanticCustomError as exc:
         raise ValidationError({name: [exc.message()]}) from exc
 
 
 def _read_times(value: Any) -> Any:
-    """Return ``value`` with each ``time`` in it read by ``read_naive_time``, whatever the shape of the field."""
+    """Return ``value`` with each ``time`` in it read by ``read_naive_time``, whatever the shape of the field.
+
+    A mapping comes back as a ``dict``, and an iterable other than a tuple, a set
+    or text comes back as a list.
+    """
     # The reader of the field leaves a value of the wrong shape to Pydantic, such
     # as one ``time`` for a ``list[time]`` field. An update runs no Pydantic check.
     if isinstance(value, Enum):
         value = value.value
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return {key: _read_times(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_read_times(item) for item in value]
     if isinstance(value, tuple):
         return tuple(_read_times(item) for item in value)
     if isinstance(value, (set, frozenset)):
         return {_read_times(item) for item in value}
+    if _holds_items(value):
+        return [_read_times(item) for item in value]
     return read_naive_time(value)
 
 
@@ -150,11 +150,23 @@ def _has_aware_time(value: Any) -> bool:
 
 
 def _leaves(value: Any) -> Iterator[Any]:
-    """Yield each value inside nested collections, or ``value`` itself when it is no collection."""
-    if isinstance(value, dict):
+    """Yield each value inside nested collections, or ``value`` itself when it is no collection.
+
+    An Enum member yields its value. An iterator is not read, because reading it
+    would use up its items.
+    """
+    if isinstance(value, Enum):
+        value = value.value
+    if isinstance(value, Mapping):
         value = value.values()
-    elif not isinstance(value, (list, tuple, set, frozenset)):
+    elif isinstance(value, Iterator) or not _holds_items(value):
         yield value
         return
     for item in value:
         yield from _leaves(item)
+
+
+def _holds_items(value: Any) -> bool:
+    return isinstance(value, Iterable) and not isinstance(
+        value, (str, bytes, bytearray)
+    )

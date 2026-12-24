@@ -281,7 +281,13 @@ def portable_claim(
 
     order_by = _order_keys(order_by)
     id_name = _entity_id_name(dao)
-    try_claim = partial(_try_claim, dao, id_name, criteria, dict(claim_fields))
+    # Each claimed row and each returned entity reads the values again, and an
+    # iterator gives its items once.
+    values = {
+        name: list(value) if isinstance(value, Iterator) else value
+        for name, value in claim_fields.items()
+    }
+    try_claim = partial(_try_claim, dao, id_name, criteria, values)
 
     with dao._adapter.claim_lock():
         if hold_back is None:

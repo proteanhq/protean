@@ -4,6 +4,7 @@ import copy
 from collections import deque
 from datetime import UTC, datetime, time, timedelta, timezone
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -171,6 +172,11 @@ class TestFilterRefusesAnAwareTime:
     def test_a_time_inside_a_collection(self, dao, name, value):
         refused(name, lambda: dao.query.filter(**{name: value}))
 
+    @pytest.mark.parametrize("value", [deque([AWARE]), deque([Opening.AWARE])])
+    def test_a_deque(self, dao, value):
+        refused("opens", lambda: dao.query.filter(opens__in=value))
+        refused("breaks", lambda: dao.query.filter(breaks=value))
+
     def test_find_by(self, dao):
         refused("opens", lambda: dao.find_by(opens=AWARE))
 
@@ -209,6 +215,10 @@ class TestWritesRefuseAnAwareTime:
             ("opens", "09:00:00+00:00:30", MESSAGE),
             ("opens", 3600, NUMBER_MESSAGE),
             ("breaks", [Opening.AWARE], MESSAGE),
+            ("breaks", deque([Opening.AWARE]), MESSAGE),
+            ("breaks", {"mon": Opening.AWARE}.values(), MESSAGE),
+            ("nested", [deque([Opening.AWARE])], MESSAGE),
+            ("named", MappingProxyType({"mon": Opening.AWARE}), MESSAGE),
             ("breaks", ["09:00:00Z"], MESSAGE),
             ("breaks", ["09:00:00+00:00:30"], MESSAGE),
             ("breaks", "09:00:00+00:00:30", MESSAGE),
@@ -341,6 +351,16 @@ class TestOtherValuesPass:
         dao.update_all(Q(name="early"), {"breaks": deque(["07:30:00"])})
 
         assert dao.find_by(name="early").breaks == [time(7, 30)]
+
+    def test_a_claim_with_an_iterator_reaches_each_row_and_entity(self, dao):
+        both = Q(name__in=["early", "late"])
+
+        claimed = dao.claim(both, {"breaks": iter([NINE, "10:00:00"])}, limit=2)
+
+        assert [desk.breaks for desk in claimed] == [[NINE, time(10)]] * 2
+        assert [desk.breaks for desk in dao.query.filter(both).all().items] == [
+            [NINE, time(10)]
+        ] * 2
 
     def test_a_filter_on_a_dict_of_any_value(self, dao):
         assert names(dao.query.filter(notes={"at": AWARE})) == set()
