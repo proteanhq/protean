@@ -124,8 +124,8 @@ def _filter_value(field_obj: Any, name: str, lookup_name: str, value: Any) -> An
     """Return a filter value in the form the adapter compares.
 
     Raises:
-        ValidationError: The field ``name`` holds a ``time`` and the value has a
-            ``time`` with a ``tzinfo``.
+        ValidationError: The field ``name`` refuses an aware ``time``, and the
+            value is or holds one.
     """
     # Every adapter reads an ``in`` target as a list or a tuple.
     if lookup_name == "in" and isinstance(value, (set, frozenset)):
@@ -399,8 +399,8 @@ class QuerySet:
                 a ``uuid.UUID`` field that is not an identifier by text.
             IncorrectUsageError: A leaf's ``contains`` value does not fit its
                 field, as ``_check_contains_value`` states.
-            ValidationError: A leaf of a ``time`` field has a ``time`` with a
-                ``tzinfo``.
+            ValidationError: A leaf's field refuses an aware ``time``, and its
+                value is or holds one.
         """
         if isinstance(node, Q):
             return Q._new_instance(
@@ -425,8 +425,8 @@ class QuerySet:
         A key that matches no field keeps its value.
 
         Raises:
-            ValidationError: The value of a ``time`` field is or holds a ``time``
-                with a ``tzinfo``, text with a UTC offset or a number.
+            ValidationError: A field refuses an aware ``time``, and its value is
+                or holds an aware ``time``, text with a UTC offset or a number.
         """
         stored: dict[str, Any] = {}
         for key, value in values.items():

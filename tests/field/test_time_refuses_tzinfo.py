@@ -21,7 +21,7 @@ from protean import (
     value_object_from_entity,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, String, field
+from protean.fields import Date, List, String, field
 from tests.field.future_time_slot import FutureSlot
 from tests.field.late_time_slot import LateChildSlot, LateSlot, LateWindow
 
@@ -532,9 +532,21 @@ class TestADefaultThatReplacesAPlainMixins:
         own = (NINE, None, date(2026, 1, 1), "own")
         assert self._held(test_domain, Kiosk) == own
 
+    def test_a_field_function_as_the_annotation(self, test_domain, mixin):
+        class Kiosk(mixin, Aggregate):
+            opens: time = NINE
+            closes: time | None = None
+            starts: Date(default=date(2026, 1, 1))
+            label: String(default=lambda: "own")
+
+        own = (NINE, None, date(2026, 1, 1), "own")
+        assert self._held(test_domain, Kiosk) == own
+
     def test_a_field_with_no_default_keeps_the_mixins(self, test_domain):
         class Kiosk(self.Plain, Aggregate):
             opens: time = field(description="Opening time")
+            starts = Date()
+            label: String()
 
         own = (time(1), time(1), date(2020, 1, 1), "mixin")
         assert self._held(test_domain, Kiosk) == own

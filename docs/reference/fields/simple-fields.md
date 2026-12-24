@@ -389,8 +389,8 @@ each `time` in a list, a set or a dict.
 
 When an element class declares a `time` field by its annotation, a default or a
 choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python
-creates the class, or at `domain.init()` when the annotation uses a name that the
-module defines below the class.
+creates the class, or at `domain.init()` when the annotation holds a name that
+Python cannot resolve while it creates the class.
 
 A field that the element takes from a base class outside Protean, such as a plain
 mixin or a Pydantic model, skips these checks. An aggregate with
@@ -401,8 +401,8 @@ the element class.
 
 A repository query that filters on a checked `time` field raises
 `ValidationError` for a `time` with a `tzinfo`. An `update_all()` that sets the
-field raises it for each value that the field refuses. A query on a field that
-skips the checks accepts an aware `time`.
+field raises it for an aware `time`, text with an offset or a number. A query on
+a field that skips the checks accepts an aware `time`.
 
 Keep the time zone in a second field:
 
@@ -671,7 +671,7 @@ so `Order(**order.to_dict())` rebuilds equal field values.
 | `decimal.Decimal` | Its text | `"10.50"` |
 | `datetime.date` | ISO 8601 date | `"2024-05-09"` |
 | `datetime.datetime` | ISO 8601 date and time, with the UTC offset when the value has one | `"2024-05-09T17:12:11.373300+00:00"` |
-| `datetime.time` | ISO 8601 time, with microseconds when the value has them | `"10:30:00"`, `"10:30:00.000500"` |
+| `datetime.time` | ISO 8601 time, with the microseconds and the UTC offset when the value has them | `"10:30:00"`, `"10:30:00.000500"` |
 | `datetime.timedelta` | ISO 8601 duration in days, hours, minutes and seconds | `"P1DT2H3M4.5S"` |
 | `uuid.UUID` | RFC 4122 text, lowercase with hyphens | `"12345678-1234-5678-1234-567812345678"` |
 | `bytes` | Standard base64 with padding (RFC 4648, section 4) | `"AP9oaQ=="` |
