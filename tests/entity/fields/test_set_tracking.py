@@ -18,7 +18,7 @@ from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, List, String, field
+from protean.fields import HasMany, HasOne, Identifier, List, String, field
 
 
 class Person(Aggregate):
@@ -120,6 +120,19 @@ class Book(Entity):
     marks: set[str] = field(default_factory=set)
 
 
+class Desk(Aggregate):
+    drawers = HasMany("Drawer")
+    lamp = HasOne("Lamp")
+
+
+class Drawer(Entity):
+    marks: set[str] = field(default_factory=set)
+
+
+class Lamp(Entity):
+    marks: set[str] = field(default_factory=set)
+
+
 class BoardOpened(Event, part_of="Board"):
     board_id: Identifier(required=True)
 
@@ -164,12 +177,15 @@ def register(test_domain):
         Guarded,
         Counted,
         Shelf,
+        Desk,
         Board,
         BoardOpened,
         CardPinned,
     ):
         test_domain.register(element)
     test_domain.register(Book, part_of=Shelf)
+    test_domain.register(Drawer, part_of=Desk)
+    test_domain.register(Lamp, part_of=Desk)
     test_domain.init(traverse=False)
 
 
@@ -272,6 +288,27 @@ class TestEveryChangingMethodIsTracked:
         people.add(loaded)
 
         assert people.get(person.id).marks == {"a", "b"}
+
+    @pytest.mark.parametrize(
+        "child_of",
+        [
+            pytest.param(lambda desk: desk.drawers[0], id="has_many"),
+            pytest.param(lambda desk: desk.lamp, id="has_one"),
+        ],
+    )
+    def test_a_save_stores_the_change_on_a_child(self, test_domain, child_of):
+        desks = test_domain.repository_for(Desk)
+        desk = Desk(drawers=[Drawer(marks={"a"})], lamp=Lamp(marks={"a"}))
+        desks.add(desk)
+
+        loaded = desks.get(desk.id)
+        version = loaded._version
+        child_of(loaded).marks.add("b")
+        desks.add(loaded)
+
+        saved = desks.get(desk.id)
+        assert child_of(saved).marks == {"a", "b"}
+        assert saved._version == version + 1
 
     def test_a_held_reference_stays_live(self):
         person = _loaded(Person, marks={"a"})
