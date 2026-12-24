@@ -228,6 +228,18 @@ On a list field, the order of the items and repeated items count. On a set
 field, neither counts, and a filter takes a set, a list or a tuple. An empty
 collection matches an empty one and never matches `None`.
 
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a `Dict` as JSON.
+On these databases, `exact` and `in` find no row for some values that Python
+calls equal:
+
+- **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A
+  dict does not match a stored dict with the same keys in another order, in a
+  `Dict` field or inside a list. `[1, 2]` does not match a `list[float]` field
+  that holds `[1.0, 2.0]`.
+- **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a
+  stored `Decimal("10.50")`. Inside a dict, a `datetime` does not match the same
+  instant stored with another UTC offset.
+
 `exact` and `in` on a list or set field raise `IncorrectUsageError` for a
 single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on
 the memory, PostgreSQL and Elasticsearch adapters, use `tags__any="a"`. The
