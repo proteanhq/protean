@@ -272,6 +272,60 @@ class TestCopiedClasses:
         assert exc.value.messages == {name: [MESSAGE]}
 
 
+class TestAFieldAnnotatedOnAPlainMixin:
+    """The field gets no time check."""
+
+    class Bare:
+        opens: time
+
+    class Items:
+        opens: list[time]
+
+    class Declared:
+        opens: time = field()
+
+    def _kiosk_cls(self, test_domain, mixin):
+        class Kiosk(mixin, Aggregate, fact_events=True):
+            pass
+
+        test_domain.register(Kiosk)
+        test_domain.init(traverse=False)
+        return Kiosk
+
+    @pytest.mark.parametrize(
+        ("mixin", "held", "text"),
+        [
+            (Bare, NINE, "09:00:00"),
+            (Bare, time(9, tzinfo=UTC), "09:00:00+00:00"),
+            (Items, [NINE], ["09:00:00"]),
+            (Items, [time(9, tzinfo=UTC)], ["09:00:00+00:00"]),
+            (Declared, NINE, "09:00:00"),
+        ],
+    )
+    def test_the_aggregate_and_its_fact_event_hold_the_value(
+        self, test_domain, mixin, held, text
+    ):
+        kiosk_cls = self._kiosk_cls(test_domain, mixin)
+        kiosk = kiosk_cls(opens=held)
+        test_domain.repository_for(kiosk_cls).add(kiosk)
+
+        facts = test_domain.event_store.read(
+            f"{kiosk_cls.meta_.stream_category}-fact-{kiosk.id}"
+        )
+        assert [fact.data["opens"] for fact in facts] == [text]
+
+    def test_a_fact_event_applies_the_rule_of_a_field_call_on_the_mixin(
+        self, test_domain
+    ):
+        kiosk_cls = self._kiosk_cls(test_domain, self.Declared)
+        kiosk = kiosk_cls(opens=time(9, tzinfo=UTC))
+
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(kiosk_cls).add(kiosk)
+
+        assert exc.value.messages == {"opens": [MESSAGE]}
+
+
 class TestDeclarations:
     @pytest.mark.parametrize("aware", AWARE_TIMES)
     def test_an_aware_default_raises_at_class_creation(self, aware):

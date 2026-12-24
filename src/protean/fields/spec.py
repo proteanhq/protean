@@ -5107,6 +5107,19 @@ def _naive_time_reader(python_type: Any) -> Callable[[Any], Any] | None:
     return _container_reader(tp, _naive_time_reader)
 
 
+def _naive_time_validator(info: FieldInfo) -> BeforeValidator | None:
+    """Return the validator in a field's metadata that refuses an aware ``time``, if any."""
+    for item in info.metadata:
+        if isinstance(item, BeforeValidator):
+            read: Any = item.func
+            # ``_container_reader`` wraps the reader of an item or a dict value.
+            if isinstance(read, functools.partial):
+                read = read.args[0]
+            if read is _read_naive_time:
+                return item
+    return None
+
+
 def _is_time_literal(tp: Any) -> bool:
     """Return whether ``tp`` is a ``Literal`` of times, the type of a ``time`` field with ``choices``."""
     args = get_args(tp)
