@@ -289,15 +289,22 @@ field that has a column, the column gets the new name too, unless a database
 model or the field's `referenced_as` keeps the old one. When the column changes,
 `protean ir diff` reports a breaking `stored_name_changed` for a field with
 `renamed_from`. Without `renamed_from`, the command reports a breaking
-`field_removed`. The command reads `referenced_as` only on an element with a
-database model. On any other element, it reports the break although
-`referenced_as` keeps the column. When you add or change `referenced_as` there,
-the column changes and the command reports nothing.
+`field_removed` when no database model keeps a column of the field. When a
+database model keeps one and another column of the field changes, the command
+reports a breaking `stored_name_changed`. That happens when the element has two
+database models and only one keeps the old name, or when a model keeps only some
+columns of a value object field.
+
+The command reads `referenced_as` only on an element with a database model. On
+any other element, it reports the break although `referenced_as` keeps the
+column. When you add or change `referenced_as` there, the column changes and the
+command reports nothing.
 
 You can clear a reported `stored_name_changed` in one of two ways:
 
-- **Keep the old column.** Give the renamed field its old stored name in a
-  [database model](change-state/database-models.md#renaming-a-stored-column).
+- **Keep the old column.** Give the renamed field its old stored name in every
+  [database model](change-state/database-models.md#renaming-a-stored-column) of
+  the element.
   The command then reports a safe `field_renamed`. When the baseline holds no
   database model for the element and the old field had a `referenced_as`, the
   command still reports a breaking `stored_name_changed`.

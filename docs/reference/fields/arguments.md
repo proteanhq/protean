@@ -456,8 +456,9 @@ also writes the rename into the IR, so `protean ir diff` reports a safe
 `field_renamed` change instead of a breaking remove + add on a command, an
 event, a value object, or an event-sourced aggregate and its entities. On any
 other aggregate and its entities, and on a projection, a field with a column is
-safe to rename only when a database model keeps its
-[stored name](../compatibility/index.md#stored-names). A field annotated with
+safe to rename only when the element has a database model and each of its
+database models keeps the [stored name](../compatibility/index.md#stored-names).
+A field annotated with
 child entities, such as `items: list[Item]`, has no column, so its rename is safe
 there too. The IR does not record a `renamed_from` passed to `HasOne()` or
 `HasMany()`, so `protean ir diff` reports that rename as a breaking
