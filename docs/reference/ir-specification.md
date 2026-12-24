@@ -341,9 +341,12 @@ entries list only portable indexes.
 A database model whose stored names differ from the defaults carries a
 `stored_names` map. Each key is a domain name, such as `name` or
 `address__street`, and each value is the stored name. The map holds only the
-entries that a rename, a `referenced_as` or a `via` changes, sorted by key,
-such as `{"name": "full_name"}`. The key is absent when no stored name
-differs.
+names that differ from the defaults, sorted by key, such as
+`{"name": "full_name"}`. A rename in the model, a `referenced_as` or a `via`
+gives such a name. So does the link of a child in `items: list[Item]` with no
+`via`, when the parent's identifier is not `id`. An `Order` with the identifier
+`order_code` gives `{"order_order_code": "order_id"}` on the model of `Item`. The
+key is absent when no stored name differs.
 
 ### Method Edges
 

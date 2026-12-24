@@ -737,12 +737,42 @@ class TestClassifyAcrossIRVersions:
         assert change.change_type == "field_type_changed"
         assert "Integer" in change.message and "String" in change.message
 
-    def test_two_older_irs_compare_the_recorded_types(self):
-        report = self._report(
-            _std(), {"kind": "text", "type": "Text"}, versions=("0.4.0", "0.4.0")
-        )
+    @pytest.mark.parametrize("text_on_the_left", [True, False])
+    def test_two_older_irs_compare_the_recorded_types(self, text_on_the_left):
+        sides = [{"kind": "text", "type": "Text"}, _std()]
+        if not text_on_the_left:
+            sides.reverse()
+        report = self._report(*sides, versions=("0.4.0", "0.4.0"))
         assert [c.change_type for c in report.breaking_changes] == [
             "field_type_changed"
+        ]
+
+    def test_a_string_identity_keeps_its_type_in_an_integer_domain(self):
+        report = self._report(_std(identifier=True), _std(identifier=True), "integer")
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
+    @pytest.mark.parametrize("kind", ["standard", "value_object_list"])
+    def test_a_required_field_that_accepts_none_reads_as_made_nullable(self, kind):
+        """The older entry of a required ``str | None`` equals that of ``str``."""
+        entry = {"kind": kind, "type": "String", "required": True}
+        report = self._report(entry, {**entry, "nullable": True})
+        assert report.breaking_changes == []
+        assert [c.change_type for c in report.safe_changes] == ["field_made_nullable"]
+
+    def test_equal_entries_of_a_projection_that_drop_none_are_breaking(self):
+        def build(ir_version: str) -> dict:
+            group = {"projection": {"fields": {"note": _std()}, "options": {}}}
+            return _minimal_ir(
+                projections={"app.Summary": group}, ir_version=ir_version
+            )
+
+        left, right = build("0.4.0"), build("0.5.0")
+        diff = diff_ir(left, right)
+        assert diff["summary"]["has_changes"] is False
+        report = classify_changes(diff, left, right)
+        assert [(c.change_type, c.element_fqn) for c in report.breaking_changes] == [
+            ("field_made_non_nullable", "app.Summary")
         ]
 
     @pytest.mark.parametrize("version", [None, "0.4.0", "draft"])

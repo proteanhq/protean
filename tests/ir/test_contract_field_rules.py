@@ -384,6 +384,34 @@ class TestContractAcrossIRVersions:
         section = _breaking_section(result.output)
         assert section.count("Field 'note' no longer accepts None") == 1
 
+    def test_a_renamed_field_with_a_type_stored_the_same_way_is_no_break(self):
+        left, right = _with_note({"kind": "text", "type": "Text"}, {}, "0.4.0")
+        remark = {
+            "kind": "standard",
+            "type": "String",
+            "nullable": True,
+            "renamed_from": ["note"],
+        }
+        fields = right["contracts"]["events"][0]["fields"]
+        del fields["note"]
+        fields["remark"] = remark
+
+        assert _contract_breaks(left, right) == []
+
+    def test_a_break_between_equal_entries_of_an_excluded_event_exits_1(self, tmp_path):
+        """The report leaves the event out, and the contract check still covers it."""
+        note = {"kind": "standard", "type": "String"}
+        left, right = _with_note(note, note, "0.4.0")
+        config = tmp_path / ".protean" / "config.toml"
+        config.parent.mkdir()
+        config.write_text(
+            f'[compatibility]\nexclude = ["{EVENT_FQN}"]\n', encoding="utf-8"
+        )
+
+        result = _diff_cli(tmp_path, left, right, "--dir", str(config.parent))
+        assert result.exit_code == 1
+        assert "Field 'note' no longer accepts None" in _breaking_section(result.output)
+
     def test_warn_prints_the_break_and_exits_0(self, tmp_path, monkeypatch):
         note = {"kind": "standard", "type": "String"}
         left, right = _with_note(note, note, "0.4.0")

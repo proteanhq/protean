@@ -86,7 +86,7 @@ the check reports that rename as a breaking `field_removed`.
 | Rename `name` to `full_name`, and a database model stores `full_name` as `name` | Safe (`field_renamed`) |
 | Rename `name` to `full_name` with `renamed_from`, and no database model keeps `name` | **Breaking** (`stored_name_changed`) |
 | Rename `name` to `full_name` with neither | **Breaking** (`field_removed`, and `required_field_added` when `full_name` is required and has no default) |
-| Add `renamed_from="name"` to another field while `name` is still a field, and no database model keeps the old stored name | **Breaking** (`stored_name_changed`) |
+| Swap the names of `name` and `label`, with `renamed_from` on both fields, and no database model keeps the old stored names | **Breaking** (`stored_name_changed` for each field) |
 | Give `name` another stored name in the database model | **Breaking** (`stored_name_changed`) |
 | Rename an attribute, with `renamed_from`, of a value object that the element holds in a list, set or dict | **Breaking** (`stored_name_changed`, for the key in the stored document) |
 | Change `schema_name` in the database model | **Breaking** (`stored_name_changed`) |
@@ -94,18 +94,23 @@ the check reports that rename as a breaking `field_removed`.
 An attribute of a single value object field, such as `address.city`, has a stored
 name of its own. The check compares it by the same rules. An attribute renamed
 without `renamed_from` is also a breaking `field_removed` on the value object.
+The check does not report two attributes of one value object that swap names.
 
-When a field gets another value object class, the check compares the attributes
-of the two classes on the element. It reports a lost attribute as a breaking
+When a single value object field gets another value object class, the check
+compares the attributes of the two classes on the element. It reports a lost attribute as a breaking
 `field_removed`, such as `address__zip`. It rates an added attribute, or one that
 changes its type, as it rates a field. A renamed field that loses an attribute
-this way gets no safe `field_renamed`.
+this way gets no safe `field_renamed`. When a list, set or dict of value objects
+gets another class, the check reports one breaking `field_type_changed` for the
+field.
 
-Two fields can swap names, each with the other's name in `renamed_from`. The
-check then also compares each old field with the field that now names it. When
+Two fields can swap names, each with the other's name in `renamed_from`. Three
+or more fields can swap in a circle. The check then also compares each old field
+with the field that now names it. When
 `name` is a `String` and `label` is an `Integer` on both sides, a swap reports a
 breaking `field_type_changed` for each field, even when a database model keeps
-both stored names.
+both stored names. Outside a swap, a field that is still in the element keeps
+its own data. The check then ignores its name in another field's `renamed_from`.
 
 The check compares each database model of the element separately. When one model
 keeps the stored name and another changes it, the report holds a safe
@@ -162,9 +167,13 @@ applies these rules:
 - A field accepts `None` in the older IR when it is optional and has no default.
   An identifier, a `HasMany` field and a `Reference` field never do. The check
   compares the result with the newer IR.
-- For three cases the older IR does not show whether `None` is accepted: a field
-  with a default, a list of value objects that it does not mark as `required`,
-  and the items of every collection. The check reports no `None` change for them.
+- The older IR records `note: str` and <code>note: str &#124; None</code> with no
+  default the same way, as `required`. The check reads both as refusing `None`. So
+  an unchanged <code>note: str &#124; None</code> reports a safe
+  `field_made_nullable`.
+- The older IR does not show whether these accept `None`: a field with a default,
+  a list of value objects that it does not mark as `required`, and the items of
+  every collection. The check reports no `None` change for them.
 - The check compares no stored names and no table names. A rename with
   `renamed_from` follows the rule for a command or an event on every element.
 

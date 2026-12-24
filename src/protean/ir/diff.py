@@ -23,6 +23,7 @@ from protean.ir.generators.protobuf import field_numbers
 from protean.ir.stored_names import (
     AttributeChange,
     StoredElement,
+    StoredNameChange,
     StoredNameDiff,
     StoredRename,
     compare_stored_names,
@@ -119,10 +120,12 @@ def _copy_key(source: dict[str, Any], target: dict[str, Any], key: str) -> None:
 
 
 def _nullability_is_known(field: dict[str, Any]) -> bool:
-    """Return whether an older IR's entry shows if the field accepts ``None``.
+    """Return whether an older IR's entry is read for whether the field accepts ``None``.
 
     The older IR records ``str = "new"`` and ``str | None = "new"`` the same
     way, and a ``ValueObjectList`` the same way whether it is required or not.
+    It also records ``str`` and ``str | None`` with no default the same way, as
+    ``required``. Such a field is read as one that refuses ``None``.
     """
     if "default" in field:
         return False
@@ -2326,19 +2329,10 @@ def _rename_backward_safe(rename: StoredRename) -> bool:
 
 
 def _rename_that_moved(
-    stored: StoredNameDiff, field_name: str | None
+    stored: StoredNameDiff, change: StoredNameChange | AttributeChange
 ) -> StoredRename | None:
-    """Return the rename of the field at *field_name*, unless it is ``kept``.
-
-    *field_name* is the field's old path, such as ``name`` or ``address__city``.
-    """
-    path = field_name or ""
-    rename = stored.renames.get(path)
-    if rename is None:
-        holders = (
-            r for old, r in stored.renames.items() if path.startswith(f"{old}__")
-        )
-        rename = next(holders, None)
+    """Return the rename that gives *change*, unless it is ``kept``."""
+    rename = stored.renames.get(change.rename or "")
     return None if rename is None or rename.kept else rename
 
 
@@ -2354,7 +2348,7 @@ def _classify_stored_names(
             message += f" under database model '{change.model}'"
         # A rename that is not ``kept`` has no ``field_renamed`` entry, so this
         # entry carries the rename's Avro safety.
-        moved = _rename_that_moved(stored, change.field_name)
+        moved = _rename_that_moved(stored, change)
         report.breaking_changes.append(
             CompatibilityChange(
                 severity="breaking",
@@ -2389,7 +2383,7 @@ def _attribute_change(
     removal = _field_removal_change(
         path, old or {}, fqn, element_type, comparison.current_version
     )
-    moved = _rename_that_moved(stored, path)
+    moved = _rename_that_moved(stored, attribute)
     if moved is None:
         return removal
     # The rename has no ``field_renamed`` entry, so the removal carries its Avro safety.

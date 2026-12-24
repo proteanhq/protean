@@ -8,7 +8,7 @@ each database model.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 _VALUE_OBJECT_COLLECTION_KINDS = frozenset(
@@ -55,6 +55,8 @@ class StoredNameChange:
     field_name: str | None = None
     # The database model that gives the change, or ``None`` when no model does.
     model: str | None = None
+    # The key in ``StoredNameDiff.renames`` of the rename that gives the change.
+    rename: str | None = None
 
 
 @dataclass(frozen=True)
@@ -79,8 +81,7 @@ class AttributeChange:
     """What the two IRs record for data that no comparison by field name covers.
 
     The data belongs to an attribute of a field that holds a different value object
-    on each side, or to a field whose name another field gives in ``renamed_from``
-    while both are present.
+    on each side, or to a field that swaps names with another one.
     """
 
     # The attribute's old path, or its new path when it is added.
@@ -89,6 +90,8 @@ class AttributeChange:
     new: Mapping[str, Any] | None
     # The new field that names the old one, or ``None`` for a value object's attribute.
     taken_over_by: str | None = None
+    # The key in ``StoredNameDiff.renames`` of the rename that gives the change.
+    rename: str | None = None
 
 
 @dataclass
@@ -170,35 +173,28 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
         models,
     )
     for old_name, new_name in renames.items():
+        found = StoredNameDiff()
         diff.renames[old_name] = _compare_renamed_field(
             (old_name, old_fields[old_name]),
             (new_name, new_fields[new_name]),
             models,
-            diff,
+            found,
         )
-    others = _pair_present_fields(old_fields, new_fields, set(renames.values()))
-    for old_name, new_name in others:
+        holders = left.fields[old_name], right.fields[new_name]
+        _compare_documents(left, right, holders, old_name, found)
+        diff.changes.extend(replace(c, rename=old_name) for c in found.changes)
+        diff.attribute_changes.extend(
+            replace(a, rename=old_name) for a in found.attribute_changes
+        )
+    for old_name, new_name in _pair_present_fields(old_fields, new_fields):
         _compare_present_field(old_fields[old_name], new_fields[new_name], models, diff)
+        holders = left.fields[old_name], right.fields[new_name]
         if old_name != new_name:
-            old_entry, new_entry = left.fields[old_name], right.fields[new_name]
-            diff.attribute_changes.append(
-                AttributeChange(old_name, old_entry, new_entry, new_name)
-            )
+            diff.attribute_changes.append(AttributeChange(old_name, *holders, new_name))
+        _compare_documents(left, right, holders, old_name, diff)
     _compare_unmatched_keys(old_fields, new_fields, models, diff)
-    for old_name, new_name in [*renames.items(), *others]:
-        _compare_documents(
-            left, right, (left.fields[old_name], right.fields[new_name]), old_name, diff
-        )
     _compare_table_names(left, right, models, diff)
-    # Two new fields can claim one old field, which records its lost attributes and
-    # its changed document keys twice.
-    diff.attribute_changes = _distinct(diff.attribute_changes)
-    diff.changes = _distinct(diff.changes)
     return diff
-
-
-def _distinct[T](items: list[T]) -> list[T]:
-    return [item for index, item in enumerate(items) if item not in items[:index]]
 
 
 def _stored_name(model: Mapping[str, Any], key: str, default: str) -> str:
@@ -263,32 +259,56 @@ def _pair_renames(
 
 
 def _pair_present_fields(
-    old_fields: Mapping[str, _StoredField],
-    new_fields: Mapping[str, _StoredField],
-    renamed: set[str],
+    old_fields: Mapping[str, _StoredField], new_fields: Mapping[str, _StoredField]
 ) -> list[tuple[str, str]]:
-    """Pair each new field outside *renamed* with the old field whose data it holds.
+    """Pair each field present on both sides with the old field whose data it holds.
 
-    That is the old field of the same name, unless ``renamed_from`` now names an
-    old field that is still present, as when two fields swap names.
+    That is the old field of the same name, unless fields swap names. A
+    ``renamed_from`` that names a field which keeps its own data changes nothing.
     """
-    pairs = []
-    for name, new in new_fields.items():
-        if name in renamed:
-            continue
-        old = old_fields.get(name)
-        known = (old.entry.get("renamed_from") or []) if old else []
-        source = next(
-            (
-                alias
-                for alias in new.entry.get("renamed_from") or []
-                if alias in old_fields and alias in new_fields and alias not in known
-            ),
-            name,
-        )
-        if source in old_fields:
-            pairs.append((source, name))
-    return pairs
+    present = [name for name in new_fields if name in old_fields]
+    aliases = {
+        name: [
+            alias
+            for alias in new_fields[name].entry.get("renamed_from") or []
+            if alias in old_fields and alias in new_fields
+        ]
+        for name in present
+    }
+    sources: dict[str, str] = {}
+    for name in present:
+        known = old_fields[name].entry.get("renamed_from") or []
+        added = [alias for alias in aliases[name] if alias not in known]
+        sources.update(_name_cycle(name, added, aliases, sources))
+    return [(sources.get(name, name), name) for name in present]
+
+
+def _name_cycle(
+    start: str,
+    added: list[str],
+    aliases: Mapping[str, list[str]],
+    taken: Mapping[str, str],
+) -> dict[str, str]:
+    """Return ``{new_name: old_name}`` for the shortest swap through *start*, if any.
+
+    The swap starts at one of the *added* aliases of *start*, because a swap that
+    the old side already declares has happened. It leaves out the *taken* fields.
+    """
+    named_by: dict[str, str] = {}
+    queue = [start]
+    for name in queue:
+        for alias in added if name == start else aliases[name]:
+            if alias not in named_by and alias not in taken:
+                named_by[alias] = name
+                queue.append(alias)
+    if start not in named_by:
+        return {}
+    cycle: dict[str, str] = {}
+    old_name = start
+    while old_name not in cycle.values():
+        cycle[named_by[old_name]] = old_name
+        old_name = named_by[old_name]
+    return cycle
 
 
 def _claim_first(

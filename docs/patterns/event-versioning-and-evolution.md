@@ -165,8 +165,6 @@ depends on what else the rename changes:
   lost `None`.
 - **The type or value type changes, or the `Decimal` shape changes in a breaking
   way:** only the `field_type_changed` described above.
-- **The field is a `Reference`:** no entry for the lost `None`, because the IR
-  does not record whether a `Reference` accepts it.
 
 A rename on an event that moves a Protobuf field number needs a version bump
 too. See the
