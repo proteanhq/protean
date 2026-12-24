@@ -761,8 +761,17 @@ calls that follow a `repository_for`, and never guesses at them.
 A run is one path through the method body. The rule reports an I/O call only
 when one run reaches the call after a persist. A persist in an `if` branch and a
 call in its `else` branch sit on separate runs, so the rule does not report
-them. The same holds when the branch that persists returns or raises before the
-call.
+them.
+
+When the branch that persists returns or raises, its run leaves the method and
+skips the code after the branch. The rule does not report a call in that code.
+In these cases the run goes on, and the rule reports a call that it reaches:
+
+- A `finally` block around the branch runs after a `return` or an exception.
+- An `except` block around the branch can catch the exception. The run then
+  continues in that block and after the `try` statement.
+- A `with contextlib.suppress(...)` block around the branch can stop the
+  exception. The run then continues after the `with` block.
 
 The iterations of a loop belong to one run. A loop whose body calls out and then
 persists is reported, because the second iteration calls out while the first
