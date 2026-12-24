@@ -123,10 +123,11 @@ in these cases:
 - A plain mixin listed before it assigns the same name a field function with no
   annotation, such as `note = String()`. Creating the element without `note`
   then raises `ValidationError`.
-- The element class, or a base class listed before the mixin, assigns the same
-  name a `ValueObject(...)` field or an
+- An aggregate or an entity, or a base class it lists before the mixin, assigns
+  the same name a `ValueObject(...)` field or an
   [association field](association-fields.md), with no annotation. That field
-  replaces the mixin's.
+  replaces the mixin's. On any other element, give the `ValueObject(...)` field
+  a different name.
 - The element class, or a base class listed before the mixin, has a property with
   the same name. Creating the element without `note` then raises
   `ValidationError`.

@@ -531,19 +531,16 @@ def _refuse_projection_id_without_identifier_role(cls: type) -> None:
 
 
 def _refuse_identifier_on_plain_base(cls: type) -> None:
-    """Raise when a base of projection *cls* that is not a Pydantic model declares an identifier.
+    """Raise when a plain base class of projection *cls* declares an identifier that *cls* does not take.
 
-    The identifier is one that a field function such as ``Identifier()``
-    declares, or any identifier on a base of a decorated class that does not
-    subclass ``Projection``. Protean builds no field from it, and would add
-    ``id`` in its place. The same holds for a mixin that a Pydantic model
-    outside Protean already inherits. A class statement that subclasses
-    ``Projection`` has already taken any other mixin's
-    ``field(identifier=True)`` as its own.
+    A plain base class is one that is not a Pydantic model. The function does
+    not check a name that *cls* or an earlier base declares. A mixin field that
+    *cls* took as its own counts as declared by *cls*.
 
     Raises:
-        IncorrectUsageError: *cls* does not declare the identifier that a plain
-            base class of *cls* marks ``identifier=True``.
+        IncorrectUsageError: A plain base class of *cls* marks a name
+            ``identifier=True``, and neither *cls* nor an earlier base declares
+            that name.
     """
     # A name that the class or an earlier base declares shadows the base's.
     shadowed = {*vars(cls), *inspect.get_annotations(cls)}
