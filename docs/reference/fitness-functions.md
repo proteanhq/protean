@@ -806,7 +806,7 @@ definitions. The two rules differ in these ways:
 - **Exceptions:** `HANDLER_PERSISTS_AND_CALLS_OUT` also counts a run that ends in
   an exception, because the call already held the transaction open.
 - **Endless loops:** `HANDLER_PERSISTS_AND_CALLS_OUT` also counts a run that
-  never leaves a loop.
+  never leaves a loop, including a loop in a `finally` block.
 - **Deep nesting:** `HANDLER_PERSISTS_AND_CALLS_OUT` reports nothing for a method
   whose nesting exceeds the analysis bound.
 

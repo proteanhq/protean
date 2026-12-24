@@ -77,9 +77,10 @@ def find_calls_after(
 ) -> tuple[ast.Call, ...]:
     """Return the ``later_calls`` that some run reaches after one of ``first_calls``.
 
-    A run counts however it ends, and also when it never ends. The result keeps
-    the order of ``later_calls``. It is empty when nesting exceeds the walk's bound
-    or the interpreter stack. ``suppressing_calls`` holds the
+    A run counts however it ends. It also counts when it never ends, as in a
+    ``finally`` block that loops forever. The result keeps the order of
+    ``later_calls``. It is empty when nesting exceeds the walk's bound or the
+    interpreter stack. ``suppressing_calls`` holds the
     ``contextlib.suppress(...)`` calls of the method.
     """
     calls = (*first_calls, *later_calls)
