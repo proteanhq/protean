@@ -361,15 +361,19 @@ unsupported lookup fails loudly and never silently returns wrong results.
 
 | Lookup            | Memory | SQLAlchemy        | Elasticsearch |
 |-------------------|:------:|:-----------------:|:-------------:|
-| `exact` / `iexact`| ✅     | ✅                | ✅            |
+| `exact` / `iexact`| ✅     | ✅ (partial)       | ✅ (partial)  |
 | `contains` / `icontains` | ✅ | ✅            | ✅            |
 | `startswith` / `endswith`| ✅ | ✅            | ✅            |
 | `gt` / `gte` / `lt` / `lte` | ✅ | ✅         | ✅            |
-| `in`              | ✅     | ✅                | ✅            |
+| `in`              | ✅     | ✅ (partial)       | ✅ (partial)  |
 | `isnull`          | ✅     | ✅                | ✅            |
 | `any` (array)     | ✅     | ✅ (native array) | ✅            |
 | `overlap` (array) | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref  | ✅     | ✅                | ❌            |
+
+*Partial* applies to `exact` and `in`. Elasticsearch raises
+`NotImplementedError` for both on a list or set field, and PostgreSQL raises it
+on a field stored as `JSON`. The paragraphs below state the exceptions.
 
 On a scalar field, the twelve lookups above `any` work on every adapter. The
 cross-adapter conformance suites exercise them under `tests/conformance/database/` and
@@ -400,8 +404,8 @@ form the database stores. For a set field, it sorts the items and removes the
 repeated ones. MySQL compares a `JSON` column with JSON text as unequal, so the
 MySQL lookups cast the value to `JSON`. Elasticsearch indexes the items of an
 array and keeps neither their order nor their duplicates, so the Elasticsearch
-adapter raises `NotImplementedError` for `exact` and `in` on a list or set
-field.
+adapter raises `NotImplementedError` for `exact` and `in` with any other value
+on a list or set field.
 
 On a list or set that declares its item type, such as `list[str]`, `contains`
 takes a non-empty list of single values. It matches a row whose field holds

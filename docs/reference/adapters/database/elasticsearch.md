@@ -196,9 +196,10 @@ The index is named `articles`, from the database model's `schema_name` option.
   is indexed immediately on write.
 - **Eventual Consistency**: Newly indexed documents may not be immediately
   searchable. Elasticsearch refreshes indices periodically (default: 1 second).
-- **No Whole-Collection Filters**: `exact` and `in` on a list or set field raise
-  `NotImplementedError`. Elasticsearch indexes the items of an array and keeps
-  neither their order nor their duplicates. On a field that holds single
+- **No Whole-Collection Filters**: On a list or set field, `exact` and `in` raise
+  `IncorrectUsageError` for a single item and `NotImplementedError` for any
+  other value, `None` included. Elasticsearch indexes the items of an array and
+  keeps neither their order nor their duplicates. On a field that holds single
   values of a declared type, such as `list[str]`, use `any` or `overlap` to
   match items.
 - **No Raw Queries**: The `raw()` method is not supported. Use the
