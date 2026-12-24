@@ -863,6 +863,45 @@ class TestIndexKeyStrings:
         assert "the value object field `Address.city`" in message
         assert "Declare it on `Address` with `field(max_length=...)`" in message
 
+    def test_a_mixin_field_call_with_no_max_length_raises(self, test_domain):
+        class Coded:
+            code: str = field()
+
+        class Coupon(Coded, Aggregate, indexes=[Index("code")]):
+            pass
+
+        test_domain.register(Coupon)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        message = str(exc.value)
+        assert "Index `Index('code')` on Aggregate `Coupon` names `code`" in message
+        assert "Declare the field with `field(max_length=...)`" in message
+
+    def test_a_mixin_field_call_with_a_max_length_passes(self, test_domain):
+        class Coded:
+            code: str = field(max_length=20)
+
+        class Coupon(Coded, Aggregate, indexes=[Index("code")]):
+            pass
+
+        test_domain.register(Coupon)
+        test_domain.init(traverse=False)
+
+        assert Coupon(code="SAVE10").code == "SAVE10"
+
+    def test_a_unique_mixin_field_call_with_no_max_length_raises(self, test_domain):
+        class Coded:
+            code: str = field(unique=True)
+
+        class Coupon(Coded, Aggregate):
+            pass
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Coupon)
+
+        assert "Aggregate `Coupon` declares `code` as unique" in str(exc.value)
+
     def test_a_mixin_field_declared_again_with_a_max_length_passes(self, test_domain):
         class Coded:
             code: str

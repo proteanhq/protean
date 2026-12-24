@@ -485,7 +485,8 @@ def _refuse_unbounded_index_keys(
 def _length_advice(field_obj: ResolvedField, owner: type) -> str:
     option = f"`{_declaration(field_obj)}(max_length=...)`"
     if is_mixin_field(field_obj, owner):
-        # A plain mixin's ``field()`` options never reach the element.
+        # A ``field()`` on a mixin that a Pydantic base already holds has no
+        # effect, so the advice names the element.
         return (
             f"A plain mixin declares the field. Declare it on "
             f"`{owner.__name__}` with {option}."
