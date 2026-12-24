@@ -222,7 +222,8 @@ class ElementResolver:
     ]:
         """Bind the names and build the unresolved fields of every value object.
 
-        Returns the binding of each class, and the classes that had a field built.
+        Returns the binding of each class, and the classes that had a field built
+        or a naive ``time`` check added.
         """
         # Every name binds before any class rebuilds, because rebuilding a
         # class also builds the schema of each value object it embeds. Building

@@ -21,7 +21,7 @@ from protean import (
     value_object_from_entity,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Date, List, String, field
+from protean.fields import Date, Dict, List, String, field
 from tests.field.future_time_slot import FutureSlot
 from tests.field.late_time_slot import LateChildSlot, LateSlot, LateWindow
 
@@ -550,6 +550,45 @@ class TestADefaultThatReplacesAPlainMixins:
 
         own = (time(1), time(1), date(2020, 1, 1), "mixin")
         assert self._held(test_domain, Kiosk) == own
+
+    def test_the_empty_default_of_a_collection_field_replaces_the_mixins(
+        self, test_domain
+    ):
+        class Stocked:
+            tags = ("mixin",)
+            prices = {"mixin": 1}
+
+        class Kiosk(Stocked, Aggregate):
+            tags = List(content_type=String())
+            prices = Dict()
+
+        test_domain.register(Kiosk)
+        test_domain.init(traverse=False)
+        kiosk = Kiosk()
+
+        assert kiosk.tags == []
+        assert kiosk.prices == {}
+
+
+class TestAnOffsetInSeconds:
+    def test_the_constructor_refuses_the_text_of_a_plain_mixins_field(
+        self, test_domain
+    ):
+        class Hours:
+            opens: time
+
+        class Kiosk(Hours, Aggregate):
+            pass
+
+        test_domain.register(Kiosk)
+        test_domain.init(traverse=False)
+        held = Kiosk(opens=time(10, tzinfo=timezone(timedelta(seconds=30)))).to_dict()
+        assert held["opens"] == "10:00:00+00:00:30"
+
+        with pytest.raises(ValidationError) as exc:
+            Kiosk(**held)
+
+        assert list(exc.value.messages) == ["opens"]
 
 
 class TestDeclarations:

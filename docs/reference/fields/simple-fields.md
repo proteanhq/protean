@@ -663,7 +663,10 @@ aggregates.
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
 `dict[str, T]` field in the same form. The constructor reads each form back,
-so `Order(**order.to_dict())` rebuilds equal field values.
+so `Order(**order.to_dict())` rebuilds equal field values. The exception is a
+`time` with a UTC offset in seconds, such as `+00:00:30`, which a field from a
+base class outside Protean, such as a plain mixin, can hold. `to_dict()` writes
+the seconds, and the constructor refuses that text.
 
 | Python type | JSON form | Example |
 |---|---|---|
