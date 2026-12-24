@@ -3011,7 +3011,7 @@ def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) ->
         annotation = _resolve_strings(info.annotation, reader)
         if read := _naive_time_reader(annotation):
             cls.__pydantic_fields__[name] = _time_checked_field(
-                cls, name, annotation, read, info.default
+                cls, name, info, annotation, read
             )
             added = True
     return added
@@ -3020,11 +3020,13 @@ def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) ->
 def _time_checked_field(
     cls: type[BaseModel],
     name: str,
+    info: FieldInfo,
     annotation: Any,
     read: Callable[[Any], Any],
-    default: Any,
 ) -> FieldInfo:
-    checked: Any = Annotated[annotation, BeforeValidator(read)]
+    default = info.default
+    # The metadata holds the floor of 1 item of a required collection.
+    checked: Any = Annotated[annotation, *info.metadata, BeforeValidator(read)]
     if default is PydanticUndefined:
         return FieldInfo.from_annotation(checked)
     declared = _DeclaredDefault(name, default, checked, _type_name(annotation))

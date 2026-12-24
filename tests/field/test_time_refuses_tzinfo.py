@@ -377,6 +377,41 @@ class TestAnAnnotationThatResolvesAtInit:
 
         assert exc.value.messages == {"opens": [MESSAGE]}
 
+    def test_a_required_collection_keeps_its_floor(self, test_domain):
+        LocalTime = time
+
+        class Shift(ValueObject):
+            breaks: "list[LocalTime]"
+
+        class Stall(Aggregate):
+            breaks: "list[LocalTime]"
+            named: "dict[str, LocalTime]"
+            uniques: "set[LocalTime] | None"
+
+        class CornerStall(Stall):
+            pass
+
+        for cls in (Shift, Stall, CornerStall):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Shift(breaks=[])
+        assert list(exc.value.messages) == ["breaks"]
+
+        for cls in (Stall, CornerStall):
+            with pytest.raises(ValidationError) as exc:
+                cls(breaks=[], named={}, uniques=set())
+            assert set(exc.value.messages) == {"breaks", "named", "uniques"}
+
+            with pytest.raises(ValidationError) as exc:
+                cls(
+                    breaks=[time(9, tzinfo=UTC)],
+                    named={"mon": NINE},
+                    uniques={NINE},
+                )
+            assert exc.value.messages == {"breaks": [MESSAGE]}
+
     def test_an_aware_default_raises_at_init(self, test_domain):
         LocalTime = time
 
@@ -577,6 +612,14 @@ class TestADefaultThatReplacesAPlainMixins:
 
 
 class TestAnOffsetInSeconds:
+    @pytest.mark.parametrize("text", ["10:00:00+00:00:30", b"10:00:00+00:00:30"])
+    @pytest.mark.parametrize("name", ["one", "items", "uniques", "named"])
+    def test_an_element_class_field_refuses_the_text(self, name, text):
+        with pytest.raises(ValidationError) as exc:
+            Shapes(**{"one": NINE, name: SHAPES[name](text)})
+
+        assert exc.value.messages == {name: [MESSAGE]}
+
     def test_the_constructor_refuses_the_text_of_a_plain_mixins_field(
         self, test_domain
     ):
@@ -653,7 +696,9 @@ class TestDeclarations:
 class TestOtherValuesKeepPydanticsErrors:
     """Values with no ``tzinfo`` to refuse."""
 
-    @pytest.mark.parametrize("value", ["not a time", "25:00:00", True, object()])
+    @pytest.mark.parametrize(
+        "value", ["not a time", b"\xff", "25:00:00", True, object()]
+    )
     def test_a_value_that_is_no_time(self, value):
         with pytest.raises(ValidationError) as exc:
             Shapes(one=value)

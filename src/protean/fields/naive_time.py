@@ -4,6 +4,7 @@ import functools
 import numbers
 from collections.abc import Iterator
 from datetime import time
+from enum import Enum
 from typing import Any
 
 from pydantic import BeforeValidator, TypeAdapter
@@ -21,7 +22,7 @@ _TIME_ADAPTER: TypeAdapter[time] = TypeAdapter(time)
 def read_naive_time(v: Any) -> Any:
     """Return the naive ``time`` that ``v`` is or that its ISO 8601 text spells.
 
-    A value Pydantic cannot read as a ``time`` is returned unchanged, so
+    Any other value Pydantic cannot read as a ``time`` is returned unchanged, so
     Pydantic reports it.
 
     Raises:
@@ -34,6 +35,8 @@ def read_naive_time(v: Any) -> Any:
         try:
             read = _TIME_ADAPTER.validate_python(v)
         except PydanticValidationError:
+            if _spells_offset(v):
+                raise _aware_time_error() from None
             return v
         # Pydantic reads an object with ``__float__`` as seconds since midnight
         # in UTC.
@@ -41,8 +44,22 @@ def read_naive_time(v: Any) -> Any:
             raise _number_error()
         v = read
     if v.tzinfo is not None:
-        raise PydanticCustomError("time_with_tzinfo", AWARE_TIME_MESSAGE)
+        raise _aware_time_error()
     return v
+
+
+def _spells_offset(v: Any) -> bool:
+    """Return whether ``v`` is ISO 8601 text of a ``time`` with a UTC offset."""
+    # Pydantic reads no offset with seconds, and ``isoformat()`` writes one.
+    try:
+        text = v.decode() if isinstance(v, bytes) else v
+        return isinstance(text, str) and time.fromisoformat(text).tzinfo is not None
+    except ValueError:
+        return False
+
+
+def _aware_time_error() -> PydanticCustomError:
+    return PydanticCustomError("time_with_tzinfo", AWARE_TIME_MESSAGE)
 
 
 def _number_error() -> PydanticCustomError:
@@ -95,20 +112,35 @@ def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
             or holds an aware ``time``, text with a UTC offset or a number. The
             error names ``name``.
     """
-    stored = serialize_custom_value(field_obj, value)
     validator = _validator_of(field_obj)
     if validator is None:
-        return stored
+        return serialize_custom_value(field_obj, value)
     read: Any = validator.func
     try:
-        stored = read(stored)
-        # The reader leaves a value of the wrong shape to Pydantic, such as one
-        # ``time`` for a ``list[time]`` field. An update runs no Pydantic check.
-        for leaf in _leaves(stored):
-            read_naive_time(leaf)
-        return stored
+        # The items are read first, because a set is stored in the sorted order
+        # of its times.
+        stored = serialize_custom_value(field_obj, _read_times(value))
+        # The field's reader also takes an iterable such as a ``deque``.
+        return read(stored)
     except PydanticCustomError as exc:
         raise ValidationError({name: [exc.message()]}) from exc
+
+
+def _read_times(value: Any) -> Any:
+    """Return ``value`` with each ``time`` in it read by ``read_naive_time``, whatever the shape of the field."""
+    # The reader of the field leaves a value of the wrong shape to Pydantic, such
+    # as one ``time`` for a ``list[time]`` field. An update runs no Pydantic check.
+    if isinstance(value, Enum):
+        value = value.value
+    if isinstance(value, dict):
+        return {key: _read_times(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_read_times(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_read_times(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        return {_read_times(item) for item in value}
+    return read_naive_time(value)
 
 
 def _has_aware_time(value: Any) -> bool:

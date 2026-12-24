@@ -1,6 +1,7 @@
 """A filter or an update on a ``datetime.time`` field refuses a time with a ``tzinfo``."""
 
 import copy
+from collections import deque
 from datetime import UTC, datetime, time, timedelta, timezone
 from enum import Enum
 from typing import Any
@@ -48,6 +49,7 @@ class Desk(CheckedMixin, Aggregate):
     opens: time | None = None
     closes: time | None = field(default=None, choices=[time(17), time(18)])
     breaks: list[time] = field(default_factory=list)
+    alarms: set[time | None] | None = None
     window: Window | None = None
     checked_at: datetime | None = None
     named: dict[str, time] | None = None
@@ -204,9 +206,13 @@ class TestWritesRefuseAnAwareTime:
         [
             ("opens", Opening.AWARE, MESSAGE),
             ("opens", "09:00:00Z", MESSAGE),
+            ("opens", "09:00:00+00:00:30", MESSAGE),
             ("opens", 3600, NUMBER_MESSAGE),
             ("breaks", [Opening.AWARE], MESSAGE),
             ("breaks", ["09:00:00Z"], MESSAGE),
+            ("breaks", ["09:00:00+00:00:30"], MESSAGE),
+            ("breaks", "09:00:00+00:00:30", MESSAGE),
+            ("alarms", {NINE, "09:00:00Z"}, MESSAGE),
             ("breaks", [3600], NUMBER_MESSAGE),
             ("aliased", [AWARE], MESSAGE),
             ("nested", [[AWARE]], MESSAGE),
@@ -314,6 +320,27 @@ class TestOtherValuesPass:
 
         assert names(dao.query.filter(opens=time(9, 30))) == {"early"}
         assert names(dao.query.filter(opens__lt=time(9, 45))) == {"early"}
+
+    @pytest.mark.parametrize(
+        ("value", "held"),
+        [
+            ({time(7), "09:00:00"}, {time(7), NINE}),
+            (frozenset({"07:00:00", NINE}), {time(7), NINE}),
+            ({Opening.MORNING, "09:00:00"}, {time(7), NINE}),
+            ({NINE, "09:00:00"}, {NINE}),
+            ({NINE, "07:00:00", None}, {time(7), NINE, None}),
+        ],
+    )
+    def test_an_updated_set_matches_an_exact_filter(self, dao, value, held):
+        dao.update_all(Q(name="early"), {"alarms": value})
+
+        assert dao.find_by(name="early").alarms == held
+        assert names(dao.query.filter(alarms=held)) == {"early"}
+
+    def test_update_all_reads_the_items_of_a_deque(self, dao):
+        dao.update_all(Q(name="early"), {"breaks": deque(["07:30:00"])})
+
+        assert dao.find_by(name="early").breaks == [time(7, 30)]
 
     def test_a_filter_on_a_dict_of_any_value(self, dao):
         assert names(dao.query.filter(notes={"at": AWARE})) == set()
