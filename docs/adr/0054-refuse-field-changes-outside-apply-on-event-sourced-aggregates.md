@@ -62,7 +62,9 @@ refused a few writes: a time field or a frozen field changed outside
 
 - A field assignment, a deletion, an in-place change to a list, dict or set
   field, or an `add_`/`remove_` call reaches the event store as an event, or
-  Protean raises at the write.
+  Protean raises at the write. The exception is an in-place change that writes
+  the built-in type's storage directly, such as `set.add(board.labels, "x")` or
+  a `heapq` function.
 - Apart from in-place changes to containers Protean does not track, an
   event-sourced aggregate keeps every change it accepts, as a state-stored
   aggregate does.

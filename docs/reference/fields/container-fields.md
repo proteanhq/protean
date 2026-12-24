@@ -258,8 +258,11 @@ a stored `[{1}]` loads as `[[1]]`. A call to `add()` on the loaded item raises
 `AttributeError`.
 
 The outer list, dict or set of a process manager field is a plain one. A change
-to it, such as `append()` on the list, runs no check. A list, dict or set nested
-where the field's type says `Any` keeps the behaviour of its source:
+to it, such as `append()` on the list, runs no check. The exception is a stored
+value that breaks a rule of its field, such as a list longer than `max_length`.
+After a load, that value is read-only, and a change to it raises
+`IncorrectUsageError`. To change it, assign a new value. A list, dict or set
+nested where the field's type says `Any` keeps the behaviour of its source:
 
 - **Assigned from a value object, an event, a command or a query:** the nested
   value stays read-only, and a change to it raises `IncorrectUsageError`.
@@ -299,8 +302,8 @@ An untyped `List()` field can also hold other Python objects, such as a tuple
 or an `OrderedDict`. Protean stores such an object as it is. The
 `OrderedDict`, and a plain list inside the tuple, accept in-place changes on
 every kind of element. A list taken from a field of a value object, an event, a
-command or a query stays read-only inside the tuple. An aggregate field assigned
-the value shares the object.
+command or a query stays read-only inside the tuple. A field of an aggregate, an
+entity or a projection assigned the value shares the object.
 
 On an aggregate, an entity or a projection, when a field rule or an invariant
 refuses the change, the call raises `ValidationError` and the field keeps its
@@ -315,6 +318,11 @@ class Basket(Aggregate):
 basket = Basket(items=["apple", "pear"])
 basket.items.append("plum")  # raises ValidationError, items stays two long
 ```
+
+An invariant or a validator can change another field's list, dict or set in
+place and then refuse the value. The change to the other field stays, and it
+does not mark the element changed. Write invariants and validators that only
+read the fields.
 
 A list, dict or set that the field no longer holds, because the field was
 assigned a new value or the item was removed from the field's value, is a plain
@@ -332,10 +340,11 @@ To mark the element changed after such a call, assign the field its own value,
 as in `order.tags = order.tags`. That assignment runs the same checks as any
 other assignment.
 
-Each in-place call that changes the value copies the field's whole value and
-runs its checks. A loop of many such calls on a long list takes longer than one
-assignment of the final list. `setdefault()` with a key the dict already holds
-returns the stored value and runs no check.
+Each in-place call copies the field's whole value and runs its checks. A call
+that leaves the value equal, such as `add()` of an item the set holds, does so
+too. A loop of many such calls on a long list takes longer than one assignment
+of the final list. The exception is `setdefault()`: a call with a key the dict
+already holds returns the stored value and runs no check.
 
 ## Sets
 

@@ -817,6 +817,8 @@ under a new IR schema version.
   skips the item checks.
   [ADR-0052](0052-track-in-place-changes-to-list-and-dict-fields.md) routes
   such a change on an aggregate, an entity or a projection through assignment.
+  On a process manager loaded from its events, a list or dict nested under `Any`
+  is read-only, and so is a whole value that breaks a rule of its field.
 - A `default_factory` or a time role on a value object can make two equal
   values compare unequal.
 - A `frozen=True` field can be set from any `@apply` method, so an event

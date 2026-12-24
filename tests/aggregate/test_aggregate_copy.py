@@ -23,6 +23,11 @@ class Item(Entity):
 
 class Label(Entity):
     text = String(max_length=20)
+    slips = HasMany("Slip")
+
+
+class Slip(Entity):
+    code = String(max_length=20)
 
 
 class Stamp(Entity):
@@ -71,6 +76,7 @@ def register_elements(test_domain):
     test_domain.register(Box)
     test_domain.register(Item, part_of=Box)
     test_domain.register(Label, part_of=Box)
+    test_domain.register(Slip, part_of=Label)
     test_domain.register(Stamp, part_of=Box)
     test_domain.register(BoxPacked, part_of=Box)
     test_domain.register(Account, event_sourced=True)
@@ -278,6 +284,20 @@ class TestChildren:
         assert _skus(source) == ["first"]
         assert source._temp_cache["items"].added == {}
         assert source._temp_cache["items"].removed == {}
+
+    def test_adding_to_a_copied_child_leaves_the_source_child(
+        self, source, shallow_copy
+    ):
+        child = source.label
+        copied = shallow_copy(child)
+        slip = Slip(code="s")
+
+        copied.add_slips(slip)
+
+        assert copied.slips == [slip]
+        assert list(copied._temp_cache["slips"].added.values()) == [slip]
+        assert child.slips == []
+        assert child.state_.is_changed is False
 
     def test_adding_and_removing_on_the_source_leaves_the_copy(
         self, source, shallow_copy

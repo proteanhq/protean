@@ -59,7 +59,8 @@ nested at any depth. A change to a nested value had the same faults.
    be lost. A subclass of `list`, `dict` or `set` nested in the value, such as
    an `OrderedDict` inside an untyped `List()` field, keeps its type, and
    Protean does not track its changes. The same holds for a list, dict or set
-   inside a tuple.
+   inside a tuple. A save stores an `OrderedDict` as JSON, so a load returns a
+   dict that Protean tracks.
 5. A list, dict or set that the field no longer holds is a plain value. This
    covers the old value after an assignment, an item removed from the field's
    value, and a copy. Protean does not mark the element changed when it
@@ -85,16 +86,24 @@ nested at any depth. A change to a nested value had the same faults.
 
 **Negative:**
 
-- Each in-place call that changes the value copies the field's value and runs
-  the field's checks, and on an aggregate or an entity the invariants. A loop of
+- Each in-place call copies the field's value and runs the field's checks, and
+  on an aggregate or an entity the invariants. A call that leaves the value
+  equal, such as `add()` of an item the set holds, costs the same. `setdefault`
+  with a key the dict holds copies nothing and runs no check. A loop of
   many such calls on a large value costs more than the same loop on a built-in
   list. `atomic_change` defers only the invariants.
 - An in-place call that breaks a rule now raises.
 - An invariant that changes a list, dict or set field in place runs the
   invariants again, as an assignment inside an invariant does.
+- An invariant or a validator can change another field's list, dict or set in
+  place and then refuse the value. The change to the other field stays, and it
+  does not mark the element changed.
 - The outer list, dict or set of a process manager field is a plain one. An
   in-place change to it runs no check. A process manager stores its field values
-  in the event of each handler run, so the change is saved.
+  in the event of each handler run, so the change is saved. The exception is a
+  stored value that breaks a rule of its field, such as a list longer than
+  `max_length`. A load keeps that value read-only, and an in-place change to it
+  raises `IncorrectUsageError`.
 - A list or dict nested under `Any` in a process manager field keeps the
   behaviour of its source. One that a load rebuilt from the stored event refuses
   an in-place change with `IncorrectUsageError`. One assigned from the field of

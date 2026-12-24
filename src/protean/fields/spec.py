@@ -87,7 +87,7 @@ from protean.fields.legal_types import (
     refuse_association_field,
     refuse_pydantic_default,
 )
-from protean.fields.tracked import is_dict, is_list
+from protean.fields.tracked import is_dict, is_list, is_set
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -5015,7 +5015,10 @@ def _json_children(v: Any, path: _JsonPath) -> list[tuple[Any, _JsonPath]]:
     raise PydanticCustomError(
         "json_value",
         "Value at {location} is of type {type}, which is not a JSON type",
-        {"location": _json_location(path), "type": type(v).__name__},
+        {
+            "location": _json_location(path),
+            "type": "set" if is_set(v) else type(v).__name__,
+        },
     )
 
 

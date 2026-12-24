@@ -31,6 +31,7 @@ class FrozenView(Projection):
     person_id = Identifier(identifier=True)
     tags: list[str] = field(default_factory=list, frozen=True)
     prefs: dict[str, Any] = field(default_factory=dict, frozen=True)
+    marks: set[str] = field(default_factory=set, frozen=True)
 
 
 class Colour(Enum):
@@ -60,6 +61,24 @@ class ModelValidatedView(Projection):
     def refuses_x(self):
         if "x" in self.tags:
             raise ValueError("x is not allowed")
+        return self
+
+
+class MeddledView(Projection):
+    """Its validator assigns another field before it refuses a value."""
+
+    person_id = Identifier(identifier=True)
+    marks: set[str] = field(default_factory=set)
+    note: str = field(default="old")
+
+    @model_validator(mode="after")
+    def refuses_after_assigning(self):
+        # The assignment below runs this validator again, and "new" stops it.
+        if self.note != "new":
+            for mark, error in (("x", ValueError), ("broken", RuntimeError)):
+                if mark in self.marks:
+                    self.note = "new"
+                    raise error(f"{mark} is not allowed")
         return self
 
 
@@ -97,6 +116,7 @@ def registered(test_domain):
         FrozenView,
         ValidatedView,
         ModelValidatedView,
+        MeddledView,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -188,6 +208,27 @@ class TestChecks:
         assert view.tags == ["a"]
         assert view.state_.is_changed is False
 
+    @pytest.mark.parametrize("item", ["a", "b"])
+    def test_frozen_set_refuses_the_change(self, item):
+        view = _loaded(FrozenView, marks={"a"})
+
+        with pytest.raises(ValidationError) as exc:
+            view.marks.add(item)
+
+        assert exc.value.messages == {"marks": ["is frozen and cannot be changed"]}
+        assert view.marks == {"a"}
+        assert view.state_.is_changed is False
+
+    def test_a_set_in_a_dict_is_refused_and_named_as_a_set(self):
+        view = _loaded(marks={"a"})
+
+        with pytest.raises(ValidationError) as exc:
+            view.prefs = {"k": view.marks}
+
+        assert exc.value.messages == {
+            "prefs": ["Value at 'k' is of type set, which is not a JSON type"]
+        }
+
     def test_setdefault_with_a_key_the_dict_holds_is_no_change(self):
         view = _loaded(FrozenView, prefs={"sms": True})
 
@@ -259,6 +300,22 @@ class TestChecks:
 
         assert view.tags == ["a", "b"]
         assert view.state_.is_changed is True
+
+    @pytest.mark.parametrize(
+        ("mark", "error"), [("x", ValidationError), ("broken", RuntimeError)]
+    )
+    def test_a_model_validator_that_assigns_another_field_leaves_it(self, mark, error):
+        view = _loaded(MeddledView)
+        before = set(view.model_fields_set)
+        assert before == {"person_id"}
+
+        with pytest.raises(error):
+            view.marks = {mark}
+
+        assert view.marks == set()
+        assert view.note == "old"
+        assert view.model_fields_set == before
+        assert view.state_.is_changed is False
 
     def test_augmented_assignment_runs_the_checks_once(self):
         view = _loaded(ValidatedView, tags=["a"])

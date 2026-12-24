@@ -18,8 +18,8 @@ import copy
 import dis
 import sys
 from collections.abc import Callable, Iterable
-from types import FrameType
-from typing import Any, Self, SupportsIndex, override
+from types import CodeType, FrameType
+from typing import Any, NamedTuple, Self, SupportsIndex, override
 
 from protean.fields.frozen import FrozenDict, FrozenList, FrozenSet, frozen_with
 
@@ -165,8 +165,30 @@ def _same(value: Any) -> Any:
     return value
 
 
-def _write_back_site(frame: FrameType) -> tuple[FrameType, int] | None:
-    """Return ``frame`` and the offset of the store that ends its augmented assignment.
+class _WriteBackSite(NamedTuple):
+    """The store that ends an augmented assignment, in the frame that runs it."""
+
+    # The id, because a reference to the frame would keep the caller's locals
+    # alive until the container's next change. A later frame can take the same
+    # id, so ``is_running`` compares the code as well.
+    frame_id: int
+    code: CodeType
+    offset: int
+
+    def is_running(self) -> bool:
+        """Return whether a caller of this method is at the store."""
+        frame: FrameType | None = sys._getframe(1)
+        while frame is not None and id(frame) != self.frame_id:
+            frame = frame.f_back
+        return (
+            frame is not None
+            and frame.f_code is self.code
+            and frame.f_lasti == self.offset
+        )
+
+
+def _write_back_site(frame: FrameType) -> _WriteBackSite | None:
+    """Return the store that ends the augmented assignment ``frame`` runs.
 
     Returns ``None`` when ``frame`` is not running an augmented assignment,
     as for a direct ``__iadd__`` call, or when the statement stores the result
@@ -183,7 +205,7 @@ def _write_back_site(frame: FrameType) -> tuple[FrameType, int] | None:
     # Python puts the result in place on the stack, then stores it.
     for instruction in instructions:
         if instruction.opname in ("STORE_ATTR", "STORE_SUBSCR"):
-            return frame, instruction.offset
+            return _WriteBackSite(id(frame), frame.f_code, instruction.offset)
         # In a function with many names, ``EXTENDED_ARG`` holds the high bits
         # of the store's name index.
         if instruction.opname not in ("SWAP", "EXTENDED_ARG"):
@@ -205,11 +227,10 @@ class _Tracked:
     _top: Any
     # Set by an augmented assignment, such as ``+=``, after the change passed
     # its checks, when the statement ends by storing the container to an attribute or an
-    # item. It holds the frame that runs the statement and the offset of that
-    # store, so only that store takes it instead of checking the change again.
-    _write_back: tuple[FrameType, int] | None
+    # item. Only that store takes it instead of checking the change again.
+    _write_back: _WriteBackSite | None
 
-    def _set_write_back(self, site: tuple[FrameType, int] | None) -> None:
+    def _set_write_back(self, site: _WriteBackSite | None) -> None:
         # The slot is declared on the subclasses, because ``list``,
         # ``dict`` and ``set`` cannot share a base that declares one.
         object.__setattr__(self, "_write_back", site)
@@ -222,7 +243,7 @@ class _Tracked:
         """Return whether this store ends an augmented assignment on the container, and clear it."""
         site = getattr(self, "_write_back", None)
         self._set_write_back(None)
-        return site is not None and site[0].f_lasti == site[1]
+        return site is not None and site.is_running()
 
     def _bound_to(self, owner: Any, field: str) -> bool:
         return getattr(self, "_owner", None) is owner and self._field == field
@@ -542,11 +563,18 @@ def _is_same_item(held: Any, new: Any) -> bool:
     """Return whether ``held`` is ``new``, or has its type, value and printed form.
 
     ``0.0`` equals ``-0.0`` and ``1`` equals ``True``, so equality alone would
-    keep an item that the field's validation replaced.
+    keep an item that the field's validation replaced. Two items count as
+    different when their ``repr`` raises, because the assignment has already
+    passed and the call must not fail after it.
     """
-    return held is new or (
-        type(held) is type(new) and held == new and repr(held) == repr(new)
-    )
+    if held is new:
+        return True
+    if type(held) is not type(new) or held != new:
+        return False
+    try:
+        return repr(held) == repr(new)
+    except Exception:  # noqa: BLE001 - a user's ``__repr__`` can raise anything
+        return False
 
 
 def _refill_set(container: set[Any], source: Iterable[Any]) -> None:

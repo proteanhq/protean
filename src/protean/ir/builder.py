@@ -545,7 +545,7 @@ class _FieldNames(NamedTuple):
     ``stored`` holds the declared fields and the attributes they store, except
     names that start with ``_``. ``data`` holds the stored names that are not
     associations. ``containers`` holds the ``List`` and ``Dict`` fields, whose
-    list or dict Protean tracks for in-place changes. ``helpers`` maps
+    in-place changes the rule reports. It leaves out set fields. ``helpers`` maps
     ``add_<field>`` and ``remove_<field>`` of each ``HasMany`` field to the
     field.
     """
@@ -4596,9 +4596,10 @@ class IRBuilder:
         ``self.add_<field>`` or ``self.remove_<field>`` on a ``HasMany`` field.
         It also reports an in-place change to a ``List`` or ``Dict`` field: a
         call such as ``self.tags.append(tag)``, an item assignment or an item
-        ``del``. ``self`` is the method's first parameter. A field is a
-        declared field of the class or an attribute one stores, such as the
-        ``<name>_id`` of a ``Reference``.
+        ``del``. It does not report a set method call such as
+        ``self.labels.add(label)``, which raises at run time. ``self`` is the
+        method's first parameter. A field is a declared field of the class or an
+        attribute one stores, such as the ``<name>_id`` of a ``Reference``.
 
         The rule skips abstract aggregates, ``@apply`` methods, dunder methods,
         ``model_post_init``, class methods and static methods. A

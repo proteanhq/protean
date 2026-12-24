@@ -5,6 +5,7 @@ import json
 import operator
 import pickle
 import random
+import weakref
 from enum import Enum
 from typing import Any
 from uuid import uuid4
@@ -18,7 +19,16 @@ from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, HasOne, Identifier, List, String, field
+from protean.fields import (
+    HasMany,
+    HasOne,
+    Identifier,
+    List,
+    Reference,
+    String,
+    ValueObject,
+    field,
+)
 
 
 class Person(Aggregate):
@@ -62,6 +72,35 @@ class ModelValidated(Aggregate):
         return self
 
 
+class Owner(Aggregate):
+    name: String()
+
+
+class Badge(BaseValueObject):
+    code: String()
+
+
+class Meddled(Aggregate):
+    """Its validator assigns the other fields before it refuses a value."""
+
+    marks: set[str] = field(default_factory=set)
+    note: String(default="old")
+    badge = ValueObject(Badge)
+    owner = Reference(Owner)
+
+    @model_validator(mode="after")
+    def refuses_after_assigning(self):
+        # The assignments below run this validator again, and "new" stops it.
+        if self.note != "new":
+            for mark, error in (("x", ValueError), ("broken", RuntimeError)):
+                if mark in self.marks:
+                    self.note = "new"
+                    self.badge = Badge(code="new")
+                    self.owner = Owner(id="new")
+                    raise error(f"{mark} is not allowed")
+        return self
+
+
 class Measured(Aggregate):
     readings: set[float] = field(default_factory=set)
 
@@ -89,10 +128,23 @@ class Frozen(Aggregate):
 
 class Guarded(Aggregate):
     marks: set[str] = field(default_factory=set)
+    rows = List()
 
     @invariant.post
     def refuses_x(self):
         if "x" in self.marks:
+            raise ValidationError({"marks": ["x is not allowed"]})
+
+
+class Leaky(Aggregate):
+    marks: set[str] = field(default_factory=set)
+    seen: set[str] = field(default_factory=set)
+
+    @invariant.post
+    def refuses_x_after_a_change(self):
+        # The change below runs this invariant again, and "x" in ``seen`` stops it.
+        if "x" in self.marks and "x" not in self.seen:
+            self.seen.add("x")
             raise ValidationError({"marks": ["x is not allowed"]})
 
 
@@ -101,6 +153,7 @@ CHECKS: list[int] = []
 
 class Counted(Aggregate):
     marks: set[str] = field(default_factory=set)
+    rows = List()
 
     @invariant.post
     def counts_a_check(self):
@@ -169,12 +222,16 @@ def register(test_domain):
         Tray,
         Validated,
         ModelValidated,
+        Owner,
+        Badge,
+        Meddled,
         Measured,
         Tally,
         Kept,
         Capped,
         Frozen,
         Guarded,
+        Leaky,
         Counted,
         Shelf,
         Desk,
@@ -192,6 +249,25 @@ def register(test_domain):
 class _Tag:
     def __init__(self, name: str) -> None:
         self.name = name
+
+
+class _Unprintable:
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Unprintable)
+
+    def __hash__(self) -> int:
+        return 1
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no printed form")
+
+
+class _Word(str):
+    pass
+
+
+class _Labels(set):
+    pass
 
 
 def _loaded(cls, **values):
@@ -263,6 +339,15 @@ class TestEveryChangingMethodIsTracked:
         assert person.marks == {"a", "b", "c"} - {item}
         assert person.state_.is_changed is True
 
+    def test_pop_takes_the_first_item_in_iteration_order(self):
+        rng = random.Random(2754)
+        for _ in range(50):
+            tally = _loaded(Tally, numbers=set(rng.sample(range(-500, 500), 20)))
+            first = next(iter(tally.numbers))
+
+            assert tally.numbers.pop() == first
+            assert first not in tally.numbers
+
     @pytest.mark.parametrize(("statement", "expected"), _STATEMENTS)
     def test_augmented_assignment_keeps_the_set_and_checks_once(
         self, statement, expected
@@ -276,6 +361,33 @@ class TestEveryChangingMethodIsTracked:
         assert counted.marks is marks
         assert counted.marks == expected
         assert counted.state_.is_changed is True
+        assert len(CHECKS) == 1
+
+    def test_augmented_assignment_on_a_nested_set_checks_once(self):
+        counted = _loaded(Counted, rows=[{"a"}])
+        CHECKS.clear()
+
+        counted.rows[0] |= {"z"}
+
+        assert counted.rows == [{"a", "z"}]
+        assert len(CHECKS) == 1
+
+    def test_augmented_assignment_through_another_object(self):
+        counted = _loaded(Counted, marks={"a"})
+
+        def change_through_a_tag():
+            tag = _Tag("holder")
+            tag.marks = counted.marks
+            tag.marks |= {"z"}
+            return weakref.ref(tag)
+
+        # The set keeps no reference to the function's local variables.
+        assert change_through_a_tag()() is None
+        assert counted.marks == {"a", "z"}
+        CHECKS.clear()
+
+        counted.marks = counted.marks
+
         assert len(CHECKS) == 1
 
     def test_a_save_stores_the_change(self, test_domain):
@@ -453,6 +565,18 @@ class TestNestedSets:
         assert person.rows[0] is nested
         assert person.state_.is_changed is True
 
+    def test_an_item_whose_repr_raises(self):
+        held, equal = _Unprintable(), _Unprintable()
+        person = _loaded(Person, rows=[{held}])
+        nested = person.rows[0]
+
+        # The intersection takes the item of its argument, so the set replaces
+        # ``held`` with ``equal``.
+        nested.intersection_update({equal})
+
+        assert len(nested) == 1
+        assert next(iter(nested)) is equal
+
     def test_a_popped_set_is_detached(self):
         person = _loaded(Person, rows=[{"a"}])
 
@@ -547,6 +671,42 @@ class TestFailedChange:
         assert validated.marks == {"a", "b"}
         assert validated.state_.is_changed is True
 
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda m, mark: m.marks.add(mark), id="add"),
+            pytest.param(lambda m, mark: setattr(m, "marks", {mark}), id="assign"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("mark", "error"), [("x", ValidationError), ("broken", RuntimeError)]
+    )
+    def test_a_model_validator_that_assigns_other_fields_leaves_them(
+        self, change, mark, error
+    ):
+        owner = Owner(name="Ann")
+        meddled = _loaded(Meddled, marks={"a"}, owner=owner)
+
+        with pytest.raises(error):
+            change(meddled, mark)
+
+        assert meddled.marks == {"a"}
+        assert meddled.note == "old"
+        assert meddled.badge is None
+        assert meddled.owner_id == owner.id
+        assert meddled.owner is owner
+        assert meddled.state_.is_changed is False
+
+    def test_a_refused_first_assignment_leaves_the_field_unset(self):
+        validated = _loaded(ModelValidated)
+        before = set(validated.model_fields_set)
+        assert "marks" not in before
+
+        with pytest.raises(ValidationError):
+            validated.marks = {"x"}
+
+        assert validated.model_fields_set == before
+
     def test_a_model_validator_refuses_the_change_in_an_atomic_block(self):
         validated = _loaded(ModelValidated, marks={"a"})
 
@@ -573,6 +733,16 @@ class TestFailedChange:
 
         assert guarded.marks == {"a", "b"}
         assert guarded.state_.is_changed is True
+
+    def test_an_in_place_change_an_invariant_made_to_another_field_stays(self):
+        leaky = _loaded(Leaky, marks={"a"})
+
+        with pytest.raises(ValidationError):
+            leaky.marks.add("x")
+
+        assert leaky.marks == {"a"}
+        assert leaky.seen == {"x"}
+        assert leaky.state_.is_changed is False
 
     def test_a_refused_change_on_a_child_changes_nothing(self):
         shelf = Shelf(books=[Book(marks={"a"})])
@@ -672,6 +842,29 @@ class TestAtomicChange:
 
         assert repr(measured.readings) == "{0.0}"
 
+    def test_failed_block_restores_an_item_of_the_original_type(self):
+        guarded = _loaded(Guarded, rows=[{"a"}])
+
+        with pytest.raises(ValidationError):
+            with atomic_change(guarded):
+                guarded.rows[0].remove("a")
+                guarded.rows[0].add(_Word("a"))
+                guarded.marks.add("x")
+
+        assert [type(item) for item in guarded.rows[0]] == [str]
+
+    def test_failed_block_keeps_the_type_of_a_set_subclass(self):
+        labels = _Labels({"a"})
+        guarded = _loaded(Guarded, rows=[labels])
+
+        with pytest.raises(ValidationError):
+            with atomic_change(guarded):
+                guarded.rows.append("b")
+                guarded.marks.add("x")
+
+        assert guarded.rows == [labels]
+        assert guarded.rows[0] is labels
+
 
 class TestDetachedSets:
     def test_the_old_set_is_detached_after_an_assignment(self):
@@ -716,6 +909,17 @@ class TestDetachedSets:
         assert first.marks == {"a"}
         assert second.marks == {"a", "b"}
         assert second.state_.is_changed is True
+
+    def test_a_change_to_a_copied_child_leaves_the_source(self):
+        drawer = _loaded(Drawer, marks={"a"})
+        copied = copy.copy(drawer)
+
+        copied.marks.add("b")
+
+        assert copied.marks == {"a", "b"}
+        assert copied.state_.is_changed is True
+        assert drawer.marks == {"a"}
+        assert drawer.state_.is_changed is False
 
 
 class TestSerialization:
