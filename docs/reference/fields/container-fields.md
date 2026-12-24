@@ -332,9 +332,10 @@ To mark the element changed after such a call, assign the field its own value,
 as in `order.tags = order.tags`. That assignment runs the same checks as any
 other assignment.
 
-Each in-place call copies the field's whole value and runs its checks. A loop
-of many calls on a long list takes longer than one assignment of the final
-list.
+Each in-place call that changes the value copies the field's whole value and
+runs its checks. A loop of many such calls on a long list takes longer than one
+assignment of the final list. `setdefault()` with a key the dict already holds
+returns the stored value and runs no check.
 
 ## Sets
 

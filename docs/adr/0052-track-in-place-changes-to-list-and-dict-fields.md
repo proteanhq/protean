@@ -37,7 +37,8 @@ nested at any depth. A change to a nested value had the same faults.
    and the container keeps its value from before the call. The error appears on
    the line that made the change. Inside an `atomic_change` block, Protean runs
    the invariants when the block exits. `tags += [...]` is one change, checked
-   once.
+   once. `setdefault` with a key the dict already holds is the exception: it
+   returns the stored value, changes nothing and runs no check.
 3. Protean tracks the methods that change the container. On a list these are
    `append`, `extend`, `insert`, `remove`, `pop`, `clear`, `sort`, `reverse`,
    `+=`, `*=`, and setting or deleting an index or a slice. On a dict these are
@@ -84,10 +85,10 @@ nested at any depth. A change to a nested value had the same faults.
 
 **Negative:**
 
-- Each in-place call copies the field's value and runs the field's checks, and
-  on an aggregate or an entity the invariants. A loop of many calls on a large
-  value costs more than the same loop on a built-in list. `atomic_change`
-  defers only the invariants.
+- Each in-place call that changes the value copies the field's value and runs
+  the field's checks, and on an aggregate or an entity the invariants. A loop of
+  many such calls on a large value costs more than the same loop on a built-in
+  list. `atomic_change` defers only the invariants.
 - An in-place call that breaks a rule now raises.
 - An invariant that changes a list, dict or set field in place runs the
   invariants again, as an assignment inside an invariant does.
