@@ -7884,6 +7884,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Compare <code>violation.kind</code> with a <code>ViolationKind</code> member from <code>protean.infra</code>, such as <code>ViolationKind.POSITION_GAP</code>. A comparison with a plain string such as <code>"position_gap"</code> keeps working.</td>
 </tr>
 <tr>
+<td><strong id="verify-leaves-snapshots-out-of-its-counts"><code>verify()</code> leaves snapshots out of its counts</strong></td>
+<td>On the memory and Message DB event stores, <code>message_count</code> and <code>stream_count</code> leave out snapshot streams, as on the <code>sql</code> store. Both numbers drop on a memory or Message DB store that holds snapshots, in <code>IntegrityReport</code> and in the output of <code>protean eventstore verify</code>.</td>
+<td>Lower the expected counts in a test or script that compares them.</td>
+</tr>
+<tr>
 <td><strong id="build_causation_tree-writes-time-in-iso-8601"><code>build_causation_tree</code> writes <code>time</code> in ISO 8601</strong></td>
 <td>When a row's <code>time</code> is a <code>datetime</code>, <code>CausationNode.time</code> reads <code>2026-04-01T12:00:00+00:00</code> in place of <code>2026-04-01 12:00:00+00:00</code>.</td>
 <td>Update code that compares <code>time</code> with a hard-coded string. <code>datetime.fromisoformat()</code> reads both forms.</td>

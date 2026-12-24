@@ -6411,14 +6411,20 @@ creates the <code>sql</code> event store's tables, and <code>prune</code> delete
 internal invariants. It then asks the store for the name of every snapshot
 stream and reads each one that was not among those messages. A store such as
 <code>sql</code> keeps snapshots apart from its messages. The check covers a snapshot
-whose aggregate stream holds no events. A snapshot read this way adds nothing
-to the message and stream counts. It mutates nothing and works against any adapter (memory, MessageDB, sql).</p>
+whose aggregate stream holds no events. The message and stream counts leave out
+snapshot streams on every adapter. The command mutates nothing and works
+against any adapter (memory, MessageDB, sql).</p>
+<p>A snapshot stream has a name such as <code>shop::order:snapshot-1</code>, where
+<code>shop::order</code> is the stream category. On the memory and Message DB stores,
+<code>verify</code> checks and counts <code>shop::snapshot-1</code>, a stream of an aggregate named
+<code>Snapshot</code>, as an event stream. The <code>sql</code> store keeps that stream with its
+snapshots, so <code>verify</code> reports it as <code>malformed_snapshot</code>.</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>eventstore<span class="w"> </span>verify<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
 <p>It checks these invariants:</p>
 <ul>
 <li><strong>Rows are well-formed.</strong> Every message carries its <code>id</code>, <code>stream_name</code>, and
-  <code>position</code>. Every message outside a <code>:snapshot-</code> stream also has a body that
+  <code>position</code>. Every message outside a snapshot stream also has a body that
   is a JSON object. Message DB allows a NULL <code>data</code> column, or one holding an
   array, string or number, so <code>verify</code> reports such a row as
   <code>malformed_message</code>. An empty object is a valid body.</li>
@@ -6428,7 +6434,7 @@ to the message and stream counts. It mutates nothing and works against any adapt
 <li><strong>Global position is strictly increasing.</strong> <code>global_position</code> increases
   store-wide across every message.</li>
 <li><strong>Message ids are unique.</strong> No message id appears twice.</li>
-<li><strong>Snapshots are well-formed and do not run ahead.</strong> Each <code>:snapshot-</code> stream
+<li><strong>Snapshots are well-formed and do not run ahead.</strong> Each snapshot stream
   carries an integer <code>_version</code> that stays at or below the head position of its
   aggregate stream.</li>
 </ul>

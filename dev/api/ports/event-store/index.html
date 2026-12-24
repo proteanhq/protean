@@ -7276,9 +7276,9 @@ Checks that:</p>
 <li>each stream's <code>position</code> runs from 0 with no gaps,</li>
 <li><code>global_position</code> strictly increases across the store,</li>
 <li>message ids are unique,</li>
-<li>every row outside a <code>:snapshot-</code> stream has a body that is an
+<li>every row outside a snapshot stream has a body that is an
   object (<code>data</code> is a dict, not NULL, an array or a scalar),</li>
-<li>each <code>:snapshot-</code> stream holds a well-formed snapshot whose
+<li>each snapshot stream holds a well-formed snapshot whose
   <code>_version</code> is not past the head of its aggregate stream.</li>
 </ul>
 <p>A corrupt row, such as one missing a required field, a message with a
@@ -7287,35 +7287,18 @@ is reported as a violation and never skipped. A NULL or non-object body
 is reported as <code>malformed_message</code> and still counts as its stream's
 position. A row the adapter cannot decode, such as invalid JSON in a
 SQLite column, makes the adapter's read raise, and <code>verify</code> raises.</p>
-<p>A snapshot read apart from <code>$all</code> adds nothing to <code>message_count</code> or
-<code>stream_count</code>. Events a Unit of Work holds until commit are not in the
-store, so a snapshot written in the same Unit of Work can read as ahead of
-its stream.</p>
+<p>A snapshot stream has a name such as <code>shop::order:snapshot-1</code>. When
+<code>$all</code> returns <code>shop::snapshot-1</code>, a stream of an aggregate named
+<code>Snapshot</code>, <code>verify</code> checks and counts it as an event stream.
+<code>message_count</code> and <code>stream_count</code> leave out snapshot streams on every
+adapter.</p>
+<p>Events a Unit of Work holds until commit are not in the store, so a
+snapshot written in the same Unit of Work can read as ahead of its stream.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/integrity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">161</span>
-<span class="normal">162</span>
-<span class="normal">163</span>
-<span class="normal">164</span>
-<span class="normal">165</span>
-<span class="normal">166</span>
-<span class="normal">167</span>
-<span class="normal">168</span>
-<span class="normal">169</span>
-<span class="normal">170</span>
-<span class="normal">171</span>
-<span class="normal">172</span>
-<span class="normal">173</span>
-<span class="normal">174</span>
-<span class="normal">175</span>
-<span class="normal">176</span>
-<span class="normal">177</span>
-<span class="normal">178</span>
-<span class="normal">179</span>
-<span class="normal">180</span>
-<span class="normal">181</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">181</span>
 <span class="normal">182</span>
 <span class="normal">183</span>
 <span class="normal">184</span>
@@ -7398,7 +7381,32 @@ its stream.</p>
 <span class="normal">261</span>
 <span class="normal">262</span>
 <span class="normal">263</span>
-<span class="normal">264</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="n">adapter</span><span class="p">:</span> <span class="n">EventStorePort</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IntegrityReport</span><span class="p">:</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span>
+<span class="normal">267</span>
+<span class="normal">268</span>
+<span class="normal">269</span>
+<span class="normal">270</span>
+<span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="n">adapter</span><span class="p">:</span> <span class="n">EventStorePort</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IntegrityReport</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Check the store's internal invariants and report every violation.</span>
 
 <span class="sd">    Reads the whole store through ``$all``. Then reads each snapshot stream</span>
@@ -7409,9 +7417,9 @@ its stream.</p>
 <span class="sd">    - each stream's ``position`` runs from 0 with no gaps,</span>
 <span class="sd">    - ``global_position`` strictly increases across the store,</span>
 <span class="sd">    - message ids are unique,</span>
-<span class="sd">    - every row outside a ``:snapshot-`` stream has a body that is an</span>
+<span class="sd">    - every row outside a snapshot stream has a body that is an</span>
 <span class="sd">      object (``data`` is a dict, not NULL, an array or a scalar),</span>
-<span class="sd">    - each ``:snapshot-`` stream holds a well-formed snapshot whose</span>
+<span class="sd">    - each snapshot stream holds a well-formed snapshot whose</span>
 <span class="sd">      ``_version`` is not past the head of its aggregate stream.</span>
 
 <span class="sd">    A corrupt row, such as one missing a required field, a message with a</span>
@@ -7421,10 +7429,14 @@ its stream.</p>
 <span class="sd">    position. A row the adapter cannot decode, such as invalid JSON in a</span>
 <span class="sd">    SQLite column, makes the adapter's read raise, and ``verify`` raises.</span>
 
-<span class="sd">    A snapshot read apart from ``$all`` adds nothing to ``message_count`` or</span>
-<span class="sd">    ``stream_count``. Events a Unit of Work holds until commit are not in the</span>
-<span class="sd">    store, so a snapshot written in the same Unit of Work can read as ahead of</span>
-<span class="sd">    its stream.</span>
+<span class="sd">    A snapshot stream has a name such as ``shop::order:snapshot-1``. When</span>
+<span class="sd">    ``$all`` returns ``shop::snapshot-1``, a stream of an aggregate named</span>
+<span class="sd">    ``Snapshot``, ``verify`` checks and counts it as an event stream.</span>
+<span class="sd">    ``message_count`` and ``stream_count`` leave out snapshot streams on every</span>
+<span class="sd">    adapter.</span>
+
+<span class="sd">    Events a Unit of Work holds until commit are not in the store, so a</span>
+<span class="sd">    snapshot written in the same Unit of Work can read as ahead of its stream.</span>
 <span class="sd">    """</span>
     <span class="n">violations</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">IntegrityViolation</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
@@ -7436,15 +7448,14 @@ its stream.</p>
     <span class="n">stream_head</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="c1"># Per snapshot stream: the ``_version`` of its most recent snapshot.</span>
     <span class="n">snapshot_version</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="c1"># Every snapshot stream the scan returned, including one with a malformed</span>
-    <span class="c1"># row, which never reaches ``stream_head``.</span>
-    <span class="n">scanned_snapshots</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="c1"># Every stream the scan returned, including one with only malformed rows,</span>
+    <span class="c1"># which never reaches ``stream_head``.</span>
+    <span class="n">scanned_streams</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
 
     <span class="n">message_count</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="c1"># Scan raw rows: ``read_all`` leaves out snapshot rows and raises on</span>
     <span class="c1"># malformed rows, and this check must inspect both.</span>
     <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">_iter_all_messages</span><span class="p">(</span><span class="n">adapter</span><span class="p">):</span>
-        <span class="n">message_count</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="n">stream</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stream_name"</span><span class="p">)</span>
         <span class="n">position</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"position"</span><span class="p">)</span>
         <span class="n">global_position</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"global_position"</span><span class="p">)</span>
@@ -7461,8 +7472,10 @@ its stream.</p>
         <span class="k">if</span> <span class="n">violation</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">violations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">violation</span><span class="p">)</span>
         <span class="n">prev_global_position</span> <span class="o">=</span> <span class="n">global_position</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_SNAPSHOT_MARKER</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
-            <span class="n">scanned_snapshots</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">stream</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">scanned_streams</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">stream</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_is_snapshot_stream</span><span class="p">(</span><span class="n">stream</span><span class="p">):</span>
+            <span class="n">message_count</span> <span class="o">+=</span> <span class="mi">1</span>
 
         <span class="c1"># The remaining checks need the required fields. On a row without them,</span>
         <span class="c1"># the checks would crash or report a false gap.</span>
@@ -7492,14 +7505,14 @@ its stream.</p>
 
     <span class="n">violations</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
         <span class="n">_unscanned_snapshot_violations</span><span class="p">(</span>
-            <span class="n">adapter</span><span class="p">,</span> <span class="n">scanned_snapshots</span><span class="p">,</span> <span class="n">snapshot_version</span><span class="p">,</span> <span class="n">seen_ids</span>
+            <span class="n">adapter</span><span class="p">,</span> <span class="n">scanned_streams</span><span class="p">,</span> <span class="n">snapshot_version</span><span class="p">,</span> <span class="n">seen_ids</span>
         <span class="p">)</span>
     <span class="p">)</span>
     <span class="n">violations</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_snapshot_violations</span><span class="p">(</span><span class="n">adapter</span><span class="p">,</span> <span class="n">snapshot_version</span><span class="p">,</span> <span class="n">stream_head</span><span class="p">))</span>
 
     <span class="k">return</span> <span class="n">IntegrityReport</span><span class="p">(</span>
         <span class="n">message_count</span><span class="o">=</span><span class="n">message_count</span><span class="p">,</span>
-        <span class="n">stream_count</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">stream_head</span><span class="p">),</span>
+        <span class="n">stream_count</span><span class="o">=</span><span class="nb">sum</span><span class="p">(</span><span class="ow">not</span> <span class="n">_is_snapshot_stream</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span> <span class="k">for</span> <span class="n">stream</span> <span class="ow">in</span> <span class="n">stream_head</span><span class="p">),</span>
         <span class="n">violations</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">violations</span><span class="p">),</span>
     <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -7522,10 +7535,12 @@ its stream.</p>
 
 
         <p>The result of <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-method&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;verify&lt;/span&gt;" href="#protean.infra.event_store.EventStore.verify"><code>verify</code></a>.</p>
-<p><code>message_count</code> counts every scanned message. <code>stream_count</code> counts the
-streams that held at least one positioned message. <code>ok</code> is <code>True</code> exactly
-when the report holds no violations. The shape of <code>as_dict()</code>, with <code>ok</code>,
-is the stable contract of <code>protean eventstore verify --json</code>.</p>
+<p><code>message_count</code> counts every scanned message outside a snapshot stream.
+<code>stream_count</code> counts the other streams that held at least one message
+with both an <code>id</code> and a <code>position</code>. <code>ok</code> is
+<code>True</code> exactly when the report holds no violations. The shape of
+<code>as_dict()</code>, with <code>ok</code>, is the stable contract of
+<code>protean eventstore verify --json</code>.</p>
 
 
 
@@ -7590,15 +7605,15 @@ is the stable contract of <code>protean eventstore verify --json</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/integrity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">75</span>
-<span class="normal">76</span>
-<span class="normal">77</span>
-<span class="normal">78</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">78</span>
 <span class="normal">79</span>
 <span class="normal">80</span>
 <span class="normal">81</span>
 <span class="normal">82</span>
-<span class="normal">83</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">as_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">83</span>
+<span class="normal">84</span>
+<span class="normal">85</span>
+<span class="normal">86</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">as_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the ``data`` payload of ``--json`` output, with ``ok``."""</span>
     <span class="c1"># ``dataclasses.asdict`` leaves out the ``ok`` property.</span>
     <span class="k">return</span> <span class="p">{</span>

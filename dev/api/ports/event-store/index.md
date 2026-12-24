@@ -1264,12 +1264,14 @@ Reads the whole store through `$all`. Then reads each snapshot stream that `snap
 - each stream's `position` runs from 0 with no gaps,
 - `global_position` strictly increases across the store,
 - message ids are unique,
-- every row outside a `:snapshot-` stream has a body that is an object (`data` is a dict, not NULL, an array or a scalar),
-- each `:snapshot-` stream holds a well-formed snapshot whose `_version` is not past the head of its aggregate stream.
+- every row outside a snapshot stream has a body that is an object (`data` is a dict, not NULL, an array or a scalar),
+- each snapshot stream holds a well-formed snapshot whose `_version` is not past the head of its aggregate stream.
 
 A corrupt row, such as one missing a required field, a message with a NULL or non-object body or a snapshot with a non-integer `_version`, is reported as a violation and never skipped. A NULL or non-object body is reported as `malformed_message` and still counts as its stream's position. A row the adapter cannot decode, such as invalid JSON in a SQLite column, makes the adapter's read raise, and `verify` raises.
 
-A snapshot read apart from `$all` adds nothing to `message_count` or `stream_count`. Events a Unit of Work holds until commit are not in the store, so a snapshot written in the same Unit of Work can read as ahead of its stream.
+A snapshot stream has a name such as `shop::order:snapshot-1`. When `$all` returns `shop::snapshot-1`, a stream of an aggregate named `Snapshot`, `verify` checks and counts it as an event stream. `message_count` and `stream_count` leave out snapshot streams on every adapter.
+
+Events a Unit of Work holds until commit are not in the store, so a snapshot written in the same Unit of Work can read as ahead of its stream.
 
 Source code in `src/protean/infra/integrity.py`
 
@@ -1285,9 +1287,9 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     - each stream's ``position`` runs from 0 with no gaps,
     - ``global_position`` strictly increases across the store,
     - message ids are unique,
-    - every row outside a ``:snapshot-`` stream has a body that is an
+    - every row outside a snapshot stream has a body that is an
       object (``data`` is a dict, not NULL, an array or a scalar),
-    - each ``:snapshot-`` stream holds a well-formed snapshot whose
+    - each snapshot stream holds a well-formed snapshot whose
       ``_version`` is not past the head of its aggregate stream.
 
     A corrupt row, such as one missing a required field, a message with a
@@ -1297,10 +1299,14 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     position. A row the adapter cannot decode, such as invalid JSON in a
     SQLite column, makes the adapter's read raise, and ``verify`` raises.
 
-    A snapshot read apart from ``$all`` adds nothing to ``message_count`` or
-    ``stream_count``. Events a Unit of Work holds until commit are not in the
-    store, so a snapshot written in the same Unit of Work can read as ahead of
-    its stream.
+    A snapshot stream has a name such as ``shop::order:snapshot-1``. When
+    ``$all`` returns ``shop::snapshot-1``, a stream of an aggregate named
+    ``Snapshot``, ``verify`` checks and counts it as an event stream.
+    ``message_count`` and ``stream_count`` leave out snapshot streams on every
+    adapter.
+
+    Events a Unit of Work holds until commit are not in the store, so a
+    snapshot written in the same Unit of Work can read as ahead of its stream.
     """
     violations: list[IntegrityViolation] = []
 
@@ -1312,15 +1318,14 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     stream_head: dict[str, int] = {}
     # Per snapshot stream: the ``_version`` of its most recent snapshot.
     snapshot_version: dict[str, int] = {}
-    # Every snapshot stream the scan returned, including one with a malformed
-    # row, which never reaches ``stream_head``.
-    scanned_snapshots: set[str] = set()
+    # Every stream the scan returned, including one with only malformed rows,
+    # which never reaches ``stream_head``.
+    scanned_streams: set[str] = set()
 
     message_count = 0
     # Scan raw rows: ``read_all`` leaves out snapshot rows and raises on
     # malformed rows, and this check must inspect both.
     for msg in _iter_all_messages(adapter):
-        message_count += 1
         stream = msg.get("stream_name")
         position = msg.get("position")
         global_position = msg.get("global_position")
@@ -1337,8 +1342,10 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
         if violation is not None:
             violations.append(violation)
         prev_global_position = global_position
-        if isinstance(stream, str) and _SNAPSHOT_MARKER in stream:
-            scanned_snapshots.add(stream)
+        if stream is not None:
+            scanned_streams.add(stream)
+        if stream is None or not _is_snapshot_stream(stream):
+            message_count += 1
 
         # The remaining checks need the required fields. On a row without them,
         # the checks would crash or report a false gap.
@@ -1368,14 +1375,14 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
 
     violations.extend(
         _unscanned_snapshot_violations(
-            adapter, scanned_snapshots, snapshot_version, seen_ids
+            adapter, scanned_streams, snapshot_version, seen_ids
         )
     )
     violations.extend(_snapshot_violations(adapter, snapshot_version, stream_head))
 
     return IntegrityReport(
         message_count=message_count,
-        stream_count=len(stream_head),
+        stream_count=sum(not _is_snapshot_stream(stream) for stream in stream_head),
         violations=tuple(violations),
     )
 ```
@@ -1388,7 +1395,7 @@ The result of `verify()`, and the `data` payload of `protean eventstore verify -
 
 The result of verify.
 
-`message_count` counts every scanned message. `stream_count` counts the streams that held at least one positioned message. `ok` is `True` exactly when the report holds no violations. The shape of `as_dict()`, with `ok`, is the stable contract of `protean eventstore verify --json`.
+`message_count` counts every scanned message outside a snapshot stream. `stream_count` counts the other streams that held at least one message with both an `id` and a `position`. `ok` is `True` exactly when the report holds no violations. The shape of `as_dict()`, with `ok`, is the stable contract of `protean eventstore verify --json`.
 
 ## ok
 
