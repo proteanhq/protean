@@ -1050,7 +1050,7 @@ A service that orchestrates a specific business use case by coordinating between
 
 ### `@use_case` Decorator
 
-A decorator applied to methods within an application service to mark them as use case entry points. It automatically wraps the method body in a `UnitOfWork` context, providing transaction management: if the method succeeds, all changes are committed; if it raises, all changes are rolled back. If the method runs while a Unit of Work is already active (for example when called from a command handler), it joins that transaction rather than opening its own.
+A decorator applied to methods within an application service to mark them as use case entry points. It automatically wraps the method body in a `UnitOfWork` context, providing transaction management: if the method succeeds, all changes are committed; if it raises, all changes are rolled back. If the method runs while a Unit of Work of the same domain is already active (for example when called from a command handler), it joins that transaction rather than opening its own.
 
 [Learn more →](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md) | **See also**: [Application Service](#application-service), [Unit of Work](#unit-of-work)
 
@@ -6005,14 +6005,14 @@ In most application code you never interact with the UoW directly. Two decorator
 
 You almost never need to create a UoW yourself. Protean's decorators create the UoW for you:
 
-| Decorator                                  | Creates UoW? | Details                                                                                                                                                                                                   |
-| ------------------------------------------ | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@handle` on command handler methods       | Yes          | Each handler method runs inside its own UoW.                                                                                                                                                              |
-| `@handle` on event handler methods         | Yes          | Each handler method runs inside its own UoW.                                                                                                                                                              |
-| `@use_case` on application service methods | Yes          | Runs inside a UoW. If one is already active (for example the service is called from a command handler), it joins that one instead of opening its own (see [Nested Units of Work](#nested-units-of-work)). |
-| `repository.add()` outside a handler       | Yes          | If no UoW is in progress, `add()` creates a temporary one, commits it immediately after persisting, then discards it.                                                                                     |
+| Decorator                                  | Creates UoW? | Details                                                                                                                                                                                                                      |
+| ------------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@handle` on command handler methods       | Yes          | Each handler method runs inside its own UoW.                                                                                                                                                                                 |
+| `@handle` on event handler methods         | Yes          | Each handler method runs inside its own UoW.                                                                                                                                                                                 |
+| `@use_case` on application service methods | Yes          | Runs inside a UoW. If one of the same domain is already active (for example the service is called from a command handler), it joins that one instead of opening its own (see [Nested Units of Work](#nested-units-of-work)). |
+| `repository.add()` outside a handler       | Yes          | If no UoW is in progress, `add()` creates a temporary one, commits it immediately after persisting, then discards it.                                                                                                        |
 
-Each top-level handler invocation runs in its own UoW, so one handler failure cannot corrupt another handler's changes. A UoW opened *inside* an already-active one is different: it joins the outer transaction rather than getting its own (see [Nested Units of Work](#nested-units-of-work)).
+Each top-level handler invocation runs in its own UoW, so one handler failure cannot corrupt another handler's changes. A UoW opened *inside* an already-active one of the same domain is different: it joins the outer transaction rather than getting its own (see [Nested Units of Work](#nested-units-of-work)).
 
 ### When the transaction actually opens
 
@@ -6078,11 +6078,11 @@ def describe_saving() -> str:
     return "changes are saved at once"
 ```
 
-This is a thread-local proxy backed by a context stack. The outermost `start()` (or `__enter__`) pushes its UoW onto the stack, and its `commit()` or `rollback()` pops it off. A nested UoW (one started while another is active) does not push onto the stack: it joins the outermost UoW, so `current_uow` keeps pointing at that one (see [Nested Units of Work](#nested-units-of-work)).
+This is a thread-local proxy backed by a context stack. The outermost `start()` (or `__enter__`) pushes its UoW onto the stack, and its `commit()` or `rollback()` pops it off. A nested UoW (one started while another of the same domain is active) does not push onto the stack: it joins the outermost UoW, so `current_uow` keeps pointing at that one (see [Nested Units of Work](#nested-units-of-work)).
 
 ## Nested Units of Work
 
-When you start a UnitOfWork while another is already active on the same context, the new UnitOfWork takes part in the outer one and opens no transaction of its own. Protean does not use savepoints, so the nested UoW joins the outermost UoW. It does not push onto the context stack, so every write, read, and event routes to the outermost UoW, and only that UoW commits or rolls back. A nested rollback rolls back the whole transaction.
+When you start a UnitOfWork while another of the same domain is already active on the same context, the new UnitOfWork takes part in the outer one and opens no transaction of its own. Protean does not use savepoints, so the nested UoW joins the outermost UoW. It does not push onto the context stack, so every write, read, and event routes to the outermost UoW, and only that UoW commits or rolls back. A nested rollback rolls back the whole transaction.
 
 ```
 def save_together(repo, a, b, c):
@@ -6096,6 +6096,27 @@ def save_together(repo, a, b, c):
 ```
 
 Nesting happens most often through composition: a command handler calls an application service (`@use_case`) inside its UoW. The application service then joins the handler's transaction and does not commit independently. That is intended, so the whole use case stays atomic.
+
+### A Unit of Work holds the work of one domain
+
+Inside an open Unit of Work of one domain, starting a Unit of Work under another domain's context raises `TransactionError`. A read or write that joins the open Unit of Work through a repository of the other domain raises the same error.
+
+A DAO from `outside_uow()` uses a session of its own, so it can read and write an aggregate of the other domain that has no `HasOne` or `HasMany` field. An aggregate that has such a field and is not event-sourced reads its stored children through the open Unit of Work when it is built or loaded. That read raises `TransactionError`. A `HasMany` field reads nothing when the constructor receives its children.
+
+Run each domain's work in its own domain context, one Unit of Work after the other:
+
+```
+# fragment
+with sales.domain_context():
+    with UnitOfWork():
+        sales.repository_for(Order).add(order)
+
+with billing.domain_context():
+    with UnitOfWork():
+        billing.repository_for(Invoice).add(invoice)
+```
+
+Each Unit of Work is its own transaction. When the second one fails, the first one stays committed.
 
 ### Why joining, not independent inner transactions
 
@@ -6196,7 +6217,7 @@ When the event store detects a version conflict during commit (another transacti
 
 In a `@handle` method (on a command handler or an event handler) that is not nested in another Unit of Work, the framework **automatically retries** `ExpectedVersionError` with exponential backoff. Each retry runs in a new `UnitOfWork`, so the handler re-reads the aggregate at the latest version. Most version conflicts in a handler resolve this way without any manual intervention.
 
-A handler that runs inside an outer `UnitOfWork` does not retry. This happens when another handler or an application service processes a command synchronously, or when your code opens a `UnitOfWork` around `domain.process()`. The handler's `UnitOfWork` joins the outer one, so the failed attempt has already marked the outer transaction for rollback. The conflict propagates instead. When the outermost caller is a `@handle` handler with version retry on, that handler re-runs the whole chain in a fresh `UnitOfWork`. An application service, a process manager or your own `UnitOfWork` has no retry, so its caller receives the `ExpectedVersionError`. For details, see [Version conflict auto-retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry).
+A handler that runs inside an outer `UnitOfWork` does not retry. This happens when another handler or an application service processes a command synchronously, or when your code opens a `UnitOfWork` around `domain.process()`. The handler's `UnitOfWork` joins the outer one of the same domain, so the failed attempt has already marked the outer transaction for rollback. The conflict propagates instead. When the outermost caller is a `@handle` handler with version retry on, that handler re-runs the whole chain in a fresh `UnitOfWork`. An application service, a process manager or your own `UnitOfWork` has no retry, so its caller receives the `ExpectedVersionError`. For details, see [Version conflict auto-retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry).
 
 For application services or direct `UnitOfWork` usage, you must handle `ExpectedVersionError` yourself. See [Optimistic Concurrency as a Design Tool](https://docs.proteanhq.com/dev/patterns/optimistic-concurrency-as-design-tool/index.md) for the three conflict categories and how to respond to each.
 
@@ -64796,7 +64817,7 @@ class UserPreferences(Aggregate):
         )
 ```
 
-The application service implements a retry loop. If a version conflict occurs, the operation is safe to retry because each change is independent and idempotent: setting the theme to "dark" produces the same result regardless of how many times it runs. Each attempt runs in its own `UnitOfWork`. A conflict with a concurrent write can surface when the unit of work commits, so the `except` clause sits outside the `with` block. Call the service outside any other unit of work. Inside one, each attempt joins the outer unit of work, and the conflict surfaces at the outer commit with no retry.
+The application service implements a retry loop. If a version conflict occurs, the operation is safe to retry because each change is independent and idempotent: setting the theme to "dark" produces the same result regardless of how many times it runs. Each attempt runs in its own `UnitOfWork`. A conflict with a concurrent write can surface when the unit of work commits, so the `except` clause sits outside the `with` block. Call the service outside any other unit of work. Inside one of the same domain, each attempt joins the outer unit of work, and the conflict surfaces at the outer commit with no retry. Inside one of another domain, the first attempt raises `TransactionError`.
 
 ```
 MAX_RETRIES = 3
@@ -71936,7 +71957,6 @@ The public exceptions of Protean are in `protean.exceptions`. Each one except `P
 - Code changes an identifier that is already set.
 - An aggregate raises an event before the database has assigned its identifier.
 - Code commits or rolls back a Unit of Work that is not in progress.
-- The SQL event store cannot join or repeat a Unit of Work's transaction.
 
 **What to do:** Correct the calling code. The message names the operation.
 
@@ -71986,10 +72006,20 @@ The public exceptions of Protean are in `protean.exceptions`. Each one except `P
 
 - The database commit fails for a reason other than a version conflict.
 - A nested Unit of Work called `rollback()` without an exception.
-- Another domain's context is active.
+- The outermost Unit of Work commits under the context of a domain other than the one it started in.
+- Code commits a Unit of Work again after a failed commit in which the SQL event store wrote its messages.
 - After the commit, publishing to a broker, a synchronous event handler or a deferred command fails.
 
-**What to do:** Read `__cause__` for the original error. Check what is stored before you retry, because a retry can apply the changes twice. In the last case the changes are already stored. When a Unit of Work writes to several databases, one can commit before another fails.
+`UnitOfWork.rollback()` raises it when the outermost Unit of Work rolls back under the context of a domain other than the one it started in.
+
+Work of a second domain raises it in these cases:
+
+- A Unit of Work starts under one domain's context inside an open Unit of Work of another domain.
+- A repository of one domain reads or writes inside an open Unit of Work of another domain.
+- `add()` runs with no Unit of Work open, on a repository of a domain other than the active one.
+- A projection rebuild of one domain runs inside an open Unit of Work of another domain.
+
+**What to do:** For a failed commit, read `__cause__` for the original error. Check what is stored before you retry, because a retry can apply the changes twice. When publishing, a synchronous event handler or a deferred command failed, the changes are already stored. When a Unit of Work writes to several databases, one can commit before another fails. For work of a second domain, run [each domain's work in its own domain context](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#a-unit-of-work-holds-the-work-of-one-domain), one Unit of Work after the other.
 
 ## Infrastructure
 
@@ -72743,7 +72773,7 @@ For queue-style claiming, such as the outbox, every backend claims each row once
 - **Child entities**: Children are not versioned on their own. Editing, adding or removing a child advances the root's `_version`, so two concurrent saves that change different children of one aggregate conflict.
 - **Elasticsearch**: Has no transactions. Each write takes effect at once and is not rolled back, so other readers still see the writes of a rolled-back Unit of Work. A lost claim race surfaces as a version conflict, so Elasticsearch is not recommended as a claim store.
 - **Memory**: A single-process test and development store, with no cross-process coordination.
-- **Nested Units of Work**: A Unit of Work started inside another joins the outer transaction. There are no savepoints, so a nested rollback rolls back the whole transaction. This holds on every adapter.
+- **Nested Units of Work**: A Unit of Work started inside another of the same domain joins the outer transaction. There are no savepoints, so a nested rollback rolls back the whole transaction. This holds on every adapter.
 - **Ordering**: Without sort keys, SQLAlchemy appends `ORDER BY <pk> ASC` and Memory keeps insertion order. Neither is part of the contract. Pass `order_by`. A projection query with no `order_by()` call sorts by the `order_by` option of the projection.
 
 How this holds
@@ -78819,9 +78849,9 @@ A store with no `database_uri` writes on the Unit of Work's connection to the `d
 
 Inside a Unit of Work, the store holds each message until the commit, and `write_message` returns `None` in place of the stream position. At the commit, the Unit of Work hands the store its aggregate events, which the store adds to the held messages. Before the outbox rows are saved, the store checks each expected version and inserts every held message. A version conflict raises `ExpectedVersionError` from the commit and rolls back the whole transaction. A read inside the Unit of Work does not see a held message. When a commit fails after the store inserted its messages, a second `commit()` on the same Unit of Work raises `TransactionError`. Roll the Unit of Work back and run it again.
 
-The store joins only a Unit of Work started in its own domain. Inside a Unit of Work of another domain, it writes each message at once and returns the position. When a repository of another domain opens the Unit of Work's `default` session first, a read by the store raises `InvalidOperationError` and the commit raises `TransactionError`, so the store never writes to the other domain's database. `domain.process()` returns `None` for an asynchronous command it sends inside a Unit of Work, and records the command's idempotency key after the commit. Outside a Unit of Work, the store writes at once and returns the position.
+The store joins only a Unit of Work started in its own domain. Inside a Unit of Work of another domain, it writes each message to its own database at once and returns the position. A read or write through a repository of the store's domain raises `TransactionError` there. `domain.process()` returns `None` for an asynchronous command it sends inside a Unit of Work of its own domain, and records the command's idempotency key after the commit. Outside a Unit of Work, the store writes at once and returns the position.
 
-Snapshots and reads inside a Unit of Work run on its connection, so a snapshot write rolls back with it. Outside a Unit of Work they run on a connection of their own from the `default` pool.
+Snapshots and reads inside a Unit of Work of the store's domain run on its connection, so a snapshot write rolls back with it. Outside one, they run on a connection of their own from the `default` pool.
 
 On a shared SQLite file the store turns on WAL mode, sets a 5 second busy timeout and starts every transaction on the file with `BEGIN IMMEDIATE`, including the application's own reads and writes. A transaction waits for the file's write lock when it starts, so two processes on one file wait in turn instead of failing with `database is locked`.
 
@@ -79945,18 +79975,18 @@ Behaviour findings do not add to either old-form count and do not change the exi
 
 The readiness checks run under `--check` with `--domain`. They add up across releases, so the table spans 0.16 and 0.17, and each row names the release of its change. The checks write nothing: the command prints schema changes as SQL for you to review and run.
 
-| Code                            | Level   | Surface | What it reports                                                                                                                                                                                       |
-| ------------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POOL_DEFAULTS_CHANGED`         | warning | Config  | A PostgreSQL or MSSQL database with `pool_size` unset. 0.16 raised the SQLAlchemy pool defaults to `pool_size=5`, `max_overflow=10`.                                                                  |
-| `HEALTH_PORT_BIND`              | info    | Config  | `protean server` runs a health-check server on port 8080; 0.17 changed its default bind host to loopback (`127.0.0.1`), so probes are no longer reachable off-host unless you set `host = "0.0.0.0"`. |
-| `ELASTICSEARCH_SERVER_V8`       | warning | Infra   | An Elasticsearch provider; installs now default to the v8 client, which requires an Elasticsearch 8.x server.                                                                                         |
-| `OUTBOX_NEEDS_ALTER`            | warning | Schema  | A live `outbox` table outside SQLite with a bounded column that is not a string, has no length or is longer than its bound; emits the exact backend `ALTER` to apply the new `VARCHAR(N)` bounds.     |
-| `NESTED_UNIT_OF_WORK`           | warning | Source  | A `with UnitOfWork()` block opened inside another. After ADR-0027 it joins the outer transaction with no savepoints, so a nested rollback dooms the whole thing.                                      |
-| `UNIT_OF_WORK_NESTING_REVIEW`   | info    | Source  | No lexical nesting found, but nesting through a call cannot be seen statically. Reports how many blocks are worth walking.                                                                            |
-| `IO_INSIDE_UNIT_OF_WORK`        | warning | Source  | An HTTP call, broker publish or email send inside a `with UnitOfWork()` block, which now holds database locks for the length of the call.                                                             |
-| `OUTBOX_TARGET_BROKER_NULLABLE` | warning | Schema  | A live `outbox` table outside SQLite whose `target_broker` still allows NULL. Emits the backfill plus the `SET NOT NULL` for your dialect. Shipped in 0.16.2; reaches `main` in 0.17.                 |
-| `OUTBOX_UNIQUE_INDEX_LEGACY`    | warning | Schema  | A live `outbox` table still carrying the `message_id`-only unique index. Emits the swap to the composite `(message_id, target_broker)` index that the dual-write idempotency guard depends on.        |
-| `CHECK_FAILED`                  | warning | —       | A check could not complete (e.g. the database was unreachable); the report may be incomplete for that area.                                                                                           |
+| Code                            | Level   | Surface | What it reports                                                                                                                                                                                                                                                                  |
+| ------------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POOL_DEFAULTS_CHANGED`         | warning | Config  | A PostgreSQL or MSSQL database with `pool_size` unset. 0.16 raised the SQLAlchemy pool defaults to `pool_size=5`, `max_overflow=10`.                                                                                                                                             |
+| `HEALTH_PORT_BIND`              | info    | Config  | `protean server` runs a health-check server on port 8080; 0.17 changed its default bind host to loopback (`127.0.0.1`), so probes are no longer reachable off-host unless you set `host = "0.0.0.0"`.                                                                            |
+| `ELASTICSEARCH_SERVER_V8`       | warning | Infra   | An Elasticsearch provider; installs now default to the v8 client, which requires an Elasticsearch 8.x server.                                                                                                                                                                    |
+| `OUTBOX_NEEDS_ALTER`            | warning | Schema  | A live `outbox` table outside SQLite with a bounded column that is not a string, has no length or is longer than its bound; emits the exact backend `ALTER` to apply the new `VARCHAR(N)` bounds.                                                                                |
+| `NESTED_UNIT_OF_WORK`           | warning | Source  | A `with UnitOfWork()` block opened inside another. After ADR-0027 a nested block of the same domain joins the outer transaction with no savepoints, so a nested rollback rolls back the whole transaction. A nested block of another domain raises `TransactionError` from 0.19. |
+| `UNIT_OF_WORK_NESTING_REVIEW`   | info    | Source  | No lexical nesting found, but nesting through a call cannot be seen statically. Reports how many blocks are worth walking.                                                                                                                                                       |
+| `IO_INSIDE_UNIT_OF_WORK`        | warning | Source  | An HTTP call, broker publish or email send inside a `with UnitOfWork()` block, which now holds database locks for the length of the call.                                                                                                                                        |
+| `OUTBOX_TARGET_BROKER_NULLABLE` | warning | Schema  | A live `outbox` table outside SQLite whose `target_broker` still allows NULL. Emits the backfill plus the `SET NOT NULL` for your dialect. Shipped in 0.16.2; reaches `main` in 0.17.                                                                                            |
+| `OUTBOX_UNIQUE_INDEX_LEGACY`    | warning | Schema  | A live `outbox` table still carrying the `message_id`-only unique index. Emits the swap to the composite `(message_id, target_broker)` index that the dual-write idempotency guard depends on.                                                                                   |
+| `CHECK_FAILED`                  | warning | —       | A check could not complete (e.g. the database was unreachable); the report may be incomplete for that area.                                                                                                                                                                      |
 
 ### What the source checks cover
 
@@ -92832,6 +92862,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [A `str` or collection field refuses an empty value](#a-str-or-collection-field-refuses-an-empty-value)
    - [Event handler and projector categories get the domain prefix](#event-handler-and-projector-categories-get-the-domain-prefix)
    - [Elasticsearch prefixes a database model's `schema_name`](#elasticsearch-prefixes-a-database-models-schema_name)
+   - [A Unit of Work refuses the work of another domain](#a-unit-of-work-refuses-the-work-of-another-domain)
 
 1. **Check the change tables.** Each row under [Changes](#changes) names what changed, the error or symptom you see, and the fix.
 
@@ -95095,7 +95126,7 @@ prefixed value:
 
 assert OrderReportHandler.meta\_.stream_category == "ecommerce::all_orders"
 
-````
+```
 
 ---
 
@@ -95120,6 +95151,78 @@ Pick one of these for each such model:
    with the Elasticsearch reindex API before you deploy.
 2. Keep the old index. Declare an inner `Index` class on an `ElasticsearchModel`
    with `name = "customer_index"` in place of `schema_name`.
+
+---
+
+## A Unit of Work refuses the work of another domain
+
+A Unit of Work started under one domain's context joined an open Unit of Work of
+another domain. Both domains' repositories then shared one database session per
+provider name, and a row could land in the other domain's database.
+
+`TransactionError` is now raised in these cases:
+
+- A Unit of Work starts under one domain's context inside an open Unit of Work
+  of another domain.
+- A repository of one domain reads or writes inside an open Unit of Work of
+  another domain. Event-sourced and projection repositories raise too.
+- `add()` runs with no Unit of Work open, on a repository of a domain other than
+  the active one. `add()` starts its Unit of Work in the active domain.
+- An aggregate that is not event-sourced reads the stored children of a `HasOne`
+  or `HasMany` field inside an open Unit of Work of another domain. The aggregate
+  reads them when it is built or loaded, also when a DAO from `outside_uow()`
+  loads it. A `HasMany` field reads nothing when the constructor receives its
+  children.
+- `rebuild_projection()` or `rebuild_all_projections()` of one domain runs inside
+  an open Unit of Work of another domain.
+- A synchronous event handler of one domain sends a synchronous command under
+  another domain's context. In 0.18 the command's rows went to the right
+  database when the event handler had used no repository of its own domain. The
+  event handler runs after the commit, so the first domain's rows are already
+  stored when the error is raised.
+
+```
+
+# fragment
+
+with sales.domain_context(): with UnitOfWork(): sales.repository_for(Order).add(order) with billing.domain_context(): with UnitOfWork(): billing.repository_for(Invoice).add(invoice)
+
+# TransactionError: Domain 'Billing' cannot work inside a UnitOfWork started in
+
+# domain 'Sales'. Run each domain's work in its own domain context, outside the
+
+# other domain's UnitOfWork.
+
+```
+
+End the first domain's Unit of Work before the second domain's work starts:
+
+```
+
+# fragment
+
+with sales.domain_context(): with UnitOfWork(): sales.repository_for(Order).add(order)
+
+with billing.domain_context(): with UnitOfWork(): billing.repository_for(Invoice).add(invoice)
+
+````
+
+The two Units of Work are separate transactions. When the second one fails, the
+first one stays committed.
+
+The Unit of Work of a command handler or an event handler starts in the active
+domain. Move the other domain's work out of the handler. Nested Units of Work of
+one domain still join the outermost one.
+
+A synchronous command is stored in its domain's event store before its handler's
+Unit of Work starts. When that Unit of Work raises `TransactionError`, the stored
+command stays there, and no handler runs it later. Send the command again outside
+the other domain's Unit of Work.
+
+Rows and events written before the upgrade stay where they are. If your code ran
+one of these cases, look in each domain's database for rows of the other domain.
+Events of an event-sourced aggregate could go to the other domain's event store,
+so look there too.
 
 ---
 
@@ -102307,9 +102410,10 @@ Inside an active Unit of Work, the changes are written in its transaction and co
 | ------- | ------------------- |
 | `Any`   | The item passed in. |
 
-| RAISES                | DESCRIPTION                                                             |
-| --------------------- | ----------------------------------------------------------------------- |
-| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. No row is written. |
+| RAISES                | DESCRIPTION                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. No row is written.                                                             |
+| `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No row is written. |
 
 Source code in `src/protean/core/repository.py`
 
@@ -102327,6 +102431,9 @@ def add(self, item: Any) -> Any:
     Raises:
         IncorrectUsageError: The aggregate is inside an open
             ``atomic_change`` block. No row is written.
+        TransactionError: The active Unit of Work started in another
+            domain, or no Unit of Work is active and another domain's
+            context is. No row is written.
     """
     if has_domain_context():
         g._access_log_repo_saves = getattr(g, "_access_log_repo_saves", 0) + 1
@@ -104237,13 +104344,15 @@ with UnitOfWork():
 
 Command handlers and the `@use_case` decorator run inside a UnitOfWork of their own, so an explicit one usually appears only in application services and scripts.
 
-A UnitOfWork started while another is active on the same context joins the outermost one. Every write, read and event goes to the outermost UnitOfWork, and only that one commits or rolls back. A rollback in a nested UnitOfWork rolls back the whole transaction. There are no savepoints. An inner UnitOfWork cannot commit on its own. A commit of the outermost UnitOfWork then rolls back and raises. It raises the exception that failed the nested UnitOfWork, or `TransactionError` when the nested one called `rollback()` without an exception. To coordinate several aggregates, use domain events. Events reach the outbox in the same commit. The outbox delivers them only after the transaction commits (ADR-0015).
+A UnitOfWork started while another of the same domain is active on the same context joins the outermost one. Every write, read and event goes to the outermost UnitOfWork, and only that one commits or rolls back. A rollback in a nested UnitOfWork rolls back the whole transaction. There are no savepoints. An inner UnitOfWork cannot commit on its own. A commit of the outermost UnitOfWork then rolls back and raises. It raises the exception that failed the nested UnitOfWork, or `TransactionError` when the nested one called `rollback()` without an exception. To coordinate several aggregates, use domain events. Events reach the outbox in the same commit. The outbox delivers them only after the transaction commits (ADR-0015).
 
 Within one transaction, a second read of an aggregate returns the instance already loaded. On commit, the events raised on aggregates saved through `add()` are written to the outbox and dispatched to brokers and the event store. Events raised on an aggregate that was only read are not persisted. The commit also writes an outbox row for each command submitted inside the block that the server reads from the broker. A rollback drops these rows.
 
 In a domain with `command_processing = "sync"`, `domain.process(command, asynchronous=True)` inside the block stores the command at once. The command is handled after the block commits, in its own UnitOfWork. A `sql` event store that shares the `default` database stores it at the commit instead. A rollback then discards it. The deferred commands run in the order they were processed, after the sync event handlers of this commit. When this UnitOfWork commits inside a sync event handler, its events wait for the dispatch already running. Its deferred commands then run before the handlers of those events. A command that a sync event handler defers belongs to the handler's own UnitOfWork. It runs before the deferred commands of the UnitOfWork that raised the event. A rollback means they never run.
 
 `commit()` and `rollback()` run under the domain context the UnitOfWork started in, and raise `TransactionError` under another domain's context.
+
+A UnitOfWork holds the work of one domain. While it is active, starting a UnitOfWork under another domain's context raises `TransactionError`, and so does a read or write through another domain's repository.
 
 Source code in `src/protean/core/unit_of_work.py`
 
@@ -104275,9 +104384,9 @@ def __init__(self) -> None:
     # transaction writes to once another domain's context is pushed.
     self._started_in: Domain | None = None
 
-    # ``_nested`` marks a UnitOfWork started while another is active on this
-    # context. Such a UnitOfWork joins the outer transaction (see
-    # ``start``). A nested rollback sets ``_rollback_only`` on the outermost
+    # ``_nested`` marks a UnitOfWork started while another of the same domain
+    # is active on this context. Such a UnitOfWork joins the outer
+    # transaction (see ``start``). A nested rollback sets ``_rollback_only`` on the outermost
     # UnitOfWork, and the whole transaction then rolls back.
     # ``_rollback_cause`` keeps the first exception that failed a nested
     # UnitOfWork. The outermost commit raises it for the caller.
@@ -104361,7 +104470,11 @@ Begin the transaction and push this UnitOfWork onto the context stack.
 
 Opens no session and no database connection. The session, and on SQLAlchemy the `BEGIN`, starts at the first repository access. A handler method that reaches no repository runs no transaction and holds no pooled connection (see ADR-0031).
 
-When another UnitOfWork is already active on this context, this one joins it and is not pushed onto the stack. `current_uow` stays the outermost UnitOfWork, and this one's `commit` and `rollback` defer to it.
+When another UnitOfWork of the same domain is already active on this context, this one joins it and is not pushed onto the stack. `current_uow` stays the outermost UnitOfWork, and this one's `commit` and `rollback` defer to it.
+
+| RAISES             | DESCRIPTION                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `TransactionError` | If the active UnitOfWork started in another domain. This UnitOfWork does not start. |
 
 Source code in `src/protean/core/unit_of_work.py`
 
@@ -104374,22 +104487,31 @@ def start(self) -> None:
     handler method that reaches no repository runs no transaction and holds
     no pooled connection (see ADR-0031).
 
-    When another UnitOfWork is already active on this context, this one
-    joins it and is not pushed onto the stack. ``current_uow`` stays the
+    When another UnitOfWork of the same domain is already active on this
+    context, this one joins it and is not pushed onto the stack. ``current_uow`` stays the
     outermost UnitOfWork, and this one's ``commit`` and ``rollback`` defer
     to it.
+
+    Raises:
+        TransactionError: If the active UnitOfWork started in another
+            domain. This UnitOfWork does not start.
     """
+    outermost = _uow_stack.top
+    if outermost is not None:
+        outermost._reject_work_of(_quiet_find_domain())
+
     # A UnitOfWork can be reused. Every start sets these flags again.
     # Without the reset, a UnitOfWork used as nested and then reused as the
     # outermost would keep ``_nested=True``. Its commit would then drop the
     # transaction, and the UnitOfWork would stay on the context stack.
-    self._nested = _uow_stack.top is not None
+    self._nested = outermost is not None
     self._rollback_only = False
     self._rollback_cause = None
     self._dropped_rows = set()
     self._in_progress = True
 
-    if self._nested:
+    if outermost is not None:
+        self._started_in = outermost._started_in
         return
 
     self._transaction = object()
@@ -104588,6 +104710,10 @@ Return the session for `provider_name`, opening one on first use.
 
 A new session comes from `domain`'s provider, or from the active domain's when `domain` is None.
 
+| RAISES             | DESCRIPTION                                                                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TransactionError` | If this UnitOfWork started in a domain other than that one. No session is opened. A UnitOfWork started with no domain context does not raise, and neither does a call with no domain and no active domain. |
+
 Source code in `src/protean/core/unit_of_work.py`
 
 ```
@@ -104598,7 +104724,17 @@ def get_session(
 
     A new session comes from ``domain``'s provider, or from the active
     domain's when ``domain`` is None.
+
+    Raises:
+        TransactionError: If this UnitOfWork started in a domain other than
+            that one. No session is opened. A UnitOfWork started with no
+            domain context does not raise, and neither does a call with no
+            ``domain`` and no active domain.
     """
+    # ``current_domain`` is a proxy, and the check compares domains by identity.
+    if domain is None or domain is current_domain:
+        domain = _quiet_find_domain()
+    self._reject_work_of(domain)
     if provider_name in self._sessions:
         return self._sessions[provider_name]
     else:
@@ -110702,6 +110838,10 @@ Inside a Unit of Work, unless this DAO came from :meth:`outside_uow`, it yields 
 
 Otherwise it yields a new session from the provider. When the block exits normally, it commits the session through the provider. When the block or the commit raises an `Exception`, it rolls the session back through the provider and re-raises. It always closes the session.
 
+| RAISES             | DESCRIPTION                                                 |
+| ------------------ | ----------------------------------------------------------- |
+| `TransactionError` | The Unit of Work started in another domain than this DAO's. |
+
 Source code in `src/protean/infra/dao.py`
 
 ```
@@ -110718,9 +110858,13 @@ def session_scope(self) -> Iterator[SessionProtocol]:
     block or the commit raises an ``Exception``, it rolls the session back
     through the provider and re-raises. It always closes the
     session.
+
+    Raises:
+        TransactionError: The Unit of Work started in another domain than
+            this DAO's.
     """
     if not self.is_standalone:
-        yield current_uow.get_session(self.provider.name)
+        yield current_uow.get_session(self.provider.name, domain=self.domain)
         return
 
     session = self.provider._new_session()
@@ -111534,6 +111678,7 @@ Takes the values as a dictionary or as keyword arguments::
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Nothing is applied or written. |
 | `ObjectNotFoundError`  | entity_obj was never persisted.                                                              |
+| `TransactionError`     | The Unit of Work started in another domain than this DAO's. Nothing is applied or written.   |
 | `ValidationError`      | A field value or a uniqueness constraint fails validation.                                   |
 | `ExpectedVersionError` | The stored aggregate has a newer version.                                                    |
 
@@ -111583,6 +111728,8 @@ def update(
         IncorrectUsageError: The entity's aggregate is inside an open
             ``atomic_change`` block. Nothing is applied or written.
         ObjectNotFoundError: ``entity_obj`` was never persisted.
+        TransactionError: The Unit of Work started in another domain than
+            this DAO's. Nothing is applied or written.
         ValidationError: A field value or a uniqueness constraint fails
             validation.
         ExpectedVersionError: The stored aggregate has a newer version.
@@ -118745,7 +118892,7 @@ A Unit of Work is one real database transaction. For the PostgreSQL and MSSQL pr
 - Remove `isolation_level="AUTOCOMMIT"` from the engine and run at the default read-committed level (configurable).
 - Set `autoflush=True` on the session (the SQLAlchemy default).
 - Have each UoW own a single real `BEGIN ... COMMIT/ROLLBACK`, so every write (parent, child, auto-increment, and outbox message) is deferred within that transaction and committed or rolled back as one unit.
-- Make a nested UnitOfWork (one started while another is active on the same context) join the outermost transaction rather than open its own. There are no savepoints, so it does not push onto the context stack and its commit/rollback defer to the outermost UoW; a nested rollback dooms the whole transaction.
+- Make a nested UnitOfWork (one started while another of the same domain is active on the same context) join the outermost transaction rather than open its own. There are no savepoints, so it does not push onto the context stack and its commit/rollback defer to the outermost UoW; a nested rollback dooms the whole transaction. *Amended (December 2026, #2777): the words "of the same domain" were added. A UnitOfWork started under another domain's context raises `TransactionError`, because a session shared by two domains can write a row to the wrong domain's database.*
 
 With the UoW as a real transaction, each guarantee comes from the database:
 

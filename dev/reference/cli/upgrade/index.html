@@ -6750,7 +6750,7 @@ for you to review and run.</p>
 <td><code>NESTED_UNIT_OF_WORK</code></td>
 <td>warning</td>
 <td>Source</td>
-<td>A <code>with UnitOfWork()</code> block opened inside another. After ADR-0027 it joins the outer transaction with no savepoints, so a nested rollback dooms the whole thing.</td>
+<td>A <code>with UnitOfWork()</code> block opened inside another. After ADR-0027 a nested block of the same domain joins the outer transaction with no savepoints, so a nested rollback rolls back the whole transaction. A nested block of another domain raises <code>TransactionError</code> from 0.19.</td>
 </tr>
 <tr>
 <td><code>UNIT_OF_WORK_NESTING_REVIEW</code></td>

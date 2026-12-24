@@ -2518,8 +2518,8 @@ block ends, and roll back together when it raises::</p>
 <p>Command handlers and the <code>@use_case</code> decorator run inside a UnitOfWork
 of their own, so an explicit one usually appears only in application
 services and scripts.</p>
-<p>A UnitOfWork started while another is active on the same context joins the
-outermost one. Every write, read and event goes to the outermost
+<p>A UnitOfWork started while another of the same domain is active on the
+same context joins the outermost one. Every write, read and event goes to the outermost
 UnitOfWork, and only that one commits or rolls back. A rollback in a nested
 UnitOfWork rolls back the whole transaction. There are no savepoints. An
 inner UnitOfWork cannot commit on its own. A commit of the outermost
@@ -2549,6 +2549,9 @@ rollback means they never run.</p>
 <p><code>commit()</code> and <code>rollback()</code> run under the domain context the
 UnitOfWork started in, and raise <code>TransactionError</code> under another
 domain's context.</p>
+<p>A UnitOfWork holds the work of one domain. While it is active, starting a
+UnitOfWork under another domain's context raises <code>TransactionError</code>, and
+so does a read or write through another domain's repository.</p>
 
 
 
@@ -2559,11 +2562,7 @@ domain's context.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">249</span>
-<span class="normal">250</span>
-<span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">253</span>
 <span class="normal">254</span>
 <span class="normal">255</span>
 <span class="normal">256</span>
@@ -2651,7 +2650,11 @@ domain's context.</p>
 <span class="normal">338</span>
 <span class="normal">339</span>
 <span class="normal">340</span>
-<span class="normal">341</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">341</span>
+<span class="normal">342</span>
+<span class="normal">343</span>
+<span class="normal">344</span>
+<span class="normal">345</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">domain</span> <span class="o">=</span> <span class="n">current_domain</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_in_progress</span> <span class="o">=</span> <span class="kc">False</span>
 
@@ -2678,9 +2681,9 @@ domain's context.</p>
     <span class="c1"># transaction writes to once another domain's context is pushed.</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_started_in</span><span class="p">:</span> <span class="n">Domain</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
-    <span class="c1"># ``_nested`` marks a UnitOfWork started while another is active on this</span>
-    <span class="c1"># context. Such a UnitOfWork joins the outer transaction (see</span>
-    <span class="c1"># ``start``). A nested rollback sets ``_rollback_only`` on the outermost</span>
+    <span class="c1"># ``_nested`` marks a UnitOfWork started while another of the same domain</span>
+    <span class="c1"># is active on this context. Such a UnitOfWork joins the outer</span>
+    <span class="c1"># transaction (see ``start``). A nested rollback sets ``_rollback_only`` on the outermost</span>
     <span class="c1"># UnitOfWork, and the whole transaction then rolls back.</span>
     <span class="c1"># ``_rollback_cause`` keeps the first exception that failed a nested</span>
     <span class="c1"># UnitOfWork. The outermost commit raises it for the caller.</span>
@@ -2802,19 +2805,40 @@ domain's context.</p>
 SQLAlchemy the <code>BEGIN</code>, starts at the first repository access. A
 handler method that reaches no repository runs no transaction and holds
 no pooled connection (see ADR-0031).</p>
-<p>When another UnitOfWork is already active on this context, this one
-joins it and is not pushed onto the stack. <code>current_uow</code> stays the
+<p>When another UnitOfWork of the same domain is already active on this
+context, this one joins it and is not pushed onto the stack. <code>current_uow</code> stays the
 outermost UnitOfWork, and this one's <code>commit</code> and <code>rollback</code> defer
 to it.</p>
 
 
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.TransactionError">TransactionError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If the active UnitOfWork started in another
+domain. This UnitOfWork does not start.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">552</span>
-<span class="normal">553</span>
-<span class="normal">554</span>
-<span class="normal">555</span>
-<span class="normal">556</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">556</span>
 <span class="normal">557</span>
 <span class="normal">558</span>
 <span class="normal">559</span>
@@ -2859,7 +2883,20 @@ to it.</p>
 <span class="normal">598</span>
 <span class="normal">599</span>
 <span class="normal">600</span>
-<span class="normal">601</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">601</span>
+<span class="normal">602</span>
+<span class="normal">603</span>
+<span class="normal">604</span>
+<span class="normal">605</span>
+<span class="normal">606</span>
+<span class="normal">607</span>
+<span class="normal">608</span>
+<span class="normal">609</span>
+<span class="normal">610</span>
+<span class="normal">611</span>
+<span class="normal">612</span>
+<span class="normal">613</span>
+<span class="normal">614</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Begin the transaction and push this UnitOfWork onto the context stack.</span>
 
 <span class="sd">    Opens no session and no database connection. The session, and on</span>
@@ -2867,22 +2904,31 @@ to it.</p>
 <span class="sd">    handler method that reaches no repository runs no transaction and holds</span>
 <span class="sd">    no pooled connection (see ADR-0031).</span>
 
-<span class="sd">    When another UnitOfWork is already active on this context, this one</span>
-<span class="sd">    joins it and is not pushed onto the stack. ``current_uow`` stays the</span>
+<span class="sd">    When another UnitOfWork of the same domain is already active on this</span>
+<span class="sd">    context, this one joins it and is not pushed onto the stack. ``current_uow`` stays the</span>
 <span class="sd">    outermost UnitOfWork, and this one's ``commit`` and ``rollback`` defer</span>
 <span class="sd">    to it.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        TransactionError: If the active UnitOfWork started in another</span>
+<span class="sd">            domain. This UnitOfWork does not start.</span>
 <span class="sd">    """</span>
+    <span class="n">outermost</span> <span class="o">=</span> <span class="n">_uow_stack</span><span class="o">.</span><span class="n">top</span>
+    <span class="k">if</span> <span class="n">outermost</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">outermost</span><span class="o">.</span><span class="n">_reject_work_of</span><span class="p">(</span><span class="n">_quiet_find_domain</span><span class="p">())</span>
+
     <span class="c1"># A UnitOfWork can be reused. Every start sets these flags again.</span>
     <span class="c1"># Without the reset, a UnitOfWork used as nested and then reused as the</span>
     <span class="c1"># outermost would keep ``_nested=True``. Its commit would then drop the</span>
     <span class="c1"># transaction, and the UnitOfWork would stay on the context stack.</span>
-    <span class="bp">self</span><span class="o">.</span><span class="n">_nested</span> <span class="o">=</span> <span class="n">_uow_stack</span><span class="o">.</span><span class="n">top</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_nested</span> <span class="o">=</span> <span class="n">outermost</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_rollback_only</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_rollback_cause</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_dropped_rows</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_in_progress</span> <span class="o">=</span> <span class="kc">True</span>
 
-    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nested</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">outermost</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_started_in</span> <span class="o">=</span> <span class="n">outermost</span><span class="o">.</span><span class="n">_started_in</span>
         <span class="k">return</span>
 
     <span class="bp">self</span><span class="o">.</span><span class="n">_transaction</span> <span class="o">=</span> <span class="nb">object</span><span class="p">()</span>
@@ -3011,20 +3057,7 @@ appended, and the UnitOfWork stays in progress.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">603</span>
-<span class="normal">604</span>
-<span class="normal">605</span>
-<span class="normal">606</span>
-<span class="normal">607</span>
-<span class="normal">608</span>
-<span class="normal">609</span>
-<span class="normal">610</span>
-<span class="normal">611</span>
-<span class="normal">612</span>
-<span class="normal">613</span>
-<span class="normal">614</span>
-<span class="normal">615</span>
-<span class="normal">616</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">616</span>
 <span class="normal">617</span>
 <span class="normal">618</span>
 <span class="normal">619</span>
@@ -3077,7 +3110,20 @@ appended, and the UnitOfWork stays in progress.</p>
 <span class="normal">666</span>
 <span class="normal">667</span>
 <span class="normal">668</span>
-<span class="normal">669</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">commit</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">669</span>
+<span class="normal">670</span>
+<span class="normal">671</span>
+<span class="normal">672</span>
+<span class="normal">673</span>
+<span class="normal">674</span>
+<span class="normal">675</span>
+<span class="normal">676</span>
+<span class="normal">677</span>
+<span class="normal">678</span>
+<span class="normal">679</span>
+<span class="normal">680</span>
+<span class="normal">681</span>
+<span class="normal">682</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">commit</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Commit all changes, persist outbox messages, and dispatch events.</span>
 
 <span class="sd">    When an event-sourced aggregate's events are appended to a store that</span>
@@ -3205,28 +3251,7 @@ rolled back, and the UnitOfWork stays in progress.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1047</span>
-<span class="normal">1048</span>
-<span class="normal">1049</span>
-<span class="normal">1050</span>
-<span class="normal">1051</span>
-<span class="normal">1052</span>
-<span class="normal">1053</span>
-<span class="normal">1054</span>
-<span class="normal">1055</span>
-<span class="normal">1056</span>
-<span class="normal">1057</span>
-<span class="normal">1058</span>
-<span class="normal">1059</span>
-<span class="normal">1060</span>
-<span class="normal">1061</span>
-<span class="normal">1062</span>
-<span class="normal">1063</span>
-<span class="normal">1064</span>
-<span class="normal">1065</span>
-<span class="normal">1066</span>
-<span class="normal">1067</span>
-<span class="normal">1068</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1068</span>
 <span class="normal">1069</span>
 <span class="normal">1070</span>
 <span class="normal">1071</span>
@@ -3257,7 +3282,28 @@ rolled back, and the UnitOfWork stays in progress.</p>
 <span class="normal">1096</span>
 <span class="normal">1097</span>
 <span class="normal">1098</span>
-<span class="normal">1099</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rollback</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1099</span>
+<span class="normal">1100</span>
+<span class="normal">1101</span>
+<span class="normal">1102</span>
+<span class="normal">1103</span>
+<span class="normal">1104</span>
+<span class="normal">1105</span>
+<span class="normal">1106</span>
+<span class="normal">1107</span>
+<span class="normal">1108</span>
+<span class="normal">1109</span>
+<span class="normal">1110</span>
+<span class="normal">1111</span>
+<span class="normal">1112</span>
+<span class="normal">1113</span>
+<span class="normal">1114</span>
+<span class="normal">1115</span>
+<span class="normal">1116</span>
+<span class="normal">1117</span>
+<span class="normal">1118</span>
+<span class="normal">1119</span>
+<span class="normal">1120</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rollback</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Roll back all changes and close sessions.</span>
 
 <span class="sd">    Raises:</span>
@@ -3334,27 +3380,74 @@ rolled back, and the UnitOfWork stays in progress.</p>
 domain's when <code>domain</code> is None.</p>
 
 
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.TransactionError">TransactionError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If this UnitOfWork started in a domain other than
+that one. No session is opened. A UnitOfWork started with no
+domain context does not raise, and neither does a call with no
+<code>domain</code> and no active domain.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1114</span>
-<span class="normal">1115</span>
-<span class="normal">1116</span>
-<span class="normal">1117</span>
-<span class="normal">1118</span>
-<span class="normal">1119</span>
-<span class="normal">1120</span>
-<span class="normal">1121</span>
-<span class="normal">1122</span>
-<span class="normal">1123</span>
-<span class="normal">1124</span>
-<span class="normal">1125</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_session</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1135</span>
+<span class="normal">1136</span>
+<span class="normal">1137</span>
+<span class="normal">1138</span>
+<span class="normal">1139</span>
+<span class="normal">1140</span>
+<span class="normal">1141</span>
+<span class="normal">1142</span>
+<span class="normal">1143</span>
+<span class="normal">1144</span>
+<span class="normal">1145</span>
+<span class="normal">1146</span>
+<span class="normal">1147</span>
+<span class="normal">1148</span>
+<span class="normal">1149</span>
+<span class="normal">1150</span>
+<span class="normal">1151</span>
+<span class="normal">1152</span>
+<span class="normal">1153</span>
+<span class="normal">1154</span>
+<span class="normal">1155</span>
+<span class="normal">1156</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_session</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">provider_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">domain</span><span class="p">:</span> <span class="s2">"Domain | None"</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SessionProtocol"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the session for ``provider_name``, opening one on first use.</span>
 
 <span class="sd">    A new session comes from ``domain``'s provider, or from the active</span>
 <span class="sd">    domain's when ``domain`` is None.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        TransactionError: If this UnitOfWork started in a domain other than</span>
+<span class="sd">            that one. No session is opened. A UnitOfWork started with no</span>
+<span class="sd">            domain context does not raise, and neither does a call with no</span>
+<span class="sd">            ``domain`` and no active domain.</span>
 <span class="sd">    """</span>
+    <span class="c1"># ``current_domain`` is a proxy, and the check compares domains by identity.</span>
+    <span class="k">if</span> <span class="n">domain</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">domain</span> <span class="ow">is</span> <span class="n">current_domain</span><span class="p">:</span>
+        <span class="n">domain</span> <span class="o">=</span> <span class="n">_quiet_find_domain</span><span class="p">()</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_reject_work_of</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">provider_name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="p">:</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="p">[</span><span class="n">provider_name</span><span class="p">]</span>
     <span class="k">else</span><span class="p">:</span>
@@ -3385,15 +3478,15 @@ domain's when <code>domain</code> is None.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/unit_of_work.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1172</span>
-<span class="normal">1173</span>
-<span class="normal">1174</span>
-<span class="normal">1175</span>
-<span class="normal">1176</span>
-<span class="normal">1177</span>
-<span class="normal">1178</span>
-<span class="normal">1179</span>
-<span class="normal">1180</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_message</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1203</span>
+<span class="normal">1204</span>
+<span class="normal">1205</span>
+<span class="normal">1206</span>
+<span class="normal">1207</span>
+<span class="normal">1208</span>
+<span class="normal">1209</span>
+<span class="normal">1210</span>
+<span class="normal">1211</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register_message</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">stream</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">broker_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Queue ``message`` for publishing on ``stream`` after the commit.</span>

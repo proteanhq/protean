@@ -2340,6 +2340,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-unit-of-work-holds-the-work-of-one-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Unit of Work holds the work of one domain
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#why-joining-not-independent-inner-transactions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4861,6 +4872,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-unit-of-work-holds-the-work-of-one-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Unit of Work holds the work of one domain
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#why-joining-not-independent-inner-transactions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5101,7 +5123,7 @@ UoW for you:</p>
 <tr>
 <td><code>@use_case</code> on application service methods</td>
 <td>Yes</td>
-<td>Runs inside a UoW. If one is already active (for example the service is called from a command handler), it joins that one instead of opening its own (see <a href="#nested-units-of-work">Nested Units of Work</a>).</td>
+<td>Runs inside a UoW. If one of the same domain is already active (for example the service is called from a command handler), it joins that one instead of opening its own (see <a href="#nested-units-of-work">Nested Units of Work</a>).</td>
 </tr>
 <tr>
 <td><code>repository.add()</code> outside a handler</td>
@@ -5112,8 +5134,8 @@ UoW for you:</p>
 </table>
 <p>Each top-level handler invocation runs in its own UoW, so one handler failure
 cannot corrupt another handler's changes. A UoW opened <em>inside</em> an already-active
-one is different: it joins the outer transaction rather than getting its own (see
-<a href="#nested-units-of-work">Nested Units of Work</a>).</p>
+one of the same domain is different: it joins the outer transaction rather than
+getting its own (see <a href="#nested-units-of-work">Nested Units of Work</a>).</p>
 <h3 id="when-the-transaction-actually-opens">When the transaction actually opens</h3>
 <p>A Unit of Work opens no session when it starts. The session, and on a relational
 provider the real <code>BEGIN</code>, appears at the <strong>first repository access</strong>. An
@@ -5191,12 +5213,12 @@ variable:</p>
 </code></pre></div>
 <p>This is a thread-local proxy backed by a context stack. The outermost <code>start()</code>
 (or <code>__enter__</code>) pushes its UoW onto the stack, and its <code>commit()</code> or <code>rollback()</code>
-pops it off. A nested UoW (one started while another is active) does not push
-onto the stack: it joins the outermost UoW, so <code>current_uow</code> keeps pointing at
-that one (see <a href="#nested-units-of-work">Nested Units of Work</a>).</p>
+pops it off. A nested UoW (one started while another of the same domain is
+active) does not push onto the stack: it joins the outermost UoW, so
+<code>current_uow</code> keeps pointing at that one (see <a href="#nested-units-of-work">Nested Units of Work</a>).</p>
 <h2 id="nested-units-of-work">Nested Units of Work</h2>
-<p>When you start a UnitOfWork while another is already active on the same
-context, the new UnitOfWork takes part in the outer one and opens no
+<p>When you start a UnitOfWork while another of the same domain is already active
+on the same context, the new UnitOfWork takes part in the outer one and opens no
 transaction of its own. Protean does not use savepoints, so the nested UoW
 joins the outermost UoW. It does not push onto the context stack, so every
 write, read, and event routes to the outermost UoW, and only that UoW commits
@@ -5214,6 +5236,30 @@ or rolls back. A nested rollback rolls back the whole transaction.</p>
 application service (<code>@use_case</code>) inside its UoW. The application service then
 joins the handler's transaction and does not commit independently. That is
 intended, so the whole use case stays atomic.</p>
+<h3 id="a-unit-of-work-holds-the-work-of-one-domain">A Unit of Work holds the work of one domain</h3>
+<p>Inside an open Unit of Work of one domain, starting a Unit of Work under
+another domain's context raises <code>TransactionError</code>. A read or write that joins
+the open Unit of Work through a repository of the other domain raises the same
+error.</p>
+<p>A DAO from <code>outside_uow()</code> uses a session of its own, so it can read and write
+an aggregate of the other domain that has no <code>HasOne</code> or <code>HasMany</code> field. An
+aggregate that has such a field and is not event-sourced reads its stored
+children through the open Unit of Work when it is built or loaded. That read
+raises <code>TransactionError</code>. A <code>HasMany</code> field reads nothing when the constructor
+receives its children.</p>
+<p>Run each domain's work in its own domain context, one Unit of Work after the
+other:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">with</span> <span class="n">sales</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+        <span class="n">sales</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+
+<span class="k">with</span> <span class="n">billing</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+        <span class="n">billing</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Invoice</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">invoice</span><span class="p">)</span>
+</code></pre></div>
+<p>Each Unit of Work is its own transaction. When the second one fails, the first
+one stays committed.</p>
 <h3 id="why-joining-not-independent-inner-transactions">Why joining, not independent inner transactions</h3>
 <p>A nested Unit of Work cannot commit or roll back on its own, and
 <a href="../../../adr/0027-unit-of-work-is-a-real-transaction/">ADR-0027</a> gives the
@@ -5439,9 +5485,9 @@ in a handler resolve this way without any manual intervention.</p>
 <p>A handler that runs inside an outer <code>UnitOfWork</code> does not retry. This happens
 when another handler or an application service processes a command
 synchronously, or when your code opens a <code>UnitOfWork</code> around
-<code>domain.process()</code>. The handler's <code>UnitOfWork</code> joins the outer one, so the
-failed attempt has already marked the outer transaction for rollback. The
-conflict propagates instead. When the outermost caller is a <code>@handle</code> handler
+<code>domain.process()</code>. The handler's <code>UnitOfWork</code> joins the outer one of the same
+domain, so the failed attempt has already marked the outer transaction for
+rollback. The conflict propagates instead. When the outermost caller is a <code>@handle</code> handler
 with version retry on, that handler re-runs the whole chain in a fresh
 <code>UnitOfWork</code>. An application service, a process manager or your own
 <code>UnitOfWork</code> has no retry, so its caller receives the <code>ExpectedVersionError</code>.

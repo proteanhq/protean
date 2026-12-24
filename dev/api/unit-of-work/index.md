@@ -18,13 +18,15 @@ with UnitOfWork():
 
 Command handlers and the `@use_case` decorator run inside a UnitOfWork of their own, so an explicit one usually appears only in application services and scripts.
 
-A UnitOfWork started while another is active on the same context joins the outermost one. Every write, read and event goes to the outermost UnitOfWork, and only that one commits or rolls back. A rollback in a nested UnitOfWork rolls back the whole transaction. There are no savepoints. An inner UnitOfWork cannot commit on its own. A commit of the outermost UnitOfWork then rolls back and raises. It raises the exception that failed the nested UnitOfWork, or `TransactionError` when the nested one called `rollback()` without an exception. To coordinate several aggregates, use domain events. Events reach the outbox in the same commit. The outbox delivers them only after the transaction commits (ADR-0015).
+A UnitOfWork started while another of the same domain is active on the same context joins the outermost one. Every write, read and event goes to the outermost UnitOfWork, and only that one commits or rolls back. A rollback in a nested UnitOfWork rolls back the whole transaction. There are no savepoints. An inner UnitOfWork cannot commit on its own. A commit of the outermost UnitOfWork then rolls back and raises. It raises the exception that failed the nested UnitOfWork, or `TransactionError` when the nested one called `rollback()` without an exception. To coordinate several aggregates, use domain events. Events reach the outbox in the same commit. The outbox delivers them only after the transaction commits (ADR-0015).
 
 Within one transaction, a second read of an aggregate returns the instance already loaded. On commit, the events raised on aggregates saved through `add()` are written to the outbox and dispatched to brokers and the event store. Events raised on an aggregate that was only read are not persisted. The commit also writes an outbox row for each command submitted inside the block that the server reads from the broker. A rollback drops these rows.
 
 In a domain with `command_processing = "sync"`, `domain.process(command, asynchronous=True)` inside the block stores the command at once. The command is handled after the block commits, in its own UnitOfWork. A `sql` event store that shares the `default` database stores it at the commit instead. A rollback then discards it. The deferred commands run in the order they were processed, after the sync event handlers of this commit. When this UnitOfWork commits inside a sync event handler, its events wait for the dispatch already running. Its deferred commands then run before the handlers of those events. A command that a sync event handler defers belongs to the handler's own UnitOfWork. It runs before the deferred commands of the UnitOfWork that raised the event. A rollback means they never run.
 
 `commit()` and `rollback()` run under the domain context the UnitOfWork started in, and raise `TransactionError` under another domain's context.
+
+A UnitOfWork holds the work of one domain. While it is active, starting a UnitOfWork under another domain's context raises `TransactionError`, and so does a read or write through another domain's repository.
 
 Source code in `src/protean/core/unit_of_work.py`
 
@@ -56,9 +58,9 @@ def __init__(self) -> None:
     # transaction writes to once another domain's context is pushed.
     self._started_in: Domain | None = None
 
-    # ``_nested`` marks a UnitOfWork started while another is active on this
-    # context. Such a UnitOfWork joins the outer transaction (see
-    # ``start``). A nested rollback sets ``_rollback_only`` on the outermost
+    # ``_nested`` marks a UnitOfWork started while another of the same domain
+    # is active on this context. Such a UnitOfWork joins the outer
+    # transaction (see ``start``). A nested rollback sets ``_rollback_only`` on the outermost
     # UnitOfWork, and the whole transaction then rolls back.
     # ``_rollback_cause`` keeps the first exception that failed a nested
     # UnitOfWork. The outermost commit raises it for the caller.
@@ -142,7 +144,11 @@ Begin the transaction and push this UnitOfWork onto the context stack.
 
 Opens no session and no database connection. The session, and on SQLAlchemy the `BEGIN`, starts at the first repository access. A handler method that reaches no repository runs no transaction and holds no pooled connection (see ADR-0031).
 
-When another UnitOfWork is already active on this context, this one joins it and is not pushed onto the stack. `current_uow` stays the outermost UnitOfWork, and this one's `commit` and `rollback` defer to it.
+When another UnitOfWork of the same domain is already active on this context, this one joins it and is not pushed onto the stack. `current_uow` stays the outermost UnitOfWork, and this one's `commit` and `rollback` defer to it.
+
+| RAISES             | DESCRIPTION                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `TransactionError` | If the active UnitOfWork started in another domain. This UnitOfWork does not start. |
 
 Source code in `src/protean/core/unit_of_work.py`
 
@@ -155,22 +161,31 @@ def start(self) -> None:
     handler method that reaches no repository runs no transaction and holds
     no pooled connection (see ADR-0031).
 
-    When another UnitOfWork is already active on this context, this one
-    joins it and is not pushed onto the stack. ``current_uow`` stays the
+    When another UnitOfWork of the same domain is already active on this
+    context, this one joins it and is not pushed onto the stack. ``current_uow`` stays the
     outermost UnitOfWork, and this one's ``commit`` and ``rollback`` defer
     to it.
+
+    Raises:
+        TransactionError: If the active UnitOfWork started in another
+            domain. This UnitOfWork does not start.
     """
+    outermost = _uow_stack.top
+    if outermost is not None:
+        outermost._reject_work_of(_quiet_find_domain())
+
     # A UnitOfWork can be reused. Every start sets these flags again.
     # Without the reset, a UnitOfWork used as nested and then reused as the
     # outermost would keep ``_nested=True``. Its commit would then drop the
     # transaction, and the UnitOfWork would stay on the context stack.
-    self._nested = _uow_stack.top is not None
+    self._nested = outermost is not None
     self._rollback_only = False
     self._rollback_cause = None
     self._dropped_rows = set()
     self._in_progress = True
 
-    if self._nested:
+    if outermost is not None:
+        self._started_in = outermost._started_in
         return
 
     self._transaction = object()
@@ -369,6 +384,10 @@ Return the session for `provider_name`, opening one on first use.
 
 A new session comes from `domain`'s provider, or from the active domain's when `domain` is None.
 
+| RAISES             | DESCRIPTION                                                                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TransactionError` | If this UnitOfWork started in a domain other than that one. No session is opened. A UnitOfWork started with no domain context does not raise, and neither does a call with no domain and no active domain. |
+
 Source code in `src/protean/core/unit_of_work.py`
 
 ```
@@ -379,7 +398,17 @@ def get_session(
 
     A new session comes from ``domain``'s provider, or from the active
     domain's when ``domain`` is None.
+
+    Raises:
+        TransactionError: If this UnitOfWork started in a domain other than
+            that one. No session is opened. A UnitOfWork started with no
+            domain context does not raise, and neither does a call with no
+            ``domain`` and no active domain.
     """
+    # ``current_domain`` is a proxy, and the check compares domains by identity.
+    if domain is None or domain is current_domain:
+        domain = _quiet_find_domain()
+    self._reject_work_of(domain)
     if provider_name in self._sessions:
         return self._sessions[provider_name]
     else:

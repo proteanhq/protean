@@ -6589,7 +6589,6 @@ Protean raises it in these cases:</p>
 <li>Code changes an identifier that is already set.</li>
 <li>An aggregate raises an event before the database has assigned its identifier.</li>
 <li>Code commits or rolls back a Unit of Work that is not in progress.</li>
-<li>The SQL event store cannot join or repeat a Unit of Work's transaction.</li>
 </ul>
 <p><strong>What to do:</strong> Correct the calling code. The message names the operation.</p>
 <h3 id="insufficientdataerror"><code>InsufficientDataError</code></h3>
@@ -6631,14 +6630,33 @@ describes.</p>
 <ul>
 <li>The database commit fails for a reason other than a version conflict.</li>
 <li>A nested Unit of Work called <code>rollback()</code> without an exception.</li>
-<li>Another domain's context is active.</li>
+<li>The outermost Unit of Work commits under the context of a domain other than
+  the one it started in.</li>
+<li>Code commits a Unit of Work again after a failed commit in which the SQL event
+  store wrote its messages.</li>
 <li>After the commit, publishing to a broker, a synchronous event handler or a
   deferred command fails.</li>
 </ul>
-<p><strong>What to do:</strong> Read <code>__cause__</code> for the original error. Check what is stored
-before you retry, because a retry can apply the changes twice. In the last case
-the changes are already stored. When a Unit of Work writes to several
-databases, one can commit before another fails.</p>
+<p><code>UnitOfWork.rollback()</code> raises it when the outermost Unit of Work rolls back
+under the context of a domain other than the one it started in.</p>
+<p>Work of a second domain raises it in these cases:</p>
+<ul>
+<li>A Unit of Work starts under one domain's context inside an open Unit of Work
+  of another domain.</li>
+<li>A repository of one domain reads or writes inside an open Unit of Work of
+  another domain.</li>
+<li><code>add()</code> runs with no Unit of Work open, on a repository of a domain other than
+  the active one.</li>
+<li>A projection rebuild of one domain runs inside an open Unit of Work of another
+  domain.</li>
+</ul>
+<p><strong>What to do:</strong> For a failed commit, read <code>__cause__</code> for the original error.
+Check what is stored before you retry, because a retry can apply the changes
+twice. When publishing, a synchronous event handler or a deferred command
+failed, the changes are already stored. When a Unit of Work writes to several
+databases, one can commit before another fails. For work of a second domain, run
+<a href="../../guides/change-state/unit-of-work/#a-unit-of-work-holds-the-work-of-one-domain">each domain's work in its own domain context</a>,
+one Unit of Work after the other.</p>
 <h2 id="infrastructure">Infrastructure</h2>
 <h3 id="databaseerror"><code>DatabaseError</code></h3>
 <p><strong>What raises it:</strong> The Elasticsearch adapter, when a request fails, and the

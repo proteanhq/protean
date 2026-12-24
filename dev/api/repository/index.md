@@ -177,9 +177,10 @@ Inside an active Unit of Work, the changes are written in its transaction and co
 | ------- | ------------------- |
 | `Any`   | The item passed in. |
 
-| RAISES                | DESCRIPTION                                                             |
-| --------------------- | ----------------------------------------------------------------------- |
-| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. No row is written. |
+| RAISES                | DESCRIPTION                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | The aggregate is inside an open atomic_change block. No row is written.                                                             |
+| `TransactionError`    | The active Unit of Work started in another domain, or no Unit of Work is active and another domain's context is. No row is written. |
 
 Source code in `src/protean/core/repository.py`
 
@@ -197,6 +198,9 @@ def add(self, item: Any) -> Any:
     Raises:
         IncorrectUsageError: The aggregate is inside an open
             ``atomic_change`` block. No row is written.
+        TransactionError: The active Unit of Work started in another
+            domain, or no Unit of Work is active and another domain's
+            context is. No row is written.
     """
     if has_domain_context():
         g._access_log_repo_saves = getattr(g, "_access_log_repo_saves", 0) + 1

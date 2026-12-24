@@ -108,7 +108,7 @@ class UserPreferences(Aggregate):
         )
 ```
 
-The application service implements a retry loop. If a version conflict occurs, the operation is safe to retry because each change is independent and idempotent: setting the theme to "dark" produces the same result regardless of how many times it runs. Each attempt runs in its own `UnitOfWork`. A conflict with a concurrent write can surface when the unit of work commits, so the `except` clause sits outside the `with` block. Call the service outside any other unit of work. Inside one, each attempt joins the outer unit of work, and the conflict surfaces at the outer commit with no retry.
+The application service implements a retry loop. If a version conflict occurs, the operation is safe to retry because each change is independent and idempotent: setting the theme to "dark" produces the same result regardless of how many times it runs. Each attempt runs in its own `UnitOfWork`. A conflict with a concurrent write can surface when the unit of work commits, so the `except` clause sits outside the `with` block. Call the service outside any other unit of work. Inside one of the same domain, each attempt joins the outer unit of work, and the conflict surfaces at the outer commit with no retry. Inside one of another domain, the first attempt raises `TransactionError`.
 
 ```
 MAX_RETRIES = 3

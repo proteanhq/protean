@@ -6052,10 +6052,15 @@ providers we will:</p>
 <li>Have each UoW own a single real <code>BEGIN ... COMMIT/ROLLBACK</code>, so every write
   (parent, child, auto-increment, and outbox message) is deferred within that
   transaction and committed or rolled back as one unit.</li>
-<li>Make a nested UnitOfWork (one started while another is active on the same
-  context) join the outermost transaction rather than open its own. There are no
-  savepoints, so it does not push onto the context stack and its commit/rollback
-  defer to the outermost UoW; a nested rollback dooms the whole transaction.</li>
+<li>Make a nested UnitOfWork (one started while another of the same domain is
+  active on the same context) join the outermost transaction rather than open its
+  own. There are no savepoints, so it does not push onto the context stack and
+  its commit/rollback defer to the outermost UoW; a nested rollback dooms the
+  whole transaction.
+  <em>Amended (December 2026, #2777): the words "of the same domain" were added. A
+  UnitOfWork started under another domain's context raises <code>TransactionError</code>,
+  because a session shared by two domains can write a row to the wrong domain's
+  database.</em></li>
 </ul>
 <p>With the UoW as a real transaction, each guarantee comes from the database:</p>
 <ul>

@@ -4304,6 +4304,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-unit-of-work-refuses-the-work-of-another-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Unit of Work refuses the work of another domain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7488,6 +7499,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-unit-of-work-refuses-the-work-of-another-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A Unit of Work refuses the work of another domain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7644,6 +7666,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-str-or-collection-field-refuses-an-empty-value">A <code>str</code> or collection field refuses an empty value</a></li>
 <li><a href="#event-handler-and-projector-categories-get-the-domain-prefix">Event handler and projector categories get the domain prefix</a></li>
 <li><a href="#elasticsearch-prefixes-a-database-models-schema_name">Elasticsearch prefixes a database model's <code>schema_name</code></a></li>
+<li><a href="#a-unit-of-work-refuses-the-work-of-another-domain">A Unit of Work refuses the work of another domain</a></li>
 </ul>
 </li>
 <li><strong>Check the change tables.</strong> Each row under <a href="#changes">Changes</a> names what
@@ -10771,6 +10794,66 @@ keeps that name as given, with no prefix.</p>
 <li>Keep the old index. Declare an inner <code>Index</code> class on an <code>ElasticsearchModel</code>
    with <code>name = "customer_index"</code> in place of <code>schema_name</code>.</li>
 </ol>
+<hr />
+<h2 id="a-unit-of-work-refuses-the-work-of-another-domain">A Unit of Work refuses the work of another domain</h2>
+<p>A Unit of Work started under one domain's context joined an open Unit of Work of
+another domain. Both domains' repositories then shared one database session per
+provider name, and a row could land in the other domain's database.</p>
+<p><code>TransactionError</code> is now raised in these cases:</p>
+<ul>
+<li>A Unit of Work starts under one domain's context inside an open Unit of Work
+  of another domain.</li>
+<li>A repository of one domain reads or writes inside an open Unit of Work of
+  another domain. Event-sourced and projection repositories raise too.</li>
+<li><code>add()</code> runs with no Unit of Work open, on a repository of a domain other than
+  the active one. <code>add()</code> starts its Unit of Work in the active domain.</li>
+<li>An aggregate that is not event-sourced reads the stored children of a <code>HasOne</code>
+  or <code>HasMany</code> field inside an open Unit of Work of another domain. The aggregate
+  reads them when it is built or loaded, also when a DAO from <code>outside_uow()</code>
+  loads it. A <code>HasMany</code> field reads nothing when the constructor receives its
+  children.</li>
+<li><code>rebuild_projection()</code> or <code>rebuild_all_projections()</code> of one domain runs inside
+  an open Unit of Work of another domain.</li>
+<li>A synchronous event handler of one domain sends a synchronous command under
+  another domain's context. In 0.18 the command's rows went to the right
+  database when the event handler had used no repository of its own domain. The
+  event handler runs after the commit, so the first domain's rows are already
+  stored when the error is raised.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">with</span> <span class="n">sales</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+        <span class="n">sales</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">billing</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+            <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+                <span class="n">billing</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Invoice</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">invoice</span><span class="p">)</span>
+<span class="c1"># TransactionError: Domain 'Billing' cannot work inside a UnitOfWork started in</span>
+<span class="c1"># domain 'Sales'. Run each domain's work in its own domain context, outside the</span>
+<span class="c1"># other domain's UnitOfWork.</span>
+</code></pre></div>
+<p>End the first domain's Unit of Work before the second domain's work starts:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">with</span> <span class="n">sales</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+        <span class="n">sales</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+
+<span class="k">with</span> <span class="n">billing</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+        <span class="n">billing</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Invoice</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">invoice</span><span class="p">)</span>
+</code></pre></div>
+<p>The two Units of Work are separate transactions. When the second one fails, the
+first one stays committed.</p>
+<p>The Unit of Work of a command handler or an event handler starts in the active
+domain. Move the other domain's work out of the handler. Nested Units of Work of
+one domain still join the outermost one.</p>
+<p>A synchronous command is stored in its domain's event store before its handler's
+Unit of Work starts. When that Unit of Work raises <code>TransactionError</code>, the stored
+command stays there, and no handler runs it later. Send the command again outside
+the other domain's Unit of Work.</p>
+<p>Rows and events written before the upgrade stay where they are. If your code ran
+one of these cases, look in each domain's database for rows of the other domain.
+Events of an event-sourced aggregate could go to the other domain's event store,
+so look there too.</p>
 <hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>

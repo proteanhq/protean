@@ -45,7 +45,6 @@ The public exceptions of Protean are in `protean.exceptions`. Each one except `P
 - Code changes an identifier that is already set.
 - An aggregate raises an event before the database has assigned its identifier.
 - Code commits or rolls back a Unit of Work that is not in progress.
-- The SQL event store cannot join or repeat a Unit of Work's transaction.
 
 **What to do:** Correct the calling code. The message names the operation.
 
@@ -95,10 +94,20 @@ The public exceptions of Protean are in `protean.exceptions`. Each one except `P
 
 - The database commit fails for a reason other than a version conflict.
 - A nested Unit of Work called `rollback()` without an exception.
-- Another domain's context is active.
+- The outermost Unit of Work commits under the context of a domain other than the one it started in.
+- Code commits a Unit of Work again after a failed commit in which the SQL event store wrote its messages.
 - After the commit, publishing to a broker, a synchronous event handler or a deferred command fails.
 
-**What to do:** Read `__cause__` for the original error. Check what is stored before you retry, because a retry can apply the changes twice. In the last case the changes are already stored. When a Unit of Work writes to several databases, one can commit before another fails.
+`UnitOfWork.rollback()` raises it when the outermost Unit of Work rolls back under the context of a domain other than the one it started in.
+
+Work of a second domain raises it in these cases:
+
+- A Unit of Work starts under one domain's context inside an open Unit of Work of another domain.
+- A repository of one domain reads or writes inside an open Unit of Work of another domain.
+- `add()` runs with no Unit of Work open, on a repository of a domain other than the active one.
+- A projection rebuild of one domain runs inside an open Unit of Work of another domain.
+
+**What to do:** For a failed commit, read `__cause__` for the original error. Check what is stored before you retry, because a retry can apply the changes twice. When publishing, a synchronous event handler or a deferred command failed, the changes are already stored. When a Unit of Work writes to several databases, one can commit before another fails. For work of a second domain, run [each domain's work in its own domain context](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#a-unit-of-work-holds-the-work-of-one-domain), one Unit of Work after the other.
 
 ## Infrastructure
 

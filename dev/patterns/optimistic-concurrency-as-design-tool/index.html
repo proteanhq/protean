@@ -3551,8 +3551,9 @@ idempotent: setting the theme to "dark" produces the same result regardless of
 how many times it runs. Each attempt runs in its own <code>UnitOfWork</code>. A conflict
 with a concurrent write can surface when the unit of work commits, so the
 <code>except</code> clause sits outside the <code>with</code> block. Call the service outside any
-other unit of work. Inside one, each attempt joins the outer unit of work, and
-the conflict surfaces at the outer commit with no retry.</p>
+other unit of work. Inside one of the same domain, each attempt joins the outer
+unit of work, and the conflict surfaces at the outer commit with no retry.
+Inside one of another domain, the first attempt raises <code>TransactionError</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="n">MAX_RETRIES</span> <span class="o">=</span> <span class="mi">3</span>
 
 

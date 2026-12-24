@@ -6385,16 +6385,15 @@ When a commit fails after the store inserted its messages, a second
 <code>commit()</code> on the same Unit of Work raises <code>TransactionError</code>. Roll the Unit
 of Work back and run it again.</p>
 <p>The store joins only a Unit of Work started in its own domain. Inside a Unit
-of Work of another domain, it writes each message at once and returns the
-position. When a repository of another domain opens the Unit of Work's
-<code>default</code> session first, a read by the store raises <code>InvalidOperationError</code>
-and the commit raises <code>TransactionError</code>, so the store never writes to the
-other domain's database.
+of Work of another domain, it writes each message to its own database at once
+and returns the position. A read or write through a repository of the store's
+domain raises <code>TransactionError</code> there.
 <code>domain.process()</code> returns <code>None</code> for an asynchronous command it sends inside
-a Unit of Work, and records the command's idempotency key after the commit.
+a Unit of Work of its own domain, and records the command's idempotency key
+after the commit.
 Outside a Unit of Work, the store writes at once and returns the position.</p>
-<p>Snapshots and reads inside a Unit of Work run on its connection, so a
-snapshot write rolls back with it. Outside a Unit of Work they run on a
+<p>Snapshots and reads inside a Unit of Work of the store's domain run on its
+connection, so a snapshot write rolls back with it. Outside one, they run on a
 connection of their own from the <code>default</code> pool.</p>
 <p>On a shared SQLite file the store turns on WAL mode, sets a 5 second busy
 timeout and starts every transaction on the file with <code>BEGIN IMMEDIATE</code>,

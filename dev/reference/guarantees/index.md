@@ -63,7 +63,7 @@ For queue-style claiming, such as the outbox, every backend claims each row once
 - **Child entities**: Children are not versioned on their own. Editing, adding or removing a child advances the root's `_version`, so two concurrent saves that change different children of one aggregate conflict.
 - **Elasticsearch**: Has no transactions. Each write takes effect at once and is not rolled back, so other readers still see the writes of a rolled-back Unit of Work. A lost claim race surfaces as a version conflict, so Elasticsearch is not recommended as a claim store.
 - **Memory**: A single-process test and development store, with no cross-process coordination.
-- **Nested Units of Work**: A Unit of Work started inside another joins the outer transaction. There are no savepoints, so a nested rollback rolls back the whole transaction. This holds on every adapter.
+- **Nested Units of Work**: A Unit of Work started inside another of the same domain joins the outer transaction. There are no savepoints, so a nested rollback rolls back the whole transaction. This holds on every adapter.
 - **Ordering**: Without sort keys, SQLAlchemy appends `ORDER BY <pk> ASC` and Memory keeps insertion order. Neither is part of the contract. Pass `order_by`. A projection query with no `order_by()` call sorts by the `order_by` option of the projection.
 
 How this holds
