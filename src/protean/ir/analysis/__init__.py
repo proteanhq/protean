@@ -37,6 +37,7 @@ from protean.ir.analysis.symbols import SymbolResolver
 from protean.ir.analysis.view import (
     AsynchronousArgument,
     BehavioralView,
+    ExternalCall,
     FilterCallSite,
     ProcessCall,
     RepositoryWrite,
@@ -56,6 +57,7 @@ __all__ = [
     "DefKind",
     "Definition",
     "ElementIndex",
+    "ExternalCall",
     "FactCatalog",
     "FilterCallSite",
     "MethodEntry",

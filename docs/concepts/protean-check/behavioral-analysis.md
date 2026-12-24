@@ -53,9 +53,12 @@ A diagnostic rule receives the view the way it receives the IR: as `self.view`,
 a lazily-built property on the builder. Every rule is a `_diagnose_*(self, ir)`
 method that appends findings to `self._diagnostics`. Besides the three query
 families, the view has helper methods: `filter_call_sites(cls)`,
-`repository_writes(cls)`, `repository_write_pairs(cls)` and
-`process_calls(cls)`. `repository_write_pairs(cls)` returns method names mapped
-to pairs of writes that can share one normal run. `filter_call_sites` lists a
+`repository_writes(cls)`, `repository_write_pairs(cls)`,
+`external_calls_after_persist(cls)` and `process_calls(cls)`.
+`repository_write_pairs(cls)` returns method names mapped to pairs of writes
+that can share one normal run. `external_calls_after_persist(cls)` returns
+method names mapped to the I/O calls that a run reaches after a
+`repository_for(...)` call. `filter_call_sites` lists a
 repository's `filter` call-sites and the fields each call filters on:
 
 ```python

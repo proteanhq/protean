@@ -7,7 +7,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
-from protean.ir.analysis._repository_write_pairs import find_write_pairs
+from protean.ir.analysis._repository_write_pairs import (
+    find_calls_after,
+    find_write_pairs,
+)
 from protean.ir.analysis.dataflow import DataflowAnalyzer
 from protean.ir.analysis.element_index import ElementIndex
 from protean.ir.analysis.facts import FactCatalog, ReceiverRole, SourceLocation
@@ -18,9 +21,10 @@ from protean.ir.analysis.symbols import (
     SymbolResolver,
     definition_expressions,
 )
+from protean.ir.constants import is_external_io_call, is_persistence_call
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
     from protean.domain import Domain
     from protean.ir.analysis.dataflow import MethodFlow
@@ -107,6 +111,24 @@ class RepositoryWrite:
         return f"<RepositoryWrite {self.method_name} {self.element_fqn}>"
 
 
+@dataclass(frozen=True, slots=True)
+class ExternalCall:
+    """One call into a known I/O library inside an element's method.
+
+    :meth:`BehavioralView.external_calls_after_persist` builds it.
+    """
+
+    #: The name of the element method the call is written in.
+    method_name: str
+    #: The FQN the callee resolves to, such as ``httpx.post``.
+    callee_fqn: str
+    location: SourceLocation
+
+    @override
+    def __repr__(self) -> str:
+        return f"<ExternalCall {self.method_name} {self.callee_fqn}>"
+
+
 class AsynchronousArgument(StrEnum):
     """What a ``process()`` call passes for ``asynchronous``.
 
@@ -171,16 +193,17 @@ class BehavioralView:
     - Fail open. For an element with no source, the queries return empty
       methods, empty facts, empty call lists and an empty :class:`MethodFlow`.
       They never raise. Most queries delegate to a layer that fails open.
-      :meth:`repository_writes`, :meth:`repository_write_pairs` and
-      :meth:`process_calls` also walk the method AST in the view. They read a
-      file path only through the provider's
-      ``origin``, which fails open too.
+      :meth:`repository_writes`, :meth:`repository_write_pairs`,
+      :meth:`external_calls_after_persist` and :meth:`process_calls` also walk
+      the method AST in the view. They read a file path only through the
+      provider's ``origin``, which fails open too.
     - Deterministic. A query that delegates to a layer keeps that layer's order.
       Methods and facts come in name order. Facts within a method come in
       ``(line, col)`` order. :meth:`filter_call_sites` returns methods in name
       order and the call sites within a method in source order.
-      :meth:`repository_writes`, :meth:`repository_write_pairs` and
-      :meth:`process_calls` read the method bodies themselves. They return
+      :meth:`repository_writes`, :meth:`repository_write_pairs`,
+      :meth:`external_calls_after_persist` and :meth:`process_calls` read the
+      method bodies themselves. They return
       methods in name order and sort the calls within a method into
       ``(line, col)`` order. Pairs follow the same source order.
     - Read-only. The view returns nodes and facts that belong to the provider's
@@ -340,14 +363,34 @@ class BehavioralView:
                 call = calls[(write.location.line, write.location.col)]
                 writes_by_call[call] = index
             scope = self._resolver.method_scope(entry.module, method.node)
-            suppressing_calls = frozenset(
-                call for call in body_calls if _stops_an_exception(scope, call)
+            pairs = find_write_pairs(
+                method.node, writes_by_call, _suppressing_calls(scope, body_calls)
             )
-            pairs = find_write_pairs(method.node, writes_by_call, suppressing_calls)
             result[method.name] = tuple(
                 (writes[first], writes[second]) for first, second in pairs
             )
         return result
+
+    def external_calls_after_persist(
+        self, cls: type
+    ) -> dict[str, tuple[ExternalCall, ...]]:
+        """Return the I/O calls that a run of each method reaches after a persist.
+
+        A persist is a call that :func:`~protean.ir.constants.is_persistence_call`
+        accepts, and an I/O call is one that
+        :func:`~protean.ir.constants.is_external_io_call` accepts, unless it
+        resolves to the registered name of a domain element. A run counts however
+        it ends. A method with no such I/O call is absent, and so is a method whose
+        nesting exceeds the analysis bound or the interpreter stack.
+        """
+        entry = self._index.element_class_entry(cls)
+        if entry is None:
+            return {}
+        calls_by_method = {
+            method.name: self._method_calls_after_persist(entry.module, method)
+            for method in entry.methods
+        }
+        return {name: calls for name, calls in calls_by_method.items() if calls}
 
     def process_calls(self, cls: type) -> tuple[ProcessCall, ...]:
         """Return every ``current_domain.process()`` call written in the methods of ``cls``.
@@ -395,6 +438,38 @@ class BehavioralView:
             for call in _calls_in_body(method.node):
                 yield entry.module, method, scope, flow, call
 
+    def _method_calls_after_persist(
+        self, module: str, method: MethodEntry
+    ) -> tuple[ExternalCall, ...]:
+        """Return the I/O calls that a run of one method reaches after a persist."""
+        scope = self._resolver.method_scope(module, method.node)
+        body_calls = _calls_in_body(method.node)
+        persists: list[ast.Call] = []
+        io_callees: dict[ast.Call, str] = {}
+        for call in body_calls:
+            callee_fqn = scope.resolve(call.func)
+            if is_persistence_call(callee_fqn):
+                persists.append(call)
+            elif (
+                callee_fqn is not None
+                and is_external_io_call(callee_fqn)
+                # An event named ``publish`` is built here, and nothing is sent.
+                and not self._resolver.is_domain_element(callee_fqn)
+            ):
+                io_callees[call] = callee_fqn
+        if not persists or not io_callees:
+            return ()
+        reached = find_calls_after(
+            method.node,
+            persists,
+            tuple(io_callees),
+            _suppressing_calls(scope, body_calls),
+        )
+        return tuple(
+            ExternalCall(method.name, io_callees[call], self._location(module, call))
+            for call in reached
+        )
+
     def _repository_for_element(
         self, scope: MethodScope, node: ast.expr | None
     ) -> str | None:
@@ -437,6 +512,13 @@ def _calls_in_body(method: FunctionNode) -> list[ast.Call]:
             calls.append(node)
         stack.extend(ast.iter_child_nodes(node))
     return sorted(calls, key=lambda call: (call.lineno, call.col_offset))
+
+
+def _suppressing_calls(
+    scope: MethodScope, calls: Iterable[ast.Call]
+) -> frozenset[ast.Call]:
+    """Return the ``contextlib.suppress`` calls among ``calls``."""
+    return frozenset(call for call in calls if _stops_an_exception(scope, call))
 
 
 def _stops_an_exception(scope: MethodScope, call: ast.Call) -> bool:

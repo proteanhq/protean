@@ -1,4 +1,7 @@
-"""Find repository writes that one normal run of a method can make together."""
+"""Find the calls that one run of a method can make together, and their order.
+
+A run is one path through the method body.
+"""
 
 from __future__ import annotations
 
@@ -24,9 +27,9 @@ class _AnalysisLimit(Exception):
 
 @dataclass(frozen=True, slots=True)
 class _State:
-    """Writes and unordered write pairs that may precede one program point."""
+    """Calls and ``(earlier, later)`` call pairs that may precede one program point."""
 
-    writes: frozenset[int] = frozenset()
+    calls: frozenset[int] = frozenset()
     pairs: frozenset[tuple[int, int]] = frozenset()
 
 
@@ -60,20 +63,60 @@ def find_write_pairs(
             for second in writes[index + 1 :]
         )
     normal = _join_states(flow.normal, flow.returned)
-    return () if normal is None else tuple(sorted(normal.pairs))
+    if normal is None:
+        return ()
+    # A loop makes two writes in both orders, and callers want each pair once.
+    return tuple(sorted({(min(pair), max(pair)) for pair in normal.pairs}))
+
+
+def find_calls_after(
+    method: FunctionNode,
+    first_calls: Sequence[ast.Call],
+    later_calls: Sequence[ast.Call],
+    suppressing_calls: frozenset[ast.Call] = frozenset(),
+) -> tuple[ast.Call, ...]:
+    """Return the ``later_calls`` that some run reaches after one of ``first_calls``.
+
+    A run counts however it ends. It also counts when it never ends, as in a
+    ``finally`` block that loops forever. The result keeps the order of
+    ``later_calls``. It is empty when nesting exceeds the walk's bound or the
+    interpreter stack. ``suppressing_calls`` holds the
+    ``contextlib.suppress(...)`` calls of the method.
+    """
+    calls = (*first_calls, *later_calls)
+    index_by_call = {call: index for index, call in enumerate(calls)}
+    first_later = len(first_calls)
+    walker = _RunWalker(
+        index_by_call, suppressing_calls, earlier_calls=frozenset(range(first_later))
+    )
+    try:
+        walker.walk(method)
+    except (_AnalysisLimit, RecursionError):
+        return ()
+    reached = {later for _, later in walker.reached_pairs if later >= first_later}
+    return tuple(calls[index] for index in sorted(reached))
 
 
 class _RunWalker:
-    """Perform a forward may-analysis of one method body."""
+    """Perform a forward may-analysis of one method body.
+
+    ``earlier_calls`` limits the calls that can come first in a pair. ``None``
+    allows every call.
+    """
 
     def __init__(
         self,
-        writes_by_call: dict[ast.Call, int],
+        index_by_call: dict[ast.Call, int],
         suppressing_calls: frozenset[ast.Call] = frozenset(),
+        earlier_calls: frozenset[int] | None = None,
     ) -> None:
-        self._writes_by_call = writes_by_call
+        self._index_by_call = index_by_call
         self._suppressing_calls = suppressing_calls
+        self._earlier_calls = earlier_calls
         self._depth = 0
+        #: Every pair a run makes, including a run that never leaves the method.
+        self.reached_pairs: set[tuple[int, int]] = set()
+        self._reached_calls: set[int] = set()
 
     def walk(self, method: FunctionNode) -> _Flow:
         return self._walk_block(method.body, _State())
@@ -184,16 +227,23 @@ class _RunWalker:
         )
 
     def _walk_if(self, statement: ast.If, state: _State) -> _Flow:
-        test = self._walk_expression(statement.test, state)
-        result = _Flow(exception=_join_states(test.exception, test.normal))
-        test_state = cast("_State", test.normal)
-        taken = self._walk_block(statement.body, test_state)
-        skipped = (
-            self._walk_block(statement.orelse, test_state)
-            if statement.orelse
-            else _Flow(normal=test_state)
-        )
-        return _merge_flows(result, taken, skipped)
+        # Python nests each ``elif`` in the ``orelse`` of the one before. The loop
+        # keeps a long chain at one level of the depth bound.
+        result = _Flow()
+        remaining = state
+        while True:
+            test = self._walk_expression(statement.test, remaining)
+            remaining = cast("_State", test.normal)
+            result = _merge_flows(
+                result,
+                _Flow(exception=_join_states(test.exception, remaining)),
+                self._walk_block(statement.body, remaining),
+            )
+            match statement.orelse:
+                case [ast.If() as statement]:
+                    continue
+                case orelse:
+                    return _merge_flows(result, self._walk_block(orelse, remaining))
 
     def _walk_match(self, statement: ast.Match, state: _State) -> _Flow:
         subject = self._walk_expression(statement.subject, state)
@@ -210,7 +260,7 @@ class _RunWalker:
             )
             guard_exception = guard.exception
             if case.guard is not None:
-                # A false guard reaches later cases with its writes already made.
+                # A false guard reaches later cases with its calls already made.
                 guard_exception = _join_states(guard.exception, guard.normal)
                 remaining = cast("_State", _join_states(remaining, guard.normal))
             body = self._walk_block(case.body, cast("_State", guard.normal))
@@ -393,15 +443,25 @@ class _RunWalker:
         )
 
     def _walk_finally(self, body: list[ast.stmt], incoming: _Flow) -> _Flow:
-        # The block's internal writes and pairs do not depend on its input.
+        if incoming == _Flow():
+            # The ``try`` never finishes, so no run reaches the block.
+            return incoming
+        # The block's internal calls and pairs do not depend on its input.
         # Replay that summary for each exit kind to preserve their separation.
+        reached_before = self._reached_calls
+        self._reached_calls = set()
         summary = self._walk_block(body, _State())
+        block_calls = _State(calls=frozenset(self._reached_calls))
+        self._reached_calls |= reached_before
         result = _Flow()
         for kind in ("normal", "returned", "break_", "continue_", "exception"):
             state = getattr(incoming, kind)
             if state is None:
                 continue
-            final = _replay_flow(summary, state)
+            # The summary holds no call that the block makes on a run that never
+            # leaves it, so record the pairs of every call the block reaches.
+            self._extend_state(state, block_calls)
+            final = self._replay_flow(summary, state)
             result = _merge_flows(result, _continue_exit(final, kind))
         return result
 
@@ -423,7 +483,16 @@ class _RunWalker:
     def _walk_expression(self, expression: ast.expr, state: _State) -> _Flow:
         self._enter()
         try:
-            return self._step_expression(expression, state)
+            # A call chain and a long ``+`` nest in their first operand. The loop
+            # keeps them at one level of the depth bound.
+            outer: list[ast.expr] = []
+            while (operand := _first_operand(expression)) is not None:
+                outer.append(expression)
+                expression = operand
+            flow = self._step_expression(expression, state)
+            while outer:
+                flow = self._finish_expression(outer.pop(), flow)
+            return flow
         finally:
             self._depth -= 1
 
@@ -432,8 +501,6 @@ class _RunWalker:
             isinstance(expression, ast.Name) and isinstance(expression.ctx, ast.Store)
         ):
             return _Flow(normal=state)
-        if isinstance(expression, ast.Call):
-            return self._walk_call(expression, state)
         if isinstance(expression, ast.BoolOp):
             return self._walk_short_circuit(
                 expression.values[0], expression.values[1:], state
@@ -464,29 +531,58 @@ class _RunWalker:
         )
         return _with_implicit_exception(self._walk_expressions(children, state))
 
-    def _walk_call(self, call: ast.Call, state: _State) -> _Flow:
-        flow = self._walk_expressions(
-            (
-                call.func,
-                *call.args,
-                *(keyword.value for keyword in call.keywords),
-            ),
-            state,
+    def _finish_expression(self, expression: ast.expr, first: _Flow) -> _Flow:
+        """Walk the rest of an expression whose first operand ended with ``first``."""
+        rest = self._walk_expressions(_later_operands(expression), first.normal)
+        flow = _Flow(
+            normal=rest.normal,
+            exception=_join_states(first.exception, rest.exception),
         )
-        normal = self._apply_write(cast("_State", flow.normal), call)
-        # A repository write counts once its ``add`` is called, even when that
-        # call raises and an enclosing handler catches the exception.
-        return _Flow(normal=normal, exception=_join_states(flow.exception, normal))
+        if isinstance(expression, ast.Call):
+            flow = _Flow(
+                normal=self._apply_call(cast("_State", flow.normal), expression),
+                exception=flow.exception,
+            )
+        # A call counts once it is made, even when it raises and an enclosing
+        # handler catches the exception.
+        return _with_implicit_exception(flow)
 
-    def _apply_write(self, state: _State, call: ast.Call) -> _State:
-        write = self._writes_by_call.get(call)
-        if write is None:
+    def _apply_call(self, state: _State, call: ast.Call) -> _State:
+        later = self._index_by_call.get(call)
+        if later is None:
             return state
-        pairs = set(state.pairs)
-        for earlier in state.writes:
-            if earlier != write:
-                pairs.add((min(earlier, write), max(earlier, write)))
-        return _State(state.writes | {write}, frozenset(pairs))
+        self._reached_calls.add(later)
+        return self._extend_state(state, _State(calls=frozenset({later})))
+
+    def _extend_state(self, state: _State, following: _State) -> _State:
+        """Return ``state`` after the calls of ``following`` run."""
+        earlier_calls = state.calls
+        if self._earlier_calls is not None:
+            earlier_calls &= self._earlier_calls
+        pairs = {
+            (earlier, later)
+            for earlier in earlier_calls
+            for later in following.calls
+            if earlier != later
+        }
+        self.reached_pairs |= pairs
+        return _State(
+            state.calls | following.calls, state.pairs | following.pairs | pairs
+        )
+
+    def _replay_flow(self, summary: _Flow, initial: _State) -> _Flow:
+        """Apply a block computed from an empty state to one incoming state."""
+
+        def replay(state: _State | None) -> _State | None:
+            return None if state is None else self._extend_state(initial, state)
+
+        return _Flow(
+            normal=replay(summary.normal),
+            returned=replay(summary.returned),
+            break_=replay(summary.break_),
+            continue_=replay(summary.continue_),
+            exception=replay(summary.exception),
+        )
 
     def _walk_short_circuit(
         self, first: ast.expr, rest: Sequence[ast.expr], state: _State
@@ -579,6 +675,32 @@ class _RunWalker:
         return body.normal, skipped, _join_states(exception, body.exception)
 
 
+def _first_operand(expression: ast.expr) -> ast.expr | None:
+    """Return the operand that a call, attribute, subscript or binary operation runs first."""
+    match expression:
+        case ast.Call(func=operand):
+            return operand
+        case ast.Attribute(value=operand) | ast.Subscript(value=operand):
+            return operand
+        case ast.BinOp(left=operand):
+            return operand
+        case _:
+            return None
+
+
+def _later_operands(expression: ast.expr) -> tuple[ast.expr, ...]:
+    """Return the operands that run after :func:`_first_operand`, in order."""
+    match expression:
+        case ast.Call(args=args, keywords=keywords):
+            return (*args, *(keyword.value for keyword in keywords))
+        case ast.Subscript(slice=index):
+            return (index,)
+        case ast.BinOp(right=right):
+            return (right,)
+        case _:
+            return ()
+
+
 def _is_true_constant(test: ast.expr) -> bool:
     return isinstance(test, ast.Constant) and bool(test.value)
 
@@ -609,28 +731,6 @@ def _with_implicit_exception(flow: _Flow) -> _Flow:
         normal=flow.normal,
         exception=_join_states(flow.exception, flow.normal),
     )
-
-
-def _replay_flow(summary: _Flow, initial: _State) -> _Flow:
-    """Apply a block computed from an empty state to one incoming state."""
-    return _Flow(
-        normal=_replay_state(summary.normal, initial),
-        returned=_replay_state(summary.returned, initial),
-        break_=_replay_state(summary.break_, initial),
-        continue_=_replay_state(summary.continue_, initial),
-        exception=_replay_state(summary.exception, initial),
-    )
-
-
-def _replay_state(summary: _State | None, initial: _State) -> _State | None:
-    if summary is None:
-        return None
-    pairs = set(initial.pairs) | set(summary.pairs)
-    for earlier in initial.writes:
-        for later in summary.writes:
-            if earlier != later:
-                pairs.add((min(earlier, later), max(earlier, later)))
-    return _State(initial.writes | summary.writes, frozenset(pairs))
 
 
 def _continue_exit(flow: _Flow, kind: str) -> _Flow:
@@ -674,6 +774,6 @@ def _join_states(*states: _State | None) -> _State | None:
     if not present:
         return None
     return _State(
-        writes=frozenset().union(*(state.writes for state in present)),
+        calls=frozenset().union(*(state.calls for state in present)),
         pairs=frozenset().union(*(state.pairs for state in present)),
     )

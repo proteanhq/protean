@@ -569,8 +569,8 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         category="persistence",
         level="info",
         meaning=(
-            "A handler method both persists through a repository and calls an "
-            "external system."
+            "One run of a handler method persists through a repository and then "
+            "calls an external system."
         ),
         rationale=(
             "A handler method runs inside a Unit of Work, and the transaction "

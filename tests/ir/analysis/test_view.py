@@ -14,15 +14,21 @@ from protean import Domain
 from protean.ir.analysis import (
     BehavioralView,
     ElementIndex,
+    ExternalCall,
     FilterCallSite,
     ReceiverRole,
     SourceProvider,
 )
-from protean.ir.analysis._repository_write_pairs import _RunWalker, find_write_pairs
+from protean.ir.analysis._repository_write_pairs import (
+    _RunWalker,
+    find_calls_after,
+    find_write_pairs,
+)
 from protean.ir.analysis.dataflow import MethodFlow
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
 from tests.ir.support import es_mixed_write_domain as mixed
+from tests.ir.support import handler_io_domain as handler_io
 from tests.ir.support.behavioral_domain import behavior
 
 pytestmark = pytest.mark.no_test_domain
@@ -553,6 +559,183 @@ class TestRepositoryWritePairs:
         # A visit count checks the cost bound without a timing assertion.
         assert walker.block_count <= 2 * depth + 1
 
+    def test_a_loop_reports_a_pair_once_in_source_order(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    for item in items:\n"
+            "        add(customer)\n"
+            "        add(account)\n"
+        ).body[0]
+        first, second = (statement.value for statement in method.body[0].body)
+
+        assert find_write_pairs(method, {first: 0, second: 1}) == ((0, 1),)
+
+
+class TestExternalCallsAfterPersist:
+    def test_only_the_calls_after_a_persist_are_returned(self, view):
+        cls = handler_io.CallsOutBeforeAndAfterPersisting
+        entry = view.element_class_entry(cls)
+        after = entry.method("on_placed").node.body[2]
+
+        calls = view.external_calls_after_persist(cls)
+
+        assert list(calls) == ["on_placed"]
+        [call] = calls["on_placed"]
+        assert isinstance(call, ExternalCall)
+        assert (call.method_name, call.callee_fqn) == ("on_placed", "httpx.post")
+        assert call.location.line == after.lineno
+        assert call.location.path == handler_io.__file__
+        assert repr(call) == "<ExternalCall on_placed httpx.post>"
+
+    @pytest.mark.parametrize(
+        "cls",
+        [
+            handler_io.OnlyPersists,
+            handler_io.OnlyCallsOut,
+            handler_io.CallsOutBeforePersisting,
+        ],
+        ids=lambda cls: cls.__name__,
+    )
+    def test_a_method_with_no_call_after_a_persist_is_absent(self, view, cls):
+        assert len(view.element_methods(cls)) == 1
+
+        assert view.external_calls_after_persist(cls) == {}
+
+    def test_calls_keep_the_order_they_are_given_in(self):
+        method = ast.parse(
+            "def handle():\n    persist()\n    send(1)\n    send(2)\n"
+        ).body[0]
+        persist, first, second = (statement.value for statement in method.body)
+
+        assert find_calls_after(method, [persist], [first, second]) == (first, second)
+
+    @pytest.mark.parametrize(
+        "last_clause",
+        ["except:\n            pass", "finally:\n            continue"],
+        ids=["bare-except", "finally-continue"],
+    )
+    def test_a_loop_that_never_ends_still_reaches_its_calls(self, last_clause):
+        method = ast.parse(
+            "def handle():\n"
+            "    while True:\n"
+            "        try:\n"
+            "            persist()\n"
+            "            send()\n"
+            f"        {last_clause}\n"
+        ).body[0]
+        persist, send = (statement.value for statement in method.body[0].body[0].body)
+
+        assert find_calls_after(method, [persist], [send]) == (send,)
+
+    def test_a_finally_block_that_never_ends_still_reaches_its_calls(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    try:\n"
+            "        persist()\n"
+            "    finally:\n"
+            "        try:\n"
+            "            send()\n"
+            "        except:\n"
+            "            pass\n"
+            "        while True:\n"
+            "            pass\n"
+        ).body[0]
+        statement = method.body[0]
+        persist = statement.body[0].value
+        send = statement.finalbody[0].body[0].value
+
+        assert find_calls_after(method, [persist], [send]) == (send,)
+        assert find_calls_after(method, [send], [persist]) == ()
+
+    def test_nested_finally_blocks_that_never_end_still_reach_their_calls(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    try:\n"
+            "        persist()\n"
+            "    finally:\n"
+            "        try:\n"
+            "            send(1)\n"
+            "        finally:\n"
+            "            while True:\n"
+            "                try:\n"
+            "                    send(2)\n"
+            "                except:\n"
+            "                    pass\n"
+        ).body[0]
+        outer = method.body[0]
+        inner = outer.finalbody[0]
+        persist, first = outer.body[0].value, inner.body[0].value
+        second = inner.finalbody[0].body[0].body[0].value
+
+        assert find_calls_after(method, [persist], [first, second]) == (first, second)
+
+    def test_a_finally_block_after_an_endless_loop_is_never_reached(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    try:\n"
+            "        while True:\n"
+            "            pass\n"
+            "    finally:\n"
+            "        persist()\n"
+            "        send()\n"
+        ).body[0]
+        persist, send = (statement.value for statement in method.body[0].finalbody)
+
+        assert find_calls_after(method, [persist], [send]) == ()
+
+    def test_a_generator_expression_runs_where_it_appears(self):
+        """The walk does not follow the generator to the statement that iterates it."""
+        method = ast.parse(
+            "def handle():\n"
+            "    requests = (send(item) for item in items)\n"
+            "    persist()\n"
+            "    list(requests)\n"
+        ).body[0]
+        send = method.body[0].value.elt
+        persist = method.body[1].value
+
+        assert find_calls_after(method, [persist], [send]) == ()
+        assert find_calls_after(method, [send], [persist]) == (persist,)
+
+    def test_an_exhausted_interpreter_stack_returns_no_calls(self, monkeypatch):
+        def exhaust_the_stack(walker, method):
+            raise RecursionError
+
+        method = ast.parse("def handle():\n    persist()\n    send()\n").body[0]
+        persist, send = (statement.value for statement in method.body)
+        assert find_calls_after(method, [persist], [send]) == (send,)
+
+        monkeypatch.setattr(_RunWalker, "walk", exhaust_the_stack)
+
+        assert find_calls_after(method, [persist], [send]) == ()
+
+    def test_only_a_first_call_starts_a_pair(self):
+        """Pairs of two later calls would grow with the square of their number."""
+        method = ast.parse(
+            "def handle():\n    send(1)\n    persist()\n    send(2)\n"
+        ).body[0]
+        before, persist, after = (statement.value for statement in method.body)
+        walker = _RunWalker(
+            {persist: 0, before: 1, after: 2}, earlier_calls=frozenset({0})
+        )
+
+        walker.walk(method)
+
+        assert walker.reached_pairs == {(0, 2)}
+
+    def test_an_overdeep_expression_returns_no_calls(self):
+        """The walk stops at its bound, and a guess could report a call before the persist."""
+        shallow = ast.parse("def handle():\n    persist()\n    send()\n").body[0]
+        persist, send = (statement.value for statement in shallow.body)
+        assert find_calls_after(shallow, [persist], [send]) == (send,)
+
+        for _ in range(201):
+            shallow.body[1].value = ast.UnaryOp(
+                op=ast.Not(), operand=shallow.body[1].value
+            )
+
+        assert find_calls_after(shallow, [persist], [send]) == ()
+
 
 class TestDataflowSurface:
     def test_method_flow_surfaces_dataflow_for_a_body(self, view):
@@ -609,6 +792,7 @@ class TestFailOpen:
         assert view.element_facts(ghost) == {}
         assert view.filter_call_sites(ghost) == ()
         assert view.repository_write_pairs(ghost) == {}
+        assert view.external_calls_after_persist(ghost) == {}
 
 
 class TestInternalSurface:

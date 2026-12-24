@@ -753,15 +753,73 @@ after each method. So splitting a method in two records two transitions where
 you wanted one. Have the process manager raise an event and let a plain handler
 make the call instead.
 
-The rule is import-driven. It fires only when two signals resolve in the same
-method: a `repository_for(...)` call, and a call into a known I/O library after
-the first `repository_for`. The rule does not resolve the `repo.get(...)` and
-`repo.add(...)` calls that follow a `repository_for`, and never guesses
-at them.
+The rule is import-driven. It resolves two kinds of call in a method: a
+`repository_for(...)` call, which counts as the persist, and a call into a known
+I/O library. The rule does not resolve the `repo.get(...)` and `repo.add(...)`
+calls that follow a `repository_for`, and never guesses at them.
 
-It reads one method body at a time and reports nothing it cannot see
-statically, so it trades completeness for no false positives. The rule does not
-flag a persist delegated to a helper the method calls, a repository held on
+A run is one path through the method body. The rule reports an I/O call only
+when one run reaches the call after a persist. Outside a loop, a persist in an
+`if` branch and a call in its `else` branch sit on separate runs, so the rule
+does not report them.
+
+When the branch that persists returns or raises, its run leaves the method and
+skips the code after the branch. The rule does not report a call in that code.
+In these cases the run goes on, and the rule reports a call that it reaches:
+
+- A `finally` block around the branch runs after a `return` or an exception.
+- An `except` block around the branch can catch the exception. The run then
+  continues in that block and after the `try` statement.
+- A `with contextlib.suppress(...)` block around the branch can stop the
+  exception. The run then continues after the `with` block.
+
+The iterations of a loop belong to one run. The rule reports a loop whose body
+calls out and then persists when another iteration can start after the persist.
+The second iteration then calls out while the first iteration's write is still in
+the open transaction. When no other iteration can start after the persist, the
+rule does not report the loop. A `break` ends only the innermost loop, so an
+outer loop can still start another iteration.
+
+Inside one statement, the order in which Python runs two calls can differ from
+their order in the source. The rule follows the run order, except for a generator
+expression. It treats a generator expression as consumed where the expression
+appears, even when the method iterates it later or never. The arguments of a call run before the call, so the
+rule reports `httpx.post(url, json=...)` when an argument calls
+`repository_for(...)`. A comprehension runs its first iterable before its
+element. The rule reports a comprehension that calls `httpx.post(...)` for each
+result of a `repository_for(...)` query. It does not report a comprehension that
+persists each item of one `httpx.get(...)` response.
+
+The rule never evaluates conditions. It assumes that an `if` test can pass or
+fail, so it reports a method that persists under `if event.name:` and calls out
+under a later `if not event.name:`. Add `HANDLER_PERSISTS_AND_CALLS_OUT` to the
+handler's `suppress_checks` for such a method. A `while True:` loop ends only at
+a `break`, a `return` or an exception.
+
+[`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](#es-append-mixed-with-database-write)
+follows the same run rules for exceptions, context managers and nested
+definitions. The two rules differ in these ways:
+
+- **Order:** `HANDLER_PERSISTS_AND_CALLS_OUT` counts an I/O call only after a
+  persist. `ES_APPEND_MIXED_WITH_DATABASE_WRITE` counts two writes in either
+  order.
+- **Exceptions:** `HANDLER_PERSISTS_AND_CALLS_OUT` also counts a run that ends in
+  an exception, because the call already held the transaction open.
+- **Endless loops:** `HANDLER_PERSISTS_AND_CALLS_OUT` also counts a run that
+  never leaves a loop, including a loop in a `finally` block.
+- **Deep nesting:** `HANDLER_PERSISTS_AND_CALLS_OUT` reports nothing for a method
+  whose nesting exceeds the analysis bound.
+
+The analysis bound is at most 200 levels of statements and expressions, one inside
+another. The branches of an `elif` chain share one level. So do the links of a
+call chain and the operands of a long `+`.
+
+The rule reads one method body at a time and reports only calls it can resolve
+statically. An event named `publish` shares its name with an I/O call. The rule
+does not count its construction when the name resolves to the module that defines
+the event. It counts the construction when the name is imported through a package
+that re-exports the event. The rule does not flag a persist delegated to a
+helper the method calls, a repository held on
 `self`, a persist through the event store instead of `repository_for`, an I/O
 client reached through a local variable or a subscript, or a port or adapter
 held on `self`. A port held on `self` is missed whatever its method is called.

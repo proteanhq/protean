@@ -1,8 +1,11 @@
 """Test the rule behind the decision that a handler method persists or calls out, never both (ADR-0031)."""
 
+import inspect
+
 import pytest
 
 from protean import Domain
+from protean.ir.analysis import _repository_write_pairs
 from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import REGISTRY, DiagnosticCode
 from protean.utils import fqn
@@ -62,7 +65,7 @@ class TestHandlerPersistsAndCallsOut:
         ids=["persist-and-call-on-one-line", "unambiguous-io-name"],
     )
     def test_a_call_after_a_persist_is_flagged(self, handler, callee):
-        """The rule orders a persist and a call by `(line, column)`, so a call after a persist on one line is flagged.
+        """The rule follows the order of the statements, so a call after a persist on one line is flagged.
 
         `urllib.request.urlopen` is in `UNAMBIGUOUS_IO_NAMES` and resolves from
         its module, so it counts without the module and verb check. This case
@@ -139,6 +142,100 @@ class TestTheRuleStaysSilent:
         domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
 
         assert _findings(IRBuilder(domain).build(), CODE) == []
+
+
+class TestTheRuleFollowsTheRunsOfAMethod:
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            handler_io_domain.PersistsInIfCallsOutInElse,
+            handler_io_domain.PersistsInIfCallsOutInElif,
+            handler_io_domain.PersistsAndCallsOutInSeparateCases,
+            handler_io_domain.PersistsAndReturnsBeforeTheCall,
+            handler_io_domain.PersistsAndRaisesBeforeTheCall,
+            handler_io_domain.CallsOutInTryPersistsInFinally,
+            handler_io_domain.LoopPersistsAndReturnsBeforeTheCall,
+            handler_io_domain.LoopCallsOutPersistsAndBreaks,
+            handler_io_domain.CallsOutTwiceBeforePersisting,
+            handler_io_domain.PersistsAndRaisesUnderAnotherContextManager,
+            handler_io_domain.PersistsWhatTheCallReturns,
+        ],
+        ids=lambda handler: handler.__name__,
+    )
+    def test_a_call_that_no_run_reaches_after_a_persist_is_not_flagged(self, handler):
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
+
+        assert _findings(IRBuilder(domain).build(), CODE) == []
+
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            handler_io_domain.PersistsThenCallsOut,
+            handler_io_domain.PersistsInIfThenCallsOut,
+            handler_io_domain.PersistsCallsOutThenRaises,
+            handler_io_domain.PersistsInTryCallsOutInExcept,
+            handler_io_domain.LoopCallsOutThenPersists,
+            handler_io_domain.PersistsAndReturnsInTryCallsOutInFinally,
+            handler_io_domain.PersistsAndCallsOutUnderOppositeTests,
+            handler_io_domain.ReadsARepositoryInTheCallArguments,
+            handler_io_domain.CallsOutForEachItemOfARepository,
+            handler_io_domain.PersistsAndRaisesUnderSuppress,
+            handler_io_domain.LoopPersistsInIfCallsOutInElse,
+            handler_io_domain.InnerLoopCallsOutPersistsAndBreaks,
+        ],
+        ids=lambda handler: handler.__name__,
+    )
+    def test_a_call_that_one_run_reaches_after_a_persist_is_flagged(self, handler):
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
+
+        findings = _findings(IRBuilder(domain).build(), CODE)
+        assert [finding["element"] for finding in findings] == [fqn(handler)]
+        assert "`on_placed`" in findings[0]["message"]
+        assert "`httpx.post`" in findings[0]["message"]
+
+    @pytest.mark.parametrize(
+        ("handler", "callee"),
+        [
+            (handler_io_domain.CallsOutBeforeAndAfterPersisting, "httpx.post"),
+            (handler_io_domain.CallsOutTwiceAfterPersisting, "httpx.get"),
+        ],
+        ids=lambda value: getattr(value, "__name__", value),
+    )
+    def test_the_message_names_the_first_call_after_the_persist(self, handler, callee):
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
+        lines, start = inspect.getsourcelines(handler)
+        [offset] = [i for i, line in enumerate(lines) if f"{callee}(" in line]
+
+        findings = _findings(IRBuilder(domain).build(), CODE)
+        assert len(findings) == 1
+        assert f"`{callee}` (line {start + offset})" in findings[0]["message"]
+
+    def test_the_construction_of_a_domain_element_is_not_a_call_out(self):
+        domain = _build_handler_io_domain(
+            "IoEventNamedPublish",
+            handler_io_domain.publish,
+            handler_io_domain.PersistsThenBuildsAnEventNamedPublish,
+        )
+
+        assert _findings(IRBuilder(domain).build(), CODE) == []
+
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            handler_io_domain.CallsOutAfterALongElifChain,
+            handler_io_domain.CallsOutAfterALongSum,
+            handler_io_domain.CallsOutAfterALongCallChain,
+        ],
+        ids=lambda handler: handler.__name__,
+    )
+    def test_a_long_flat_statement_does_not_hide_the_call(self, handler, monkeypatch):
+        """Each handler's statement has more links than the lowered depth bound."""
+        monkeypatch.setattr(_repository_write_pairs, "_MAX_DEPTH", 6)
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
+
+        findings = _findings(IRBuilder(domain).build(), CODE)
+        assert len(findings) == 1
+        assert "`httpx.post`" in findings[0]["message"]
 
 
 class TestSuppression:
