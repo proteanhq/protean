@@ -378,10 +378,10 @@ class BehavioralView:
 
         A persist is a call that :func:`~protean.ir.constants.is_persistence_call`
         accepts, and an I/O call is one that
-        :func:`~protean.ir.constants.is_external_io_call` accepts. A run counts
-        however it ends, by an exception included. A method with no such I/O
-        call is absent, and so is a method whose nesting exceeds the analysis
-        bound or the interpreter stack.
+        :func:`~protean.ir.constants.is_external_io_call` accepts, unless it
+        constructs a domain element. A run counts however it ends. A method with
+        no such I/O call is absent, and so is a method whose nesting exceeds the
+        analysis bound or the interpreter stack.
         """
         entry = self._index.element_class_entry(cls)
         if entry is None:
@@ -445,13 +445,17 @@ class BehavioralView:
         scope = self._resolver.method_scope(module, method.node)
         body_calls = _calls_in_body(method.node)
         persists: list[ast.Call] = []
-        # Keyed by node, because the calls of one chain share a position.
         io_callees: dict[ast.Call, str] = {}
         for call in body_calls:
             callee_fqn = scope.resolve(call.func)
             if is_persistence_call(callee_fqn):
                 persists.append(call)
-            elif callee_fqn is not None and is_external_io_call(callee_fqn):
+            elif (
+                callee_fqn is not None
+                and is_external_io_call(callee_fqn)
+                # An event named ``publish`` is built here, and nothing is sent.
+                and not self._resolver.is_domain_element(callee_fqn)
+            ):
                 io_callees[call] = callee_fqn
         if not persists or not io_callees:
             return ()

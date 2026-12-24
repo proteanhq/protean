@@ -1,6 +1,8 @@
 """Test the rule behind the decision that a handler method persists or calls out, never both (ADR-0031)."""
 
+import importlib.util
 import inspect
+import sys
 
 import pytest
 
@@ -154,6 +156,10 @@ class TestTheRuleFollowsTheRunsOfAMethod:
             handler_io_domain.PersistsAndRaisesBeforeTheCall,
             handler_io_domain.CallsOutInTryPersistsInFinally,
             handler_io_domain.LoopPersistsAndReturnsBeforeTheCall,
+            handler_io_domain.LoopCallsOutPersistsAndBreaks,
+            handler_io_domain.CallsOutTwiceBeforePersisting,
+            handler_io_domain.PersistsAndRaisesUnderAnotherContextManager,
+            handler_io_domain.PersistsWhatTheCallReturns,
         ],
         ids=lambda handler: handler.__name__,
     )
@@ -173,6 +179,9 @@ class TestTheRuleFollowsTheRunsOfAMethod:
             handler_io_domain.PersistsAndReturnsInTryCallsOutInFinally,
             handler_io_domain.PersistsAndCallsOutUnderOppositeTests,
             handler_io_domain.ReadsARepositoryInTheCallArguments,
+            handler_io_domain.CallsOutForEachItemOfARepository,
+            handler_io_domain.PersistsAndRaisesUnderSuppress,
+            handler_io_domain.LoopPersistsInIfCallsOutInElse,
         ],
         ids=lambda handler: handler.__name__,
     )
@@ -184,15 +193,72 @@ class TestTheRuleFollowsTheRunsOfAMethod:
         assert "`on_placed`" in findings[0]["message"]
         assert "`httpx.post`" in findings[0]["message"]
 
-    def test_the_message_names_the_call_after_the_persist(self):
-        handler = handler_io_domain.CallsOutBeforeAndAfterPersisting
-        domain = _build_handler_io_domain("IoBeforeAndAfter", handler)
+    @pytest.mark.parametrize(
+        ("handler", "callee"),
+        [
+            (handler_io_domain.CallsOutBeforeAndAfterPersisting, "httpx.post"),
+            (handler_io_domain.CallsOutTwiceAfterPersisting, "httpx.get"),
+        ],
+        ids=lambda value: getattr(value, "__name__", value),
+    )
+    def test_the_message_names_the_first_call_after_the_persist(self, handler, callee):
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
         lines, start = inspect.getsourcelines(handler)
-        [offset] = [i for i, line in enumerate(lines) if "httpx.post(" in line]
+        [offset] = [i for i, line in enumerate(lines) if f"{callee}(" in line]
 
         findings = _findings(IRBuilder(domain).build(), CODE)
         assert len(findings) == 1
-        assert f"`httpx.post` (line {start + offset})" in findings[0]["message"]
+        assert f"`{callee}` (line {start + offset})" in findings[0]["message"]
+
+    def test_the_construction_of_a_domain_element_is_not_a_call_out(self):
+        domain = _build_handler_io_domain(
+            "IoEventNamedPublish",
+            handler_io_domain.publish,
+            handler_io_domain.PersistsThenBuildsAnEventNamedPublish,
+        )
+
+        assert _findings(IRBuilder(domain).build(), CODE) == []
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            "if event.order_id == '0':\n            pass\n"
+            + "".join(
+                f"        elif event.order_id == '{i}':\n            pass\n"
+                for i in range(1, 300)
+            ),
+            "total = " + " + ".join(["1"] * 300),
+            "text = event.order_id" + ".strip()" * 300,
+        ],
+        ids=["elif-chain", "sum", "call-chain"],
+    )
+    def test_a_long_flat_statement_does_not_hide_the_call(
+        self, statement, tmp_path, monkeypatch
+    ):
+        name = "io_long_statement_module"
+        source = tmp_path / f"{name}.py"
+        source.write_text(
+            "import httpx\n"
+            "from protean import EventHandler, handle\n"
+            "from protean.utils.globals import current_domain\n"
+            "from tests.ir.support.handler_io_domain import IoOrder, IoPlaced\n\n\n"
+            "class LongStatement(EventHandler, part_of=IoOrder):\n"
+            "    @handle(IoPlaced)\n"
+            "    def on_placed(self, event):\n"
+            "        current_domain.repository_for(IoOrder).add(IoOrder())\n"
+            f"        {statement}\n"
+            "        httpx.post('https://partner.example')\n",
+            encoding="utf-8",
+        )
+        spec = importlib.util.spec_from_file_location(name, source)
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, name, module)
+        spec.loader.exec_module(module)
+        domain = _build_handler_io_domain("IoLongStatement", module.LongStatement)
+
+        findings = _findings(IRBuilder(domain).build(), CODE)
+        assert len(findings) == 1
+        assert "`httpx.post`" in findings[0]["message"]
 
 
 class TestSuppression:

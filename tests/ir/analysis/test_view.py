@@ -609,11 +609,63 @@ class TestExternalCallsAfterPersist:
 
         assert find_calls_after(method, [persist], [first, second]) == (first, second)
 
-    def test_a_method_that_never_finishes_has_no_calls(self):
-        method = ast.parse("def handle():\n    while True:\n        pass\n").body[0]
-        persist, send = (ast.parse("call()", mode="eval").body for _ in range(2))
+    @pytest.mark.parametrize(
+        "last_clause",
+        ["except:\n            pass", "finally:\n            continue"],
+        ids=["bare-except", "finally-continue"],
+    )
+    def test_a_loop_that_never_ends_still_reaches_its_calls(self, last_clause):
+        method = ast.parse(
+            "def handle():\n"
+            "    while True:\n"
+            "        try:\n"
+            "            persist()\n"
+            "            send()\n"
+            f"        {last_clause}\n"
+        ).body[0]
+        persist, send = (statement.value for statement in method.body[0].body[0].body)
+
+        assert find_calls_after(method, [persist], [send]) == (send,)
+
+    def test_a_finally_block_after_an_endless_loop_is_never_reached(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    try:\n"
+            "        while True:\n"
+            "            pass\n"
+            "    finally:\n"
+            "        persist()\n"
+            "        send()\n"
+        ).body[0]
+        persist, send = (statement.value for statement in method.body[0].finalbody)
 
         assert find_calls_after(method, [persist], [send]) == ()
+
+    def test_an_exhausted_interpreter_stack_returns_no_calls(self, monkeypatch):
+        def exhaust_the_stack(walker, method):
+            raise RecursionError
+
+        method = ast.parse("def handle():\n    persist()\n    send()\n").body[0]
+        persist, send = (statement.value for statement in method.body)
+        assert find_calls_after(method, [persist], [send]) == (send,)
+
+        monkeypatch.setattr(_RunWalker, "walk", exhaust_the_stack)
+
+        assert find_calls_after(method, [persist], [send]) == ()
+
+    def test_only_a_first_call_starts_a_pair(self):
+        """Pairs of two later calls would grow with the square of their number."""
+        method = ast.parse(
+            "def handle():\n    send(1)\n    persist()\n    send(2)\n"
+        ).body[0]
+        before, persist, after = (statement.value for statement in method.body)
+        walker = _RunWalker(
+            {persist: 0, before: 1, after: 2}, earlier_calls=frozenset({0})
+        )
+
+        walker.walk(method)
+
+        assert walker.reached_pairs == {(0, 2)}
 
     def test_an_overdeep_expression_returns_no_calls(self):
         """The walk stops at its bound, and a guess could report a call before the persist."""

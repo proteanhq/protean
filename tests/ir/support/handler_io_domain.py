@@ -11,6 +11,7 @@ Both calls must resolve for the rule to fire. The `repo.get(...)` and
 `repository_for`. `AliasedCallOut` tests the skip of an unresolved call.
 """
 
+import contextlib
 import urllib.parse
 import urllib.request
 
@@ -28,6 +29,12 @@ class IoOrder(Aggregate):
 
 
 class IoPlaced(Event, part_of=IoOrder):
+    order_id = Identifier()
+
+
+class publish(Event, part_of=IoOrder):
+    """An event that shares its name with an entry of ``UNAMBIGUOUS_IO_NAMES``."""
+
     order_id = Identifier()
 
 
@@ -347,6 +354,17 @@ class ReadsARepositoryInTheCallArguments(EventHandler, part_of=IoOrder):
         )
 
 
+class CallsOutForEachItemOfARepository(EventHandler, part_of=IoOrder):
+    """Positive case: a comprehension reads the repository, its iterable, before each call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        [
+            httpx.post(PARTNER_URL, json={"name": order.name})
+            for order in current_domain.repository_for(IoOrder).query.all()
+        ]
+
+
 class CallsOutBeforeAndAfterPersisting(EventHandler, part_of=IoOrder):
     """Positive case: only the second call runs after the persist."""
 
@@ -355,3 +373,88 @@ class CallsOutBeforeAndAfterPersisting(EventHandler, part_of=IoOrder):
         httpx.get(PARTNER_URL)
         current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
         httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class CallsOutTwiceAfterPersisting(EventHandler, part_of=IoOrder):
+    """Positive case: two calls run after the persist, and the rule reports the first."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        httpx.get(PARTNER_URL)
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class CallsOutTwiceBeforePersisting(EventHandler, part_of=IoOrder):
+    """Negative case: one call runs after another call, and both run before the persist."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        httpx.get(PARTNER_URL)
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+
+
+class PersistsAndRaisesUnderSuppress(EventHandler, part_of=IoOrder):
+    """Positive case: `contextlib.suppress` stops the exception, so the run reaches the call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        with contextlib.suppress(ValueError):
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            raise ValueError("rejected")
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsAndRaisesUnderAnotherContextManager(EventHandler, part_of=IoOrder):
+    """Negative case: the context manager lets the exception through, so no run reaches the call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        with contextlib.nullcontext():
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            raise ValueError("rejected")
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class LoopCallsOutPersistsAndBreaks(EventHandler, part_of=IoOrder):
+    """Negative case: the loop ends after the persist, so no second iteration calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        for _ in range(3):
+            httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+            current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            break
+
+
+class LoopPersistsInIfCallsOutInElse(EventHandler, part_of=IoOrder):
+    """Positive case: one iteration persists, and a later iteration calls out."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        for attempt in range(3):
+            if attempt == 0:
+                current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+            else:
+                httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class PersistsWhatTheCallReturns(EventHandler, part_of=IoOrder):
+    """Negative case: a comprehension runs its iterable, the call, before it persists an item."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        [
+            current_domain.repository_for(IoOrder).add(IoOrder(name=name))
+            for name in httpx.get(PARTNER_URL).json()
+        ]
+
+
+class PersistsThenBuildsAnEventNamedPublish(EventHandler, part_of=IoOrder):
+    """Negative case: `publish(...)` constructs an event of the domain and sends nothing."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        publish(order_id=event.order_id)
