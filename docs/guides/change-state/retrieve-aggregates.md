@@ -230,14 +230,15 @@ collection matches an empty one and never matches `None`.
 
 `exact` and `in` on a list or set field raise `IncorrectUsageError` for a
 single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on
-the memory, PostgreSQL and Elasticsearch adapters, use `tags__any="a"` on a
-list that declares its item type. `exact` also takes `None` or an `F` column
-reference.
+the memory, PostgreSQL and Elasticsearch adapters, use `tags__any="a"`. The
+field must hold single values of a declared type, such as `list[str]`. `exact`
+also takes `None` or an `F` column reference.
 
 Two databases refuse some of these filters with `NotImplementedError`.
 Elasticsearch refuses `exact` and `in` on every list or set field. PostgreSQL
 refuses `in`, and `exact` with any value except `None`, on a field it stores as
-`JSON`, such as a `Dict`, a list of value objects, or a list with no item type.
+`JSON`, such as a `Dict`, a list of dicts, a list of value objects, or a list
+with no item type.
 
 On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap`
 and `contains` raise `NotImplementedError` on every adapter. On a list that
