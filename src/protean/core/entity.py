@@ -91,7 +91,7 @@ from protean.fields.spec import (
     time_role_fields,
 )
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
-from protean.fields.tracked import bind, bind_fields, is_tracked
+from protean.fields.tracked import bind, bind_fields, is_set, is_tracked
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
     log_security_event,
@@ -284,7 +284,7 @@ class _EntitySnapshot(NamedTuple):
 
     entity: Any
     values: dict[str, Any]
-    # Maps the id of each list or dict copied into ``values`` to the field's
+    # Maps the id of each list, dict or set copied into ``values`` to the field's
     # container it was copied from. ``None`` when ``values`` holds the
     # containers themselves.
     origin: dict[int, Any] | None
@@ -298,17 +298,19 @@ class _EntitySnapshot(NamedTuple):
 
 
 def _copy_containers(value: Any, origin: dict[int, Any] | None = None) -> Any:
-    """Copy nested lists and dicts, sharing the values inside them.
+    """Copy nested lists, dicts and sets, sharing the values inside them.
 
     A snapshot has to survive in-place changes such as ``tags.append(...)``,
     which a plain ``dict(__dict__)`` copy would share with the live entity.
-    With ``origin``, records each copy of a field's list or dict against the
+    With ``origin``, records each copy of a field's list, dict or set against the
     container it was copied from.
     """
     if isinstance(value, list):
         copied: Any = [_copy_containers(item, origin) for item in value]
     elif isinstance(value, dict):
         copied = {key: _copy_containers(item, origin) for key, item in value.items()}
+    elif is_set(value):
+        copied = set(value)
     else:
         return value
     if origin is not None and is_tracked(value):
@@ -332,10 +334,12 @@ def _copy_values(
 def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapshot:
     """Capture what a change can alter on ``entity``.
 
-    Pass ``copy_containers=False`` when the snapshot is restored right after
-    one assignment. An assignment replaces a value and never changes a list
-    or dict in place, so the copy is only needed for a snapshot that has to
-    outlast arbitrary code, such as an ``atomic_change`` block.
+    Pass ``copy_containers=False`` for a snapshot that undoes one assignment.
+    Restoring it puts back the field's old container. It keeps an in-place
+    change that a validator or an invariant made to another field's list, dict
+    or set during the assignment. Copying every container on each assignment
+    would slow the assignments of every entity. A snapshot that has to outlast
+    arbitrary code, such as an ``atomic_change`` block, needs the copies.
     """
     state = entity._state
     cache = state.fields_cache
@@ -397,7 +401,7 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         entity = snapshot.entity
         entity.__dict__.clear()
         entity.__dict__.update(_copy_values(entity, snapshot.values))
-        # Each list and dict of a field takes back the container that held it
+        # Each list, dict and set of a field takes back the container that held it
         # when the snapshot was taken, so a reference taken before the change
         # follows its own item.
         bind_fields(entity, reuse=snapshot.values, origin=snapshot.origin)
@@ -1210,7 +1214,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             before = self.__dict__.get(name)
 
             try:
-                super().__setattr__(name, value)
+                with _undo_on_failure(_validation_snapshots(self, snapshots)):
+                    super().__setattr__(name, value)
             except PydanticValidationError as e:
                 raise validation_error_from_pydantic(e, type(self)) from e
             self.__dict__[name] = bind(self.__dict__[name], self, name)
@@ -1444,8 +1449,15 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @override
     def __copy__(self) -> Self:
+        """Return a shallow copy with its own state that holds the same child entities."""
         copied = super().__copy__()
-        # A shallow copy shares the field's lists and dicts, which belong to
+        copied._state = self._state.copy()
+        copied._temp_cache = AssociationCache(
+            {name: changes.copy() for name, changes in self._temp_cache.items()}
+        )
+        # The pseudo-methods in the copied ``__dict__`` are bound to this entity.
+        _bind_association_methods(copied)
+        # A shallow copy shares the field's lists, dicts and sets, which belong to
         # this entity, so a change through the copy would assign this entity.
         bind_fields(copied)
         return copied
@@ -2067,6 +2079,22 @@ def _as_identity(entity: BaseEntity, name: str, value: Any) -> Any:
         return identity_value(id_field_obj, value)
     except ValidationError:
         return value
+
+
+def _validation_snapshots(
+    entity: BaseEntity, snapshots: list[_EntitySnapshot]
+) -> list[_EntitySnapshot]:
+    """Return the snapshots that undo a field write that Pydantic refuses.
+
+    ``snapshots`` is empty while the invariants are off, as in event replay and
+    in an ``atomic_change`` block.
+    """
+    # Pydantic writes the new value before it runs a
+    # ``model_validator(mode="after")``. Its other checks run before the write,
+    # so a class with no model validator needs no snapshot.
+    if snapshots or not type(entity).__pydantic_decorators__.model_validators:
+        return snapshots
+    return [_snapshot_entity(entity, copy_containers=False)]
 
 
 def _precheck_model_field(

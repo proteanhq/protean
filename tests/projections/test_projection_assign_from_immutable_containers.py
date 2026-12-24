@@ -1,4 +1,9 @@
-"""A projection or process manager field assigned from an event keeps the values nested under ``Any`` read-only."""
+"""A field assigned from an event never changes the event.
+
+A projection's field holds its own copy, and the copy accepts changes at every
+level. A process manager's field keeps the values nested under ``Any``
+read-only.
+"""
 
 import copy
 from typing import Any
@@ -81,9 +86,8 @@ def test_the_outer_list_and_dict_change_on_the_holder_only(holder_cls, event):
     assert event.prefs == {"days": ["mon"]}
 
 
-@pytest.mark.parametrize("holder_cls", HOLDERS)
-def test_a_nested_list_refuses_a_change(holder_cls, event):
-    holder = holder_cls(order_id="1")
+def test_a_nested_list_on_a_process_manager_refuses_a_change(event):
+    holder = OrderFulfillment(order_id="1")
     holder.lines = event.lines
     holder.prefs = event.prefs
 
@@ -95,24 +99,27 @@ def test_a_nested_list_refuses_a_change(holder_cls, event):
     assert (holder.lines, holder.prefs) == ([["pen"]], {"days": ["mon"]})
 
 
-def test_a_list_nested_in_an_untyped_field_refuses_a_change(event):
-    notes = OrderNotes(order_id="1")
-    notes.lines = event.lines
-    notes.prefs = event.prefs
+@pytest.mark.parametrize("projection_cls", [OrderSummary, OrderNotes])
+def test_a_nested_list_on_a_projection_accepts_a_change(projection_cls, event):
+    holder = projection_cls(order_id="1")
+    holder.lines = event.lines
+    holder.prefs = event.prefs
+    holder.state_.mark_saved()
 
-    with pytest.raises(IncorrectUsageError):
-        notes.lines[0].append("ink")
-    with pytest.raises(IncorrectUsageError):
-        notes.prefs["days"].append("tue")
-    notes.prefs["hour"] = 9
+    holder.lines[0].append("ink")
+    holder.prefs["days"].append("tue")
 
-    assert (notes.lines, notes.prefs) == ([["pen"]], {"days": ["mon"], "hour": 9})
+    assert (holder.lines, holder.prefs) == (
+        [["pen", "ink"]],
+        {"days": ["mon", "tue"]},
+    )
+    assert holder.state_.is_changed is True
+    assert (event.lines, event.prefs) == ([["pen"]], {"days": ["mon"]})
 
 
-@pytest.mark.parametrize("holder_cls", HOLDERS)
-def test_a_dict_the_field_type_names_accepts_changes(holder_cls):
+def test_a_dict_the_field_type_names_accepts_changes_on_a_process_manager():
     event = OrderPlaced(order_id="1", rows=[{"n": 1, "days": ["mon"]}])
-    holder = holder_cls(order_id="1")
+    holder = OrderFulfillment(order_id="1")
     holder.rows = event.rows
 
     holder.rows[0]["n"] = 2
@@ -120,6 +127,18 @@ def test_a_dict_the_field_type_names_accepts_changes(holder_cls):
         holder.rows[0]["days"].append("tue")
 
     assert holder.rows == [{"n": 2, "days": ["mon"]}]
+    assert event.rows == [{"n": 1, "days": ["mon"]}]
+
+
+def test_every_level_of_a_projection_row_accepts_changes():
+    event = OrderPlaced(order_id="1", rows=[{"n": 1, "days": ["mon"]}])
+    holder = OrderSummary(order_id="1")
+    holder.rows = event.rows
+
+    holder.rows[0]["n"] = 2
+    holder.rows[0]["days"].append("tue")
+
+    assert holder.rows == [{"n": 2, "days": ["mon", "tue"]}]
     assert event.rows == [{"n": 1, "days": ["mon"]}]
 
 
@@ -137,3 +156,29 @@ def test_a_deep_copy_accepts_nested_changes(holder_cls, event):
         {"days": ["mon", "tue"]},
     )
     assert (event.lines, event.prefs) == ([["pen"]], {"days": ["mon"]})
+
+
+def test_a_nested_list_on_a_loaded_process_manager_refuses_a_change(event):
+    OrderFulfillment._handle(event)
+
+    holder = OrderFulfillment._load_or_create("1", is_start=False)
+
+    assert holder.lines == [["pen"]]
+    with pytest.raises(IncorrectUsageError):
+        holder.lines[0].append("ink")
+    holder.lines.append(["ink"])
+    assert holder.lines == [["pen"], ["ink"]]
+
+
+def test_a_nested_list_from_a_projection_still_belongs_to_the_projection():
+    summary = OrderSummary(order_id="1", lines=[["pen"]])
+    summary.state_.mark_saved()
+    holder = OrderFulfillment(order_id="1")
+    holder.lines = summary.lines
+
+    holder.lines.append(["cap"])
+    assert summary.state_.is_changed is False
+    holder.lines[0].append("ink")
+
+    assert summary.lines == [["pen", "ink"]]
+    assert summary.state_.is_changed is True

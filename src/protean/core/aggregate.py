@@ -371,19 +371,12 @@ class BaseAggregate(BaseEntity):
         # shared children.
         copied._root = copied
         copied._owner = copied
-        copied._state = self._state.copy()
         copied._events = list(self._events)
-        copied._temp_cache = AssociationCache(
-            {name: changes.copy() for name, changes in self._temp_cache.items()}
-        )
         copied._atomic_snapshots = []
         # Event replay and an open ``atomic_change`` block reset these flags on
         # this aggregate only.
         copied._disable_invariant_checks = False
         copied._replaying = False
-        # The pseudo-methods in the copied ``__dict__`` are bound to this
-        # aggregate.
-        _bind_association_methods(copied)
         return copied
 
     @override

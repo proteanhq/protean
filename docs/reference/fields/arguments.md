@@ -531,9 +531,12 @@ validation and the invariants.
 
 An aggregate, an entity, a projection and a process manager refuse the write.
 They refuse `del` on the field with the same `ValidationError`. On an
-aggregate or an entity, an in-place change to a frozen `list` or `dict` field,
-such as `tags.append(...)`, counts as an assignment and raises the same error.
-A change made in place to a frozen `set` field passes.
+aggregate, an entity or a projection, an in-place change to a frozen `list`,
+`dict` or `set` field, such as `tags.append(...)`, counts as an assignment and
+raises the same error. On a process manager, that in-place change passes. A list
+or dict nested under `Any` in a loaded process manager is read-only, as is a
+whole value that breaks a rule of its field. See
+[In-place changes](container-fields.md#in-place-changes).
 
 On an event-sourced aggregate, an `@apply` handler of that aggregate sets a
 frozen field on the aggregate or on its child entities, on the live path and

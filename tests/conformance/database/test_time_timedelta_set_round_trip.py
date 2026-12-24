@@ -95,9 +95,9 @@ class TestRoundTrip:
         assert loaded.length == timedelta(days=-1, seconds=3600, microseconds=7)
         assert type(loaded.length) is timedelta
         assert loaded.tags == {"a", "b"}
-        assert type(loaded.tags) is set
+        assert isinstance(loaded.tags, set)
         assert loaded.counts == {1, 2}
-        assert type(loaded.counts) is set
+        assert isinstance(loaded.counts, set)
 
     def test_required_fields_load_each_value_equal(self, test_domain, db):
         repo = test_domain.repository_for(Opening)
@@ -117,7 +117,7 @@ class TestRoundTrip:
         loaded = repo.get(slot.id)
 
         assert loaded.tags == set()
-        assert type(loaded.tags) is set
+        assert isinstance(loaded.tags, set)
 
     def test_an_embedded_value_object_loads_a_time_and_a_timedelta(
         self, test_domain, db
