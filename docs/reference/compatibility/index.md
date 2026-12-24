@@ -75,8 +75,10 @@ such as `address_city`. A
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column)
 can give a field another stored name.
 
-A `HasOne` or `HasMany` field has no stored name, and the IR does not record its
-`renamed_from`. The check reports its rename as a breaking `field_removed`.
+A field that holds child entities has no stored name. When it is annotated, such
+as `items: list[Item]`, a rename with `renamed_from` is a safe `field_renamed`.
+The IR does not record a `renamed_from` passed to `HasOne()` or `HasMany()`, so
+the check reports that rename as a breaking `field_removed`.
 
 | Change to a saved element | Classification |
 |---------------------------|----------------|

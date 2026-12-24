@@ -457,9 +457,11 @@ also writes the rename into the IR, so `protean ir diff` reports a safe
 event, a value object, or an event-sourced aggregate and its entities. On any
 other aggregate and its entities, and on a projection, a field with a column is
 safe to rename only when a database model keeps its
-[stored name](../compatibility/index.md#stored-names). The IR does not record
-`renamed_from` on a `HasOne` or `HasMany` field, so `protean ir diff` reports its
-rename as a breaking `field_removed`. On an event, a
+[stored name](../compatibility/index.md#stored-names). A field annotated with
+child entities, such as `items: list[Item]`, has no column, so its rename is safe
+there too. The IR does not record a `renamed_from` passed to `HasOne()` or
+`HasMany()`, so `protean ir diff` reports that rename as a breaking
+`field_removed`. On an event, a
 rename that moves a Protobuf field number within one `__version__` is also
 reported as a breaking `field_number_changed` change. The generated Avro
 schema carries an `aliases` entry, so an external Avro consumer resolves the
