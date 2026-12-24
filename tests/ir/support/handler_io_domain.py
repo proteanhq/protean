@@ -440,6 +440,89 @@ class LoopPersistsInIfCallsOutInElse(EventHandler, part_of=IoOrder):
                 httpx.post(PARTNER_URL, json={"order_id": event.order_id})
 
 
+class InnerLoopCallsOutPersistsAndBreaks(EventHandler, part_of=IoOrder):
+    """Positive case: `break` leaves the inner loop, and the outer loop starts it again."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        for _ in range(2):
+            for _ in range(3):
+                httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+                current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+                break
+
+
+class CallsOutAfterALongElifChain(EventHandler, part_of=IoOrder):
+    """Positive case: an `elif` chain of ten branches sits between the persist and the call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        if event.order_id == "0":
+            _ = 0
+        elif event.order_id == "1":
+            _ = 1
+        elif event.order_id == "2":
+            _ = 2
+        elif event.order_id == "3":
+            _ = 3
+        elif event.order_id == "4":
+            _ = 4
+        elif event.order_id == "5":
+            _ = 5
+        elif event.order_id == "6":
+            _ = 6
+        elif event.order_id == "7":
+            _ = 7
+        elif event.order_id == "8":
+            _ = 8
+        elif event.order_id == "9":
+            _ = 9
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class CallsOutAfterALongSum(EventHandler, part_of=IoOrder):
+    """Positive case: a sum of ten operands sits between the persist and the call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        _ = (
+            event.order_id
+            + event.order_id
+            + event.order_id
+            + event.order_id
+            + event.order_id
+            + event.order_id
+            + event.order_id
+            + event.order_id
+            + event.order_id
+            + event.order_id
+        )
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
+class CallsOutAfterALongCallChain(EventHandler, part_of=IoOrder):
+    """Positive case: a chain of ten calls sits between the persist and the call."""
+
+    @handle(IoPlaced)
+    def on_placed(self, event):
+        current_domain.repository_for(IoOrder).add(IoOrder(name="run"))
+        _ = (
+            event.order_id.strip()
+            .strip()
+            .strip()
+            .strip()
+            .strip()
+            .strip()
+            .strip()
+            .strip()
+            .strip()
+            .strip()
+        )
+        httpx.post(PARTNER_URL, json={"order_id": event.order_id})
+
+
 class PersistsWhatTheCallReturns(EventHandler, part_of=IoOrder):
     """Negative case: a comprehension runs its iterable, the call, before it persists an item."""
 

@@ -115,6 +115,7 @@ class _RunWalker:
         self._depth = 0
         #: Every pair a run makes, including a run that never leaves the method.
         self.reached_pairs: set[tuple[int, int]] = set()
+        self._reached_calls: set[int] = set()
 
     def walk(self, method: FunctionNode) -> _Flow:
         return self._walk_block(method.body, _State())
@@ -446,12 +447,19 @@ class _RunWalker:
             return incoming
         # The block's internal calls and pairs do not depend on its input.
         # Replay that summary for each exit kind to preserve their separation.
+        reached_before = self._reached_calls
+        self._reached_calls = set()
         summary = self._walk_block(body, _State())
+        block_calls = _State(calls=frozenset(self._reached_calls))
+        self._reached_calls |= reached_before
         result = _Flow()
         for kind in ("normal", "returned", "break_", "continue_", "exception"):
             state = getattr(incoming, kind)
             if state is None:
                 continue
+            # The summary holds no call that the block makes on a run that never
+            # leaves it, so record the pairs of every call the block reaches.
+            self._extend_state(state, block_calls)
             final = self._replay_flow(summary, state)
             result = _merge_flows(result, _continue_exit(final, kind))
         return result
@@ -542,6 +550,7 @@ class _RunWalker:
         later = self._index_by_call.get(call)
         if later is None:
             return state
+        self._reached_calls.add(later)
         return self._extend_state(state, _State(calls=frozenset({later})))
 
     def _extend_state(self, state: _State, following: _State) -> _State:

@@ -627,6 +627,48 @@ class TestExternalCallsAfterPersist:
 
         assert find_calls_after(method, [persist], [send]) == (send,)
 
+    def test_a_finally_block_that_never_ends_still_reaches_its_calls(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    try:\n"
+            "        persist()\n"
+            "    finally:\n"
+            "        try:\n"
+            "            send()\n"
+            "        except:\n"
+            "            pass\n"
+            "        while True:\n"
+            "            pass\n"
+        ).body[0]
+        statement = method.body[0]
+        persist = statement.body[0].value
+        send = statement.finalbody[0].body[0].value
+
+        assert find_calls_after(method, [persist], [send]) == (send,)
+        assert find_calls_after(method, [send], [persist]) == ()
+
+    def test_nested_finally_blocks_that_never_end_still_reach_their_calls(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    try:\n"
+            "        persist()\n"
+            "    finally:\n"
+            "        try:\n"
+            "            send(1)\n"
+            "        finally:\n"
+            "            while True:\n"
+            "                try:\n"
+            "                    send(2)\n"
+            "                except:\n"
+            "                    pass\n"
+        ).body[0]
+        outer = method.body[0]
+        inner = outer.finalbody[0]
+        persist, first = outer.body[0].value, inner.body[0].value
+        second = inner.finalbody[0].body[0].body[0].value
+
+        assert find_calls_after(method, [persist], [first, second]) == (first, second)
+
     def test_a_finally_block_after_an_endless_loop_is_never_reached(self):
         method = ast.parse(
             "def handle():\n"

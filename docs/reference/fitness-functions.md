@@ -776,8 +776,9 @@ In these cases the run goes on, and the rule reports a call that it reaches:
 The iterations of a loop belong to one run. The rule reports a loop whose body
 calls out and then persists when another iteration can start after the persist.
 The second iteration then calls out while the first iteration's write is still in
-the open transaction. A loop that always reaches `break` or `return` after the
-persist is not reported.
+the open transaction. When no other iteration can start after the persist, the
+rule does not report the loop. A `break` ends only the innermost loop, so an
+outer loop can still start another iteration.
 
 Inside one statement, the order in which Python runs two calls can differ from
 their order in the source. The rule follows the run order, except for a generator

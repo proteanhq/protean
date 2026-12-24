@@ -1,12 +1,11 @@
 """Test the rule behind the decision that a handler method persists or calls out, never both (ADR-0031)."""
 
-import importlib.util
 import inspect
-import sys
 
 import pytest
 
 from protean import Domain
+from protean.ir.analysis import _repository_write_pairs
 from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import REGISTRY, DiagnosticCode
 from protean.utils import fqn
@@ -182,6 +181,7 @@ class TestTheRuleFollowsTheRunsOfAMethod:
             handler_io_domain.CallsOutForEachItemOfARepository,
             handler_io_domain.PersistsAndRaisesUnderSuppress,
             handler_io_domain.LoopPersistsInIfCallsOutInElse,
+            handler_io_domain.InnerLoopCallsOutPersistsAndBreaks,
         ],
         ids=lambda handler: handler.__name__,
     )
@@ -220,41 +220,18 @@ class TestTheRuleFollowsTheRunsOfAMethod:
         assert _findings(IRBuilder(domain).build(), CODE) == []
 
     @pytest.mark.parametrize(
-        "statement",
+        "handler",
         [
-            "if event.order_id == '0':\n            pass\n"
-            + "".join(
-                f"        elif event.order_id == '{i}':\n            pass\n"
-                for i in range(1, 300)
-            ),
-            "total = " + " + ".join(["1"] * 300),
-            "text = event.order_id" + ".strip()" * 300,
+            handler_io_domain.CallsOutAfterALongElifChain,
+            handler_io_domain.CallsOutAfterALongSum,
+            handler_io_domain.CallsOutAfterALongCallChain,
         ],
-        ids=["elif-chain", "sum", "call-chain"],
+        ids=lambda handler: handler.__name__,
     )
-    def test_a_long_flat_statement_does_not_hide_the_call(
-        self, statement, tmp_path, monkeypatch
-    ):
-        name = "io_long_statement_module"
-        source = tmp_path / f"{name}.py"
-        source.write_text(
-            "import httpx\n"
-            "from protean import EventHandler, handle\n"
-            "from protean.utils.globals import current_domain\n"
-            "from tests.ir.support.handler_io_domain import IoOrder, IoPlaced\n\n\n"
-            "class LongStatement(EventHandler, part_of=IoOrder):\n"
-            "    @handle(IoPlaced)\n"
-            "    def on_placed(self, event):\n"
-            "        current_domain.repository_for(IoOrder).add(IoOrder())\n"
-            f"        {statement}\n"
-            "        httpx.post('https://partner.example')\n",
-            encoding="utf-8",
-        )
-        spec = importlib.util.spec_from_file_location(name, source)
-        module = importlib.util.module_from_spec(spec)
-        monkeypatch.setitem(sys.modules, name, module)
-        spec.loader.exec_module(module)
-        domain = _build_handler_io_domain("IoLongStatement", module.LongStatement)
+    def test_a_long_flat_statement_does_not_hide_the_call(self, handler, monkeypatch):
+        """Each handler's statement has more links than the lowered depth bound."""
+        monkeypatch.setattr(_repository_write_pairs, "_MAX_DEPTH", 6)
+        domain = _build_handler_io_domain(f"Io{handler.__name__}", handler)
 
         findings = _findings(IRBuilder(domain).build(), CODE)
         assert len(findings) == 1
