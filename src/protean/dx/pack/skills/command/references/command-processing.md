@@ -109,7 +109,7 @@ Event Store --> Protean Server: Return command
 Protean Server --> Command Handler: Process command
 ```
 
-With `default_subscription_type = "stream"`, `domain.process()` also writes an asynchronous command to the outbox when its handler uses a stream subscription. The outbox processor publishes it to the broker, and the server reads it there.
+With `default_subscription_type = "stream"`, `domain.process()` also writes an asynchronous command to the outbox when a stream subscription reads the command's stream category. The outbox processor publishes it to the broker, and the server reads it there.
 
 ## Command Handler Association
 

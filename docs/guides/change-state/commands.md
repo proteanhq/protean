@@ -261,6 +261,10 @@ command handler only in a domain whose `default_subscription_type` is
 never receives the handler's asynchronous commands.
 [Issue 3043](https://github.com/proteanhq/protean/issues/3043) tracks this limit.
 
+Command handlers in one stream category share one subscription. It takes its
+settings from the first handler registered, so give every command handler of an
+aggregate the same subscription type.
+
 To run the Protean server for processing asynchronous commands, use the CLI:
 
 ```shell
