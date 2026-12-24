@@ -82,23 +82,39 @@ neither a Protean element nor a Pydantic model. A mixin with `body: str` gives
 empty value, declare the field with `field(min_length=0)`, on the mixin or on
 the element class. For a `str` field, `| None` also accepts `""`.
 
-A plain mixin may declare a field with `field()`, `auto()` or `timestamp()`. The
-field then behaves as one the element class declares:
+A plain mixin may declare a field with `field()`, `auto()` or `timestamp()`. An
+element class that subclasses its element base, as in
+`class Memo(NoteMixin, Aggregate)`, takes that field as if it declared the field
+itself:
 
 - The options and the default apply on the element class. With
-  `note: str = field(default="hi", max_length=5)` on `NoteMixin`,
-  `class Memo(NoteMixin, Aggregate)` has a `note` that defaults to `"hi"` and
-  refuses a value longer than 5 characters.
+  `note: str = field(default="hi", max_length=5)` on `NoteMixin`, `Memo` has a
+  `note` that defaults to `"hi"` and refuses a value longer than 5 characters.
 - An annotation of `note` on the element class replaces the mixin's
   declaration, with or without `field()`.
-- When another plain mixin annotates `note`, or a base element has a `note`
-  field, the element class takes the declaration of the base listed first.
+- When another plain mixin annotates `note`, or a base element declares a `note`
+  field, the element class takes the declaration that comes first in its method
+  resolution order (`Memo.__mro__`).
 - A plain value with no annotation, such as `note = "yo"` on the element class,
-  replaces the default. The other options stay.
+  replaces the default of a `field()` or an `auto()`. The other options stay.
+  With Pydantic 2.13 or earlier, `None` or a `datetime` in the body of the
+  element class raises `PydanticUserError`. Annotate the field there, as in
+  `note: str | None = None`.
+- A plain value with no annotation raises `IncorrectUsageError` when the mixin
+  declares the field with `timestamp()` or as an identifier. Protean fills a
+  `timestamp()` field from the domain clock, and an identifier takes no default.
+- A method with the field's name, on the element class or on a class before the
+  mixin in the method resolution order, raises `IncorrectUsageError` when Python
+  creates the element class.
 
 The element class does not take the default or the options of a mixin's `field()`
 in these cases:
 
+- An element decorator, such as the aggregate decorator, turns a plain
+  `class Memo(NoteMixin)` into the element. Protean drops the plain base classes,
+  so `Memo` has no `note` field. Write `class Memo(NoteMixin, Aggregate)`.
+- The mixin's `field()` has no annotation, as in `note = field(default="hi")`.
+  The element class then has no `note` field.
 - The element class assigns the same name a field function such as `String()`.
   The field function then declares the whole field. With
   `note = String(max_length=20)` on `Memo`, `Memo().note` is `None`.
@@ -108,8 +124,16 @@ in these cases:
   annotation, such as `note = String()`. Creating the element without `note`
   then raises `ValidationError`.
 - The element class, or a base class listed before the mixin, assigns the same
-  name a method, a property, a `ValueObject(...)` field or an
-  [association field](association-fields.md), with no annotation.
+  name a `ValueObject(...)` field or an
+  [association field](association-fields.md), with no annotation. That field
+  replaces the mixin's.
+- The element class, or a base class listed before the mixin, has a property with
+  the same name. Creating the element without `note` then raises
+  `ValidationError`.
+
+Do not apply `@dataclass` to a mixin that holds a `field()`. A dataclass treats
+the field as one with no default. Python raises `TypeError` when a field with a
+default comes before it.
 
 A mixin with no `field()` can come before a base element that has a field with
 the same name, as in `class Memo(BodyMixin, Note)`. When `body` is a `str` on

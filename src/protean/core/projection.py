@@ -168,7 +168,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @classmethod
     def _init_projection_subclass(cls) -> None:
-        _reject_invariants(cls, cls.element_type)
+        _reject_invariants(cls, DomainObjects.PROJECTION)
         setattr(cls, _FIELDS, {})
 
         # Resolve FieldSpec declarations before Pydantic processes annotations
@@ -279,7 +279,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         """
         for field_name, field_obj in vars(cls).items():
             refuse_association_field(
-                cls.__name__, cls.element_type, field_name, field_obj
+                cls.__name__, DomainObjects.PROJECTION, field_name, field_obj
             )
 
     @classmethod
@@ -563,8 +563,8 @@ def _refuse_identifier_on_plain_base(cls: type) -> None:
                 raise IncorrectUsageError(
                     f"Projection `{cls.__name__}` inherits the identifier "
                     f"`{name}` from `{base.__name__}`, which is not a "
-                    f"projection. Protean reads fields only from projection "
-                    f"classes. Declare `{name}` on `{cls.__name__}` or on an "
+                    f"projection. `{cls.__name__}` does not take that "
+                    f"identifier. Declare `{name}` on `{cls.__name__}` or on an "
                     f"abstract projection base."
                 )
 
@@ -608,8 +608,8 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
 
     Raises:
         IncorrectUsageError: The projection has a field named ``id`` that is
-            not its identifier, or inherits an identifier from a base that is
-            not a projection.
+            not its identifier, or does not declare the identifier that a
+            plain base class marks.
         NotSupportedError: The projection marks more than one identifier
             field, or names neither a database nor a cache.
     """

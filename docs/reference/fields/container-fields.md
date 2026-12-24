@@ -451,12 +451,12 @@ aggregate, on a change inside the stored value, as for `Dict()`.
 
 The check also covers an annotation on a base class that is not a Pydantic
 model, such as a plain mixin. The annotation may have no value, a plain default
-or a `field()`. The check skips a base class's annotation in two cases:
+or a `field()`. The check skips a base class's annotation in these cases:
 
 - The base class declares the field with a field function such as `Dict()`.
-- The base class declares the field with `field()`, a Pydantic model that is not
-  a Protean element already inherits the base class, and the element inherits
-  that model.
+- The base class's annotation has no value or a `field()`, a Pydantic model that
+  is not a Protean element already inherits the base class, and the element
+  inherits that model.
 
 Two cases depend on a Pydantic base class, such as another element:
 

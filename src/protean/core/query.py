@@ -128,7 +128,7 @@ class BaseQuery(
 
     @classmethod
     def _init_query_subclass(cls) -> None:
-        _reject_invariants(cls, cls.element_type)
+        _reject_invariants(cls, DomainObjects.QUERY)
         # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
         # ``model_fields``.
         setattr(cls, _FIELDS, {})
@@ -227,7 +227,7 @@ class BaseQuery(
     def __validate_for_basic_field_types(cls) -> None:
         for field_name, field_obj in vars(cls).items():
             refuse_association_field(
-                cls.__name__, cls.element_type, field_name, field_obj
+                cls.__name__, DomainObjects.QUERY, field_name, field_obj
             )
 
     @classmethod

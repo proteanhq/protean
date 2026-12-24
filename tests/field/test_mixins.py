@@ -1,6 +1,6 @@
 import datetime as dt
 import warnings
-from typing import Any
+from typing import Annotated, Any, ClassVar
 
 import pytest
 from pydantic import BaseModel
@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from protean import (
     Aggregate,
     Command,
+    DomainService,
     Entity,
     Event,
     ProcessManager,
@@ -22,6 +23,7 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, String, auto, field, timestamp
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.mixins import NOT_PROVIDED, FieldCacheMixin, FieldDescriptorMixin
 from tests.field.mixin_declarations import MisspeltMixin, RatedMixin, Rating
 
@@ -180,6 +182,10 @@ class Tagged(TagsMixin, Aggregate):
     pass
 
 
+class TaggedOther(TagsMixin, Aggregate):
+    pass
+
+
 class TaggedEntity(TagsMixin, Entity):
     pass
 
@@ -226,6 +232,30 @@ class Slot(Entity):
 
 class SlotsMixin:
     slots: list[Slot] = field(default_factory=list, max_length=2)
+
+
+class BareSlotsMixin:
+    slots: list[Slot]
+
+
+class Money(ValueObject):
+    amount: int = 1
+
+
+class MoneyMixin:
+    price: Money = field(default=Money(amount=3))
+
+
+class StartedMixin:
+    started_at: dt.datetime = timestamp(on="create")
+
+
+class WarmNoteMixin(NoteMixin):
+    note = "hey"
+
+
+class PlainNoteMixin:
+    note: str = "hi"
 
 
 class QuotedSlotsMixin:
@@ -306,6 +336,24 @@ class TestFieldCallOnAPlainMixin:
         assert exc.value.messages == _TOO_LONG
         assert element.note == "hi"
 
+    @pytest.mark.parametrize(
+        ("tagged_cls", "message"),
+        [
+            (TaggedEvent, "Event/Command Objects are immutable"),
+            (TaggedCommand, "Event/Command Objects are immutable"),
+            (TaggedValue, "Value Objects are immutable"),
+            (TaggedQuery, "Query objects are immutable"),
+        ],
+        indirect=["tagged_cls"],
+    )
+    def test_an_immutable_element_refuses_an_assignment(self, tagged_cls, message):
+        element = tagged_cls()
+
+        with pytest.raises(IncorrectUsageError, match=message):
+            element.note = "yo"
+
+        assert element.note == "hi"
+
     def test_the_fields_keep_the_mixin_order(self, register):
         class Dated(TagsMixin, Aggregate):
             day: str
@@ -346,6 +394,49 @@ class TestFieldCallOnAPlainMixin:
         both = register(Both)()
 
         assert (both.note, both.color, both.size) == ("hi", "red", 1)
+
+    def test_a_field_after_a_plain_default_on_the_mixin_applies(self, register):
+        class CountedMixin:
+            count: int = 1
+            note: str = field(default="hi", max_length=5)
+
+        class Counted(CountedMixin, Aggregate):
+            pass
+
+        counted = register(Counted)()
+
+        assert (counted.count, counted.note) == (1, "hi")
+        with pytest.raises(ValidationError) as exc:
+            Counted(note="toolongvalue")
+        assert exc.value.messages == _TOO_LONG
+
+    @pytest.mark.filterwarnings("ignore:Field name .element_type. in:UserWarning")
+    @pytest.mark.parametrize(
+        "base",
+        [
+            Aggregate,
+            Entity,
+            Event,
+            Command,
+            ValueObject,
+            Projection,
+            Query,
+            ProcessManager,
+        ],
+        ids=lambda cls: cls.__name__,
+    )
+    def test_a_field_can_be_named_element_type(self, base):
+        class KindMixin:
+            element_type: str = field(max_length=5)
+
+        class FromBody(base):
+            element_type: str = field(max_length=5)
+
+        class FromMixin(KindMixin, base):
+            pass
+
+        assert "element_type" in FromBody.model_fields
+        assert "element_type" in FromMixin.model_fields
 
     def test_a_validator_runs(self, register):
         def refuse_shouting(value):
@@ -480,16 +571,142 @@ class TestWhichDeclarationAnElementTakes:
         assert exc.value.messages == _TOO_LONG
 
     def test_a_plain_value_on_a_mixin_subclass_replaces_the_default(self, register):
-        class WarmNoteMixin(NoteMixin):
-            note = "hey"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
 
-        class Memo(WarmNoteMixin, Aggregate):
-            pass
+            class Memo(WarmNoteMixin, Aggregate):
+                pass
 
         assert register(Memo)().note == "hey"
         with pytest.raises(ValidationError) as exc:
             Memo(note="toolongvalue")
         assert exc.value.messages == _TOO_LONG
+
+    def test_another_field_that_shadows_an_attribute_still_warns(self):
+        with pytest.warns(UserWarning, match='"schema" in .* shadows an attribute'):
+
+            class Memo(WarmNoteMixin, Aggregate):
+                schema: str = field(default="v1")
+
+    @pytest.mark.parametrize("mixin", [WarmNoteMixin, PlainNoteMixin])
+    def test_a_class_default_beats_a_value_on_the_mixin(self, register, mixin):
+        class Called(mixin, Aggregate):
+            note: str = field(default="own")
+
+        class Plain(mixin, Aggregate):
+            note: str = "own"
+
+        class Child(Called):
+            size: int = 1
+
+        register(Called)
+        register(Plain)
+        register(Child)
+
+        assert (Called().note, Plain().note, Child().note) == ("own", "own", "own")
+
+    def test_a_class_annotation_with_no_default_beats_a_value_on_the_mixin(
+        self, register
+    ):
+        class Called(WarmNoteMixin, Aggregate):
+            note: str = field()
+
+        class Bare(WarmNoteMixin, Aggregate):
+            note: str
+
+        class Child(Bare):
+            size: int = 1
+
+        for cls in (Called, Bare, Child):
+            register(cls)
+            with pytest.raises(ValidationError) as exc:
+                cls()
+            assert exc.value.messages == {"note": ["is required"]}
+            assert cls(note="toolongvalue").note == "toolongvalue"
+
+    def test_a_replaced_default_keeps_the_options_that_a_shared_type_refuses(self):
+        type Label = Annotated[str, field(description="a label")]
+
+        class LabelMixin:
+            note: Label = field(default="hi", description="")
+
+        with pytest.raises(IncorrectUsageError, match="sets `description`"):
+
+            class Memo(LabelMixin, Aggregate):
+                note = "yo"
+
+    @pytest.mark.parametrize("value", [dt.datetime(2000, 1, 1, tzinfo=dt.UTC), ...])
+    def test_a_plain_value_for_a_timestamp_raises(self, value):
+        class FixedMixin(StartedMixin):
+            started_at = value
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Memo(FixedMixin, Aggregate):
+                pass
+
+        assert str(exc.value) == (
+            f"Field `started_at` of `Memo` gets the plain value `{value!r}`, and "
+            "`StartedMixin` declares it with `timestamp()`. Protean fills the field "
+            "from the domain clock, so it takes no default. Remove the value, or "
+            "annotate `started_at` on `Memo` to declare another field."
+        )
+
+    def test_a_plain_value_in_the_class_body_for_a_timestamp_raises(self):
+        with pytest.raises(IncorrectUsageError, match="takes no default"):
+
+            class Memo(StartedMixin, Aggregate):
+                started_at = "2000-01-01T00:00:00Z"
+
+    def test_a_class_annotation_replaces_a_timestamp(self, register):
+        opening = dt.datetime(2000, 1, 1, tzinfo=dt.UTC)
+
+        class Memo(StartedMixin, Aggregate):
+            started_at: dt.datetime = opening
+
+        assert register(Memo)().started_at == opening
+
+    def test_a_property_replaces_the_mixin_field(self, register):
+        class Memo(NoteMixin, Aggregate):
+            @property
+            def note(self):
+                return "from the property"
+
+        with pytest.raises(ValidationError) as exc:
+            register(Memo)()
+
+        assert exc.value.messages == {"note": ["Input should be a valid string"]}
+
+    def test_a_method_raises(self):
+        with pytest.raises(IncorrectUsageError, match="Field `note` has the default"):
+
+            class Memo(NoteMixin, Aggregate):
+                def note(self):
+                    return "from the method"
+
+    @pytest.mark.parametrize("on_base_element", [True, False])
+    def test_a_value_object_field_replaces_the_mixin_field(
+        self, register, on_base_element
+    ):
+        if on_base_element:
+
+            class Priced(Aggregate):
+                price = ValueObjectField(Money)
+
+            class Item(Priced, MoneyMixin):
+                pass
+
+        else:
+
+            class Item(MoneyMixin, Aggregate):
+                price = ValueObjectField(Money)
+
+        item = register(Item)()
+
+        assert item.price is None
+        item.price = Money(amount=9)
+        assert item.price.amount == 9
+        assert "price" not in Item.model_fields
 
     def test_a_field_function_in_the_class_body_replaces_the_mixin_field(
         self, register
@@ -539,6 +756,12 @@ class TestWhichDeclarationAnElementTakes:
         assert PlainlyTagged.model_fields["note"].default is declared
         assert Element.model_fields["note"].default is declared
         assert Element.model_fields["note"].metadata == []
+
+    def test_a_pydantic_model_with_an_element_type_field_stays_as_it_was(self):
+        class Kinded(NoteMixin, BaseModel):
+            element_type: str = "x"
+
+        assert Kinded.model_fields["note"].default is vars(NoteMixin)["note"]
 
 
 class TestRefusedMixinDeclarations:
@@ -608,6 +831,36 @@ class TestOtherDeclarationsOnAPlainMixin:
         assert first.code != second.code
         assert isinstance(first.created_at, dt.datetime)
 
+    def test_auto_generates_a_value_when_a_mixin_subclass_removes_the_default(
+        self, register
+    ):
+        class CodeMixin:
+            code: str = auto()
+
+        class SameCodeMixin(CodeMixin):
+            code = ...
+
+        class Coded(SameCodeMixin, Aggregate):
+            pass
+
+        register(Coded)
+
+        assert Coded().code != Coded().code
+
+    def test_a_domain_service_leaves_the_declaration_unwrapped(self, test_domain):
+        class Renaming(NoteMixin, DomainService):
+            def rename(self):
+                return "renamed"
+
+        test_domain.register(Tagged)
+        test_domain.register(TaggedOther)
+        service = test_domain.register(Renaming, part_of=[Tagged, TaggedOther])
+        test_domain.init(traverse=False)
+
+        assert "note" not in vars(service)
+        assert not hasattr(service, "note")
+        assert service(Tagged(), TaggedOther()).rename() == "renamed"
+
     def test_auto_with_no_annotation_names_auto(self):
         class CodeMixin:
             code: str = auto()
@@ -653,6 +906,72 @@ class TestChildEntitiesOnAPlainMixin:
         assert list(Weekly.model_fields) == ["id", "week"]
         assert "slots" not in Weekly.__class_vars__
 
+    @pytest.mark.parametrize("mixin", [SlotsMixin, BareSlotsMixin])
+    @pytest.mark.parametrize("from_subclass", [False, True])
+    def test_a_base_element_before_the_mixin_keeps_its_child_entity_field(
+        self, test_domain, mixin, from_subclass
+    ):
+        class Base(Aggregate):
+            slots: list[Slot] = field(default_factory=list, max_length=1)
+
+        class Calendar(Base, mixin):
+            pass
+
+        class Weekly(Calendar):
+            week: int = 1
+
+        owner = Weekly if from_subclass else Calendar
+        test_domain.register(owner)
+        test_domain.register(Slot, part_of=owner)
+        test_domain.init(traverse=False)
+
+        calendar = owner()
+        assert calendar.slots == []
+        calendar.slots = [Slot(name="a")]
+
+        assert [slot.name for slot in calendar.slots] == ["a"]
+        assert "slots" not in owner.model_fields
+        with pytest.raises(ValidationError) as exc:
+            calendar.add_slots(Slot(name="b"))
+        assert exc.value.messages == {"slots": ["should have at most 1 item"]}
+
+    @pytest.mark.parametrize("mixin", [SlotsMixin, BareSlotsMixin])
+    def test_has_many_in_the_class_body_replaces_the_mixin_field(
+        self, test_domain, mixin
+    ):
+        class Calendar(mixin, Aggregate):
+            slots = HasMany(Slot)
+
+        test_domain.register(Calendar)
+        test_domain.register(Slot, part_of=Calendar)
+        test_domain.init(traverse=False)
+
+        calendar = Calendar()
+        calendar.add_slots([Slot(name=name) for name in ("a", "b", "c")])
+
+        assert [slot.name for slot in calendar.slots] == ["a", "b", "c"]
+        assert "slots" not in Calendar.model_fields
+
+    def test_a_subclass_inherits_a_child_entity_field_with_a_plain_default(self):
+        class FirstSlotMixin:
+            first_slot: Slot | None
+
+        class Calendar(FirstSlotMixin, Aggregate):
+            first_slot: Slot | None = None
+
+        class Weekly(Calendar):
+            week: int = 1
+
+        assert "first_slot" not in Calendar.model_fields
+        assert "first_slot" not in Weekly.model_fields
+
+    def test_a_class_variable_beside_a_child_entity_field_stays_one(self):
+        class Calendar(SlotsMixin, Aggregate):
+            most: ClassVar[int] = 3
+
+        assert "most" in Calendar.__class_vars__
+        assert "slots" not in Calendar.__class_vars__
+
     def test_two_elements_get_their_own_child_entity_field(self):
         class First(SlotsMixin, Aggregate):
             pass
@@ -688,11 +1007,12 @@ class TestMixinInAnotherModule:
         class Film(RatedMixin, Aggregate):
             pass
 
-        film = register(Film)(rating="good", scores=["3"])
+        film = register(Film)(rating="good", scores=["3"], past=["4"])
 
         assert Film().rating is None
         assert film.rating is Rating.GOOD
         assert film.scores == [3]
+        assert film.past == [4]
 
     def test_a_name_that_never_resolves_raises_at_init(self, test_domain):
         class Film(MisspeltMixin, Aggregate):

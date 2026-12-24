@@ -8,6 +8,7 @@ from protean.fields import field
 class RatedMixin:
     rating: "Rating | None" = field(default=None)
     scores: "list[Score]" = field(default_factory=list)
+    past: list["Score"] = field(default_factory=list)
 
 
 class MisspeltMixin:

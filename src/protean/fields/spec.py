@@ -100,7 +100,8 @@ from protean.utils import (
     _utc_datetime,
     _utc_datetime_each,
 )
-from protean.utils.class_form import FRAMEWORK_BUILT
+from protean.utils.class_form import FRAMEWORK_BUILT, MixinDeclaration
+from protean.utils.container import Element
 from protean.utils.globals import _domain_now, current_domain
 
 
@@ -1195,7 +1196,7 @@ def _repr_factory_parts(spec: FieldSpec, factory_name: str) -> list[str]:
 
 
 @final
-class _FieldDeclaration:
+class _FieldDeclaration(MixinDeclaration):
     """Hold the arguments of a ``field()`` or ``auto()`` call until its class is built.
 
     ``options`` holds the ``FieldSpec`` options the call sets, by keyword.
@@ -1226,7 +1227,7 @@ class _FieldDeclaration:
         if (
             owner is not None
             and issubclass(owner, BaseModel)
-            and not hasattr(owner, "element_type")
+            and not issubclass(owner, Element)
         ):
             return self
         raise AttributeError("A field declaration has no value on its class.")
@@ -2580,6 +2581,15 @@ def _names_associated_element(annotation: Any) -> bool:
     return False
 
 
+class _NoClassValue:
+    """Hide the value a base class holds for a field, so Pydantic reads the annotation."""
+
+    __slots__ = ()
+
+    def __get__(self, instance: Any, owner: type | None = None) -> Any:
+        raise AttributeError("The field has no value on its class.")
+
+
 def _is_descriptor(value: Any) -> bool:
     """Return whether a class attribute declares a field in its own way.
 
@@ -3676,7 +3686,7 @@ def _mixin_annotations(
     left_out: set[type] = set()
     for model in cls.__mro__[1:]:
         if issubclass(model, BaseModel) and not (
-            include_held and hasattr(model, "element_type")
+            include_held and issubclass(model, Element)
         ):
             left_out.update(model.__mro__)
     for base, fields in _plain_base_annotations(cls, own_annots):
@@ -3714,6 +3724,31 @@ def _class_value(cls: type, name: str) -> Any:
     return _UNSET if isinstance(value, _FieldDeclaration) else value
 
 
+def _hide_mixin_values(
+    cls: type, annotated: set[str], with_call_or_value: set[str]
+) -> None:
+    """Hide each value a plain mixin holds for a field that ``cls`` declares itself.
+
+    ``annotated`` names the fields that ``cls`` annotates, and
+    ``with_call_or_value`` those it gives a field call or a plain default. A bare
+    annotation hides the value only when a plain mixin declares the field with
+    ``field()``.
+    """
+    mixins = [base for base in cls.__mro__[1:] if not issubclass(base, BaseModel)]
+    for name in annotated | with_call_or_value:
+        if name.startswith("_") or name in vars(cls):
+            continue
+        holder = next((base for base in cls.__mro__ if name in vars(base)), None)
+        if holder not in mixins:
+            continue
+        if name in with_call_or_value or any(
+            isinstance(vars(mixin).get(name), _FieldDeclaration) for mixin in mixins
+        ):
+            # Pydantic reads a default with ``getattr``, for ``cls`` and for
+            # each subclass, so the mixin's value would replace the field's own.
+            setattr(cls, name, _NoClassValue())
+
+
 def adopt_mixin_declarations(cls: type) -> None:
     """Move each ``field()`` that ``cls`` takes from a plain mixin onto ``cls``, with its annotation.
 
@@ -3728,7 +3763,8 @@ def adopt_mixin_declarations(cls: type) -> None:
 
     Raises:
         IncorrectUsageError: ``cls``, or a class before the mixin in the MRO,
-            gives the name a ``field()`` and no annotation.
+            gives the name a ``field()`` and no annotation, or gives a
+            ``timestamp()`` field a plain value.
     """
     own_annots = inspect.get_annotations(cls)
     adopted: dict[str, Any] = {}
@@ -3767,6 +3803,14 @@ def _mixin_declaration(cls: type, mixin: type, name: str) -> _FieldDeclaration |
         return declaration
     if isinstance(override, (FieldSpec, FieldBase)) or _is_descriptor(override):
         return None
+    if "time_role" in declaration.options:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{cls.__name__}` gets the plain value "
+            f"`{override!r}`, and `{mixin.__name__}` declares it with "
+            f"`timestamp()`. Protean fills the field from the domain clock, so it "
+            f"takes no default. Remove the value, or annotate `{name}` on "
+            f"`{cls.__name__}` to declare another field."
+        )
     return declaration.with_default(override)
 
 
@@ -4736,6 +4780,12 @@ def resolve_fieldspecs(
     # deferred ``field()`` just as an annotated override does.
     cls.__annotations__ = resolved_annots
     _defer_declarations(cls, deferred)
+    bare = {
+        name
+        for name, annotation in evaluated.items()
+        if not _is_class_variable(annotation, own_annots[name])
+    }
+    _hide_mixin_values(cls, bare, {*assigned, *plain_defaults, *deferred})
     _add_mixin_json_checks(cls, resolved_annots, body_names)
 
     existing: dict[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})

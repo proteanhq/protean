@@ -221,7 +221,10 @@ class BaseProcessManager(
 
         adopt_mixin_declarations(cls)
         for name, value in vars(cls).items():
-            refuse_association_field(cls.__name__, cls.element_type, name, value)
+            # A field named ``element_type`` hides the attribute on ``cls``.
+            refuse_association_field(
+                cls.__name__, DomainObjects.PROCESS_MANAGER, name, value
+            )
 
         # Resolve FieldSpec declarations before Pydantic processes annotations
         cls._resolve_fieldspecs()

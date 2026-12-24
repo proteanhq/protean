@@ -64,6 +64,7 @@ from protean.fields.child import (
     child_rules,
     drop_placeholders,
     frozen_text,
+    hide_mixin_annotations,
     same_target,
 )
 from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
@@ -701,6 +702,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 del annots[name]
             cls.__annotations__ = annots
 
+        hide_mixin_annotations(cls)
         resolve_fieldspecs(cls, build_child_fields(cls))
 
     @classmethod
