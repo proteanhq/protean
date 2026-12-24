@@ -576,7 +576,8 @@ def _compare_document(
                 field_name=f"{path}__{old_name}",
             )
         )
-    # The report gives a collection's new item type as a changed value type.
+    # The report gives a collection's new item class as a changed value type, when
+    # the class name differs.
     if old_attributes and new_attributes and _is_retargeted(old, new):
         same = {name: name for name in old_attributes if name in new_attributes}
         diff.attribute_changes.extend(

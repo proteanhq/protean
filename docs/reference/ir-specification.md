@@ -342,11 +342,17 @@ A database model whose stored names differ from the defaults carries a
 `stored_names` map. Each key is a domain name, such as `name` or
 `address__street`, and each value is the stored name. The map holds only the
 names that differ from the defaults, sorted by key, such as
-`{"name": "full_name"}`. A rename in the model, a `referenced_as` or a `via`
-gives such a name. So does the link of a child in `items: list[Item]` with no
-`via`, when the parent's identifier is not `id`. An `Order` with the identifier
-`order_code` gives `{"order_order_code": "order_id"}` on the model of `Item`. The
-key is absent when no stored name differs.
+`{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such
+a name. The default name of the link to a parent is `<parent>_<identifier>`, such
+as `order_id`. A child field declared by annotation can give the link another
+name in two cases:
+
+- The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")`
+  gives `{"order_id": "parent_ref"}` on the model of `Item`.
+- The field sets no `via`, and the parent's identifier is not `id`. An `Order`
+  with the identifier `order_code` gives `{"order_order_code": "order_id"}`.
+
+The key is absent when no stored name differs.
 
 ### Method Edges
 

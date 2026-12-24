@@ -101,9 +101,12 @@ When a single value object field gets another value object class, the check
 compares the attributes of the two classes on the element. It reports a lost attribute as a breaking
 `field_removed`, such as `address__zip`. It rates an added attribute, or one that
 changes its type, as it rates a field. A renamed field that loses an attribute
-this way gets no safe `field_renamed`. When a list, set or dict of value objects
-gets another class, the check reports one breaking `field_type_changed` for the
-field.
+this way gets no safe `field_renamed`.
+
+When a list, set or dict of value objects gets a class with another class name,
+the check reports a breaking `field_type_changed` for the field. The check
+compares only the class name there. So it reports no `field_type_changed` when
+the new class has the same name and comes from another module.
 
 Two fields can swap names, each with the other's name in `renamed_from`. Three
 or more fields can swap in a circle. The check then also compares each old field
@@ -135,7 +138,8 @@ same.
 
 A new stored name does not change an Avro schema, which holds the field's own
 name. So `stored_name_changed` lowers the Avro verdict only when the field is
-also renamed. The verdict then follows the rename.
+also renamed. The verdict then follows the rename. When fields swap names,
+`stored_name_changed` does not lower the verdict.
 
 ### Fields that accept `None`
 

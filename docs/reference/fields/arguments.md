@@ -458,6 +458,8 @@ event, a value object, or an event-sourced aggregate and its entities. On any
 other aggregate and its entities, and on a projection, a field with a column is
 safe to rename only when the element has a database model and each of its
 database models keeps the [stored name](../compatibility/index.md#stored-names).
+The rename is still breaking when the old IR has no database model for the
+element and the old field had a `referenced_as`.
 A field annotated with
 child entities, such as `items: list[Item]`, has no column, so its rename is safe
 there too. The IR does not record a `renamed_from` passed to `HasOne()` or
