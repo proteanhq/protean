@@ -382,24 +382,22 @@ fall in the years 1 to 9999. A save of a longer duration raises
 A filter compares the values as times and durations on every database. So
 `length__gt=timedelta(hours=1, minutes=30)` matches a ten-hour slot.
 
-A `time` field that you declare on an element class holds a time with no
-`tzinfo` or UTC offset. The field raises `ValidationError` for an aware `time`,
-for text with an offset, such as `"09:00:00Z"`, and for a number. The rule covers
-each `time` in a list, a set or a dict. An element that inherits the field can
-lose these checks when a plain mixin gives the same name a value. Remove the
+A `time` field that you declare on an element class, or with `field()` on a
+plain mixin, holds a time with no `tzinfo` or UTC offset. The field raises
+`ValidationError` for an aware `time`, for text with an offset, such as
+`"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or
+a dict. An element that inherits the field can lose these checks when a plain
+mixin gives the same name a plain value, such as `opens = time(1)`. Remove the
 value from the mixin to keep them.
 
-When an element class declares a `time` field by its annotation, a default or a
-choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python
-creates the class, or at `domain.init()` when the annotation holds a name that
-Python cannot resolve while it creates the class.
+When you declare such a field by its annotation, a default or a choice with a
+`tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the
+class, or at `domain.init()` when the annotation holds a name that Python cannot
+resolve while it creates the class.
 
-A field that the element takes from a base class outside Protean, such as a plain
-mixin or a Pydantic model, skips these checks. An aggregate with
-`fact_events=True` applies them in its fact event when a plain mixin declares the
-field with `field()`. Saving an aware `time` in that field raises
-`ValidationError`. To apply the checks to the aggregate too, declare the field on
-the element class.
+A field that the element takes from a Pydantic model that is not a Protean element
+skips these checks. So does a field that a plain mixin annotates without
+`field()`. To apply the checks, declare the field on the element class.
 
 A repository query that filters on a checked `time` field raises
 `ValidationError` for a `time` with a `tzinfo`. An `update_all()` that sets the
@@ -666,8 +664,8 @@ value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
 `dict[str, T]` field in the same form. The constructor reads each form back,
 so `Order(**order.to_dict())` rebuilds equal field values. The exception is a
-`time` with a UTC offset in seconds, such as `+00:00:30`, which a field from a
-base class outside Protean, such as a plain mixin, can hold. `to_dict()` writes
+`time` with a UTC offset in seconds, such as `+00:00:30`, which a field that
+[skips the `time` checks](#time-and-timedelta) can hold. `to_dict()` writes
 the seconds, and the constructor refuses that text.
 
 | Python type | JSON form | Example |

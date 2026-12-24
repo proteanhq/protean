@@ -430,7 +430,7 @@ class TestCopiedClasses:
 
 
 class TestAFieldAnnotatedOnAPlainMixin:
-    """The aggregate's field gets no time check, and its fact event checks a ``field()`` call."""
+    """A bare annotation on the mixin gets no time check, and a ``field()`` call does."""
 
     class Bare:
         opens: time
@@ -471,14 +471,13 @@ class TestAFieldAnnotatedOnAPlainMixin:
         )
         assert [fact.data["opens"] for fact in facts] == [text]
 
-    def test_a_fact_event_applies_the_rule_of_a_field_call_on_the_mixin(
+    def test_the_aggregate_applies_the_rule_of_a_field_call_on_the_mixin(
         self, test_domain
     ):
         kiosk_cls = self._kiosk_cls(test_domain, self.Declared)
-        kiosk = kiosk_cls(opens=time(9, tzinfo=UTC))
 
         with pytest.raises(ValidationError) as exc:
-            test_domain.repository_for(kiosk_cls).add(kiosk)
+            kiosk_cls(opens=time(9, tzinfo=UTC))
 
         assert exc.value.messages == {"opens": [MESSAGE]}
 
@@ -542,14 +541,21 @@ class TestADefaultThatReplacesAPlainMixins:
         own = (NINE, None, date(2026, 1, 1), "own")
         assert self._held(test_domain, Kiosk) == own
 
-    def test_a_field_with_no_default_keeps_the_mixins(self, test_domain):
-        class Kiosk(self.Plain, Aggregate):
+    def test_a_field_with_no_default_drops_the_mixins(self, test_domain, mixin):
+        class Kiosk(mixin, Aggregate):
             opens: time = field(description="Opening time")
             starts = Date()
             label: String()
 
-        own = (time(1), time(1), date(2020, 1, 1), "mixin")
-        assert self._held(test_domain, Kiosk) == own
+        test_domain.register(Kiosk)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Kiosk()
+        assert exc.value.messages == {"opens": ["is required"]}
+
+        kiosk = Kiosk(opens=NINE)
+        assert (kiosk.closes, kiosk.starts, kiosk.label) == (time(1), None, None)
 
     def test_the_empty_default_of_a_collection_field_replaces_the_mixins(
         self, test_domain

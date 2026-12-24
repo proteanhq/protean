@@ -3818,8 +3818,8 @@ def _hide_mixin_values(
     """Hide each value a plain mixin holds for a field that ``cls`` declares itself.
 
     ``annotated`` names the fields that ``cls`` annotates, and
-    ``with_call_or_value`` those it gives a field call or a plain default. A bare
-    annotation hides the value only when a plain mixin declares the field with
+    ``with_call_or_value`` those it gives a field call, a field function or a plain
+    default. A bare annotation hides the value only when a plain mixin declares the field with
     ``field()``.
     """
     mixins = [base for base in cls.__mro__[1:] if not issubclass(base, BaseModel)]
@@ -4735,8 +4735,9 @@ def resolve_fieldspecs(
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
     ``date``, ``datetime``, ``time`` or ``bytes``, alone, in a ``list`` or
     ``set`` or as a ``str``-keyed ``dict`` value, with or without ``| None``,
-    builds a spec. So does a collection of ``time | None`` or ``bytes | None``. A
-    bare annotation with a name that does not resolve here goes to Pydantic, and
+    builds a spec. So does a collection of ``bytes | None``,
+    ``datetime | None`` or ``time | None``. A bare annotation with a name that
+    does not resolve here goes to Pydantic, and
     ``Domain.init()`` adds the ``time`` check to it. Any other legal annotation
     goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
@@ -4877,7 +4878,7 @@ def resolve_fieldspecs(
         for name, annotation in evaluated.items()
         if not _is_class_variable(annotation, own_annots[name])
     }
-    _hide_mixin_values(cls, bare, {*assigned, *plain_defaults, *deferred})
+    _hide_mixin_values(cls, bare, {*assigned, *declared, *plain_defaults, *deferred})
     if not vars(cls).get(FRAMEWORK_BUILT):
         unresolved = {
             name
