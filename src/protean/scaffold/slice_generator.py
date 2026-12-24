@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import keyword
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
@@ -112,6 +112,10 @@ _IDENTITY_SHAPE = ("standard", "String")
 # The create factory assigns the event's surfaced reference a UUID4 string, the
 # identity default of ADR-0041's v1. A bounded String holds it only from this bound up.
 _IDENTITY_LENGTH = 36
+
+# The generated base declares an authored ``id`` as ``String(identifier=True)``, which
+# takes the default length of ``String``.
+_AUTHORED_ID_LENGTH = 255
 
 
 class SliceGeneratorError(Exception):
@@ -434,7 +438,7 @@ def generate_slice_plan(fragment: SliceFragment, package: str) -> ChangePlan:
     slug = _slug_for(name) if fragment.slug is None else fragment.slug
     _validate(fragment, slug, package)
 
-    projection = fragment.projection or _derive_projection(fragment.event, name, slug)
+    projection = _projection_of(fragment, name, slug)
     projector = fragment.projector or _derive_projector(
         name, projection.name, fragment.event.name
     )
@@ -985,7 +989,7 @@ def _generated_modules(
     ``date``, so an event named ``date`` renders.
     """
     name = fragment.aggregate.name
-    projection = fragment.projection or _derive_projection(fragment.event, name, slug)
+    projection = _projection_of(fragment, name, slug)
     aggregate_entry = ("aggregate", name)
     base_entry = ("aggregate base", f"{name}Base")
     command_entry = ("command", fragment.command.name)
@@ -1291,6 +1295,20 @@ def _derive_projection(event: SliceElement, name: str, slug: str) -> SliceElemen
         else:
             fields[field_name] = ir_field
     return SliceElement(name=_derived_projection_name(name), fields=fields)
+
+
+def _projection_of(fragment: SliceFragment, name: str, slug: str) -> SliceElement:
+    """Return the slice's projection, with a key that holds the aggregate's authored ``id``."""
+    projection = fragment.projection or _derive_projection(fragment.event, name, slug)
+    id_name = f"{slug}_id"
+    key = projection.fields.get(id_name)
+    if key is None or key.max_length is not None:
+        return projection
+    if "id" not in fragment.aggregate.fields:
+        return projection
+    # The rendered ``Identifier`` key would hold only generated UUID text.
+    widened = replace(key, max_length=_AUTHORED_ID_LENGTH)
+    return replace(projection, fields={**projection.fields, id_name: widened})
 
 
 def _derive_projector(

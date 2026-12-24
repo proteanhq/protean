@@ -17,7 +17,9 @@ from protean.fields.embedded import (
     stored_columns,
 )
 from protean.fields.resolved import (
+    ResolvedField,
     generated_uuid_text_length,
+    is_mixin_field,
     is_unbounded_annotated_str,
 )
 from protean.utils.reflection import (
@@ -212,7 +214,7 @@ def refuse_unbounded_key_strings(
             ``max_length``.
     """
     for name, field_obj in declared_fields(element_cls).items():
-        if not is_unbounded_annotated_str(field_obj):
+        if not is_unbounded_annotated_str(field_obj, element_cls):
             continue
         if field_obj.identifier:
             if (
@@ -460,23 +462,35 @@ def _refuse_unbounded_index_keys(
     for name in index.fields:
         field_obj = element_fields.get(name) or element_attributes.get(name)
         shown = f"`{name}`"
+        owner = element_cls
         if isinstance(field_obj, _ShadowField):
             # A stored column exists only once the value object class resolves.
-            value_object_cls = cast(type, embedded_value_object_cls(field_obj.owner))
+            owner = cast(type, embedded_value_object_cls(field_obj.owner))
             shown += (
                 f", which stores the value object field "
-                f"`{value_object_cls.__name__}.{field_obj.field_name}`"
+                f"`{owner.__name__}.{field_obj.field_name}`"
             )
             field_obj = field_obj.field_obj
-        if not is_unbounded_annotated_str(field_obj):
+        if not is_unbounded_annotated_str(field_obj, owner):
             continue
         if generated_uuid_text_length(field_obj, config) is not None:
             continue
         raise IncorrectUsageError(
             f"Index {_index_label(index)} on {_element_label(element_cls)} "
             f"names {shown}, a `str` with no `max_length`. {_KEY_LENGTH_REASON} "
-            f"Declare the field with `{_declaration(field_obj)}(max_length=...)`."
+            f"{_length_advice(field_obj, owner)}"
         )
+
+
+def _length_advice(field_obj: ResolvedField, owner: type) -> str:
+    option = f"`{_declaration(field_obj)}(max_length=...)`"
+    if is_mixin_field(field_obj, owner):
+        # A plain mixin's ``field()`` options never reach the element.
+        return (
+            f"A plain mixin declares the field. Declare it on "
+            f"`{owner.__name__}` with {option}."
+        )
+    return f"Declare the field with {option}."
 
 
 def _index_label(index: Index) -> str:

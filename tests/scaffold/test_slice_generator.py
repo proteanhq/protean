@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import textwrap
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -1020,6 +1021,27 @@ def test_aggregate_field_named_id_is_accepted():
     plan = generate_slice_plan(fragment, "myproj")
 
     assert "    id: String(identifier=True)" in _content_for(plan, "aggregate_base.py")
+
+
+@pytest.mark.parametrize("explicit", [False, True], ids=["derived", "explicit"])
+def test_projection_key_holds_the_length_of_an_authored_aggregate_id(explicit):
+    """The caller chooses an authored ``id``, so it can run past the 36 characters of a UUID."""
+    fragment = _aligned_fragment({"id": _STR_PLAIN, "name": _STR_100})
+    if explicit:
+        key = IRField(kind="standard", type="String", identifier=True)
+        fragment = replace(
+            fragment,
+            projection=SliceElement("OrderView", {"order_id": key, "name": _STR_100}),
+            projector=SliceProjector(
+                name="OrderViewProjector", for_="OrderView", consumes="OrderCreated"
+            ),
+        )
+
+    plan = generate_slice_plan(fragment, "myproj")
+
+    assert "order_id: Identifier(identifier=True, max_length=255)" in _content_for(
+        plan, "projection.py"
+    )
 
 
 def test_aggregate_named_as_its_own_slug_raises():

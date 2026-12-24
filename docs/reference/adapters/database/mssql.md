@@ -85,7 +85,7 @@ column can still have no length. When a field function such as `String()`
 declares that column, Protean raises `IncorrectUsageError` with the field's name
 as it generates the schema. For a unique field annotated `str`,
 [the length rule](../../fields/defining-fields.md) raises earlier, at
-registration. Without this check, the database fails with its own message about
+registration. Without these checks, the database fails with its own message about
 a column being invalid as a key:
 
 ```python

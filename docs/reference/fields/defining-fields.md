@@ -57,7 +57,9 @@ counts four bytes for each character. Registration raises
 `IncorrectUsageError` for a `str` field with `unique=True` or
 `identifier=True` and no `max_length`, on a concrete aggregate, entity or
 projection. `Domain.init()` raises it for a `str` field with no `max_length`
-that an `Index` on such an element lists in `fields`. Declare the length with
+that an `Index` on such an element lists in `fields`, including a field that a
+plain mixin annotates. For a mixin field, declare the field on the element with
+`field(max_length=...)`. Declare the length with
 the rule:
 
 ```python

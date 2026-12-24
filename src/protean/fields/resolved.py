@@ -24,7 +24,7 @@ from protean.fields.base import (
 )
 from protean.fields.canonical_json import canonical_json
 from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
-from protean.utils.class_form import HELD_BY
+from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
 
 # The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
 GENERATED_UUID_TEXT_LENGTH = 36
@@ -343,19 +343,31 @@ def holds_one_str(field: Any) -> bool:
     return python_type is str
 
 
-def is_unbounded_annotated_str(field: Any) -> typing.TypeGuard[ResolvedField]:
-    """Return ``True`` for a ``str`` field declared by its annotation with no ``max_length``.
+def is_unbounded_annotated_str(
+    field: Any, owner: type
+) -> typing.TypeGuard[ResolvedField]:
+    """Return ``True`` for a ``str`` field of ``owner`` declared by its annotation with no ``max_length``.
 
-    The annotation can carry ``field()`` or ``auto()``. A ``str`` field with
-    ``choices`` resolves to a ``Literal`` of strings and counts as a ``str``.
-    ``String()``, ``Text()``, ``Identifier()``, ``Auto()`` and the added ``id``
-    return ``False``.
+    The annotation can carry ``field()`` or ``auto()``, or stand on a plain
+    mixin of ``owner``. A ``str`` field with ``choices`` resolves to a
+    ``Literal`` of strings and counts as a ``str``. ``String()``, ``Text()``,
+    ``Identifier()``, ``Auto()``, the added ``id`` and a field of a class that
+    ``value_object_from_entity`` builds return ``False``.
     """
     if not isinstance(field, ResolvedField) or field.max_length is not None:
         return False
-    if not field._from_annotation:
+    if not field._from_annotation and not is_mixin_field(field, owner):
         return False
     return holds_one_str(field) or _holds_str_literal(field)
+
+
+def is_mixin_field(field: ResolvedField, owner: type) -> bool:
+    """Return whether ``field`` of ``owner`` comes from an annotation on a plain mixin."""
+    # A mixin annotation goes to Pydantic with no field spec. The added ``id``
+    # and a framework-built copy have none either.
+    if field.identifier or vars(owner).get(FRAMEWORK_BUILT):
+        return False
+    return field.field_name not in getattr(owner, "__protean_field_meta__", {})
 
 
 def _holds_str_literal(field: ResolvedField) -> bool:

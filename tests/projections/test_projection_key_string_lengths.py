@@ -5,13 +5,14 @@ An ``auto()`` identifier annotated ``str`` on the ``uuid`` strategy needs none.
 
 import pytest
 
-from protean import Index, Projection
+from protean import Index, Projection, ValueObject
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Identifier, field
+from protean.fields import Identifier, auto, field
+from protean.fields import ValueObject as ValueObjectField
 
 
 class TestDatabaseProjection:
@@ -52,6 +53,40 @@ class TestDatabaseProjection:
             "id: str = field(identifier=True, max_length=N, default_factory=...)"
             in message
         )
+
+    def test_a_strategy_changed_after_registration_raises_at_init(self, test_domain):
+        class Balance(Projection):
+            account: str = auto(identifier=True)
+
+        test_domain.register(Balance)
+        test_domain.config["identity_strategy"] = "function"
+        test_domain._identity_function = lambda: "FN-1"
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Projection `Balance` declares `account` as an identifier" in str(
+            exc.value
+        )
+
+    def test_a_long_id_and_an_invalid_value_object_raise_together(self, test_domain):
+        class Address(ValueObject):
+            city: str = field(max_length=5)
+
+        class Balance(Projection):
+            address = ValueObjectField(Address)
+
+        test_domain.register(Address)
+        test_domain.register(Balance)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Balance(id="a" * 37, address="Hyderabad")
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"],
+            "address": ["Value is not a valid type for this field."],
+        }
 
     def test_an_abstract_projection_passes(self, test_domain):
         @test_domain.projection(abstract=True)
@@ -140,6 +175,23 @@ class TestCacheProjection:
             "Index `Index('token')` on Projection `Session` names `token`, a `str` "
             "with no `max_length`" in str(exc.value)
         )
+
+    def test_an_indexed_auto_identifier_raises_on_the_function_strategy(
+        self, test_domain
+    ):
+        class Session(Projection, cache="default", indexes=[Index("token")]):
+            token: str = auto(identifier=True)
+
+        test_domain.config["identity_strategy"] = "function"
+        test_domain._identity_function = lambda: "FN-1"
+        test_domain.register(Session)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        message = str(exc.value)
+        assert "Index `Index('token')` on Projection `Session` names `token`" in message
+        assert "`auto(max_length=...)`" in message
 
     def test_a_unique_str_raises(self, test_domain):
         class Session(Projection, cache="default"):

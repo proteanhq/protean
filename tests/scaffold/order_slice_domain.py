@@ -1,7 +1,7 @@
 """The eligible Order slice, whose ``to_ir()`` emits the ADR-0041 worked example."""
 
 from protean import Aggregate, Command, Domain, Event, Projection, Projector, handle
-from protean.fields.simple import String
+from protean.fields.simple import Identifier, String
 
 domain = Domain(name="Ordering", root_path=".")
 
@@ -22,9 +22,7 @@ class CreateOrder(Command, part_of="Order", domain=domain):
 
 
 class OrderSummary(Projection, domain=domain):
-    # An ``Identifier`` key would record ``max_length: 36`` in the IR, and the ADR
-    # worked example gives the key as a plain ``string(key)``.
-    order_id = String(max_length=None, required=True, identifier=True)
+    order_id = Identifier(required=True, identifier=True)
     # The grammar has no optional form, so an optional field would make the emitter
     # refuse the slice. The ADR worked example declares the projection's ``name`` as
     # required.

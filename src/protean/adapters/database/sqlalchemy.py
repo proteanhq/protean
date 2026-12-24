@@ -810,9 +810,9 @@ _MYSQL_BYTES_PER_CHAR = 4
 _MYSQL_MAX_INDEXED_VARCHAR = _MYSQL_MAX_INDEX_KEY_BYTES // _MYSQL_BYTES_PER_CHAR
 
 # Width of a string identity column with no length of its own and no generated
-# UUID text, and so of any column referencing one. Without an explicit length
-# the column is the database's choice, which MSSQL rejects outright and MySQL
-# maps to TEXT.
+# UUID text. On MySQL and MariaDB, a column referencing one takes the same width.
+# Without an explicit length the column is the database's choice, which MSSQL
+# rejects outright and MySQL maps to TEXT.
 _IDENTITY_STRING_LENGTH = 255
 
 # MySQL's ``DATETIME`` carries zero fractional-second digits unless the column

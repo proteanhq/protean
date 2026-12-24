@@ -162,16 +162,16 @@ def string_domain():
 def test_a_str_identifier_takes_four_bytes_per_character(string_domain):
     sku = fields(_element(string_domain, "Product"))["sku"]
 
-    assert _key_width(sku) == 13 * _MYSQL_BYTES_PER_CHAR
+    assert _key_width(sku) == 52
 
 
 def test_a_link_to_a_str_identifier_takes_its_width(string_domain):
     link = attributes(_element(string_domain, "Variant"))["product_sku"]
 
-    assert _key_width(link) == 13 * _MYSQL_BYTES_PER_CHAR
+    assert _key_width(link) == 52
 
 
 def test_the_added_id_takes_a_varchar_36_key(string_domain):
     added_id = fields(_element(string_domain, "Customer"))["id"]
 
-    assert _key_width(added_id) == 36 * _MYSQL_BYTES_PER_CHAR
+    assert _key_width(added_id) == 144
