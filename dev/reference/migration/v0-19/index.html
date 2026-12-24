@@ -8487,6 +8487,16 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Declare <code>field(min_length=0)</code> or <code>str &#124; None</code> where <code>""</code> is valid. Convert a flag before you pass it to a number field, as in <code>int(is_enabled)</code>.</td>
 </tr>
 <tr>
+<td><strong id="a-rewritten-field-on-a-plain-mixin-becomes-a-field-of-the-element">A rewritten field on a plain mixin becomes a field of the element</strong></td>
+<td>Protean 0.18 builds no field from a field function on a plain mixin, such as <code>note = String(max_length=5)</code> on a class that is neither a Protean element nor a Pydantic model. <code>protean upgrade</code> rewrites the declaration as an annotation, such as <code>note: str &#124; None = field(max_length=5, default=None)</code>, <code>title: str</code> for <code>String(required=True)</code> or <code>qty: int = 3</code> for <code>Integer(default=3)</code>. <code>class Memo(NoteMixin, Aggregate)</code> then has each field with the mixin's default and options. A field with no default is required, so <code>Memo()</code> raises <code>ValidationError</code> without it. An identifier that you rewrite by hand as <code>field(identifier=True)</code> replaces the added <code>id</code>.</td>
+<td>Delete the declaration from the mixin where the element must not have the field. Where you keep it, add the field's column to the element's table, and pass each required field. See <a href="../../fields/defining-fields/">the rules for a mixin's <code>field()</code></a>.</td>
+</tr>
+<tr>
+<td><strong id="a-field-on-the-element-replaces-a-plain-mixins-default">A field on the element replaces a plain mixin's default</strong></td>
+<td>A plain mixin declares <code>note: str = "hi"</code>, and <code>class Memo(NoteMixin, Aggregate)</code> declares <code>note</code> with a field function such as <code>String()</code>. Protean 0.18 gave <code>Memo().note</code> the mixin's <code>"hi"</code>. The declaration on <code>Memo</code>, a field function or a <code>field()</code>, now sets the default, so with <code>note = String()</code> it is <code>None</code>. With <code>String(required=True)</code>, or <code>field()</code> with no default, <code>Memo()</code> raises <code>ValidationError</code>.</td>
+<td>To keep the mixin's default, repeat it on the element class, as in <code>note = String(default="hi")</code> or <code>note: str = field(default="hi")</code>.</td>
+</tr>
+<tr>
 <td><strong id="a-field-annotation-outside-the-legal-list-raises">A field annotation outside the legal list raises</strong></td>
 <td>A field annotation outside the legal field types, such as <code>dict</code>, <code>Any</code>, <code>tuple[int, int]</code>, <code>int &#124; str</code> or <code>Annotated[int, Field(...)]</code>, raises <code>IncorrectUsageError</code> when Python creates the class.</td>
 <td>Change each refused annotation to a <a href="../../fields/defining-fields/#legal-field-types">legal field type</a>. Move a Pydantic bound to the matching keyword, as in <code>field(min_value=1)</code>. Regenerate a scaffold that holds <code>Annotated[str, Field(max_length=N)]</code>.</td>
@@ -8508,7 +8518,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="free-form-json-annotations-accept-only-json-content">Free-form JSON annotations accept only JSON content</strong></td>
-<td>A field annotated <code>dict[str, Any]</code>, <code>list[Any]</code>, <code>list[dict[str, Any]]</code> or <code>dict[str, Any] &#124; list[Any]</code> raises <code>ValidationError</code> for content JSON cannot hold, as <code>Dict()</code> does. The check covers a field that an element takes from a plain mixin, when the mixin annotates it with no value or with a plain default, such as <code>None</code>. An enricher that returns such a value makes <code>raise_()</code> or <code>domain.process()</code> raise.</td>
+<td>A field annotated <code>dict[str, Any]</code>, <code>list[Any]</code>, <code>list[dict[str, Any]]</code> or <code>dict[str, Any] &#124; list[Any]</code> raises <code>ValidationError</code> for content JSON cannot hold, as <code>Dict()</code> does. The check covers a field that an element takes from a plain mixin, when the mixin annotates it with no value, with a plain default such as <code>None</code>, or with <code>field()</code>. The check skips a mixin's <code>field()</code>, or an annotation with no value, when a Pydantic model that is not a Protean element already inherits the mixin and the element inherits that model. An enricher that returns such a value makes <code>raise_()</code> or <code>domain.process()</code> raise.</td>
 <td>Convert each value before you assign or return it, as the <a href="#dict-fields-accept-only-json-content"><code>Dict</code> table</a> shows. Pass a list in place of a tuple, set or generator. Keep <code>nan</code> and <code>inf</code> out of events when <code>enable_outbox</code> is on.</td>
 </tr>
 <tr>
@@ -10667,9 +10677,9 @@ accepted <code>[]</code> and <code>[""]</code>, and <code>nick: str = ""</code> 
   <code>min_length</code>.</li>
 <li>A fact event or a value object that <code>value_object_from_entity</code> builds keeps
   the <code>min_length</code> of each field it copies.</li>
-<li>An annotation on a plain mixin follows the same rules when it has no value or
-  a plain default. A plain mixin is a base class that is neither a Protean
-  element nor a Pydantic model.
+<li>An annotation on a plain mixin follows the same rules when it has no value, a
+  plain default or a <code>field()</code>. A plain mixin is a base class that is neither a
+  Protean element nor a Pydantic model.
   <a href="../../fields/defining-fields/">Defining fields</a> lists the mixin fields the
   rules skip.</li>
 </ul>
@@ -10737,8 +10747,8 @@ give a collection field a default factory:</p>
 <span class="n">slots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_length</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>            <span class="c1"># accepts []</span>
 <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>     <span class="c1"># accepts [], defaults to []</span>
 </code></pre></div>
-<p>For a field that a plain mixin annotates, add the declaration to the element
-class. Protean applies no empty-value rule to a <code>field()</code> on the mixin.</p>
+<p>For a field that a plain mixin annotates, add the declaration to the mixin or to
+the element class.</p>
 <p><code>field(min_length=0)</code> on <code>slots</code> sets the list's minimum length to 0, and each
 item still refuses <code>""</code>. Declare <code>slots: list[str | None]</code> when an item may be
 empty.</p>

@@ -6286,23 +6286,78 @@ does not take.</p>
   <code>{}</code>. <code>tags: list[str] | None = None</code> has a default, so it accepts <code>[]</code>.</li>
 </ul>
 <p>The same rules cover an annotation on a plain mixin when the annotation has no
-value or a plain default. A plain mixin is a base class that is neither a
-Protean element nor a Pydantic model. A mixin with <code>body: str</code> gives
+value, a plain default or a <code>field()</code>. A plain mixin is a base class that is
+neither a Protean element nor a Pydantic model. A mixin with <code>body: str</code> gives
 <code>class Note(BodyMixin, Aggregate)</code> a <code>body</code> that refuses <code>""</code>. To accept an
-empty value, declare the field on the element class with <code>field(min_length=0)</code>.
-For a <code>str</code> field, <code>| None</code> also accepts <code>""</code>.</p>
-<p>A mixin can come before a base element that has a field with the same name, as
-in <code>class Memo(BodyMixin, Note)</code>. When <code>body</code> is a <code>str</code> on both, <code>Memo</code> refuses
-<code>""</code>, even when <code>Note</code> declares <code>min_length=0</code> or the choice <code>""</code>. When neither
-the mixin nor <code>Memo</code> gives <code>body</code> a value, the field keeps the type, the default
-and the other constraints that <code>Note</code> declares. When <code>Note</code> declares
-<code>max_length=0</code>, creating <code>Memo</code> raises <code>IncorrectUsageError</code>.</p>
+empty value, declare the field with <code>field(min_length=0)</code>, on the mixin or on
+the element class. For a <code>str</code> field, <code>| None</code> also accepts <code>""</code>.</p>
+<p>A plain mixin may declare a field with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code>. An
+element class that subclasses its element base, as in
+<code>class Memo(NoteMixin, Aggregate)</code>, takes that field as if it declared the field
+itself:</p>
+<ul>
+<li>The options and the default apply on the element class. With
+  <code>note: str = field(default="hi", max_length=5)</code> on <code>NoteMixin</code>, <code>Memo</code> has a
+  <code>note</code> that defaults to <code>"hi"</code> and refuses a value longer than 5 characters.</li>
+<li>An annotation of <code>note</code> on the element class replaces the mixin's
+  declaration, with or without <code>field()</code>.</li>
+<li>When another plain mixin annotates <code>note</code>, or a base element declares a <code>note</code>
+  field, the element class takes the declaration that comes first in its method
+  resolution order (<code>Memo.__mro__</code>).</li>
+<li>A plain value with no annotation, such as <code>note = "yo"</code> on the element class,
+  replaces the default of a <code>field()</code> or an <code>auto()</code>. The other options stay.
+  With Pydantic 2.13 or earlier, <code>None</code> or a <code>datetime</code> in the body of the
+  element class raises <code>PydanticUserError</code>. Annotate the field there, as in
+  <code>note: str | None = None</code>.</li>
+<li>A plain value with no annotation raises <code>IncorrectUsageError</code> when the mixin
+  declares the field with <code>timestamp()</code> or as an identifier. Protean fills a
+  <code>timestamp()</code> field from the domain clock, and an identifier takes no default.</li>
+<li>A method with the field's name, on the element class or on a class before the
+  mixin in the method resolution order, raises <code>IncorrectUsageError</code> when Python
+  creates the element class.</li>
+</ul>
+<p>The element class does not take the default or the options of a mixin's <code>field()</code>
+in these cases:</p>
+<ul>
+<li>An element decorator, such as the aggregate decorator, turns a plain
+  <code>class Memo(NoteMixin)</code> into the element. Protean drops the plain base classes,
+  so <code>Memo</code> has no <code>note</code> field. Write <code>class Memo(NoteMixin, Aggregate)</code>.</li>
+<li>The mixin's <code>field()</code> has no annotation, as in <code>note = field(default="hi")</code>.
+  The element class then has no <code>note</code> field.</li>
+<li>The element class assigns the same name a field function such as <code>String()</code>.
+  The field function then declares the whole field. With
+  <code>note = String(max_length=20)</code> on <code>Memo</code>, <code>Memo().note</code> is <code>None</code>.</li>
+<li>A Pydantic model that is not a Protean element already inherits the mixin, and
+  the element class inherits that model.</li>
+<li>A plain mixin listed before it assigns the same name a field function with no
+  annotation, such as <code>note = String()</code>. Creating the element without <code>note</code>
+  then raises <code>ValidationError</code>.</li>
+<li>An aggregate or an entity, or a base class it lists before the mixin, assigns
+  the same name a <code>ValueObject(...)</code> field or an
+  <a href="../association-fields/">association field</a>, with no annotation. That field
+  replaces the mixin's. On any other element, give the <code>ValueObject(...)</code> field
+  a different name.</li>
+<li>The element class, or a base class listed before the mixin, has a property with
+  the same name. Creating the element without <code>note</code> then raises
+  <code>ValidationError</code>.</li>
+</ul>
+<p>Do not apply <code>@dataclass</code> to a mixin that holds a <code>field()</code>. A dataclass treats
+the field as one with no default. Python raises <code>TypeError</code> when a field with a
+default comes before it.</p>
+<p>A mixin with no <code>field()</code> can come before a base element that has a field with
+the same name, as in <code>class Memo(BodyMixin, Note)</code>. When <code>body</code> is a <code>str</code> on
+both, <code>Memo</code> refuses <code>""</code>, even when <code>Note</code> declares <code>min_length=0</code> or the
+choice <code>""</code>. When neither the mixin nor <code>Memo</code> gives <code>body</code> a value, the field
+keeps the type, the default and the other constraints that <code>Note</code> declares. When
+<code>Note</code> declares <code>max_length=0</code>, creating <code>Memo</code> raises <code>IncorrectUsageError</code>.</p>
 <p>The rules skip a mixin field in these cases:</p>
 <ul>
-<li>The mixin declares the field with <code>field()</code> or a field function.</li>
+<li>The mixin declares the field with a field function such as <code>String()</code>.</li>
 <li>The element class, or a base class listed before the mixin, declares a field
   with the same name.</li>
-<li>The field is the <code>id</code> of an aggregate, an entity or a projection.</li>
+<li>The field is the <code>id</code> of an aggregate, an entity or a projection, and the
+  mixin's annotation has no value or a plain default. An <code>id</code> that the mixin
+  declares with <code>field(identifier=True)</code> refuses <code>""</code>.</li>
 <li>A Pydantic model that is not a Protean element already inherits the mixin, and
   the element class inherits that model.</li>
 </ul>
@@ -6658,10 +6713,11 @@ names the class, the field and the form to write:</p>
 </table>
 <p>Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and
-the message then names the mixin. It skips a name that starts with <code>_</code>, a
-<code>ClassVar</code>, a field function such as <code>String()</code>, an association such as
-<code>ValueObject(Money)</code>, and a string annotation that names a class Protean cannot
-find yet. <code>domain.init()</code> checks that annotation once it resolves the name.
+the message then names the mixin. For a field that the mixin declares with
+<code>field()</code>, the message names the element class. The check skips a name that
+starts with <code>_</code>, a <code>ClassVar</code>, a field function such as <code>String()</code>, an
+association such as <code>ValueObject(Money)</code>, and a string annotation that names a
+class Protean cannot find yet. <code>domain.init()</code> checks that annotation once it resolves the name.
 It also skips the <code>id</code> field that Protean adds, and the classes that
 Protean builds itself, such as a fact event.</p>
 <h2 id="enum-and-uuid-fields">Enum and UUID fields</h2>

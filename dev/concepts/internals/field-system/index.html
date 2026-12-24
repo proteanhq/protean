@@ -4109,8 +4109,10 @@ declares a field:</p>
 </code></pre></div>
 <p>The metaclass builds a FieldSpec with the checks of the matching field
 function from a plain annotation of <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code> or
-<code>datetime</code>. A <code>list</code> or <code>set</code> of one of these types and a <code>dict</code> with <code>str</code>
-keys and values of one of these types build a FieldSpec too. So <code>score: float = 0.0</code>
+<code>datetime</code>. It also builds a FieldSpec from <code>bytes</code>, which has no field function.
+A <code>list</code> or <code>set</code> of one of these types and a <code>dict</code> with <code>str</code>
+keys and values of one of these types build a FieldSpec too. The items and
+values can also be <code>bytes | None</code> or <code>datetime | None</code>. So <code>score: float = 0.0</code>
 declares the same field as <code>score = Float(default=0.0)</code>. A bare <code>str</code> sets no
 <code>max_length</code>, and <code>String()</code> sets it to 255. The metaclass leaves a bare
 annotation of any other legal type, such as an Enum or a value object, to

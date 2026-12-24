@@ -6632,10 +6632,15 @@ before you store it.</p>
 annotation with <code>field()</code>. It runs on build and on assignment, as for <code>Dict()</code>.
 On an aggregate, an entity or a projection, it also runs on a change inside the
 stored value.</p>
-<p>The check also covers an annotation, with or without a plain default, on a base
-class that is not a Pydantic model, such as a plain mixin. It skips an
-annotation that such a base declares with <code>field()</code> or a field function such as
-<code>Dict()</code>.</p>
+<p>The check also covers an annotation on a base class that is not a Pydantic
+model, such as a plain mixin. The annotation may have no value, a plain default
+or a <code>field()</code>. The check skips a base class's annotation in these cases:</p>
+<ul>
+<li>The base class declares the field with a field function such as <code>Dict()</code>.</li>
+<li>The base class's annotation has no value or a <code>field()</code>, a Pydantic model that
+  is not a Protean element already inherits the base class, and the element
+  inherits that model.</li>
+</ul>
 <p>Two cases depend on a Pydantic base class, such as another element:</p>
 <ul>
 <li>When the mixin's annotation has no value and a Pydantic base class has a field

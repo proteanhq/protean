@@ -155,7 +155,7 @@ def __validate_for_basic_field_types(cls) -> None:
     """
     for field_name, field_obj in vars(cls).items():
         refuse_association_field(
-            cls.__name__, cls.element_type, field_name, field_obj
+            cls.__name__, DomainObjects.PROJECTION, field_name, field_obj
         )
 ```
 
