@@ -48,6 +48,11 @@ values of one of these types. `born_on: date` declares the same field as
 `born_on: Date(required=True)`. A bare `int` or `float` field refuses `True`
 and `False`.
 
+A bare annotation of `time` or `bytes`, alone or in one of these collections,
+also builds a field. The `time` field
+[refuses a UTC offset](simple-fields.md#time-and-timedelta). The `bytes` field
+[reads base64 text](simple-fields.md#base64-text-for-bytes).
+
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
 `name: str` accepts a value that `name: String(required=True)` refuses.
 

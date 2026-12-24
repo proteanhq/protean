@@ -2,19 +2,22 @@
 
 import copy
 from datetime import UTC, datetime, time, timedelta, timezone
+from enum import Enum
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import List, field
 from protean.utils.query import F, Q
 
 MESSAGE = (
     "A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive "
     "`time`, and keep the time zone in a field of its own"
 )
+NUMBER_MESSAGE = "A `time` field takes a `time` or ISO 8601 text, not a number"
 NINE = time(9)
 AWARE = time(9, tzinfo=UTC)
 AWARE_TIMES = [
@@ -24,17 +27,33 @@ AWARE_TIMES = [
 ]
 
 
+class Opening(Enum):
+    MORNING = time(7)
+    AWARE = time(9, tzinfo=UTC)
+
+
+type ClockTime = time
+
+
+class CheckedMixin:
+    checked: time | None = None
+
+
 class Window(ValueObject):
     opens: time
 
 
-class Desk(Aggregate):
+class Desk(CheckedMixin, Aggregate):
     name: str
     opens: time | None = None
     closes: time | None = field(default=None, choices=[time(17), time(18)])
     breaks: list[time] = field(default_factory=list)
     window: Window | None = None
     checked_at: datetime | None = None
+    named: dict[str, time] | None = None
+    notes: dict[str, Any] | None = None
+    aliased = List(content_type=ClockTime)
+    nested = List(content_type=List(content_type=time))
 
 
 @pytest.fixture(autouse=True)
@@ -68,15 +87,27 @@ def names(query):
     return {desk.name for desk in query.all().items}
 
 
-def refused(name, call):
-    """Assert that ``call`` raises the aware time error keyed on ``name``."""
+def refused(name, call, message=MESSAGE):
+    """Assert that ``call`` raises ``message`` keyed on ``name``."""
     with pytest.raises(ValidationError) as exc:
         call()
-    assert exc.value.messages == {name: [MESSAGE]}
+    assert exc.value.messages == {name: [message]}
 
 
-# ``filter()`` raises before the query is evaluated, so these tests never call
-# ``all()``.
+class RecordingAdapter:
+    """Passes each call to the adapter it wraps, and records the name of each method called."""
+
+    def __init__(self, adapter):
+        self._wrapped = adapter
+        self.calls = []
+
+    def __getattr__(self, name):
+        self.calls.append(name)
+        return getattr(self._wrapped, name)
+
+
+# ``filter()`` raises before the query is evaluated, so the tests that call it
+# never call ``all()``.
 class TestFilterRefusesAnAwareTime:
     @pytest.mark.parametrize("aware", AWARE_TIMES)
     @pytest.mark.parametrize(
@@ -128,6 +159,16 @@ class TestFilterRefusesAnAwareTime:
 
         refused("breaks", lambda: dao.query.filter(**{f"breaks__{lookup}": value}))
 
+    def test_an_enum_member(self, dao):
+        refused("opens", lambda: dao.query.filter(opens=Opening.AWARE))
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [("aliased", [AWARE]), ("nested", [[AWARE]]), ("named", {"mon": AWARE})],
+    )
+    def test_a_time_inside_a_collection(self, dao, name, value):
+        refused(name, lambda: dao.query.filter(**{name: value}))
+
     def test_find_by(self, dao):
         refused("opens", lambda: dao.find_by(opens=AWARE))
 
@@ -158,6 +199,61 @@ class TestWritesRefuseAnAwareTime:
 
         assert dao.find_by(name="early").opens == time(8)
 
+    @pytest.mark.parametrize(
+        ("name", "value", "message"),
+        [
+            ("opens", Opening.AWARE, MESSAGE),
+            ("opens", "09:00:00Z", MESSAGE),
+            ("opens", 3600, NUMBER_MESSAGE),
+            ("breaks", [Opening.AWARE], MESSAGE),
+            ("breaks", ["09:00:00Z"], MESSAGE),
+            ("breaks", [3600], NUMBER_MESSAGE),
+            ("aliased", [AWARE], MESSAGE),
+            ("nested", [[AWARE]], MESSAGE),
+            ("named", {"mon": AWARE}, MESSAGE),
+            ("window_opens", AWARE, MESSAGE),
+            ("window_opens", "09:00:00Z", MESSAGE),
+        ],
+    )
+    def test_each_value_the_field_refuses(self, dao, name, value, message):
+        early = Q(name="early")
+        before = dao.find_by(name="early").to_dict()
+
+        refused(name, lambda: dao.update_all(early, {name: value}), message)
+        refused(name, lambda: dao.claim(early, {name: value}, limit=1), message)
+
+        assert dao.find_by(name="early").to_dict() == before
+
+    @pytest.mark.parametrize(
+        ("criteria", "values"),
+        [(Q(name="early"), {"opens": AWARE}), (Q(opens=AWARE), {"name": "x"})],
+    )
+    def test_update_all_raises_before_the_adapter_runs_a_query(
+        self, dao, monkeypatch, criteria, values
+    ):
+        adapter = RecordingAdapter(dao._adapter)
+        monkeypatch.setattr(dao, "_adapter", adapter)
+
+        refused("opens", lambda: dao.update_all(criteria, values))
+        assert adapter.calls == ["claim_lock"]
+
+        dao.update_all(Q(name="early"), {"opens": NINE})
+        assert "update_all" in adapter.calls
+
+
+class TestAFieldAnnotatedOnAPlainMixin:
+    """A filter and an update accept an aware ``time``, as the field does."""
+
+    def test_a_filter_matches(self, test_domain, dao):
+        test_domain.repository_for(Desk).add(Desk(name="mixed", checked=AWARE))
+
+        assert names(dao.query.filter(checked=AWARE)) == {"mixed"}
+
+    def test_update_all_writes_the_value(self, dao):
+        assert dao.update_all(Q(name="early"), {"checked": AWARE}) == 1
+
+        assert dao.find_by(name="early").checked == AWARE
+
 
 class TestOtherValuesPass:
     @pytest.mark.parametrize(
@@ -173,8 +269,6 @@ class TestOtherValuesPass:
             ({"window_opens": NINE}, {"late"}),
             ({"breaks__any": time(12)}, {"early"}),
             ({"breaks__contains": [time(10)]}, {"early"}),
-            # A filter by ``None`` matches no row.
-            ({"opens": None}, set()),
             ({"opens": F("window_opens")}, {"early"}),
         ],
     )
@@ -190,3 +284,27 @@ class TestOtherValuesPass:
         assert dao.update_all(Q(name="early"), {"opens": time(7, 30)}) == 1
 
         assert dao.find_by(name="early").opens == time(7, 30)
+
+    @pytest.mark.parametrize(
+        ("name", "value", "held"),
+        [
+            ("opens", "07:30:00", time(7, 30)),
+            ("opens", Opening.MORNING, time(7)),
+            ("opens", None, None),
+            ("breaks", ["07:30:00"], [time(7, 30)]),
+            ("named", {"mon": time(7)}, {"mon": time(7)}),
+        ],
+    )
+    def test_update_all_writes_what_the_field_holds(self, dao, name, value, held):
+        assert dao.update_all(Q(name="early"), {name: value}) == 1
+
+        assert getattr(dao.find_by(name="early"), name) == held
+
+    def test_naive_text_is_stored_as_a_time(self, dao):
+        dao.update_all(Q(name="early"), {"opens": "09:30:00"})
+
+        assert names(dao.query.filter(opens=time(9, 30))) == {"early"}
+        assert names(dao.query.filter(opens__lt=time(9, 45))) == {"early"}
+
+    def test_a_filter_on_a_dict_of_any_value(self, dao):
+        assert names(dao.query.filter(notes={"at": AWARE})) == set()

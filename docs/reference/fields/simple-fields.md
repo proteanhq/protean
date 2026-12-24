@@ -387,19 +387,22 @@ A `time` field that you declare on an element class holds a time with no
 for text with an offset, such as `"09:00:00Z"`, and for a number. The rule covers
 each `time` in a list, a set or a dict.
 
-When an element class declares a `time` field by its annotation, a default with
-a `tzinfo` raises `IncorrectUsageError` as Python creates the class. So does a
-choice with a `tzinfo`.
+When an element class declares a `time` field by its annotation, a default or a
+choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python
+creates the class, or at `domain.init()` when the annotation uses a name that the
+module defines below the class.
 
-A `time` field annotated on a plain mixin skips these checks on its values, its
-default and its choices. A plain mixin is a base class that is neither a Protean
-element nor a Pydantic model. When the mixin declares the field with `field()`,
-the aggregate's fact event still applies the checks, so saving an aware `time`
-raises `ValidationError`. To apply the checks to the aggregate too, declare the
-field on the element class.
+A field that the element takes from a base class outside Protean, such as a plain
+mixin or a Pydantic model, skips these checks. An aggregate with
+`fact_events=True` applies them in its fact event when a plain mixin declares the
+field with `field()`. Saving an aware `time` in that field raises
+`ValidationError`. To apply the checks to the aggregate too, declare the field on
+the element class.
 
-A repository query that filters on a `time` field raises `ValidationError` for a
-`time` with a `tzinfo`. So does an `update_all()` that sets the field.
+A repository query that filters on a checked `time` field raises
+`ValidationError` for a `time` with a `tzinfo`. An `update_all()` that sets the
+field raises it for each value that the field refuses. A query on a field that
+skips the checks accepts an aware `time`.
 
 Keep the time zone in a second field:
 

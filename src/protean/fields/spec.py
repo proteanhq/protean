@@ -89,6 +89,7 @@ from protean.fields.legal_types import (
     refuse_association_field,
     refuse_pydantic_default,
 )
+from protean.fields.naive_time import naive_time_validator, read_naive_time
 from protean.fields.tracked import is_dict, is_list, is_set
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
@@ -2481,6 +2482,10 @@ _UNRESOLVED = object()
 # did not resolve when the class was created.
 DEFERRED_FIELDS = "__protean_deferred_fields__"
 
+# The class attribute that names the fields whose annotation, with no
+# ``field()``, did not resolve when the class was created.
+_UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
+
 
 class _AnnotationReader:
     """Evaluate a class's string annotations, one at a time.
@@ -2985,6 +2990,62 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     existing: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
     setattr(cls, "__protean_field_meta__", {**existing, name: spec})
     return spec
+
+
+def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
+    """Add the check for an aware ``time`` to the plain annotations of ``cls`` that did not resolve at class creation.
+
+    An annotation that does not resolve in ``namespace`` is left as it is. The
+    caller rebuilds the model when the function returns ``True``, which means
+    that a field got the check.
+
+    Raises:
+        IncorrectUsageError: The field's default fails the field's validation.
+    """
+    reader = _NamespaceReader(namespace)
+    added = False
+    for name in _unresolved_fields(cls):
+        info = cls.__pydantic_fields__.get(name)
+        if info is None or naive_time_validator(info):
+            continue
+        annotation = _resolve_strings(info.annotation, reader)
+        if read := _naive_time_reader(annotation):
+            cls.__pydantic_fields__[name] = _time_checked_field(
+                cls, name, annotation, read, info.default
+            )
+            added = True
+    return added
+
+
+def _time_checked_field(
+    cls: type[BaseModel],
+    name: str,
+    annotation: Any,
+    read: Callable[[Any], Any],
+    default: Any,
+) -> FieldInfo:
+    checked: Any = Annotated[annotation, BeforeValidator(read)]
+    if default is PydanticUndefined:
+        return FieldInfo.from_annotation(checked)
+    declared = _DeclaredDefault(name, default, checked, _type_name(annotation))
+    _check_default(
+        _skip_type_check(declared, _fields_with_input_validators(cls)),
+        cls.model_config,
+    )
+    return FieldInfo.from_annotated_attribute(checked, default)
+
+
+def _unresolved_fields(cls: type) -> list[str]:
+    """Return the fields whose nearest annotation, on an element class, did not resolve at class creation."""
+    names: list[str] = []
+    seen: set[str] = set()
+    for base in cls.__mro__:
+        unresolved = vars(base).get(_UNRESOLVED_FIELDS, ())
+        for name in inspect.get_annotations(base):
+            if name not in seen and name in unresolved:
+                names.append(name)
+            seen.add(name)
+    return names
 
 
 def _specs_from_annotations(
@@ -4674,8 +4735,10 @@ def resolve_fieldspecs(
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
     ``date``, ``datetime``, ``time`` or ``bytes``, alone, in a ``list`` or
     ``set`` or as a ``str``-keyed ``dict`` value, with or without ``| None``,
-    builds a spec. So does a collection of ``time | None`` or ``bytes | None``. Any
-    other legal annotation goes to Pydantic as written. So do a name that starts
+    builds a spec. So does a collection of ``time | None`` or ``bytes | None``. A
+    bare annotation with a name that does not resolve here goes to Pydantic, and
+    ``Domain.init()`` adds the ``time`` check to it. Any other legal annotation
+    goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
     A free-form JSON annotation that goes to Pydantic, such as ``dict[str, Any]``,
@@ -4815,6 +4878,16 @@ def resolve_fieldspecs(
         if not _is_class_variable(annotation, own_annots[name])
     }
     _hide_mixin_values(cls, bare, {*assigned, *plain_defaults, *deferred})
+    if not vars(cls).get(FRAMEWORK_BUILT):
+        unresolved = {
+            name
+            for name, annotation in evaluated.items()
+            if name not in field_meta
+            and name not in deferred
+            and (annotation is _UNRESOLVED or _holds_string(annotation))
+        }
+        if unresolved:
+            setattr(cls, _UNRESOLVED_FIELDS, unresolved)
     _add_mixin_json_checks(cls, resolved_annots, body_names)
 
     existing: dict[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
@@ -5092,70 +5165,30 @@ def _read_values(read: Callable[[Any], Any], v: Any) -> Any:
     return {key: read(item) for key, item in v.items()}
 
 
-def _naive_time_reader(python_type: Any) -> Callable[[Any], Any] | None:
+def _naive_time_reader(
+    python_type: Any, seen: tuple[TypeAliasType, ...] = ()
+) -> Callable[[Any], Any] | None:
     """Return the reader that refuses an aware ``time``, or ``None`` for a type with no ``time``.
 
-    The types are ``time``, a ``Literal`` of times, and a ``list``, ``set`` or
-    ``dict`` whose items or values are one of these, each with or without
-    ``| None``.
+    The types are ``time``, and a ``list``, ``set`` or ``dict`` whose items or
+    values are one of these types, each with or without ``| None``. A ``type``
+    statement or ``Annotated[...]`` around one of them is unwrapped.
     """
     tp = _split_optional(python_type)[0]
-    if get_origin(tp) is Annotated:
-        tp = get_args(tp)[0]
-    if tp is _dt.time or _is_time_literal(tp):
-        return _read_naive_time
-    return _container_reader(tp, _naive_time_reader)
-
-
-def _naive_time_validator(info: FieldInfo) -> BeforeValidator | None:
-    """Return the validator in a field's metadata that refuses an aware ``time``, if any."""
-    for item in info.metadata:
-        if isinstance(item, BeforeValidator):
-            read: Any = item.func
-            # ``_container_reader`` wraps the reader of an item or a dict value.
-            if isinstance(read, functools.partial):
-                read = read.args[0]
-            if read is _read_naive_time:
-                return item
-    return None
-
-
-def _is_time_literal(tp: Any) -> bool:
-    """Return whether ``tp`` is a ``Literal`` of times, the type of a ``time`` field with ``choices``."""
-    args = get_args(tp)
-    return (
-        get_origin(tp) is Literal
-        and bool(args)
-        and all(isinstance(arg, _dt.time) for arg in args)
-    )
-
-
-_TIME_ADAPTER: TypeAdapter[_dt.time] = TypeAdapter(_dt.time)
-
-
-def _read_naive_time(v: Any) -> Any:
-    """Return the naive ``time`` that ``v`` is or that its ISO 8601 text spells.
-
-    Any other value is returned unchanged, so Pydantic checks it.
-
-    Raises:
-        PydanticCustomError: ``v`` is a ``time`` with a ``tzinfo``, text with a
-            UTC offset, or a number.
-    """
-    if isinstance(v, (int, float, decimal.Decimal)) and not isinstance(v, bool):
-        # Pydantic reads a number as seconds since midnight in UTC.
-        raise PydanticCustomError(
-            "time_from_number",
-            "A `time` field takes a `time` or ISO 8601 text, not a number",
-        )
-    if isinstance(v, (str, bytes)):
+    if isinstance(tp, TypeAliasType):
+        # A type that refers to itself, as JSON does, has no end to unwrap.
+        if tp in seen:
+            return None
         try:
-            v = _TIME_ADAPTER.validate_python(v)
-        except PydanticValidationError:
-            return v
-    if isinstance(v, _dt.time) and v.tzinfo is not None:
-        raise PydanticCustomError("time_with_tzinfo", AWARE_TIME_MESSAGE)
-    return v
+            value = tp.__value__
+        except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
+            return None
+        return _naive_time_reader(value, (*seen, tp))
+    if get_origin(tp) is Annotated:
+        return _naive_time_reader(get_args(tp)[0], seen)
+    if tp is _dt.time:
+        return read_naive_time
+    return _container_reader(tp, functools.partial(_naive_time_reader, seen=seen))
 
 
 def _reject_bool(v: Any) -> Any:

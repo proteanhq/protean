@@ -1,7 +1,11 @@
-"""A ``datetime.time`` field holds a time with no ``tzinfo``, in every shape and on every element."""
+"""A ``datetime.time`` field that an element class declares holds a time with no ``tzinfo``.
 
-from datetime import UTC, time, timedelta, timezone
+A field annotated on a plain mixin keeps a ``tzinfo``.
+"""
+
+from datetime import UTC, date, time, timedelta, timezone
 from decimal import Decimal
+from fractions import Fraction
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -17,8 +21,9 @@ from protean import (
     value_object_from_entity,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import List, field
+from protean.fields import List, String, field
 from tests.field.future_time_slot import FutureSlot
+from tests.field.late_time_slot import LateChildSlot, LateSlot, LateWindow
 
 MESSAGE = (
     "A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive "
@@ -36,6 +41,17 @@ AWARE_TIMES = [
 ]
 AWARE_TEXTS = ["09:00:00Z", "09:00:00+01:00"]
 
+
+class Seconds:
+    """An object that Pydantic reads as a number."""
+
+    def __float__(self):
+        return 3600.0
+
+
+type ClockTime = time
+type NotedTime = Annotated[ClockTime, "local"]
+type TimeTree = list[TimeTree]
 type OpeningTime = Annotated[time, field(choices=[time(9), time(17)])]
 
 
@@ -112,6 +128,9 @@ class Variants(Aggregate):
     shared_items: list[OpeningTime] = field(default_factory=list)
     shared_named: dict[str, OpeningTime] = field(default_factory=dict)
     factory_items = List(content_type=time)
+    aliased_items = List(content_type=ClockTime)
+    noted_items = List(content_type=NotedTime)
+    nested_items = List(content_type=List(content_type=time))
 
 
 @pytest.fixture(autouse=True)
@@ -144,16 +163,23 @@ class TestEachShape:
             setattr(slot, name, SHAPES[name](aware))
 
         assert exc.value.messages == {name: [MESSAGE]}
-        assert getattr(slot, name) == SHAPES[name](NINE)
+        held = getattr(slot, name)
+        assert held == SHAPES[name](NINE)
+        # A named zone compares equal to a naive time, so read each ``tzinfo``.
+        items = held.values() if isinstance(held, dict) else held
+        times = [held] if isinstance(held, time) else list(items)
+        assert [item.tzinfo for item in times if item is not None] == [None]
 
-    @pytest.mark.parametrize("text", AWARE_TEXTS)
+    @pytest.mark.parametrize("text", [*AWARE_TEXTS, b"09:00:00Z"])
     def test_text_with_an_offset_is_refused(self, cls, name, text):
         with pytest.raises(ValidationError) as exc:
             cls(**{"one": NINE, name: SHAPES[name](text)})
 
         assert exc.value.messages == {name: [MESSAGE]}
 
-    @pytest.mark.parametrize("number", [3600, 3600.5, Decimal(3600)])
+    @pytest.mark.parametrize(
+        "number", [3600, 3600.5, Decimal(3600), Fraction(3600), Seconds()]
+    )
     def test_a_number_is_refused(self, cls, name, number):
         with pytest.raises(ValidationError) as exc:
             cls(**{"one": NINE, name: SHAPES[name](number)})
@@ -194,6 +220,19 @@ class TestEachElement:
         assert exc.value.messages == {"opens": [MESSAGE]}
         assert cls(opens="09:00:00", **extra).opens == NINE
 
+    @pytest.mark.parametrize("aware", [*AWARE_TIMES, *AWARE_TEXTS])
+    @pytest.mark.parametrize(
+        ("cls", "extra"), [(CounterSlot, {}), (CounterBoard, {"counter_id": "c-1"})]
+    )
+    def test_assignment_refuses_an_aware_time(self, cls, extra, aware):
+        element = cls(opens=NINE, **extra)
+
+        with pytest.raises(ValidationError) as exc:
+            element.opens = aware
+
+        assert exc.value.messages == {"opens": [MESSAGE]}
+        assert (element.opens, element.opens.tzinfo) == (NINE, None)
+
 
 class TestItemsAddedInPlace:
     def test_an_aware_time_appended_to_a_list_is_refused(self):
@@ -216,6 +255,9 @@ class TestOtherDeclarations:
             ("shared_items", SHAPES["items"]),
             ("shared_named", SHAPES["named"]),
             ("factory_items", SHAPES["items"]),
+            ("aliased_items", SHAPES["items"]),
+            ("noted_items", SHAPES["items"]),
+            ("nested_items", lambda value: [[value]]),
         ],
     )
     def test_an_aware_time_is_refused(self, name, wrap, aware):
@@ -245,6 +287,121 @@ class TestOtherDeclarations:
 
         assert exc.value.messages == {name: [MESSAGE]}
 
+    def test_a_list_of_a_type_that_refers_to_itself_is_built(self, test_domain):
+        class Tree(Aggregate):
+            branches = List(content_type=TimeTree)
+
+        test_domain.register(Tree)
+        test_domain.init(traverse=False)
+
+        assert Tree(branches=[[], [[]]]).branches == [[], [[]]]
+
+    def test_a_list_of_a_type_whose_name_is_not_defined_yet_is_built(self):
+        type Unready = Slot
+
+        class Shelf(Aggregate):
+            slots = List(content_type=Unready)
+
+        Slot = time
+        assert Shelf.model_fields["slots"].annotation == list[Unready]
+
+
+class TestAnAnnotationThatResolvesAtInit:
+    """The check starts at ``Domain.init()``, when the name resolves."""
+
+    @pytest.fixture(autouse=True)
+    def register_late(self, test_domain):
+        for cls in (LateWindow, LateSlot, LateChildSlot):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            (time(9, tzinfo=UTC), MESSAGE),
+            ("09:00:00Z", MESSAGE),
+            (3600, NUMBER_MESSAGE),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("name", "wrap"),
+        [
+            ("opens", SHAPES["one"]),
+            ("breaks", SHAPES["items"]),
+            ("named", SHAPES["maybe_named"]),
+            ("aliased", SHAPES["one"]),
+        ],
+    )
+    @pytest.mark.parametrize("kind", ["aggregate", "subclass", "fact event", "copy"])
+    def test_an_aggregate_and_its_copies(self, kind, name, wrap, value, message):
+        cls, extra = {
+            "aggregate": (LateSlot, {}),
+            "subclass": (LateChildSlot, {}),
+            "fact event": (LateSlot._fact_event_cls, {"id": "s-1"}),
+            "copy": (value_object_from_entity(LateSlot), {"id": "s-1"}),
+        }[kind]
+
+        with pytest.raises(ValidationError) as exc:
+            cls(**(extra | {"opens": NINE, name: wrap(value)}))
+
+        assert exc.value.messages == {name: [message]}
+        held = cls(**(extra | {"opens": NINE, name: wrap("09:00:00")}))
+        assert getattr(held, name) == wrap(NINE)
+
+    @pytest.mark.parametrize(
+        ("name", "wrap"), [("opens", SHAPES["one"]), ("breaks", SHAPES["items"])]
+    )
+    def test_a_value_object(self, name, wrap):
+        with pytest.raises(ValidationError) as exc:
+            LateWindow(**{"opens": NINE, name: wrap(time(9, tzinfo=UTC))})
+
+        assert exc.value.messages == {name: [MESSAGE]}
+        assert LateWindow(opens=NINE).opens == NINE
+
+    def test_a_plain_mixins_field_holds_an_aware_time(self):
+        aware = time(9, tzinfo=UTC)
+
+        assert LateSlot(opens=NINE, checked=aware).checked == aware
+
+    def test_a_name_that_the_defining_function_holds(self, test_domain):
+        LocalTime = time
+
+        class Stall(Aggregate):
+            opens: "LocalTime"
+
+        test_domain.register(Stall)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Stall(opens=LocalTime(9, tzinfo=UTC))
+
+        assert exc.value.messages == {"opens": [MESSAGE]}
+
+    def test_an_aware_default_raises_at_init(self, test_domain):
+        LocalTime = time
+
+        class Stall(Aggregate):
+            opens: "LocalTime" = time(9, tzinfo=UTC)
+
+        test_domain.register(Stall)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`opens`" in str(exc.value)
+        assert MESSAGE in str(exc.value)
+
+    def test_a_naive_default_is_held(self, test_domain):
+        LocalTime = time
+
+        class Stall(Aggregate):
+            opens: "LocalTime" = NINE
+
+        test_domain.register(Stall)
+        test_domain.init(traverse=False)
+
+        assert Stall().opens == NINE
+
 
 class TestCopiedClasses:
     @pytest.fixture(params=["fact event", "value object"])
@@ -273,7 +430,7 @@ class TestCopiedClasses:
 
 
 class TestAFieldAnnotatedOnAPlainMixin:
-    """The field gets no time check."""
+    """The aggregate's field gets no time check, and its fact event checks a ``field()`` call."""
 
     class Bare:
         opens: time
@@ -324,6 +481,63 @@ class TestAFieldAnnotatedOnAPlainMixin:
             test_domain.repository_for(kiosk_cls).add(kiosk)
 
         assert exc.value.messages == {"opens": [MESSAGE]}
+
+
+class TestADefaultThatReplacesAPlainMixins:
+    """An element's own default wins over the default of a mixin it inherits."""
+
+    class Plain:
+        opens: time = time(1)
+        closes: time | None = time(1)
+        starts: date = date(2020, 1, 1)
+        label: str = "mixin"
+
+    class Declared:
+        opens: time = field(default=time(1))
+        closes: time | None = field(default=time(1))
+        starts: date = field(default=date(2020, 1, 1))
+        label: str = field(default="mixin")
+
+    @pytest.fixture(params=[Plain, Declared])
+    def mixin(self, request):
+        return request.param
+
+    def _held(self, test_domain, cls):
+        test_domain.register(cls)
+        test_domain.init(traverse=False)
+        kiosk = cls()
+        return kiosk.opens, kiosk.closes, kiosk.starts, kiosk.label
+
+    def test_a_plain_default(self, test_domain, mixin):
+        class Kiosk(mixin, Aggregate):
+            opens: time = NINE
+            closes: time | None = None
+            starts: date = date(2026, 1, 1)
+            label: str = "own"
+
+        class CornerKiosk(Kiosk):
+            pass
+
+        own = (NINE, None, date(2026, 1, 1), "own")
+        assert self._held(test_domain, Kiosk) == own
+        assert self._held(test_domain, CornerKiosk) == own
+
+    def test_a_field_default(self, test_domain, mixin):
+        class Kiosk(mixin, Aggregate):
+            opens: time = field(default=NINE)
+            closes: time | None = field(default=None)
+            starts: date = field(default=date(2026, 1, 1))
+            label = String(default="own")
+
+        own = (NINE, None, date(2026, 1, 1), "own")
+        assert self._held(test_domain, Kiosk) == own
+
+    def test_a_field_with_no_default_keeps_the_mixins(self, test_domain):
+        class Kiosk(self.Plain, Aggregate):
+            opens: time = field(description="Opening time")
+
+        own = (time(1), time(1), date(2020, 1, 1), "mixin")
+        assert self._held(test_domain, Kiosk) == own
 
 
 class TestDeclarations:

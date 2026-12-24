@@ -9,13 +9,12 @@ from typing import TYPE_CHECKING, Any, Self, override
 from protean._deprecation import warn_from_registry
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.embedded import _ShadowField
+from protean.fields.naive_time import stored_filter_value, stored_update_value
 from protean.fields.resolved import (
     holds_one_str,
     holds_one_uuid,
     is_free_form_list,
     is_list_or_set_field,
-    refuse_aware_time,
-    serialize_custom_value,
 )
 from protean.utils.globals import _find_uow
 from protean.utils.query import F, Q, split_lookup_key
@@ -128,11 +127,10 @@ def _filter_value(field_obj: Any, name: str, lookup_name: str, value: Any) -> An
         ValidationError: The field ``name`` holds a ``time`` and the value has a
             ``time`` with a ``tzinfo``.
     """
-    refuse_aware_time(field_obj, name, value)
     # Every adapter reads an ``in`` target as a list or a tuple.
     if lookup_name == "in" and isinstance(value, (set, frozenset)):
         value = list(value)
-    return serialize_custom_value(field_obj, value)
+    return stored_filter_value(field_obj, name, value)
 
 
 def _copy_bind_values(data: Mapping[Any, Any]) -> dict[Any, Any]:
@@ -427,8 +425,8 @@ class QuerySet:
         A key that matches no field keeps its value.
 
         Raises:
-            ValidationError: The value of a ``time`` field has a ``time`` with a
-                ``tzinfo``.
+            ValidationError: The value of a ``time`` field is or holds a ``time``
+                with a ``tzinfo``, text with a UTC offset or a number.
         """
         stored: dict[str, Any] = {}
         for key, value in values.items():
@@ -437,8 +435,7 @@ class QuerySet:
             except KeyError:
                 stored[key] = value
             else:
-                refuse_aware_time(field_obj, key, value)
-                stored[key] = serialize_custom_value(field_obj, value)
+                stored[key] = stored_update_value(field_obj, key, value)
         return stored
 
     def _resolve_field(self, name: str) -> Any:

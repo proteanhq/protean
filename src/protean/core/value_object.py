@@ -36,6 +36,7 @@ from protean.fields.legal_types import (
     check_annotations_beside,
     refuse_association_field,
 )
+from protean.fields.naive_time import naive_time_validator
 from protean.fields.resolved import (
     ResolvedField,
     custom_field_declaration,
@@ -47,7 +48,6 @@ from protean.fields.spec import (
     _FieldDeclaration,
     _isoformat_reader,
     _item_floor,
-    _naive_time_validator,
     adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
@@ -927,8 +927,8 @@ def _project_resolved_field(
         metadata.append(BeforeValidator(base64_reader))
     if isoformat_reader := _isoformat_reader(finfo.annotation):
         metadata.append(BeforeValidator(isoformat_reader))
-    if naive_time_validator := _naive_time_validator(finfo):
-        metadata.append(naive_time_validator)
+    if time_validator := naive_time_validator(finfo):
+        metadata.append(time_validator)
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
     )

@@ -1,0 +1,115 @@
+"""The rule that a ``datetime.time`` field holds a time with no ``tzinfo``, for fields, filters and updates."""
+
+import functools
+import numbers
+from datetime import time
+from typing import Any
+
+from pydantic import BeforeValidator, TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
+from pydantic.fields import FieldInfo
+from pydantic_core import PydanticCustomError
+
+from protean.exceptions import ValidationError
+from protean.fields.base import AWARE_TIME_MESSAGE
+from protean.fields.resolved import ResolvedField, serialize_custom_value
+
+_TIME_ADAPTER: TypeAdapter[time] = TypeAdapter(time)
+
+
+def read_naive_time(v: Any) -> Any:
+    """Return the naive ``time`` that ``v`` is or that its ISO 8601 text spells.
+
+    A value Pydantic cannot read as a ``time`` is returned unchanged, so
+    Pydantic reports it.
+
+    Raises:
+        PydanticCustomError: ``v`` is a ``time`` with a ``tzinfo``, text with a
+            UTC offset, a number, or an object Pydantic reads as a number.
+    """
+    if isinstance(v, numbers.Number) and not isinstance(v, bool):
+        raise _number_error()
+    if not isinstance(v, time):
+        try:
+            read = _TIME_ADAPTER.validate_python(v)
+        except PydanticValidationError:
+            return v
+        # Pydantic reads an object with ``__float__`` as seconds since midnight
+        # in UTC.
+        if not isinstance(v, (str, bytes)):
+            raise _number_error()
+        v = read
+    if v.tzinfo is not None:
+        raise PydanticCustomError("time_with_tzinfo", AWARE_TIME_MESSAGE)
+    return v
+
+
+def _number_error() -> PydanticCustomError:
+    return PydanticCustomError(
+        "time_from_number",
+        "A `time` field takes a `time` or ISO 8601 text, not a number",
+    )
+
+
+def naive_time_validator(info: FieldInfo) -> BeforeValidator | None:
+    """Return the validator in a field's metadata that refuses an aware ``time``, if any."""
+    for item in info.metadata:
+        if isinstance(item, BeforeValidator):
+            read: Any = item.func
+            # Each collection around the ``time`` wraps the reader once.
+            while isinstance(read, functools.partial) and read.args:
+                read = read.args[0]
+            if read is read_naive_time:
+                return item
+    return None
+
+
+def _validator_of(field_obj: Any) -> BeforeValidator | None:
+    # The shadow attribute of an embedded value object's field holds that field.
+    source = getattr(field_obj, "field_obj", field_obj)
+    # Protean's own ``_version`` field has no ``FieldInfo``.
+    if not isinstance(source, ResolvedField) or source._field_info is None:
+        return None
+    return naive_time_validator(source._field_info)
+
+
+def stored_filter_value(field_obj: Any, name: str, value: Any) -> Any:
+    """Return the stored form of a filter value.
+
+    Raises:
+        ValidationError: The field refuses an aware ``time``, and the value is
+            or holds one. The error names ``name``.
+    """
+    stored = serialize_custom_value(field_obj, value)
+    if _validator_of(field_obj) is not None and _has_aware_time(stored):
+        raise ValidationError({name: [AWARE_TIME_MESSAGE]})
+    return stored
+
+
+def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
+    """Return the stored form of an update value, with text for a ``time`` field read as a ``time``.
+
+    Raises:
+        ValidationError: The field refuses an aware ``time``, and the value is
+            or holds an aware ``time``, text with a UTC offset or a number. The
+            error names ``name``.
+    """
+    stored = serialize_custom_value(field_obj, value)
+    validator = _validator_of(field_obj)
+    if validator is None:
+        return stored
+    read: Any = validator.func
+    try:
+        return read(stored)
+    except PydanticCustomError as exc:
+        raise ValidationError({name: [exc.message()]}) from exc
+
+
+def _has_aware_time(value: Any) -> bool:
+    if isinstance(value, time):
+        return value.tzinfo is not None
+    if isinstance(value, dict):
+        value = value.values()
+    elif not isinstance(value, (list, tuple, set, frozenset)):
+        return False
+    return any(_has_aware_time(item) for item in value)
