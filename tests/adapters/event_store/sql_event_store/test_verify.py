@@ -21,6 +21,18 @@ def test_a_valid_snapshot_passes(store):
     assert report.stream_count == 1
 
 
+def test_repeated_snapshot_writes_are_not_counted(store):
+    seed(store)
+    store.write_message("user:snapshot-1", "SNAPSHOT", {"_version": 0})
+    store.write_message("user:snapshot-1", "SNAPSHOT", {"_version": 1})
+
+    report = verify(store)
+
+    assert report.ok is True
+    assert report.message_count == 2
+    assert report.stream_count == 1
+
+
 def test_a_malformed_snapshot_is_caught(store):
     seed(store)
     store.write_message("user:snapshot-1", "SNAPSHOT", {"state": "no version"})
@@ -64,6 +76,19 @@ def test_a_malformed_snapshot_whose_stream_has_no_events_is_caught(store):
     assert [(v.kind, v.stream) for v in report.violations] == [
         (ViolationKind.MALFORMED_SNAPSHOT, "user:snapshot-orphan")
     ]
+
+
+def test_a_snapshot_whose_name_gives_no_aggregate_stream_is_malformed(store):
+    store.write_message("shop::snapshot-1", "SNAPSHOT", {"_version": 0})
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == [
+        (ViolationKind.MALFORMED_SNAPSHOT, "shop::snapshot-1")
+    ]
+    assert "does not identify an aggregate stream" in report.violations[0].detail
+    assert report.message_count == 0
+    assert report.stream_count == 0
 
 
 def test_an_orphan_snapshot_is_caught_beside_a_valid_one(store):

@@ -22,8 +22,15 @@ Reads every message in the store once and reports any violation of its
 internal invariants. It then asks the store for the name of every snapshot
 stream and reads each one that was not among those messages. A store such as
 `sql` keeps snapshots apart from its messages. The check covers a snapshot
-whose aggregate stream holds no events. A snapshot read this way adds nothing
-to the message and stream counts. It mutates nothing and works against any adapter (memory, MessageDB, sql).
+whose aggregate stream holds no events. The message and stream counts leave out
+snapshot streams on every adapter. The command mutates nothing and works
+against any adapter (memory, MessageDB, sql).
+
+A snapshot stream has a name such as `shop::order:snapshot-1`, where
+`shop::order` is the stream category. On the memory and Message DB stores,
+`verify` checks and counts `shop::snapshot-1`, a stream of an aggregate named
+`Snapshot`, as an event stream. The `sql` store keeps that stream with its
+snapshots, so `verify` reports it as `malformed_snapshot`.
 
 ```bash
 protean eventstore verify --domain=my_domain
@@ -32,7 +39,7 @@ protean eventstore verify --domain=my_domain
 It checks these invariants:
 
 - **Rows are well-formed.** Every message carries its `id`, `stream_name`, and
-  `position`. Every message outside a `:snapshot-` stream also has a body that
+  `position`. Every message outside a snapshot stream also has a body that
   is a JSON object. Message DB allows a NULL `data` column, or one holding an
   array, string or number, so `verify` reports such a row as
   `malformed_message`. An empty object is a valid body.
@@ -42,7 +49,7 @@ It checks these invariants:
 - **Global position is strictly increasing.** `global_position` increases
   store-wide across every message.
 - **Message ids are unique.** No message id appears twice.
-- **Snapshots are well-formed and do not run ahead.** Each `:snapshot-` stream
+- **Snapshots are well-formed and do not run ahead.** Each snapshot stream
   carries an integer `_version` that stays at or below the head position of its
   aggregate stream.
 
