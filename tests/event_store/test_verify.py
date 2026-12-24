@@ -770,8 +770,9 @@ def test_a_snapshot_of_a_snapshot_aggregate_checks_that_aggregates_stream(
     assert report.stream_count == 1
 
 
-def test_an_event_row_kept_apart_as_a_snapshot_is_flagged():
-    row = _msg(1, "shop::snapshot-1", 0, data={"name": "x"})
+@pytest.mark.parametrize("data", [{"name": "x"}, {"_version": 0}])
+def test_an_event_row_kept_apart_as_a_snapshot_is_flagged(data):
+    row = _msg(1, "shop::snapshot-1", 0, data=data)
     store = _SnapshotsApartStore([], {"shop::snapshot-1": row})
 
     report = verify(store)

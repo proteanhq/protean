@@ -411,7 +411,21 @@ def _unscanned_snapshot_violations(
         )
         if violation is not None:
             violations.append(violation)
-        # The store keeps this row as a snapshot, whatever its stream name.
+        # The store keeps this row as a snapshot, but its name gives no separate
+        # aggregate stream. The head check would compare the row with itself.
+        if not _is_snapshot_stream(snapshot_stream):
+            violations.append(
+                IntegrityViolation(
+                    kind=ViolationKind.MALFORMED_SNAPSHOT,
+                    stream=snapshot_stream,
+                    position=row["position"],
+                    detail=(
+                        f"Snapshot stream name '{snapshot_stream}' does not "
+                        "identify an aggregate stream."
+                    ),
+                )
+            )
+            continue
         violation = _check_snapshot_body(
             row, snapshot_stream, row["position"], snapshot_version
         )

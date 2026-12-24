@@ -29,7 +29,8 @@ against any adapter (memory, MessageDB, sql).
 A snapshot stream has a name such as `shop::order:snapshot-1`, where
 `shop::order` is the stream category. On the memory and Message DB stores,
 `verify` checks and counts `shop::snapshot-1`, a stream of an aggregate named
-`Snapshot`, as an event stream.
+`Snapshot`, as an event stream. The `sql` store keeps that stream with its
+snapshots, so `verify` reports it as `malformed_snapshot`.
 
 ```bash
 protean eventstore verify --domain=my_domain
