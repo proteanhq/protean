@@ -6817,7 +6817,8 @@ depth.</p>
   <code>sendmail</code>, <code>send_message</code> or <code>urlopen</code> also counts. <code>upgrade --check</code> counts it
   on any receiver. <code>protean check</code> counts it only when the call resolves to an
   imported name. It therefore misses a call on an object held on <code>self</code> or in a
-  local variable. A method with another name on an injected port or adapter
+  local variable. It also leaves out a call that resolves to the registered name
+  of a domain element, such as an event named <code>publish</code>. A method with another name on an injected port or adapter
   (<code>self.gateway.charge()</code>) is not flagged, and neither is a call into a client
   library outside that list, such as <code>stripe</code> or <code>boto3</code>.</li>
 </ul>

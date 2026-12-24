@@ -3563,9 +3563,12 @@ One parse per run.</p>
 a lazily-built property on the builder. Every rule is a <code>_diagnose_*(self, ir)</code>
 method that appends findings to <code>self._diagnostics</code>. Besides the three query
 families, the view has helper methods: <code>filter_call_sites(cls)</code>,
-<code>repository_writes(cls)</code>, <code>repository_write_pairs(cls)</code> and
-<code>process_calls(cls)</code>. <code>repository_write_pairs(cls)</code> returns method names mapped
-to pairs of writes that can share one normal run. <code>filter_call_sites</code> lists a
+<code>repository_writes(cls)</code>, <code>repository_write_pairs(cls)</code>,
+<code>external_calls_after_persist(cls)</code> and <code>process_calls(cls)</code>.
+<code>repository_write_pairs(cls)</code> returns method names mapped to pairs of writes
+that can share one normal run. <code>external_calls_after_persist(cls)</code> returns
+method names mapped to the I/O calls that a run reaches after a
+<code>repository_for(...)</code> call. <code>filter_call_sites</code> lists a
 repository's <code>filter</code> call-sites and the fields each call filters on:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">_diagnose_unindexed_filters</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ir</span><span class="p">):</span>
