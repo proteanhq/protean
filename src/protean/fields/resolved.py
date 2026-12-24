@@ -407,9 +407,9 @@ def generated_identity_overflow(element: Any) -> tuple[str, ValidationError] | N
 
     An integer value counts by the length of its text, which the column
     stores. The identity settings come from the domain that holds the element's
-    class, whichever domain is active. Returns ``None`` while a repository
-    rebuilds the element, when no domain holds the class, or when the
-    identifier has no generated UUID text length.
+    class, whichever domain is active. Returns ``None`` inside ``rebuilding()``,
+    when no domain holds the class, or when the identifier has no generated
+    UUID text length.
     """
     # Imported here because these modules import this one.
     from protean.fields.spec import is_rebuilding  # noqa: PLC0415

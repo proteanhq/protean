@@ -59,9 +59,9 @@ constructor and `_create_new()` raise `ValidationError`. Declare a `max_length`
 to accept longer values. The settings of the domain that holds the class decide
 the limit. The limit also covers a cache-backed projection, which has no column.
 
-Two values over 36 characters raise nothing:
+The limit does not apply to these values:
 
-- a value in a row that a repository loads
+- a value that Protean loads from a database, a cache or a snapshot
 - a value that an `@apply` handler gives to its own aggregate or to a child of
   that aggregate
 

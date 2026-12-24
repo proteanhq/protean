@@ -11,6 +11,7 @@ from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
 from protean.fields import Auto, HasMany, Identifier, String, Text, auto, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.integrations.logging import SNAPSHOT_EVENT_DISCARDED
 from protean.utils import fqn
 
 
@@ -584,6 +585,27 @@ class TestGeneratedUuidTextLength:
         rebuilt = Basket.from_events(basket._events)
 
         assert [item.id for item in rebuilt.items] == ["i" * 43]
+
+    def test_a_child_id_over_36_characters_loads_from_a_snapshot(
+        self, test_domain, caplog
+    ):
+        """A snapshot that raises is discarded for a replay, so the test reads the log too."""
+        test_domain.register(Basket)
+        test_domain.register(Item)
+        test_domain.register(BasketOpened)
+        test_domain.register(ItemAdded)
+        test_domain.init(traverse=False)
+
+        basket = Basket._create_new()
+        basket.raise_(BasketOpened(basket_id=str(basket.id)))
+        basket.raise_(ItemAdded(item_id="i" * 43))
+        test_domain.repository_for(Basket).add(basket)
+        assert test_domain.create_snapshot(Basket, str(basket.id)) is True
+
+        loaded = test_domain.repository_for(Basket).get(str(basket.id))
+
+        assert [item.id for item in loaded.items] == ["i" * 43]
+        assert SNAPSHOT_EVENT_DISCARDED not in caplog.text
 
     def test_an_integer_identity_has_no_cap(self, test_domain):
         class Customer(Aggregate):

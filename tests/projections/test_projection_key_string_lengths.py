@@ -113,6 +113,20 @@ class TestCacheProjection:
             "token": ["String should have at most 36 characters"]
         }
 
+    def test_a_cached_longer_id_still_loads(self, test_domain):
+        class Session(Projection, cache="default"):
+            total: int = 0
+
+        test_domain.register(Session)
+        test_domain.init(traverse=False)
+        cache = test_domain.cache_for(Session)
+        cache.add(Session._rebuild_from_values(id="a" * 40, total=3))
+
+        loaded = cache.get(cache.key_for(Session, "a" * 40))
+
+        assert loaded.id == "a" * 40
+        assert loaded.total == 3
+
     def test_an_identifier_str_in_an_index_raises_at_init(self, test_domain):
         class Session(Projection, cache="default", indexes=[Index("token")]):
             token: str = field(identifier=True)

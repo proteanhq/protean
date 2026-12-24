@@ -86,9 +86,10 @@ value over 36 characters for that identifier raises `ValidationError`. On the
 - an `auto()` identifier annotated `str`, on the `string` or `uuid` identity
   type
 
-A row loaded from the database skips this check. So does an identifier that an
-`@apply` handler sets on its own aggregate or on a child of that aggregate. A
-cache-backed projection runs the check too.
+A value that Protean loads from a database, a cache or a snapshot skips this
+check. So does an identifier that an `@apply` handler sets on its own aggregate
+or on a child of that aggregate. The constructor of a cache-backed projection
+runs the check too.
 
 On the `function` strategy with the `string` identity type, your identity
 function sets the length of each value. A concrete aggregate, entity or
