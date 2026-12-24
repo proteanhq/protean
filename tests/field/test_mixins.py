@@ -725,6 +725,27 @@ class TestWhichDeclarationAnElementTakes:
         assert register(Memo)().note is None
         assert Memo(note="longer value").note == "longer value"
 
+    def test_a_field_function_in_the_class_body_replaces_a_plain_mixin_default(
+        self, register
+    ):
+        class Memo(PlainNoteMixin, Aggregate):
+            note = String()
+
+        class Kept(PlainNoteMixin, Aggregate):
+            note = String(default="hi")
+
+        class Needed(PlainNoteMixin, Aggregate):
+            note = String(required=True)
+
+        register(Memo)
+        register(Kept)
+        register(Needed)
+
+        assert (Memo().note, Kept().note) == (None, "hi")
+        with pytest.raises(ValidationError) as exc:
+            Needed()
+        assert exc.value.messages == {"note": ["is required"]}
+
     def test_a_field_call_with_no_annotation_raises(self):
         class Unannotated(NoteMixin):
             note = field(default="yo")
