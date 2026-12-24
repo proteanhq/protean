@@ -94,7 +94,8 @@ the check reports that rename as a breaking `field_removed`.
 An attribute of a single value object field, such as `address.city`, has a stored
 name of its own. The check compares it by the same rules. An attribute renamed
 without `renamed_from` is also a breaking `field_removed` on the value object.
-The check does not report two attributes of one value object that swap names.
+When two attributes of one value object swap names, the check does not report
+that their stored names changed.
 
 When a single value object field gets another value object class, the check
 compares the attributes of the two classes on the element. It reports a lost attribute as a breaking

@@ -1225,8 +1225,8 @@ _AVRO_CHANGE_SAFETY: dict[str, tuple[bool, bool]] = {
     "field_made_nullable": (True, False),
     "field_made_non_nullable": (False, True),
     # An Avro schema names each field by its domain name. When an element's own
-    # field is renamed and no database model keeps its stored name, the entry sets
-    # both values.
+    # field is renamed and the report has no ``field_renamed`` entry for it, the
+    # ``stored_name_changed`` entry sets both values.
     "stored_name_changed": (True, True),
     "type_string_changed": (False, False),
     # Visibility flips change the publication contract and leave the payload
