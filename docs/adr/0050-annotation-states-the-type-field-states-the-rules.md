@@ -104,6 +104,11 @@ class Customer(Aggregate):
   creation, because the IR and the column need one type for the field.
 - A field annotated `uuid.UUID` holds a `UUID` object on every element kind.
   A string is converted, and a bad string raises.
+- A `datetime.time` field holds a time with no `tzinfo` or UTC offset, and an
+  aware `time` raises. A time of day has no date. A conversion to UTC can move
+  it to another day, and a named zone has no offset without a date. Databases
+  also disagree on the offset: a SQL column drops it, and Elasticsearch compares
+  it as text. The author keeps the time zone in a field of its own.
 - Each type has one JSON form, taken from its published standard: RFC 4122 text
   for a `UUID`, ISO 8601 for a `time` and a `timedelta`, base64 for `bytes`,
   and a list for a `set`. `to_dict()` writes this form, and `from_dict()`

@@ -18,6 +18,7 @@ from typing_extensions import TypeForm
 from protean.exceptions import ValidationError
 from protean.fields import ir_mapping
 from protean.fields.base import (
+    AWARE_TIME_MESSAGE,
     _FieldValidatorError,
     flatten_field_messages,
     merge_field_messages,
@@ -687,6 +688,45 @@ def _holds_uuid(field_obj: ResolvedField) -> bool:
     if _without_optional(field_obj._python_type) is uuid.UUID:
         return True
     return _without_optional(field_obj.content_type) is uuid.UUID
+
+
+def refuse_aware_time(field_obj: Any, name: str, value: Any) -> None:
+    """Raise when a filter or update value of a ``time`` field is, or holds, a ``time`` with a ``tzinfo``.
+
+    A value of a field that holds no ``time`` passes. For the shadow attribute
+    of one field of an embedded value object, ``field_obj.field_obj`` is checked.
+
+    Raises:
+        ValidationError: The value is or holds such a ``time``. The error names
+            ``name``.
+    """
+    source = getattr(field_obj, "field_obj", field_obj)
+    if (
+        isinstance(source, ResolvedField)
+        and _holds_time(source)
+        and _has_aware_time(value)
+    ):
+        raise ValidationError({name: [AWARE_TIME_MESSAGE]})
+
+
+def _holds_time(field_obj: ResolvedField) -> bool:
+    """Return whether the field holds a ``time``, alone, as an item or as a dict value."""
+    held = (field_obj._python_type, field_obj.content_type)
+    # A field with ``choices`` has a ``Literal`` of its choices as its type.
+    return any(
+        tp is time or literal_value_type(tp) is time
+        for tp in map(_without_optional, held)
+    )
+
+
+def _has_aware_time(value: Any) -> bool:
+    if isinstance(value, time):
+        return value.tzinfo is not None
+    if isinstance(value, dict):
+        value = value.values()
+    elif not isinstance(value, (list, tuple, set, frozenset)):
+        return False
+    return any(_has_aware_time(item) for item in value)
 
 
 def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:

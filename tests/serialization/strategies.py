@@ -239,8 +239,8 @@ datetimes = st.datetimes(
 )
 identifiers = st.uuids().map(str)
 uuids = st.uuids()
-# A naive time and the fixed offsets of ``timezones`` both round-trip.
-times = st.times(timezones=timezones)
+# Naive only, because a ``time`` field refuses a ``tzinfo``.
+times = st.times()
 # The full range, negative, zero and microsecond durations included.
 durations = st.timedeltas()
 # Non-UTF-8 bytes and ``b""`` included.

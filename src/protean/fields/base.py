@@ -19,6 +19,13 @@ MISSING_ERROR_MESSAGE = (
 # so both field systems treat the same values as empty.
 EMPTY_VALUES: tuple[Any, ...] = (None, "", [], (), {})
 
+# The error text when a ``datetime.time`` field, or a filter on one, gets a value
+# with a ``tzinfo``.
+AWARE_TIME_MESSAGE = (
+    "A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive "
+    "`time`, and keep the time zone in a field of its own"
+)
+
 
 def normalize_field_renamed_from(
     value: str | list[str] | tuple[str, ...] | None,

@@ -74,6 +74,7 @@ from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields import ir_mapping
 from protean.fields.association import Association, Reference
 from protean.fields.base import (
+    AWARE_TIME_MESSAGE,
     EMPTY_VALUES,
     FieldBase,
     _FieldValidatorError,
@@ -975,6 +976,12 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # ``bytes`` has one text form, base64, so a string never reads as UTF-8.
     if base64_reader := _base64_reader(spec.python_type):
         validators.append(BeforeValidator(base64_reader))
+
+    # Before, not after: a ``choices`` field's ``Literal`` check returns the
+    # naive choice for a value in a named zone, because Python compares the two
+    # as equal.
+    if naive_time_reader := _naive_time_reader(spec.python_type):
+        validators.append(BeforeValidator(naive_time_reader))
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -2238,8 +2245,9 @@ def _check_choice_types(owner: str, name: str, spec: FieldSpec) -> None:
 
     Raises:
         IncorrectUsageError: The field's type is one that
-            ``_check_choices_type_form`` refuses, or the type of a choice is
-            not exactly the field's type, with ``None`` removed.
+            ``_check_choices_type_form`` refuses, the type of a choice is
+            not exactly the field's type, with ``None`` removed, or a choice
+            is a ``time`` with a ``tzinfo``.
     """
     if spec.choices is not None and spec.field_kind != "status":
         _check_choices_type_form(f"Field `{name}` of `{owner}`", spec.python_type)
@@ -2250,6 +2258,11 @@ def _check_choice_types(owner: str, name: str, spec: FieldSpec) -> None:
                     f"{choice!r}, of type `{type(choice).__name__}`. Each "
                     f"choice takes a value of exactly the field's type, "
                     f"`{_type_name(spec.python_type)}`."
+                )
+            if isinstance(choice, _dt.time) and choice.tzinfo is not None:
+                raise IncorrectUsageError(
+                    f"Field `{name}` of `{owner}` declares the choice "
+                    f"{choice!r}. {AWARE_TIME_MESSAGE}."
                 )
     if isinstance(spec.content_type, FieldSpec):
         _check_choice_types(owner, name, spec.content_type)
@@ -2450,8 +2463,10 @@ _FACTORY_TYPES: tuple[type, ...] = (
     decimal.Decimal,
     _dt.date,
     _dt.datetime,
-    # No factory declares ``bytes``. Its spec carries the base64 reader.
+    # No factory declares ``bytes`` or ``time``. The spec carries the reader of
+    # each: base64 text for ``bytes``, naive values only for ``time``.
     bytes,
+    _dt.time,
 )
 
 _ASSOCIATED_ELEMENTS = (DomainObjects.ENTITY, DomainObjects.AGGREGATE)
@@ -2559,9 +2574,14 @@ def _has_factory_type(annotation: Any) -> bool:
 
 
 def _is_factory_item(item: Any) -> bool:
-    # A ``bytes | None`` or ``datetime | None`` item builds a spec so that it
-    # gets its text reader. Other optional items stay with Pydantic.
-    return item in _FACTORY_TYPES or _split_optional(item)[0] in (bytes, _dt.datetime)
+    # A ``bytes | None``, ``datetime | None`` or ``time | None`` item builds a
+    # spec so that it gets its type's reader. Other optional items stay with
+    # Pydantic.
+    return item in _FACTORY_TYPES or _split_optional(item)[0] in (
+        bytes,
+        _dt.datetime,
+        _dt.time,
+    )
 
 
 def associated_field_message(owner: str, name: str, annotation: str) -> str:
@@ -4652,8 +4672,9 @@ def resolve_fieldspecs(
     ``Domain.init()`` builds its spec once the names in it resolve.
 
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
-    ``date`` or ``datetime``, alone, in a ``list`` or ``set`` or as a
-    ``str``-keyed ``dict`` value, with or without ``| None``, builds a spec. Any
+    ``date``, ``datetime``, ``time`` or ``bytes``, alone, in a ``list`` or
+    ``set`` or as a ``str``-keyed ``dict`` value, with or without ``| None``,
+    builds a spec. So does a collection of ``time | None`` or ``bytes | None``. Any
     other legal annotation goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
@@ -4698,8 +4719,9 @@ def resolve_fieldspecs(
             ``max_length`` or ``min_length`` that is not an ``int`` of zero
             or more, or a ``min_length`` above ``max_length``. In any field
             but a status field, ``choices`` on a type no value has exactly,
-            such as a collection, a union or ``Any``, or a choice whose type
-            is not exactly the field's type. A field
+            such as a collection, a union or ``Any``, a choice whose type
+            is not exactly the field's type, or a ``time`` choice with a
+            ``tzinfo``. A field
             declared by its annotation, bare or with ``field()``, has a
             ``list``, ``dict`` or ``set`` default, a function or class as its
             default, or a default that fails the field's validation. A
@@ -4982,6 +5004,19 @@ def _text_reader(
     tp = _split_optional(python_type)[0]
     if tp is value_type:
         return read
+    return _container_reader(
+        tp, lambda item: read if _split_optional(item)[0] is value_type else None
+    )
+
+
+def _container_reader(
+    tp: Any, reader_of: Callable[[Any], Callable[[Any], Any] | None]
+) -> Callable[[Any], Any] | None:
+    """Return a reader that applies the item type's reader to each item of a ``list`` or ``set``, or each value of a ``dict``.
+
+    Returns ``None`` when ``tp`` is another type, or ``reader_of`` gives no
+    reader for its item type.
+    """
     args = get_args(tp)
     origin = get_origin(tp)
     if origin is list and len(args) == 1:
@@ -4992,9 +5027,8 @@ def _text_reader(
         walk = _read_values
     else:
         return None
-    if _split_optional(args[-1])[0] is not value_type:
-        return None
-    return functools.partial(walk, read=read)
+    read = reader_of(args[-1])
+    return functools.partial(walk, read) if read else None
 
 
 def _decode_base64(v: Any) -> Any:
@@ -5031,7 +5065,7 @@ def _read_isoformat(v: Any) -> Any:
     return parsed if parsed.isoformat() == v else v
 
 
-def _read_each(v: Any, *, read: Callable[[Any], Any]) -> Any:
+def _read_each(read: Callable[[Any], Any], v: Any) -> Any:
     """Apply ``read`` to each item of an iterable Pydantic accepts as a list.
 
     The items come back as a list. Any other value is returned unchanged.
@@ -5041,14 +5075,14 @@ def _read_each(v: Any, *, read: Callable[[Any], Any]) -> Any:
     return [read(item) for item in v]
 
 
-def _read_set(v: Any, *, read: Callable[[Any], Any]) -> Any:
+def _read_set(read: Callable[[Any], Any], v: Any) -> Any:
     """Apply ``read`` to each item, as :func:`_read_each` does, and return a set for a set."""
-    items = _read_each(v, read=read)
+    items = _read_each(read, v)
     # A strict model refuses a list for a ``set`` field.
     return set(items) if isinstance(v, set) else items
 
 
-def _read_values(v: Any, *, read: Callable[[Any], Any]) -> Any:
+def _read_values(read: Callable[[Any], Any], v: Any) -> Any:
     """Apply ``read`` to each value of a mapping.
 
     Any other value is returned unchanged.
@@ -5056,6 +5090,59 @@ def _read_values(v: Any, *, read: Callable[[Any], Any]) -> Any:
     if not isinstance(v, Mapping):
         return v
     return {key: read(item) for key, item in v.items()}
+
+
+def _naive_time_reader(python_type: Any) -> Callable[[Any], Any] | None:
+    """Return the reader that refuses an aware ``time``, or ``None`` for a type with no ``time``.
+
+    The types are ``time``, a ``Literal`` of times, and a ``list``, ``set`` or
+    ``dict`` whose items or values are one of these, each with or without
+    ``| None``.
+    """
+    tp = _split_optional(python_type)[0]
+    if get_origin(tp) is Annotated:
+        tp = get_args(tp)[0]
+    if tp is _dt.time or _is_time_literal(tp):
+        return _read_naive_time
+    return _container_reader(tp, _naive_time_reader)
+
+
+def _is_time_literal(tp: Any) -> bool:
+    """Return whether ``tp`` is a ``Literal`` of times, the type of a ``time`` field with ``choices``."""
+    args = get_args(tp)
+    return (
+        get_origin(tp) is Literal
+        and bool(args)
+        and all(isinstance(arg, _dt.time) for arg in args)
+    )
+
+
+_TIME_ADAPTER: TypeAdapter[_dt.time] = TypeAdapter(_dt.time)
+
+
+def _read_naive_time(v: Any) -> Any:
+    """Return the naive ``time`` that ``v`` is or that its ISO 8601 text spells.
+
+    Any other value is returned unchanged, so Pydantic checks it.
+
+    Raises:
+        PydanticCustomError: ``v`` is a ``time`` with a ``tzinfo``, text with a
+            UTC offset, or a number.
+    """
+    if isinstance(v, (int, float, decimal.Decimal)) and not isinstance(v, bool):
+        # Pydantic reads a number as seconds since midnight in UTC.
+        raise PydanticCustomError(
+            "time_from_number",
+            "A `time` field takes a `time` or ISO 8601 text, not a number",
+        )
+    if isinstance(v, (str, bytes)):
+        try:
+            v = _TIME_ADAPTER.validate_python(v)
+        except PydanticValidationError:
+            return v
+    if isinstance(v, _dt.time) and v.tzinfo is not None:
+        raise PydanticCustomError("time_with_tzinfo", AWARE_TIME_MESSAGE)
+    return v
 
 
 def _reject_bool(v: Any) -> Any:

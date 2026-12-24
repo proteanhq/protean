@@ -2,12 +2,11 @@
 
 import json
 import uuid
-from datetime import time, timedelta, timezone
+from datetime import time, timedelta
 
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.exceptions import ValidationError
 
 ID_TEXT = "12345678-1234-5678-1234-567812345678"
 
@@ -42,10 +41,7 @@ def test_uuid_writes_its_text():
     ("value", "written"),
     [
         (time(10, 30), "10:30:00"),
-        (
-            time(10, 30, 0, 500, tzinfo=timezone(timedelta(hours=5, minutes=30))),
-            "10:30:00.000500+05:30",
-        ),
+        (time(10, 30, 0, 500), "10:30:00.000500"),
     ],
 )
 def test_time_writes_iso_text(value, written):
@@ -86,13 +82,3 @@ def test_items_write_their_json_form_and_the_dict_dumps():
         {"starts": "09:00:00"},
     )
     json.dumps(data)
-
-
-def test_time_with_an_offset_in_seconds_writes_text_the_constructor_refuses():
-    venue = Venue(opens=time(10, tzinfo=timezone(timedelta(seconds=30))))
-    data = venue.to_dict()
-
-    assert data["opens"] == "10:00:00+00:00:30"
-    with pytest.raises(ValidationError) as exc:
-        Venue(**data)
-    assert list(exc.value.messages) == ["opens"]

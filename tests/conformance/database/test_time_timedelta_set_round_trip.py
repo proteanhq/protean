@@ -264,6 +264,17 @@ class TestFilters:
 
         assert self._ids(test_domain, opens__lt=time(9, 0)) == {eight.id}
 
+    def test_times_sort_in_time_order(self, test_domain, db):
+        repo = test_domain.repository_for(Slot)
+        in_order = [time(0), time(1, 30), time(9), time(9, 0, 0, 5), time(9, 0, 1)]
+        in_order.append(time(23, 59, 59, 999999))
+        for position in (3, 0, 5, 2, 4, 1):
+            repo.add(make_slot(opens=in_order[position]))
+
+        items = repo._dao.query.order_by("opens").all().items
+
+        assert [item.opens for item in items] == in_order
+
     def test_timedelta_exact(self, test_domain, saved):
         assert self._ids(test_domain, length=timedelta(hours=2)) == {saved[2].id}
 

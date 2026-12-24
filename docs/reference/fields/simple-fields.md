@@ -382,10 +382,27 @@ fall in the years 1 to 9999. A save of a longer duration raises
 A filter compares the values as times and durations on every database. So
 `length__gt=timedelta(hours=1, minutes=30)` matches a ten-hour slot.
 
-The field accepts a `time` with a `tzinfo`. A SQL column drops the offset on
-save, so the value loads back naive. Elasticsearch keeps the offset in the
-stored text. A range filter compares that text, so it can return the wrong
-matches for an aware `time`.
+A `time` field holds a time with no `tzinfo` or UTC offset. The field raises
+`ValidationError` for an aware `time`, for text with an offset, such as
+`"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or
+a dict. A `time` default or choice with a `tzinfo` raises `IncorrectUsageError`
+when Python creates the class. A filter or an `update_all()` on the field raises
+`ValidationError` for a `time` with a `tzinfo`.
+
+Keep the time zone in a second field:
+
+```python
+# fragment
+from datetime import time
+
+
+class Shop(Aggregate):
+    opens: time
+    time_zone: str = field(max_length=64)
+
+
+Shop(opens=time(9), time_zone="Europe/Paris")
+```
 
 ## Boolean
 
@@ -631,9 +648,7 @@ aggregates.
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
 `dict[str, T]` field in the same form. The constructor reads each form back,
-so `Order(**order.to_dict())` rebuilds equal field values. A `time` with a UTC
-offset in seconds, such as `+00:00:30`, is the exception. Its text keeps the
-seconds, and the constructor refuses that text.
+so `Order(**order.to_dict())` rebuilds equal field values.
 
 | Python type | JSON form | Example |
 |---|---|---|
@@ -641,7 +656,7 @@ seconds, and the constructor refuses that text.
 | `decimal.Decimal` | Its text | `"10.50"` |
 | `datetime.date` | ISO 8601 date | `"2024-05-09"` |
 | `datetime.datetime` | ISO 8601 date and time, with the UTC offset when the value has one | `"2024-05-09T17:12:11.373300+00:00"` |
-| `datetime.time` | ISO 8601 time, with microseconds and the UTC offset when the value has them | `"10:30:00"`, `"10:30:00.000500+05:30"` |
+| `datetime.time` | ISO 8601 time, with microseconds when the value has them | `"10:30:00"`, `"10:30:00.000500"` |
 | `datetime.timedelta` | ISO 8601 duration in days, hours, minutes and seconds | `"P1DT2H3M4.5S"` |
 | `uuid.UUID` | RFC 4122 text, lowercase with hyphens | `"12345678-1234-5678-1234-567812345678"` |
 | `bytes` | Standard base64 with padding (RFC 4648, section 4) | `"AP9oaQ=="` |
