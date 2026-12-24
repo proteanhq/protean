@@ -5,7 +5,7 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import Auto, HasMany, Identifier, String, auto, field
+from protean.fields import Auto, HasMany, Identifier, String, Text, auto, field
 from tests.shared import provider_adapter
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
@@ -34,6 +34,14 @@ class Account(Aggregate):
 
 class Book(Aggregate):
     isbn: String(identifier=True, max_length=13)
+
+
+class Shelf(Aggregate):
+    label: String(identifier=True, max_length=None)
+
+
+class Note(Aggregate):
+    slug: Text(identifier=True)
 
 
 class Product(Aggregate):
@@ -92,7 +100,9 @@ def column_types(domain: Domain) -> dict[str, dict[str, str]]:
 
 @pytest.fixture
 def uuid_strategy_columns():
-    domain = sqlite_domain(Coupon, Customer, Ticket, Account, Book, Product, Variant)
+    domain = sqlite_domain(
+        Coupon, Customer, Ticket, Account, Book, Shelf, Note, Product, Variant
+    )
     try:
         with domain.domain_context():
             yield column_types(domain)
@@ -109,6 +119,8 @@ def uuid_strategy_columns():
         ("ticket", "ticket_id", "VARCHAR(36)"),
         ("account", "ref", "VARCHAR(36)"),
         ("book", "isbn", "VARCHAR(13)"),
+        ("shelf", "label", "VARCHAR(255)"),
+        ("note", "slug", "VARCHAR(255)"),
         ("product", "sku", "VARCHAR(13)"),
     ],
 )
