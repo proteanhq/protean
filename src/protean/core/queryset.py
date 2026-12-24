@@ -90,9 +90,10 @@ def _check_whole_collection(
 ) -> None:
     """Raise ``IncorrectUsageError`` for a value a list or set field cannot equal.
 
-    ``exact`` takes a list, a tuple, a set, ``None`` or an ``F`` column
-    reference. ``in`` takes ``None``, an ``F`` column reference, or a
-    collection whose members are each a list, a tuple, a set or ``None``.
+    ``exact`` takes a list, a tuple or a set. ``in`` takes a collection whose
+    members are each a list, a tuple, a set or ``None``. For both lookups,
+    ``None`` and an ``F`` column reference pass this check. No adapter compares
+    them for ``in``.
     """
     if value is None or isinstance(value, F):
         return
@@ -466,7 +467,7 @@ class QuerySet:
         key, value = node
         field_name, lookup_name = split_lookup_key(key)
         try:
-            field_obj = self._resolve_field(field_name)
+            field_obj = self._resolve_stored_field(field_name)
         except KeyError:
             return node
         _refuse_element_lookup(field_obj, field_name, lookup_name, value)
@@ -509,6 +510,20 @@ class QuerySet:
             f"Key '{name}' not found in either fields or attributes "
             f"of {self._entity_cls}"
         )
+
+    def _resolve_stored_field(self, name: str) -> Any:
+        """Return the field object for an attribute name, or for a field name.
+
+        A stored name wins over the name of another field, because an adapter
+        reads the names in a ``Q`` as stored names.
+
+        Raises:
+            KeyError: ``name`` is neither an attribute nor a field.
+        """
+        entity_attributes = attributes(self._entity_cls)
+        if name in entity_attributes:
+            return entity_attributes[name]
+        return self._resolve_field(name)
 
     def _resolve_attribute_name(self, name: str) -> str:
         """Return the persisted attribute name for a field name or an attribute name.

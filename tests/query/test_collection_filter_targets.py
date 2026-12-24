@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, List, field
+from protean.fields import Custom, List, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import F, Q
 
@@ -29,6 +29,13 @@ class Article(Aggregate):
     corners = Custom(frozenset[Point])
     history: list[Any] | None = None
     palette = ValueObjectField(Palette)
+
+
+class Swapped(Aggregate):
+    """An aggregate where one field's stored name is another field's name."""
+
+    tags = List(str, referenced_as="tag_list")
+    label = String(referenced_as="tags")
 
 
 @pytest.fixture
@@ -157,3 +164,49 @@ def test_a_custom_set_field_ignores_order_and_repeated_items(
         items = query.filter(**criteria).all().items
 
         assert [item.title for item in items] == ["Equal"]
+
+
+@pytest.mark.parametrize("lookup", ["exact", "in"])
+@pytest.mark.parametrize("value", [None, F("copies")])
+def test_none_and_a_column_reference_pass_the_check(query, lookup, value):
+    built = query.filter(**{f"marks__{lookup}": value})
+
+    assert built._criteria == Q(**{f"marks__{lookup}": value})
+
+
+@pytest.fixture
+def swapped_repo(test_domain):
+    test_domain.register(Swapped)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(Swapped)
+    repo.add(Swapped(tags=["a"], label="red"))
+    repo.add(Swapped(tags=["b"], label="blue"))
+    return repo
+
+
+@pytest.mark.parametrize(
+    "criteria",
+    [
+        {"tags": ["a"]},
+        {"tags__in": [["a"]]},
+        {"label": "red"},
+        {"label__in": ["red"]},
+    ],
+)
+def test_a_keyword_reads_a_field_name_before_a_stored_name(swapped_repo, criteria):
+    query = swapped_repo._dao.query.filter(**criteria)
+
+    assert [item.label for item in query.all().items] == ["red"]
+    assert swapped_repo._dao.count(query._criteria) == 1
+
+
+@pytest.mark.parametrize("criteria", [Q(tags="red"), Q(tag_list=["a"])])
+def test_a_q_reads_a_stored_name_before_a_field_name(swapped_repo, criteria):
+    items = swapped_repo._dao.query.filter(criteria).all().items
+
+    assert [item.label for item in items] == ["red"]
+
+
+def test_a_q_checks_the_field_that_owns_the_stored_name(swapped_repo):
+    with pytest.raises(IncorrectUsageError, match="`exact` on `tag_list`"):
+        swapped_repo._dao.query.filter(Q(tag_list="a")).all()

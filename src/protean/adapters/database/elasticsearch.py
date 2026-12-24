@@ -821,6 +821,12 @@ def _document_field(field_name: str) -> str:
     return "entity_version" if field_name == "_version" else field_name
 
 
+def _holds_value_objects(field_obj: _Any) -> bool:
+    """Return whether each item of a list or set field is a value object."""
+    item_type = _without_optional(field_obj.content_type)
+    return isinstance(item_type, type) and issubclass(item_type, BaseValueObject)
+
+
 def _refuse_whole_collection(dao: "ElasticsearchDAO", name: str, lookup: str) -> None:
     """Raise ``NotImplementedError`` for ``exact`` or ``in`` on a list or set field.
 
@@ -829,21 +835,32 @@ def _refuse_whole_collection(dao: "ElasticsearchDAO", name: str, lookup: str) ->
     """
     if lookup not in ("exact", "in"):
         return
-    field_obj = fields(dao.entity_cls).get(name) or attributes(dao.entity_cls).get(name)
+    # A criterion names a stored attribute, which can share its name with
+    # another field.
+    field_obj = attributes(dao.entity_cls).get(name) or fields(dao.entity_cls).get(name)
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
     if not is_list_or_set_field(field_obj):
         return
-    hint = f"Use `{name}__any` or `{name}__overlap` to match items"
+    hint = (
+        f"Use `{name}__any` or `{name}__overlap` to match items, and "
+        f"`{name}__isnull` to match a missing value."
+    )
     if is_free_form_list(field_obj):
         hint = (
             f"Declare its item type, such as `list[str]`, and use `{name}__any` or "
-            f"`{name}__overlap` to match items"
+            f"`{name}__overlap` to match items, and `{name}__isnull` to match a "
+            f"missing value."
+        )
+    elif _holds_value_objects(field_obj):
+        hint = (
+            f"`{name}__any` and `{name}__overlap` match single values only, so "
+            f"compare the value objects in Python. Use `{name}__isnull` to match a "
+            f"missing value."
         )
     raise NotImplementedError(
         f"Lookup `{lookup}` on `{name}` is not supported: Elasticsearch cannot "
-        f"compare a whole list or set. {hint}, and `{name}__isnull` to match a "
-        f"missing value."
+        f"compare a whole list or set. {hint}"
     )
 
 

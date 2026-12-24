@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -28,6 +29,11 @@ class Article(Aggregate):
     points = List(content_type=ValueObjectField(Point))
 
 
+class Reading(Aggregate):
+    levels: list[float] = field(default_factory=list)
+    keys: set[UUID] = field(default_factory=set)
+
+
 class Tariff(Aggregate):
     counts: dict[str, int] | None = None
     opens: dict[str, time] | None = None
@@ -42,6 +48,7 @@ class Tariff(Aggregate):
 def register_elements(test_domain):
     test_domain.register(Point)
     test_domain.register(Article)
+    test_domain.register(Reading)
     test_domain.register(Tariff)
     test_domain.init(traverse=False)
 
@@ -117,7 +124,43 @@ def test_a_list_filter_is_case_sensitive(test_domain):
     matched = _save(test_domain, "tags", {"upper": ["A"], "lower": ["a"]})
 
     assert matched(tags=["A"]) == {"upper"}
+    assert matched(tags=["a"]) == {"lower"}
     assert matched(tags__in=[["A"]]) == {"upper"}
+    assert matched(tags__in=[["a"]]) == {"lower"}
+
+
+@pytest.mark.usefixtures("db", "compares_collections")
+@pytest.mark.parametrize("number", [float("nan"), float("inf")])
+def test_a_list_filter_by_a_number_json_cannot_write_matches_no_row(
+    test_domain, number
+):
+    repo = test_domain.repository_for(Reading)
+    reading = Reading(levels=[1.5])
+    repo.add(reading)
+    query = repo._dao.query
+
+    assert query.filter(levels=[number]).all().items == []
+    assert query.filter(levels__in=[[number]]).all().items == []
+    [found] = query.filter(levels__in=[[number], [1.5]]).all().items
+    assert found.id == reading.id
+    [kept] = query.exclude(levels=[number]).all().items
+    assert kept.id == reading.id
+
+
+@pytest.mark.usefixtures("db", "compares_collections")
+@pytest.mark.parametrize("change", [str, str.upper, lambda text: text.replace("-", "")])
+def test_a_set_of_uuids_matches_any_spelling_of_the_text(test_domain, change):
+    repo = test_domain.repository_for(Reading)
+    keys = {uuid4(), uuid4()}
+    reading = Reading(keys=keys)
+    repo.add(reading)
+    repo.add(Reading(keys={uuid4()}))
+    texts = [change(str(key)) for key in keys]
+
+    for criteria in ({"keys": texts}, {"keys__in": [texts]}):
+        [found] = repo._dao.query.filter(**criteria).all().items
+
+        assert found.id == reading.id
 
 
 @pytest.mark.usefixtures("db", "compares_collections")
@@ -136,6 +179,7 @@ class TestASetField:
             ({"marks": ("b", "a")}, {"ab"}),
             ({"marks": []}, {"empty"}),
             ({"marks__in": [{"b", "a"}]}, {"ab"}),
+            ({"marks__in": [["b", "a"]]}, {"ab"}),
             ({"marks__in": [["b", "a"], ["a", "a"]]}, {"ab", "a"}),
             ({"marks__in": {frozenset({"b", "a"})}}, {"ab"}),
         ],
@@ -235,6 +279,29 @@ def test_a_dict_filter_matches_the_equal_dict(test_domain, name, value, other):
 
 
 @pytest.mark.usefixtures("db")
+@pytest.mark.parametrize("values", [[None, {"k": 1}], [None]])
+def test_in_with_none_on_a_dict_field_leaves_out_the_none_row(test_domain, values):
+    provider = _provider(test_domain)
+    if provider in ("elasticsearch", "postgresql"):
+        pytest.skip("A dict field is not compared here")
+    repo = test_domain.repository_for(Tariff)
+    labels = {}
+    for label, counts in (("one", {"k": 1}), ("two", {"k": 2}), ("none", None)):
+        tariff = Tariff(counts=counts)
+        repo.add(tariff)
+        labels[tariff.id] = label
+    equal = {"one"} if len(values) == 2 else set()
+
+    def matched(query):
+        return {labels[item.id] for item in query.all().items}
+
+    query = repo._dao.query
+    assert matched(query.filter(counts__in=values)) == equal
+    assert matched(query.exclude(counts__in=values)) == {"one", "two"} - equal
+    assert matched(query.filter(~Q(counts__in=values))) == {"one", "two"} - equal
+
+
+@pytest.mark.usefixtures("db")
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -247,7 +314,7 @@ def test_a_dict_filter_matches_the_equal_dict(test_domain, name, value, other):
 @pytest.mark.parametrize("lookup", ["exact", "in"])
 def test_elasticsearch_refuses_the_filter(test_domain, name, value, lookup):
     if _provider(test_domain) != "elasticsearch":
-        pytest.skip("The other adapters compare a whole list or set")
+        pytest.skip("Only Elasticsearch refuses every list and set field")
     dao = test_domain.repository_for(Article)._dao
     dao.save(Article(**{name: value}))
     criteria = {f"{name}__{lookup}": [value] if lookup == "in" else value}

@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Domain, ValueObject
 from protean.adapters.database.elasticsearch import ElasticsearchDAO, ESDatabase
-from protean.fields import List, field
+from protean.fields import List, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
 
@@ -18,6 +18,10 @@ class Palette(ValueObject):
     colors: list[str]
 
 
+class Point(ValueObject):
+    x: int
+
+
 class Article(Aggregate):
     title: str
     tags: list[str] = field(default_factory=list)
@@ -25,6 +29,15 @@ class Article(Aggregate):
     labels = List(str, referenced_as="label_list")
     history: list[Any] | None = None
     palette = ValueObjectField(Palette)
+    points: list[Point] | None = None
+    corners = List(content_type=ValueObjectField(Point))
+
+
+class Swapped(Aggregate):
+    """An aggregate where one field's stored name is another field's name."""
+
+    tags = List(str, referenced_as="tag_list")
+    label = String(referenced_as="tags")
 
 
 @pytest.fixture
@@ -36,11 +49,25 @@ def dao() -> Iterator[ElasticsearchDAO]:
     domain = Domain(name="Elasticsearch collection filters")
     domain.register(Article)
     domain.register(Palette)
+    domain.register(Point)
     domain.init(traverse=False)
     config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
     provider = ESDatabase("default", domain, config)
     with domain.domain_context():
         yield provider.dao_for(Article, provider.model_for(Article, None))
+    domain.close()
+
+
+@pytest.fixture
+def swapped_dao() -> Iterator[ElasticsearchDAO]:
+    """Yield the DAO of ``Swapped``."""
+    domain = Domain(name="Elasticsearch swapped names")
+    domain.register(Swapped)
+    domain.init(traverse=False)
+    config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
+    provider = ESDatabase("default", domain, config)
+    with domain.domain_context():
+        yield provider.dao_for(Swapped, provider.model_for(Swapped, None))
     domain.close()
 
 
@@ -81,3 +108,28 @@ def test_a_whole_collection_lookup_raises(dao, name, lookup, value, negated):
 )
 def test_the_other_lookups_build_a_query(dao, criteria, expected):
     assert dao._build_filters(criteria).to_dict() == expected
+
+
+@pytest.mark.parametrize("name", ["points", "corners"])
+@pytest.mark.parametrize("lookup", ["exact", "in"])
+def test_a_list_of_value_objects_raises(dao, name, lookup):
+    value = [Point(x=1)]
+    criteria = Q(**{f"{name}__{lookup}": [value] if lookup == "in" else value})
+
+    with pytest.raises(NotImplementedError) as raised:
+        dao._build_filters(criteria)
+
+    assert str(raised.value) == (
+        f"Lookup `{lookup}` on `{name}` is not supported: Elasticsearch cannot "
+        f"compare a whole list or set. `{name}__any` and `{name}__overlap` match "
+        f"single values only, so compare the value objects in Python. Use "
+        f"`{name}__isnull` to match a missing value."
+    )
+
+
+def test_a_criterion_names_the_stored_field(swapped_dao):
+    text = swapped_dao._build_filters(Q(tags="a")).to_dict()
+    with pytest.raises(NotImplementedError, match="`exact` on `tag_list`"):
+        swapped_dao._build_filters(Q(tag_list=["a"]))
+
+    assert text == {"term": {"tags": "a"}}
