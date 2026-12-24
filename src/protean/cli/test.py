@@ -1229,7 +1229,8 @@ def test(
             "--list",
             help=(
                 "With --affected: print each selected test with the rule that "
-                "selected it, and run nothing."
+                "selected it, and each changed non-Python file that selects no "
+                "test, with the reason. Run nothing."
             ),
         ),
     ] = False,
@@ -1351,6 +1352,8 @@ def _run_affected(
         return 1
 
     if list_tests:
+        for file, reason in selection.files_without_tests.items():
+            print(f"No test for {file}: {reason}")
         _print_tests(selection.tests)
         return 0
     if not selection.tests:
