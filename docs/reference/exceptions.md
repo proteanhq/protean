@@ -127,13 +127,15 @@ describes.
 
 - The database commit fails for a reason other than a version conflict.
 - A nested Unit of Work called `rollback()` without an exception.
-- Another domain's context is active.
+- The outermost Unit of Work commits under the context of a domain other than
+  the one it started in.
 - Code commits a Unit of Work again after a failed commit in which the SQL event
   store wrote its messages.
 - After the commit, publishing to a broker, a synchronous event handler or a
   deferred command fails.
 
-`UnitOfWork.rollback()` raises it when another domain's context is active.
+`UnitOfWork.rollback()` raises it when the outermost Unit of Work rolls back
+under the context of a domain other than the one it started in.
 
 Work of a second domain raises it in these cases:
 

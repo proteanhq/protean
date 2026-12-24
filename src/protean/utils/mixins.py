@@ -584,10 +584,10 @@ class handle:
             #
             # A handler does not retry when a UnitOfWork is already active, as in a
             # nested `domain.process(..., asynchronous=False)` or a call from a
-            # `@use_case`. Its UnitOfWork joins the outer one, and without savepoints a
-            # failed attempt has already marked the whole transaction
-            # rollback-only. A retry in place would write into a transaction that
-            # is then discarded. The exception propagates, so the outermost
+            # `@use_case`. Its UnitOfWork joins an outer one of the same domain, and
+            # without savepoints a failed attempt has already marked the whole
+            # transaction rollback-only. A retry in place would write into a
+            # transaction that is then discarded. The exception propagates, so the outermost
             # handler, if any, re-runs the whole chain in a fresh UnitOfWork. The
             # check runs before `_invoke_in_uow` pushes its own UoW.
             nested = _uow_stack.top is not None

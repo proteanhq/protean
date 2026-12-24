@@ -277,9 +277,9 @@ class UnitOfWork:
         # transaction writes to once another domain's context is pushed.
         self._started_in: Domain | None = None
 
-        # ``_nested`` marks a UnitOfWork started while another is active on this
-        # context. Such a UnitOfWork joins the outer transaction (see
-        # ``start``). A nested rollback sets ``_rollback_only`` on the outermost
+        # ``_nested`` marks a UnitOfWork started while another of the same domain
+        # is active on this context. Such a UnitOfWork joins the outer
+        # transaction (see ``start``). A nested rollback sets ``_rollback_only`` on the outermost
         # UnitOfWork, and the whole transaction then rolls back.
         # ``_rollback_cause`` keeps the first exception that failed a nested
         # UnitOfWork. The outermost commit raises it for the caller.

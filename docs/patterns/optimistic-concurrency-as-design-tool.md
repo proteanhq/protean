@@ -123,8 +123,9 @@ idempotent: setting the theme to "dark" produces the same result regardless of
 how many times it runs. Each attempt runs in its own `UnitOfWork`. A conflict
 with a concurrent write can surface when the unit of work commits, so the
 `except` clause sits outside the `with` block. Call the service outside any
-other unit of work. Inside one, each attempt joins the outer unit of work, and
-the conflict surfaces at the outer commit with no retry.
+other unit of work. Inside one of the same domain, each attempt joins the outer
+unit of work, and the conflict surfaces at the outer commit with no retry.
+Inside one of another domain, the first attempt raises `TransactionError`.
 
 ```python
 --8<-- "patterns/optimistic-concurrency-as-design-tool/001/domain.py:service"

@@ -363,8 +363,10 @@ def _check_unit_of_work_transaction(domain: Domain) -> list[UpgradeFinding]:
                 ),
                 remediation=(
                     "Walk the call graph under these blocks looking for another "
-                    "`UnitOfWork()`. Nesting is safe as long as nothing inside "
-                    "relies on rolling back independently."
+                    "`UnitOfWork()`. Nesting within one domain is safe as long "
+                    "as nothing inside relies on rolling back independently. "
+                    "Move a Unit of Work of another domain outside the block, "
+                    "because starting it inside raises `TransactionError`."
                 ),
             )
         )
