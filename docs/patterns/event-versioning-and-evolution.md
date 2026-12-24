@@ -155,6 +155,9 @@ a different `scale`, is breaking the same way. So is a `Dict` or `List` field
 renamed with a value type that was added, changed or removed. A renamed field
 that stops accepting `None` is breaking too, and the checker reports it as
 `field_made_non_nullable`. Write an upcaster that gives an empty field a value.
+When a `Decimal` field also gains precision in that rename, the checker reports
+only the safe `field_renamed` and `field_precision_widened`. A stored `None`
+still fails to load, so the field needs the upcaster there too.
 
 A rename on an event that moves a Protobuf field number needs a version bump
 too. See the

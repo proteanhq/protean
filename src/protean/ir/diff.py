@@ -2374,14 +2374,18 @@ def _attribute_change(
     subject: _Subject,
     comparison: _Comparison,
 ) -> CompatibilityChange | None:
-    """Rate one attribute of a field that holds a different value object, as a field is rated."""
+    """Rate one attribute change as a field of its own is rated."""
     path, fqn, element_type = attribute.path, subject.fqn, subject.element_type
     old = None if attribute.old is None else dict(attribute.old)
     new = None if attribute.new is None else dict(attribute.new)
     if new is not None:
         if old is None:
             return _field_addition_change(path, new, fqn, element_type)
-        return _field_shape_change(path, old, new, fqn, element_type)
+        change = _field_shape_change(path, old, new, fqn, element_type)
+        if change is None or attribute.taken_over_by is None:
+            return change
+        renamed = f"{change.message} (renamed to '{attribute.taken_over_by}')"
+        return replace(change, message=renamed)
     removal = _field_removal_change(
         path, old or {}, fqn, element_type, comparison.current_version
     )

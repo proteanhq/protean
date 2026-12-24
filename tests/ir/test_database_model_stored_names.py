@@ -380,6 +380,65 @@ class TestRenamedFieldOfASavedElement:
         (change,) = report.breaking_changes
         assert "from 'name' to 'label'" in change.message
 
+    @pytest.mark.parametrize(
+        ("label", "expected"),
+        [
+            (
+                _field("Integer"),
+                [("field_type_changed", "label"), ("field_type_changed", "name")],
+            ),
+            (_field(nullable=True), [("field_made_non_nullable", "label")]),
+        ],
+    )
+    def test_a_swap_that_keeps_the_columns_compares_what_each_column_holds(
+        self, label, expected
+    ):
+        """Neither name changes its shape, but each column now belongs to the other."""
+        names = {"name": "label", "label": "name"}
+        report = _classify(
+            _order_ir({"name": _field(), "label": label}, models={MEMORY: _model()}),
+            _order_ir(
+                {
+                    "name": _field(renamed_from=["label"]),
+                    "label": {**label, "renamed_from": ["name"]},
+                },
+                models={MEMORY: _model(stored_names=names)},
+            ),
+        )
+        assert _about(report.breaking_changes) == expected
+        assert "renamed to 'name'" in report.breaking_changes[0].message
+
+    def test_a_document_key_is_reported_once_when_two_fields_claim_its_holder(self):
+        items = _holder("value_object_list", content_type=ADDRESS)
+        report = _classify(
+            _order_ir({"items": items}, value_objects={ADDRESS: {"city": _field()}}),
+            _order_ir(
+                {"items": items, "lines": {**items, "renamed_from": ["items"]}},
+                value_objects={ADDRESS: {"town": _field(renamed_from=["city"])}},
+            ),
+        )
+        assert _about(report.breaking_changes) == [
+            ("stored_name_changed", "items"),
+            ("stored_name_changed", "items__city"),
+        ]
+
+    def test_a_lost_attribute_is_reported_once_when_two_fields_claim_its_holder(self):
+        new = _holder(target="app.B")
+        report = _classify(
+            _order_ir(
+                {"home": _holder(target="app.A")},
+                value_objects={"app.A": {"city": _field(), "zip": _field()}},
+            ),
+            _order_ir(
+                {"home": new, "main": {**new, "renamed_from": ["home"]}},
+                value_objects={"app.B": {"city": _field()}},
+            ),
+        )
+        assert _about(report.breaking_changes) == [
+            ("stored_name_changed", "home__city"),
+            ("field_removed", "home__zip"),
+        ]
+
     def test_the_avro_verdict_follows_the_field_whose_exact_name_changed(self):
         """``address`` keeps its column, and ``address__x`` starts with its name."""
         report = _classify(

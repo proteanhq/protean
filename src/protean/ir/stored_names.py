@@ -75,12 +75,19 @@ class StoredRename:
 
 @dataclass(frozen=True)
 class AttributeChange:
-    """An attribute of a field that holds a different value object on each side."""
+    """What the two IRs record for data that no comparison by field name covers.
+
+    The data belongs to an attribute of a field that holds a different value object
+    on each side, or to a field whose name another field gives in ``renamed_from``
+    while both are present.
+    """
 
     # The attribute's old path, or its new path when it is added.
     path: str
     old: Mapping[str, Any] | None
     new: Mapping[str, Any] | None
+    # The new field that names the old one, or ``None`` for a value object's attribute.
+    taken_over_by: str | None = None
 
 
 @dataclass
@@ -92,8 +99,8 @@ class StoredNameDiff:
     # The attributes with a new name and the old stored name, in the embedded value
     # objects of fields that are not renamed themselves.
     attribute_renames: list[StoredRename] = field(default_factory=list)
-    # A field that keeps its value object has no entry here, because the value
-    # object's own comparison covers its attributes.
+    # The attributes of a field that keeps its value object have no entry here,
+    # because the value object's own comparison covers them.
     attribute_changes: list[AttributeChange] = field(default_factory=list)
     changes: list[StoredNameChange] = field(default_factory=list)
 
@@ -171,13 +178,26 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
     others = _pair_present_fields(old_fields, new_fields, set(renames.values()))
     for old_name, new_name in others:
         _compare_present_field(old_fields[old_name], new_fields[new_name], models, diff)
+        if old_name != new_name:
+            old_entry, new_entry = left.fields[old_name], right.fields[new_name]
+            diff.attribute_changes.append(
+                AttributeChange(old_name, old_entry, new_entry, new_name)
+            )
     _compare_unmatched_keys(old_fields, new_fields, models, diff)
     for old_name, new_name in [*renames.items(), *others]:
         _compare_documents(
             left, right, (left.fields[old_name], right.fields[new_name]), old_name, diff
         )
     _compare_table_names(left, right, models, diff)
+    # Two new fields can claim one old field, which records its lost attributes and
+    # its changed document keys twice.
+    diff.attribute_changes = _distinct(diff.attribute_changes)
+    diff.changes = _distinct(diff.changes)
     return diff
+
+
+def _distinct[T](items: list[T]) -> list[T]:
+    return [item for index, item in enumerate(items) if item not in items[:index]]
 
 
 def _stored_name(model: Mapping[str, Any], key: str, default: str) -> str:

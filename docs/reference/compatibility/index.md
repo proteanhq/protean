@@ -100,6 +100,12 @@ of the two classes on the element. It reports a lost attribute as a breaking
 changes its type, as it rates a field. A renamed field that loses an attribute
 this way gets no safe `field_renamed`.
 
+Two fields can swap names, each with the other's name in `renamed_from`. The
+check then also compares each old field with the field that now names it. When
+`name` is a `String` and `label` is an `Integer` on both sides, a swap reports a
+breaking `field_type_changed` for each field, even when a database model keeps
+both stored names.
+
 The check compares each database model of the element separately. When one model
 keeps the stored name and another changes it, the report holds a safe
 `field_renamed` entry and a breaking `stored_name_changed` entry that names the
@@ -155,9 +161,9 @@ applies these rules:
 - A field accepts `None` in the older IR when it is optional and has no default.
   An identifier, a `HasMany` field and a `Reference` field never do. The check
   compares the result with the newer IR.
-- For a field with a default, any list of value objects, and the items
-  of every collection, the older IR does not show whether `None` is accepted.
-  The check reports no `None` change for them.
+- For three cases the older IR does not show whether `None` is accepted: a field
+  with a default, a list of value objects that it does not mark as `required`,
+  and the items of every collection. The check reports no `None` change for them.
 - The check compares no stored names and no table names. A rename with
   `renamed_from` follows the rule for a command or an event on every element.
 
