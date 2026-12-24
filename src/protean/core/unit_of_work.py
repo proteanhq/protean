@@ -210,8 +210,8 @@ class UnitOfWork:
     of their own, so an explicit one usually appears only in application
     services and scripts.
 
-    A UnitOfWork started while another is active on the same context joins the
-    outermost one. Every write, read and event goes to the outermost
+    A UnitOfWork started while another of the same domain is active on the
+    same context joins the outermost one. Every write, read and event goes to the outermost
     UnitOfWork, and only that one commits or rolls back. A rollback in a nested
     UnitOfWork rolls back the whole transaction. There are no savepoints. An
     inner UnitOfWork cannot commit on its own. A commit of the outermost
@@ -561,8 +561,8 @@ class UnitOfWork:
         handler method that reaches no repository runs no transaction and holds
         no pooled connection (see ADR-0031).
 
-        When another UnitOfWork is already active on this context, this one
-        joins it and is not pushed onto the stack. ``current_uow`` stays the
+        When another UnitOfWork of the same domain is already active on this
+        context, this one joins it and is not pushed onto the stack. ``current_uow`` stays the
         outermost UnitOfWork, and this one's ``commit`` and ``rollback`` defer
         to it.
 

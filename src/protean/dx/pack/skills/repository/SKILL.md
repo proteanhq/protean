@@ -175,7 +175,7 @@ def handle_place_order(self, command):
 ```
 
 Instead: Let the handler's own Unit of Work do it. A Unit of Work started inside
-another one joins it, so the inner `with UnitOfWork()` opens no transaction of its
+another one of the same domain joins it, so the inner `with UnitOfWork()` opens no transaction of its
 own: its commit and rollback defer to the handler's.
 
 ## Detailed references

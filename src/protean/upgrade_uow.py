@@ -200,8 +200,9 @@ def _lexically_nested(tree: ast.Module) -> list[int]:
 def scan_domain_source(domain: Domain) -> tuple[list[str], list[str], int]:
     """Find Unit of Work nesting and external I/O calls in a domain's source.
 
-    A nested Unit of Work joins the outermost transaction and gets no savepoint. An
-    inner rollback then rolls back the whole transaction. This module does not
+    A nested Unit of Work of the same domain joins the outermost transaction and
+    gets no savepoint. An inner rollback then rolls back the whole transaction. One
+    of another domain raises ``TransactionError``. This module does not
     import the diagnostics layer that reads its output. The caller reports the
     sites. A reported site may need no change. The scan finds only lexical nesting,
     so it misses a Unit of Work opened in a called function.

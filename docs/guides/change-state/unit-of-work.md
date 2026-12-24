@@ -26,13 +26,13 @@ UoW for you:
 |-----------|-------------|---------|
 | `@handle` on command handler methods | Yes | Each handler method runs inside its own UoW. |
 | `@handle` on event handler methods | Yes | Each handler method runs inside its own UoW. |
-| `@use_case` on application service methods | Yes | Runs inside a UoW. If one is already active (for example the service is called from a command handler), it joins that one instead of opening its own (see [Nested Units of Work](#nested-units-of-work)). |
+| `@use_case` on application service methods | Yes | Runs inside a UoW. If one of the same domain is already active (for example the service is called from a command handler), it joins that one instead of opening its own (see [Nested Units of Work](#nested-units-of-work)). |
 | `repository.add()` outside a handler | Yes | If no UoW is in progress, `add()` creates a temporary one, commits it immediately after persisting, then discards it. |
 
 Each top-level handler invocation runs in its own UoW, so one handler failure
 cannot corrupt another handler's changes. A UoW opened *inside* an already-active
-one is different: it joins the outer transaction rather than getting its own (see
-[Nested Units of Work](#nested-units-of-work)).
+one of the same domain is different: it joins the outer transaction rather than
+getting its own (see [Nested Units of Work](#nested-units-of-work)).
 
 ### When the transaction actually opens
 
@@ -98,9 +98,9 @@ variable:
 
 This is a thread-local proxy backed by a context stack. The outermost `start()`
 (or `__enter__`) pushes its UoW onto the stack, and its `commit()` or `rollback()`
-pops it off. A nested UoW (one started while another is active) does not push
-onto the stack: it joins the outermost UoW, so `current_uow` keeps pointing at
-that one (see [Nested Units of Work](#nested-units-of-work)).
+pops it off. A nested UoW (one started while another of the same domain is
+active) does not push onto the stack: it joins the outermost UoW, so
+`current_uow` keeps pointing at that one (see [Nested Units of Work](#nested-units-of-work)).
 
 ## Nested Units of Work
 
@@ -386,9 +386,9 @@ in a handler resolve this way without any manual intervention.
 A handler that runs inside an outer `UnitOfWork` does not retry. This happens
 when another handler or an application service processes a command
 synchronously, or when your code opens a `UnitOfWork` around
-`domain.process()`. The handler's `UnitOfWork` joins the outer one, so the
-failed attempt has already marked the outer transaction for rollback. The
-conflict propagates instead. When the outermost caller is a `@handle` handler
+`domain.process()`. The handler's `UnitOfWork` joins the outer one of the same
+domain, so the failed attempt has already marked the outer transaction for
+rollback. The conflict propagates instead. When the outermost caller is a `@handle` handler
 with version retry on, that handler re-runs the whole chain in a fresh
 `UnitOfWork`. An application service, a process manager or your own
 `UnitOfWork` has no retry, so its caller receives the `ExpectedVersionError`.
