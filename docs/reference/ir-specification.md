@@ -344,13 +344,15 @@ A database model whose stored names differ from the defaults carries a
 names that differ from the defaults, sorted by key, such as
 `{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such
 a name. The default name of the link to a parent is `<parent>_<identifier>`, such
-as `order_id`. A child field declared by annotation can give the link another
-name in two cases:
+as `order_id`. A child field declared by annotation, when no other field holds the
+child, gives the link another name in two cases:
 
 - The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")`
   gives `{"order_id": "parent_ref"}` on the model of `Item`.
 - The field sets no `via`, and the parent's identifier is not `id`. An `Order`
   with the identifier `order_code` gives `{"order_order_code": "order_id"}`.
+
+When several fields hold one child, the map holds at most one of their links.
 
 The key is absent when no stored name differs.
 

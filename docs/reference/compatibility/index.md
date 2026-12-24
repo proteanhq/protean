@@ -134,14 +134,20 @@ model. On an element with no database model, the check does not see
 `referenced_as` and compares the names that the fields have without it. So it
 does not report a `referenced_as` that you add, change or remove there.
 
-Protean adds a `Reference` field to a child entity for its parent. The parent's
-field decides the stored name of that link, by its `via` or its form.
-`items = HasMany(Item)` and `items: list[Item]` can give different names. The IR
-records the name only in a database model of the child. When neither IR has a
-database model for the child, the check reports no change to the link. When only
-one IR has a model, the check compares it with the name `<field>_<identifier>`,
-such as `order_code`. It can then report a break although the column stays the
-same.
+Protean adds a `Reference` field to a child entity for its parent. The link of
+that field is stored under one of these names, unless a database model renames
+it:
+
+- With `items = HasMany(Item)`, the name is `<parent>_<identifier>`, such as
+  `order_code`. A `via` does not change it.
+- With `items: list[Item]` as the only field that holds the child, the name is
+  the field's `via`. With no `via`, it is `<parent>_id`, such as `order_id`.
+
+The IR records the name only in a database model of the child. When neither IR
+has a database model for the child, the check reports no change to the link.
+When only one IR has a model, the check compares it with the name
+`<parent>_<identifier>`. It can then report a break although the column stays
+the same.
 
 A new stored name does not change an Avro schema, which holds the field's own
 name. So `stored_name_changed` lowers the Avro verdict only when the field is

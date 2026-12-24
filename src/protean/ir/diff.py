@@ -2230,10 +2230,9 @@ def _classify_field_changes(
     # The alias covers old payloads, so a declared rename on a message is safe.
     # A saved record is read by its stored name, so ``stored`` decides there.
     # The classifier skips the removal and the addition that the diff holds for
-    # the old and new names. The rename is breaking when it also changes the
-    # field type, the value type of a collection, or a Decimal field's precision
-    # or scale in a breaking way, or drops ``None``. Old payloads cannot satisfy
-    # such a change.
+    # the old and new names. The classifier rates the renamed pair with
+    # ``_field_change_kind``, as it rates a field that keeps its name. So a rename
+    # can still give a breaking entry for a changed type.
     if stored is None:
         renames = _detect_field_renames(added, removed)
     else:
