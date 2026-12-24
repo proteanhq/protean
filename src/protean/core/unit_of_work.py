@@ -1058,7 +1058,11 @@ class UnitOfWork:
         )
 
     def _reject_work_of(self, domain: "Domain | None") -> None:
-        """Raise ``TransactionError`` when ``domain`` is not the one this UnitOfWork started in."""
+        """Raise ``TransactionError`` when this UnitOfWork started in a domain other than ``domain``.
+
+        Passes when ``domain`` is None, and when this UnitOfWork started with no
+        domain context.
+        """
         _reject_mixed_domains(domain, self._started_in)
 
     def rollback(self) -> None:
@@ -1137,10 +1141,15 @@ class UnitOfWork:
         domain's when ``domain`` is None.
 
         Raises:
-            TransactionError: If that domain is not the one this UnitOfWork
-                started in. No session is opened.
+            TransactionError: If this UnitOfWork started in a domain other than
+                that one. No session is opened. A UnitOfWork started with no
+                domain context does not raise, and neither does a call with no
+                ``domain`` and no active domain.
         """
-        self._reject_work_of(domain or _quiet_find_domain())
+        # ``current_domain`` is a proxy, and the check compares domains by identity.
+        if domain is None or domain is current_domain:
+            domain = _quiet_find_domain()
+        self._reject_work_of(domain)
         if provider_name in self._sessions:
             return self._sessions[provider_name]
         else:
@@ -1219,14 +1228,22 @@ def _reject_mixed_domains(domain: "Domain | None", started_in: "Domain | None") 
 
 
 def _reject_add_of(domain: "Domain") -> None:
-    """Raise ``TransactionError`` when ``add()`` on a repository of ``domain`` would join another domain's UnitOfWork.
+    """Raise ``TransactionError`` when ``add()`` on a repository of ``domain`` would run in another domain's UnitOfWork.
 
     With no UnitOfWork active, ``add()`` starts one in the active domain, so
     that domain is compared.
     """
     uow = _uow_stack.top
-    _reject_mixed_domains(
-        domain, uow._started_in if uow is not None else _quiet_find_domain()
+    if uow is not None:
+        uow._reject_work_of(domain)
+        return
+    active = _quiet_find_domain()
+    if active is None or active is domain:
+        return
+    raise TransactionError(
+        f"A repository of domain '{domain.name}' cannot add while domain "
+        f"'{active.name}' is active. Call add() in the repository's own domain "
+        "context."
     )
 
 

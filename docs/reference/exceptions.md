@@ -145,6 +145,8 @@ Work of a second domain raises it in these cases:
   another domain.
 - `add()` runs with no Unit of Work open, on a repository of a domain other than
   the active one.
+- A projection rebuild of one domain runs inside an open Unit of Work of another
+  domain.
 
 **What to do:** For a failed commit, read `__cause__` for the original error.
 Check what is stored before you retry, because a retry can apply the changes

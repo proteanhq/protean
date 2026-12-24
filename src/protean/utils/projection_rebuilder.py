@@ -10,6 +10,7 @@ from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.port.cache import CacheCapabilities
 from protean.utils import DomainObjects, fqn
 from protean.utils.eventing import Message
+from protean.utils.globals import current_uow
 from protean.utils.query import Q
 from protean.utils.telemetry import describe_exception
 
@@ -91,7 +92,14 @@ def rebuild_projection(
         NotSupportedError: The projection is cache-backed and its cache does
             not support ``CacheCapabilities.PATTERN_MATCH``. The rebuild raises
             this error before it replays any event.
+        TransactionError: The open Unit of Work started in another domain.
+            The projection keeps its data.
     """
+    if current_uow:
+        # The replay skips an event whose handler raises, so without this check
+        # a cache-backed projection would end up empty.
+        current_uow._reject_work_of(domain)
+
     result = RebuildResult(projection_name=projection_cls.__name__)
 
     projectors = domain.projectors_for(projection_cls)
@@ -147,6 +155,8 @@ def rebuild_all_projections(
         NotSupportedError: A cache-backed projection's cache does not support
             ``CacheCapabilities.PATTERN_MATCH``. It is raised before any
             projection is truncated or any event is replayed.
+        TransactionError: The domain has a projection, and the open Unit of
+            Work started in another domain. Every projection keeps its data.
     """
     projection_classes = [
         record.cls

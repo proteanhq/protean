@@ -604,6 +604,9 @@ def _apply_update(
             f"does not exist."
         )
 
+    if not dao.is_standalone:
+        # Before the values are applied, so a refused update leaves the entity as it was.
+        current_uow._reject_work_of(dao.domain)
     entity_obj._update_data(*data, **kwargs)
     # ``save`` checks no unique field on an update, so the check runs here first.
     _validate_unique(dao, entity_obj, create=False)

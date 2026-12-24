@@ -123,9 +123,14 @@ intended, so the whole use case stays atomic.
 ### A Unit of Work holds the work of one domain
 
 Inside an open Unit of Work of one domain, starting a Unit of Work under
-another domain's context raises `TransactionError`. A read or write through a
-repository of the other domain raises the same error, with or without a Unit of
-Work of its own.
+another domain's context raises `TransactionError`. A read or write that joins
+the open Unit of Work through a repository of the other domain raises the same
+error.
+
+A DAO from `outside_uow()` uses a session of its own, so it can read and write
+an aggregate of the other domain that has no `HasOne` or `HasMany` field. An
+aggregate with such a field reads its stored children through the open Unit of
+Work when it is built or loaded, and that read raises `TransactionError`.
 
 Run each domain's work in its own domain context, one Unit of Work after the
 other:

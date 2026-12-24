@@ -11,12 +11,23 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, Domain, Event, Projection
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Entity,
+    Event,
+    Projection,
+    Projector,
+)
 from protean.core.aggregate import apply
+from protean.core.projector import on
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Identifier, String
-from protean.utils.globals import _uow_context_stack, current_uow
+from protean.fields import HasMany, HasOne, Identifier, String
+from protean.utils.globals import _uow_context_stack, current_domain, current_uow
+from protean.utils.mixins import handle
 from protean.utils.query import Q
 
 pytestmark = pytest.mark.no_test_domain
@@ -29,6 +40,11 @@ class Built:
     account_cls: type
     opened_cls: type
     listing_cls: type
+    owner_cls: type
+    pet_cls: type
+    passport_cls: type
+    add_user_cls: type
+    cached_cls: type
 
     @property
     def users(self) -> Any:
@@ -66,6 +82,26 @@ def _build(name: str, database: dict[str, Any]) -> Built:
     class User(Aggregate, domain=domain):
         name: String(max_length=50)
 
+    class Owner(Aggregate, domain=domain):
+        name: String(max_length=50)
+        pets = HasMany("Pet")
+        passport = HasOne("Passport")
+
+    class Pet(Entity, domain=domain, part_of="Owner"):
+        name: String(max_length=50)
+
+    class Passport(Entity, domain=domain, part_of="Owner"):
+        number: String(max_length=50)
+
+    class AddUser(Command, domain=domain, part_of="User"):
+        name: String(max_length=50)
+
+    class UserCommands(CommandHandler, domain=domain, part_of="User"):
+        @handle(AddUser)
+        def add(self, command: AddUser) -> None:
+            user = User(id=command.name, name=command.name)
+            current_domain.repository_for(User).add(user)
+
     class Opened(Event, domain=domain, part_of="Account"):
         account_id: Identifier()
 
@@ -80,10 +116,33 @@ def _build(name: str, database: dict[str, Any]) -> Built:
         listing_id: Identifier(identifier=True)
         name: String(max_length=50)
 
+    class CachedAccount(Projection, domain=domain, cache="default"):
+        account_id: Identifier(identifier=True)
+
+    class CachedAccounts(
+        Projector, domain=domain, projector_for=CachedAccount, aggregates=[Account]
+    ):
+        @on(Opened)
+        def on_opened(self, event: Opened) -> None:
+            current_domain.cache_for(CachedAccount).add(
+                CachedAccount(account_id=event.account_id)
+            )
+
     domain.init(traverse=False)
     with domain.domain_context():
         domain.setup_database()
-    return Built(domain, User, Account, Opened, Listing)
+    return Built(
+        domain,
+        User,
+        Account,
+        Opened,
+        Listing,
+        Owner,
+        Pet,
+        Passport,
+        AddUser,
+        CachedAccount,
+    )
 
 
 @pytest.fixture(params=["memory", pytest.param("sqlite", marks=pytest.mark.sqlite)])
@@ -243,6 +302,60 @@ class TestARepositoryOfAnotherDomain:
         assert b.account_events() == 0
 
     @pytest.mark.parametrize("operation", ["add", "get", "event_sourced_add"])
+    def test_the_error_rolls_back_the_first_domains_rows(self, pair, operation):
+        a, b = pair
+
+        with a.domain.domain_context():
+            with pytest.raises(TransactionError, match="'DomainB'.*'DomainA'"):
+                with UnitOfWork():
+                    _add_user(a, "a1")
+                    a.users._dao.flush()
+                    with b.domain.domain_context():
+                        OPERATIONS[operation](b)
+
+        assert a.user_names() == []
+        assert b.user_names() == ["stored"]
+        assert b.account_events() == 0
+
+    def test_a_refused_update_leaves_the_entity_unchanged(self, pair):
+        a, b = pair
+        with b.domain.domain_context():
+            user = b.users.get("stored")
+
+        with a.domain.domain_context(), UnitOfWork():
+            with b.domain.domain_context(), pytest.raises(TransactionError):
+                b.users._dao._apply_update(user, name="changed")
+
+        assert user.name == "stored"
+        assert not user.state_.is_changed
+
+    @pytest.mark.parametrize("rebuilds_all", [False, True])
+    def test_a_refused_rebuild_keeps_the_cached_projection(self, pair, rebuilds_all):
+        a, b = pair
+        with b.domain.domain_context():
+            b.domain.rebuild_projection(b.cached_cls)
+            assert b.domain.view_for(b.cached_cls).get("stored").account_id == "stored"
+
+        with a.domain.domain_context(), UnitOfWork():
+            with b.domain.domain_context(), pytest.raises(TransactionError):
+                if rebuilds_all:
+                    b.domain.rebuild_all_projections()
+                else:
+                    b.domain.rebuild_projection(b.cached_cls)
+
+        with b.domain.domain_context():
+            assert b.domain.view_for(b.cached_cls).get("stored").account_id == "stored"
+
+    def test_building_an_aggregate_with_child_entities_raises(self, pair):
+        """The constructor reads the stored children of the new aggregate."""
+        a, b = pair
+
+        with a.domain.domain_context(), UnitOfWork():
+            with b.domain.domain_context():
+                with pytest.raises(TransactionError, match="'DomainB'.*'DomainA'"):
+                    b.owner_cls(id="b1", name="b1")
+
+    @pytest.mark.parametrize("operation", ["add", "get", "event_sourced_add"])
     def test_raises_under_the_first_domains_context(self, pair, operation):
         a, b = pair
 
@@ -283,6 +396,18 @@ class TestARepositoryOfAnotherDomain:
 
         assert [row.name for row in rows] == ["stored"]
 
+    def test_an_outside_uow_read_of_an_aggregate_with_child_entities_raises(self, pair):
+        """The aggregate's children are read through the open Unit of Work."""
+        a, b = pair
+        with b.domain.domain_context():
+            owners = b.domain.repository_for(b.owner_cls)
+            owners.add(b.owner_cls(id="b1", name="b1"))
+
+        with a.domain.domain_context(), UnitOfWork():
+            with b.domain.domain_context():
+                with pytest.raises(TransactionError, match="'DomainB'.*'DomainA'"):
+                    owners._dao.outside_uow().get("b1")
+
 
 @pytest.mark.parametrize("operation", ["add", "event_sourced_add"])
 def test_an_add_outside_a_unit_of_work_raises_under_another_domains_context(
@@ -292,13 +417,33 @@ def test_an_add_outside_a_unit_of_work_raises_under_another_domains_context(
     a, b = pair
 
     with a.domain.domain_context():
-        with pytest.raises(TransactionError, match="'DomainB'.*'DomainA'"):
+        with pytest.raises(TransactionError) as exc_info:
             OPERATIONS[operation](b)
 
+    assert str(exc_info.value) == (
+        "A repository of domain 'DomainB' cannot add while domain 'DomainA' is "
+        "active. Call add() in the repository's own domain context."
+    )
     assert _uow_context_stack.top is None
     assert a.user_names() == []
     assert b.user_names() == []
     assert b.account_events() == 0
+
+
+@pytest.mark.parametrize("event_sourced", [False, True])
+def test_an_add_of_an_unchanged_aggregate_raises_under_another_domains_context(
+    pair, event_sourced
+):
+    a, b = pair
+    with b.domain.domain_context():
+        b.accounts.add(b.new_account("acc"))
+        _add_user(b, "b1")
+        repository = b.accounts if event_sourced else b.users
+        unchanged = repository.get("acc" if event_sourced else "b1")
+
+    with a.domain.domain_context():
+        with pytest.raises(TransactionError, match="'DomainB'.*'DomainA'"):
+            repository.add(unchanged)
 
 
 class TestACaughtError:
@@ -349,6 +494,65 @@ class TestACaughtError:
 
 
 class TestWorkThatStaysAllowed:
+    def test_the_others_deferred_command_runs_in_its_own_domain(self, pair):
+        a, b = pair
+
+        with a.domain.domain_context(), UnitOfWork():
+            _add_user(a, "a1")
+            with b.domain.domain_context():
+                b.domain.process(b.add_user_cls(name="b1"), asynchronous=True)
+            assert b.users._dao.outside_uow().query.all().items == []
+
+        assert a.user_names() == ["a1"]
+        assert b.user_names() == ["b1"]
+
+    @pytest.mark.parametrize("opens_session_first", [False, True])
+    def test_the_first_domains_children_load_under_the_others_context(
+        self, pair, opens_session_first
+    ):
+        a, b = pair
+        with a.domain.domain_context():
+            owners = a.domain.repository_for(a.owner_cls)
+            owner = a.owner_cls(id="a1", name="a1")
+            owner.add_pets(a.pet_cls(id="p1", name="Rex"))
+            owner.passport = a.passport_cls(id="n1", number="42")
+            owners.add(owner)
+
+        with a.domain.domain_context(), UnitOfWork():
+            if opens_session_first:
+                assert a.users.query.all().items == []
+            with b.domain.domain_context():
+                loaded = owners.get("a1")
+                assert [pet.name for pet in loaded.pets] == ["Rex"]
+                assert loaded.passport.number == "42"
+                pet = a.domain.repository_for(a.pet_cls)._dao.get("p1")
+                assert pet.owner.name == "a1"
+
+    def test_a_session_for_the_active_domains_proxy(self, pair):
+        a, b = pair
+
+        with a.domain.domain_context(), UnitOfWork() as uow:
+            session = uow.get_session("default")
+            assert uow.get_session("default", domain=current_domain) is session
+            assert uow.get_session("default", domain=uow.domain) is session
+            with b.domain.domain_context(), pytest.raises(TransactionError):
+                uow.get_session("default", domain=current_domain)
+
+    def test_a_nested_unit_of_work_with_no_active_domain_joins(self, pair):
+        a, _ = pair
+
+        with a.domain.domain_context():
+            outer = UnitOfWork()
+            outer.start()
+            _add_user(a, "a1")
+
+        with UnitOfWork():
+            assert current_uow._get_current_object() is outer
+
+        with a.domain.domain_context():
+            outer.commit()
+        assert a.user_names() == ["a1"]
+
     def test_another_domains_context_with_no_storage_call(self, pair):
         a, b = pair
 

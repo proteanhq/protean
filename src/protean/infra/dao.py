@@ -878,6 +878,8 @@ class DAO:
             IncorrectUsageError: The entity's aggregate is inside an open
                 ``atomic_change`` block. Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
+            TransactionError: The Unit of Work started in another domain than
+                this DAO's. Nothing is applied or written.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
             ExpectedVersionError: The stored aggregate has a newer version.
