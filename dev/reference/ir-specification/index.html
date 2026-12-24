@@ -7732,17 +7732,28 @@ key means the handler processes all events on its stream.</p>
 and type as on command handlers.</p>
 <h3 id="other-cluster-elements">Other Cluster Elements</h3>
 <p><code>application_services</code>, <code>repositories</code>, and <code>database_models</code> carry base
-attributes plus <code>part_of</code>. Database models additionally carry <code>database</code> and
-<code>schema_name</code>. A database model that declares <code>Index.from_sql</code> entries carries
+attributes plus <code>part_of</code>. Database models additionally carry <code>element</code>. They
+carry <code>database</code> and <code>schema_name</code> only when the model sets them. <code>element</code> is the FQN of the aggregate or entity
+that the model stores, and <code>part_of</code> is the FQN of the cluster's aggregate. A database model that declares <code>Index.from_sql</code> entries carries
 an <code>indexes</code> list. Each entry holds <code>raw: true</code>, <code>dialect</code> and <code>ddl</code>, and
 <code>name</code> when the declaration gives one. The aggregate, entity and projection
 entries list only portable indexes.</p>
 <p>A database model whose stored names differ from the defaults carries a
 <code>stored_names</code> map. Each key is a domain name, such as <code>name</code> or
 <code>address__street</code>, and each value is the stored name. The map holds only the
-entries that a rename, a <code>referenced_as</code> or a <code>via</code> changes, sorted by key,
-such as <code>{"name": "full_name"}</code>. The key is absent when no stored name
-differs.</p>
+names that differ from the defaults, sorted by key, such as
+<code>{"name": "full_name"}</code>. A rename in the model or a <code>referenced_as</code> can give such
+a name. The default name of the link to a parent is <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such
+as <code>order_id</code>. A child field declared by annotation, when no other field holds the
+child, gives the link another name in two cases:</p>
+<ul>
+<li>The field sets <code>via</code> to another name. <code>items: list[Item] = field(via="parent_ref")</code>
+  gives <code>{"order_id": "parent_ref"}</code> on the model of <code>Item</code>.</li>
+<li>The field sets no <code>via</code>, and the parent's identifier is not <code>id</code>. An <code>Order</code>
+  with the identifier <code>order_code</code> gives <code>{"order_order_code": "order_id"}</code>.</li>
+</ul>
+<p>When several fields hold one child, the map holds at most one of their links.</p>
+<p>The key is absent when no stored name differs.</p>
 <h3 id="method-edges">Method Edges</h3>
 <p>Elements that own methods can carry a <code>method_edges</code> map (added in v0.2.0),
 keyed by method name. It records two behavioral edges the builder derives by
@@ -8232,7 +8243,8 @@ local read-side operations, not cross-context messages. Format:
 <code>{Domain}.{ClassName}</code>.</p>
 <p><strong>Query handlers</strong> have standard handler maps keyed by query <code>__type__</code>.</p>
 <p><strong>Database models</strong> registered with <code>part_of</code> naming the projection have the
-shape of a cluster's database models, with <code>part_of</code> set to the projection FQN.
+shape of a cluster's database models, with <code>part_of</code> and <code>element</code> set to the
+projection FQN.
 The <code>database_models</code> key is absent when the projection has no database model.</p>
 <hr />
 <h2 id="cross-cutting-flows">Cross-Cutting Flows</h2>

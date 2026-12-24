@@ -6328,10 +6328,13 @@ generate --format avro</code> emits:</p>
 adding a required field without a default is not <code>BACKWARD</code>; removing a required
 field is not <code>FORWARD</code>; a type change is <code>NONE</code>. A declared rename is <code>BACKWARD</code>
 (the emitted schema carries Avro <code>aliases</code>), or <code>FULL</code> when the old field was
-optional or carried a static default. Visibility flips and moved Protobuf
+optional or carried a static default. A declared rename of a field that also
+stops accepting <code>None</code> is <code>FORWARD</code>. Visibility flips and moved Protobuf
 field numbers (<code>field_number_changed</code>) do not change Avro bytes, so the verdict
 ignores them. A public-to-internal flip and a moved field number stay
-breaking, so the verdict can read <code>FULL</code> while the command still exits 1.</p>
+breaking, so the verdict can read <code>FULL</code> while the command still exits 1. A
+changed stored name (<code>stored_name_changed</code>) lowers the verdict only when the
+field is also renamed, so it can leave the verdict <code>FULL</code> too.</p>
 <p>One rule is <strong>Protean-specific</strong>: an upcaster that covers the version bump
 makes an otherwise-incompatible change <code>BACKWARD</code>, because Protean rewrites old
 payloads to the new shape at read time. A plain schema registry has no

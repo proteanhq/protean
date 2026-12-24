@@ -5786,6 +5786,39 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#stored-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored names
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fields-that-accept-none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields that accept None
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#comparing-with-an-older-ir" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comparing with an older IR
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#decimal-precision-and-scale" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6024,8 +6057,20 @@ and CI integration, see
 <td>Safe (<code>reserved</code>)</td>
 </tr>
 <tr>
-<td>Rename a field via <a href="../fields/arguments/#renamed_from"><code>renamed_from</code></a>, same type</td>
-<td>Safe (<code>field_renamed</code>), unless the rename also changes the value type of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or a value-object collection, or a <code>Decimal</code> field's precision or scale in a breaking way (see the rows below), or moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
+<td>Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via <a href="../fields/arguments/#renamed_from"><code>renamed_from</code></a>, same type</td>
+<td>Safe (<code>field_renamed</code>), unless the rename also changes the value type of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or a value-object collection, changes a <code>Decimal</code> field's precision or scale in a breaking way, stops a field other than a <code>Reference</code>, or the items of a collection field, from accepting <code>None</code> with no change to its <code>Decimal</code> shape (see the rows below), or moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
+</tr>
+<tr>
+<td>Rename a field of a <a href="#stored-names">saved element</a> and keep its stored name</td>
+<td>Safe (<code>field_renamed</code>)</td>
+</tr>
+<tr>
+<td>Change the stored name of a saved element's field, by a rename or in its database model</td>
+<td><strong>Breaking</strong> (<code>stored_name_changed</code>)</td>
+</tr>
+<tr>
+<td>Change the table name of a saved element</td>
+<td><strong>Breaking</strong> (<code>stored_name_changed</code>)</td>
 </tr>
 <tr>
 <td>Rename a field <em>and</em> change its type</td>
@@ -6054,6 +6099,14 @@ and CI integration, see
 <tr>
 <td>Remove a <code>List</code>, <code>Set</code> or <code>Dict</code> field's value type</td>
 <td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
+</tr>
+<tr>
+<td>Make a field, or the items of a collection field, accept <code>None</code></td>
+<td>Safe (<code>field_made_nullable</code>)</td>
+</tr>
+<tr>
+<td>Stop a field other than a <code>Reference</code>, or the items of a collection field, from accepting <code>None</code>, with no change to its type, value type or <code>Decimal</code> shape</td>
+<td><strong>Breaking</strong> (<code>field_made_non_nullable</code>)</td>
 </tr>
 <tr>
 <td>Remove an element</td>
@@ -6106,10 +6159,11 @@ and CI integration, see
 </tbody>
 </table>
 <p>Most of these rules apply to every persisted element: aggregates, entities,
-value objects, commands, events, database models, and projections. Seven rows
-are the exception. The five rows above the last one, and the <code>reserved</code>
-field-removal row, read attributes only an aggregate has, so they are checked on
-event-sourced aggregates and nowhere else. The last row, <code>field_number_changed</code>,
+value objects, commands, events, database models, and projections. Some rows
+are the exception. The three rows on stored names and table names are checked
+on <a href="#stored-names">saved elements</a> only. The five rows above the last one, and
+the <code>reserved</code> field-removal row, read attributes only an aggregate has, so they
+are checked on event-sourced aggregates and nowhere else. The last row, <code>field_number_changed</code>,
 is checked on events only, and only on an event's own fields. A field change
 inside a value object the event holds can move the numbers in that value
 object's nested message, and the check does not report it. Events the
@@ -6118,6 +6172,180 @@ events, are not checked, because nobody can bump their <code>__version__</code>.
 schemas. A field added, removed or renamed on a command, aggregate,
 entity, value object or projection can still move that element's Protobuf field
 numbers, and the check does not report it.</p>
+<h3 id="stored-names">Stored names</h3>
+<p>A saved element is an aggregate, an entity of an aggregate, or a projection.
+An aggregate that is event-sourced in either IR, and its entities, are not
+saved elements. A repository reads a saved element by the stored name of each
+field. The stored name is the column in a table or the key in a document. It is
+the field's <code>referenced_as</code> when that is set, and the field's own name
+otherwise. A <code>Reference</code> field with no <code>referenced_as</code> is stored under the name
+of its link, such as <code>order_id</code> for the field <code>order</code>. An attribute of a single
+value object field is stored under its own <code>referenced_as</code> when that is set. It
+is otherwise stored under the names of the field and the attribute, such as
+<code>address_city</code>. A
+<a href="../../guides/change-state/database-models/#renaming-a-stored-column">database model</a>
+can give a field another stored name.</p>
+<p>A field that holds child entities has no stored name. When it is annotated, such
+as <code>items: list[Item]</code>, a rename with <code>renamed_from</code> is a safe <code>field_renamed</code>.
+The IR does not record a <code>renamed_from</code> passed to <code>HasOne()</code> or <code>HasMany()</code>, so
+the check reports that rename as a breaking <code>field_removed</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Change to a saved element</th>
+<th>Classification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rename <code>name</code> to <code>full_name</code>, and a database model stores <code>full_name</code> as <code>name</code></td>
+<td>Safe (<code>field_renamed</code>)</td>
+</tr>
+<tr>
+<td>Rename <code>name</code> to <code>full_name</code> with <code>renamed_from</code>, and no database model keeps <code>name</code></td>
+<td><strong>Breaking</strong> (<code>stored_name_changed</code>)</td>
+</tr>
+<tr>
+<td>Rename <code>name</code> to <code>full_name</code> with neither</td>
+<td><strong>Breaking</strong> (<code>field_removed</code>, and <code>required_field_added</code> when <code>full_name</code> is required and has no default)</td>
+</tr>
+<tr>
+<td>Swap the names of <code>name</code> and <code>label</code>, with <code>renamed_from</code> on both fields, and no database model keeps the old stored names</td>
+<td><strong>Breaking</strong> (<code>stored_name_changed</code> for each field)</td>
+</tr>
+<tr>
+<td>Give <code>name</code> another stored name in the database model</td>
+<td><strong>Breaking</strong> (<code>stored_name_changed</code>)</td>
+</tr>
+<tr>
+<td>Rename an attribute, with <code>renamed_from</code>, of a value object that the element holds in a list, set or dict</td>
+<td><strong>Breaking</strong> (<code>stored_name_changed</code>, for the key in the stored document)</td>
+</tr>
+<tr>
+<td>Change <code>schema_name</code> in the database model</td>
+<td><strong>Breaking</strong> (<code>stored_name_changed</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>An attribute of a single value object field, such as <code>address.city</code>, has a stored
+name of its own. The check compares it by the same rules. An attribute renamed
+without <code>renamed_from</code> is also a breaking <code>field_removed</code> on the value object.
+When two attributes of one value object swap names, the check does not report
+that their stored names changed.</p>
+<p>When a single value object field gets another value object class, the check
+compares the attributes of the two classes on the element. It reports a lost attribute as a breaking
+<code>field_removed</code>, such as <code>address__zip</code>. It rates an added attribute, or one that
+changes its type, as it rates a field. A renamed field that loses an attribute
+this way gets no safe <code>field_renamed</code>.</p>
+<p>When a list, set or dict of value objects gets a class with another class name,
+the check reports a breaking <code>field_type_changed</code> for the field. The check
+compares only the class name there. So it reports no <code>field_type_changed</code> when
+the new class has the same name and comes from another module.</p>
+<p>Two fields can swap names, each with the other's name in <code>renamed_from</code>. Three
+or more fields can swap in a circle. When at least one of those <code>renamed_from</code>
+names is new since the old IR, the check also compares each old field with the
+field that now names it. When both IRs declare all of them, the check compares
+each field only with the old field of the same name. So when two fields swap
+back and add no <code>renamed_from</code>, it reports a <code>stored_name_changed</code> only for a
+name that a database model now stores under another name.</p>
+<p>When <code>name</code> is a <code>String</code> and <code>label</code> is an <code>Integer</code> on both sides, a swap that
+adds a <code>renamed_from</code> reports a breaking <code>field_type_changed</code> for each field,
+even when a database model keeps both stored names. Outside a swap, a field that
+is still in the element keeps its own data. The check then ignores its name in
+another field's <code>renamed_from</code>.</p>
+<p>The check compares each database model of the element separately. When one model
+keeps the stored name and another changes it, the report holds a safe
+<code>field_renamed</code> entry and a breaking <code>stored_name_changed</code> entry that names the
+second model. The check compares a database model that only one IR holds with
+the default stored names of the fields in the other IR. A default stored name is
+the name a field has with no <code>referenced_as</code> and no database model.</p>
+<p>The IR records a field's <code>referenced_as</code> in the <code>stored_names</code> map of a database
+model. On an element with no database model, the check does not see
+<code>referenced_as</code> and compares the names that the fields have without it. So it
+does not report a <code>referenced_as</code> that you add, change or remove there.</p>
+<p>Protean adds a <code>Reference</code> field to a child entity for its parent. The link of
+that field is stored under one of these names, unless a database model renames
+it:</p>
+<ul>
+<li>With <code>items = HasMany(Item)</code>, the name is <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as
+  <code>order_code</code>. A <code>via</code> does not change it.</li>
+<li>With <code>items: list[Item]</code> as the only field that holds the child, the name is
+  the field's <code>via</code>. With no <code>via</code>, it is <code>&lt;parent&gt;_id</code>, such as <code>order_id</code>.</li>
+</ul>
+<p>The check reads the name only from a database model of the child. When neither
+IR has a database model for the child, the check reports no change to the link.
+The IR also records a <code>via</code> on the parent's field, and <code>ir diff</code> lists a changed
+<code>via</code> as a changed attribute that is neither safe nor breaking.
+When only one IR has a model, the check compares it with the name
+<code>&lt;parent&gt;_&lt;identifier&gt;</code>. It can then report a break although the column stays
+the same.</p>
+<p>A new stored name does not change an Avro schema, which holds the field's own
+name. So <code>stored_name_changed</code> lowers the Avro verdict only when the field is
+also renamed. The verdict then follows the rename. When fields swap names,
+<code>stored_name_changed</code> does not lower the verdict.</p>
+<h3 id="fields-that-accept-none">Fields that accept <code>None</code></h3>
+<p>The check compares whether a field accepts <code>None</code>, and whether the items of a
+collection field accept <code>None</code>. The IR does not record whether a <code>Reference</code>
+field accepts <code>None</code>, so the check reports no <code>None</code> change for it.</p>
+<table>
+<thead>
+<tr>
+<th>From</th>
+<th>To</th>
+<th>Classification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>note: str</code></td>
+<td><code>note: str &#124; None = None</code></td>
+<td>Safe (<code>field_made_nullable</code>)</td>
+</tr>
+<tr>
+<td><code>note: str &#124; None = None</code></td>
+<td><code>note: str</code></td>
+<td><strong>Breaking</strong> (<code>field_made_non_nullable</code>)</td>
+</tr>
+<tr>
+<td><code>scores: list[int]</code></td>
+<td><code>scores: list[int &#124; None]</code></td>
+<td>Safe (<code>field_made_nullable</code>)</td>
+</tr>
+<tr>
+<td><code>scores: list[int &#124; None]</code></td>
+<td><code>scores: list[int]</code></td>
+<td><strong>Breaking</strong> (<code>field_made_non_nullable</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>When the same field also changes its type, its value type or its <code>Decimal</code>
+shape, the check reports that change alone. So a <code>Decimal</code> field that gains
+precision and stops accepting <code>None</code> gets only the safe
+<code>field_precision_widened</code>, although a stored <code>None</code> no longer loads. The Avro verdict is <code>BACKWARD</code> for
+<code>field_made_nullable</code> and <code>FORWARD</code> for <code>field_made_non_nullable</code>.</p>
+<h3 id="comparing-with-an-older-ir">Comparing with an older IR</h3>
+<p>An IR before schema v0.5.0 holds no stored names and does not record whether a
+field accepts <code>None</code>. When only the left IR is older than v0.5.0, the check
+applies these rules:</p>
+<ul>
+<li>The types <code>Text</code> and <code>Status</code> compare as <code>String</code>.</li>
+<li>The type <code>Identifier</code> compares as <code>String</code>. On an identifier field, it
+  compares as the type that the domain's <code>identity_type</code> gives.</li>
+<li>A field accepts <code>None</code> in the older IR when it is optional and has no default.
+  An identifier, a <code>HasMany</code> field and a <code>Reference</code> field never do. The check
+  compares the result with the newer IR.</li>
+<li>The older IR records <code>note: str</code> and <code>note: str &#124; None</code> with no
+  default the same way, as <code>required</code>. The check reads both as refusing <code>None</code>. So
+  an unchanged <code>note: str &#124; None</code> reports a safe
+  <code>field_made_nullable</code>.</li>
+<li>The older IR does not show whether these accept <code>None</code>: a field with a default,
+  a list of value objects that it does not mark as <code>required</code>, and the items of
+  every collection. The check reports no <code>None</code> change for them.</li>
+<li>The check compares no stored names and no table names. A rename with
+  <code>renamed_from</code> follows the rule for a command or an event on every element.</li>
+</ul>
+<p>When the right IR is older than v0.5.0, the check compares no stored names,
+no table names and no <code>None</code> changes.</p>
 <h3 id="decimal-precision-and-scale">Decimal precision and scale</h3>
 <p>A <code>Decimal</code> field that stays <code>Decimal</code> is compared on its <code>precision</code> and
 <code>scale</code>. A change from another type to <code>Decimal</code>, or back, is an ordinary
@@ -6160,9 +6388,11 @@ numbers, and the check does not report it.</p>
 </table>
 <p>Widening is safe because every old value still fits, both in a JSON payload and
 in a wider <code>NUMERIC(p, s)</code> column. The same rules apply to a field renamed with
-<code>renamed_from</code>: a widening rename reports both <code>field_renamed</code> and
-<code>field_precision_widened</code>, and any other shape change reports only
-<code>field_type_changed</code>.</p>
+<code>renamed_from</code>. A widening rename reports <code>field_precision_widened</code> beside the
+entry for the rename. Any other shape change reports <code>field_type_changed</code>. On a
+<a href="#stored-names">saved element</a>, the report also holds the entry for the rename,
+which is <code>field_renamed</code> or <code>stored_name_changed</code>. On any other element,
+<code>field_type_changed</code> replaces <code>field_renamed</code>.</p>
 <p>The Avro verdict for <code>field_precision_widened</code> is <code>NONE</code>, even though the report
 calls it safe. Avro matches two <code>decimal</code> types only when precision and scale
 are both equal. A change of visibility from public to internal also gives
@@ -6211,7 +6441,9 @@ longer accept the same rows.</p>
 from 'unset' to 'TierPrice'". An untyped <code>Dict()</code> records no value type and
 shows as <code>unset</code>. An untyped <code>List()</code> records <code>Any</code> and shows as <code>Any</code>. When a
 field renamed with <code>renamed_from</code> also changes its value type, the check
-reports <code>field_type_changed</code> in place of <code>field_renamed</code>.</p>
+reports <code>field_type_changed</code>. On a <a href="#stored-names">saved element</a>, the report
+also holds the entry for the rename. On any other element, <code>field_type_changed</code>
+replaces <code>field_renamed</code>.</p>
 <p>The check compares only the value type's name, so a change that keeps the name
 is not reported. These changes give no entry:</p>
 <ul>
@@ -6220,9 +6452,6 @@ is not reported. These changes give no entry:</p>
 <li>A change inside a nested value type that keeps its outer name, such as
   <code>list[list[int]]</code> to <code>list[list[str]]</code> or <code>list[dict[str, int]]</code> to
   <code>list[dict[str, str]]</code>.</li>
-<li>A change that adds <code>None</code> to an item type or removes it, such as
-  <code>list[int]</code> to <code>list[int | None]</code>. The IR records the item type without
-  <code>None</code>, as <code>Integer</code>.</li>
 <li>A change between two <code>choices</code> lists of one value type. The IR records the
   value type, such as <code>String</code>.</li>
 </ul>
@@ -6232,7 +6461,8 @@ lists the breaks in <code>contracts.breaking_changes</code>. <code>diff_ir()</co
 <code>summary.has_breaking_changes</code> from that list. The published-contract check
 applies the same field rules as the compatibility report: a field type change,
 a collection value type change, a breaking <code>Decimal</code> precision or scale
-change, and a required field added without a default. So for a published
+change, a field or item that <a href="#fields-that-accept-none">stops accepting <code>None</code></a>,
+and a required field added without a default. So for a published
 event's fields, the two lists flag the same field breaks, with these
 exceptions:</p>
 <ul>
@@ -6270,6 +6500,12 @@ names the key under <code>contracts</code> that holds each entry:</p>
 <td><code>fqn</code>, <code>field</code>, <code>left</code>, <code>right</code>, <code>message</code>, and <code>renamed_to</code> on a rename</td>
 </tr>
 <tr>
+<td><code>contract_field_made_non_nullable</code></td>
+<td><code>breaking_changes</code></td>
+<td>A field, or the items of a collection field, stops accepting <code>None</code>, and the type, value type and <code>Decimal</code> shape stay the same. A field renamed with <code>renamed_from</code> carries <code>renamed_to</code>.</td>
+<td><code>fqn</code>, <code>field</code>, <code>left</code>, <code>right</code>, <code>message</code>, and <code>renamed_to</code> on a rename</td>
+</tr>
+<tr>
 <td><code>contract_required_field_added</code></td>
 <td><code>breaking_changes</code></td>
 <td>A required field without a default is added</td>
@@ -6290,7 +6526,7 @@ names the key under <code>contracts</code> that holds each entry:</p>
 <tr>
 <td><code>contract_field_renamed</code></td>
 <td><code>renamed_fields</code></td>
-<td>A plain rename: a field with <code>renamed_from</code> and no type change, value type change or breaking <code>Decimal</code> shape change. This is not a break.</td>
+<td>A field is renamed with <code>renamed_from</code>, and the rename gives neither <code>contract_field_type_changed</code> nor <code>contract_field_made_non_nullable</code>. This is not a break.</td>
 <td><code>fqn</code>, <code>field</code>, <code>renamed_to</code>, <code>message</code></td>
 </tr>
 </tbody>
@@ -6365,7 +6601,8 @@ method together is one act, so it reports once, as the removal.</p>
 <li><strong>Upcaster mitigation</strong>: When an event's <code>__version__</code> bumps and a registered
   <a href="../../patterns/event-versioning-and-evolution/">upcaster</a> chain covers the
   old→new version path, the schema-transformation changes that make up that
-  bump, field removals, type changes, required-field additions, and the <code>__type__</code>
+  bump, field removals, type changes, fields that stop accepting <code>None</code>,
+  required-field additions, and the <code>__type__</code>
   version-string change, are downgraded from breaking to safe, each citing the
   mitigating upcaster. Two cases stay breaking: an unrelated change made in the
   same bump (for example a public→internal visibility flip), and a version bump

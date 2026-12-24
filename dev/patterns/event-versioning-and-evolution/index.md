@@ -135,6 +135,12 @@ A stored payload written with the old `name` key now deserializes into `customer
 
 A rename only stays safe when the field type is unchanged: renaming *and* changing the type (say `String` to `Integer`) is still breaking, because an old payload's value cannot satisfy the new type. The checker reports that as a `field_type_changed` change. Write an upcaster to convert the old value to the new type. A `Decimal` field renamed with a lower or newly added `precision`, or a different `scale`, is breaking the same way. So is a `Dict` or `List` field renamed with a value type that was added, changed or removed.
 
+A stored `None` no longer loads when a renamed field stops accepting `None`. Write an upcaster that gives an empty field a value. What the checker reports depends on what else the rename changes:
+
+- **Type, value type and `Decimal` shape stay the same:** a breaking `field_made_non_nullable`.
+- **A `Decimal` field's `precision` is raised or removed:** only the safe `field_renamed` and `field_precision_widened`. The checker does not report the lost `None`.
+- **The type or value type changes, or the `Decimal` shape changes in a breaking way:** only the `field_type_changed` described above.
+
 A rename on an event that moves a Protobuf field number needs a version bump too. See the [`field_number_changed` rule](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules).
 
 ______________________________________________________________________
@@ -596,20 +602,20 @@ flowchart TD
     r2 -->|"the upcaster chain<br/>grows too long"| r3["<b>Rung 3 · Operator migration</b><br/>in-place / copy-and-transform<br/>rewrites the store"]
 ```
 
-| Change Type                                                             | Safe?             | Strategy                                                                                     |
-| ----------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| Add optional field with default                                         | Yes               | add it (bump the version and add an upcaster if the new field moves a Protobuf field number) |
-| Add new event type                                                      | Yes               | Add handler methods                                                                          |
-| Add more choices to a field                                             | Yes               | Consumers handle unknowns                                                                    |
-| Rename a field                                                          | Yes               | `renamed_from` (same type, no version bump unless the rename moves a Protobuf field number)  |
-| Retire an event                                                         | Yes               | `deprecated=` and `superseded_by=`                                                           |
-| Remove a field                                                          | With lenient mode | Deprecate, or read old payloads leniently (drops its data)                                   |
-| Change field type                                                       | No                | Version bump + upcaster, or a new field / event type                                         |
-| Change data structure, such as flat to nested                           | No                | Version bump + upcaster                                                                      |
-| Change field semantics                                                  | No                | New field name or new event type                                                             |
-| Record a different business operation, or an event of another aggregate | No                | New event type                                                                               |
-| Add required field without default                                      | No                | Give it a default, an upcaster to supply a computable value, or a new event type             |
-| Split event into multiple events                                        | No                | New event types + transition period                                                          |
+| Change Type                                                             | Safe?             | Strategy                                                                                                                           |
+| ----------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Add optional field with default                                         | Yes               | add it (bump the version and add an upcaster if the new field moves a Protobuf field number)                                       |
+| Add new event type                                                      | Yes               | Add handler methods                                                                                                                |
+| Add more choices to a field                                             | Yes               | Consumers handle unknowns                                                                                                          |
+| Rename a field                                                          | Yes               | `renamed_from` (same type, still accepts `None` if it did before, no version bump unless the rename moves a Protobuf field number) |
+| Retire an event                                                         | Yes               | `deprecated=` and `superseded_by=`                                                                                                 |
+| Remove a field                                                          | With lenient mode | Deprecate, or read old payloads leniently (drops its data)                                                                         |
+| Change field type                                                       | No                | Version bump + upcaster, or a new field / event type                                                                               |
+| Change data structure, such as flat to nested                           | No                | Version bump + upcaster                                                                                                            |
+| Change field semantics                                                  | No                | New field name or new event type                                                                                                   |
+| Record a different business operation, or an event of another aggregate | No                | New event type                                                                                                                     |
+| Add required field without default                                      | No                | Give it a default, an upcaster to supply a computable value, or a new event type                                                   |
+| Split event into multiple events                                        | No                | New event types + transition period                                                                                                |
 
 ______________________________________________________________________
 

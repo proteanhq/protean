@@ -4995,6 +4995,11 @@ the fields after it. <code>ir diff</code> reports that as breaking unless you bu
 </ul>
 <p>The compatibility checker reads <code>renamed_from</code> and reports a <strong>rename</strong>, not a
 remove-plus-add (more on that <a href="#check-compatibility-protean-ir-diff">below</a>).</p>
+<p>This rule covers the fields of events and commands. A saved aggregate, entity
+or projection is read by its stored names. When you rename a field that has a
+column there, keep the old column with a database model or the field's
+<code>referenced_as</code>, or rename the column in a database migration. See
+<a href="../compatibility-checking/#rename-a-field-of-a-saved-aggregate-entity-or-projection">Rename a field of a saved aggregate, entity or projection</a>.</p>
 <h2 id="bump-the-version-and-write-upcasters">Bump the version and write upcasters</h2>
 <p>A rename is handled by <code>renamed_from</code> alone, shown above, with no version bump,
 as long as it moves no Protobuf field number. A rename that does move one also

@@ -4947,9 +4947,12 @@ database type:</p>
 </tbody>
 </table>
 <p>The memory adapter keeps each record under its attribute names. A rename on a
-memory model changes only what <code>stored_names()</code> returns. An Elasticsearch
-filter or sort on a renamed field still names the attribute, so it matches no
-stored document field.</p>
+memory model changes what <code>stored_names()</code> returns and leaves the records as
+they are. <code>protean ir diff</code> applies its stored-name rules to a memory model too,
+so it can report the rename as a
+<a href="../../../reference/compatibility/#stored-names">breaking <code>stored_name_changed</code></a>.</p>
+<p>An Elasticsearch filter or sort on a renamed field still names the attribute,
+so it matches no stored document field.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sa</span>
 
 

@@ -3795,6 +3795,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="protean ir diff">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rename-a-field-of-a-saved-aggregate-entity-or-projection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rename a field of a saved aggregate, entity or projection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stop-a-field-from-accepting-none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop a field from accepting None
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-with-a-baseline-from-an-older-protean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare with a baseline from an older Protean
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -4987,6 +5026,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="protean ir diff">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rename-a-field-of-a-saved-aggregate-entity-or-projection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rename a field of a saved aggregate, entity or projection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stop-a-field-from-accepting-none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop a field from accepting None
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-with-a-baseline-from-an-older-protean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare with a baseline from an older Protean
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -5279,6 +5357,50 @@ protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </
 <p>The CLI reference lists the <a href="../../reference/cli/ir/#protean-ir-diff">exit codes</a>,
 including how <code>strictness</code> changes them. The command also prints an Avro
 compatibility verdict, and the same section defines each verdict.</p>
+<h4 id="rename-a-field-of-a-saved-aggregate-entity-or-projection">Rename a field of a saved aggregate, entity or projection</h4>
+<p>A repository reads each saved record by its stored names. When you rename a
+field that has a column, the column gets the new name too, unless a database
+model or the field's <code>referenced_as</code> keeps the old one. When the column changes,
+<code>protean ir diff</code> reports a breaking <code>stored_name_changed</code> for a field with
+<code>renamed_from</code>. Without <code>renamed_from</code>, the command reports a breaking
+<code>field_removed</code> when no database model keeps a column of the field. When a
+database model keeps one and another column of the field changes, the command
+reports a breaking <code>stored_name_changed</code>. That happens when the element has two
+database models and only one keeps the old name, or when a model keeps only some
+columns of a value object field.</p>
+<p>The command reads <code>referenced_as</code> only on an element with a database model. On
+any other element, it reports the break although <code>referenced_as</code> keeps the
+column. When you add or change <code>referenced_as</code> there, the column changes and the
+command reports nothing.</p>
+<p>You can clear a reported <code>stored_name_changed</code> in one of two ways:</p>
+<ul>
+<li><strong>Keep the old column.</strong> Give the renamed field its old stored name in every
+  <a href="../change-state/database-models/#renaming-a-stored-column">database model</a> of
+  the element.
+  The command then reports a safe <code>field_renamed</code>. It can still report a breaking
+  <code>stored_name_changed</code> for a database model that only one IR holds, because it
+  compares that model with the field's
+  <a href="../../reference/compatibility/#stored-names">default stored name</a> in the
+  other IR. That can happen when you remove a database model or rename its
+  class. It can also happen when you add one and the baseline stored the old
+  field under another name than its default, such as a <code>referenced_as</code>.</li>
+<li><strong>Move the data.</strong> Rename the column in a database migration, and
+  <a href="#landing-a-deliberate-breaking-change">land the change as a deliberate break</a>.</li>
+</ul>
+<p>A new <code>schema_name</code> on a database model gives the table a new name, and the
+command reports it as <code>stored_name_changed</code> too.</p>
+<h4 id="stop-a-field-from-accepting-none">Stop a field from accepting <code>None</code></h4>
+<p>When you change a field from <code>str &#124; None</code> to <code>str</code>, a stored
+record or message that holds <code>None</code> no longer loads. The command reports a
+breaking <code>field_made_non_nullable</code>. Fill the empty values in stored records
+before you deploy. For an event, bump <code>__version__</code> and
+<a href="../evolving-events/#bump-the-version-and-write-upcasters">register an upcaster</a>
+that gives the field a value.</p>
+<h4 id="compare-with-a-baseline-from-an-older-protean">Compare with a baseline from an older Protean</h4>
+<p>A baseline from before IR schema v0.5.0 holds no stored names, so the command
+cannot report a changed column against it. Regenerate the baseline before you
+rename a field. The reference lists
+<a href="../../reference/compatibility/#comparing-with-an-older-ir">what the command compares with an older IR</a>.</p>
 <p>For the full CLI reference, see <a href="../../reference/cli/ir/"><code>protean ir</code></a>.</p>
 <hr />
 <div class="admonition seealso">
