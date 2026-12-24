@@ -27,6 +27,15 @@ class _ElementClass(Protocol):
     __name__: str
 
 
+# Computed once, because pluralizing is slow and ``init()`` reads every name.
+_PROPERTIES: dict[str, str] = {
+    inflection.pluralize(
+        inflection.underscore(element_type.value.lower())
+    ): element_type.value
+    for element_type in DomainObjects
+}
+
+
 def properties() -> dict[str, str]:
     """Map each registry property name to its element type.
 
@@ -38,14 +47,7 @@ def properties() -> dict[str, str]:
         A dict of property name to element type value, such as
         ``{"aggregates": "AGGREGATE", "value_objects": "VALUE_OBJECT", ...}``.
     """
-    props = {}
-    for element_type in DomainObjects:
-        prop_name = inflection.pluralize(
-            inflection.underscore(element_type.value.lower())
-        )
-        props[prop_name] = element_type.value
-
-    return props
+    return dict(_PROPERTIES)
 
 
 @dataclass(slots=True)
