@@ -5,8 +5,8 @@ from collections.abc import Iterator
 import pytest
 from jsonschema import ValidationError, validate
 
-from protean import Aggregate, DatabaseModel, Domain, ValueObject
-from protean.fields import String
+from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
+from protean.fields import String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.infra.registry import databases
 from protean.ir import load_schema
@@ -339,6 +339,67 @@ class TestRenamedFieldOfASavedElement:
         assert _about(report.breaking_changes) == breaking
         assert _about(report.safe_changes) == safe
 
+    @pytest.mark.parametrize(
+        ("name_column", "label_column", "expected"),
+        [
+            ("name", "label", ["name", "label"]),
+            ("label", "name", []),
+        ],
+    )
+    def test_fields_that_swap_names_compare_the_column_of_the_old_name(
+        self, name_column, label_column, expected
+    ):
+        """Each alias names a field that is still present, so neither is removed."""
+        names = {"name": name_column, "label": label_column}
+        report = _classify(
+            _order_ir({"name": _field(), "label": _field()}, models={MEMORY: _model()}),
+            _order_ir(
+                {
+                    "label": _field(renamed_from=["name"]),
+                    "name": _field(renamed_from=["label"]),
+                },
+                models={MEMORY: _model(stored_names=names)},
+            ),
+        )
+        assert _about(report.breaking_changes) == [
+            ("stored_name_changed", name) for name in expected
+        ]
+
+    def test_a_swap_that_both_irs_declare_changes_nothing(self):
+        fields = {
+            "name": _field(renamed_from=["label"]),
+            "label": _field(renamed_from=["name"]),
+        }
+        assert _classify(_order_ir(fields), _order_ir(fields)).breaking_changes == []
+
+    def test_an_added_field_that_takes_over_a_present_one_is_breaking(self):
+        report = _classify(
+            _order_ir({"name": _field()}),
+            _order_ir({"name": _field(), "label": _field(renamed_from=["name"])}),
+        )
+        (change,) = report.breaking_changes
+        assert "from 'name' to 'label'" in change.message
+
+    def test_the_avro_verdict_follows_the_field_whose_exact_name_changed(self):
+        """``address`` keeps its column, and ``address__x`` starts with its name."""
+        report = _classify(
+            _order_ir(
+                {"address": _field(), "address__x": _field(required=True)},
+                models={MEMORY: _model()},
+            ),
+            _order_ir(
+                {
+                    "home": _field(renamed_from=["address"]),
+                    "x": _field(required=True, renamed_from=["address__x"]),
+                },
+                models={MEMORY: _model(stored_names={"home": "address"})},
+            ),
+        )
+        assert _about(report.breaking_changes) == [
+            ("stored_name_changed", "address__x")
+        ]
+        assert report.avro_verdict == "BACKWARD"
+
     def test_a_renamed_child_association_keeps_the_alias_rule(self):
         """The parent stores no column for a child, so no stored name decides."""
         report = _classify(
@@ -367,6 +428,74 @@ class TestRenamedFieldOfASavedElement:
 
 
 class TestChangedStoredName:
+    def test_a_changed_stored_name_alone_leaves_the_avro_verdict_full(self):
+        report = _classify(
+            _order_ir({"email": _field(required=True)}, models={MEMORY: _model()}),
+            _order_ir(
+                {"email": _field(required=True)},
+                models={MEMORY: _model(stored_names={"email": "mail"})},
+            ),
+        )
+        assert _about(report.breaking_changes) == [("stored_name_changed", "email")]
+        assert report.avro_verdict == "FULL"
+
+    @pytest.mark.parametrize("side", ["left", "right"])
+    @pytest.mark.parametrize("element", [ORDER, "app.OrderItem"])
+    def test_event_sourcing_on_one_side_stops_the_rule(self, side, element):
+        def build(ir_side: str, column: str) -> dict:
+            fields = {"name": _field()}
+            return _order_ir(
+                fields,
+                entities={"app.OrderItem": {"fields": fields}},
+                models={MEMORY: _model(element, stored_names={"name": column})},
+                is_event_sourced=ir_side == side,
+            )
+
+        report = _classify(build("left", "name"), build("right", "full_name"))
+        assert "stored_name_changed" not in {
+            c.change_type for c in report.breaking_changes
+        }
+        assert "event_sourcing_changed" in {
+            c.change_type for c in report.breaking_changes
+        }
+
+    @staticmethod
+    def _child_ir(identifier: str, models: dict | None = None, **link: object) -> dict:
+        order = {
+            "kind": "reference",
+            "target": ORDER,
+            "linked_attribute": identifier,
+            **link,
+        }
+        return _order_ir(
+            entities={"app.OrderItem": {"fields": {"order": order}}}, models=models
+        )
+
+    def test_the_link_of_a_generated_reference_needs_a_model(self):
+        """``items: list[Item]`` stores the link as ``order_id`` for any identifier."""
+        report = _classify(
+            self._child_ir("code", auto_generated=True),
+            self._child_ir("number", auto_generated=True),
+        )
+        assert _about(report.breaking_changes, "app.OrderItem") == []
+
+    def test_the_link_of_a_declared_reference_follows_the_identifier(self):
+        report = _classify(self._child_ir("code"), self._child_ir("number"))
+        (change,) = report.breaking_changes
+        assert change.element_fqn == "app.OrderItem"
+        assert "from 'order_code' to 'order_number'" in change.message
+
+    def test_a_model_shows_the_link_of_a_generated_reference(self):
+        def build(column: str) -> dict:
+            model = _model("app.OrderItem", stored_names={"order_code": column})
+            return self._child_ir(
+                "code", {"app.OrderItemModel": model}, auto_generated=True
+            )
+
+        report = _classify(build("order_id"), build("parent_ref"))
+        (change,) = report.breaking_changes
+        assert "from 'order_id' to 'parent_ref'" in change.message
+
     def test_a_model_that_renames_a_column_is_breaking(self):
         report = _classify(
             _order_ir({"email": _field()}, models={MEMORY: _model()}),
@@ -489,6 +618,24 @@ class TestChangedTableName:
         )
         assert _about(report.breaking_changes) == [("stored_name_changed", None)]
 
+    @pytest.mark.parametrize("model_on_the_left", [True, False])
+    def test_a_model_on_one_side_compares_with_the_derived_table_name(
+        self, model_on_the_left
+    ):
+        with_model = _order_ir(models={MEMORY: _model(schema_name="sales")})
+        sides = [with_model, _order_ir()]
+        names = ["sales", "order"]
+        if not model_on_the_left:
+            sides.reverse()
+            names.reverse()
+        report = _classify(*sides)
+        (message,) = (
+            c.message
+            for c in report.breaking_changes
+            if c.change_type == "stored_name_changed"
+        )
+        assert f"Table name changes from '{names[0]}' to '{names[1]}'" in message
+
     def test_a_model_that_restates_the_table_name_changes_nothing(self):
         report = _classify(
             _order_ir(), _order_ir(models={MEMORY: _model(schema_name="order")})
@@ -569,9 +716,9 @@ class TestValueObjectStoredNames:
 
     def test_a_renamed_attribute_that_keeps_its_column_is_safe(self):
         report = _classify(
-            self._ir({"city": _field()}),
+            self._ir({"city": _field(required=True)}),
             self._ir(
-                {"town": _field(renamed_from=["city"])},
+                {"town": _field(required=True, renamed_from=["city"])},
                 shipping_address__town="shipping_address_city",
             ),
         )
@@ -617,17 +764,22 @@ class TestValueObjectStoredNames:
         ]
 
     def test_a_field_that_becomes_a_value_object_pairs_no_columns(self):
+        """The model gives the attribute the old column, which still is no rename."""
+        value_objects = {ADDRESS: {"city": _field(renamed_from=["address"])}}
         report = _classify(
             _order_ir(
-                {"address": _field()}, value_objects={ADDRESS: {"city": _field()}}
+                {"address": _field()},
+                models={MEMORY: _model()},
+                value_objects=value_objects,
             ),
             _order_ir(
-                {"address": _holder()}, value_objects={ADDRESS: {"city": _field()}}
+                {"address": _holder()},
+                models={MEMORY: _model(stored_names={"address__city": "address"})},
+                value_objects=value_objects,
             ),
         )
-        assert "stored_name_changed" not in {
-            c.change_type for c in report.breaking_changes
-        }
+        assert _about(report.breaking_changes) == [("field_type_changed", "address")]
+        assert _about(report.safe_changes) == []
 
     @pytest.mark.parametrize(
         "kind", ["value_object_list", "value_object_set", "value_object_dict"]
@@ -685,10 +837,34 @@ class TestValueObjectStoredNames:
             ("stored_name_changed", "addresses__city")
         ]
 
-    def test_an_unknown_value_object_records_nothing(self):
-        left = _order_ir({"address": _holder(target="app.Gone")})
-        report = _classify(left, _order_ir({"address": _holder(target="app.Gone")}))
-        assert report.breaking_changes == []
+    @pytest.mark.parametrize("known_on_the_left", [True, False])
+    def test_an_unknown_value_object_records_nothing(self, known_on_the_left):
+        known = _order_ir(
+            {"address": _holder()}, value_objects={ADDRESS: {"city": _field()}}
+        )
+        sides = [known, _order_ir({"address": _holder(target="app.Gone")})]
+        if not known_on_the_left:
+            sides.reverse()
+        report = _classify(*sides)
+        assert _about(report.breaking_changes) == []
+        assert _about(report.safe_changes) == []
+
+    def test_a_renamed_attribute_inside_a_stored_document_is_breaking(self):
+        def build(geo: dict) -> dict:
+            return _order_ir(
+                {"addresses": _holder("value_object_list")},
+                value_objects={
+                    ADDRESS: {"geo": _holder(target="app.Geo")},
+                    "app.Geo": geo,
+                },
+            )
+
+        report = _classify(
+            build({"lat": _field()}), build({"latitude": _field(renamed_from=["lat"])})
+        )
+        assert _about(report.breaking_changes) == [
+            ("stored_name_changed", "addresses__geo__lat")
+        ]
 
     def test_a_value_object_outside_every_aggregate_is_found(self):
         def build(attributes: dict) -> dict:
@@ -701,6 +877,160 @@ class TestValueObjectStoredNames:
         )
         assert _about(report.breaking_changes) == [
             ("stored_name_changed", "address__city")
+        ]
+
+
+class TestAnotherValueObject:
+    """A field that gets another value object class compares the attributes of both."""
+
+    @staticmethod
+    def _ir(
+        name: str, target: str, attributes: dict, holder: dict | None = None, **names
+    ) -> dict:
+        return _order_ir(
+            {name: _holder(target=target, **(holder or {}))},
+            models={MEMORY: _model(stored_names=names)},
+            value_objects={target: attributes},
+        )
+
+    def test_a_field_that_keeps_its_name_reports_each_attribute(self):
+        report = _classify(
+            self._ir(
+                "home",
+                "app.A",
+                {"city": _field(), "zip": _field(), "floor": _field("Integer")},
+            ),
+            self._ir(
+                "home",
+                "app.B",
+                {
+                    "city": _field(),
+                    "need": _field(required=True),
+                    "note": _field(),
+                    "floor": _field(),
+                },
+            ),
+        )
+        assert _about(report.breaking_changes) == [
+            ("field_removed", "home__zip"),
+            ("field_type_changed", "home__floor"),
+            ("required_field_added", "home__need"),
+        ]
+        assert _about(report.safe_changes) == [("optional_field_added", None)]
+        assert report.breaking_changes[0].message == (
+            "Field 'home__zip' removed from AGGREGATE 'app.Order'"
+        )
+
+    def test_the_same_attributes_report_nothing(self):
+        attributes = {"city": _field(), "zip": _field()}
+        report = _classify(
+            self._ir("home", "app.A", attributes),
+            self._ir("home", "app.B", attributes),
+        )
+        assert _about(report.breaking_changes) == []
+        assert _about(report.safe_changes) == []
+
+    @pytest.mark.parametrize(
+        ("holder", "alias", "verdict"),
+        [
+            ({}, ["home"], "FULL"),
+            ({"required": True}, ["home"], "BACKWARD"),
+            ({"required": True}, [], "NONE"),
+        ],
+    )
+    def test_a_rename_that_loses_an_attribute_is_not_safe(self, holder, alias, verdict):
+        report = _classify(
+            self._ir("home", "app.A", {"city": _field(), "zip": _field()}, holder),
+            self._ir(
+                "main",
+                "app.B",
+                {"city": _field()},
+                {**holder, "renamed_from": alias},
+                main__city="home_city",
+            ),
+        )
+        assert _about(report.breaking_changes) == [("field_removed", "home__zip")]
+        assert _about(report.safe_changes) == []
+        # Each side's own value object is an added and a removed element.
+        (removal,) = (c for c in report.breaking_changes if c.element_fqn == ORDER)
+        safety = CompatibilityReport(breaking_changes=[removal])
+        assert safety.avro_verdict == verdict
+
+    def test_a_rename_that_adds_an_optional_attribute_is_safe(self):
+        report = _classify(
+            self._ir("home", "app.A", {"city": _field()}),
+            self._ir(
+                "main",
+                "app.B",
+                {"city": _field(), "note": _field()},
+                main__city="home_city",
+            ),
+        )
+        assert _about(report.breaking_changes) == []
+        assert _about(report.safe_changes) == [
+            ("field_renamed", None),
+            ("optional_field_added", None),
+        ]
+
+    def test_a_declared_rename_with_no_shared_attribute_is_not_safe(self):
+        report = _classify(
+            self._ir("home", "app.A", {"city": _field()}),
+            self._ir("main", "app.B", {"need": _field()}, {"renamed_from": ["home"]}),
+        )
+        assert _about(report.breaking_changes) == [("field_removed", "home__city")]
+        assert _about(report.safe_changes) == [("optional_field_added", None)]
+
+    @staticmethod
+    def _nested_ir(kind: str, target: str, geo: dict) -> dict:
+        extra = {} if kind == "value_object" else {"content_type": target}
+        return _order_ir(
+            {"address": _holder()},
+            value_objects={
+                ADDRESS: {"geo": _holder(kind, target, **extra)},
+                target: geo,
+            },
+        )
+
+    def test_a_nested_value_object_reports_each_attribute(self):
+        report = _classify(
+            self._nested_ir("value_object", "app.A", {"lat": _field(), "z": _field()}),
+            self._nested_ir(
+                "value_object",
+                "app.B",
+                {
+                    "latitude": _field(renamed_from=["lat"]),
+                    "need": _field(required=True),
+                },
+            ),
+        )
+        assert _about(report.breaking_changes) == [
+            ("stored_name_changed", "address__geo__lat"),
+            ("field_removed", "address__geo__z"),
+            ("required_field_added", "address__geo__need"),
+        ]
+
+    @pytest.mark.parametrize("known_on_the_left", [True, False])
+    def test_a_nested_value_object_unknown_on_one_side_reports_nothing(
+        self, known_on_the_left
+    ):
+        sides = [
+            self._nested_ir("value_object", "app.A", {"lat": _field()}),
+            self._nested_ir("value_object", "app.Gone", {}),
+        ]
+        if not known_on_the_left:
+            sides.reverse()
+        report = _classify(*sides)
+        assert _about(report.breaking_changes) == []
+        assert _about(report.safe_changes) == []
+
+    def test_a_nested_collection_reports_its_value_type_alone(self):
+        report = _classify(
+            self._nested_ir("value_object_list", "app.A", {"lat": _field()}),
+            self._nested_ir("value_object_list", "app.B", {"need": _field()}),
+        )
+        assert _about(report.breaking_changes) == []
+        assert _about(report.breaking_changes, ADDRESS) == [
+            ("field_type_changed", "geo")
         ]
 
 
@@ -718,3 +1048,39 @@ def test_the_default_names_match_those_the_builder_records():
 
     (change,) = report.breaking_changes
     assert "from 'address_street' to 'strt'" in change.message
+
+
+def _child_list_ir(base: type) -> dict:
+    """Return the IR of an ``Order`` with a list of ``Item`` and the identifier of *base*."""
+    domain = Domain(name="Links", root_path=".")
+
+    class Order(base, domain=domain):
+        items: list["Item"] = field(default_factory=list)
+
+    class Item(Entity, domain=domain, part_of=Order):
+        sku = String()
+
+    domain.init(traverse=False)
+    return IRBuilder(domain).build()
+
+
+@pytest.mark.no_test_domain
+def test_a_renamed_identifier_leaves_the_link_of_an_annotated_child():
+    """The child stores the link as ``order_id``, whatever the identifier is called."""
+
+    class ByCode(Aggregate, abstract=True):
+        code = String(identifier=True)
+
+    class ByNumber(Aggregate, abstract=True):
+        number = String(identifier=True)
+
+    left, right = _child_list_ir(ByCode), _child_list_ir(ByNumber)
+
+    def link(ir: dict) -> str:
+        (cluster,) = ir["clusters"].values()
+        (item,) = cluster["entities"].values()
+        return item["fields"]["order"]["linked_attribute"]
+
+    assert (link(left), link(right)) == ("code", "number")
+    report = _classify(left, right)
+    assert "stored_name_changed" not in {c.change_type for c in report.breaking_changes}

@@ -637,6 +637,18 @@ class TestClassifyNullability:
         ]
         assert report.safe_changes == []
 
+    def test_a_widened_decimal_hides_a_dropped_none(self):
+        report = _run(
+            _with_order(
+                {"amount": _std("Decimal", precision=10, scale=2, nullable=True)}
+            ),
+            _with_order({"amount": _std("Decimal", precision=12, scale=2)}),
+        )
+        assert report.breaking_changes == []
+        assert [c.change_type for c in report.safe_changes] == [
+            "field_precision_widened"
+        ]
+
     @pytest.mark.parametrize("section", ["value_objects", "commands"])
     def test_other_elements_follow_the_same_rule(self, section):
         def build(field: dict) -> dict:

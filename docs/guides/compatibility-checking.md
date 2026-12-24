@@ -291,11 +291,16 @@ model or the field's `referenced_as` keeps the old one. When the column changes,
 `renamed_from`. Without `renamed_from`, the command reports a breaking
 `field_removed`. The command reads `referenced_as` only on an element with a
 database model. On any other element, it reports the break although
-`referenced_as` keeps the column. You can clear the break in one of two ways:
+`referenced_as` keeps the column. When you add or change `referenced_as` there,
+the column changes and the command reports nothing.
+
+You can clear a reported `stored_name_changed` in one of two ways:
 
 - **Keep the old column.** Give the renamed field its old stored name in a
   [database model](change-state/database-models.md#renaming-a-stored-column).
-  The command then reports a safe `field_renamed`.
+  The command then reports a safe `field_renamed`. When the baseline holds no
+  database model for the element and the old field had a `referenced_as`, the
+  command still reports a breaking `stored_name_changed`.
 - **Move the data.** Rename the column in a database migration, and
   [land the change as a deliberate break](#landing-a-deliberate-breaking-change).
 

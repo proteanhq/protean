@@ -20,7 +20,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Remove field from any persisted element | **Breaking** |
 | Remove a field deprecated past its removal version | Safe (expected removal), unless it moves an event's Protobuf field number (see the `field_number_changed` row) |
 | Remove a field from an event-sourced aggregate that declares the name `reserved` | Safe (`reserved`) |
-| Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, stops the field from accepting `None` with no change to its `Decimal` shape (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
+| Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, stops a field other than a `Reference`, or the items of a collection field, from accepting `None` with no change to its `Decimal` shape (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`) |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
@@ -69,16 +69,21 @@ saved elements. A repository reads a saved element by the stored name of each
 field. The stored name is the column in a table or the key in a document. It is
 the field's `referenced_as` when that is set, and the field's own name
 otherwise. A `Reference` field with no `referenced_as` is stored under the name
-of its link, such as `order_id` for the field `order`. A
+of its link, such as `order_id` for the field `order`. An attribute of a single
+value object field is stored under the names of the field and the attribute,
+such as `address_city`. A
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column)
-can give a field another stored name. A `HasOne` or `HasMany` field has no
-stored name, so a rename with `renamed_from` is a safe `field_renamed`.
+can give a field another stored name.
+
+A `HasOne` or `HasMany` field has no stored name, and the IR does not record its
+`renamed_from`. The check reports its rename as a breaking `field_removed`.
 
 | Change to a saved element | Classification |
 |---------------------------|----------------|
 | Rename `name` to `full_name`, and a database model stores `full_name` as `name` | Safe (`field_renamed`) |
 | Rename `name` to `full_name` with `renamed_from`, and no database model keeps `name` | **Breaking** (`stored_name_changed`) |
 | Rename `name` to `full_name` with neither | **Breaking** (`field_removed`, and `required_field_added` when `full_name` is required and has no default) |
+| Add `renamed_from="name"` to another field while `name` is still a field, and no database model keeps the old stored name | **Breaking** (`stored_name_changed`) |
 | Give `name` another stored name in the database model | **Breaking** (`stored_name_changed`) |
 | Rename an attribute, with `renamed_from`, of a value object that the element holds in a list, set or dict | **Breaking** (`stored_name_changed`, for the key in the stored document) |
 | Change `schema_name` in the database model | **Breaking** (`stored_name_changed`) |
@@ -86,6 +91,12 @@ stored name, so a rename with `renamed_from` is a safe `field_renamed`.
 An attribute of a single value object field, such as `address.city`, has a stored
 name of its own. The check compares it by the same rules. An attribute renamed
 without `renamed_from` is also a breaking `field_removed` on the value object.
+
+When a field gets another value object class, the check compares the attributes
+of the two classes on the element. It reports a lost attribute as a breaking
+`field_removed`, such as `address__zip`. It rates an added attribute, or one that
+changes its type, as it rates a field. A renamed field that loses an attribute
+this way gets no safe `field_renamed`.
 
 The check compares each database model of the element separately. When one model
 keeps the stored name and another changes it, the report holds a safe
@@ -95,7 +106,17 @@ that the fields have with no `referenced_as` and no database model.
 
 The IR records a field's `referenced_as` in the `stored_names` map of a database
 model. On an element with no database model, the check does not see
-`referenced_as` and compares the names that the fields have without it.
+`referenced_as` and compares the names that the fields have without it. So it
+does not report a `referenced_as` that you add, change or remove there.
+
+Protean adds a `Reference` field to a child entity for its parent. The parent's
+field decides the stored name of that link, by its `via` or its form.
+`items = HasMany(Item)` and `items: list[Item]` can give different names. The IR
+records the name only in a database model of the child. When neither IR has a
+database model for the child, the check reports no change to the link. When only
+one IR has a model, the check compares it with the name `<field>_<identifier>`,
+such as `order_code`. It can then report a break although the column stays the
+same.
 
 A new stored name does not change an Avro schema, which holds the field's own
 name. So `stored_name_changed` lowers the Avro verdict only when the field is
@@ -132,7 +153,7 @@ applies these rules:
 - A field accepts `None` in the older IR when it is optional and has no default.
   An identifier, a `HasMany` field and a `Reference` field never do. The check
   compares the result with the newer IR.
-- For a field with a default, an optional list of value objects, and the items
+- For a field with a default, any list of value objects, and the items
   of every collection, the older IR does not show whether `None` is accepted.
   The check reports no `None` change for them.
 - The check compares no stored names and no table names. A rename with

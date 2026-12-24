@@ -152,7 +152,9 @@ old payload's value cannot satisfy the new type. The checker reports that as a
 `field_type_changed` change. Write an upcaster to convert the old value to the
 new type. A `Decimal` field renamed with a lower or newly added `precision`, or
 a different `scale`, is breaking the same way. So is a `Dict` or `List` field
-renamed with a value type that was added, changed or removed.
+renamed with a value type that was added, changed or removed. A renamed field
+that stops accepting `None` is breaking too, and the checker reports it as
+`field_made_non_nullable`. Write an upcaster that gives an empty field a value.
 
 A rename on an event that moves a Protobuf field number needs a version bump
 too. See the
@@ -510,7 +512,7 @@ This diagram shows the schema-evolution ladder:
 | Add optional field with default | Yes | add it (bump the version and add an upcaster if the new field moves a Protobuf field number) |
 | Add new event type | Yes | Add handler methods |
 | Add more choices to a field | Yes | Consumers handle unknowns |
-| Rename a field | Yes | `renamed_from` (same type, no version bump unless the rename moves a Protobuf field number) |
+| Rename a field | Yes | `renamed_from` (same type, still accepts `None` if it did before, no version bump unless the rename moves a Protobuf field number) |
 | Retire an event | Yes | `deprecated=` and `superseded_by=` |
 | Remove a field | With lenient mode | Deprecate, or read old payloads leniently (drops its data) |
 | Change field type | No | Version bump + upcaster, or a new field / event type |

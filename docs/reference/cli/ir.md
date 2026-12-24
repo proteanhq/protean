@@ -202,7 +202,9 @@ field is not `FORWARD`; a type change is `NONE`. A declared rename is `BACKWARD`
 optional or carried a static default. Visibility flips and moved Protobuf
 field numbers (`field_number_changed`) do not change Avro bytes, so the verdict
 ignores them. A public-to-internal flip and a moved field number stay
-breaking, so the verdict can read `FULL` while the command still exits 1.
+breaking, so the verdict can read `FULL` while the command still exits 1. A
+changed stored name (`stored_name_changed`) lowers the verdict only when the
+field is also renamed, so it can leave the verdict `FULL` too.
 
 One rule is **Protean-specific**: an upcaster that covers the version bump
 makes an otherwise-incompatible change `BACKWARD`, because Protean rewrites old

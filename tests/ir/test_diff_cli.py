@@ -728,6 +728,22 @@ class TestDiffReportsStoredDataBreaks:
             (c.element_fqn, c.change_type) for c in report.safe_changes
         }
 
+    def test_equal_entries_of_an_aggregate_that_drop_none_exit_1(self, tmp_path):
+        """The older entry means ``None`` is accepted, and the newer one refuses it."""
+
+        def build(ir_version: str) -> dict:
+            fields = {"note": {"kind": "standard", "type": "String"}}
+            clusters = {"app.Order": _make_cluster("Order", fields=fields)}
+            return _minimal_ir(clusters=clusters, ir_version=ir_version)
+
+        left, right = build("0.4.0"), build("0.5.0")
+        assert diff_ir(left, right)["summary"]["has_changes"] is False
+
+        code, output = self._diff(tmp_path, left, right)
+        assert code == 1
+        assert "No changes detected" not in output
+        assert "Field 'note' no longer accepts None in AGGREGATE 'app.Order'" in output
+
     def test_an_item_type_that_drops_none_exits_1(self, tmp_path):
         code, output = self._diff(
             tmp_path, _tags_ir(list[str | None]), _tags_ir(list[str])

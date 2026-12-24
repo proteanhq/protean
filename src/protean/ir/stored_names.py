@@ -67,10 +67,20 @@ class StoredRename:
     new_field: Mapping[str, Any]
     # Whether ``renamed_from`` on the new field names the old one.
     declared: bool
-    # Whether the field has a column on each side that pairs with one on the other.
+    # Whether stored names decide the rename. ``renamed_from`` decides it otherwise.
     stored: bool
     # Whether at least one database model keeps every stored name of the field.
     kept: bool
+
+
+@dataclass(frozen=True)
+class AttributeChange:
+    """An attribute of a field that holds a different value object on each side."""
+
+    # The attribute's old path, or its new path when it is added.
+    path: str
+    old: Mapping[str, Any] | None
+    new: Mapping[str, Any] | None
 
 
 @dataclass
@@ -79,8 +89,12 @@ class StoredNameDiff:
 
     # The renames of the element's own fields, keyed by old name.
     renames: dict[str, StoredRename] = field(default_factory=dict)
-    # The renames inside an embedded value object that keep the stored name.
+    # The attributes with a new name and the old stored name, in the embedded value
+    # objects of fields that are not renamed themselves.
     attribute_renames: list[StoredRename] = field(default_factory=list)
+    # A field that keeps its value object has no entry here, because the value
+    # object's own comparison covers its attributes.
+    attribute_changes: list[AttributeChange] = field(default_factory=list)
     changes: list[StoredNameChange] = field(default_factory=list)
 
 
@@ -118,6 +132,15 @@ class _ModelPair:
     def new_name(self, column: _Column) -> str:
         return _stored_name(self.right, column.key, column.default)
 
+    def records(self, old: _Column, new: _Column) -> bool:
+        """Return whether the IRs show the stored names of the two columns.
+
+        The parent's child field names the link of a generated reference, and only
+        a database model of the child records that name.
+        """
+        generated = old.entry.get("auto_generated") or new.entry.get("auto_generated")
+        return self.model is not None or not generated
+
 
 type _ColumnPair = tuple[_Column, _Column]
 
@@ -145,11 +168,11 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
             models,
             diff,
         )
-    common = [name for name in old_fields if name in new_fields]
-    for name in common:
-        _compare_common_field(old_fields[name], new_fields[name], models, diff)
+    others = _pair_present_fields(old_fields, new_fields, set(renames.values()))
+    for old_name, new_name in others:
+        _compare_present_field(old_fields[old_name], new_fields[new_name], models, diff)
     _compare_unmatched_keys(old_fields, new_fields, models, diff)
-    for old_name, new_name in [*renames.items(), *((n, n) for n in common)]:
+    for old_name, new_name in [*renames.items(), *others]:
         _compare_documents(
             left, right, (left.fields[old_name], right.fields[new_name]), old_name, diff
         )
@@ -218,6 +241,35 @@ def _pair_renames(
     return pairs
 
 
+def _pair_present_fields(
+    old_fields: Mapping[str, _StoredField],
+    new_fields: Mapping[str, _StoredField],
+    renamed: set[str],
+) -> list[tuple[str, str]]:
+    """Pair each new field outside *renamed* with the old field whose data it holds.
+
+    That is the old field of the same name, unless ``renamed_from`` now names an
+    old field that is still present, as when two fields swap names.
+    """
+    pairs = []
+    for name, new in new_fields.items():
+        if name in renamed:
+            continue
+        old = old_fields.get(name)
+        known = (old.entry.get("renamed_from") or []) if old else []
+        source = next(
+            (
+                alias
+                for alias in new.entry.get("renamed_from") or []
+                if alias in old_fields and alias in new_fields and alias not in known
+            ),
+            name,
+        )
+        if source in old_fields:
+            pairs.append((source, name))
+    return pairs
+
+
 def _claim_first(
     old_names: Iterator[str], new_name: str, pairs: dict[str, str]
 ) -> None:
@@ -250,9 +302,6 @@ def _pair_columns(
         for attribute, column in old.columns.items()
         if attribute in new.columns
     ]
-    # A field that is a value object on one side only has no columns to pair.
-    if None in old.columns or None in new.columns:
-        return same, []
     renames = _pair_renames(
         _only_in(old.columns, new.columns), _only_in(new.columns, old.columns), models
     )
@@ -281,26 +330,30 @@ def _compare_renamed_field(
     same, renamed = _pair_columns(old_field, new_field, models)
     pairs = same + renamed
     _record_column_changes(pairs, models, diff)
+    attributes = _retargeted_attributes(old_field, new_field, pairs)
+    diff.attribute_changes.extend(attributes)
+    lost = any(attribute.new is None for attribute in attributes)
     return StoredRename(
         old_name=old_name,
         new_name=new_name,
         old_field=old_field.entry,
         new_field=new_field.entry,
         declared=old_name in (new_field.entry.get("renamed_from") or []),
-        stored=bool(pairs),
-        kept=_kept_by_any(pairs, models),
+        stored=bool(pairs or attributes),
+        kept=not lost and _kept_by_any(pairs, models),
     )
 
 
-def _compare_common_field(
+def _compare_present_field(
     old: _StoredField,
     new: _StoredField,
     models: list[_ModelPair],
     diff: StoredNameDiff,
 ) -> None:
-    """Record what changed in the stored names of a field with the same name on both sides."""
+    """Record what changed in the stored names of a field that ``diff.renames`` leaves out."""
     same, renamed = _pair_columns(old, new, models)
     _record_column_changes(same + renamed, models, diff)
+    diff.attribute_changes.extend(_retargeted_attributes(old, new, same + renamed))
     for old_column, new_column in renamed:
         if _kept_by_any([(old_column, new_column)], models):
             old_attribute = old_column.path.rpartition("__")[2]
@@ -318,6 +371,45 @@ def _compare_common_field(
             )
 
 
+def _retargeted_attributes(
+    old: _StoredField, new: _StoredField, pairs: list[_ColumnPair]
+) -> list[AttributeChange]:
+    """Compare the attributes of a field that embeds another value object on each side."""
+    if not (old.columns and new.columns and _is_retargeted(old.entry, new.entry)):
+        return []
+    return _compare_attributes(
+        {column.path: column.entry for column in old.columns.values()},
+        {column.path: column.entry for column in new.columns.values()},
+        {old_column.path: new_column.path for old_column, new_column in pairs},
+    )
+
+
+def _is_retargeted(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+    """Return whether two entries embed or nest one value object each, and not the same one."""
+    kinds = {old.get("kind"), new.get("kind")}
+    return kinds == {"value_object"} and old.get("target") != new.get("target")
+
+
+def _compare_attributes(
+    old: Mapping[str, Mapping[str, Any]],
+    new: Mapping[str, Mapping[str, Any]],
+    pairs: Mapping[str, str],
+) -> list[AttributeChange]:
+    """Return each attribute of *old* with its pair in *new*, then those only *new* has."""
+    paired = set(pairs.values())
+    return [
+        *(
+            AttributeChange(path, entry, new[pairs[path]] if path in pairs else None)
+            for path, entry in old.items()
+        ),
+        *(
+            AttributeChange(path, None, entry)
+            for path, entry in new.items()
+            if path not in paired
+        ),
+    ]
+
+
 def _kept_by_any(pairs: list[_ColumnPair], models: list[_ModelPair]) -> bool:
     return bool(pairs) and any(
         all(model.old_name(old) == model.new_name(new) for old, new in pairs)
@@ -331,7 +423,7 @@ def _record_column_changes(
     for old, new in pairs:
         for model in models:
             stored, renamed = model.old_name(old), model.new_name(new)
-            if stored == renamed:
+            if stored == renamed or not model.records(old, new):
                 continue
             subject = f"Field '{old.path}'"
             if old.path != new.path:
@@ -380,7 +472,7 @@ def _compare_documents(
     name: str,
     diff: StoredNameDiff,
 ) -> None:
-    """Record each attribute renamed in the documents one of the element's fields stores.
+    """Record what changed in the keys of the documents one of the element's fields stores.
 
     A value object in a list, set or dict is stored as a document keyed by
     attribute names. So is a value object nested in an embedded one.
@@ -395,8 +487,8 @@ def _compare_documents(
     else:
         return
     for path, old_holder, new_holder in documents:
-        diff.changes.extend(
-            _document_changes(left, right, path, (old_holder, new_holder), frozenset())
+        _compare_document(
+            left, right, path, (old_holder, new_holder), frozenset(), diff
         )
 
 
@@ -420,30 +512,47 @@ def _nested_holders(
             yield f"{path}__{attribute}", old_entry, new_entry
 
 
-def _document_changes(
+def _compare_document(
     left: StoredElement,
     right: StoredElement,
     path: str,
     holders: tuple[Mapping[str, Any], Mapping[str, Any]],
     seen: frozenset[tuple[Any, Any]],
-) -> Iterator[StoredNameChange]:
+    diff: StoredNameDiff,
+) -> None:
     old, new = holders
     targets = (old.get("target"), new.get("target"))
     # A value object can hold itself, which would never end.
     if targets in seen:
         return
-    renames = _declared_renames(left.attributes_of(old), right.attributes_of(new))
+    old_attributes, new_attributes = left.attributes_of(old), right.attributes_of(new)
+    renames = _declared_renames(old_attributes, new_attributes)
     for old_name, new_name in renames.items():
-        yield StoredNameChange(
-            f"Field '{path}' stores documents whose key '{old_name}' "
-            f"changes to '{new_name}'",
-            field_name=f"{path}__{old_name}",
+        diff.changes.append(
+            StoredNameChange(
+                f"Field '{path}' stores documents whose key '{old_name}' "
+                f"changes to '{new_name}'",
+                field_name=f"{path}__{old_name}",
+            )
+        )
+    # The report gives a collection's new item type as a changed value type.
+    if old_attributes and new_attributes and _is_retargeted(old, new):
+        same = {name: name for name in old_attributes if name in new_attributes}
+        diff.attribute_changes.extend(
+            _compare_attributes(
+                {f"{path}__{n}": entry for n, entry in old_attributes.items()},
+                {f"{path}__{n}": entry for n, entry in new_attributes.items()},
+                {
+                    f"{path}__{o}": f"{path}__{n}"
+                    for o, n in {**same, **renames}.items()
+                },
+            )
         )
     for nested_path, old_entry, new_entry in _nested_holders(
         left, right, path, old, new
     ):
-        yield from _document_changes(
-            left, right, nested_path, (old_entry, new_entry), seen | {targets}
+        _compare_document(
+            left, right, nested_path, (old_entry, new_entry), seen | {targets}, diff
         )
 
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 import contextlib
 import re
 from collections.abc import Callable, Collection, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any, Literal, Self
 
@@ -21,6 +21,7 @@ from protean.exceptions import ConfigurationError
 from protean.ir.generators.avro import has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.stored_names import (
+    AttributeChange,
     StoredElement,
     StoredNameDiff,
     StoredRename,
@@ -822,8 +823,9 @@ def _diff_contract_event(
     right_fields = right_evt.get("fields", {})
     removed_fields = set(left_fields.keys()) - set(right_fields.keys())
 
-    # A surviving field can claim a removed field in `renamed_from`. The pair is
-    # a safe rename, because the alias resolves old payloads.
+    # A surviving field can claim a removed field in `renamed_from`. The alias
+    # resolves old payloads, so the pair is one rename. It is safe unless the
+    # field's shape also changes in a breaking way.
     added_fields = {
         name: right_fields[name]
         for name in sorted(right_fields.keys() - left_fields.keys())
@@ -884,18 +886,16 @@ def _rename_change_detail(
 ) -> str | None:
     """Describe a rename's breaking shape change, or ``None`` when it has none.
 
-    The text follows "renamed to '<new>' with a" in the change message.
+    The text follows "renamed to '<new>'" in the change message.
     """
     if change == "type":
-        return (
-            f"type change from '{old_field.get('type')}' to '{new_field.get('type')}'"
-        )
+        return f"with a type change from '{old_field.get('type')}' to '{new_field.get('type')}'"
     if change == "decimal_breaking":
-        return f"Decimal shape change ({_decimal_shape_delta(old_field, new_field)})"
+        return f"with a Decimal shape change ({_decimal_shape_delta(old_field, new_field)})"
     if change == "content_type":
-        return f"value type change {_content_type_delta(old_field, new_field)}"
+        return f"with a value type change {_content_type_delta(old_field, new_field)}"
     if change == "non_nullable":
-        return f"change that {_nullability_loss(old_field, new_field)}"
+        return f"and {_nullability_loss(old_field, new_field)}"
     return None
 
 
@@ -969,7 +969,7 @@ def _classify_contract_rename(
                 "field": old_name,
                 "renamed_to": new_name,
                 "message": (
-                    f"Field '{old_name}' renamed to '{new_name}' with a {detail} "
+                    f"Field '{old_name}' renamed to '{new_name}' {detail} "
                     f"in published event '{left_type}'"
                 ),
             }
@@ -2155,6 +2155,10 @@ def _classify_element(
     )
     if stored is not None:
         _classify_stored_names(stored, subject, report)
+        for attribute in stored.attribute_changes:
+            change = _attribute_change(attribute, stored, subject, comparison)
+            if change is not None:
+                _record_change(report, change)
     _classify_attribute_changes(
         element_delta.get("attributes", {}), subject.fqn, report
     )
@@ -2167,9 +2171,8 @@ def _detect_field_renames(
     """Return ``{old_name: new_name}`` for declared renames in a fields diff.
 
     When an added field's ``renamed_from`` names a removed field, the pair
-    counts as one rename. The alias resolves old stored
-    payloads, so the rename is safe. Each removed name is claimed by at most one
-    rename.
+    counts as one rename. The alias resolves old stored payloads. Each removed
+    name is claimed by at most one rename.
     """
     renames: dict[str, str] = {}
     for new_name, field_dict in added.items():
@@ -2224,8 +2227,8 @@ def _classify_field_changes(
     # A saved record is read by its stored name, so ``stored`` decides there.
     # The classifier skips the removal and the addition that the diff holds for
     # the old and new names. The rename is breaking when it also changes the
-    # field type, a Dict or List value type, or a Decimal field's precision or
-    # scale in a breaking way, or drops ``None``. Old payloads cannot satisfy
+    # field type, the value type of a collection, or a Decimal field's precision
+    # or scale in a breaking way, or drops ``None``. Old payloads cannot satisfy
     # such a change.
     if stored is None:
         renames = _detect_field_renames(added, removed)
@@ -2329,10 +2332,14 @@ def _rename_that_moved(
 
     *field_name* is the field's old path, such as ``name`` or ``address__city``.
     """
-    for old_name, rename in stored.renames.items():
-        if field_name == old_name or (field_name or "").startswith(f"{old_name}__"):
-            return None if rename.kept else rename
-    return None
+    path = field_name or ""
+    rename = stored.renames.get(path)
+    if rename is None:
+        holders = (
+            r for old, r in stored.renames.items() if path.startswith(f"{old}__")
+        )
+        rename = next(holders, None)
+    return None if rename is None or rename.kept else rename
 
 
 def _classify_stored_names(
@@ -2359,6 +2366,34 @@ def _classify_stored_names(
                 forward_safe=_removal_forward_safe(moved.old_field) if moved else None,
             )
         )
+
+
+def _attribute_change(
+    attribute: AttributeChange,
+    stored: StoredNameDiff,
+    subject: _Subject,
+    comparison: _Comparison,
+) -> CompatibilityChange | None:
+    """Rate one attribute of a field that holds a different value object, as a field is rated."""
+    path, fqn, element_type = attribute.path, subject.fqn, subject.element_type
+    old = None if attribute.old is None else dict(attribute.old)
+    new = None if attribute.new is None else dict(attribute.new)
+    if new is not None:
+        if old is None:
+            return _field_addition_change(path, new, fqn, element_type)
+        return _field_shape_change(path, old, new, fqn, element_type)
+    removal = _field_removal_change(
+        path, old or {}, fqn, element_type, comparison.current_version
+    )
+    moved = _rename_that_moved(stored, path)
+    if moved is None:
+        return removal
+    # The rename has no entry of its own, so the removal carries its Avro safety.
+    return replace(
+        removal,
+        backward_safe=_rename_backward_safe(moved),
+        forward_safe=removal.forward_safe and _removal_forward_safe(moved.old_field),
+    )
 
 
 def _record_change(report: CompatibilityReport, change: CompatibilityChange) -> None:
@@ -2388,7 +2423,7 @@ def _classify_field_rename(
                 element_fqn=fqn,
                 change_type=_shape_break_type(change),
                 message=(
-                    f"Field '{old_name}' renamed to '{new_name}' with a {detail} "
+                    f"Field '{old_name}' renamed to '{new_name}' {detail} "
                     f"in {element_type} '{fqn}'"
                 ),
                 field_name=old_name,

@@ -97,7 +97,8 @@ remove-plus-add (more on that [below](#check-compatibility-protean-ir-diff)).
 
 This rule covers the fields of events and commands. A saved aggregate, entity
 or projection is read by its stored names. When you rename a field that has a
-column there, you also need a database model that keeps the old column. See
+column there, you also need a database model that keeps the old column, or a
+database migration that renames it. See
 [Rename a field of a saved aggregate, entity or projection](compatibility-checking.md#rename-a-field-of-a-saved-aggregate-entity-or-projection).
 
 ## Bump the version and write upcasters

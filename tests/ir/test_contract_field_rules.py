@@ -336,7 +336,10 @@ class TestNullabilityContractEntry:
         assert entry["type"] == "contract_field_made_non_nullable"
         assert (entry["field"], entry["renamed_to"]) == ("note", "remark")
         assert (entry["left"], entry["right"]) == (True, None)
-        assert "no longer accepts None" in entry["message"]
+        assert entry["message"] == (
+            "Field 'note' renamed to 'remark' and no longer accepts None in "
+            f"published event '{EVENT_TYPE}'"
+        )
 
     def test_a_dropped_none_on_the_items_gives_the_item_values(self):
         items = {"kind": "list", "content_type": "String", "nullable": True}
