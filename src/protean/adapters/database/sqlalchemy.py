@@ -5453,7 +5453,7 @@ def _refuse_json_equality(lookup: DefaultLookup) -> None:
 
 @PostgresqlDatabase.register_lookup
 class PostgresqlExact(Exact):
-    """An exact match that refuses a ``JSON`` column on PostgreSQL."""
+    """An exact match that refuses any value but ``None`` on a PostgreSQL ``JSON`` column."""
 
     lookup_name = "exact"
 

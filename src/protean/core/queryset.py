@@ -92,8 +92,7 @@ def _check_whole_collection(
 
     ``exact`` takes a list, a tuple or a set. ``in`` takes a collection whose
     members are each a list, a tuple, a set or ``None``. For both lookups,
-    ``None`` and an ``F`` column reference pass this check. No adapter compares
-    them for ``in``.
+    ``None`` and an ``F`` column reference pass this check.
     """
     if value is None or isinstance(value, F):
         return
