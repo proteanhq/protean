@@ -76,9 +76,11 @@ refused a few writes: a time field or a frozen field changed outside
 - An entity built on its own, outside any aggregate, raises on assignment
   too, because its class belongs to an event-sourced aggregate. Inside an
   `@apply` handler the assignment passes.
-- Protean does not track two containers of an aggregate or an entity: a
-  `HasMany` list and a `ValueObjectList` field. An in-place change to one of
-  them, such as `append()`, skips the field's write path. A state-stored
+- Protean does not track some containers of an aggregate or an entity: a
+  `HasMany` list, a `ValueObjectList` field, and the nested containers that
+  [ADR-0052](0052-track-in-place-changes-to-list-and-dict-fields.md) leaves
+  out, such as an `OrderedDict` or a list inside a tuple. An in-place change to
+  one of them, such as `append()`, skips the field's write path. A state-stored
   aggregate loses that change too, and this decision does not cover it.
 - The rule does not cover the constructor. A load still loses a field that
   only the constructor sets.

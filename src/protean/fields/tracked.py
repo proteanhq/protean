@@ -190,14 +190,14 @@ def _write_back_site(frame: FrameType) -> tuple[FrameType, int] | None:
 
 
 class _Tracked:
-    """The binding of a container to its entity and field."""
+    """The binding of a container to its field on an entity or a projection."""
 
     __slots__ = ()
 
-    # The entity and field the container belongs to, and the container that
-    # is the field's value. ``_top`` is the container itself at the top level.
-    # An instance built directly, such as by ``type(tags)()``, has none of
-    # them set.
+    # The entity or projection and the field the container belongs to, and the
+    # container that is the field's value. ``_top`` is the container itself at
+    # the top level. An instance built directly, such as by ``type(tags)()``,
+    # has none of them set.
     _owner: Any
     _field: str
     _top: Any

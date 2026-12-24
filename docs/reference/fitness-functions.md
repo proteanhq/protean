@@ -142,7 +142,10 @@ writes in the method's own body. It does not report these writes:
 - A write in a command handler, an event handler or an application service.
 - An in-place change to a list or dict that a call returns, such as
   `self.meta.get("history").append(value)`.
-- An in-place change to a set field, such as `self.labels.add("x")`.
+- A method call that changes a set field, such as `self.labels.add("x")`. The
+  rule does report an augmented assignment, such as `self.labels |= {"x"}`.
+- A call of a method that lists and dicts lack, on a set inside a list or dict
+  field, such as `self.rows[0].add("x")`.
 - A field assignment in a `model_post_init` override, after the call to
   `super().model_post_init(context)`.
 
