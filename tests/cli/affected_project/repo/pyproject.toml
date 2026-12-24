@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+addopts = "--doctest-modules --doctest-glob=*.rst"
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py", "tests.py"]

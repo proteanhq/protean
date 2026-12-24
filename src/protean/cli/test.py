@@ -12,6 +12,7 @@ import threading
 import time
 import tomllib
 import webbrowser
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -23,6 +24,16 @@ from typing import TYPE_CHECKING, Annotated, Any
 import typer
 
 from protean._deprecation import warn_from_registry
+from protean.cli._affected import (
+    NO_TESTS_EXIT_CODE,
+    PLUGIN,
+    CollectionError,
+    FullSuite,
+    UnknownRevisionError,
+    collect_tests,
+    select_tests,
+    write_selection,
+)
 from protean.cli._helpers import visible_deprecations
 from protean.cli.verify import _ANSI_RE, _SUMMARY_RE
 
@@ -176,9 +187,9 @@ class TestRunner:
         self._database_locks: dict[str, threading.Lock] = {}
         self._database_locks_guard = threading.Lock()
 
-    def run_command(self, cmd: list[str]) -> int:
-        """Run a command and return its exit code."""
-        return subprocess.call(cmd)
+    def run_command(self, cmd: list[str], cwd: Path | None = None) -> int:
+        """Run a command, in `cwd` when given, and return its exit code."""
+        return subprocess.call(cmd, cwd=cwd)
 
     def track_exit_code(self, code: int) -> None:
         """Track the highest exit code encountered."""
@@ -1192,6 +1203,36 @@ def test(
             help="FULL category only: run the suites without measuring coverage.",
         ),
     ] = False,
+    affected: Annotated[
+        str | None,
+        typer.Option(
+            "--affected",
+            metavar="BASE",
+            help=(
+                "CORE category only: run the tests that the changes since the "
+                "commit BASE can affect."
+            ),
+        ),
+    ] = None,
+    map_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--map-dir",
+            help="With --affected: the folder that holds the maps. "
+            "The default is .test-map/ at the repo root, after a download of "
+            "newer maps from main.",
+        ),
+    ] = None,
+    list_tests: Annotated[
+        bool,
+        typer.Option(
+            "--list",
+            help=(
+                "With --affected: print each selected test with the rule that "
+                "selected it, and run nothing."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """[Framework development] Run tests with various configurations and coverage options.
 
@@ -1206,6 +1247,7 @@ def test(
         raise typer.BadParameter(
             "works only with the FULL category", param_hint="--no-coverage"
         )
+    _check_affected_options(ctx, category, affected, map_dir, list_tests)
 
     # A subcommand (``test-adapter``, ``select-adapters``) runs on its own.
     if ctx.invoked_subcommand is not None:
@@ -1230,6 +1272,15 @@ def test(
                 runner, sequential, workers, adapter, no_core, no_adapters
             )
 
+        case _ if affected is not None:  # CORE, limited to the affected tests
+            exit_code = _run_affected(
+                runner,
+                affected,
+                map_dir,
+                _core_workers(sequential, workers),
+                list_tests,
+            )
+
         case _:  # CORE
             print("Running core tests…")
             core_command = runner.build_core_command(_core_workers(sequential, workers))
@@ -1242,6 +1293,86 @@ def test(
 def _core_workers(sequential: bool, workers: str) -> str:
     """Return the worker count for the core suite: ``"0"`` when sequential."""
     return "0" if sequential else validate_workers(workers)
+
+
+def _check_affected_options(
+    ctx: typer.Context,
+    category: str,
+    affected: str | None,
+    map_dir: Path | None,
+    list_tests: bool,
+) -> None:
+    if affected is None:
+        for given, option in ((map_dir, "--map-dir"), (list_tests, "--list")):
+            if given:
+                raise typer.BadParameter(
+                    "works only with --affected", param_hint=option
+                )
+    elif ctx.invoked_subcommand is not None or category != "CORE":
+        raise typer.BadParameter(
+            "works only with the CORE category", param_hint="--affected"
+        )
+
+
+def _current_checkout() -> Path | None:
+    """Return the root of the git checkout that holds the current folder."""
+    cmd = ["git", "rev-parse", "--show-toplevel"]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    return Path(result.stdout.strip()).resolve() if result.returncode == 0 else None
+
+
+def _run_affected(
+    runner: TestRunner, base: str, map_dir: Path | None, workers: str, list_tests: bool
+) -> int:
+    """Run or list the core tests that the changes since `base` can affect.
+
+    Returns 0 when no test is affected.
+    """
+    checkout = _current_checkout()
+    if checkout not in (None, REPO_ROOT.resolve()):
+        raise typer.BadParameter(
+            f"protean is installed from {REPO_ROOT}, and the current folder is in "
+            f"{checkout}",
+            param_hint="--affected",
+        )
+    try:
+        selection = select_tests(REPO_ROOT, base, map_dir)
+        if isinstance(selection, FullSuite):
+            # The line goes out before pytest writes to the same output.
+            print(f"Full core suite: {selection.reason}", flush=True)
+            if list_tests:
+                _print_tests(dict.fromkeys(collect_tests(REPO_ROOT), "full core suite"))
+                return 0
+            return runner.run_command(runner.build_core_command(workers), cwd=REPO_ROOT)
+    except UnknownRevisionError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--affected") from exc
+    except CollectionError as exc:
+        print(f"Collecting the tests failed:\n{exc}")
+        return 1
+
+    if list_tests:
+        _print_tests(selection.tests)
+        return 0
+    if not selection.tests:
+        print(f"No core test is affected by the changes since {base}.")
+        return 0
+
+    print(f"Running {len(selection.tests)} affected core tests…", flush=True)
+    with tempfile.TemporaryDirectory() as folder:
+        exit_code = runner.run_command(
+            [
+                *runner.build_core_command(workers),
+                *("-p", PLUGIN),
+                write_selection(Path(folder), selection.tests),
+            ],
+            cwd=REPO_ROOT,
+        )
+    return 0 if exit_code == NO_TESTS_EXIT_CODE else exit_code
+
+
+def _print_tests(tests: Mapping[str, str]) -> None:
+    for test in sorted(tests):
+        print(f"{test}\t{tests[test]}")
 
 
 def _run_coverage_category(runner: TestRunner, sequential: bool, workers: str) -> int:
@@ -1377,7 +1508,7 @@ def _run_capability_command(name: str, cmd: list[str]) -> CapabilityResult:
 
     if result.returncode == 0:
         status = "PASS"
-    elif result.returncode == 5:
+    elif result.returncode == NO_TESTS_EXIT_CODE:
         status = "SKIP"
         return CapabilityResult(
             name=name,

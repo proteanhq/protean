@@ -67,3 +67,10 @@ verify-specs:
 # docs/community/contributing/testing.md.
 test-audit:
 	uv run python scripts/test_audit.py
+
+# Build the maps that `protean test --affected <base>` reads: the functions each
+# core test ran and the files it opened. Runs the core suite once under coverage and
+# keeps its output in .test-map/. Needs a clean working tree. See
+# docs/community/contributing/testing.md.
+test-map:
+	uv run python scripts/test_map.py

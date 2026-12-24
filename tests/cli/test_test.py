@@ -107,7 +107,7 @@ class TestTestRunner:
         with patch("subprocess.call", return_value=42) as mock_call:
             result = runner.run_command(["echo", "test"])
             assert result == 42
-            mock_call.assert_called_once_with(["echo", "test"])
+            mock_call.assert_called_once_with(["echo", "test"], cwd=None)
 
     @pytest.mark.parametrize(
         "marker,config_flag,extra_flags,expected",
