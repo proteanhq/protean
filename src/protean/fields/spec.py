@@ -714,7 +714,8 @@ def _parse_utc_datetime(v: Any) -> Any:
     first. A string that does not parse is returned unchanged, and the type
     check reports it.
     """
-    # Pydantic refuses a UTC offset with seconds, which ``isoformat()`` writes.
+    # Pydantic refuses a UTC offset with seconds in text, and ``isoformat()``
+    # writes one.
     v = _read_isoformat(v)
     if isinstance(v, str):
         try:
@@ -4820,7 +4821,8 @@ def _isoformat_reader(python_type: Any) -> Callable[[Any], Any] | None:
     """Return the ``isoformat()`` text reader for a ``datetime`` type, or ``None`` for any other type.
 
     The types are ``datetime``, ``list[datetime]``, ``set[datetime]`` and a
-    ``dict`` with ``datetime`` values, each with or without ``| None``.
+    ``dict`` with ``datetime`` values, each with or without ``| None`` on the
+    type and on the item.
     """
     return _text_reader(python_type, _dt.datetime, _read_isoformat)
 
@@ -4838,8 +4840,10 @@ def _text_reader(
         return read
     args = get_args(tp)
     origin = get_origin(tp)
-    if (origin is list or origin is set) and len(args) == 1:
+    if origin is list and len(args) == 1:
         walk = _read_each
+    elif origin is set and len(args) == 1:
+        walk = _read_set
     elif origin is dict and len(args) == 2:
         walk = _read_values
     else:
@@ -4891,6 +4895,13 @@ def _read_each(v: Any, *, read: Callable[[Any], Any]) -> Any:
     if not _is_list_input(v):
         return v
     return [read(item) for item in v]
+
+
+def _read_set(v: Any, *, read: Callable[[Any], Any]) -> Any:
+    """Apply ``read`` to each item, as :func:`_read_each` does, and return a set for a set."""
+    items = _read_each(v, read=read)
+    # A strict model refuses a list for a ``set`` field.
+    return set(items) if isinstance(v, set) else items
 
 
 def _read_values(v: Any, *, read: Callable[[Any], Any]) -> Any:
