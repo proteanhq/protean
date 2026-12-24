@@ -137,12 +137,19 @@ def _is_shared(path: str) -> bool:
     return path.startswith(SUPPORT_FOLDER) and path.endswith(".py")
 
 
-def _may_hold_tests(path: str) -> bool:
+def _is_test_file(path: str) -> bool:
     """Whether pytest collects the file, by `python_files` in pyproject.toml."""
     name = PurePosixPath(path).name
     return path.startswith("tests/") and (
         any(fnmatchcase(name, x) for x in ("test_*.py", "*_test.py", "tests.py"))
     )
+
+
+def _holds_doctests(repo: Path, path: str) -> bool:
+    """Whether pytest looks for doctests in a file that is no test file."""
+    if not path.startswith("tests/") or not path.endswith((".py", ".rst")):
+        return False
+    return b">>> " in (repo / path).read_bytes()
 
 
 def select_tests(repo: Path, base: str, map_dir: Path | None) -> Selection | FullSuite:
@@ -211,7 +218,8 @@ class _Selector:
         candidates = sorted(
             path
             for path in changes.keys() | self.since_maps.keys()
-            if _may_hold_tests(path) and (self.repo / path).is_file()
+            if (self.repo / path).is_file()
+            and (_is_test_file(path) or _holds_doctests(self.repo, path))
         )
         for test in collect_tests(self.repo, candidates) if candidates else []:
             self.current.setdefault(file_of(test), []).append(test)
@@ -229,6 +237,7 @@ class _Selector:
     def _select_for(self, path: str, status: str) -> None:
         if path in self.current:
             self._add(self.current[path], IN_CHANGED_TEST_FILE)
+        if path in self.current and _is_test_file(path):
             if status == "A":
                 self._add(self._folder_scans(path), self._scan_rule(path))
         elif status == "A":

@@ -103,11 +103,12 @@ class TestMaps:
         coverage, reads = _read(map_dir / COVERAGE_MAP), _read(map_dir / READS_MAP)
         try:
             self.revision: str = coverage["revision"]
+            test_ids = _test_ids(coverage["tests"])
             self.readers: dict[str, list[str]] = {
-                file: list(tests) for file, tests in reads["readers"].items()
+                file: _test_ids(tests) for file, tests in reads["readers"].items()
             }
             self._tests_by_function = {
-                file: _tests_by_function(entry, coverage["tests"])
+                file: _tests_by_function(entry, test_ids)
                 for file, entry in coverage["files"].items()
             }
             reads_revision = reads["revision"]
@@ -124,6 +125,12 @@ class TestMaps:
         if function is not None:
             return set(by_function.get(function, ()))
         return set().union(*by_function.values())
+
+
+def _test_ids(value: Any) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+        raise TypeError("the test IDs are no list of strings")
+    return value
 
 
 def _tests_by_function(entry: Any, tests: list[str]) -> dict[str, set[str]]:

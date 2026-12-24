@@ -241,6 +241,34 @@ class TestTestFiles:
         }
 
 
+class TestDoctests:
+    """Pytest also collects the doctests of files that are no test files."""
+
+    HELPERS = "tests/helpers.py"
+    DOCTEST = f"{HELPERS}::tests.helpers.helper"
+
+    def _add_doctest(self, project: Project) -> None:
+        project.edit_file(
+            self.HELPERS, "    return", '    """\n    >>> 1\n    1\n    """\n    return'
+        )
+
+    def test_a_changed_docstring_selects_the_doctest_in_it(self, project: Project):
+        self._add_doctest(project)
+
+        selection = project.select()
+
+        assert isinstance(selection, Selection)
+        assert list(selection.tests) == [self.DOCTEST]
+
+    def test_changed_code_also_selects_the_tests_that_ran_it(self, project: Project):
+        self._add_doctest(project)
+        project.commit()
+        project.write_maps()
+        project.edit_file(self.HELPERS, "    return", "    pass\n    return")
+
+        assert project.selected() == {self.DOCTEST, f"{TESTS}::test_helper"}
+
+
 class TestRemovedTests:
     """A test that was removed since the maps were built is never selected."""
 
@@ -515,7 +543,10 @@ class TestMapChecks:
             (COVERAGE_MAP, {"files": {SHOP: {}}}),
             (COVERAGE_MAP, {"files": {SHOP: {"functions": ["f"], "ran": 3}}}),
             (COVERAGE_MAP, {"files": {SHOP: {"functions": ["f"], "ran": [[[0]]]}}}),
+            (COVERAGE_MAP, {"tests": "tests/test_shop.py::test_discount"}),
             (READS_MAP, {"readers": {"docs/page.md": None}}),
+            (READS_MAP, {"readers": {"docs/page.md": f"{READS}::test_reads_a_page"}}),
+            (READS_MAP, {"readers": {"docs/page.md": [1]}}),
         ],
     )
     def test_a_map_of_another_shape_needs_the_full_suite(

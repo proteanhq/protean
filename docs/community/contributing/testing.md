@@ -152,7 +152,8 @@ The target runs the core suite once under coverage.py, so it takes longer than
 #### Selection rules
 
 Each change selects tests by the first rule that fits it. An added test file also selects
-the tests that read 50 or more files in `tests/`:
+the tests that read 50 or more files in `tests/`. A changed file under `tests/`
+that holds doctests also selects those doctests:
 
 | Change | Tests selected |
 |---|---|
