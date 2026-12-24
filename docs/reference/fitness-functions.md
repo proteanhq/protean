@@ -779,8 +779,10 @@ The second iteration then calls out while the first iteration's write is still i
 the open transaction. A loop that always reaches `break` or `return` after the
 persist is not reported.
 
-The rule follows the order in which Python runs the calls, which can differ from
-their order in the source. The arguments of a call run before the call, so the
+Inside one statement, the order in which Python runs two calls can differ from
+their order in the source. The rule follows the run order, except for a generator
+expression. It treats a generator expression as consumed where the expression
+appears, even when the method iterates it later or never. The arguments of a call run before the call, so the
 rule reports `httpx.post(url, json=...)` when an argument calls
 `repository_for(...)`. A comprehension runs its first iterable before its
 element. The rule reports a comprehension that calls `httpx.post(...)` for each
@@ -812,8 +814,10 @@ another. The branches of an `elif` chain share one level. So do the links of a
 call chain and the operands of a long `+`.
 
 The rule reads one method body at a time and reports only calls it can resolve
-statically. The construction of a domain element never counts as an I/O call,
-whatever the element's name. The rule does not flag a persist delegated to a
+statically. An event named `publish` shares its name with an I/O call. The rule
+does not count its construction when the name resolves to the module that defines
+the event. It counts the construction when the name is imported through a package
+that re-exports the event. The rule does not flag a persist delegated to a
 helper the method calls, a repository held on
 `self`, a persist through the event store instead of `repository_for`, an I/O
 client reached through a local variable or a subscript, or a port or adapter

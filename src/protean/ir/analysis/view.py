@@ -379,9 +379,9 @@ class BehavioralView:
         A persist is a call that :func:`~protean.ir.constants.is_persistence_call`
         accepts, and an I/O call is one that
         :func:`~protean.ir.constants.is_external_io_call` accepts, unless it
-        constructs a domain element. A run counts however it ends. A method with
-        no such I/O call is absent, and so is a method whose nesting exceeds the
-        analysis bound or the interpreter stack.
+        resolves to the registered name of a domain element. A run counts however
+        it ends. A method with no such I/O call is absent, and so is a method whose
+        nesting exceeds the analysis bound or the interpreter stack.
         """
         entry = self._index.element_class_entry(cls)
         if entry is None:

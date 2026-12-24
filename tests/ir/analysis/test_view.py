@@ -641,6 +641,20 @@ class TestExternalCallsAfterPersist:
 
         assert find_calls_after(method, [persist], [send]) == ()
 
+    def test_a_generator_expression_runs_where_it_appears(self):
+        """The walk does not follow the generator to the statement that iterates it."""
+        method = ast.parse(
+            "def handle():\n"
+            "    requests = (send(item) for item in items)\n"
+            "    persist()\n"
+            "    list(requests)\n"
+        ).body[0]
+        send = method.body[0].value.elt
+        persist = method.body[1].value
+
+        assert find_calls_after(method, [persist], [send]) == ()
+        assert find_calls_after(method, [send], [persist]) == (persist,)
+
     def test_an_exhausted_interpreter_stack_returns_no_calls(self, monkeypatch):
         def exhaust_the_stack(walker, method):
             raise RecursionError

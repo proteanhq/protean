@@ -424,7 +424,8 @@ A clean report leaves three gaps:
   `sendmail`, `send_message` or `urlopen` also counts. `upgrade --check` counts it
   on any receiver. `protean check` counts it only when the call resolves to an
   imported name. It therefore misses a call on an object held on `self` or in a
-  local variable. A method with another name on an injected port or adapter
+  local variable. It also leaves out a call that resolves to the registered name
+  of a domain element, such as an event named `publish`. A method with another name on an injected port or adapter
   (`self.gateway.charge()`) is not flagged, and neither is a call into a client
   library outside that list, such as `stripe` or `boto3`.
 
