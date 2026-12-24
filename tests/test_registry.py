@@ -6,7 +6,7 @@ import inflection
 import pytest
 
 from protean import Aggregate, Entity
-from protean.domain.registry import _DomainRegistry
+from protean.domain.registry import _DomainRegistry, properties
 from protean.exceptions import NotSupportedError
 from protean.fields import DateTime, Identifier, Integer, String
 from protean.utils import DomainObjects
@@ -70,6 +70,13 @@ def test_fetching_elements_from_registry():
     assert "tests.test_registry.User" in register.aggregates
 
 
+def test_changing_the_returned_properties_leaves_the_registry_as_it_was():
+    changed = properties()
+    changed.clear()
+
+    assert properties()["aggregates"] == DomainObjects.AGGREGATE.value
+
+
 def test_that_registry_exposes_properties():
     # The registry exposes a lowercased, underscored, pluralized property for
     # each element type
@@ -129,8 +136,6 @@ def test_that_re_registering_an_element_has_no_effect():
 
 
 def test_properties_method_returns_a_dictionary_of_all_protean_elements():
-    from protean.domain.registry import properties
-
     assert properties() == {
         "aggregates": DomainObjects.AGGREGATE.value,
         "application_services": DomainObjects.APPLICATION_SERVICE.value,
@@ -340,8 +345,6 @@ def test_domain_record_default_internal_value():
 
 
 def test_property_creation_for_all_domain_object_types():
-    from protean.domain.registry import properties
-
     register = _DomainRegistry()
 
     for name in properties():
