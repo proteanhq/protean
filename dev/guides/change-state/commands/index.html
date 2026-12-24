@@ -5566,6 +5566,9 @@ command handler only in a domain whose <code>default_subscription_type</code> is
 <code>"stream"</code>. That setting turns on the outbox. In any other domain, the server
 never receives the handler's asynchronous commands.
 <a href="https://github.com/proteanhq/protean/issues/3043">Issue 3043</a> tracks this limit.</p>
+<p>Command handlers in one stream category share one subscription. It takes its
+settings from the first handler registered, so give every command handler of an
+aggregate the same subscription type.</p>
 <p>To run the Protean server for processing asynchronous commands, use the CLI:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>path/to/domain.py
 </code></pre></div>

@@ -252,6 +252,8 @@ With `stream`, a command submitted inside a Unit of Work reaches the outbox when
 
 A command handler can select its own subscription type. Select `stream` for a command handler only in a domain whose `default_subscription_type` is `"stream"`. That setting turns on the outbox. In any other domain, the server never receives the handler's asynchronous commands. [Issue 3043](https://github.com/proteanhq/protean/issues/3043) tracks this limit.
 
+Command handlers in one stream category share one subscription. It takes its settings from the first handler registered, so give every command handler of an aggregate the same subscription type.
+
 To run the Protean server for processing asynchronous commands, use the CLI:
 
 ```

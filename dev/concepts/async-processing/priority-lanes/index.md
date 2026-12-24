@@ -80,7 +80,7 @@ The resolved priority is stored in two places:
 1. **Command metadata** (`DomainMeta.priority`): Embedded in the command when it is written to the event store. The command carries the priority across process boundaries. When the Engine handles an asynchronous command, it reads the priority from the metadata. It then reconstructs the `processing_priority()` context before running the handler.
 1. **Outbox records** (`Outbox.priority`): Written by `UoW.commit()` when events and asynchronous commands are persisted to the outbox table. The OutboxProcessor reads this value to decide which Redis Stream (primary or backfill) to publish to.
 
-Lanes route every message that goes through the outbox. An asynchronous command goes through the outbox when its handler uses a stream subscription. Any other command has no lane. Its priority reaches the lanes through the events its handler raises.
+Lanes route every message that goes through the outbox. An asynchronous command goes through the outbox when a stream subscription reads its stream category. Any other command has no lane. Its priority reaches the lanes through the events its handler raises.
 
 ______________________________________________________________________
 

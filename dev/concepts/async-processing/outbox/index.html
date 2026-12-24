@@ -3845,8 +3845,8 @@ lost, even if the broker is temporarily unavailable.</p>
 any events it raised are written to the outbox table <em>within the same
 transaction</em> as the aggregate state. If the transaction rolls back,
 both disappear together; if it commits, both are durable. An asynchronous
-command whose handler uses a stream subscription is written to the outbox too.
-Its row commits with the transaction that submitted the command. Outside a
+command is written to the outbox too when a stream subscription reads its stream
+category. Its row commits with the transaction that submitted the command. Outside a
 transaction, the row commits on its own before <code>domain.process()</code> returns.</p>
 <p><strong>2. Outbox processing.</strong> The <code>OutboxProcessor</code> runs as part of the
 Engine, polling the outbox table, publishing each row to the configured

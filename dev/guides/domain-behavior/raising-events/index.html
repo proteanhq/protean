@@ -5093,10 +5093,13 @@ with new events, however many events the save holds.</p>
 <li>a change to the aggregate's own fields</li>
 <li>a change to the fields of an existing child entity</li>
 <li>a <code>HasOne</code> child that is set, replaced or cleared</li>
+<li>a new list assigned to a <code>HasMany</code> field</li>
 </ul>
-<p>If the only change is a child added to or removed from a <code>HasMany</code> collection,
-the repository saves the change and raises no fact event. To publish one, change
-a field of the aggregate in the same method, such as an item count.</p>
+<p>If the only state change is a child added with <code>add_&lt;field&gt;()</code> or removed with
+<code>remove_&lt;field&gt;()</code>, the repository saves the change and raises no fact event,
+even when the method raises an event of its own. To publish one, change a field
+of the aggregate in the same method, such as an item count.
+<a href="https://github.com/proteanhq/protean/issues/3065">Issue 3065</a> tracks this limit.</p>
 <p>The event name has the format <code>&lt;AggregateName&gt;FactEvent</code>. The stream name is
 <code>&lt;stream_category&gt;-fact-&lt;aggregate_id&gt;</code>, where <code>stream_category</code> is the
 aggregate's <a href="../../../concepts/async-processing/stream-categories/">stream category</a>.</p>
