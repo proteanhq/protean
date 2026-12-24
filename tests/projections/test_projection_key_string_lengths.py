@@ -88,6 +88,31 @@ class TestDatabaseProjection:
             "address": ["Value is not a valid type for this field."],
         }
 
+    def test_a_long_id_and_an_invalid_field_raise_together(self, test_domain):
+        class Balance(Projection):
+            total: int = 0
+
+        test_domain.register(Balance)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Balance(id="a" * 37, total="many")
+
+        assert exc.value.messages["id"] == ["String should have at most 36 characters"]
+        assert set(exc.value.messages) == {"id", "total"}
+
+    def test_a_rebuild_reports_only_the_invalid_field(self, test_domain):
+        class Balance(Projection):
+            total: int = 0
+
+        test_domain.register(Balance)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Balance._rebuild_from_values(id="a" * 40, total="many")
+
+        assert set(exc.value.messages) == {"total"}
+
     def test_an_abstract_projection_passes(self, test_domain):
         @test_domain.projection(abstract=True)
         class Balance:
@@ -202,6 +227,29 @@ class TestCacheProjection:
             test_domain.register(Session)
 
         assert "Projection `Session` declares `email` as unique" in str(exc.value)
+
+    def test_an_identifier_str_that_sets_unique_raises(self, test_domain):
+        class Session(Projection, cache="default"):
+            token: str = field(identifier=True, unique=True)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Session)
+
+        message = str(exc.value)
+        assert "Projection `Session` declares `token` as unique" in message
+        assert (
+            "`token: str = field(identifier=True, unique=True, max_length=...)`"
+            in message
+        )
+
+    def test_a_unique_auto_identifier_passes_on_the_uuid_strategy(self, test_domain):
+        class Session(Projection, cache="default"):
+            token: str = auto(identifier=True, unique=True)
+
+        test_domain.register(Session)
+        test_domain.init(traverse=False)
+
+        assert len(Session().token) == 36
 
     def test_the_added_id_passes_on_the_function_strategy(self, test_domain):
         class Session(Projection, cache="default"):

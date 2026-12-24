@@ -103,6 +103,8 @@ class ResolvedField:
         # layout does not change with the value object's fields.
         self._stored_whole: bool = extra.get("_stored_whole", False)
 
+        # Whether the author wrote ``unique=True``, which an identifier implies.
+        self._declared_unique: bool = self.unique
         # An identifier is unique, as in ``Field``.
         if self.identifier:
             self.unique = True
@@ -414,30 +416,33 @@ def generated_uuid_text_length(
     return None
 
 
-def generated_identity_overflow(element: Any) -> tuple[str, ValidationError] | None:
+def generated_identity_overflow(
+    element_cls: type, values: typing.Mapping[str, Any]
+) -> tuple[str, ValidationError] | None:
     """Return the identifier's name and error when its UUID text runs past 36 characters.
 
-    An integer value counts by the length of its text, which the column
-    stores. The identity settings come from the domain that holds the element's
-    class, whichever domain is active. Returns ``None`` inside ``rebuilding()``,
-    when no domain holds the class, or when the identifier has no generated
-    UUID text length.
+    ``values`` holds the field values by name: an instance's ``__dict__``, or
+    the constructor's arguments when Pydantic refuses them. An integer value
+    counts by the length of its text, which the column stores. The identity
+    settings come from the domain that holds the element's class, whichever
+    domain is active. Returns ``None`` inside ``rebuilding()``, when no domain
+    holds the class, or when the identifier has no generated UUID text length.
     """
     # Imported here because these modules import this one.
     from protean.fields.spec import is_rebuilding  # noqa: PLC0415
     from protean.utils.reflection import id_field  # noqa: PLC0415
 
-    domain = type(element).__dict__.get(HELD_BY)
+    domain = element_cls.__dict__.get(HELD_BY)
     if domain is None or is_rebuilding():
         return None
-    field = id_field(type(element))
+    field = id_field(element_cls)
     if field is None:
         return None
     name = field.field_name
     limit = generated_uuid_text_length(field, domain.config)
     if name is None or limit is None:
         return None
-    value = getattr(element, name, None)
+    value = values.get(name)
     if isinstance(value, int) and not isinstance(value, bool):
         value = str(value)
     if not isinstance(value, str) or len(value) <= limit:

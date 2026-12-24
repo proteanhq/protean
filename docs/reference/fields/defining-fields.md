@@ -72,8 +72,8 @@ class Product(Aggregate):
 The rule covers fields declared with a `str` annotation, with or without
 `field()` or `auto()`, and a `str` field with `choices`. `String()`, `Text()`,
 `Identifier()` and `Auto()` stay outside the rule. The rule skips abstract elements, commands and events. The
-identifier of a cache-backed projection needs no `max_length` unless an `Index`
-lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
+identifier of a cache-backed projection needs no `max_length` unless it sets
+`unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
 strategy needs no `max_length`. `Domain.init()` checks each field again, after
 every alias and setting is in place.
 

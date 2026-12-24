@@ -540,6 +540,76 @@ class TestGeneratedUuidTextLength:
             "address": ["Value is not a valid type for this field."],
         }
 
+    def test_a_long_id_and_an_invalid_field_raise_together(self, test_domain):
+        class Customer(Aggregate):
+            age: int
+
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer(id="a" * 37, age="old")
+
+        assert exc.value.messages["id"] == ["String should have at most 36 characters"]
+        assert set(exc.value.messages) == {"id", "age"}
+        assert exc.value.codes == ["string_too_long"]
+
+    def test_an_identifier_its_field_refuses_reports_one_error(self, test_domain):
+        def refuse(value):
+            raise ValueError("is refused")
+
+        class Customer(Aggregate):
+            ref = Identifier(identifier=True, validators=[refuse])
+            age: int
+
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer(ref="a" * 37, age="old")
+
+        assert exc.value.messages["ref"] == ["is refused"]
+
+    def test_a_rebuild_reports_only_the_invalid_field(self, test_domain):
+        class Customer(Aggregate):
+            age: int
+
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer._rebuild_from_values(id="a" * 40, age="old")
+
+        assert set(exc.value.messages) == {"age"}
+
+    @pytest.mark.parametrize("give_root", [False, True])
+    def test_an_apply_handler_reports_only_the_invalid_child_field(
+        self, test_domain, give_root
+    ):
+        class ParcelAdded(Event, part_of="Route"):
+            parcel_id: str
+
+        class Route(Aggregate, event_sourced=True):
+            parcels = HasMany("Parcel")
+
+            @apply
+            def added(self, event: ParcelAdded) -> None:
+                root = {"_root": self} if give_root else {}
+                self.add_parcels(Parcel(id=event.parcel_id, weight="heavy", **root))
+
+        class Parcel(Entity, part_of=Route):
+            weight: int
+
+        for element in (Route, Parcel, ParcelAdded):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+        route = Route._create_new()
+        with pytest.raises(ValidationError) as exc:
+            route.raise_(ParcelAdded(parcel_id="p" * 43))
+
+        assert set(exc.value.messages) == {"weight"}
+
     def test_a_36_character_id_passes(self, test_domain):
         class Customer(Aggregate):
             name: str | None = None

@@ -206,7 +206,8 @@ def refuse_unbounded_key_strings(
     ``field()`` or ``auto()``. ``domain`` is the registering domain. An
     ``auto`` identifier annotated ``str`` on the ``uuid`` identity strategy
     holds UUID text and needs no ``max_length``. ``check_identifier=False``
-    leaves the identifier out, as for a projection stored in a cache.
+    leaves out an identifier that does not also set ``unique=True``, as for a
+    projection stored in a cache.
 
     Raises:
         IncorrectUsageError: A unique or identifier ``str`` field has no
@@ -216,15 +217,14 @@ def refuse_unbounded_key_strings(
     for name, field_obj in declared_fields(element_cls).items():
         if not is_unbounded_annotated_str(field_obj, element_cls):
             continue
-        if field_obj.identifier:
-            if (
-                not check_identifier
-                or generated_uuid_text_length(field_obj, domain.config) is not None
-            ):
-                continue
+        if generated_uuid_text_length(field_obj, domain.config) is not None:
+            continue
+        if field_obj.identifier and check_identifier:
             role, option = "an identifier", "identifier=True"
-        elif field_obj.unique:
+        elif field_obj._declared_unique:
             role, option = "unique", "unique=True"
+            if field_obj.identifier:
+                option = f"identifier=True, {option}"
         else:
             continue
         raise IncorrectUsageError(

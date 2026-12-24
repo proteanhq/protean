@@ -859,6 +859,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _collect_descriptor_errors(
                 entity_cls, descriptor_kwargs, collected_errors, collected_codes
             )
+            if not _applying_to(self, root):
+                _collect_identity_overflow(
+                    entity_cls, values.kwargs, collected_errors, collected_codes
+                )
             for name, err in flattened:
                 _merge_validation_error(collected_errors, collected_codes, name, err)
         finally:
@@ -933,7 +937,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
         # A stored event replays as it was written, so the 36-character cap
         # leaves an ``@apply`` handler's identifiers alone.
-        overflow = None if _applying_to(self) else generated_identity_overflow(self)
+        overflow = (
+            None
+            if _applying_to(self)
+            else generated_identity_overflow(type(self), self.__dict__)
+        )
         if overflow is not None:
             failures.append(overflow)
         field_values, association_values = _split_association_values(
@@ -1859,6 +1867,21 @@ def _collect_descriptor_errors(
             _merge_validation_error(collected_errors, collected_codes, name, err)
 
 
+def _collect_identity_overflow(
+    element_cls: type[Any],
+    values: dict[str, Any],
+    collected_errors: dict[str, list[str]],
+    collected_codes: list[str],
+) -> None:
+    """Add the error and code of an identifier in ``values`` over the 36-character cap.
+
+    An identifier that already has an error keeps only that one.
+    """
+    overflow = generated_identity_overflow(element_cls, values)
+    if overflow is not None and overflow[0] not in collected_errors:
+        _merge_validation_error(collected_errors, collected_codes, *overflow)
+
+
 def _assign_descriptor_values(
     entity: Any,
     descriptor_kwargs: dict[str, Any],
@@ -2496,14 +2519,19 @@ def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
     )
 
 
-def _applying_to(element: Any) -> bool:
-    """Return whether an ``@apply`` handler of the aggregate holding ``element`` runs."""
+def _applying_to(element: Any, root: Any = None) -> bool:
+    """Return whether an ``@apply`` handler of the aggregate holding ``element`` runs.
+
+    ``root`` is the root given to a constructor that failed before ``element``
+    could store it.
+    """
     aggregate = applying_aggregate.get()
     if aggregate is None:
         return False
     if element is aggregate:
         return True
-    root = getattr(element, "_root", None)
+    if root is None:
+        root = getattr(element, "_root", None)
     if root is not None:
         return root is aggregate
     cluster = getattr(getattr(type(element), "meta_", None), "aggregate_cluster", None)

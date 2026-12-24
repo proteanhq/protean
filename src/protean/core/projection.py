@@ -15,6 +15,7 @@ from pydantic import ValidationError as PydanticValidationError
 from protean.core.entity import (
     _add_missing_required_errors,
     _assign_descriptor_values,
+    _collect_identity_overflow,
     _EntityState,
     _merge_validation_error,
     _pop_flattened_value_object_keys,
@@ -366,6 +367,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             super().__init__(**values.kwargs)
         except PydanticValidationError as e:
             collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+            _collect_identity_overflow(
+                projection_cls, values.kwargs, collected_errors, collected_codes
+            )
             for name, err in flattened:
                 _merge_validation_error(collected_errors, collected_codes, name, err)
         finally:
@@ -426,7 +430,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
 
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
-        overflow = generated_identity_overflow(self)
+        overflow = generated_identity_overflow(type(self), self.__dict__)
         if overflow is not None:
             failures.append(overflow)
         _assign_descriptor_values(self, descriptor_kwargs, failures)
@@ -714,8 +718,9 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
         projection_cls.meta_.database = None
 
     if not projection_cls.meta_.abstract:
-        # A cache has no column, so its identifier needs no length unless an
-        # `Index` names it, which `validate_indexes` checks at `Domain.init()`.
+        # A cache has no column, so its identifier needs no length unless it
+        # sets `unique=True` or an `Index` names it. `validate_indexes` checks
+        # the `Index` at `Domain.init()`.
         refuse_unbounded_key_strings(
             projection_cls, domain, check_identifier=not projection_cls.meta_.cache
         )

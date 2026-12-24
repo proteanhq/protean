@@ -709,7 +709,7 @@ class BaseAggregate(BaseEntity):
         aggregate.__dict__[id_field_name] = cls._new_identity(  # pyright: ignore[reportIndexIssue]
             id_field_name, identity_kwargs
         )
-        overflow = generated_identity_overflow(aggregate)
+        overflow = generated_identity_overflow(cls, aggregate.__dict__)
         if overflow is not None:
             raise overflow[1]
 
