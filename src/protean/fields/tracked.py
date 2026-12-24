@@ -184,7 +184,9 @@ def _write_back_site(frame: FrameType) -> tuple[FrameType, int] | None:
     for instruction in instructions:
         if instruction.opname in ("STORE_ATTR", "STORE_SUBSCR"):
             return frame, instruction.offset
-        if instruction.opname != "SWAP":
+        # In a function with many names, ``EXTENDED_ARG`` holds the high bits
+        # of the store's name index.
+        if instruction.opname not in ("SWAP", "EXTENDED_ARG"):
             return None
     return None
 
@@ -536,6 +538,37 @@ def _written_back(container: Any, key: Any, value: Any) -> bool:
     return held is value
 
 
+def _is_same_item(held: Any, new: Any) -> bool:
+    """Return whether ``held`` is ``new``, or has its type, value and printed form.
+
+    ``0.0`` equals ``-0.0`` and ``1`` equals ``True``, so equality alone would
+    keep an item that the field's validation replaced.
+    """
+    return held is new or (
+        type(held) is type(new) and held == new and repr(held) == repr(new)
+    )
+
+
+def _refill_set(container: set[Any], source: Iterable[Any]) -> None:
+    """Make ``container`` hold the items of ``source``, moving no item it already holds.
+
+    Refilling the whole set can change its order, and a loop over the set would
+    then skip or repeat items with no error.
+    """
+    new = {item: item for item in source}
+    replaced = [
+        item
+        for item in container
+        if item not in new or not _is_same_item(item, new[item])
+    ]
+    # ``set.difference_update`` can reorder the set even when it removes nothing.
+    for item in replaced:
+        set.discard(container, item)
+    for item in source:
+        if item not in container:
+            set.add(container, item)
+
+
 type _TrackedKind = type[_TrackedList | _TrackedDict | _TrackedSet]
 
 
@@ -600,8 +633,7 @@ class _Binder:
             ]
             list.__setitem__(container, slice(None), items)
         elif isinstance(container, set):
-            set.clear(container)
-            set.update(container, source)
+            _refill_set(container, source)
         else:
             guides_by_key = dict(guide) if guide is not None else {}
             values = {

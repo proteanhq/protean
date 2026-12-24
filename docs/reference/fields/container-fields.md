@@ -253,15 +253,28 @@ field's rules and marks the element changed, so the next save stores it. On an
 aggregate or an entity it also runs the invariants. A change to a list, dict or
 set nested inside the field's value counts the same way.
 
-A process manager holds a plain list, dict or set. A change to it, such as
-`append()` on the list, runs no check. When the field is assigned a value from
-a value object, an event, a command or a query, a list, dict or set nested
-where the field's type says `Any` stays read-only, and a change to it raises
-`IncorrectUsageError`. An untyped `List()` or `Dict()` field follows the same
-rule. In a `list[Any]` field, each nested dict stays read-only. In a
+An untyped `List()` field can hold a set. Protean stores that set as a list, so
+a stored `[{1}]` loads as `[[1]]`. A call to `add()` on the loaded item raises
+`AttributeError`.
+
+The outer list, dict or set of a process manager field is a plain one. A change
+to it, such as `append()` on the list, runs no check. A list, dict or set nested
+where the field's type says `Any` keeps the behaviour of its source:
+
+- **Assigned from a value object, an event, a command or a query:** the nested
+  value stays read-only, and a change to it raises `IncorrectUsageError`.
+- **Loaded with the process manager:** Protean rebuilds the fields from the
+  stored event before each later handler run, so the nested value is read-only
+  too. `self.prefs["email"]["daily"] = True` raises in that run.
+- **Assigned from an aggregate, an entity or a projection:** the nested value
+  still belongs to that element's field. A change to it runs that element's
+  checks and marks that element changed.
+
+An untyped `List()` or `Dict()` field follows the same rules. When the source
+is read-only, each dict nested in a `list[Any]` field stays read-only. In a
 `list[dict[str, Any]]` field, each dict accepts changes, and a list inside that
 dict stays read-only. To change the nested values, assign a `copy.deepcopy()`
-of the value.
+of the value, and change the copy.
 
 On a value object, an event, a command or a query, a list, dict or set field
 value refuses in-place changes. A list, dict or set nested in lists and dicts
@@ -311,6 +324,7 @@ Protean does not track these changes:
 
 - A call through a `heapq` function, such as `heapq.heappush(order.tags,
   "rush")`, which writes the list's storage directly.
+- A call through the built-in class, such as `set.add(order.labels, "rush")`.
 - A change to a `list`, `dict` or `set` subclass nested in the value, such as
   an `OrderedDict`, or to a list, dict or set inside a tuple.
 

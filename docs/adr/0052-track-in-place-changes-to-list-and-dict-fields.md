@@ -47,9 +47,10 @@ nested at any depth. A change to a nested value had the same faults.
    `symmetric_difference_update`, `|=`, `&=`, `-=` and `^=`. A function that
    calls one of these methods, such as `bisect.insort` or `random.shuffle`, is
    tracked too. A function that writes the built-in type's storage directly
-   bypasses tracking: the `heapq` functions, and calling `__init__` on the
-   field's value. Such a call does not mark the element changed. An assignment
-   of the field afterwards marks it.
+   bypasses tracking: the `heapq` functions, calling `__init__` on the
+   field's value, and a call through the built-in class, such as
+   `set.add(order.labels, "rush")`. Such a call does not mark the element
+   changed. An assignment of the field afterwards marks it.
 4. Protean tracks the lists, dicts and sets nested at every depth of the
    field's value, inside other lists and dicts. Protean checks a change to a
    nested value as an assignment to the field that holds it. Free-form JSON
@@ -62,7 +63,9 @@ nested at any depth. A change to a nested value had the same faults.
    covers the old value after an assignment, an item removed from the field's
    value, and a copy. Protean does not mark the element changed when it
    changes. Protean copies a value assigned from another element's field, so
-   two aggregates, entities or projections never share a container.
+   two aggregates, entities or projections share no tracked container. They do
+   share the containers that decision 4 leaves untracked, such as an
+   `OrderedDict` or a list inside a tuple.
 6. The change ships with no setting and no deprecation period. A call that
    breaks a rule raises in the next minor release, with a migration entry.
    ADR-0004 allows this under "Exception: Silent Correctness Bug": the old
@@ -88,9 +91,14 @@ nested at any depth. A change to a nested value had the same faults.
 - An in-place call that breaks a rule now raises.
 - An invariant that changes a list, dict or set field in place runs the
   invariants again, as an assignment inside an invariant does.
-- A process manager holds a plain list, dict or set. An in-place change to it
-  runs no check. A process manager stores its field values in the event of each
-  handler run, so the change is saved.
+- The outer list, dict or set of a process manager field is a plain one. An
+  in-place change to it runs no check. A process manager stores its field values
+  in the event of each handler run, so the change is saved.
+- A list or dict nested under `Any` in a process manager field keeps the
+  behaviour of its source. One that a load rebuilt from the stored event refuses
+  an in-place change with `IncorrectUsageError`. One assigned from the field of
+  an aggregate, an entity or a projection still belongs to that field, so a
+  change to it runs the checks of that element and marks it changed.
 - A list, dict or set field of a value object, an event, a command or a query
   refuses an in-place change with `IncorrectUsageError`.
 

@@ -2,9 +2,11 @@
 
 import copy
 import pickle
+from enum import Enum
 from typing import Any
 
 import pytest
+from pydantic import model_validator
 
 from protean import Domain, Projection
 from protean.exceptions import ValidationError
@@ -27,6 +29,36 @@ class CappedView(Projection):
 class FrozenView(Projection):
     person_id = Identifier(identifier=True)
     tags: list[str] = field(default_factory=list, frozen=True)
+
+
+class Colour(Enum):
+    RED = "red"
+
+
+CHECKED: list[list[str]] = []
+
+
+def _refuse_x(tags: list[str]) -> None:
+    CHECKED.append(list(tags))
+    if "x" in tags:
+        raise ValueError("x is not allowed")
+
+
+class ValidatedView(Projection):
+    person_id = Identifier(identifier=True)
+    tags: list[str] = field(default_factory=list, validators=[_refuse_x])
+    colours: list[Colour] = field(default_factory=list)
+
+
+class ModelValidatedView(Projection):
+    person_id = Identifier(identifier=True)
+    tags: list[str] = field(default_factory=list)
+
+    @model_validator(mode="after")
+    def refuses_x(self):
+        if "x" in self.tags:
+            raise ValueError("x is not allowed")
+        return self
 
 
 @pytest.fixture(
@@ -57,7 +89,13 @@ def views(request, tmp_path):
 
 @pytest.fixture
 def registered(test_domain):
-    for element in (PersonView, CappedView, FrozenView):
+    for element in (
+        PersonView,
+        CappedView,
+        FrozenView,
+        ValidatedView,
+        ModelValidatedView,
+    ):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -148,6 +186,73 @@ class TestChecks:
         assert view.tags == ["a"]
         assert view.state_.is_changed is False
 
+    def test_a_validator_refuses_the_change(self):
+        view = _loaded(ValidatedView, tags=["a"])
+
+        with pytest.raises(ValidationError) as exc:
+            view.tags.append("x")
+
+        assert exc.value.messages == {"tags": ["x is not allowed"]}
+        assert view.tags == ["a"]
+        assert view.state_.is_changed is False
+
+    def test_the_choices_of_an_enum_refuse_the_change(self):
+        view = _loaded(ValidatedView, colours=[Colour.RED])
+
+        with pytest.raises(ValidationError):
+            view.colours.append("green")
+
+        assert view.colours == [Colour.RED]
+        assert view.state_.is_changed is False
+
+    def test_a_model_validator_refuses_the_change(self):
+        view = _loaded(ModelValidatedView, tags=["a"])
+        tags = view.tags
+
+        with pytest.raises(ValidationError):
+            view.tags.append("x")
+        with pytest.raises(ValidationError):
+            view.tags = ["x"]
+
+        assert view.tags is tags
+        assert view.tags == ["a"]
+        assert view.state_.is_changed is False
+
+        tags.append("b")
+
+        assert view.tags == ["a", "b"]
+        assert view.state_.is_changed is True
+
+    def test_augmented_assignment_runs_the_checks_once(self):
+        view = _loaded(ValidatedView, tags=["a"])
+        CHECKED.clear()
+
+        view.tags += ["b"]
+
+        assert CHECKED == [["a", "b"]]
+
+    def test_assigning_a_field_its_own_value_runs_the_checks(self):
+        view = _loaded(ValidatedView, tags=["a"])
+        view.tags += ["b"]
+        CHECKED.clear()
+
+        view.tags = view.tags
+
+        assert CHECKED == [["a", "b"]]
+
+    def test_augmented_assignment_whose_operand_assigns_the_field(self):
+        view = _loaded(tags=["a"])
+
+        def items():
+            view.tags = ["b"]
+            return ["c"]
+
+        view.tags += items()
+
+        # The statement read the old list first, and stores that list.
+        assert view.tags == ["a", "c"]
+        assert view.state_.is_changed is True
+
     def test_augmented_assignment_keeps_the_container(self):
         view = _loaded(tags=["a"], prefs={"a": 1}, marks={"a"})
         held = (view.tags, view.prefs, view.marks)
@@ -205,6 +310,26 @@ class TestCopies:
         assert first.tags == ["a"]
         assert first.prefs == {"email": {"daily": False}}
         assert first.marks == {"a"}
+        assert first.state_.is_changed is False
+
+    @pytest.mark.parametrize(
+        "copied", [copy.copy, lambda view: view.model_copy()], ids=["copy", "model"]
+    )
+    def test_a_save_of_the_copy_leaves_the_change_of_the_source_pending(
+        self, test_domain, copied
+    ):
+        views = test_domain.repository_for(PersonView)
+        views.add(PersonView(person_id="1", tags=["a"]))
+        first = views.get("1")
+        second = copied(first)
+        first.tags.append("source")
+        second.tags.append("copy")
+
+        views.add(second)
+        assert first.state_.is_changed is True
+        views.add(first)
+
+        assert views.get("1").tags == ["a", "source"]
 
     def test_model_copy_with_an_update_tracks_the_new_value(self):
         second = _loaded(tags=["a"]).model_copy(update={"tags": ["b"]})

@@ -156,3 +156,29 @@ def test_a_deep_copy_accepts_nested_changes(holder_cls, event):
         {"days": ["mon", "tue"]},
     )
     assert (event.lines, event.prefs) == ([["pen"]], {"days": ["mon"]})
+
+
+def test_a_nested_list_on_a_loaded_process_manager_refuses_a_change(event):
+    OrderFulfillment._handle(event)
+
+    holder = OrderFulfillment._load_or_create("1", is_start=False)
+
+    assert holder.lines == [["pen"]]
+    with pytest.raises(IncorrectUsageError):
+        holder.lines[0].append("ink")
+    holder.lines.append(["ink"])
+    assert holder.lines == [["pen"], ["ink"]]
+
+
+def test_a_nested_list_from_a_projection_still_belongs_to_the_projection():
+    summary = OrderSummary(order_id="1", lines=[["pen"]])
+    summary.state_.mark_saved()
+    holder = OrderFulfillment(order_id="1")
+    holder.lines = summary.lines
+
+    holder.lines.append(["cap"])
+    assert summary.state_.is_changed is False
+    holder.lines[0].append("ink")
+
+    assert summary.lines == [["pen", "ink"]]
+    assert summary.state_.is_changed is True

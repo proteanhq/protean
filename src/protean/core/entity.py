@@ -432,6 +432,24 @@ def _undo_on_failure(snapshots: list[_EntitySnapshot]) -> Iterator[None]:
         raise
 
 
+@contextmanager
+def restore_values_on_failure(element: Any) -> Iterator[None]:
+    """Put back the field values of ``element`` when the block raises, then re-raise.
+
+    Pydantic writes the new value before it runs a
+    ``model_validator(mode="after")``, so a refused value stays on the element.
+    """
+    values = dict(element.__dict__)
+    fields_set = set(element.__pydantic_fields_set__)
+    try:
+        yield
+    except BaseException:
+        element.__dict__.clear()
+        element.__dict__.update(values)
+        object.__setattr__(element, "__pydantic_fields_set__", fields_set)
+        raise
+
+
 class _FieldsCacheDescriptor:
     def __get__(
         self, instance: Any, cls: type[Any] | None = None
@@ -1212,7 +1230,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             before = self.__dict__.get(name)
 
             try:
-                super().__setattr__(name, value)
+                with restore_values_on_failure(self):
+                    super().__setattr__(name, value)
             except PydanticValidationError as e:
                 raise validation_error_from_pydantic(e, type(self)) from e
             self.__dict__[name] = bind(self.__dict__[name], self, name)

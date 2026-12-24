@@ -2,12 +2,17 @@
 
 import copy
 import json
+import operator
 import pickle
+import random
+from enum import Enum
 from typing import Any
 from uuid import uuid4
 
 import pytest
+from pydantic import model_validator
 
+import protean.fields
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
@@ -27,6 +32,51 @@ class PersonMarked(Event, part_of=Person):
 
 class Tray(BaseValueObject):
     rows = List()
+
+
+class RowsSent(Event, part_of=Person):
+    rows = List()
+
+
+class Colour(Enum):
+    RED = "red"
+    BLUE = "blue"
+
+
+def _refuse_x(marks: set[str]) -> None:
+    if "x" in marks:
+        raise ValueError("x is not allowed")
+
+
+class Validated(Aggregate):
+    marks: set[str] = field(default_factory=set, validators=[_refuse_x])
+    colours: set[Colour] = field(default_factory=set)
+
+
+class ModelValidated(Aggregate):
+    marks: set[str] = field(default_factory=set)
+
+    @model_validator(mode="after")
+    def refuses_x(self):
+        _refuse_x(self.marks)
+        return self
+
+
+class Measured(Aggregate):
+    readings: set[float] = field(default_factory=set)
+
+    @invariant.post
+    def refuses_nine(self):
+        if 9.0 in self.readings:
+            raise ValidationError({"readings": ["9 is not allowed"]})
+
+
+class Tally(Aggregate):
+    numbers: set[int] = field(default_factory=set)
+
+
+class Kept(Aggregate):
+    marks: set[str] = field(default_factory=set, min_length=1)
 
 
 class Capped(Aggregate):
@@ -102,7 +152,13 @@ def register(test_domain):
     for element in (
         Person,
         PersonMarked,
+        RowsSent,
         Tray,
+        Validated,
+        ModelValidated,
+        Measured,
+        Tally,
+        Kept,
         Capped,
         Frozen,
         Guarded,
@@ -115,6 +171,11 @@ def register(test_domain):
         test_domain.register(element)
     test_domain.register(Book, part_of=Shelf)
     test_domain.init(traverse=False)
+
+
+class _Tag:
+    def __init__(self, name: str) -> None:
+        self.name = name
 
 
 def _loaded(cls, **values):
@@ -242,8 +303,98 @@ class TestEveryChangingMethodIsTracked:
         assert person.marks == expected
         assert person.state_.is_changed is True
 
+    @pytest.mark.parametrize("operand", [{"a", "z"}, frozenset({"a", "z"})])
+    @pytest.mark.parametrize(
+        ("method", "expected"),
+        [
+            ("__ior__", {"a", "b", "z"}),
+            ("__iand__", {"a"}),
+            ("__isub__", {"b"}),
+            ("__ixor__", {"b", "z"}),
+        ],
+    )
+    def test_an_operator_accepts_a_set_or_a_frozenset(self, method, expected, operand):
+        person = _loaded(Person, marks={"a", "b"})
+
+        assert getattr(person.marks, method)(operand) is person.marks
+
+        assert person.marks == expected
+        assert person.state_.is_changed is True
+
+    def test_an_argument_that_changes_the_field_while_it_is_read(self):
+        person = _loaded(Person, marks={"a"})
+
+        def items():
+            person.marks.add("b")
+            yield "c"
+
+        person.marks.update(items())
+
+        assert person.marks == {"a", "b", "c"}
+
+    def test_augmented_assignment_in_a_function_with_many_names(self):
+        # Python stores a name index above 255 with an ``EXTENDED_ARG``. The
+        # test builds the function, because writing 300 names out is unreadable.
+        names = "\n".join(f"        counted.name_{i}" for i in range(300))
+        source = (
+            f"def change(counted, read_names=False):\n"
+            f"    if read_names:\n{names}\n"
+            f"    counted.marks |= {{'z'}}\n"
+        )
+        namespace: dict[str, Any] = {}
+        exec(source, namespace)
+        counted = _loaded(Counted, marks={"a"})
+        CHECKS.clear()
+
+        namespace["change"](counted)
+
+        assert counted.marks == {"a", "z"}
+        assert len(CHECKS) == 1
+
+
+class TestLoopOverTheSet:
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda s, item: s.discard(-1), id="discard-absent"),
+            pytest.param(lambda s, item: s.add(item), id="add-held"),
+            pytest.param(lambda s, item: s.update(set(s)), id="update-equal"),
+        ],
+    )
+    def test_a_change_that_leaves_the_set_equal_skips_no_item(self, change):
+        source = random.Random(2754)
+
+        for _ in range(300):
+            items = {source.randrange(200) for _ in range(9)}
+            tally = _loaded(Tally, numbers=items)
+            seen = []
+            for item in tally.numbers:
+                seen.append(item)
+                change(tally.numbers, item)
+
+            assert sorted(seen) == sorted(items)
+
+    def test_a_change_of_size_in_the_loop_raises(self):
+        person = _loaded(Person, marks={"a", "b", "c"})
+
+        with pytest.raises(RuntimeError, match="changed size during iteration"):
+            for mark in person.marks:
+                person.marks.add(mark + "z")
+
 
 class TestNestedSets:
+    def test_a_set_in_a_list_assigned_from_an_event_is_a_copy(self):
+        event = RowsSent(rows=[{"a"}])
+        person = _loaded(Person)
+        person.rows = event.rows
+        person.state_.mark_saved()
+
+        person.rows[0].add("b")
+
+        assert person.rows == [{"a", "b"}]
+        assert person.state_.is_changed is True
+        assert event.rows == [{"a"}]
+
     def test_a_set_in_an_untyped_list_marks_the_entity_changed(self):
         person = _loaded(Person, rows=[{"a"}])
         nested = person.rows[0]
@@ -307,6 +458,68 @@ class TestFailedChange:
 
         assert person.marks == {"a"}
 
+    def test_min_length_refuses_a_removal(self):
+        kept = _loaded(Kept, marks={"a"})
+
+        with pytest.raises(ValidationError) as exc:
+            kept.marks.remove("a")
+
+        assert list(exc.value.messages) == ["marks"]
+        assert kept.marks == {"a"}
+        assert kept.state_.is_changed is False
+
+    def test_a_validator_refuses_the_change(self):
+        validated = _loaded(Validated, marks={"a"})
+
+        with pytest.raises(ValidationError) as exc:
+            validated.marks.add("x")
+
+        assert exc.value.messages == {"marks": ["x is not allowed"]}
+        assert validated.marks == {"a"}
+        assert validated.state_.is_changed is False
+
+    def test_the_choices_of_an_enum_refuse_the_change(self):
+        validated = _loaded(Validated, colours={Colour.RED})
+
+        with pytest.raises(ValidationError) as exc:
+            validated.colours.add("green")
+
+        assert list(exc.value.messages) == ["colours"]
+        assert validated.colours == {Colour.RED}
+        assert validated.state_.is_changed is False
+
+        validated.colours.add("blue")
+
+        assert validated.colours == {Colour.RED, Colour.BLUE}
+
+    def test_a_model_validator_refuses_the_change(self):
+        validated = _loaded(ModelValidated, marks={"a"})
+        marks = validated.marks
+
+        with pytest.raises(ValidationError):
+            validated.marks.add("x")
+        with pytest.raises(ValidationError):
+            validated.marks = {"x"}
+
+        assert validated.marks is marks
+        assert validated.marks == {"a"}
+        assert validated.state_.is_changed is False
+
+        marks.add("b")
+
+        assert validated.marks == {"a", "b"}
+        assert validated.state_.is_changed is True
+
+    def test_a_model_validator_refuses_the_change_in_an_atomic_block(self):
+        validated = _loaded(ModelValidated, marks={"a"})
+
+        with atomic_change(validated):
+            with pytest.raises(ValidationError):
+                validated.marks.add("x")
+            validated.marks.add("b")
+
+        assert validated.marks == {"a", "b"}
+
     def test_post_invariant_refuses_the_change(self):
         guarded = _loaded(Guarded, marks={"a"})
         marks = guarded.marks
@@ -364,14 +577,19 @@ class TestFailedChange:
         assert person.state_.is_changed is False
 
     @pytest.mark.parametrize(
-        "operator", ["__ior__", "__iand__", "__isub__", "__ixor__"]
+        "apply_operator",
+        [
+            pytest.param(operator.ior, id="or"),
+            pytest.param(operator.iand, id="and"),
+            pytest.param(operator.isub, id="sub"),
+            pytest.param(operator.ixor, id="xor"),
+        ],
     )
-    def test_an_operator_refuses_an_operand_that_is_not_a_set(self, operator):
+    def test_an_operator_refuses_an_operand_that_is_not_a_set(self, apply_operator):
         person = _loaded(Person, marks={"a"})
 
-        assert getattr(person.marks, operator)(["b"]) is NotImplemented
         with pytest.raises(TypeError):
-            person.marks |= ["b"]
+            apply_operator(person.marks, ["b"])
 
         assert person.marks == {"a"}
         assert person.state_.is_changed is False
@@ -405,6 +623,17 @@ class TestAtomicChange:
         assert guarded.marks is marks
         assert guarded.marks == {"a", "c"}
         assert guarded.state_.is_changed is True
+
+    def test_failed_block_restores_an_item_that_equals_its_replacement(self):
+        measured = _loaded(Measured, readings={0.0})
+
+        with pytest.raises(ValidationError):
+            with atomic_change(measured):
+                measured.readings.discard(0.0)
+                measured.readings.add(-0.0)
+                measured.readings.add(9.0)
+
+        assert repr(measured.readings) == "{0.0}"
 
 
 class TestDetachedSets:
@@ -478,6 +707,24 @@ class TestSerialization:
         assert marks == {"a", "b"}
         assert person.marks == {"a"}
         assert person.state_.is_changed is False
+
+    def test_a_deep_copy_copies_the_items(self):
+        person = _loaded(Person, rows=[{_Tag("a")}])
+        (tag,) = person.rows[0]
+
+        (copied,) = copy.deepcopy(person.rows[0])
+
+        assert copied is not tag
+        assert copied.name == "a"
+
+    def test_the_container_types_stay_out_of_the_public_api(self):
+        assert "List" in protean.fields.__all__
+        for name in protean.fields.__all__:
+            assert "tracked" not in name.lower()
+            assert (
+                getattr(getattr(protean.fields, name), "__module__", "")
+                != "protean.fields.tracked"
+            )
 
     def test_to_dict_writes_a_sorted_list(self):
         data = Person(marks={"b", "a"}).to_dict()

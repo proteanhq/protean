@@ -244,7 +244,7 @@ Every event type raised by the aggregate must have a corresponding `@apply` meth
 
 ### Field changed outside an @apply method
 
-A method of an event-sourced aggregate, or of an entity inside one, that assigns, augments or deletes a field, changes a `List` or `Dict` field in place, or calls `add_<field>()` or `remove_<field>()`, raises `IncorrectUsageError` when it runs outside an `@apply` method. The event-sourced repository stores only events, so the change would otherwise be lost at the next load. `check` reports this ahead of time as `ES_STATE_CHANGED_OUTSIDE_APPLY`, an error. Raise an event that carries the new value and change the field in that event's `@apply` method. The rule does not report a method that an `@apply` method calls, such as a private helper or an entity method the handler calls on a child.
+A method of an event-sourced aggregate, or of an entity inside one, that assigns, augments or deletes a field, changes a `List`, `Dict` or `set` field in place, or calls `add_<field>()` or `remove_<field>()`, raises `IncorrectUsageError` when it runs outside an `@apply` method. The event-sourced repository stores only events, so the change would otherwise be lost at the next load. `check` reports this ahead of time as `ES_STATE_CHANGED_OUTSIDE_APPLY`, an error. Raise an event that carries the new value and change the field in that event's `@apply` method. The rule does not report a method call on a `set` field, such as `self.labels.add("rush")`. It also does not report a method that an `@apply` method calls, such as a private helper or an entity method the handler calls on a child.
 
 ### Event-sourced aggregate with no events
 

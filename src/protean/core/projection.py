@@ -24,6 +24,7 @@ from protean.core.entity import (
     check_status_assignment,
     inject_id_when_undeclared,
     refuse_frozen_assignment,
+    restore_values_on_failure,
 )
 from protean.core.index import reject_raw_indexes
 from protean.exceptions import (
@@ -461,7 +462,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         check_status_assignment(self, name, getattr(self, name, None), value)
         try:
-            super().__setattr__(name, value)
+            with restore_values_on_failure(self):
+                super().__setattr__(name, value)
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
         self.__dict__[name] = bind(self.__dict__[name], self, name)
@@ -477,7 +479,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @override
     def __copy__(self) -> Self:
+        """Return a shallow copy with its own state and its own lists, dicts and sets."""
         copied = super().__copy__()
+        copied._state = self._state.copy()
         # A shallow copy shares the field's lists, dicts and sets, which belong
         # to this projection, so a change through the copy would assign this one.
         bind_fields(copied)
