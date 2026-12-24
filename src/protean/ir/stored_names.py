@@ -69,7 +69,8 @@ class StoredRename:
     declared: bool
     # Whether stored names decide the rename. ``renamed_from`` decides it otherwise.
     stored: bool
-    # Whether at least one database model keeps every stored name of the field.
+    # Whether one compared model keeps the stored name of every paired column.
+    # ``False`` when no column pairs up, or when a new value object loses an attribute.
     kept: bool
 
 

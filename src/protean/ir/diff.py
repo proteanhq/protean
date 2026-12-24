@@ -2328,7 +2328,7 @@ def _rename_backward_safe(rename: StoredRename) -> bool:
 def _rename_that_moved(
     stored: StoredNameDiff, field_name: str | None
 ) -> StoredRename | None:
-    """Return the rename of the field at *field_name* that no database model keeps.
+    """Return the rename of the field at *field_name*, unless it is ``kept``.
 
     *field_name* is the field's old path, such as ``name`` or ``address__city``.
     """
@@ -2352,7 +2352,7 @@ def _classify_stored_names(
         message = f"{change.detail} in {subject.element_type} '{subject.fqn}'"
         if change.model is not None:
             message += f" under database model '{change.model}'"
-        # A rename that no model keeps has no ``field_renamed`` entry, so this
+        # A rename that is not ``kept`` has no ``field_renamed`` entry, so this
         # entry carries the rename's Avro safety.
         moved = _rename_that_moved(stored, change.field_name)
         report.breaking_changes.append(

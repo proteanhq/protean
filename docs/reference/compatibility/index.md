@@ -70,8 +70,9 @@ field. The stored name is the column in a table or the key in a document. It is
 the field's `referenced_as` when that is set, and the field's own name
 otherwise. A `Reference` field with no `referenced_as` is stored under the name
 of its link, such as `order_id` for the field `order`. An attribute of a single
-value object field is stored under the names of the field and the attribute,
-such as `address_city`. A
+value object field is stored under its own `referenced_as` when that is set. It
+is otherwise stored under the names of the field and the attribute, such as
+`address_city`. A
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column)
 can give a field another stored name.
 
