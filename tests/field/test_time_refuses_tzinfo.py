@@ -3,13 +3,16 @@
 A field annotated on a plain mixin keeps a ``tzinfo``.
 """
 
+from collections import deque
 from datetime import UTC, date, time, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
+from types import MappingProxyType
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import pytest
+from pydantic import ConfigDict
 
 from protean import (
     Aggregate,
@@ -120,6 +123,14 @@ class Shop(Aggregate, fact_events=True):
     opens: time
     breaks: list[time]
     closes: time = field(choices=[time(17), time(18)])
+
+
+class StrictShapes(Aggregate):
+    model_config = ConfigDict(strict=True)
+
+    items: list[time] = field(default_factory=list)
+    uniques: set[time] = field(default_factory=set)
+    named: dict[str, time] = field(default_factory=dict)
 
 
 class Variants(Aggregate):
@@ -412,6 +423,61 @@ class TestAnAnnotationThatResolvesAtInit:
                 )
             assert exc.value.messages == {"breaks": [MESSAGE]}
 
+    @pytest.mark.parametrize("default", [{}, {"default": NINE}])
+    @pytest.mark.parametrize("declare", [None, field])
+    def test_a_mixin_that_annotates_the_field_again(
+        self, test_domain, declare, default
+    ):
+        LocalTime = time
+
+        class Plain:
+            opens: time
+
+        class Stall(Aggregate):
+            opens: "LocalTime" = (
+                declare(**default) if declare else default.get("default", ...)
+            )
+
+        class CornerStall(Plain, Stall):
+            pass
+
+        class NightStall(CornerStall):
+            pass
+
+        for cls in (Stall, CornerStall, NightStall):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        for cls in (Stall, CornerStall, NightStall):
+            with pytest.raises(ValidationError) as exc:
+                cls(opens=time(9, tzinfo=UTC))
+            assert exc.value.messages == {"opens": [MESSAGE]}
+            assert cls(opens="09:00:00").opens == NINE
+
+    @pytest.mark.parametrize("declare", [None, field])
+    def test_a_mixin_that_annotates_the_field_with_a_default(
+        self, test_domain, declare
+    ):
+        LocalTime = time
+
+        class Plain:
+            opens: time = NINE
+
+        class Stall(Aggregate):
+            opens: "LocalTime" = declare() if declare else ...
+
+        class CornerStall(Plain, Stall):
+            pass
+
+        for cls in (Stall, CornerStall):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        # The default makes the mixin's annotation declare the field.
+        aware = time(9, tzinfo=UTC)
+        assert CornerStall(opens=aware).opens == aware
+        assert CornerStall().opens == NINE
+
     def test_an_aware_default_raises_at_init(self, test_domain):
         LocalTime = time
 
@@ -691,6 +757,54 @@ class TestDeclarations:
         test_domain.init(traverse=False)
 
         assert Early().opens == NINE
+
+
+class TestAStrictModel:
+    @pytest.fixture(autouse=True)
+    def register_strict(self, test_domain):
+        test_domain.register(StrictShapes)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize(
+        ("name", "value", "kind"),
+        [
+            ("items", (NINE,), "list"),
+            ("items", {NINE}, "list"),
+            ("items", deque([NINE]), "list"),
+            ("uniques", [NINE], "set"),
+            ("uniques", frozenset({NINE}), "set"),
+            ("named", MappingProxyType({"mon": NINE}), "dictionary"),
+        ],
+    )
+    def test_another_collection_type_is_refused(self, name, value, kind):
+        with pytest.raises(ValidationError) as exc:
+            StrictShapes(**{name: value})
+
+        assert f"Input should be a valid {kind}" in exc.value.messages[name][0]
+
+    @pytest.mark.parametrize("name", ["items", "uniques", "named"])
+    def test_the_declared_collection_type_is_accepted(self, name):
+        wrap = SHAPES[name]
+
+        assert getattr(StrictShapes(**{name: wrap("09:00:00")}), name) == wrap(NINE)
+
+
+class TestOtherCollectionTypes:
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("items", ("09:00:00",)),
+            ("items", deque(["09:00:00"])),
+            ("items", iter(["09:00:00"])),
+            ("uniques", ["09:00:00"]),
+            ("uniques", frozenset({"09:00:00"})),
+            ("named", MappingProxyType({"mon": "09:00:00"})),
+        ],
+    )
+    def test_a_model_that_is_not_strict_accepts_them(self, name, value):
+        held = getattr(Shapes(one=NINE, **{name: value}), name)
+
+        assert held == SHAPES[name](NINE)
 
 
 class TestOtherValuesKeepPydanticsErrors:

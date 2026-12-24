@@ -38,6 +38,7 @@ class StrictBlob(Aggregate):
     model_config = ConfigDict(strict=True)
 
     unique_chunks: set[bytes] = field(default_factory=set)
+    chunks: list[bytes] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)
@@ -217,3 +218,10 @@ class TestValuesTheReaderLeavesAlone:
     def test_a_strict_model_takes_a_set_and_a_set_default(self):
         assert StrictBlob().unique_chunks == set()
         assert StrictBlob(unique_chunks={RAW}).unique_chunks == {RAW}
+
+    def test_a_strict_model_refuses_a_tuple_for_a_list(self):
+        with pytest.raises(ValidationError) as exc:
+            StrictBlob(chunks=(RAW,))
+
+        assert "Input should be a valid list" in exc.value.messages["chunks"][0]
+        assert StrictBlob(chunks=[TEXT]).chunks == [RAW]

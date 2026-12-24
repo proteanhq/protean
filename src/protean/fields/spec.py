@@ -2934,18 +2934,39 @@ def _defer_declarations(cls: type, deferred: Mapping[str, _FieldDeclaration]) ->
 def _inherited_deferred_fields(cls: type) -> dict[str, _FieldDeclaration]:
     """Return the deferred ``field()`` declarations ``cls`` inherits and does not annotate again.
 
-    The nearest base that annotates a name decides whether its field is still
+    The base that gives ``cls`` its field decides whether the field is still
     deferred.
     """
     inherited: dict[str, _FieldDeclaration] = {}
-    seen = set(inspect.get_annotations(cls))
-    for base in cls.__mro__[1:]:
-        store: Mapping[str, _FieldDeclaration] = vars(base).get(DEFERRED_FIELDS, {})
-        for name in inspect.get_annotations(base):
-            if name not in seen and name in store:
-                inherited[name] = store[name]
-            seen.add(name)
+    own_annots = inspect.get_annotations(cls)
+    names = dict.fromkeys(
+        name for base in cls.__mro__[1:] for name in deferred_fields(base)
+    )
+    for name in names:
+        if name in own_annots:
+            continue
+        source = _inherited_field_source(cls, name)
+        if source is not None and name in deferred_fields(source):
+            inherited[name] = deferred_fields(source)[name]
     return inherited
+
+
+def _inherited_field_source(cls: type, name: str) -> type | None:
+    """Return the base that gives ``cls`` the field ``name``, which ``cls`` does not annotate.
+
+    As in Pydantic, a field with no value on a class in the MRO is a copy of the
+    field of a direct base. Any other field is built from the nearest annotation.
+    """
+    holder = next((base for base in cls.__mro__ if name in vars(base)), None)
+    # Pydantic skips a deprecated method of ``BaseModel``, such as ``schema``.
+    if holder in (None, BaseModel) or getattr(cls, name, _UNSET) is _UNSET:
+        for base in cls.__bases__:
+            if name in getattr(base, "__pydantic_fields__", {}):
+                return base
+    return next(
+        (base for base in cls.__mro__[1:] if name in inspect.get_annotations(base)),
+        None,
+    )
 
 
 def deferred_fields(cls: type) -> Mapping[str, Any]:
@@ -3004,9 +3025,8 @@ def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) ->
     """
     reader = _NamespaceReader(namespace)
     added = False
-    for name in _unresolved_fields(cls):
-        info = cls.__pydantic_fields__.get(name)
-        if info is None or naive_time_validator(info):
+    for name, info in list(cls.__pydantic_fields__.items()):
+        if not _is_unresolved_field(cls, name) or naive_time_validator(info):
             continue
         annotation = _resolve_strings(info.annotation, reader)
         if read := _naive_time_reader(annotation):
@@ -3037,17 +3057,12 @@ def _time_checked_field(
     return FieldInfo.from_annotated_attribute(checked, default)
 
 
-def _unresolved_fields(cls: type) -> list[str]:
-    """Return the fields whose nearest annotation, on an element class, did not resolve at class creation."""
-    names: list[str] = []
-    seen: set[str] = set()
-    for base in cls.__mro__:
-        unresolved = vars(base).get(_UNRESOLVED_FIELDS, ())
-        for name in inspect.get_annotations(base):
-            if name not in seen and name in unresolved:
-                names.append(name)
-            seen.add(name)
-    return names
+def _is_unresolved_field(cls: type, name: str) -> bool:
+    """Return whether the annotation that declares the field ``name`` of ``cls``, on an element class, did not resolve at class creation."""
+    source: type | None = cls
+    while source is not None and name not in inspect.get_annotations(source):
+        source = _inherited_field_source(source, name)
+    return source is not None and name in vars(source).get(_UNRESOLVED_FIELDS, ())
 
 
 def _specs_from_annotations(
@@ -5144,11 +5159,14 @@ def _read_isoformat(v: Any) -> Any:
 def _read_each(read: Callable[[Any], Any], v: Any) -> Any:
     """Apply ``read`` to each item of an iterable Pydantic accepts as a list.
 
-    The items come back as a list. Any other value is returned unchanged.
+    The items of a list come back as a list, and those of any other iterable as
+    a tuple. Any other value is returned unchanged.
     """
     if not _is_list_input(v):
         return v
-    return [read(item) for item in v]
+    items = [read(item) for item in v]
+    # A strict model refuses any iterable but a list for a ``list`` field.
+    return items if isinstance(v, list) else tuple(items)
 
 
 def _read_set(read: Callable[[Any], Any], v: Any) -> Any:
@@ -5161,11 +5179,14 @@ def _read_set(read: Callable[[Any], Any], v: Any) -> Any:
 def _read_values(read: Callable[[Any], Any], v: Any) -> Any:
     """Apply ``read`` to each value of a mapping.
 
-    Any other value is returned unchanged.
+    The values of a ``dict`` come back in a ``dict``, and those of any other
+    mapping in a read-only mapping. Any other value is returned unchanged.
     """
     if not isinstance(v, Mapping):
         return v
-    return {key: read(item) for key, item in v.items()}
+    values = {key: read(item) for key, item in v.items()}
+    # A strict model refuses any mapping but a ``dict`` for a ``dict`` field.
+    return values if isinstance(v, dict) else types.MappingProxyType(values)
 
 
 def _naive_time_reader(
