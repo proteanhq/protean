@@ -961,7 +961,7 @@ wheels = [
 
 [[package]]
 name = "fastapi"
-version = "0.168.3"
+version = "0.168.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -972,9 +972,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/10/90/26e35edac22d795c259f9c54dc97c28a08b53ec03c35225bfc5426974341/fastapi-0.168.3.tar.gz", hash = "sha256:cf94ae7ed632d1aefcd67c57367eef87550e553be913298775648f731fcc6c02", size = 569014, upload-time = "2026-12-17T21:44:07.009Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/22/6c/d99381b3fdd5762e1bde4242d4a1e104be4c5914f0f1d2acd841febc50ab/fastapi-0.168.4.tar.gz", hash = "sha256:20f79c987662b83fffef28c71b4893335f5019638e05ab99d9da7c836bed107a", size = 569264, upload-time = "2026-12-21T14:34:56.817Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5e/96/f77bb3a0a3fdaa6877bbe4cebf2b9792e495a267c3ded1483fe73f296b58/fastapi-0.168.3-py3-none-any.whl", hash = "sha256:8e53f25ff06f116f30b2478938bce798b8456b2c0ae0d3ef91939ae423226fcb", size = 165471, upload-time = "2026-12-17T21:44:05.508Z" },
+    { url = "https://files.pythonhosted.org/packages/39/36/29dcafbb49f78f9aa9b421c2f3594de4490cff8e69edeb464cdf4ce4b2ae/fastapi-0.168.4-py3-none-any.whl", hash = "sha256:93a769d406576581ac037d6f4b6a16f065b6a010f4749175a11a20506cafaf66", size = 165487, upload-time = "2026-12-21T14:34:55.367Z" },
 ]
 
 [[package]]
@@ -2180,14 +2180,15 @@ wheels = [
 
 [[package]]
 name = "mkdocs-redirects"
-version = "1.2.2"
+version = "1.2.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mkdocs" },
+    { name = "properdocs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f1/a8/6d44a6cf07e969c7420cb36ab287b0669da636a2044de38a7d2208d5a758/mkdocs_redirects-1.2.2.tar.gz", hash = "sha256:3094981b42ffab29313c2c1b8ac3969861109f58b2dd58c45fc81cd44bfa0095", size = 7162, upload-time = "2024-11-07T14:57:21.109Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/25/49725f78ca5d3026b09973f7a2b3a8b179cc2e8c15e43d5a13bc79f6b274/mkdocs_redirects-1.2.3.tar.gz", hash = "sha256:5e980330999299729a2d6a125347d1af78023d68a23681a4de3053ce7dfe2e51", size = 7712, upload-time = "2026-03-28T13:57:41.766Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/ec/38443b1f2a3821bbcb24e46cd8ba979154417794d54baf949fefde1c2146/mkdocs_redirects-1.2.2-py3-none-any.whl", hash = "sha256:7dbfa5647b79a3589da4401403d69494bd1f4ad03b9c15136720367e1f340ed5", size = 6142, upload-time = "2024-11-07T14:57:19.143Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/90/871b1cddc01d2ba1637b858eeeabc2e3013dc8df591306b5567b98ef0870/mkdocs_redirects-1.2.3-py3-none-any.whl", hash = "sha256:ec7312fff462d03ec16395d0c001006a418f8d0c21cdf2b47ff11cf839dc3ce0", size = 6245, upload-time = "2026-03-28T13:57:40.466Z" },
 ]
 
 [[package]]
@@ -2714,6 +2715,29 @@ wheels = [
 ]
 
 [[package]]
+name = "properdocs"
+version = "1.6.7"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "ghp-import" },
+    { name = "jinja2" },
+    { name = "markdown" },
+    { name = "markupsafe" },
+    { name = "packaging" },
+    { name = "pathspec" },
+    { name = "platformdirs" },
+    { name = "pyyaml" },
+    { name = "pyyaml-env-tag" },
+    { name = "watchdog" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ec/29/f27a4e1eddf72ed3db6e47818fbafe6debbf09fd7051f9c1a007239b46ef/properdocs-1.6.7.tar.gz", hash = "sha256:adc7b16e562890af0e098a7e5b02e3a81c20894a87d6a28d345c9300de73c26e", size = 276141, upload-time = "2026-03-20T20:07:48.167Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bd/4d/fc923f5c85318ee8cc903566dc4e0ebe41b2dfc1d2ecf5546db232397ed6/properdocs-1.6.7-py3-none-any.whl", hash = "sha256:6fa0cfa2e01bf338f684892c8a506cf70ea88ae7f3479c933b6fa20168101cbd", size = 225406, upload-time = "2026-03-20T20:07:46.875Z" },
+]
+
+[[package]]
 name = "protean"
 version = "0.18.0"
 source = { editable = "." }
@@ -2873,11 +2897,11 @@ requires-dist = [
     { name = "elasticsearch", marker = "extra == 'elasticsearch'", specifier = ">=8.18.0,<9.0.0" },
     { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.139.0" },
     { name = "flask", marker = "extra == 'flask'", specifier = ">=3.0.0" },
-    { name = "greenlet", marker = "(platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64') and extra == 'mssql'", specifier = ">=3.2.3,<4" },
-    { name = "greenlet", marker = "(platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64') and extra == 'mysql'", specifier = ">=3.2.3,<4" },
-    { name = "greenlet", marker = "(platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64') and extra == 'postgresql'", specifier = ">=3.2.3,<4" },
-    { name = "greenlet", marker = "(platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64') and extra == 'postgresql-psycopg2'", specifier = ">=3.2.3,<4" },
-    { name = "greenlet", marker = "(platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64') and extra == 'sqlite'", specifier = ">=3.2.3,<4" },
+    { name = "greenlet", marker = "(platform_machine == 'AMD64' and extra == 'mssql') or (platform_machine == 'WIN32' and extra == 'mssql') or (platform_machine == 'aarch64' and extra == 'mssql') or (platform_machine == 'amd64' and extra == 'mssql') or (platform_machine == 'ppc64le' and extra == 'mssql') or (platform_machine == 'win32' and extra == 'mssql') or (platform_machine == 'x86_64' and extra == 'mssql')", specifier = ">=3.2.3,<4" },
+    { name = "greenlet", marker = "(platform_machine == 'AMD64' and extra == 'mysql') or (platform_machine == 'WIN32' and extra == 'mysql') or (platform_machine == 'aarch64' and extra == 'mysql') or (platform_machine == 'amd64' and extra == 'mysql') or (platform_machine == 'ppc64le' and extra == 'mysql') or (platform_machine == 'win32' and extra == 'mysql') or (platform_machine == 'x86_64' and extra == 'mysql')", specifier = ">=3.2.3,<4" },
+    { name = "greenlet", marker = "(platform_machine == 'AMD64' and extra == 'postgresql') or (platform_machine == 'WIN32' and extra == 'postgresql') or (platform_machine == 'aarch64' and extra == 'postgresql') or (platform_machine == 'amd64' and extra == 'postgresql') or (platform_machine == 'ppc64le' and extra == 'postgresql') or (platform_machine == 'win32' and extra == 'postgresql') or (platform_machine == 'x86_64' and extra == 'postgresql')", specifier = ">=3.2.3,<4" },
+    { name = "greenlet", marker = "(platform_machine == 'AMD64' and extra == 'postgresql-psycopg2') or (platform_machine == 'WIN32' and extra == 'postgresql-psycopg2') or (platform_machine == 'aarch64' and extra == 'postgresql-psycopg2') or (platform_machine == 'amd64' and extra == 'postgresql-psycopg2') or (platform_machine == 'ppc64le' and extra == 'postgresql-psycopg2') or (platform_machine == 'win32' and extra == 'postgresql-psycopg2') or (platform_machine == 'x86_64' and extra == 'postgresql-psycopg2')", specifier = ">=3.2.3,<4" },
+    { name = "greenlet", marker = "(platform_machine == 'AMD64' and extra == 'sqlite') or (platform_machine == 'WIN32' and extra == 'sqlite') or (platform_machine == 'aarch64' and extra == 'sqlite') or (platform_machine == 'amd64' and extra == 'sqlite') or (platform_machine == 'ppc64le' and extra == 'sqlite') or (platform_machine == 'win32' and extra == 'sqlite') or (platform_machine == 'x86_64' and extra == 'sqlite')", specifier = ">=3.2.3,<4" },
     { name = "inflection", specifier = ">=0.5.1" },
     { name = "ipython", marker = "extra == 'shell'", specifier = ">=9.0.0,<10.0" },
     { name = "jinja2", marker = "extra == 'server'", specifier = ">=3.1.6" },
@@ -2930,7 +2954,7 @@ docs = [
     { name = "mkdocs", specifier = ">=1.6.1,<2" },
     { name = "mkdocs-llmstxt", specifier = ">=0.5.1" },
     { name = "mkdocs-material", specifier = ">=9.7.6" },
-    { name = "mkdocs-redirects", specifier = ">=1.2.2,<1.2.3" },
+    { name = "mkdocs-redirects", specifier = ">=1.2.2,<1.2.4" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.6,<2" },
     { name = "pymdown-extensions", specifier = ">=11.0.1" },
 ]
