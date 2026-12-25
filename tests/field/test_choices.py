@@ -563,6 +563,24 @@ class Rank(int, Enum):
     SECOND = 2
 
 
+class Signal(IntEnum):
+    UNKNOWN = 0
+    LOW = 1
+
+    @classmethod
+    def _missing_(cls, value):
+        return cls.UNKNOWN
+
+
+class Grade(Enum):
+    GOOD = "good"
+    UNKNOWN = "unknown"
+
+    @classmethod
+    def _missing_(cls, value):
+        return cls.GOOD if value.lower() == "good" else cls.UNKNOWN
+
+
 class TestChoicesReadTheTextThatThePlainFieldReads:
     @pytest.mark.parametrize(
         ("annotation", "choices", "text", "expected"),
@@ -575,6 +593,10 @@ class TestChoicesReadTheTextThatThePlainFieldReads:
             (bool, [True], "true", True),
             (Level, [Level.LOW, Level.HIGH], "2", Level.HIGH),
             (Rank, [Rank.FIRST, Rank.SECOND], "2", Rank.SECOND),
+            (Signal, [Signal.UNKNOWN, Signal.LOW], "1", Signal.LOW),
+            (Signal, [Signal.LOW], "1", Signal.LOW),
+            (Signal, [Signal.UNKNOWN, Signal.LOW], "7", Signal.UNKNOWN),
+            (Grade, [Grade.GOOD, Grade.UNKNOWN], "GOOD", Grade.GOOD),
             (UUID, [UUID(int=1)], UUID(int=1).hex, UUID(int=1)),
         ],
     )
@@ -614,6 +636,13 @@ class TestChoicesReadTheTextThatThePlainFieldReads:
             with pytest.raises(ValidationError) as exc:
                 element_cls(value=text)
             assert list(exc.value.messages) == ["value"]
+
+    def test_none_never_reaches_the_missing_hook_of_an_enum(self, test_domain):
+        plain, limited = self._aggregates(test_domain, Grade | None, list(Grade))
+        limited_vo = value_object_from_entity(limited, exclude={"id"})
+
+        for element_cls in (plain, limited, limited_vo):
+            assert element_cls(value=None).value is None
 
     def test_a_status_over_integers_still_refuses_text(self):
         class Ticket(ValueObject):

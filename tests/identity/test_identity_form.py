@@ -482,3 +482,34 @@ class TestEventSourcedAggregateOnAUUIDDomain:
         _, account = saved
 
         assert uuid_domain.create_snapshot(Account, str(account.id).upper()) is True
+
+
+class Badge(Aggregate):
+    code: UUID = field(identifier=True, choices=[UUID(int=1), UUID(int=2)])
+
+
+class TestUUIDIdentifierWithChoices:
+    @pytest.fixture(autouse=True)
+    def badge(self, test_domain):
+        test_domain.register(Badge)
+        test_domain.init(traverse=False)
+        return Badge(code=UUID(int=1))
+
+    def test_assigning_the_text_of_the_held_value_keeps_the_uuid(self, badge):
+        badge.code = str(UUID(int=1))
+
+        assert badge.code == UUID(int=1)
+        assert type(badge.code) is UUID
+
+    def test_assigning_the_text_of_another_choice_raises(self, badge):
+        with pytest.raises(InvalidOperationError):
+            badge.code = str(UUID(int=2))
+
+        assert badge.code == UUID(int=1)
+
+    @pytest.mark.parametrize("identifier", ["junk", 3])
+    def test_get_refuses_a_value_that_is_no_uuid(self, test_domain, identifier):
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(Badge).get(identifier)
+
+        assert list(exc.value.messages) == ["code"]

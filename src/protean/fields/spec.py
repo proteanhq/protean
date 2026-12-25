@@ -5041,15 +5041,16 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
     """Return the before-validators that turn a choice's text or Enum value back into the choice.
 
     A ``choices`` field checks a ``Literal`` of its choices. The ``Literal``
-    refuses an Enum member's value, and the text of every type but ``str``.
+    refuses the text of every type but ``str``, and the value of a member whose
+    Enum subclasses neither ``int`` nor ``str``.
     """
-    # ``datetime``, ``bytes`` and ``time`` fields read text with or without
-    # ``choices``, so ``_type_coercion_validators`` adds their readers.
+    # ``datetime`` and ``bytes`` fields read text with or without ``choices``, so
+    # ``_type_coercion_validators`` adds their readers.
     if spec.choices is None or spec.python_type in (_dt.datetime, bytes):
         return []
-    # A ``Status`` field, or a spec resolved outside a class, can hold choices of
-    # a type other than ``python_type``. A reader for ``python_type`` would turn a
-    # valid value into one that matches no choice.
+    # A spec resolved outside a class can hold choices of a type other than
+    # ``python_type``. A reader for ``python_type`` would turn a valid value into
+    # one that matches no choice.
     choices = _choice_values(spec.choices, spec.python_type)
     if any(type(choice) is not spec.python_type for choice in choices):
         return []
@@ -5092,14 +5093,19 @@ def _enum_member(enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any) -> Any
     """Return the member of ``enum_cls`` that ``v`` gives, or ``v`` when it gives none.
 
     ``v`` is a member, a member's value, or the text of a value when ``enum_cls``
-    subclasses ``int``.
+    subclasses ``int``. ``None`` gives no member.
     """
-    if isinstance(v, enum_cls):
+    # ``enum_cls(None)`` would call the Enum's ``_missing_``, which a field
+    # without ``choices`` never does for ``None``.
+    if v is None or isinstance(v, enum_cls):
         return v
+    # ``enum_cls("1")`` would call ``_missing_`` before anything parses the text.
+    if isinstance(v, str):
+        return _read_text(adapter, v)
     try:
         return enum_cls(v)
     except ValueError:
-        return _read_text(adapter, v)
+        return v
 
 
 def _base64_reader(python_type: Any) -> Callable[[Any], Any] | None:

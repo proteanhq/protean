@@ -305,13 +305,12 @@ class Ticket(Aggregate):
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and
 text of a value outside the choices, raises `ValidationError`. A number for a
-`time`, `date` or `timedelta` field with `choices` also raises
+`time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
-The item type of a `List()` decides whether its items read text. When
+A `List()` field raises `ValidationError` for the text of an item when its
 `content_type` is an `Integer`, `Float`, `Boolean`, `Date` or `Decimal` field
-function with `choices`, such as `List(content_type=Date(choices=[...]))`, text
-for an item raises `ValidationError`.
+function with `choices`, such as `List(content_type=Date(choices=[...]))`.
 
 `field()` refuses three more forms of `choices` with `IncorrectUsageError`:
 

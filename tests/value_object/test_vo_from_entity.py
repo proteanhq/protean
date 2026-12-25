@@ -579,6 +579,23 @@ class TestFieldsWithChoices:
 
         assert list(exc.value.messages) == [name]
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("2024-06-01T09:00:00", datetime(2024, 6, 1, 9, tzinfo=UTC)),
+            ("2024-06-01T14:53:28+05:53:28", datetime(2024, 6, 1, 9, tzinfo=UTC)),
+        ],
+        ids=["no-offset", "seconds-in-the-offset"],
+    )
+    def test_a_datetime_reads_the_same_text_as_on_the_entity(self, text, expected):
+        room_vo = value_object_from_entity(Room, exclude={"id"})
+
+        for element_cls in (Room, room_vo):
+            starts_at = element_cls(**{**ROOM, "starts_at": text}).starts_at
+
+            assert starts_at == expected
+            assert starts_at.utcoffset() == timedelta(0)
+
     def test_a_status_over_naive_datetimes_keeps_its_value(self, test_domain):
         class Planting(Aggregate):
             season = Status(Season)

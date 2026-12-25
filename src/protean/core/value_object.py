@@ -917,9 +917,9 @@ def _project_resolved_field(
     # readers here. Without the text readers, the base64 text of the source's
     # ``to_dict()`` reads as UTF-8 bytes, Pydantic refuses datetime text with
     # seconds in the offset, and the ``Literal`` of a ``choices`` field refuses
-    # the text or Enum value of a choice. The copy takes the time reader only from
-    # a source that has it, because a bare annotation on a plain mixin accepts an
-    # aware ``time``.
+    # the text of a choice, and the value of a member whose Enum subclasses neither
+    # ``int`` nor ``str``. The copy takes the time reader only from a source that
+    # has it, because a bare annotation on a plain mixin accepts an aware ``time``.
     metadata: list[Any] = []
     if item_floor := _item_floor(finfo):
         metadata.append(item_floor)
