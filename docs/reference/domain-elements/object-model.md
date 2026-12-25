@@ -90,16 +90,19 @@ caller's dict unchanged, nested dicts included.
 
 ### Nested dicts
 
-`from_dict` builds a nested dict through the `from_dict` method of the class
-the field names. This covers a `ValueObject` field, a field annotated with a
-value object class, a `HasOne` field, each item of a `HasMany` field, each item
-of a list or set of value objects and each value of a dict of value objects. On
-an aggregate or entity, it also covers each item of a `ValueObjectList` of value
-objects. `ValueObjectList` is an
+`from_dict` builds each nested dict as an object of the class the field names.
+The nested dicts are the value of a `ValueObject` field, of a field annotated
+with a value object class or of a `HasOne` field, each item of a `HasMany` field,
+each item of a list or set of value objects and each value of a dict of value
+objects. On an aggregate or entity, each item of a `ValueObjectList` of value
+objects is a nested dict too. `ValueObjectList` is an
 [internal helper](../../api/fields/containers.md#valueobjectlist). In the
 example, `from_dict` builds `shipping_address` as an `Address` and each item as
 a `LineItem`. `from_dict` passes an object that is already built through
 unchanged.
+
+In create mode, `from_dict` calls the `from_dict` method of the nested class. In
+rebuild mode, it does not call a `from_dict` that the nested class overrides.
 
 ### One error for the whole tree
 

@@ -360,8 +360,9 @@ class BaseProcessManager(
 
         Every field check and default fill runs as in the constructor. Each
         dict on a value object field, or in a list, set or dict of value
-        objects, is built through its class's ``from_dict``. ``data`` and the
-        dicts inside it stay unchanged.
+        objects, becomes an object of that value object class. A ``from_dict``
+        that the nested class overrides runs in create mode only. ``data`` and
+        the dicts inside it stay unchanged.
 
         Rebuild mode keeps every stored value, ``init=False`` fields included.
         It calls no ``auto`` generator and fills no time field, so it raises when

@@ -928,7 +928,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``post`` invariants of an aggregate or a value object run too. An
         entity's invariants wait until an aggregate holds the entity. Each dict
         on a value object, ``HasOne`` or ``HasMany`` field, or in a list, set or
-        dict of value objects, is built through its class's ``from_dict``.
+        dict of value objects, becomes an object of the class the field names. A
+        ``from_dict`` that the nested class overrides runs in create mode only.
         ``data`` and the dicts inside it stay unchanged.
 
         Rebuild mode keeps every stored value, ``init=False`` fields and the

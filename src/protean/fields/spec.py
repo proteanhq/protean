@@ -5117,8 +5117,8 @@ def is_rebuilding_instance(element: object) -> bool:
 def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
     """Raise when ``kwargs`` names an ``init=False`` field of ``cls``.
 
-    The check ignores ``rebuilding()``, so a caller that honours the flag checks
-    ``is_rebuilding()`` first.
+    The check ignores ``rebuilding()``. A caller that honours the flag tests it
+    first.
 
     Raises:
         TypeError: A key in ``kwargs`` is an ``init=False`` field of ``cls``.

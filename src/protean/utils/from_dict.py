@@ -82,11 +82,12 @@ def build_from_dict[T](
             ``init=False`` field.
         ValidationError: A key is refused, a nested object fails to build, a
             value that rebuild mode does not generate is absent, or the
-            constructor raises. One error holds every refused key and every
-            failed field check. When code of the class, such as a validator,
-            raises another error because a key or a nested build has failed,
-            the outer field checks are left out. The outer class runs no
-            ``post`` invariant once a key or a nested build has failed.
+            constructor raises. One error holds the failures of the whole tree.
+            After a refused key, a refused stored value, an absent value or a
+            failed nested build, the outer class runs its field checks and no
+            ``post`` invariant. The error leaves those field checks out when
+            code of the class, such as a validator, then raises anything other
+            than ``ValidationError``.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
@@ -417,9 +418,6 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
         return _Nested(target, shape, isinstance(field, HasOne))
     if isinstance(field, ResolvedField):
         return _annotated_target(field)
-    if isinstance(field, ValueObjectList):
-        item = getattr(field.content_type, "value_object_cls", None)
-        return _Nested(item, _Shape.LIST, False) if isinstance(item, type) else None
     return None
 
 
