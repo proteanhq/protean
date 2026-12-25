@@ -185,18 +185,20 @@ precision and stops accepting `None` gets only the safe
 
 ### Field checks, validators and invariants
 
-When a repository loads a stored record or a snapshot, Protean runs the field
-checks and the `@invariant.post` methods again. When Protean reads a stored
-event, it runs the event's field checks again. Stored data that breaks one of
-these rules no longer loads.
+When a repository loads a stored record, Protean runs the field checks and the
+`@invariant.post` methods again. When Protean reads a stored event, it runs the
+event's field checks again. A stored record or event that breaks one of these
+rules no longer loads. When a snapshot breaks one, Protean discards the snapshot
+and replays the aggregate's events.
 
 Two rules do not stop a load, and the check still reports a stricter one as
 breaking:
 
 - The database checks `unique` when it writes a record. Two stored records with
   the same value still load.
-- `@invariant.pre` methods run before a change. A stored record that breaks one
-  loads, and Protean refuses the next change to it.
+- The `@invariant.pre` methods of an aggregate or an entity run before a change.
+  A stored record that breaks one loads, and Protean refuses the next change to
+  it. A value object never runs an `@invariant.pre` method.
 
 A replay of an event-sourced aggregate runs a field's checks each time an
 `@apply` handler assigns that field. A value that breaks a stricter check stops
@@ -226,9 +228,10 @@ The check applies these rules:
 - The order of `choices` does not matter.
 - Each changed option gives its own entry.
 - When the field's type changes, the check reports the type change alone.
-- A required `str` field with no `min_length` carries `min_length` 1 in the IR.
-  So a change from <code>note: str &#124; None</code> to `note: str` reports a
-  breaking `field_check_tightened` beside the breaking `field_made_non_nullable`.
+- A `str` field with no `| None` and no `min_length` carries `min_length` 1 in
+  the IR. So a change from <code>note: str &#124; None</code> to `note: str`
+  reports a breaking `field_check_tightened` beside the breaking
+  `field_made_non_nullable`.
 - A renamed field is compared with the old field whose data it holds. The entry
   names the new field.
 
@@ -237,8 +240,10 @@ The check matches validators by name, arguments and
 When either side has no hash for a validator or an invariant, the check does not
 compare its source. A validator that gets another name reports a breaking
 `field_validator_changed` for the new name and a safe `field_check_loosened` for
-the old one. An edit to a function that a validator or an invariant calls does
-not change the hash, so the check does not report it.
+the old one. The hash covers the source of a validator function or an invariant
+method. For a validator object, it covers the class and its base classes outside
+the standard library. An edit to any other function that a validator or an
+invariant calls does not change the hash, so the check does not report it.
 
 The check does not compare the options of a collection's item type. So it
 reports nothing when `Size` loses a member and a field is declared as
@@ -296,9 +301,13 @@ applies these rules:
   `renamed_from` follows the rule for a command or an event on every element.
 - An option that the older IR does not record counts as added, so an unchanged
   field can report a breaking `field_check_tightened`. This happens for the
-  `max_length` of 36 on a generated identifier, the `min_length` of 1 on a
-  required string of a fact event, the `choices` of a field annotated with an
-  `Enum`, and the lengths of a `HasMany` field. Regenerate the baseline to clear
+  `max_length` of 36 on a generated identifier, the `choices` of a field
+  annotated with an `Enum`, and the lengths of a `HasMany` field. It also happens
+  for the `min_length` of 1 on an annotated field such as `note: str` or
+  `tags: list[str]`, and on a required string of a fact event. Since 0.19, such an
+  annotated field
+  [refuses an empty value](../migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
+  so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
