@@ -6107,6 +6107,11 @@ field uses the function. An <code>Auto</code> field uses it when the field sets
     <span class="n">identity_function</span><span class="o">=</span><span class="n">generate_id</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
+<p>On the <code>function</code> strategy with the <code>string</code> identity type, <code>Domain.init()</code>
+raises <code>ConfigurationError</code> for a concrete aggregate, entity or database-backed
+projection that relies on the added <code>id</code>. Declare that element's identifier
+with the length the function returns, such as
+<code>id: str = field(identifier=True, max_length=14, default_factory=generate_id)</code>.</p>
 
 
 

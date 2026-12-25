@@ -151,7 +151,7 @@ class SeatAlreadyTaken(Exception):
 
 
 class SeatReservation(Aggregate):
-    reservation_id: Auto(identifier=True)
+    reservation_id: Auto(identifier=True, max_length=255)
     event_id: Identifier(required=True)
     seat_number: String(required=True)
     status: String(default="available")

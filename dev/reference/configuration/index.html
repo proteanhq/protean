@@ -6504,6 +6504,12 @@ overridden at the <a href="../fields/simple-fields/#auto"><code>Auto</code></a> 
 <p>Supported options are <code>uuid</code> and <code>function</code>.</p>
 <p>If you set <code>identity_strategy</code> to <code>function</code>, you must specify
 <code>identity_function</code> when you initialize the domain object.</p>
+<p>On the <code>function</code> strategy with the <code>string</code> identity type, <code>Domain.init()</code>
+raises <code>ConfigurationError</code> for a concrete aggregate, entity or database-backed
+projection that relies on the added <code>id</code>. Declare its identifier with a
+length: <code>id: str = field(identifier=True, max_length=N, default_factory=...)</code>.
+An <code>auto()</code> identifier annotated <code>str</code> on a concrete aggregate, entity or
+database-backed projection needs a <code>max_length</code> on this strategy.</p>
 <p>Default: <code>uuid</code></p>
 <h3 id="identity_type"><code>identity_type</code></h3>
 <p>The type of the identity value. Can be overridden
@@ -6534,8 +6540,10 @@ because the model sets that column's type. The memory provider
 holds the 128-bit value. Elasticsearch stores it as a string, so it
 loads back as a string. The rule does not apply to either provider.</p>
 <p>On an <code>integer</code> domain, an <code>Auto</code> identifier that sets
-<code>identity_type="string"</code> or <code>"uuid"</code> itself gets a <code>VARCHAR(255)</code> or UUID
-column.</p>
+<code>identity_type="uuid"</code> itself gets a UUID column. One that sets
+<code>identity_type="string"</code> and has a <code>max_length=n</code> gets <code>VARCHAR(n)</code>. With
+no <code>max_length</code>, <code>default</code> or <code>default_factory</code>, it gets <code>VARCHAR(36)</code> on
+the <code>uuid</code> strategy. Any other gets <code>VARCHAR(255)</code>.</p>
 </div>
 <h3 id="command_processing"><code>command_processing</code></h3>
 <p>Whether to process commands synchronously or asynchronously.</p>

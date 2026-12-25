@@ -5064,6 +5064,11 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<spa
 </code></pre></div>
 <p>Make the function return the type you configured: a function that returns a
 string while <code>identity_type="integer"</code> gives the aggregate a string <code>id</code>.</p>
+<p>With <code>identity_strategy="function"</code> and <code>identity_type="string"</code>,
+<code>Domain.init()</code> raises <code>ConfigurationError</code> for a concrete aggregate, entity or
+database-backed projection that relies on the added <code>id</code>. Declare the
+identifier with the longest length your function returns:
+<code>id: str = field(identifier=True, max_length=N, default_factory=...)</code>.</p>
 <h3 id="per-aggregate">Per aggregate</h3>
 <p>To override the default for one aggregate (for example, to create a prefixed
 key), set the strategy and function directly on the field:</p>
@@ -5126,9 +5131,10 @@ generator when it gets none. Declare the key with <code>field()</code> when the 
 must refuse a missing value as well.</p>
 <h3 id="declare-the-identifier-with-field">Declare the identifier with <code>field()</code></h3>
 <p>The annotation form declares the identifier with <code>field(identifier=True)</code>.
-Annotate the field <code>str</code>, <code>int</code> or <code>uuid.UUID</code>. With no <code>default_factory</code>, the
-caller gives the value. With a <code>default_factory</code>, Protean calls the function
-for each new object that gets no value:</p>
+Annotate the field <code>str</code>, <code>int</code> or <code>uuid.UUID</code>. A <code>str</code> identifier needs a
+<code>max_length</code> on a concrete aggregate, entity or database-backed projection. With no <code>default_factory</code>, the caller gives the value. With a
+<code>default_factory</code>, Protean calls the function for each new object that gets no
+value:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -5149,7 +5155,7 @@ for each new object that gets no value:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_order_id</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_order_id</span><span class="p">)</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>Customer<span class="o">(</span><span class="nv">email</span><span class="o">=</span><span class="s2">"jane@example.com"</span>,<span class="w"> </span><span class="nv">name</span><span class="o">=</span><span class="s2">"Jane Doe"</span><span class="o">)</span>.to_dict<span class="o">()</span>

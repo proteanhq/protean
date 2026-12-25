@@ -6628,11 +6628,13 @@ primary key or a unique constraint needs a full index. Protean raises
 </code></pre></div>
 <p>A <code>String</code> field with <code>max_length=None</code> becomes a <code>TEXT</code> column, because MySQL
 cannot create a <code>VARCHAR</code> without a length. A <code>TEXT</code> column cannot be a key
-column without an index prefix length either, so a key on a <code>String</code> field with
-<code>max_length=None</code> raises the same error. A <code>ValueObjectList(..., pickled=True)</code>
-is stored as a BLOB, which has the same problem, so <code>unique=True</code> on one
-raises too. An Enum field with <code>str</code> values takes no <code>max_length</code>, so it
-becomes a <code>TEXT</code> column and cannot be a key column.</p>
+column without an index prefix length either, so <code>unique=True</code> on a <code>String</code>
+field with <code>max_length=None</code> raises the same error.
+<code>String(identifier=True, max_length=None)</code> becomes <code>VARCHAR(255)</code>, which MySQL
+can index. MySQL stores a <code>ValueObjectList(..., pickled=True)</code> as a BLOB, which
+cannot be a key column without a prefix length either, so <code>unique=True</code> on one
+raises too. An Enum field with <code>str</code> values takes no <code>max_length</code>, so it becomes
+a <code>TEXT</code> column and cannot be a key column.</p>
 <p>The cap applies to a declared <a href="../../../domain-elements/indexes/"><code>Index</code></a> too,
 and InnoDB measures the whole key, so a composite index is the sum of its string
 columns:</p>
@@ -6717,7 +6719,17 @@ measured against both servers:</p>
 <td style="text-align: right;">128</td>
 </tr>
 <tr>
-<td>A string identifier, or a reference to one</td>
+<td>A string identifier with <code>max_length=n</code>, or a reference to one</td>
+<td><code>VARCHAR(n)</code></td>
+<td style="text-align: right;"><code>4 * n</code></td>
+</tr>
+<tr>
+<td>A generated UUID identity stored as text, such as the added <code>id</code> on a <code>string</code> domain, or a reference to one</td>
+<td><code>VARCHAR(36)</code></td>
+<td style="text-align: right;">144</td>
+</tr>
+<tr>
+<td>Any other string identifier, such as <code>Identifier(identifier=True)</code> on the <code>function</code> strategy, or a reference to one</td>
 <td><code>VARCHAR(255)</code></td>
 <td style="text-align: right;">1020</td>
 </tr>
@@ -6737,8 +6749,10 @@ still gets MySQL's own error.</p>
 <code>city</code> field on an embedded <code>Address</code>), and those are measured the same way,
 from the value object's own field.</p>
 <p>An association column holds the identity of the entity it references, so it
-has the type and width of that entity's identifier column. A string identifier
-column is <code>VARCHAR(255)</code>, a UUID one is <code>CHAR(32)</code> and an integer one is <code>INT</code>.
+has the type and width of that entity's identifier column. A link to
+<code>sku: str = field(identifier=True, max_length=13)</code> is <code>VARCHAR(13)</code>, and a link
+to the added <code>id</code> on a <code>string</code> domain is <code>VARCHAR(36)</code>. A UUID identifier
+column is <code>CHAR(32)</code> and an integer one is <code>INT</code>.
 An identifier of another type, such as <code>Date</code> or <code>DateTime</code>, has the width of
 that type. Each counts toward the key.</p>
 <p>A <a href="../../../../guides/change-state/database-models/">custom database model</a>

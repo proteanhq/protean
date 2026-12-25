@@ -130,6 +130,7 @@ Registering an aggregate, entity or projection raises `IncorrectUsageError` on a
 
 - a name in `fields` or `include` that is neither a declared field nor a stored column of the element;
 - a value object field in `fields` or `include`, with a message that lists the field's columns;
+- on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including a value object field a stored column name points to. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;
 - an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster.

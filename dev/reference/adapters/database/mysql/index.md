@@ -128,7 +128,7 @@ class User(Aggregate):
     token: String(max_length=1000, unique=True)  # raises: past the key limit
 ```
 
-A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so a key on a `String` field with `max_length=None` raises the same error. A `ValueObjectList(..., pickled=True)` is stored as a BLOB, which has the same problem, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column.
+A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so `unique=True` on a `String` field with `max_length=None` raises the same error. `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`, which MySQL can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which cannot be a key column without a prefix length either, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column.
 
 The cap applies to a declared [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) too, and InnoDB measures the whole key, so a composite index is the sum of its string columns:
 
@@ -142,22 +142,24 @@ Each field fits on its own; together they overrun the key.
 
 Every column in the key counts, not only the strings. Only a string column is wide enough to reach 3072 bytes alone, but a fixed-width column next to a string near the limit can push the key past 3072 bytes. For example, `String(max_length=768)` uses exactly 3072 bytes, and `Index("slug", "rank")` with an `Integer` needs 3076 bytes. The widths are the column's storage size, measured against both servers:
 
-| Field                                                         | Column                         | Bytes          |
-| ------------------------------------------------------------- | ------------------------------ | -------------- |
-| `String(max_length=n)`                                        | `VARCHAR(n)`                   | `4 * n`        |
-| a `TEXT` or `BLOB` column                                     | not indexable without a prefix | raises         |
-| `Boolean`                                                     | `TINYINT`                      | 1              |
-| `Date`                                                        | `DATE`                         | 3              |
-| `Integer`                                                     | `INT`                          | 4              |
-| `Float`                                                       | `FLOAT`                        | 4              |
-| a `DOUBLE` or `REAL` column                                   | `DOUBLE`                       | 8              |
-| `DateTime`                                                    | `DATETIME(6)`                  | 8              |
-| annotated `datetime.time`                                     | `TIME(6)`                      | 6              |
-| annotated `datetime.timedelta`                                | `DATETIME(6)`                  | 8              |
-| `Decimal(precision, scale)`                                   | `DECIMAL`                      | 4 per 9 digits |
-| A `uuid.UUID` field, a UUID identifier, or a reference to one | `CHAR(32)`                     | 128            |
-| A string identifier, or a reference to one                    | `VARCHAR(255)`                 | 1020           |
-| An integer identifier, or a reference to one                  | `INT`                          | 4              |
+| Field                                                                                                                | Column                         | Bytes          |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------- |
+| `String(max_length=n)`                                                                                               | `VARCHAR(n)`                   | `4 * n`        |
+| a `TEXT` or `BLOB` column                                                                                            | not indexable without a prefix | raises         |
+| `Boolean`                                                                                                            | `TINYINT`                      | 1              |
+| `Date`                                                                                                               | `DATE`                         | 3              |
+| `Integer`                                                                                                            | `INT`                          | 4              |
+| `Float`                                                                                                              | `FLOAT`                        | 4              |
+| a `DOUBLE` or `REAL` column                                                                                          | `DOUBLE`                       | 8              |
+| `DateTime`                                                                                                           | `DATETIME(6)`                  | 8              |
+| annotated `datetime.time`                                                                                            | `TIME(6)`                      | 6              |
+| annotated `datetime.timedelta`                                                                                       | `DATETIME(6)`                  | 8              |
+| `Decimal(precision, scale)`                                                                                          | `DECIMAL`                      | 4 per 9 digits |
+| A `uuid.UUID` field, a UUID identifier, or a reference to one                                                        | `CHAR(32)`                     | 128            |
+| A string identifier with `max_length=n`, or a reference to one                                                       | `VARCHAR(n)`                   | `4 * n`        |
+| A generated UUID identity stored as text, such as the added `id` on a `string` domain, or a reference to one         | `VARCHAR(36)`                  | 144            |
+| Any other string identifier, such as `Identifier(identifier=True)` on the `function` strategy, or a reference to one | `VARCHAR(255)`                 | 1020           |
+| An integer identifier, or a reference to one                                                                         | `INT`                          | 4              |
 
 An Enum field whose member values are all `int` or all `str` is measured as a field of that value type, because its column holds the member's value.
 
@@ -165,7 +167,7 @@ The check counts a type missing from this table as zero bytes instead of guessin
 
 An index may name a value object's shadow column (`Index("address_city")` for a `city` field on an embedded `Address`), and those are measured the same way, from the value object's own field.
 
-An association column holds the identity of the entity it references, so it has the type and width of that entity's identifier column. A string identifier column is `VARCHAR(255)`, a UUID one is `CHAR(32)` and an integer one is `INT`. An identifier of another type, such as `Date` or `DateTime`, has the width of that type. Each counts toward the key.
+An association column holds the identity of the entity it references, so it has the type and width of that entity's identifier column. A link to `sku: str = field(identifier=True, max_length=13)` is `VARCHAR(13)`, and a link to the added `id` on a `string` domain is `VARCHAR(36)`. A UUID identifier column is `CHAR(32)` and an integer one is `INT`. An identifier of another type, such as `Date` or `DateTime`, has the width of that type. Each counts toward the key.
 
 A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares its own columns. InnoDB applies the cap to those declared columns. So when an aggregate has a custom model, the check reads each width from the column the model declares and not from the field. A model that narrows `String(max_length=900)` to `Column(String(100))` indexes fine, and one that widens a short field past the cap raises. `protean schema render` cannot see those columns, so it skips the check for an aggregate with a custom model and leaves it to `protean db setup`.
 

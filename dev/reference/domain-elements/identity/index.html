@@ -6082,14 +6082,34 @@ under the <code>uuid</code> strategy.</p>
 <p><code>Domain.init()</code> accepts only the <code>auto()</code> annotations that the table lists for
 each type, and raises <code>ConfigurationError</code> for any other.</p>
 <p>Under the <code>function</code> strategy, the function has to return a value of the
-configured type. The added <code>id</code> treats that value as it treats
-<a href="#automatic-identity-field">a passed <code>id</code></a>, so under <code>string</code> or <code>integer</code> a
-value of another type can stay as it is. Pydantic validates the value against the
+configured type. Under <code>string</code>, <code>Domain.init()</code> raises <code>ConfigurationError</code> for
+a concrete aggregate, entity or database-backed projection that relies on the
+added <code>id</code>. In every other case, the added <code>id</code> treats the returned value as it
+treats <a href="#automatic-identity-field">a passed <code>id</code></a>, so under <code>string</code> or
+<code>integer</code> a value of another type can stay as it is. Pydantic validates the value against the
 annotation of an <code>auto()</code> field, and an <code>Auto</code> or <code>Identifier</code> field holds it as
 text.</p>
 <p>An adapter with a native UUID column, such as PostgreSQL, stores a <code>uuid</code>
 identity in that column. An <code>integer</code> identity on a SQL provider has a limit that
 <a href="../../configuration/#identity_type"><code>identity_type</code></a> describes.</p>
+<p>On the <code>uuid</code> strategy, each identifier below gets a <code>VARCHAR(36)</code> column when
+it has no <code>max_length</code>:</p>
+<ul>
+<li>the added <code>id</code>, on the <code>string</code> identity type</li>
+<li>an <code>Auto</code> or <code>Identifier</code> identifier with no <code>default</code> or <code>default_factory</code>,
+  on the <code>string</code> identity type</li>
+<li>an <code>auto()</code> identifier annotated <code>str</code></li>
+</ul>
+<p>When the caller passes such an identifier a value over 36 characters, the
+constructor and <code>_create_new()</code> raise <code>ValidationError</code>. Declare a <code>max_length</code>
+to accept longer values. The settings of the domain that holds the class decide
+the limit. The limit also covers a cache-backed projection, which has no column.</p>
+<p>The limit does not apply to these values:</p>
+<ul>
+<li>a value that Protean loads from a database, a cache or a snapshot</li>
+<li>a value that an <code>@apply</code> handler gives to its own aggregate or to a child of
+  that aggregate</li>
+</ul>
 <h3 id="automatic-identity-field">Automatic identity field</h3>
 <p>When no field sets <code>identifier=True</code>, Protean adds a field named <code>id</code>. The
 constructor converts a value the caller passes for it, by the <code>identity_type</code> of
@@ -6119,7 +6139,7 @@ the active domain:</p>
 <p>Under <code>uuid</code>, a repository's <code>get()</code> also accepts the object or its text. Compare
 the identity with a <code>uuid.UUID</code>, or compare <code>str(obj.id)</code> with text.</p>
 <p>Build and load objects inside <code>domain.domain_context()</code>. Outside a domain
-context, the added <code>id</code> keeps the value it is given.</p>
+context, the added <code>id</code> keeps the type of the value it is given.</p>
 <h2 id="declarations-that-generate-a-value">Declarations that generate a value</h2>
 <table>
 <thead>
@@ -6186,6 +6206,14 @@ context, the added <code>id</code> keeps the value it is given.</p>
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>
+<td>On a concrete aggregate, entity or database-backed projection, a <code>str</code> identifier declared with <code>field()</code>, or with <code>auto()</code> on the <code>function</code> strategy, has no <code>max_length</code>. Raised at registration, and again by <code>Domain.init()</code>.</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>The caller passes a value over 36 characters to an identifier that Protean stores as UUID text and that has no <code>max_length</code>, such as the added <code>id</code> on the <code>string</code> identity type. Declare the identifier with a <code>max_length</code>.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
 <td>An aggregate, an entity or a projection declares a field named <code>id</code> without <code>identifier=True</code>. Mark <code>id</code> with <code>identifier=True</code>, or rename the field. Raised when the class is created.</td>
 </tr>
 <tr>
@@ -6203,6 +6231,10 @@ context, the added <code>id</code> keeps the value it is given.</p>
 <tr>
 <td><code>ConfigurationError</code></td>
 <td>An unknown <code>identity_strategy</code> or <code>identity_type</code> value is set in configuration.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>A concrete aggregate, entity or database-backed projection relies on the added <code>id</code> on the <code>function</code> strategy with the <code>string</code> identity type. Raised by <code>Domain.init()</code>.</td>
 </tr>
 <tr>
 <td><code>ConfigurationError</code></td>

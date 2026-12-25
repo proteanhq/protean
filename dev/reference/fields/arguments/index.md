@@ -93,6 +93,8 @@ Protean checks each identifier declared with `field(identifier=True)` or `auto(i
 - The annotation does not accept `None`. Protean refuses `str | None` and `Optional[str]`.
 - A `field(identifier=True)` takes no `default`, and `default=None` counts as one. A default gives every object the same identity.
 
+Registration also raises `IncorrectUsageError` for a `str` identifier with no `max_length` on a concrete aggregate, entity or database-backed projection. An `auto()` identifier on the `uuid` strategy is exempt. See [Defining fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) for the full rule.
+
 `auto()` takes no `default` argument. An `auto()` call that passes one raises `TypeError`.
 
 ```
@@ -116,7 +118,7 @@ class Customer(Aggregate):
 
 
 class Order(Aggregate):
-    order_id: str = field(identifier=True, default_factory=next_order_id)
+    order_id: str = field(identifier=True, max_length=20, default_factory=next_order_id)
     total: float = 0.0
 ```
 

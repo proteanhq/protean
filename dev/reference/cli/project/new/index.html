@@ -6937,7 +6937,7 @@ type:</p>
 <li><strong><code>key</code>:</strong> marks the projection's identity field. It is valid only on a
   <code>string</code> field of a projection.</li>
 </ul>
-<p>A field can carry both constraints, as in <code>string(key, max_length=36)</code>.</p>
+<p>A field can carry both constraints, as in <code>string(key, max_length=100)</code>.</p>
 <p>The event carries the aggregate's id in a <code>string</code> field named after the
 aggregate, here <code>item_id</code>. The projection's <code>key</code> field has the same name. A
 <code>max_length</code> on the event's <code>item_id</code> or on the projection's key must be 36 or

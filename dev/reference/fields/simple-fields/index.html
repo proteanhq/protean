@@ -6929,8 +6929,8 @@ refuses an integer, while a <code>uuid.UUID</code> field parses UUID text into a
 <code>default_factory</code>. Use <code>field(default_factory=...)</code> for a custom default.
 <code>auto()</code> takes no per-field identity settings.</p>
 <p>An off-identifier <code>auto()</code> field adds no uniqueness. Pass <code>unique=True</code> when the
-surrogate key must be unique. Value objects reject <code>auto()</code> because they have no
-identity of their own.</p>
+surrogate key must be unique, with a <code>max_length</code> when the field is a <code>str</code>.
+Value objects reject <code>auto()</code> because they have no identity of their own.</p>
 <p><code>Domain.init()</code> checks the annotation against the domain's <code>identity_type</code>.
 A <code>string</code> domain takes <code>str</code>, an <code>integer</code> domain takes <code>int</code>, and a <code>uuid</code>
 domain takes <code>uuid.UUID</code> or <code>str</code>.</p>

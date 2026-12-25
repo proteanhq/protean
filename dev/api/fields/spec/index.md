@@ -139,6 +139,7 @@ def __init__(
     self._declared_transitions = transitions
     self._auto_generated = False
     self._annotated_auto = False
+    self._from_annotation = False
     self._default_is_value = False
     self._accepts_none = None
     self._none_default = False

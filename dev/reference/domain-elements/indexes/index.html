@@ -6339,6 +6339,10 @@ declarations after reference resolution, and raises <code>IncorrectUsageError</c
   stored column of the element;</li>
 <li>a value object field in <code>fields</code> or <code>include</code>, with a message that lists the
   field's columns;</li>
+<li>on a concrete element, a key field in <code>fields</code> annotated <code>str</code> with no
+  <code>max_length</code>, including a value object field a stored column name points to.
+  An <code>auto()</code> identifier on the <code>uuid</code> strategy is exempt, because its column
+  is <code>VARCHAR(36)</code>;</li>
 <li>a <code>desc</code> entry not present in <code>fields</code>;</li>
 <li>a list entry that is not an <code>Index</code>;</li>
 <li>an <code>Index</code> with <code>unique=True</code> on an event-sourced aggregate or on an entity

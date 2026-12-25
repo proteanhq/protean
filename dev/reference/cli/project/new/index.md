@@ -274,7 +274,7 @@ Each `field` line takes one of six types: `string`, `integer`, `float`, `boolean
 - **`max_length=N`:** bounds a `string` field at `N` characters.
 - **`key`:** marks the projection's identity field. It is valid only on a `string` field of a projection.
 
-A field can carry both constraints, as in `string(key, max_length=36)`.
+A field can carry both constraints, as in `string(key, max_length=100)`.
 
 The event carries the aggregate's id in a `string` field named after the aggregate, here `item_id`. The projection's `key` field has the same name. A `max_length` on the event's `item_id` or on the projection's key must be 36 or more, because the id is a UUID string. The `projection` and `projector` blocks are optional, and a model has both or neither.
 

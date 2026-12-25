@@ -6393,9 +6393,14 @@ and <code>protean db setup</code> creates the indexes:</p>
 </ul>
 <h2 id="string-columns-used-as-keys">String columns used as keys</h2>
 <p>SQL Server rejects an unbounded <code>VARCHAR</code> in a primary key or a unique
-constraint. Protean catches this when it generates the schema and raises
-<code>IncorrectUsageError</code> with the field's name. Without this check, the database
-fails with its own message about a column being invalid as a key:</p>
+constraint. Protean gives every string identifier column a length, so
+<code>String(identifier=True, max_length=None)</code> becomes <code>VARCHAR(255)</code>. A unique
+column can still have no length. When a field function such as <code>String()</code>
+declares that column, Protean raises <code>IncorrectUsageError</code> with the field's name
+as it generates the schema. For a unique field annotated <code>str</code>,
+<a href="../../../fields/defining-fields/">the length rule</a> raises earlier, at
+registration. Without these checks, the database fails with its own message about
+a column being invalid as a key:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># length is required here</span>
     <span class="n">bio</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>  <span class="c1"># fine, not a key column</span>
@@ -6404,21 +6409,22 @@ fails with its own message about a column being invalid as a key:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">Coupon</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">code</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># raises: a key column with no length</span>
 </code></pre></div>
-<p><code>String()</code> has a default <code>max_length</code> of 255, so it is a valid key column.
-Protean raises <code>IncorrectUsageError</code> for a column with no length, such as
-<code>max_length=None</code>. A column with no length is fine on MSSQL as an ordinary
-column. Protean raises when that column is a primary key, is <code>unique=True</code>, or
-is a key column of a declared <code>Index</code>. An Enum field with <code>str</code> values takes no
-<code>max_length</code>, so it cannot be a key column.</p>
+<p><code>String()</code> has a default <code>max_length</code> of 255, so it is a valid key column. A
+field that is not the identifier and sets <code>max_length=None</code> gets a column with
+no length. That is fine on MSSQL as an ordinary column. Protean raises
+<code>IncorrectUsageError</code> when that column is <code>unique=True</code> or is a key column of a
+declared <code>Index</code>. An Enum field with <code>str</code> values takes no <code>max_length</code>, so it
+cannot be a key column.</p>
 <p>SQL Server refuses a <code>max</code> type as a key column of an index. A string field
-or <code>Text</code> field with no <code>max_length</code> maps to <code>VARCHAR(max)</code>, and a <code>Dict</code> or
-<code>List</code> field maps to <code>NVARCHAR(max)</code>. When a declared <code>Index</code> names such a
-field as a key column, Protean raises <code>IncorrectUsageError</code> with the index and
-the field. The model builder raises, and so does
-<code>protean schema render --indexes</code> for <code>mssql</code>. The model builder reads the
-column types of a custom database model. The renderer cannot see those types,
-so it skips the check for an entity with a custom model registered for <code>mssql</code>
-or for every database. Protean accepts the same field as an <code>include=</code> column.</p>
+or <code>Text</code> field that has no <code>max_length</code> and is not the identifier maps to
+<code>VARCHAR(max)</code>, and a <code>Dict</code> or <code>List</code> field maps to <code>NVARCHAR(max)</code>. When a
+declared <code>Index</code> names such a field as a key column, Protean raises
+<code>IncorrectUsageError</code> with the index and the field. The model builder raises,
+and so does <code>protean schema render --indexes</code> for <code>mssql</code>. The model builder
+reads the column types of a custom database model. The renderer cannot see those
+types, so it skips the check for an entity with a custom model registered for
+<code>mssql</code> or for every database. Protean accepts the same field as an <code>include=</code>
+column.</p>
 <p>With <code>deprecate_large_types: false</code> in the database config, SQLAlchemy emits
 <code>Text</code> as <code>TEXT</code> and <code>LargeBinary</code> as <code>IMAGE</code> at any length. Protean refuses
 those as key columns too, along with <code>NTEXT</code> and <code>XML</code>. SQL Server also

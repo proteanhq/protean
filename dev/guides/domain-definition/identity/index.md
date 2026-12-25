@@ -139,6 +139,8 @@ Out[2]: {'name': 'launch', 'id': 1718139167980, '_version': -1}
 
 Make the function return the type you configured: a function that returns a string while `identity_type="integer"` gives the aggregate a string `id`.
 
+With `identity_strategy="function"` and `identity_type="string"`, `Domain.init()` raises `ConfigurationError` for a concrete aggregate, entity or database-backed projection that relies on the added `id`. Declare the identifier with the longest length your function returns: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
+
 ### Per aggregate
 
 To override the default for one aggregate (for example, to create a prefixed key), set the strategy and function directly on the field:
@@ -208,7 +210,7 @@ Do not use `Identifier(identifier=True)` for a natural key. That field behaves l
 
 ### Declare the identifier with `field()`
 
-The annotation form declares the identifier with `field(identifier=True)`. Annotate the field `str`, `int` or `uuid.UUID`. With no `default_factory`, the caller gives the value. With a `default_factory`, Protean calls the function for each new object that gets no value:
+The annotation form declares the identifier with `field(identifier=True)`. Annotate the field `str`, `int` or `uuid.UUID`. A `str` identifier needs a `max_length` on a concrete aggregate, entity or database-backed projection. With no `default_factory`, the caller gives the value. With a `default_factory`, Protean calls the function for each new object that gets no value:
 
 ```
 import itertools
@@ -231,7 +233,7 @@ class Customer(Aggregate):
 
 
 class Order(Aggregate):
-    order_id: str = field(identifier=True, default_factory=next_order_id)
+    order_id: str = field(identifier=True, max_length=20, default_factory=next_order_id)
     total: float = 0.0
 ```
 

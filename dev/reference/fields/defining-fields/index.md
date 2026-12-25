@@ -81,6 +81,27 @@ A bare annotation of `time` or `bytes`, alone or in one of these collections, al
 
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so `name: str` accepts a value that `name: String(required=True)` refuses.
 
+A `str` field that a database key covers needs a `max_length`. MySQL and SQL Server refuse a key over a whole string column that has no length, and MySQL counts four bytes for each character. Registration raises `IncorrectUsageError` for a `str` field with `unique=True` or `identifier=True` and no `max_length`, on a concrete aggregate, entity or projection. `Domain.init()` raises it for a `str` field with no `max_length` that an `Index` on such an element lists in `fields`, including a field that a plain mixin annotates. For a mixin field, declare the field on the element with `field(max_length=...)`. Declare the length with the rule:
+
+```
+# fragment
+class Product(Aggregate):
+    sku: str = field(identifier=True, max_length=13)
+    slug: str = field(unique=True, max_length=80)
+```
+
+The rule covers fields declared with a `str` annotation, with or without `field()` or `auto()`, and a `str` field with `choices`. `String()`, `Text()`, `Identifier()` and `Auto()` stay outside the rule. The rule skips abstract elements, commands and events. The identifier of a cache-backed projection needs no `max_length` unless it sets `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid` strategy needs no `max_length`. `Domain.init()` checks each field again, after every alias and setting is in place.
+
+Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a value over 36 characters for that identifier raises `ValidationError`. On the `uuid` strategy, this applies to each identifier below when it has no `max_length`:
+
+- the added `id`, on the `string` identity type
+- an `Auto()` or `Identifier()` identifier with no `default` or `default_factory`, on the `string` identity type
+- an `auto()` identifier annotated `str`, on the `string` or `uuid` identity type
+
+A value that Protean loads from a database, a cache or a snapshot skips this check. So does an identifier that an `@apply` handler sets on its own aggregate or on a child of that aggregate. The constructor of a cache-backed projection runs the check too.
+
+On the `function` strategy with the `string` identity type, your identity function sets the length of each value. A concrete aggregate, entity or database-backed projection cannot rely on the added `id` there, and `Domain.init()` raises `ConfigurationError`. Declare the identifier with the longest length your function returns: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
+
 `field()` sets the rules of a plain type, such as `max_length`, `min_value` and `choices`. Use a field function for a field that needs an option `field()` does not take.
 
 A field is required unless it has a default:

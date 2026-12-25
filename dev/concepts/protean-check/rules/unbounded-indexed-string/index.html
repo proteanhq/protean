@@ -3589,16 +3589,23 @@ index occurrence.</p>
 <p>The rule flags a field whose IR type is <code>String</code> or <code>Bytes</code> and that carries no
 <code>max_length</code>. These declarations give such a field:</p>
 <ul>
-<li><code>name: str</code>, <code>name: str | None</code> and other plain <code>str</code> annotations</li>
 <li>a field annotated with an enum that has string values</li>
 <li><code>Text()</code></li>
-<li><code>Identifier()</code> with no <code>max_length</code></li>
+<li><code>Identifier()</code> with no <code>max_length</code>, unless it is the identifier and
+  Protean generates its value as UUID text, which the IR records with
+  <code>max_length: 36</code></li>
 <li><code>Status</code> over an enum with string values</li>
 <li><code>Custom(str)</code></li>
 <li><code>String(max_length=None)</code></li>
 <li><code>payload: bytes</code>, which the SQLAlchemy adapter stores as an unbounded string
   column</li>
 </ul>
+<p>On a concrete element, <code>Domain.init()</code> raises <code>IncorrectUsageError</code> for an index
+key field annotated <code>str</code> with no <code>max_length</code>, such as <code>name: str</code> or
+<code>name: str | None</code>. <code>protean check</code> reports that error and skips the IR rules,
+so this rule never flags such a field. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
+strategy raises nothing. The IR records <code>max_length: 36</code> for it, so this rule
+never flags it either.</p>
 <p><code>String()</code> defaults to <code>max_length=255</code>, so the rule never flags it. The rule
 never flags a field of any other type, such as <code>Integer</code>, <code>Date</code>, or a <code>Status</code>
 over an enum with integer values.</p>

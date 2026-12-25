@@ -105,6 +105,9 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(**values.kwargs)
     except PydanticValidationError as e:
         collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+        _collect_identity_overflow(
+            projection_cls, values.kwargs, collected_errors, collected_codes
+        )
         for name, err in flattened:
             _merge_validation_error(collected_errors, collected_codes, name, err)
     finally:

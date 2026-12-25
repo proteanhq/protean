@@ -57,7 +57,7 @@ MSSQL supports some of the [`Index`](https://docs.proteanhq.com/dev/reference/do
 
 ## String columns used as keys
 
-SQL Server rejects an unbounded `VARCHAR` in a primary key or a unique constraint. Protean catches this when it generates the schema and raises `IncorrectUsageError` with the field's name. Without this check, the database fails with its own message about a column being invalid as a key:
+SQL Server rejects an unbounded `VARCHAR` in a primary key or a unique constraint. Protean gives every string identifier column a length, so `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`. A unique column can still have no length. When a field function such as `String()` declares that column, Protean raises `IncorrectUsageError` with the field's name as it generates the schema. For a unique field annotated `str`, [the length rule](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) raises earlier, at registration. Without these checks, the database fails with its own message about a column being invalid as a key:
 
 ```
 class User(Aggregate):
@@ -69,9 +69,9 @@ class Coupon(Aggregate):
     code: String(max_length=None, unique=True)  # raises: a key column with no length
 ```
 
-`String()` has a default `max_length` of 255, so it is a valid key column. Protean raises `IncorrectUsageError` for a column with no length, such as `max_length=None`. A column with no length is fine on MSSQL as an ordinary column. Protean raises when that column is a primary key, is `unique=True`, or is a key column of a declared `Index`. An Enum field with `str` values takes no `max_length`, so it cannot be a key column.
+`String()` has a default `max_length` of 255, so it is a valid key column. A field that is not the identifier and sets `max_length=None` gets a column with no length. That is fine on MSSQL as an ordinary column. Protean raises `IncorrectUsageError` when that column is `unique=True` or is a key column of a declared `Index`. An Enum field with `str` values takes no `max_length`, so it cannot be a key column.
 
-SQL Server refuses a `max` type as a key column of an index. A string field or `Text` field with no `max_length` maps to `VARCHAR(max)`, and a `Dict` or `List` field maps to `NVARCHAR(max)`. When a declared `Index` names such a field as a key column, Protean raises `IncorrectUsageError` with the index and the field. The model builder raises, and so does `protean schema render --indexes` for `mssql`. The model builder reads the column types of a custom database model. The renderer cannot see those types, so it skips the check for an entity with a custom model registered for `mssql` or for every database. Protean accepts the same field as an `include=` column.
+SQL Server refuses a `max` type as a key column of an index. A string field or `Text` field that has no `max_length` and is not the identifier maps to `VARCHAR(max)`, and a `Dict` or `List` field maps to `NVARCHAR(max)`. When a declared `Index` names such a field as a key column, Protean raises `IncorrectUsageError` with the index and the field. The model builder raises, and so does `protean schema render --indexes` for `mssql`. The model builder reads the column types of a custom database model. The renderer cannot see those types, so it skips the check for an entity with a custom model registered for `mssql` or for every database. Protean accepts the same field as an `include=` column.
 
 With `deprecate_large_types: false` in the database config, SQLAlchemy emits `Text` as `TEXT` and `LargeBinary` as `IMAGE` at any length. Protean refuses those as key columns too, along with `NTEXT` and `XML`. SQL Server also refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns.
 

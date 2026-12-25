@@ -106,6 +106,10 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         _collect_descriptor_errors(
             entity_cls, descriptor_kwargs, collected_errors, collected_codes
         )
+        if not _applying_to(self, root):
+            _collect_identity_overflow(
+                entity_cls, values.kwargs, collected_errors, collected_codes
+            )
         for name, err in flattened:
             _merge_validation_error(collected_errors, collected_codes, name, err)
     finally:

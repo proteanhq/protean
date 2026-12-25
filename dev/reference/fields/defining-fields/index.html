@@ -6266,6 +6266,49 @@ also builds a field. The <code>time</code> field
 <a href="../simple-fields/#base64-text-for-bytes">reads base64 text</a>.</p>
 <p>A bare <code>str</code> field has no <code>max_length</code>. <code>String()</code> sets <code>max_length</code> to 255, so
 <code>name: str</code> accepts a value that <code>name: String(required=True)</code> refuses.</p>
+<p>A <code>str</code> field that a database key covers needs a <code>max_length</code>. MySQL and SQL
+Server refuse a key over a whole string column that has no length, and MySQL
+counts four bytes for each character. Registration raises
+<code>IncorrectUsageError</code> for a <code>str</code> field with <code>unique=True</code> or
+<code>identifier=True</code> and no <code>max_length</code>, on a concrete aggregate, entity or
+projection. <code>Domain.init()</code> raises it for a <code>str</code> field with no <code>max_length</code>
+that an <code>Index</code> on such an element lists in <code>fields</code>, including a field that a
+plain mixin annotates. For a mixin field, declare the field on the element with
+<code>field(max_length=...)</code>. Declare the length with
+the rule:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
+    <span class="n">slug</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">80</span><span class="p">)</span>
+</code></pre></div>
+<p>The rule covers fields declared with a <code>str</code> annotation, with or without
+<code>field()</code> or <code>auto()</code>, and a <code>str</code> field with <code>choices</code>. <code>String()</code>, <code>Text()</code>,
+<code>Identifier()</code> and <code>Auto()</code> stay outside the rule. The rule skips abstract elements, commands and events. The
+identifier of a cache-backed projection needs no <code>max_length</code> unless it sets
+<code>unique=True</code> or an <code>Index</code> lists it in <code>fields</code>. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
+strategy needs no <code>max_length</code>. <code>Domain.init()</code> checks each field again, after
+every alias and setting is in place.</p>
+<p>Protean stores a UUID it generates as text in a <code>VARCHAR(36)</code> column, so a
+value over 36 characters for that identifier raises <code>ValidationError</code>. On the
+<code>uuid</code> strategy, this applies to each identifier below when it has no
+<code>max_length</code>:</p>
+<ul>
+<li>the added <code>id</code>, on the <code>string</code> identity type</li>
+<li>an <code>Auto()</code> or <code>Identifier()</code> identifier with no <code>default</code> or
+  <code>default_factory</code>, on the <code>string</code> identity type</li>
+<li>an <code>auto()</code> identifier annotated <code>str</code>, on the <code>string</code> or <code>uuid</code> identity
+  type</li>
+</ul>
+<p>A value that Protean loads from a database, a cache or a snapshot skips this
+check. So does an identifier that an <code>@apply</code> handler sets on its own aggregate
+or on a child of that aggregate. The constructor of a cache-backed projection
+runs the check too.</p>
+<p>On the <code>function</code> strategy with the <code>string</code> identity type, your identity
+function sets the length of each value. A concrete aggregate, entity or
+database-backed projection cannot rely on the added <code>id</code> there, and
+<code>Domain.init()</code> raises <code>ConfigurationError</code>. Declare the identifier with the
+longest length your function returns:
+<code>id: str = field(identifier=True, max_length=N, default_factory=...)</code>.</p>
 <p><code>field()</code> sets the rules of a plain type, such as <code>max_length</code>, <code>min_value</code>
 and <code>choices</code>. Use a field function for a field that needs an option <code>field()</code>
 does not take.</p>

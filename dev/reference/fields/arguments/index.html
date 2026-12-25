@@ -6534,6 +6534,10 @@ With the default settings, the value is a UUID string.</p>
 <li>A <code>field(identifier=True)</code> takes no <code>default</code>, and <code>default=None</code> counts as
   one. A default gives every object the same identity.</li>
 </ul>
+<p>Registration also raises <code>IncorrectUsageError</code> for a <code>str</code> identifier with no
+<code>max_length</code> on a concrete aggregate, entity or database-backed projection. An
+<code>auto()</code> identifier on the <code>uuid</code> strategy is exempt. See
+<a href="../defining-fields/">Defining fields</a> for the full rule.</p>
 <p><code>auto()</code> takes no <code>default</code> argument. An <code>auto()</code> call that passes one raises
 <code>TypeError</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
@@ -6556,7 +6560,7 @@ With the default settings, the value is a UUID string.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_order_id</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_order_id</span><span class="p">)</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 </code></pre></div>
 <p><code>Customer</code> takes its identifier from the caller. A <code>Customer</code> built with no

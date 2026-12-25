@@ -7933,7 +7933,7 @@ and the field function give the same kind. A list over a plain type, such as
 </tr>
 <tr>
 <td><code>max_length</code>, <code>min_length</code></td>
-<td>The length bounds of a string, or the item or key count of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or of a value-object collection (counts on <code>List</code> and <code>Dict</code> added in v0.4.0, on <code>Set</code> in v0.5.0). A <code>has_many</code> entry records a declared <code>min_length</code>, zero included. A child list declared by annotation with no default and no <code>min_length</code> records <code>min_length: 1</code></td>
+<td>The length bounds of a string, or the item or key count of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or of a value-object collection (counts on <code>List</code> and <code>Dict</code> added in v0.4.0, on <code>Set</code> in v0.5.0). On an aggregate, entity or projection, an identifier that holds generated UUID text and declares no <code>max_length</code> records <code>max_length: 36</code> (added in v0.5.0). A <code>has_many</code> entry records a declared <code>min_length</code>, zero included. A child list declared by annotation with no default and no <code>min_length</code> records <code>min_length: 1</code></td>
 </tr>
 <tr>
 <td><code>max_value</code>, <code>min_value</code></td>

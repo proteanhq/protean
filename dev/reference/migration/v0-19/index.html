@@ -3976,6 +3976,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-key-str-field-needs-a-max_length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A key str field needs a max_length
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A key str field needs a max_length">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#an-identifier-stored-as-uuid-text-holds-36-characters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An identifier stored as UUID text holds 36 characters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#identifier-columns-take-the-identifiers-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifier columns take the identifier's length
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-free-form-list-is-a-json-column-on-postgresql" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7221,6 +7260,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-key-str-field-needs-a-max_length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A key str field needs a max_length
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A key str field needs a max_length">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#an-identifier-stored-as-uuid-text-holds-36-characters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An identifier stored as UUID text holds 36 characters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#identifier-columns-take-the-identifiers-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifier columns take the identifier's length
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-free-form-list-is-a-json-column-on-postgresql" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7752,6 +7830,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-database-models-schema_name-names-its-table">A database model's <code>schema_name</code> names its table</a></li>
 <li><a href="#a-declared-identifier-gets-a-column-of-its-own-type">A declared identifier gets a column of its own type</a></li>
 <li><a href="#autoincrementtrue-is-removed"><code>Auto(increment=True)</code> is removed</a></li>
+<li><a href="#a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></a></li>
 <li><a href="#a-free-form-list-is-a-json-column-on-postgresql">A free-form list is a <code>JSON</code> column on PostgreSQL</a></li>
 <li><a href="#enum-and-uuid-fields-store-their-values-in-typed-columns">Enum and UUID fields store their values in typed columns</a></li>
 <li><a href="#contains-on-a-list-field-takes-a-list"><code>contains</code> on a list field takes a list</a></li>
@@ -8158,7 +8237,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="the-ir-schema-is-now-v050-and-a-fields-kind-follows-what-it-holds">The IR schema is now v0.5.0, and a field's kind follows what it holds</strong></td>
-<td><code>protean ir check</code> reports a version mismatch and exits 3, and the <code>protean-check-staleness</code> hook fails. Field entries change <code>kind</code> and <code>type</code> by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. A field that accepts <code>None</code> carries <code>"nullable": true</code>. <code>invariants.pre</code> and <code>invariants.post</code> hold <code>{"name", "hash"}</code> entries in place of method names. A field annotated with an <code>Enum</code> carries <code>choices</code> and <code>enum_type</code>, and a <code>has_many</code> field carries its declared <code>min_length</code> and <code>max_length</code>, so <code>protean ir diff</code> against a v0.4.0 baseline reports changed attributes on those fields. A value object held by a list or set on a command, an event or a value object joins a cluster. Against a v0.4.0 baseline, <code>protean ir diff</code> reports a breaking <code>field_type_changed</code> for each other type or value type that names another value, such as the type <code>String</code> to <code>UUID</code> or the value type <code>time</code> to <code>Time</code>, and a breaking <code>element_removed</code> for each value object that moves into a cluster. A field of type <code>Text</code>, <code>Status</code> or <code>Identifier</code> in the baseline compares as the type it is stored as, so a change such as <code>Text</code> to <code>String</code> is not reported. An identifier field of type <code>Identifier</code> in the baseline compares as the type that the domain's <code>identity_type</code> gives. In a domain whose <code>identity_type</code> is <code>integer</code> or <code>uuid</code>, an unchanged <code>Identifier(identifier=True)</code> reports a breaking <code>field_type_changed</code>, because the v0.5.0 IR records it as <code>String</code>. Under <code>strictness = "strict"</code>, it exits 1 and the <code>protean-check-compat</code> hook fails. <code>protean check</code> can report new <code>UNBOUNDED_INDEXED_STRING</code> warnings for an indexed <code>Identifier</code> field, a <code>Status</code> field over string values, or a <code>bytes</code> field, each with no <code>max_length</code>. An indexed <code>Status</code> field over integer values no longer gets the warning. <code>protean schema generate</code> writes a <code>uuid.UUID</code> field with the <code>uuid</code> format, a <code>bytes</code> field with <code>base64</code> encoding, and a set as an array of unique items. <code>--format avro</code> gives a <code>uuid.UUID</code> field the <code>uuid</code> logical type, and <code>--format protobuf</code> writes a <code>bytes</code> field as <code>bytes</code> and a typed <code>Dict</code> of scalars as a map of the value's Protobuf type, such as <code>map&lt;string, int64&gt;</code> for <code>dict[str, int]</code>. A <code>dict[str, date]</code> field is a map of <code>.google.protobuf.Timestamp</code>, and a JSON payload with a date such as <code>2026-01-01</code> no longer parses against it.</td>
+<td><code>protean ir check</code> reports a version mismatch and exits 3, and the <code>protean-check-staleness</code> hook fails. Field entries change <code>kind</code> and <code>type</code> by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. A field that accepts <code>None</code> carries <code>"nullable": true</code>. <code>invariants.pre</code> and <code>invariants.post</code> hold <code>{"name", "hash"}</code> entries in place of method names. A field annotated with an <code>Enum</code> carries <code>choices</code> and <code>enum_type</code>, and a <code>has_many</code> field carries its declared <code>min_length</code> and <code>max_length</code>, so <code>protean ir diff</code> against a v0.4.0 baseline reports changed attributes on those fields. A value object held by a list or set on a command, an event or a value object joins a cluster. Against a v0.4.0 baseline, <code>protean ir diff</code> reports a breaking <code>field_type_changed</code> for each other type or value type that names another value, such as the type <code>String</code> to <code>UUID</code> or the value type <code>time</code> to <code>Time</code>, and a breaking <code>element_removed</code> for each value object that moves into a cluster. A field of type <code>Text</code>, <code>Status</code> or <code>Identifier</code> in the baseline compares as the type it is stored as, so a change such as <code>Text</code> to <code>String</code> is not reported. An identifier field of type <code>Identifier</code> in the baseline compares as the type that the domain's <code>identity_type</code> gives. In a domain whose <code>identity_type</code> is <code>integer</code> or <code>uuid</code>, an unchanged <code>Identifier(identifier=True)</code> reports a breaking <code>field_type_changed</code>, because the v0.5.0 IR records it as <code>String</code>. Under <code>strictness = "strict"</code>, it exits 1 and the <code>protean-check-compat</code> hook fails. <code>protean check</code> can report new <code>UNBOUNDED_INDEXED_STRING</code> warnings for an indexed <code>Identifier</code> field, a <code>Status</code> field over string values, or a <code>bytes</code> field, each with no <code>max_length</code>. An <code>Identifier</code> that is the identifier and holds generated UUID text gets no warning, because the IR records <code>max_length: 36</code> for it. An indexed <code>Status</code> field over integer values no longer gets the warning. <code>protean schema generate</code> writes a <code>uuid.UUID</code> field with the <code>uuid</code> format, a <code>bytes</code> field with <code>base64</code> encoding, and a set as an array of unique items. <code>--format avro</code> gives a <code>uuid.UUID</code> field the <code>uuid</code> logical type, and <code>--format protobuf</code> writes a <code>bytes</code> field as <code>bytes</code> and a typed <code>Dict</code> of scalars as a map of the value's Protobuf type, such as <code>map&lt;string, int64&gt;</code> for <code>dict[str, int]</code>. A <code>dict[str, date]</code> field is a map of <code>.google.protobuf.Timestamp</code>, and a JSON payload with a date such as <code>2026-01-01</code> no longer parses against it.</td>
 <td>Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>). Update each tool that reads <code>kind</code> or <code>type</code> from the IR by the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Update each tool that reads invariant names to read <code>name</code> from each entry. Review each break that <code>protean ir diff</code> reports against the <a href="#ir-field-entries-before-and-after">kind and type table</a>. Give each newly flagged indexed field a <code>max_length</code>. Register the new generated schemas with every registry and consumer that holds the old ones.</td>
 </tr>
 <tr>
@@ -8373,7 +8452,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="an-unused-identity_function-raises-at-domaininit">An unused <code>identity_function</code> raises at <code>domain.init()</code></strong></td>
 <td>A domain with an <code>identity_function</code> and the default <code>identity_strategy</code>, <code>uuid</code>, makes <code>domain.init()</code> raise <code>ConfigurationError</code>. <code>protean check</code> reports the same error.</td>
-<td>Set <code>identity_strategy = "function"</code> in <code>domain.toml</code> to use the function. Remove <code>identity_function</code> from <code>Domain(...)</code> to keep UUIDs.</td>
+<td>Set <code>identity_strategy = "function"</code> in <code>domain.toml</code> to use the function. On the <code>string</code> identity type, <code>domain.init()</code> then raises for each concrete aggregate, entity or database-backed projection that relies on the added <code>id</code>. Declare <code>id: str = field(identifier=True, max_length=N, default_factory=...)</code> on each one, as in <a href="#a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></a>. Remove <code>identity_function</code> from <code>Domain(...)</code> to keep UUIDs.</td>
 </tr>
 <tr>
 <td><strong id="a-string-reference-that-names-two-registered-elements-raises-the-ambiguous-code">A string reference that names two registered elements raises the ambiguous code</strong></td>
@@ -9740,8 +9819,16 @@ as text, so rows sorted and compared as text.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>String</code>, <code>Text</code>, <code>Status</code></td>
+<td>An annotated <code>str</code>, <code>String</code>, <code>Text</code> or <code>Status</code> with <code>max_length=n</code></td>
+<td><code>VARCHAR(n)</code>, so <code>String()</code> gets <code>VARCHAR(255)</code></td>
+</tr>
+<tr>
+<td><code>String(max_length=None)</code>, or <code>Text</code> or <code>Status</code> with no <code>max_length</code></td>
 <td><code>VARCHAR(255)</code></td>
+</tr>
+<tr>
+<td><code>auto()</code> annotated <code>str</code> with no <code>max_length</code>, on the <code>uuid</code> strategy</td>
+<td><code>VARCHAR(36)</code></td>
 </tr>
 <tr>
 <td><code>Integer</code></td>
@@ -9768,15 +9855,43 @@ as text, so rows sorted and compared as text.</p>
 <p>A UUID column is <code>CHAR(32)</code> on SQLite and MySQL, <code>UUID</code> on PostgreSQL and
 <code>UNIQUEIDENTIFIER</code> on SQL Server.</p>
 <p>The implicit <code>id</code> field, and an <code>Auto</code> or <code>Identifier</code> field that sets no
-<code>identity_type</code>, keep the column the domain's <code>identity_type</code> sets.</p>
+<code>identity_type</code>, keep the column type the domain's <code>identity_type</code> sets. On a
+<code>string</code> domain, the length of that column depends on the field:</p>
+<table>
+<thead>
+<tr>
+<th>Identifier on a <code>string</code> domain</th>
+<th>Column now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Auto</code> or <code>Identifier</code> with <code>max_length=n</code></td>
+<td><code>VARCHAR(n)</code></td>
+</tr>
+<tr>
+<td>The implicit <code>id</code>, on the <code>uuid</code> strategy</td>
+<td><code>VARCHAR(36)</code></td>
+</tr>
+<tr>
+<td><code>Auto</code> or <code>Identifier</code> with no <code>max_length</code>, <code>default</code> or <code>default_factory</code>, on the <code>uuid</code> strategy</td>
+<td><code>VARCHAR(36)</code></td>
+</tr>
+<tr>
+<td>Any other <code>Auto</code> or <code>Identifier</code></td>
+<td><code>VARCHAR(255)</code></td>
+</tr>
+</tbody>
+</table>
 <p>A column that links to an entity, such as a <code>HasMany</code> child's
 <code>&lt;parent&gt;_&lt;identifier&gt;</code> column or a <code>Reference</code> column, takes the type of the
 identifier it points to. A link to a <code>Decimal</code> identifier keeps its precision
 and scale. Outside MySQL and MariaDB, a string link column carries no
 length.</p>
 <p>On an <code>integer</code> domain, <code>Domain.init()</code> used to refuse an <code>Auto</code> field that
-sets <code>identity_type="string"</code> or <code>"uuid"</code>. That field now gets a
-<code>VARCHAR(255)</code> or UUID column.</p>
+sets <code>identity_type="string"</code> or <code>"uuid"</code>. With <code>"uuid"</code>, that field now gets
+a UUID column. With <code>"string"</code>, it gets the <code>VARCHAR</code> length the table
+above gives an <code>Auto</code> field on a <code>string</code> domain.</p>
 <h3 id="who-is-affected_4">Who is affected</h3>
 <p>New tables need nothing. An existing table needs a conversion when its
 identifier column or a link column changes type. The domain's <code>identity_type</code>
@@ -9795,7 +9910,8 @@ identifier that had <code>increment=True</code>, follow
   Protean returned on load: lowercase hex digits in groups of 8, 4, 4, 4 and
   12, joined with <code>-</code>.</li>
 <li><strong>A <code>String</code> identifier on an <code>integer</code> domain</strong>: The column held only
-  numeric strings. Convert it to <code>VARCHAR(255)</code>.</li>
+  numeric strings. Convert it to <code>VARCHAR(n)</code>, where <code>n</code> is the field's
+  <code>max_length</code>. <code>String()</code> sets 255.</li>
 <li><strong>An <code>Integer</code> identifier on a <code>uuid</code> domain</strong>: Saves failed before, so the
   table holds no rows. Drop it and let Protean create it again.</li>
 <li><strong>Any other identifier whose column changes type</strong>: Convert the column to
@@ -9995,6 +10111,151 @@ table. Drop each such constraint before step 1:</p>
 <p>Add it back after step 3:</p>
 <div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="k">comment</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">CONSTRAINT</span><span class="w"> </span><span class="o">&lt;</span><span class="n">foreign_key_name</span><span class="o">&gt;</span>
 <span class="w">    </span><span class="k">FOREIGN</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="p">(</span><span class="n">ticket_number</span><span class="p">)</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">ticket</span><span class="w"> </span><span class="p">(</span><span class="nb">number</span><span class="p">);</span>
+</code></pre></div>
+<hr />
+<h2 id="a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></h2>
+<p>MySQL and SQL Server refuse a key over a whole string column that has no length,
+and MySQL counts four bytes for each character. Protean 0.19 keeps a domain
+portable across databases, so it raises for each key <code>str</code> field with no
+<code>max_length</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Declaration</th>
+<th>Error</th>
+<th>Write instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>code: str = field(unique=True)</code></td>
+<td><code>IncorrectUsageError</code> at registration</td>
+<td><code>code: str = field(unique=True, max_length=20)</code></td>
+</tr>
+<tr>
+<td><code>sku: str = field(identifier=True)</code></td>
+<td><code>IncorrectUsageError</code> at registration</td>
+<td><code>sku: str = field(identifier=True, max_length=13)</code></td>
+</tr>
+<tr>
+<td><code>ref: str = auto(identifier=True)</code> on the <code>function</code> strategy</td>
+<td><code>IncorrectUsageError</code> at registration</td>
+<td><code>ref: str = auto(identifier=True, max_length=40)</code></td>
+</tr>
+<tr>
+<td>A <code>str</code> field with no <code>max_length</code> listed in the <code>fields</code> of an <code>Index</code></td>
+<td><code>IncorrectUsageError</code> at <code>Domain.init()</code></td>
+<td><code>name: str = field(max_length=100)</code></td>
+</tr>
+<tr>
+<td>The added <code>id</code> on the <code>function</code> strategy with the <code>string</code> identity type</td>
+<td><code>ConfigurationError</code> at <code>Domain.init()</code></td>
+<td><code>id: str = field(identifier=True, max_length=N, default_factory=...)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The rule applies to concrete aggregates, entities and projections, event-sourced
+aggregates included. It skips abstract elements, commands and events. The
+identifier of a cache-backed projection needs no <code>max_length</code> unless it sets
+<code>unique=True</code> or an <code>Index</code> lists it in <code>fields</code>. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
+strategy needs no <code>max_length</code>, in an <code>Index</code> or outside one, because its text
+is a 36-character UUID. A column in the <code>include</code> of an <code>Index</code> needs no
+<code>max_length</code>. A <code>str</code> field with <code>choices</code> counts as a <code>str</code>. When a plain mixin
+annotates a <code>str</code> field that an <code>Index</code> lists, declare the field on the element
+with <code>field(max_length=...)</code>. <code>Domain.init()</code>
+checks each field again, so a field annotated with a type alias defined later,
+or an identity strategy set after registration, raises there. <code>String()</code>,
+<code>Text()</code>, <code>Identifier()</code> and <code>Auto()</code> fields stay outside the rule.</p>
+<p>On the <code>function</code> strategy, set <code>N</code> to the longest value your identity function
+returns, and pass the function as <code>default_factory</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">next_customer_id</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"CUS-</span><span class="si">{</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">[:</span><span class="mi">12</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_customer_id</span><span class="p">)</span>
+</code></pre></div>
+<h3 id="an-identifier-stored-as-uuid-text-holds-36-characters">An identifier stored as UUID text holds 36 characters</h3>
+<p>Protean stores a UUID it generates as text in 36 characters. Each identifier
+below with no <code>max_length</code> raises <code>ValidationError</code> on the <code>uuid</code> strategy
+when you pass it a value over 36 characters:</p>
+<ul>
+<li>the added <code>id</code>, on the <code>string</code> identity type</li>
+<li>an <code>Auto()</code> or <code>Identifier()</code> identifier with no <code>default</code> or
+  <code>default_factory</code>, on the <code>string</code> identity type</li>
+<li>an identifier declared <code>auto()</code> and annotated <code>str</code>, on the <code>string</code> and
+  <code>uuid</code> identity types</li>
+</ul>
+<p>An integer counts by the characters of its text, a minus sign included.
+<code>_create_new()</code> runs the same check. The settings of the domain that holds the
+class decide the limit, whichever domain is active. The check also covers a
+cache-backed projection, and an element whose custom database model declares a
+wider column.</p>
+<p>A value that Protean loads from a database, a cache or a snapshot skips the
+check. So does a value that an <code>@apply</code> handler gives to its own aggregate or to
+a child of that aggregate. A projector runs the check when it builds a
+projection. When a stored event gives the projection a longer identifier, a
+rebuild logs the error, counts the event as skipped and continues. The rebuilt
+projection lacks the changes from that event.</p>
+<p>When your code passes longer values, declare the identifier with a
+<code>max_length</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_customer_id</span><span class="p">)</span>
+</code></pre></div>
+<p>The IR records <code>max_length: 36</code> on each identifier Protean sizes to 36, and
+<code>protean ir check</code> reports a committed <code>.protean/ir.json</code> as stale. Regenerate
+it with the command in the <a href="#upgrade-checklist">upgrade checklist</a>.
+<code>model_json_schema()</code> on the class lists no <code>maxLength</code> for such an identifier.</p>
+<h3 id="identifier-columns-take-the-identifiers-length">Identifier columns take the identifier's length</h3>
+<p>A new table stores a generated UUID identity held as text in <code>VARCHAR(36)</code>, and
+a string identifier with <code>max_length</code> in a column of that length. A UUID column
+has no such length. A link column on MySQL and MariaDB takes the length of the
+string identifier it points to.</p>
+<p>The databases limit the <code>max_length</code> of an identifier:</p>
+<ul>
+<li>MySQL and MariaDB hold at most 768 characters in a key column. Protean raises
+  <code>IncorrectUsageError</code> for a longer identifier.</li>
+<li>SQL Server refuses a <code>VARCHAR</code> column over 8000 characters. A primary key
+  holds at most
+  <a href="https://learn.microsoft.com/en-us/sql/sql-server/maximum-capacity-specifications-for-sql-server">900 bytes</a>,
+  and SQL Server refuses a longer value when you save it. The key of a
+  nonclustered index holds at most 1700 bytes.</li>
+</ul>
+<p>An existing <code>VARCHAR(255)</code> identifier column keeps working until you migrate.
+<code>protean db check</code> reports the column as drift when its new length differs
+from 255, and <code>protean db migrate</code> writes an <code>alter_column</code> operation that
+changes it to the new length. The new length is 36 for a generated UUID stored
+as text, and <code>n</code> for a string identifier with <code>max_length=n</code>. The same applies
+to the MySQL and MariaDB link columns. Any other string identifier stays
+<code>VARCHAR(255)</code> and shows no drift. Review the generated revision before you
+apply it:</p>
+<ol>
+<li>When every stored identifier fits the new length, keep the operations.</li>
+<li>When a stored identifier runs longer, delete those operations from the
+   revision, and declare the identifier with a <code>max_length</code> that fits the
+   longest stored value.</li>
+</ol>
+<p>On MySQL and MariaDB, check the parents of each new child table too. The link
+column of a new table takes 36 characters when the parent's identifier is
+generated UUID text with no <code>max_length</code>. A child of a parent stored with a
+longer identifier fails at insert there. Declare the parent's identifier with a
+<code>max_length</code> before you create the table.</p>
+<p>SQL Server refuses to alter a column that a primary key, a <code>UNIQUE</code> constraint
+or an index uses. In the revision, drop them before the <code>alter_column</code>
+operation and add them back after it. Find the constraint names in
+<code>sys.key_constraints</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="k">DROP</span><span class="w"> </span><span class="k">CONSTRAINT</span><span class="w"> </span><span class="o">&lt;</span><span class="n">primary_key_name</span><span class="o">&gt;</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="k">DROP</span><span class="w"> </span><span class="k">CONSTRAINT</span><span class="w"> </span><span class="o">&lt;</span><span class="n">unique_name</span><span class="o">&gt;</span><span class="p">;</span>
+<span class="k">DROP</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="o">&lt;</span><span class="n">index_name</span><span class="o">&gt;</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">customer</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">id</span><span class="w"> </span><span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">36</span><span class="p">)</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="p">(</span><span class="n">id</span><span class="p">);</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">UNIQUE</span><span class="w"> </span><span class="p">(</span><span class="n">id</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="o">&lt;</span><span class="n">index_name</span><span class="o">&gt;</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="p">(</span><span class="n">id</span><span class="p">);</span>
 </code></pre></div>
 <hr />
 <h2 id="a-free-form-list-is-a-json-column-on-postgresql">A free-form list is a <code>JSON</code> column on PostgreSQL</h2>
@@ -10638,7 +10899,7 @@ it became text.</p>
   upgrade, rewrite each such identity as lower-case UUID text, or set
   <code>identity_type = "string"</code>.</li>
 <li><strong>Code that builds or loads objects outside a domain context</strong>: The added
-  <code>id</code> keeps the value it is given there, so text stays text. Build and load
+  <code>id</code> keeps the type of the value it is given there, so text stays text. Build and load
   objects inside <code>domain.domain_context()</code>.</li>
 </ul>
 <hr />
