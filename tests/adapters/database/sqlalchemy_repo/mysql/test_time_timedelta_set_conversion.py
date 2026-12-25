@@ -1,13 +1,15 @@
 """Run the MySQL and MariaDB statements of the 0.19 guide on both servers."""
 
 import datetime
+import decimal
 import enum
 import pathlib
+import uuid
 
 import pytest
 from sqlalchemy import text
 
-from protean import Aggregate
+from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from tests.shared import MARIADB_URI, MYSQL_URI, provider_adapter
 from tests.support.migrations import fresh_database
@@ -61,19 +63,44 @@ ALTER TABLE slot MODIFY length DATETIME(6) NULL;
 """
 
 CONVERT_SET = """\
-UPDATE slot SET tags = JSON_ARRAY(tags) WHERE tags NOT LIKE '[%';
+UPDATE slot SET tags = JSON_ARRAY(tags) WHERE tags IS NOT NULL;
 ALTER TABLE slot MODIFY tags JSON NULL;
 """
 
 NUMBER_ITEM = "CONCAT('[', tags, ']')"
 
-ENUM_ITEM = """UPDATE slot SET colors = '["red"]' WHERE colors = 'Color.RED'"""
+BYTES_ITEM = r"JSON_ARRAY(REPLACE(TO_BASE64(tags), '\n', ''))"
+
+REWRITE_OLDER_TIMEDELTA_ITEM = """\
+    UPDATE slot SET waits = CONCAT('[',
+      CAST(SUBSTRING_INDEX(waits, ':', 1) AS SIGNED) * 3600
+        + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(waits, ':', 2), ':', -1) AS SIGNED) * 60
+        + CAST(SUBSTRING_INDEX(waits, ':', -1) AS DECIMAL(8, 6)),
+      ']')
+    WHERE waits IS NOT NULL;
+"""
+
+ENUM_ITEM = (
+    """UPDATE slot SET colors = '["red"]' WHERE colors IN ('Color.RED', 'red')"""
+)
+
+NUMBER_ENUM_VALUE = "'[1]'"
+
+VALUE_OBJECT_ITEM = """'[{"amount": 1}]'"""
 
 ALTER_SET = CONVERT_SET.splitlines(keepends=True)[1]
 
 
 class Color(enum.Enum):
     RED = "red"
+
+
+class Size(enum.IntEnum):
+    ONE = 1
+
+
+class Money(ValueObject):
+    amount: int
 
 
 class Slot(Aggregate):
@@ -85,9 +112,34 @@ class Slot(Aggregate):
     flags: set[bool] | None = None
     colors: set[Color] | None = None
     visits: set[datetime.datetime] | None = None
+    days: set[datetime.date] | None = None
+    starts: set[datetime.time] | None = None
+    waits: set[datetime.timedelta] | None = None
+    prices: set[decimal.Decimal] | None = None
+    owners: set[uuid.UUID] | None = None
+    keys: set[bytes] | None = None
+    sizes: set[Size] | None = None
+    fees: set[Money] | None = None
 
 
-COLUMNS = ("opens", "length", "tags", "floors", "rates", "flags", "colors", "visits")
+COLUMNS = (
+    "opens",
+    "length",
+    "tags",
+    "floors",
+    "rates",
+    "flags",
+    "colors",
+    "visits",
+    "days",
+    "starts",
+    "waits",
+    "prices",
+    "owners",
+    "keys",
+    "sizes",
+    "fees",
+)
 
 
 @pytest.fixture(params=[MYSQL_URI, MARIADB_URI], ids=["mysql", "mariadb"])
@@ -100,6 +152,7 @@ def created(request):
                 "databases": {"default": {"provider": "mysql", "database_uri": uri}}
             },
         )
+        domain.register(Money)
         domain.register(Slot)
         domain.init(traverse=False)
         with domain.domain_context():
@@ -118,7 +171,9 @@ def created_types(created):
 @pytest.fixture
 def domain(created, created_types):
     """Give the same domain, with the text columns of 0.18."""
-    run(created, "".join(f"ALTER TABLE slot MODIFY {c} TEXT NULL;\n" for c in COLUMNS))
+    run(
+        created, "".join(f"ALTER TABLE slot MODIFY `{c}` TEXT NULL;\n" for c in COLUMNS)
+    )
     return created
 
 
@@ -139,7 +194,7 @@ def store(domain, column, value):
     engine = provider_adapter(domain, "default")._engine
     with engine.begin() as connection:
         connection.execute(
-            text(f"UPDATE slot SET {column} = :value WHERE id = :id"),
+            text(f"UPDATE slot SET `{column}` = :value WHERE id = :id"),
             {"value": value, "id": slot.id},
         )
     return slot.id
@@ -191,9 +246,22 @@ class TestTheGuide:
             f"`{ONE_DIGIT_HOUR}`",
             f"```sql\n{LIST_AMBIGUOUS}    ```",
             f"`{NUMBER_ITEM}`",
+            f"`{BYTES_ITEM}`",
+            f"```sql\n{REWRITE_OLDER_TIMEDELTA_ITEM}    ```",
             f"`{ENUM_ITEM}`",
+            f"`{NUMBER_ENUM_VALUE}`",
+            f"`{VALUE_OBJECT_ITEM}`",
         ],
-        ids=["one-digit-hour", "ambiguous", "number-item", "enum-item"],
+        ids=[
+            "one-digit-hour",
+            "ambiguous",
+            "number-item",
+            "bytes-item",
+            "older-timedelta-item",
+            "enum-item",
+            "number-enum-value",
+            "value-object-item",
+        ],
     )
     def test_it_gives_the_variants(self, code):
         assert code in MIGRATION_GUIDE.read_text(encoding="utf-8")
@@ -281,7 +349,7 @@ class TestTimedelta:
         run(domain, f"{older} {ONE_DIGIT_HOUR};\n")
         engine = provider_adapter(domain, "default")._engine
         with engine.connect() as connection:
-            # ``text()`` reads the ``:00`` of the pattern as a bind parameter.
+            # In SQLAlchemy 2.0, ``text()`` reads ``:00`` as a bind parameter.
             rows = connection.exec_driver_sql(LIST_AMBIGUOUS.replace("%", "%%"))
             assert {row.id for row in rows} == {older_long, newer_long}
         run(domain, f"{older} AND id = '{older_long}';\n")
@@ -308,13 +376,14 @@ class TestTimedelta:
 
 
 class TestSet:
-    @pytest.mark.parametrize("runs", [1, 2])
-    def test_the_sets_of_str_load(self, domain, created_types, runs):
-        expected = {"urgent": {"urgent"}, 'o\'x "5"': {'o\'x "5"'}, "5": {"5"}}
+    def test_the_sets_of_str_load(self, domain, created_types):
+        expected = {
+            item: {item} for item in ("urgent", 'o\'x "5"', "5", "[draft]", '["a"]')
+        }
         ids = {stored: store(domain, "tags", stored) for stored in expected}
         empty = store(domain, "tags", None)
 
-        run(domain, CONVERT_SET * runs)
+        run(domain, CONVERT_SET)
 
         assert column_types(domain)["tags"] == created_types["tags"]
         assert {
@@ -336,19 +405,84 @@ class TestSet:
         assert loaded == {item}
         assert [type(value) for value in loaded] == [type(item)]
 
-    def test_a_set_of_enum_members_loads(self, domain):
-        slot_id = store(domain, "colors", "Color.RED")
+    @pytest.mark.parametrize("stored", ["Color.RED", "red"])
+    def test_a_set_of_enum_members_loads(self, domain, stored):
+        slot_id = store(domain, "colors", stored)
 
         run(domain, f"{ENUM_ITEM};\n" + ALTER_SET.replace("tags", "colors"))
 
         assert load(domain, "colors", slot_id) == {Color.RED}
 
-    def test_a_datetime_item_loads_naive(self, domain):
-        slot_id = store(domain, "visits", "2026-01-01 09:00:00")
+    @pytest.mark.parametrize("stored", ["Size.ONE", "1"])
+    def test_a_set_of_number_enum_members_loads(self, domain, stored):
+        slot_id = store(domain, "sizes", stored)
 
-        run(domain, CONVERT_SET.replace("tags", "visits"))
+        run(
+            domain,
+            f"UPDATE slot SET sizes = {NUMBER_ENUM_VALUE} "
+            "WHERE sizes IN ('Size.ONE', '1');\n" + ALTER_SET.replace("tags", "sizes"),
+        )
 
-        assert load(domain, "visits", slot_id) == {datetime.datetime(2026, 1, 1, 9)}
+        assert load(domain, "sizes", slot_id) == {Size.ONE}
+
+    def test_a_set_of_value_objects_loads(self, domain):
+        slot_id = store(domain, "fees", "Money object ({'amount': 1})")
+
+        run(
+            domain,
+            f"UPDATE slot SET fees = {VALUE_OBJECT_ITEM} "
+            "WHERE fees = 'Money object ({''amount'': 1})';\n"
+            + ALTER_SET.replace("tags", "fees"),
+        )
+
+        assert load(domain, "fees", slot_id) == {Money(amount=1)}
+
+    @pytest.mark.parametrize(
+        ("column", "stored", "item"),
+        [
+            ("visits", "2026-01-01 09:00:00", datetime.datetime(2026, 1, 1, 9)),
+            ("days", "2026-01-01", datetime.date(2026, 1, 1)),
+            ("starts", "09:00:00.000500", datetime.time(9, 0, 0, 500)),
+            ("prices", "10.50", decimal.Decimal("10.50")),
+            ("owners", str(uuid.UUID(int=7)), uuid.UUID(int=7)),
+            ("waits", "-00:30:00", datetime.timedelta(minutes=-30)),
+            ("waits", "1000:00:00", datetime.timedelta(hours=1000)),
+        ],
+    )
+    def test_an_item_stored_as_text_loads(self, domain, column, stored, item):
+        slot_id = store(domain, column, stored)
+
+        run(domain, CONVERT_SET.replace("tags", column))
+
+        assert load(domain, column, slot_id) == {item}
+
+    @pytest.mark.parametrize("item", [b"abcd", b"a" * 100], ids=["short", "long"])
+    def test_a_set_of_bytes_loads(self, domain, item):
+        slot_id = store(domain, "keys", item.decode())
+        statements = CONVERT_SET.replace("JSON_ARRAY(tags)", BYTES_ITEM)
+
+        run(domain, statements.replace("tags", "`keys`"))
+
+        assert load(domain, "keys", slot_id) == {item}
+
+    def test_the_timedelta_items_of_an_older_pymysql_load(self, domain):
+        expected = {
+            "-1:30:00": {datetime.timedelta(minutes=-30)},
+            "-11:30:00": {datetime.timedelta(hours=-10.5)},
+            "-23:00:00.000007": {
+                datetime.timedelta(days=-1, hours=1, microseconds=7),
+            },
+            "74:00:00": {datetime.timedelta(hours=74)},
+        }
+        ids = {stored: store(domain, "waits", stored) for stored in expected}
+        empty = store(domain, "waits", None)
+
+        run(domain, REWRITE_OLDER_TIMEDELTA_ITEM + ALTER_SET.replace("tags", "waits"))
+
+        assert {
+            stored: load(domain, "waits", slot_id) for stored, slot_id in ids.items()
+        } == expected
+        assert load(domain, "waits", empty) is None
 
     def test_a_one_item_set_fails_to_load_before_conversion(self, domain):
         slot_id = store(domain, "tags", "urgent")
