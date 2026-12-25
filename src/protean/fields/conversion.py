@@ -42,10 +42,16 @@ class Conversion:
     def convert(self, value: Any) -> Any:
         """Return ``value`` as a ``python_type`` instance. An instance comes back unchanged.
 
+        ``| None`` in the annotation sits outside the conversion, so ``None``
+        arrives only where the annotation does not accept it.
+
         Raises:
-            ValueError: The converter raises it, or returns another type.
+            ValueError: ``value`` is ``None``, or the converter raises it or
+                returns another type.
             PydanticKnownError: The serialized value breaks a bound.
         """
+        if value is None:
+            raise ValueError(f"Input should be a valid {self.python_type.__name__}")
         instance = (
             value if isinstance(value, self.python_type) else self.converter(value)
         )

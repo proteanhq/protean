@@ -392,7 +392,7 @@ field's type is one of these:
 - an Enum whose member values are all `str` or all `int`,
 - a value object class,
 - an entity class,
-- any other class, with both `converter` and `serializer` in its `field()`. See
+- a plain class, with both `converter` and `serializer` in its `field()`. See
   [Converter and serializer](custom-fields.md#converter-and-serializer),
 - `list[T]`, `set[T]` or `dict[str, T]`, with an item type that follows the
   item rules below,
@@ -404,6 +404,9 @@ field's type is one of these:
 Each of these types is also legal as `T | None`. `Optional[int]` reads as
 `int | None`, and `typing.List[int]` reads as `list[int]`. A scalar type
 matches exactly, so a subclass of `str` that is not an Enum is a plain class.
+A plain class is a class that is not in this list and has no row of its own in
+the table of refused annotations below. A Pydantic type has its own row, so it
+stays refused with both options.
 
 A free-form JSON field holds any JSON value:
 
@@ -414,7 +417,7 @@ A free-form JSON field holds any JSON value:
 The items of a collection follow these rules:
 
 - A `list` or a `set` holds a scalar type, an Enum or a value object.
-- An item is any other class only through a shared type that sets `converter`
+- An item is a plain class only through a shared type that sets `converter`
   and `serializer`.
 - A `list` also holds a child entity, as in `items: list[LineItem]`.
 - A `dict` has `str` keys. Its values are a scalar type, an Enum or a value

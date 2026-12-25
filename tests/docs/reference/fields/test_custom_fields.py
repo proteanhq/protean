@@ -68,11 +68,10 @@ def test_the_conformance_example_passes():
     example.test_color_field_conformance()
 
 
-CONVERTED = "guides/domain-definition/fields/custom-fields/003/domain.py"
-
-
 def test_a_converted_coupon_round_trips_and_filters():
-    example = load_example(CONVERTED)
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/003/domain.py"
+    )
     code = example.CouponCode("SPRING", 10)
 
     with example.domain.domain_context():
@@ -92,7 +91,9 @@ def test_a_converted_coupon_round_trips_and_filters():
 
 
 def test_a_converted_coupon_refuses_text_its_converter_refuses():
-    example = load_example(CONVERTED)
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/003/domain.py"
+    )
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Order(coupon="SPRING")
@@ -101,7 +102,9 @@ def test_a_converted_coupon_refuses_text_its_converter_refuses():
 
 
 def test_a_shared_coupon_type_converts_each_item():
-    example = load_example(CONVERTED)
+    example = load_example(
+        "guides/domain-definition/fields/custom-fields/003/domain.py"
+    )
 
     with example.domain.domain_context():
         customer = example.Customer(

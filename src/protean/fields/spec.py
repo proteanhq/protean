@@ -399,7 +399,7 @@ class FieldSpec:
         custom_metadata = getattr(self, "_custom_metadata", ())
         if custom_metadata:
             resolved = Annotated[(resolved, *custom_metadata)]
-        # Inside ``| None``, so ``None`` never reaches the converter.
+        # Inside ``| None``, so a field that accepts ``None`` keeps it.
         if self.conversion is not None:
             resolved = Annotated[resolved, self.conversion]
 

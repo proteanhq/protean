@@ -7,6 +7,7 @@ IR document with a custom field has to validate against the schema.
 
 import functools
 import json
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -296,6 +297,10 @@ def dump_coupon_document(coupon: CouponCode) -> dict[str, Any]:
     return {"code": coupon.code}
 
 
+def dump_coupon_amount(coupon: CouponCode) -> Decimal:
+    return Decimal(coupon.number)
+
+
 class Checkout(Aggregate, fact_events=True):
     text: CouponCode = field(converter=make_coupon, serializer=dump_coupon)
     number: CouponCode | None = field(
@@ -303,6 +308,12 @@ class Checkout(Aggregate, fact_events=True):
         converter=make_coupon,
         serializer=dump_coupon_number,
         max_value=99,
+    )
+    amount: CouponCode | None = field(
+        default=None,
+        converter=make_coupon,
+        serializer=dump_coupon_amount,
+        min_value=Decimal("0.01"),
     )
     document: CouponCode | None = field(
         default=None, converter=make_coupon, serializer=dump_coupon_document
@@ -353,6 +364,10 @@ class TestConvertedFieldIR:
             "serializer": "dump_coupon_number",
         }
         assert checkout_fields["document"]["type"] == "Dict"
+
+    def test_a_decimal_bound_is_written_as_text(self, checkout_fields):
+        assert checkout_fields["amount"]["type"] == "Decimal"
+        assert checkout_fields["amount"]["min_value"] == "0.01"
 
     def test_a_partial_and_a_callable_object_have_a_name(self, checkout_fields):
         assert checkout_fields["unnamed"]["converter"] == "make_coupon"

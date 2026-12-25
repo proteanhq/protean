@@ -1,6 +1,4 @@
 # --8<-- [start:full]
-from typing import Annotated
-
 from protean import Aggregate, Domain
 from protean.fields import field
 
@@ -42,6 +40,8 @@ class Order(Aggregate):
 
 
 # --8<-- [start:shared]
+from typing import Annotated
+
 type Coupon = Annotated[
     CouponCode, field(converter=parse_coupon, serializer=format_coupon)
 ]

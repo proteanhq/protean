@@ -5,9 +5,11 @@ import functools
 import inspect
 import typing
 from decimal import Decimal
+from enum import Enum
 from typing import Annotated, Any
 
 import pytest
+from pydantic import HttpUrl
 
 from protean import (
     Aggregate,
@@ -52,6 +54,9 @@ class Voucher(Aggregate):
 type Coupon = Annotated[
     CouponCode, field(converter=make_coupon, serializer=dump_coupon)
 ]
+type ParsedCoupon = Annotated[
+    CouponCode, field(converter=CouponCode, serializer=dump_coupon)
+]
 type DescribedCoupon = Annotated[Coupon, field(description="A discount code")]
 type CouponWithoutSerializer = Annotated[CouponCode, field(converter=make_coupon)]
 
@@ -86,6 +91,10 @@ def refusal(annotation: Any, value: Any = None) -> str:
     assert "Basket" in message
     assert "coupon" in message
     return message
+
+
+class Rate(Enum):
+    LOW = 0.5
 
 
 def without_return(coupon: CouponCode):
@@ -205,6 +214,18 @@ class TestRefusals:
     def test_a_shared_type_with_one_option_names_the_missing_one(self):
         assert "serializer" in refusal(CouponWithoutSerializer)
 
+    @pytest.mark.parametrize(
+        ("annotation", "advice"),
+        [(HttpUrl, "Write `str`"), (Rate, "Write an Enum whose values are all")],
+    )
+    def test_both_options_do_not_make_a_pydantic_type_or_an_enum_legal(
+        self, annotation, advice
+    ):
+        message = refusal(
+            annotation, field(converter=make_coupon, serializer=dump_coupon)
+        )
+        assert advice in message
+
     @pytest.mark.parametrize("option", ["max_length", "min_length"])
     def test_a_length_option_is_refused(self, option):
         with pytest.raises((IncorrectUsageError, ValidationError)):
@@ -311,10 +332,44 @@ class TestConversion:
         with pytest.raises(TypeError, match="text only"):
             cls(coupon="SAVE10")
 
-    def test_none_on_a_required_field_is_refused(self):
+    def test_none_on_a_required_field_never_reaches_the_converter(self, held):
+        # ``CouponCode(None)`` builds an instance, so the converter would hide it.
+        cls = held(
+            declare(CouponCode, field(converter=CouponCode, serializer=dump_coupon))
+        )
+        refused = {"coupon": ["Input should be a valid CouponCode"]}
         with pytest.raises(ValidationError) as exc:
-            Voucher(coupon=None)
-        assert list(exc.value.messages) == ["coupon"]
+            cls(coupon=None)
+        assert exc.value.messages == refused
+
+        item = cls(coupon="SAVE10")
+        with pytest.raises(ValidationError) as exc:
+            item.coupon = None
+        assert exc.value.messages == refused
+        assert item.coupon == CouponCode("SAVE10")
+
+    def test_none_as_an_item_never_reaches_the_converter(self, held):
+        cls = held(declare(list[ParsedCoupon]))
+        with pytest.raises(ValidationError) as exc:
+            cls(coupon=["SAVE10", None])
+        assert exc.value.messages == {
+            "coupon": ["item 1: Input should be a valid CouponCode"]
+        }
+
+    def test_none_on_a_required_field_takes_the_required_text(self, held):
+        cls = held(
+            declare(
+                CouponCode,
+                field(
+                    converter=CouponCode,
+                    serializer=dump_coupon,
+                    error_messages={"required": "Enter a coupon"},
+                ),
+            )
+        )
+        with pytest.raises(ValidationError) as exc:
+            cls(coupon=None)
+        assert exc.value.messages == {"coupon": ["Enter a coupon"]}
 
     def test_a_missing_required_field_is_refused(self):
         with pytest.raises(ValidationError) as exc:

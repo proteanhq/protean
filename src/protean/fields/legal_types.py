@@ -5,9 +5,10 @@
 or takes from a mixin. A field holds a scalar type, an Enum, a value
 object, a ``list``, ``set`` or ``str``-keyed ``dict`` of these, or one of the
 free-form JSON forms, each also with ``| None``. A field with a converter and
-a serializer holds any other class. A field also holds a child entity, with
-or without ``| None``, or a ``list`` of child entities. Every other
-annotation raises with a message that names the form to write.
+a serializer holds a plain class, as :func:`is_custom_class` judges it. A
+field also holds a child entity, with or without ``| None``, or a ``list`` of
+child entities. Every other annotation raises with a message that names the
+form to write.
 """
 
 import dataclasses
@@ -81,7 +82,8 @@ def check_annotation(
     ``owner`` is the name of the class that declares the field ``name``.
     ``options`` names the ``field()`` options of the field, and
     ``item_options`` those of the shared type of each item. ``converter`` and
-    ``serializer`` together make any class legal at their position.
+    ``serializer`` together make a class that :func:`is_custom_class` accepts
+    legal at their position.
 
     Raises:
         IncorrectUsageError: The annotation is outside the legal list. The
@@ -123,7 +125,10 @@ def _custom_class_advice(
 
 
 def is_custom_class(annotation: Any) -> bool:
-    """Return whether ``annotation`` is a class that is a field type only with a converter and a serializer."""
+    """Return whether ``annotation`` is a class that is a field type only with a converter and a serializer.
+
+    It returns ``False`` for a Pydantic type and for an Enum.
+    """
     return (
         isinstance(annotation, type)
         and not get_args(annotation)

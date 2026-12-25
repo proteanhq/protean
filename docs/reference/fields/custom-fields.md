@@ -35,14 +35,19 @@ holds the text `SPRING-10`, and so do `to_dict()`, events and other messages. Bo
 `filter(coupon=CouponCode("SPRING", 10))` and `filter(coupon="SPRING-10")` find
 the order.
 
-A class outside the legal field types needs both options. Protean raises
-`IncorrectUsageError` when a field declares one of them alone, declares either
-one on a legal field type, or combines them with `choices` or `identifier=True`.
+The class needs both options. Protean raises `IncorrectUsageError` when a field
+declares one of them alone, declares either one on a legal field type, or
+combines them with `choices` or `identifier=True`. A
+[Pydantic type](defining-fields.md#legal-field-types), such as `HttpUrl`, stays
+refused with both options. So does an Enum whose values are not all `str` or all
+`int`.
 
 ### Converter
 
 Protean calls the converter with a value that is not an instance of the class.
-An instance passes through unchanged, and an optional field keeps `None`.
+An instance passes through unchanged. The converter never receives `None`: a
+`CouponCode | None` field keeps it, and a `CouponCode` field raises
+`ValidationError`.
 
 - **Refused value:** raise `ValueError` in the converter. Protean raises
   `ValidationError` with the message under the field's name. It does the same
@@ -50,10 +55,11 @@ An instance passes through unchanged, and an optional field keeps `None`.
 - **`TypeError`:** Protean does not catch a `TypeError` from the converter.
 - **Stored value:** Protean also calls the converter when it loads a record or
   reads an event, so the converter accepts what the serializer returns. A
-  database returns the stored type, such as a `date`. An event holds the
-  [JSON form](simple-fields.md#json-forms), such as `"2026-01-31"`. When the two
-  forms differ, as they do for `date`, `datetime` and `Decimal`, the converter
-  accepts both.
+  database returns the stored type, such as a `date`, or its
+  [JSON form](simple-fields.md#json-forms), such as `"2026-01-31"`. The memory
+  database returns a `UUID` as text. An event always holds the JSON form. The
+  two forms differ for `Decimal`, `date`, `datetime`, `time`, `timedelta`,
+  `bytes` and `UUID`. A converter for one of these types accepts both forms.
 
 ### Serializer
 

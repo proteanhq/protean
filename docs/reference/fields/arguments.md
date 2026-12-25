@@ -614,10 +614,10 @@ class Product(Aggregate):
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal`, and a class whose serializer returns one of them |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
-| `converter`, `serializer` | A class outside the [legal field types](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
+| `converter`, `serializer` | A [plain class](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
 | `default`, `default_factory`, `unique`, `identifier` | Any type except a child entity, which takes the narrower set below |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
-| [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |
+| [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer` |
 
 Protean compares the type exactly for each keyword with a listed type, so it
 refuses a subclass of that type. `transitions` fits any Enum class. A `bool`
