@@ -18,6 +18,7 @@ from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import String, field, ir_mapping
 from protean.ir.builder import IRBuilder
+from protean.ir.shared_types import resolve_shared_types
 from protean.utils.globals import current_domain
 from protean.utils.reflection import declared_fields, id_field
 
@@ -142,14 +143,16 @@ class TestOrderIdentifier:
         test_domain.register(order_cls)
         test_domain.register(PlainOrder)
         test_domain.init(traverse=False)
-        ir = IRBuilder(test_domain).build()
+        ir = resolve_shared_types(IRBuilder(test_domain).build())
         entries = {
             cluster["aggregate"]["name"]: cluster["aggregate"]["fields"]["order_id"]
             for cluster in ir["clusters"].values()
         }
         shared, plain = entries["Order"], entries["PlainOrder"]
-        assert shared["type"] == plain["type"] == "String"
-        assert shared["max_length"] == plain["max_length"] == 8
+        assert shared.pop("shared_type").endswith(".OrderId")
+        assert plain["type"] == "String"
+        assert plain["max_length"] == 8
+        assert shared == plain
 
 
 class TestBareSharedType:

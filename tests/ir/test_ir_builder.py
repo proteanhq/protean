@@ -1,17 +1,24 @@
 import json
+from typing import Annotated
 
 import pytest
 
 from protean import (
     Aggregate,
+    Command,
     Domain,
+    Entity,
     Event,
     EventHandler,
+    Index,
     ProcessManager,
+    Projection,
     ValueObject,
     handle,
 )
 from protean.core.aggregate import apply
+from protean.exceptions import IncorrectUsageError
+from protean.fields import auto, field
 from protean.fields.simple import Float, Identifier, String
 from protean.ir import SCHEMA_VERSION
 from protean.ir.builder import IRBuilder
@@ -22,6 +29,9 @@ from protean.ir.constants import (
     canonical_ir_json,
 )
 from protean.ir.diff import diff_ir
+from tests.ir.elements import build_cluster_test_domain
+from tests.ir.support import shared_order_id
+from tests.ir.support import shared_types as shared
 
 
 @pytest.mark.no_test_domain
@@ -437,3 +447,189 @@ class TestValueObjectClusterMapping:
             ]
         finally:
             domain.close()
+
+
+def _short_code():
+    type Clash = Annotated[str, field(max_length=5)]
+    return Clash
+
+
+def _long_code():
+    type Clash = Annotated[str, field(max_length=9)]
+    return Clash
+
+
+def _aggregate_fqns(ir: dict) -> dict[str, str]:
+    return {
+        cluster["aggregate"]["name"]: name for name, cluster in ir["clusters"].items()
+    }
+
+
+@pytest.mark.no_test_domain
+class TestSharedTypesSection:
+    def test_every_element_kind_shares_one_entry(self):
+        class Order(Aggregate):
+            contact: shared.Email
+
+        class Line(Entity):
+            contact: shared.Email
+
+        class Card(ValueObject):
+            contact: shared.Email
+
+        class PlaceOrder(Command):
+            contact: shared.Email
+
+        class OrderPlaced(Event):
+            contact: shared.Email
+
+        class OrderSummary(Projection):
+            summary_id: str = field(identifier=True, max_length=36)
+            contact: shared.Email
+
+        placed = {"part_of": Order}
+        ir = shared.build_ir(
+            Order,
+            (Line, placed),
+            (Card, placed),
+            (PlaceOrder, placed),
+            (OrderPlaced, placed),
+            OrderSummary,
+        )
+        name = shared.fqn(shared.Email)
+        assert ir["shared_types"] == {
+            name: {
+                "description": "Contact address",
+                "max_length": 254,
+                "name": "Email",
+                "targets": [],
+                "type": "String",
+            }
+        }
+        (cluster,) = ir["clusters"].values()
+        elements = [cluster["aggregate"]]
+        for section in ("entities", "value_objects", "commands", "events"):
+            elements.extend(cluster[section].values())
+        elements.extend(
+            projection["projection"] for projection in ir["projections"].values()
+        )
+        assert len(elements) == 6
+        for element in elements:
+            assert element["fields"]["contact"]["shared_type"] == name
+
+    def test_two_modules_can_each_declare_the_same_name(self):
+        class Order(Aggregate):
+            order_id: shared.OrderId = field(identifier=True)
+            legacy_id: shared_order_id.OrderId
+
+        section = shared.build_ir(Order)["shared_types"]
+        assert {
+            name: (entry["name"], entry["max_length"])
+            for name, entry in section.items()
+        } == {
+            "tests.ir.support.shared_types.OrderId": ("OrderId", 8),
+            "tests.ir.support.shared_order_id.OrderId": ("OrderId", 12),
+        }
+
+    def test_two_different_types_with_one_qualified_name_raise(self):
+        short, long = _short_code(), _long_code()
+
+        class Order(Aggregate):
+            first: short
+            second: long
+
+        with pytest.raises(IncorrectUsageError, match="`Clash`"):
+            shared.build_ir(Order)
+
+    def test_two_equal_types_with_one_qualified_name_share_an_entry(self):
+        first_code, second_code = _short_code(), _short_code()
+        assert first_code is not second_code
+
+        class Order(Aggregate):
+            first: first_code
+            second: second_code
+
+        assert list(shared.build_ir(Order)["shared_types"]) == [shared.fqn(first_code)]
+
+    def test_targets_lists_each_aggregate_keyed_by_the_type(self):
+        class OrderPayment(Aggregate):
+            order_id: shared.BareId = auto(identifier=True)
+
+        class Order(Aggregate):
+            order_id: shared.BareId = auto(identifier=True)
+
+        ir = shared.build_ir(OrderPayment, Order)
+        fqns = _aggregate_fqns(ir)
+        assert ir["shared_types"][shared.fqn(shared.BareId)]["targets"] == [
+            fqns["Order"],
+            fqns["OrderPayment"],
+        ]
+
+    def test_an_item_type_lists_the_aggregate_keyed_by_it(self):
+        class Customer(Aggregate):
+            customer_id: shared.CustomerId = field(identifier=True)
+
+        class Segment(Aggregate):
+            customer_ids: list[shared.CustomerId]
+
+        ir = shared.build_ir(Customer, Segment)
+        assert ir["shared_types"][shared.fqn(shared.CustomerId)]["targets"] == [
+            _aggregate_fqns(ir)["Customer"]
+        ]
+
+    def test_an_entity_adds_no_target(self):
+        class Order(Aggregate):
+            note: str = field(max_length=5)
+
+        class Line(Entity):
+            line_id: shared.BareId = auto(identifier=True)
+
+        ir = shared.build_ir(Order, (Line, {"part_of": Order}))
+        assert ir["shared_types"][shared.fqn(shared.BareId)]["targets"] == []
+
+    def test_a_chain_adds_the_target_to_the_type_the_identifier_names(self):
+        class Order(Aggregate):
+            order_id: shared.WorkOrderId = auto(identifier=True)
+
+        ir = shared.build_ir(Order)
+        assert ir["shared_types"] == {
+            shared.fqn(shared.BareId): {
+                "name": "BareId",
+                "targets": [],
+                "type": "String",
+            },
+            shared.fqn(shared.WorkOrderId): {
+                "max_length": 36,
+                "name": "WorkOrderId",
+                "shared_type": shared.fqn(shared.BareId),
+                "targets": [_aggregate_fqns(ir)["Order"]],
+            },
+        }
+
+    def test_an_indexed_field_takes_the_length_of_its_shared_type(self):
+        class Order(Aggregate):
+            code: shared.Code
+            note: shared.Tags
+
+        ir = shared.build_ir((Order, {"indexes": [Index("code")]}))
+        assert ir["shared_types"][shared.fqn(shared.Code)]["max_length"] == 20
+        assert "UNBOUNDED_INDEXED_STRING" not in {d["code"] for d in ir["diagnostics"]}
+
+    def test_a_diagnostic_reads_the_type_of_the_shared_type(self):
+        class Order(Aggregate):
+            payload: shared.Payload
+
+        ir = shared.build_ir((Order, {"indexes": [Index("payload")]}))
+        findings = [
+            d for d in ir["diagnostics"] if d["code"] == "UNBOUNDED_INDEXED_STRING"
+        ]
+        assert len(findings) == 1
+        assert "payload" in findings[0]["message"]
+
+    def test_a_domain_with_no_shared_type_keeps_its_checksum(self):
+        ir = IRBuilder(build_cluster_test_domain()).build()
+        assert "shared_types" not in ir
+        # The checksum of the same domain before the IR had shared types.
+        assert ir["checksum"] == (
+            "sha256:0f3820eda5d53f2212417a0244b8a863fba937e9891133168f2e83093db7a9a5"
+        )

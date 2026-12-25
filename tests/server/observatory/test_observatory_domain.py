@@ -15,6 +15,7 @@ from protean.server.observatory.routes.domain import (
     _build_stats,
     create_domain_router,
 )
+from tests.field.shared_types_deferred import Contact
 from tests.server.observatory.source_structure import js_function_body
 
 
@@ -503,3 +504,21 @@ class TestCreateDomainRouterEdgeCases:
         response = client.get("/api/domain/ir")
         assert response.status_code == 503
         assert response.json()["error"] == "Domain IR unavailable"
+
+
+class TestSharedTypes:
+    def test_the_served_field_carries_the_type_of_its_shared_type(self):
+        domain = Domain(name="Shop")
+        domain.register(Contact)
+        domain.init(traverse=False)
+        try:
+            client = TestClient(Observatory(domains=[domain]).app)
+            response = client.get("/api/domain/ir")
+        finally:
+            domain.close()
+        assert response.status_code == 200
+        (cluster,) = response.json()["clusters"].values()
+        email = cluster["aggregate"]["fields"]["email"]
+        assert email["shared_type"].endswith(".Email")
+        assert email["type"] == "String"
+        assert email["max_length"] == 254

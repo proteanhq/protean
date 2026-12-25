@@ -8,6 +8,7 @@ from typing import Any
 from protean._deprecation import warn_from_registry
 from protean.ir.generators.base import module_path, short_name
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
+from protean.ir.shared_types import resolve_shared_types
 
 _TIMESTAMP = ".google.protobuf.Timestamp"
 
@@ -267,9 +268,12 @@ def generate_proto_schema(
     :func:`field_numbers`. The output is deterministic and sorted.
 
     Args:
-        element: The IR element to emit as the file's main message.
+        element: The IR element to emit as the file's main message. Take it
+            from an IR that ``resolve_shared_types`` returned, because a field
+            with a shared type has no type of its own.
         all_elements: An index from FQN to IR element, used to look up the
-            fields of referenced value objects and entities.
+            fields of referenced value objects and entities. Take these from
+            the same resolved IR.
         import_path: A lookup from a target FQN to the path of the ``.proto``
             file that defines it, relative to the ``schemas/`` root.
 
@@ -427,7 +431,7 @@ def generate_proto_schemas(ir: dict[str, Any]) -> dict[str, str]:
         ValueError: On the same name clashes as :func:`generate_proto_schema`.
     """
     warn_from_registry("generate_proto_schemas", "generate_proto_schemas()")
-    flat = _build_flat_elements(ir)
+    flat = _build_flat_elements(resolve_shared_types(ir))
     return {
         fqn: _generate_proto_schema(element, all_elements=flat, import_path=None)
         for fqn, element in iter_data_elements(flat)

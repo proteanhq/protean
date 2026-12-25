@@ -850,6 +850,7 @@ def emit_model(ir: dict[str, Any], cluster_fqn: str) -> str:
             - A field outside the grammar's types and constraints, an optional
               field, a non-primitive field kind, a hand-set ``min_length``, or a
               field default or choices.
+            - A field whose type, or whose items' type, is a shared type.
             - A shape the grammar has no room for: more than one command or
               authored event, a multi-aggregate or multi-handler projector, or a
               participant name that is not already in the grammar's normal form.

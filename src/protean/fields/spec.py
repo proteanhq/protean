@@ -351,6 +351,11 @@ class FieldSpec:
         self.shared_type: str | None = None
         self.content_shared_type: str | None = None
         self._item_spec: FieldSpec | None = None
+        # The IR names a shared type by its module and lists the field's own
+        # options apart from the shared type's.
+        self._shared_alias: TypeAliasType | None = None
+        self._content_shared_alias: TypeAliasType | None = None
+        self._own_options: Mapping[str, Any] = {}
         self.deprecated = _normalize_deprecated(deprecated)
         self.renamed_from = normalize_field_renamed_from(renamed_from)
 
@@ -3137,10 +3142,17 @@ _COMBINED_OPTIONS = ("validators", "error_messages")
 
 
 class _SharedLevel(NamedTuple):
-    """One shared type in a chain: its name and its ``field()``, if any."""
+    """One shared type in a chain: its ``type`` statement and its ``field()``, if any."""
 
-    name: str
+    alias: TypeAliasType
     declaration: _FieldDeclaration | None
+
+    @property
+    def name(self) -> str:
+        return self.alias.__name__
+
+    def own_options(self) -> dict[str, Any]:
+        return {} if self.declaration is None else self.declaration.options
 
 
 class _SharedUse(NamedTuple):
@@ -3270,7 +3282,7 @@ def _expand_alias(
             # Other metadata stays, so the legal-type check refuses it.
             value = Annotated[(base, *rest)] if rest else base
     value, inner = _expand_position(owner, name, value, (*seen, alias))
-    return value, (*inner, _SharedLevel(alias.__name__, declaration))
+    return value, (*inner, _SharedLevel(alias, declaration))
 
 
 def _refuse_misplaced_field(owner: str, name: str, annotation: Any) -> None:
@@ -3496,16 +3508,52 @@ def _spec_from_shared_use(
 def _name_shared_types(
     cls: type, field_meta: Mapping[str, FieldSpec], uses: Mapping[str, _SharedUse]
 ) -> None:
-    """Record on each field's spec the shared type it uses and its item's shared type."""
+    """Record on each field's spec the shared type it uses, its item's shared type and the options of its own ``field()``."""
     namespace = vars(cls)
     for name, use in uses.items():
         spec = field_meta.get(name)
-        if spec is None or isinstance(namespace.get(name), FieldSpec):
+        value = namespace.get(name)
+        if spec is None or isinstance(value, FieldSpec):
             continue
+        if isinstance(value, _FieldDeclaration):
+            spec._own_options = value.options
         if use.levels:
             spec.shared_type = use.levels[-1].name
+            spec._shared_alias = use.levels[-1].alias
         if use.item_levels:
             spec.content_shared_type = use.item_levels[-1].name
+            spec._content_shared_alias = use.item_levels[-1].alias
+
+
+class SharedTypeParts(NamedTuple):
+    """What one ``type`` statement declares.
+
+    ``spec`` holds the base type and the options of the statement's own
+    ``field()``, which ``own_options`` names. ``inner`` is the shared type the
+    statement is built from. ``item`` is the shared type of each item, when the
+    statement itself names the collection.
+    """
+
+    spec: FieldSpec
+    own_options: frozenset[str]
+    inner: TypeAliasType | None
+    item: TypeAliasType | None
+
+
+def read_shared_type(alias: TypeAliasType) -> SharedTypeParts:
+    """Return the base type, the options and the inner shared types of a ``type`` statement a field uses."""
+    # A shared type's name can start with an underscore, which a field name
+    # cannot, so the spec's checks see a fixed field name.
+    owner, name = alias.__name__, "value"
+    base, use = _expand_field_type(owner, name, alias)
+    assert use is not None, f"`{owner}` is not a shared type a field can use"
+    options = use.levels[-1].own_options()
+    spec = _spec_from_declaration(
+        owner, name, _FieldDeclaration(_UNSET, None, options), base
+    )
+    inner = use.levels[-2].alias if len(use.levels) > 1 else None
+    item = use.item_levels[-1].alias if use.item_levels and inner is None else None
+    return SharedTypeParts(spec, frozenset(options), inner, item)
 
 
 # ``TypeAdapter`` reads only a field's constraints. Given these model-field

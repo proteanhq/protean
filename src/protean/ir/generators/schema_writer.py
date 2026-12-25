@@ -18,6 +18,7 @@ from protean.ir.generators.schema import (
     generate_element_schema,
     iter_data_elements,
 )
+from protean.ir.shared_types import resolve_shared_types
 
 
 def _serialize_json(schema: Any) -> str:
@@ -299,6 +300,9 @@ def write_schemas(
             f"Unknown schema format {fmt!r}; expected one of {sorted(_FORMATS)}."
         )
 
+    # The IR resolves first, so an IR that names a missing shared type leaves
+    # the files of the last run in place.
+    ir = resolve_shared_types(ir)
     schemas_dir = _reset_schemas_dir(output_dir)
     return sorted(_write_format(ir, schemas_dir, fmt))
 
@@ -323,6 +327,7 @@ def write_all_schemas(
     Raises:
         ValueError: When two elements map to the same schema file.
     """
+    ir = resolve_shared_types(ir)
     schemas_dir = _reset_schemas_dir(output_dir)
 
     written: list[Path] = []
@@ -339,6 +344,7 @@ def _write_format(
     """Write each data element's schema in ``fmt`` under ``schemas_dir``, and return the paths unsorted.
 
     The caller clears ``schemas_dir``, so several formats can share one tree.
+    The caller also resolves the shared types of ``ir``.
     """
     ext, generate_one, serialize = _FORMATS[fmt]
 

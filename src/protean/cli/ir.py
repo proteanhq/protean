@@ -533,6 +533,11 @@ def _print_element_sections(result: dict[str, Any]) -> None:
         print("\n[bold]Value Objects[/bold]")
         _print_section_changes(value_objects)
 
+    shared_types = result.get("shared_types", {})
+    if shared_types:
+        print("\n[bold]Shared Types[/bold]")
+        _print_section_changes(shared_types)
+
     flows = result.get("flows", {})
     if flows:
         print("\n[bold]Flows[/bold]")
@@ -624,6 +629,11 @@ def _print_element_changes(
         _print_element_changes(changes["aggregate"], indent + 2)
 
     _print_field_changes(changes.get("fields") or {}, pad)
+
+    # A shared type's entry is flat, so its diff names the keys directly.
+    for key, vals in sorted(changes.get("changed", {}).items()):
+        left, right = escape(str(vals["left"])), escape(str(vals["right"]))
+        print(f"{pad}[yellow]~ {key}: {left} → {right}[/yellow]")
 
     options = changes.get("options", {})
     for key, vals in sorted(options.get("changed", {}).items()):

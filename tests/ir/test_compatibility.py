@@ -4,6 +4,7 @@ import copy
 
 import pytest
 
+from protean.fields import auto, field
 from protean.ir.diff import (
     CompatibilityChange,
     CompatibilityReport,
@@ -11,6 +12,7 @@ from protean.ir.diff import (
     diff_ir,
 )
 from protean.utils.upcasting import missing_upcaster_source_versions
+from tests.ir.support import shared_types as shared
 
 # These helpers follow the conventions of test_diff.py.
 
@@ -3191,3 +3193,38 @@ class TestVerdictMatchesFastavro:
         }
         assert _run(self._agg(old), self._agg(new)).avro_verdict == "FORWARD"
         assert self._resolves(old, new, {"a": "x"}) is False
+
+
+@pytest.mark.no_test_domain
+class TestSharedTypeMoves:
+    @pytest.mark.parametrize(
+        "bare, moved",
+        [
+            (
+                (str, lambda: field(max_length=8)),
+                (shared.OrderId, None),
+            ),
+            (
+                (str, lambda: auto(identifier=True)),
+                (shared.BareId, lambda: auto(identifier=True)),
+            ),
+        ],
+        ids=["bounded text", "auto identifier"],
+    )
+    def test_a_move_between_equal_forms_is_not_breaking(self, bare, moved):
+        left, right = shared.order_ir(*bare), shared.order_ir(*moved)
+        assert "shared_type" in shared.value_field(right)
+        for old, new in ((left, right), (right, left)):
+            report = _run(old, new)
+            assert report.is_breaking is False
+            assert report.breaking_changes == []
+
+    def test_a_base_type_change_inside_the_shared_type_is_breaking(self):
+        left = shared.order_ir(shared.OrderId)
+        right = copy.deepcopy(left)
+        entry = right["shared_types"][shared.fqn(shared.OrderId)]
+        entry["type"] = "Integer"
+        del entry["max_length"]
+        report = _run(left, right)
+        assert report.is_breaking is True
+        assert any("value" in change.message for change in report.breaking_changes)

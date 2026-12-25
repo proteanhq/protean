@@ -97,6 +97,7 @@ baseline against the current schema to clear it.
 | `diagnostics` | Builder warnings and errors | Informational, IR is valid regardless |
 | `enrichers` | Registered aggregate, command and event enrichers | `Domain.register_*_enricher()` |
 | `upcasters` | Registered upcaster edges, by event class name | the `Upcaster` class statement |
+| `shared_types` | Field types that a `type` statement names, each listed once | The `type` statements that the fields of registered elements use |
 | `value_objects` | Value objects that no cluster places | Registered value objects outside every cluster, except abstract and internal ones |
 
 ### Top-Level Metadata
@@ -110,6 +111,7 @@ baseline against the current schema to clear it.
 | `contracts` | object | no | Omitted when no published events |
 | `enrichers` | object | no | Omitted when the domain registers no enrichers |
 | `upcasters` | object | no | Omitted when the domain registers no upcasters |
+| `shared_types` | object | no | Omitted when no field uses a shared type |
 | `value_objects` | object | no | Omitted when every value object that is neither abstract nor internal has a cluster |
 | `diagnostics` | list | yes | May be empty `[]` |
 
@@ -459,7 +461,8 @@ All possible keys (no single field has all of them):
 | Attribute | Description |
 |-----------|-------------|
 | `kind` | Field kind discriminator (always present) |
-| `type` | IR type name (present on `standard` and `auto` fields, omitted on associations and value-object fields) |
+| `type` | IR type name (present on `standard` and `auto` fields, omitted on associations, on value-object fields and on a field whose shared type supplies it) |
+| `shared_type` | FQN of the [shared type](#shared-types) the field is annotated with. The field then leaves out each key that the shared type supplies, such as `type`, `target` or `max_length` (added in v0.5.0) |
 | `required` | Must have a value after construction |
 | `nullable` | `true` on a field that accepts `None`. A field that rejects `None` leaves the key out, and the schema rejects `false`. A `has_many` or `reference` entry never carries the key, although a reference holds `None` until its child is attached (added in v0.5.0) |
 | `identifier` | Marks the identity field |
@@ -484,6 +487,7 @@ All possible keys (no single field has all of them):
 | `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. An item or value type the IR has no type name for gives its Python name, such as `dict` or `Any`. On a value-object collection, the short name of the value object, with its FQN in `target`. When the item type accepts `None`, `content_type` names it with `None` removed |
 | `content_nullable` | `true` on a collection whose item or value annotation accepts `None`, such as <code>list[str &#124; None]</code> (added in v0.5.0) |
 | `content_choices`, `content_enum_type` | The sorted values and the FQN of an `Enum` item or value type, such as `list[Size]` or `dict[str, Size]` (added in v0.5.0) |
+| `content_shared_type` | FQN of the [shared type](#shared-types) of a collection's items or values, such as `CustomerId` in `list[CustomerId]`. The key sits beside `content_type` (added in v0.5.0) |
 | `transitions` | Map of each value to the values it may change to, on a field declared with `Status(...)` and `transitions` |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
@@ -857,6 +861,80 @@ set to `null`:
 
 ---
 
+## Shared Types
+
+A shared type is a field type that a `type` statement names, such as
+`type OrderId = Annotated[str, field(max_length=8)]`. The `shared_types` section
+lists each shared type that a field of a registered element uses. The key is the
+FQN of the shared type: its module, then its name. The section was added in
+v0.5.0.
+
+```json
+{
+  "shared_types": {
+    "ecommerce.ordering.OrderId": {
+      "max_length": 8,
+      "name": "OrderId",
+      "targets": ["ecommerce.ordering.Order"],
+      "type": "String"
+    }
+  }
+}
+```
+
+Each entry has these keys:
+
+| Key | Description |
+|-----|-------------|
+| `name` | The name in the `type` statement |
+| `targets` | Sorted FQNs of the aggregates whose identifier field is annotated with this shared type. The list is empty when there are none. An entity adds no target |
+| `type`, `target`, `content_type`, `enum_type` and the other type keys | The keys that a field of the same base type records |
+| `max_length`, `description`, `validators` and the other options | The options that the shared type's own `field()` sets |
+| `shared_type` | FQN of the inner shared type, on a shared type built from another one. The entry then holds only the options of its own `field()` |
+| `content_shared_type` | FQN of the shared type of the items, on a collection |
+
+A field annotated with a shared type names it in `shared_type`:
+
+```json
+"order_id": {
+  "kind": "standard",
+  "min_length": 1,
+  "required": true,
+  "shared_type": "ecommerce.ordering.OrderId"
+}
+```
+
+- The field records `kind`, `shared_type`, the options its own declaration
+  writes, and the keys that depend on the declaration: `nullable`, `required`,
+  `default`, `auto_generated`, the `max_length` of a generated identifier, and
+  the `min_length` of a required string or collection
+- A field of kind `auto` keeps `"type": "Auto"`
+- A plain assignment (`CustomerId = str`) gives the type no name, so a field
+  annotated with it records no `shared_type`
+- A field declared with a field function, such as `String()`, records no
+  `shared_type`. The fields of a fact event record none either
+- Building the IR raises `IncorrectUsageError` when two `type` statements with
+  the same FQN give different entries
+
+### Resolving a field
+
+A consumer that needs a field's type or options reads the field together with
+its shared type. `resolve_shared_types()` in `protean.ir.shared_types` returns a
+copy of an IR in which each field carries both. It combines them in this order:
+
+1. It starts from the innermost shared type and adds each outer one, then the
+   field.
+2. It joins the `validators` lists, with the inner type's validators first.
+3. It merges `error_messages` by key. The outer text wins.
+4. For any other key, the outer value wins.
+
+The function leaves `content_shared_type` as written. To read the options of an
+item, look up that name in `shared_types`. The function raises `ValueError` when
+the section does not hold a name. Pass each IR once, because a second pass
+repeats the shared validators.
+
+---
+
 ## Elements Index
 
 A flat lookup table mapping element types to sorted FQN lists:
@@ -1009,6 +1087,7 @@ Two reference IR documents are included in the package at
   and a diagnostic warning for an unhandled event.
 
 - **Ordering** (`ordering-ir.json`): An e-commerce domain with two aggregates
-  (`Order` and `Payment`), demonstrating entities, value objects, fact events,
+  (`Order` and `Payment`), demonstrating entities, value objects, a shared
+  identity type, fact events,
   a cross-aggregate process manager, projections with queries, and an external
   subscriber.

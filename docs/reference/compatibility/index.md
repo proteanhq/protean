@@ -175,6 +175,24 @@ precision and stops accepting `None` gets only the safe
 `field_precision_widened`, although a stored `None` no longer loads. The Avro verdict is `BACKWARD` for
 `field_made_nullable` and `FORWARD` for `field_made_non_nullable`.
 
+### Fields that use a shared type
+
+The check compares a field that uses a
+[shared type](../ir-specification.md#shared-types) by the type and options that
+the shared type and the field give together. So a move between a bare type and a
+shared type with the same type and options is safe. For example, take
+`type OrderId = Annotated[str, field(max_length=8)]`. The declarations
+`order_id: OrderId` and `order_id: str = field(max_length=8)` compare as equal.
+
+A change inside a shared type is classified on each field annotated with that
+type. When `OrderId` changes from `str` to `int`, each `order_id: OrderId` field
+reports a breaking `field_type_changed`.
+
+The check does not compare the options of a collection's item type. When
+`CustomerId` gets a longer `max_length`, a `customer_ids: list[CustomerId]` field
+reports no change. `protean ir diff` still lists `CustomerId` under
+`Shared Types`.
+
 ### Comparing with an older IR
 
 An IR before schema v0.5.0 holds no stored names and does not record whether a
