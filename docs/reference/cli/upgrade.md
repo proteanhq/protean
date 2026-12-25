@@ -544,8 +544,8 @@ such field raises when Protean builds it. A value object from
 - The child's `Reference` to its parent has a name other than the parent's class
   name in snake case, or stores its link under a name the parent does not read.
 - The link is the child's own identifier, or a base class of the child declares it.
-- The class body of the child reads the name of the link or of the parent object,
-  as `other = order_id` does.
+- The child declares the link or the parent object, and another statement of its
+  class body reads that name, as `other = order_id` does.
 - A `Reference` of the child to another aggregate stores its identifier under the
   name of the link or of the parent object.
 - Another statement of the child, such as a method, has the name of the link or of
@@ -567,7 +567,8 @@ such field raises when Protean builds it. A value object from
   the `indexes`. A name in `include=` or `where=` counts too. The command reads the
   indexes of the class that holds the `Reference`, and those of each project class
   that extends it.
-- A `Reference` sets `choices`, `renamed_from`, or a `default` other than `None`.
+- A `Reference` to another aggregate sets `choices`, `renamed_from`, or a `default`
+  other than `None`.
 - A `Reference` that becomes a `str` has `unique=True`, or its link is a key
   column of an `Index`. Write `field(max_length=...)` by hand and choose the length.
 - The source does not settle the type of the target's identifier.

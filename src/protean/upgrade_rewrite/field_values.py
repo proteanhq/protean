@@ -365,7 +365,7 @@ class FieldReader:
 
 
 def _combine(readings: Iterable[Reading]) -> Reading:
-    """Return ``NO_FIELD`` when each of ``readings`` is one, and the field when there is only one."""
+    """Return ``NO_FIELD`` when each of ``readings`` is one, a lone reading as it is, else ``UNSETTLED``."""
     found = list(readings)
     if all(each is Other.NO_FIELD for each in found):
         return Other.NO_FIELD
