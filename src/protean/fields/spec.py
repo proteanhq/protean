@@ -5091,7 +5091,8 @@ def _read_text(adapter: TypeAdapter[Any], v: Any) -> Any:
 def _enum_member(enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any) -> Any:
     """Return the member of ``enum_cls`` that ``v`` gives, or ``v`` when it gives none.
 
-    ``v`` is a member, a member's value, or for an ``IntEnum`` the text of a value.
+    ``v`` is a member, a member's value, or the text of a value when ``enum_cls``
+    subclasses ``int``.
     """
     if isinstance(v, enum_cls):
         return v
@@ -5099,16 +5100,6 @@ def _enum_member(enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any) -> Any
         return enum_cls(v)
     except ValueError:
         return _read_text(adapter, v)
-
-
-def _uuid_from_text(v: Any) -> Any:
-    """Return the ``UUID`` that ``v`` spells, or ``v`` when it is no UUID text."""
-    if isinstance(v, str):
-        try:
-            return UUID(v)
-        except ValueError:
-            return v
-    return v
 
 
 def _base64_reader(python_type: Any) -> Callable[[Any], Any] | None:
@@ -5195,7 +5186,7 @@ _CHOICE_READERS: dict[type, Callable[[Any], Any]] = {
     _dt.timedelta: functools.partial(_read_text, TypeAdapter(_dt.timedelta)),
     decimal.Decimal: functools.partial(_read_text, TypeAdapter(decimal.Decimal)),
     _dt.datetime: _parse_utc_datetime,
-    UUID: _uuid_from_text,
+    UUID: functools.partial(_read_text, TypeAdapter(UUID)),
     bytes: _decode_base64,
 }
 

@@ -3,6 +3,7 @@ import json
 from decimal import Decimal
 from enum import Enum, IntEnum, StrEnum
 from typing import Any, Literal, NewType
+from uuid import UUID
 
 import pytest
 
@@ -557,7 +558,12 @@ class Level(IntEnum):
     HIGH = 2
 
 
-class TestChoicesReadTheTextOfANumberFlagOrIntEnum:
+class Rank(int, Enum):
+    FIRST = 1
+    SECOND = 2
+
+
+class TestChoicesReadTheTextThatThePlainFieldReads:
     @pytest.mark.parametrize(
         ("annotation", "choices", "text", "expected"),
         [
@@ -568,6 +574,8 @@ class TestChoicesReadTheTextOfANumberFlagOrIntEnum:
             (float, [0.5, 2.0], "2", 2.0),
             (bool, [True], "true", True),
             (Level, [Level.LOW, Level.HIGH], "2", Level.HIGH),
+            (Rank, [Rank.FIRST, Rank.SECOND], "2", Rank.SECOND),
+            (UUID, [UUID(int=1)], UUID(int=1).hex, UUID(int=1)),
         ],
     )
     def test_the_source_and_its_projection_hold_the_declared_choice(
@@ -593,6 +601,8 @@ class TestChoicesReadTheTextOfANumberFlagOrIntEnum:
             (bool, [True], "maybe"),
             (Level, [Level.LOW], "2"),
             (Level, [Level.LOW], "low"),
+            # Python's ``UUID()`` reads this text, and a field without choices does not.
+            (UUID, [UUID(int=1)], "-".join(["0000"] * 7 + ["0001"])),
         ],
     )
     def test_text_of_no_choice_raises_on_the_field(
