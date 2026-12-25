@@ -181,6 +181,26 @@ class SourceFile:
 
     # --- edits -----------------------------------------------------------
 
+    def fills_lines(self, node: ast.stmt) -> bool:
+        """Return whether ``node`` shares its lines with nothing but a trailing comment."""
+        line_start, line_end = self.statement_lines(node)
+        after = self.text[self.end(node) : line_end].strip()
+        before = self.text[line_start : self.start(node)].strip()
+        return not before and (not after or after.startswith("#"))
+
+    def delete_lines(self, lineno: int, end_lineno: int) -> Edit:
+        """Return the edit that deletes lines ``lineno`` to ``end_lineno``.
+
+        When a blank line or the end of the file follows, the deletion takes the
+        blank lines before it too, so the code around it keeps the blank lines
+        it had before the deleted lines.
+        """
+        first = lineno
+        if not self.line(end_lineno + 1).strip():
+            while first > 1 and not self.line(first - 1).strip():
+                first -= 1
+        return Edit(self.line_start(first), self.line_start(end_lineno + 1), "")
+
     def statement_lines(self, node: ast.stmt) -> tuple[int, int]:
         """Return the offsets of the whole lines that statement ``node`` spans."""
         return self.line_start(node.lineno), self.line_start(node.end_lineno + 1)  # type: ignore[operator]

@@ -1,0 +1,315 @@
+"""Resolve the classes that field declarations name, across the modules of a project."""
+
+from __future__ import annotations
+
+import ast
+import sys
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from protean.upgrade_rewrite.class_form import ModuleContext
+from protean.upgrade_rewrite.elements import Elements
+from protean.upgrade_rewrite.field_names import (
+    bound_arguments,
+    declared_name,
+    field_value,
+    resolve_field,
+    resolve_new,
+)
+from protean.upgrade_rewrite.field_types import class_binds
+from protean.upgrade_rewrite.project import Project
+from protean.upgrade_rewrite.scope import class_bindings, dotted
+from protean.upgrade_rewrite.source import SourceFile
+
+
+@dataclass(frozen=True)
+class ClassRef:
+    """A class statement and the module that holds it."""
+
+    module: ModuleContext = field(compare=False)
+    cls: ast.ClassDef
+
+    @property
+    def name(self) -> str:
+        """Return the name in the class statement."""
+        return self.cls.name
+
+
+@dataclass(frozen=True)
+class IdentifierField:
+    """The identifier of an element class, as its declaration states it."""
+
+    name: str
+    # The attribute that holds the value, which ``referenced_as`` can rename.
+    attribute: str
+    # The field function of the declaration. ``None`` marks the ``id`` that Protean adds.
+    kind: str | None = None
+    arguments: dict[str, ast.expr] = field(default_factory=dict)
+    annotation: ast.expr | None = None
+
+
+IMPLICIT_ID = IdentifierField("id", "id")
+
+
+class ProjectClasses:
+    """Answer which class a name stands for, its element kind and its identifier."""
+
+    def __init__(self, project: Project) -> None:
+        self.project = project
+        self._modules: dict[Path, tuple[ModuleContext, Elements]] = {}
+        self._subclasses: dict[ast.ClassDef, list[ClassRef]] | None = None
+
+    def sources(self) -> list[SourceFile]:
+        """Return each parsed file of the project, the targets included."""
+        found = {source.path.resolve(): source for source in self.project.sources}
+        for path in self.project.targets:
+            source = self.project.parse(path).source
+            if source is not None:
+                found.setdefault(source.path.resolve(), source)
+        return list(found.values())
+
+    def module(self, source: SourceFile) -> ModuleContext:
+        """Return the shared context of the module that ``source`` holds."""
+        return self._context(source)[0]
+
+    def elements(self, module: ModuleContext) -> Elements:
+        """Return the element lookups of ``module``."""
+        return self._context(module.source)[1]
+
+    def _context(self, source: SourceFile) -> tuple[ModuleContext, Elements]:
+        path = source.path.resolve()
+        if path not in self._modules:
+            module = ModuleContext(source, self.project)
+            self._modules[path] = module, Elements(module.scope)
+        return self._modules[path]
+
+    # --- names -----------------------------------------------------------
+
+    def resolve(
+        self, module: ModuleContext, expression: ast.expr, at: ast.AST
+    ) -> ClassRef | None:
+        """Return the class that ``expression`` names at ``at``.
+
+        A bare or dotted name follows its import. A quoted name falls back to the
+        only class of that name in the same domain folder. ``None`` means the
+        source names no class, or a second binding leaves the class open.
+        """
+        quoted = isinstance(expression, ast.Constant)
+        parts = _name_parts(expression)
+        if not parts:
+            return None
+        root = parts[0]
+        if not (quoted and len(parts) > 1) and self._bindings(module, root, at) > 1:
+            return None
+        if _around_binds(module, root, at):
+            return None
+        found = self.elements(module).find(expression, at)
+        if found is not None:
+            ref = ClassRef(self.module(found[0].scope.source), found[1])
+            return ref if self._declared_once(ref) else None
+        if quoted and len(parts) == 1 and root not in module.scope.imported:
+            return self._in_folder(module, root)
+        return None
+
+    def _bindings(self, module: ModuleContext, name: str, at: ast.AST) -> int:
+        """Count the statements that bind ``name`` where ``at`` reads it.
+
+        A call such as ``Order = domain.aggregate(Order)`` binds the same class
+        again, so it does not count.
+        """
+        forms = self.elements(module).forms
+        registering = {
+            form.node
+            for cls, found in forms.items()
+            if cls.name == name
+            for form in found
+        }
+        bound = module.scope.bindings(name, at)
+        return sum(statement not in registering for statement in bound)
+
+    def _declared_once(self, ref: ClassRef) -> bool:
+        return self._bindings(ref.module, ref.name, ref.cls) == 1
+
+    def _in_folder(self, module: ModuleContext, name: str) -> ClassRef | None:
+        """Return the only class called ``name`` in the domain folder of ``module``."""
+        folder = self.project.folder_domains(module.source.path)
+        if not folder:
+            return None
+        found = [
+            ClassRef(self.module(source), statement)
+            for source in self.sources()
+            for statement in source.tree.body
+            if isinstance(statement, ast.ClassDef)
+            and statement.name == name
+            and self.project.folder_domains(source.path) == folder
+        ]
+        return found[0] if len(found) == 1 else None
+
+    # --- the class hierarchy ---------------------------------------------
+
+    def bases(self, ref: ClassRef) -> tuple[list[ClassRef], bool]:
+        """Return the project classes that ``ref`` extends, and whether every other base is known."""
+        found = []
+        settled = True
+        for base in ref.cls.bases:
+            expression = base.value if isinstance(base, ast.Subscript) else base
+            parent = self.resolve(ref.module, expression, ref.cls)
+            if parent is not None:
+                found.append(parent)
+            elif not self._known_base(ref, expression):
+                settled = False
+        return found, settled
+
+    def _known_base(self, ref: ClassRef, base: ast.expr) -> bool:
+        """Return whether ``base`` is a Protean, builtin or standard library class."""
+        parts = dotted(base)
+        if not parts:
+            return False
+        scope = ref.module.scope
+        if scope.is_local(parts[0], ref.cls):
+            origin = scope.local_import(parts[0], ref.cls)
+        elif self.elements(ref.module).bases.short(base) is not None:
+            return True
+        else:
+            module, level = scope.module_of(parts[0])
+            origin = ".".join(module) if module and not level else None
+        top = (origin or "").split(".")[0]
+        return top == "protean" or top in sys.stdlib_module_names
+
+    def ancestors(self, ref: ClassRef) -> list[ClassRef]:
+        """Return each project class that ``ref`` extends, directly or not."""
+        return _closure(ref, lambda each: self.bases(each)[0])
+
+    def descendants(self, ref: ClassRef) -> list[ClassRef]:
+        """Return each project class that extends ``ref``, directly or not."""
+        if self._subclasses is None:
+            self._subclasses = {}
+            for each in self._all_classes():
+                for base in self.bases(each)[0]:
+                    self._subclasses.setdefault(base.cls, []).append(each)
+        subclasses = self._subclasses
+        return _closure(ref, lambda each: subclasses.get(each.cls, []))
+
+    def _all_classes(self) -> Iterator[ClassRef]:
+        for source in self.sources():
+            for node in ast.walk(source.tree):
+                if isinstance(node, ast.ClassDef):
+                    yield ClassRef(self.module(source), node)
+
+    def kind(self, ref: ClassRef) -> str | None:
+        """Return the element kind of ``ref``, or ``None`` when the source states none."""
+        for each in [ref, *self.ancestors(ref)]:
+            elements = self.elements(each.module)
+            kind = elements.kind(each.cls) or elements.called_kind(each.cls)
+            if kind is not None:
+                return kind
+        return None
+
+    def abstract(self, ref: ClassRef) -> bool:
+        """Return whether ``ref`` sets ``abstract``, a value that is not a constant included."""
+        return self.elements(ref.module).sets(ref.cls, "abstract")
+
+    # --- the identifier --------------------------------------------------
+
+    def identifier(self, ref: ClassRef) -> IdentifierField | None:
+        """Return the identifier of ``ref``, from its body or from a project base.
+
+        ``None`` means the source does not settle it, as for two declarations, an
+        option that is not a constant, or a base class outside the project.
+        """
+        own = self._declared_identifiers(ref)
+        if own:
+            return own[0] if len(own) == 1 else None
+        bases, settled = self.bases(ref)
+        if not settled:
+            return None
+        for base in bases:
+            found = self.identifier(base)
+            if found is IMPLICIT_ID:
+                continue
+            # A field on a class with no element kind is a field in one form only.
+            return found if self.kind(base) is not None else None
+        return IMPLICIT_ID
+
+    def _declared_identifiers(self, ref: ClassRef) -> list[IdentifierField | None]:
+        """Return each identifier the class body declares, with ``None`` for an unsettled one."""
+        identifiers: list[IdentifierField | None] = []
+        for statement, _names in class_bindings(ref.cls):
+            found = self._identifier_of(ref.module, statement)
+            if not isinstance(found, bool):
+                identifiers.append(found if statement in ref.cls.body else None)
+        return identifiers
+
+    @staticmethod
+    def _identifier_of(
+        module: ModuleContext, statement: ast.stmt
+    ) -> IdentifierField | bool | None:
+        """Return the identifier ``statement`` declares, ``False`` for none and ``None`` when unsettled."""
+        call = field_value(statement)
+        if not isinstance(call, ast.Call):
+            return False
+        kind = resolve_field(module, call.func) or resolve_new(module, call.func)
+        if kind is None:
+            return False
+        arguments = bound_arguments(kind, call)
+        if arguments is None:
+            return None
+        flag = arguments.get("identifier")
+        if flag is None or is_false(flag):
+            return False
+        name = declared_name(statement)
+        stored = literal_name(arguments.get("referenced_as"))
+        if not (isinstance(flag, ast.Constant) and flag.value is True):
+            return None
+        if name is None or stored is None:
+            return None
+        annotation = (
+            statement.annotation if isinstance(statement, ast.AnnAssign) else None
+        )
+        return IdentifierField(name, stored or name, kind, arguments, annotation)
+
+
+def is_false(expression: ast.expr) -> bool:
+    """Return whether ``expression`` is the constant ``False`` or ``None``."""
+    return isinstance(expression, ast.Constant) and expression.value in (False, None)
+
+
+def literal_name(expression: ast.expr | None) -> str | None:
+    """Return the text of a string literal, ``""`` for an absent or ``None`` one, and ``None`` otherwise."""
+    if expression is None:
+        return ""
+    if not isinstance(expression, ast.Constant):
+        return None
+    if expression.value is None:
+        return ""
+    return expression.value if isinstance(expression.value, str) else None
+
+
+def _name_parts(expression: ast.expr) -> list[str]:
+    """Return the parts of a dotted or quoted class name."""
+    if isinstance(expression, ast.Constant):
+        value = expression.value
+        parts = value.split(".") if isinstance(value, str) else []
+        return parts if all(part.isidentifier() for part in parts) else []
+    return dotted(expression)
+
+
+def _around_binds(module: ModuleContext, name: str, at: ast.AST) -> bool:
+    """Return whether the class body at ``at`` binds ``name``, which an annotation would then read."""
+    cls = module.source.parents.get(at)
+    return isinstance(cls, ast.ClassDef) and class_binds(cls, name)
+
+
+def _closure(
+    ref: ClassRef, following: Callable[[ClassRef], list[ClassRef]]
+) -> list[ClassRef]:
+    """Return each class that repeated calls of ``following`` reach from ``ref``."""
+    found: list[ClassRef] = []
+    waiting = list(following(ref))
+    while waiting:
+        each = waiting.pop(0)
+        if each != ref and each not in found:
+            found.append(each)
+            waiting.extend(following(each))
+    return found

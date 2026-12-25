@@ -10,8 +10,8 @@
 - a `register_database_model()` call
 - a `Base*` name, such as `BaseAggregate`
 - a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`,
-  `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto` or
-  `Identifier`
+  `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto`,
+  `Identifier`, `ValueObject`, `HasMany`, `HasOne` or `Reference`
 
 The command reads the source and imports none of it, so it runs on code that
 no longer loads.
@@ -102,10 +102,11 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   `Domain(...)`, the rewrite removed the last use of the name, and the module's
   `__all__` does not list it. An import of a name that the module re-exports
   from another module stays.
-- **The `ValueObject` field:** in a module where the rewrite adds the
-  `ValueObject` base, an import of the `ValueObject` field from
-  `protean.fields` or `protean.fields.embedded` becomes an import of
-  `ValueObjectField`, so the name `ValueObject` stays free for the base.
+- **The `ValueObject` field:** the rewrite adds the `ValueObject` base to a
+  module that also imports the `ValueObject` field. When a call of the field
+  stays, or `__all__` lists the name, the import binds the field as
+  `ValueObjectField`. The name `ValueObject` stays free for the base. When no
+  use of the field is left, the command removes its import.
 
 The command keeps every other line byte for byte, with these exceptions:
 
@@ -121,7 +122,9 @@ The command keeps every other line byte for byte, with these exceptions:
 ## Field declarations
 
 The field pass rewrites a call that a module imports from `protean.fields`,
-`protean.fields.basic`, `protean.fields.simple` or `protean.fields.containers`.
+`protean.fields.association`, `protean.fields.basic`,
+`protean.fields.containers`, `protean.fields.embedded` or
+`protean.fields.simple`.
 It recognizes an alias and a call through the imported `protean.fields` module.
 A same-named class of your application does not match, and neither does a name
 that the class body binds again.
@@ -175,7 +178,7 @@ an alias. It removes each field-function import that has no use left and that
 class-body name rebinds, or the pass adds the needed import. Comments and line
 endings outside a rewritten statement stay as they were.
 
-`OLD_FIELD_FUNCTION` shows the exact new statement. The pass leaves the call
+`OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. The pass leaves the call
 unchanged and explains the manual fix in these cases:
 
 - The call sits outside a class field statement, where it needs a shared field
@@ -184,7 +187,9 @@ unchanged and explains the manual fix in these cases:
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both `default=` and a non-`None` `default_factory=`.
-- The call uses `referenced_as`.
+- The call uses `referenced_as`. The rules in
+  [Value objects, children and references](#value-objects-children-and-references)
+  cover it on `HasMany`, `HasOne` and `Reference`.
 - The call uses an option that `field()` does not declare. The rules in
   [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and
   `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and
@@ -192,11 +197,11 @@ unchanged and explains the manual fix in these cases:
 - The `required` value is not one of the constants `True`, `False` and `None`.
 - A `List` call declares `Status` as its item type. The call needs a shared
   field type.
-- Another item type has options or has no supported annotation. A value
-  object, an association, a custom field, or `List(content_type=list)` needs a
-  shared field type.
-- A `Dict` call declares `value_type`. Choose `dict[str, Any]` or a shared
-  value-object type by hand.
+- Another item type has options or has no supported annotation. An
+  association, a custom field, or `List(content_type=list)` needs a shared
+  field type.
+- A `Dict` call declares a `value_type` other than a value object. Choose
+  `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
 - A required `String`, `Text` or `Identifier` has the default `""`, which the old
   field refuses. Remove `default=` or `required=True`.
@@ -364,6 +369,153 @@ before it writes a file.
 - The value of `identifier`, `increment`, `auto_now` or `auto_now_add` is not one
   of the constants `True`, `False` and `None`.
 
+## Value objects, children and references
+
+The annotation names the value object or the child entity. A `Reference` to
+another aggregate becomes a plain field that holds the identifier.
+
+```python
+# fragment
+# Before
+class Order(Aggregate):
+    address = ValueObject(Address)
+    items = HasMany(OrderItem)
+    shipment = HasOne("Shipment")
+    buyer = Reference(Customer)
+
+
+class OrderItem(Entity, part_of=Order):
+    order = Reference(Order)
+    sku = String(max_length=20)
+
+
+# After
+class Order(Aggregate):
+    address: Address | None = None
+    items: list[OrderItem] = field(default_factory=list)
+    shipment: "Shipment | None" = None
+    buyer_id: str | None = None
+
+
+class OrderItem(Entity, part_of=Order):
+    sku: str | None = field(max_length=20, default=None)
+```
+
+| Old field | New field |
+|-----------|-----------|
+| `ValueObject(Address)` | `Address \| None = None` |
+| `ValueObject(Address, required=True)` | `Address` |
+| `List(content_type=ValueObject(Address))` or `List(ValueObject(Address))` | `list[Address] = field(default_factory=list)` |
+| `List(ValueObject(Address), required=True)` | `list[Address]` |
+| `Dict(value_type=ValueObject(Address))` or `Dict(ValueObject(Address))` | `dict[str, Address] = field(default_factory=dict)` |
+| `Dict(ValueObject(Address), required=True)` | `dict[str, Address]` |
+| `HasMany(OrderItem)` | `list[OrderItem] = field(default_factory=list)` |
+| `HasOne(Shipment)` | `Shipment \| None = None` |
+| `Reference(Customer)`, on a class that is not a child of `Customer` | `str \| None = None`, under the name of the stored link |
+| `Reference(Customer, required=True)`, on a class that is not a child of `Customer` | `str`, under the name of the stored link |
+
+A quoted class name stays quoted. An optional one takes `None` inside the
+quotes, as in `"Shipment | None"`.
+
+The command resolves a bare name through the module's own classes and its
+imports. It resolves a quoted name the same way first. A quoted name with no
+import then resolves to the only class of that name in the same domain's folder.
+
+The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, because
+Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
+and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options too,
+and the new field applies them.
+
+### The link of a child
+
+Each child stores its parent's identifier in a link. The new form names the link
+`<parent>_id`, with the parent's class name in snake case. The old form names it
+after the parent's identifier, such as `book_isbn`. The pass writes `via=` where
+the two names differ, so the stored column keeps its name:
+
+```python
+# fragment
+# Before
+class Book(Aggregate):
+    isbn = String(identifier=True, max_length=13)
+    comments = HasMany("Comment")
+
+
+# After
+class Book(Aggregate):
+    isbn: str = field(identifier=True, max_length=13)
+    comments: list["Comment"] = field(via="book_isbn", default_factory=list)
+```
+
+A `via=` in the source stays, unless it names `<parent>_id` on a class that no
+other class extends. An identifier that sets `referenced_as` gives the link that
+name, as in `book_code`.
+
+The parent's field adds the link and the parent object to the child. The pass
+therefore deletes the child's `Reference` to its parent, and a child field that has
+the link's name. Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix
+says to delete the line. A class with no statement left gets `pass`.
+
+The parent's field and the child's lines change together. When the command
+cannot rewrite one of them, it leaves them all, and each finding names the line
+that stops the rewrite. A run on one file still reads the rest of the project,
+and writes only that file. Run the command on the other file of the pair before
+you load the domain.
+
+### References to another aggregate
+
+The new field takes the name of the stored link. That name is `referenced_as`
+when the call sets it, or the field name followed by the target's identifier. With
+`customer_code` as the identifier of `Customer`, `buyer = Reference(Customer)`
+becomes `buyer_customer_code`.
+
+The annotation is the type of the target's identifier:
+
+| Identifier of the target | Annotation |
+|--------------------------|------------|
+| `String` or `Text` | `str` |
+| `Integer`, or `Auto` with `increment=True` | `int` |
+| `Auto` with `identity_type=` | The type it names |
+| Another `Auto`, an `Identifier`, or the `id` that Protean adds | The [identity type](#identity-settings) of the target's domain |
+
+`REFERENCE_ATTRIBUTE_REMOVED` marks each rewritten reference. The class no longer
+has the `buyer` attribute or the `buyer` constructor keyword. Pass the identifier
+in place of the object, and load the `Customer` from its repository. A bare `str`
+does not state which aggregate the field names. A shared identifier type does:
+declare `type CustomerId = str`, and annotate both fields with it.
+
+### Associations and references left unchanged
+
+- The source holds no class of the name, or a quoted name matches more than one
+  class in the domain's folder.
+- A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
+- `HasMany`, `HasOne` or `ValueObject` names an aggregate, or a class whose
+  element kind the source does not state.
+- The call sets an option that the new field does not take, such as `default` on
+  `HasMany` or `choices` on `ValueObject`.
+- `via` or `referenced_as` is not a string literal, or the new form refuses the
+  name in `via`. It refuses a name with `__` and the name of the parent object.
+- The source does not settle the parent's identifier, such as one from a base
+  class outside the project.
+- The parent is abstract, or another class extends it, and a link of one of these
+  classes does not end in `_id`. Each class has its own link name, and one `via=` cannot
+  keep them all.
+- Two fields of one parent read the same link of the same child.
+- The child's `Reference` to its parent has a name other than the parent's class
+  name in snake case, or stores its link under a name the parent does not read.
+- The link is the child's own identifier, or a base class of the child declares it.
+- Another statement of the child, such as a method, has the name of the link or of
+  the parent object.
+- A `Reference` names an entity or a value object, or a parent that declares no
+  field for the child.
+- A `Reference` is on an entity whose `part_of` the command cannot resolve.
+- The class already has the name of the new field, or an `Index` names the old
+  field.
+- A `Reference` sets `default`, `choices` or `renamed_from`.
+- A `Reference` that becomes a `str` has `unique=True`, or an `Index` names its
+  link. Write `field(max_length=...)` by hand and choose the length.
+- The source does not settle the type of the target's identifier.
+
 ## Where each class gets its domain
 
 A decorated class states its domain only where the folder rule cannot give one:
@@ -499,6 +651,7 @@ findings, and the JSON list includes them with `level` set to `warning`.
 | `FIELD_MAY_HOLD_IDENTITY` | Field may hold another aggregate's identity | When it does, annotate the field with that aggregate's identity type. |
 | `FIELD_TIME_FROM_EVENTS` | Time field now set from events | Remove each time value that code passes to the constructor or assigns outside an `@apply` method. |
 | `FIELD_TIME_NOW_FILLED` | Time field now filled at construction | Review code that expects no time in the field. The finding names a default that the rewrite drops. |
+| `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
@@ -525,6 +678,7 @@ fails to load.
 | `FIELD_MAY_HOLD_IDENTITY` | Field may hold another aggregate's identity |
 | `FIELD_TIME_FROM_EVENTS` | Time field now set from events |
 | `FIELD_TIME_NOW_FILLED` | Time field now filled at construction |
+| `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed |
 | `SYNTAX_ERROR` | File that Python cannot parse |
 | `UNREADABLE_PATH` | File or folder that the command cannot read |
 

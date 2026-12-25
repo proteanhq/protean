@@ -25,6 +25,7 @@ FIELD_GENERATOR_CHANGED = "FIELD_GENERATOR_CHANGED"
 FIELD_MAY_HOLD_IDENTITY = "FIELD_MAY_HOLD_IDENTITY"
 FIELD_TIME_FROM_EVENTS = "FIELD_TIME_FROM_EVENTS"
 FIELD_TIME_NOW_FILLED = "FIELD_TIME_NOW_FILLED"
+REFERENCE_ATTRIBUTE_REMOVED = "REFERENCE_ATTRIBUTE_REMOVED"
 SYNTAX_ERROR = "SYNTAX_ERROR"
 UNREADABLE_PATH = "UNREADABLE_PATH"
 
@@ -52,6 +53,7 @@ TITLES = {
     FIELD_MAY_HOLD_IDENTITY: "Field may hold another aggregate's identity",
     FIELD_TIME_FROM_EVENTS: "Time field now set from events",
     FIELD_TIME_NOW_FILLED: "Time field now filled at construction",
+    REFERENCE_ATTRIBUTE_REMOVED: "Reference attribute and keyword removed",
     SYNTAX_ERROR: "File that Python cannot parse",
     UNREADABLE_PATH: "File or folder that the command cannot read",
 }

@@ -37,7 +37,11 @@ BASE_NAMES = {
 }
 
 # The modules that export the ``ValueObject`` field.
-FIELD_MODULES = ("protean.fields", "protean.fields.embedded")
+FIELD_MODULES = (
+    "protean.fields",
+    "protean.fields.basic",
+    "protean.fields.embedded",
+)
 FIELD_ALIAS = "ValueObjectField"
 
 LINE_LIMIT = 88

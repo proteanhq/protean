@@ -1,6 +1,5 @@
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import HasMany, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
@@ -11,8 +10,8 @@ class Address(ValueObject):
 class Order(Aggregate):
     customer_id: str | None = None
     status: str = "new"
-    shipping = ValueObjectField(Address)
-    items = HasMany("LineItem")
+    shipping: Address | None = None
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order):

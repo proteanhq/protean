@@ -50,6 +50,8 @@ class ModuleContext:
     source: SourceFile
     project: Project
     scope: Scope = field(init=False)
+    # The start and end of each field statement that the field pass replaces.
+    rewritten_fields: list[tuple[int, int]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.scope = Scope(self.source, self.project)
@@ -83,6 +85,7 @@ class _Rewriter:
         self.source = module.source
         self.scope = module.scope
         self.project = module.project
+        self.rewritten_fields = module.rewritten_fields
         self.placer = Placer(self.scope, self.project)
         self.edits: list[Edit] = []
         self.base_renames: list[Edit] = []
@@ -499,8 +502,22 @@ class _Rewriter:
     # --- the ValueObject field --------------------------------------------
 
     def _field_alias(self) -> None:
-        """Import the ``ValueObject`` field as ``ValueObjectField`` once the module needs the base."""
+        """Import the ``ValueObject`` field as ``ValueObjectField`` once the module needs the base.
+
+        The field pass replaces some uses of the field and drops an import with
+        no use left, so the alias covers the uses that stay.
+        """
         if not self.alias_field:
+            return
+        renames: list[Edit] = []
+        self._rename_loads("ValueObject", FIELD_ALIAS, None, renames)
+        self.field_renames = [
+            rename
+            for rename in renames
+            if not any(s <= rename.start < e for s, e in self.rewritten_fields)
+        ]
+        exported = "ValueObject" in _exported(self.source.tree)
+        if not self.field_renames and not exported:
             return
         for statement in self.source.tree.body:
             if not (
@@ -514,7 +531,6 @@ class _Rewriter:
             module = statement.module or ""
             self.changes.discard(module, "ValueObject")
             self.changes.require(module, "ValueObject", FIELD_ALIAS)
-        self._rename_loads("ValueObject", FIELD_ALIAS, None, self.field_renames)
 
     # --- the protean import ----------------------------------------------
 
@@ -657,29 +673,10 @@ class _Rewriter:
 
     def _delete(self, statement: ast.stmt) -> Edit:
         """Return the edit that deletes ``statement``, with its lines when it fills them."""
-        start, end = self._span(statement)
-        line_start, line_end = self.source.statement_lines(statement)
-        before = self.source.text[line_start:start]
-        after = self.source.text[end:line_end].strip()
-        if self._sole_statement(statement):
-            return Edit(start, end, "pass")
-        if before.strip() or (after and not after.startswith("#")):
-            return Edit(start, end, "pass")
+        if self._sole_statement(statement) or not self.source.fills_lines(statement):
+            return Edit(*self._span(statement), "pass")
         end_lineno = statement.end_lineno or statement.lineno
-        return Edit(self._deleted_start(statement.lineno, end_lineno), line_end, "")
-
-    def _deleted_start(self, lineno: int, end_lineno: int) -> int:
-        """Return where the deletion of lines ``lineno`` to ``end_lineno`` starts.
-
-        When a blank line or the end of the file follows, the deletion takes the
-        blank lines before it too, so the code around it keeps the blank lines
-        it had before the deleted statement.
-        """
-        first = lineno
-        if not self.source.line(end_lineno + 1).strip():
-            while first > 1 and not self.source.line(first - 1).strip():
-                first -= 1
-        return self.source.line_start(first)
+        return self.source.delete_lines(statement.lineno, end_lineno)
 
     def _sole_statement(self, statement: ast.stmt) -> bool:
         parent = self.source.parents.get(statement)
