@@ -21,6 +21,8 @@ The `ir_version` field uses semantic versioning (`MAJOR.MINOR.PATCH`):
 - **Minor** (0.1.0 → 0.2.0): Additive changes only. New optional keys, new
   sections, new element types, new field `type` values. **Consumers of 0.1.0
   can read 0.2.0 by ignoring unknown keys and handling unknown `type` values.**
+  A field with a shared type leaves out `type`, `target` and the other keys the
+  type supplies, so read it as [Resolving a field](#resolving-a-field) describes.
 - **Major** (0.x → 1.0): Breaking changes. Keys may be removed, renamed, or
   change meaning.
 
@@ -888,7 +890,7 @@ Each entry has these keys:
 | Key | Description |
 |-----|-------------|
 | `name` | The name in the `type` statement |
-| `targets` | Sorted FQNs of the aggregates whose identifier field names this shared type in `shared_type`. The list is empty when there are none. An entity adds no target |
+| `targets` | Sorted FQNs of the aggregates whose identifier field names this shared type in `shared_type`. The list is empty when there are none. An abstract aggregate counts, and an entity adds no target |
 | `type`, `target`, `content_type`, `enum_type` and the other type keys | The keys that a field of the same base type records |
 | `max_length`, `description`, `validators` and the other options | The options that the shared type's own `field()` sets |
 | `shared_type` | FQN of the inner shared type, on a shared type built from another one. The entry then holds only the options of its own `field()` |
@@ -909,16 +911,22 @@ A field annotated with a shared type names it in `shared_type`:
   writes, and the keys that depend on the declaration: `nullable`, `required`,
   `default`, `auto_generated`, the `max_length` of a generated identifier, and
   a `min_length` of 1
-- That `min_length` appears on a string whose annotation has no `| None`, and on a
+- That `min_length` appears on a string that does not accept `None`, and on a
   collection with no default, when neither the field nor its shared type declares
-  a `min_length`
+  a `min_length`. A string accepts `None` when the field's annotation or the
+  shared type holds `| None`. An Enum field gets no `min_length`
 - A field of kind `auto` keeps `"type": "Auto"`
 - A plain assignment (`CustomerId = str`) gives the type no name, so a field
   annotated with it records no `shared_type`
 - A field declared with a field function, such as `String()`, records no
   `shared_type`. The fields of a fact event record none either
+- When a subclass assigns an inherited field a plain value with no annotation,
+  such as `email = "none"`, the subclass's field enforces none of the shared
+  type's options. It records its own `type` and no `shared_type`
 - Building the IR raises `IncorrectUsageError` when two `type` statements with
-  the same FQN give different entries
+  the same FQN give different entries. It also raises when a quoted type inside a
+  shared type, such as `list["Address"]`, names different types in two of the
+  elements that use it
 
 ### Resolving a field
 
@@ -938,8 +946,10 @@ follow that name to the next entry until an entry has none, and combine the
 entries in the order above.
 
 The function raises `ValueError` when a field or an entry names a shared type that
-the section does not hold. Pass each IR once, because a second pass repeats the
-shared validators.
+the section does not hold, and when a shared type is built from itself. It also
+raises `ValueError` when the section, an entry or an entry's `error_messages` is
+not a mapping, and when an entry's `validators` is not a list. Pass each IR once,
+because a second pass repeats the shared validators.
 
 ---
 

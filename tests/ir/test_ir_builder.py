@@ -577,6 +577,44 @@ class TestSharedTypesSection:
             _aggregate_fqns(ir)["Customer"]
         ]
 
+    def test_an_abstract_aggregate_is_a_target(self):
+        class Base(Aggregate):
+            order_id: shared.BareId = auto(identifier=True)
+
+        class Order(Base):
+            note: str = field(max_length=5)
+
+        ir = shared.build_ir((Base, {"abstract": True}), Order)
+        fqns = _aggregate_fqns(ir)
+        assert ir["shared_types"][shared.fqn(shared.BareId)]["targets"] == [
+            fqns["Base"],
+            fqns["Order"],
+        ]
+
+    def test_a_quoted_type_that_names_two_classes_raises(self):
+        def city_order():
+            class Address(ValueObject):
+                city: str
+
+            class Order(Aggregate):
+                ship_to: shared.QuotedAddress
+
+            return Address, Order
+
+        def zip_invoice():
+            class Address(ValueObject):
+                zip_code: str
+
+            class Invoice(Aggregate):
+                ship_to: shared.QuotedAddress
+
+            return Address, Invoice
+
+        (entry,) = shared.build_ir(*city_order())["shared_types"].values()
+        assert "city_order" in entry["target"]
+        with pytest.raises(IncorrectUsageError, match="`QuotedAddress`.*quotes"):
+            shared.build_ir(*city_order(), *zip_invoice())
+
     def test_an_entity_adds_no_target(self):
         class Order(Aggregate):
             note: str = field(max_length=5)

@@ -55,6 +55,31 @@ type Payload = bytes
 type Quantity = Annotated[int, field(min_value=1)]
 type Code = Annotated[str, field(max_length=20)]
 
+type Nickname = Annotated[str, field(min_length=3)]
+type AddressSet = set[Address]
+type AddressMap = dict[str, Address]
+type Slug = Annotated[str, field(pattern=r"[a-z]+", sanitize=True)]
+type Rate = Annotated[Decimal, field(precision=5, scale=2, max_value=Decimal("1.5"))]
+type MaybeTexts = list[str | None]
+type Statuses = list[OrderStatus]
+type RushOrderId = Annotated[WorkOrderId, field(description="Rush")]
+type RushOrderIds = list[RushOrderId]
+
+# A quoted type inside a ``type`` statement resolves when the domain initializes.
+type QuotedAddress = "Address"
+type QuotedMaybeAddress = "Address | None"
+type QuotedCount = "int"
+type QuotedStatus = "OrderStatus"
+type QuotedStops = list["Address"]
+type QuotedAddressSet = set["Address"]
+type QuotedAddressMap = dict[str, "Address"]
+type QuotedCounts = list["int"]
+type QuotedCountMap = dict["str", "int"]
+type QuotedMaybeCounts = list["int | None"]
+type ShortQuotedStops = Annotated[QuotedStops, field(max_length=3)]
+type QuotedItemStops = list[QuotedAddress]
+type QuotedWholeList = "list[Address]"
+
 # A plain assignment alias has no name of its own.
 PlainId = str
 

@@ -153,13 +153,38 @@ class TestSharedTypeEntries:
 
     @pytest.mark.parametrize(
         "annotation, kind",
-        [(shared.OrderId, "standard"), (shared.ShipTo, "value_object")],
+        [
+            (shared.OrderId, "standard"),
+            (shared.ShipTo, "value_object"),
+            (shared.Stops, "value_object_list"),
+            (shared.AddressSet, "value_object_set"),
+            (shared.AddressMap, "value_object_dict"),
+        ],
     )
     def test_a_field_with_no_type_key_and_no_shared_type_fails(self, annotation, kind):
         ir = shared.order_ir(annotation)
         entry = shared.value_field(ir)
         assert entry["kind"] == kind
         del entry["shared_type"]
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())
+
+    def test_an_auto_field_with_no_type_and_no_shared_type_fails(self):
+        ir = shared.order_ir(shared.BareId, lambda: auto(identifier=True))
+        entry = shared.value_field(ir)
+        assert entry["kind"] == "auto"
+        del entry["type"]
+        validate(instance=ir, schema=load_schema())
+        del entry["shared_type"]
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())
+
+    def test_only_a_decimal_entry_holds_a_bound_as_text(self):
+        ir = shared.order_ir(shared.Price)
+        entry = ir["shared_types"][shared.fqn(shared.Price)]
+        assert entry["min_value"] == "0.01"
+        validate(instance=ir, schema=load_schema())
+        entry["type"] = "Float"
         with pytest.raises(ValidationError):
             validate(instance=ir, schema=load_schema())
 

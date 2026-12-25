@@ -39,7 +39,12 @@ from protean.fields.resolved import (
     generated_uuid_text_length,
     json_form,
 )
-from protean.fields.spec import _UNSET, _choice_values, read_shared_type
+from protean.fields.spec import (
+    _UNSET,
+    _choice_values,
+    holds_quoted_type,
+    read_shared_type,
+)
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
     RAISE_METHOD,
@@ -1313,13 +1318,13 @@ class IRBuilder:
             if renamed_from:
                 entry["renamed_from"] = renamed_from
 
-            self._name_shared_type(owner, spec, entry)
+            self._name_shared_type(owner, field_obj, spec, entry)
             result[name] = dict(sorted(entry.items()))
 
         return result
 
     def _name_shared_type(
-        self, owner: str, spec: Any | None, entry: dict[str, Any]
+        self, owner: str, field_obj: Any, spec: Any | None, entry: dict[str, Any]
     ) -> None:
         """Replace what a field's shared type declares with ``shared_type``, and name its item's shared type.
 
@@ -1330,9 +1335,13 @@ class IRBuilder:
         item = getattr(spec, "_content_shared_alias", None)
         if alias is None:
             if item is not None:
-                entry["content_shared_type"] = self._collect_shared_type(item)
+                entry["content_shared_type"] = self._collect_shared_type(
+                    item, getattr(field_obj, "content_type", None)
+                )
             return
-        name = self._collect_shared_type(alias)
+        name = self._collect_shared_type(
+            alias, getattr(field_obj, "_python_type", None)
+        )
         own = typing.cast(Any, spec)._own_options
         self._drop_supplied_keys(entry, name, own)
         entry["shared_type"] = name
@@ -1355,17 +1364,27 @@ class IRBuilder:
             if key not in own and key in entry and entry[key] == value:
                 del entry[key]
 
-    def _collect_shared_type(self, alias: typing.TypeAliasType) -> str:
+    def _collect_shared_type(self, alias: typing.TypeAliasType, resolved: Any) -> str:
         """Return the qualified name of ``alias``, and add its entry and that of each shared type inside it.
+
+        ``resolved`` is the type the using field resolved for ``alias``.
 
         Raises:
             IncorrectUsageError: Another ``type`` statement has the same
-                qualified name and a different entry.
+                qualified name and a different entry, or a quoted type inside
+                ``alias`` names different types in two classes.
         """
         name = f"{alias.__module__}.{alias.__name__}"
-        if self._shared_aliases.get(name) is alias:
+        is_known = self._shared_aliases.get(name) is alias
+        if is_known and not holds_quoted_type(alias):
             return name
-        entry = self._shared_type_entry(alias)
+        entry = self._shared_type_entry(alias, resolved)
+        if is_known and self._shared_types[name] != entry:
+            raise IncorrectUsageError(
+                f"The quoted type in the shared type `{alias.__name__}` of the "
+                f"module `{alias.__module__}` names different types in two of "
+                f"the classes that use it. Write the type without quotes."
+            )
         if self._shared_types.setdefault(name, entry) != entry:
             raise IncorrectUsageError(
                 f"Two `type` statements named `{alias.__name__}` in the module "
@@ -1375,14 +1394,16 @@ class IRBuilder:
         self._shared_aliases[name] = alias
         return name
 
-    def _shared_type_entry(self, alias: typing.TypeAliasType) -> dict[str, Any]:
+    def _shared_type_entry(
+        self, alias: typing.TypeAliasType, resolved: Any
+    ) -> dict[str, Any]:
         """Return the ``shared_types`` entry of ``alias``, with no ``targets`` yet.
 
         The steps that build a field's entry build this one, and the keys that
         describe one field are then removed. A shared type built from another
         one names it, and holds only the options of its own ``field()``.
         """
-        parts = read_shared_type(alias)
+        parts = read_shared_type(alias, resolved)
         info = FieldInfo.from_annotation(parts.spec.resolve_annotated())
         field = ResolvedField(alias.__name__, info, info.annotation)
         entry = self._extract_resolved_field(field, parts.spec)
@@ -1402,11 +1423,13 @@ class IRBuilder:
         if "min_length" not in parts.own_options:
             entry.pop("min_length", None)
         if parts.inner is not None:
-            inner = self._collect_shared_type(parts.inner)
+            inner = self._collect_shared_type(parts.inner, resolved)
             self._drop_supplied_keys(entry, inner, parts.own_options)
             entry["shared_type"] = inner
         if parts.item is not None:
-            entry["content_shared_type"] = self._collect_shared_type(parts.item)
+            entry["content_shared_type"] = self._collect_shared_type(
+                parts.item, field.content_type
+            )
         entry["name"] = alias.__name__
         return entry
 
@@ -5548,10 +5571,12 @@ class IRBuilder:
         """Run the user-defined lint rules that ``[lint] rules`` names.
 
         Each entry is a dotted import path to a callable with the signature
-        ``(ir: dict) -> list[dict]``. Each returned dict must hold the keys
-        ``code``, ``element``, ``level`` and ``message``. The builder logs and
-        skips an invalid result. The builder catches a rule's exceptions, so a rule
-        never crashes ``protean check``.
+        ``(ir: dict) -> list[dict]``. Each field of ``ir`` already carries its
+        shared type's keys, so a rule must not call ``resolve_shared_types``.
+        Each returned dict must hold the keys ``code``, ``element``, ``level``
+        and ``message``. The builder logs and skips an invalid result. The
+        builder catches a rule's exceptions, so a rule never crashes ``protean
+        check``.
         """
         logger = logging.getLogger(__name__)
 

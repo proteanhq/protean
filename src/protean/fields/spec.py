@@ -18,7 +18,7 @@ import sys
 import threading
 import types
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import (
@@ -3525,6 +3525,27 @@ def _name_shared_types(
             spec._content_shared_alias = use.item_levels[-1].alias
 
 
+def _drop_reassigned_shared_types(
+    cls: type, own_annots: Mapping[str, Any], own_specs: Collection[str]
+) -> None:
+    """Clear the shared type of each inherited field that the class body assigns a plain value.
+
+    Pydantic rebuilds such a field from its Python type and the value, so the
+    field enforces none of the shared type's options.
+    """
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    cleared: dict[str, FieldSpec] = {}
+    for declared in _reassigned_defaults(cls, own_annots):
+        spec = specs.get(declared.name)
+        if declared.name in own_specs or spec is None or spec._shared_alias is None:
+            continue
+        spec = copy.copy(spec)
+        spec.shared_type = spec._shared_alias = None
+        cleared[declared.name] = spec
+    if cleared:
+        setattr(cls, "__protean_field_meta__", {**specs, **cleared})
+
+
 class SharedTypeParts(NamedTuple):
     """What one ``type`` statement declares.
 
@@ -3540,16 +3561,33 @@ class SharedTypeParts(NamedTuple):
     item: TypeAliasType | None
 
 
-def read_shared_type(alias: TypeAliasType) -> SharedTypeParts:
-    """Return the base type, the options and the inner shared types of a ``type`` statement a field uses."""
+def _shared_base(alias: TypeAliasType) -> tuple[Any, _SharedUse]:
+    """Return the base type of a shared type a field uses, and the shared types it is built from."""
     # A shared type's name can start with an underscore, which a field name
     # cannot, so the spec's checks see a fixed field name.
     owner, name = alias.__name__, "value"
     base, use = _expand_field_type(owner, name, alias)
     assert use is not None, f"`{owner}` is not a shared type a field can use"
+    return base, use
+
+
+def holds_quoted_type(alias: TypeAliasType) -> bool:
+    """Return whether the base type of a shared type a field uses holds a quoted type, such as ``list["Address"]``."""
+    return _holds_string(_shared_base(alias)[0])
+
+
+def read_shared_type(alias: TypeAliasType, resolved: Any = None) -> SharedTypeParts:
+    """Return the base type, the options and the inner shared types of a ``type`` statement a field uses.
+
+    ``resolved`` is the type the using field resolved for the statement. It
+    replaces a base type that holds a quoted type.
+    """
+    base, use = _shared_base(alias)
+    if resolved is not None and _holds_string(base):
+        base = resolved
     options = use.levels[-1].own_options()
     spec = _spec_from_declaration(
-        owner, name, _FieldDeclaration(_UNSET, None, options), base
+        alias.__name__, "value", _FieldDeclaration(_UNSET, None, options), base
     )
     inner = use.levels[-2].alias if len(use.levels) > 1 else None
     item = use.item_levels[-1].alias if use.item_levels and inner is None else None
@@ -4974,6 +5012,7 @@ def resolve_fieldspecs(
     if field_meta or overridden & existing.keys():
         inherited = {k: v for k, v in existing.items() if k not in overridden}
         setattr(cls, "__protean_field_meta__", {**inherited, **field_meta})
+    _drop_reassigned_shared_types(cls, own_annots, {*field_meta, *deferred})
 
 
 def _free_form_json_checks(

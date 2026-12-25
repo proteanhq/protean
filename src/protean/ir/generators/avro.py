@@ -281,7 +281,7 @@ def generate_avro_schema(
     Args:
         element: The IR element to emit as the schema's main record. Take it
             from an IR that ``resolve_shared_types`` returned, because a field
-            with a shared type has no type of its own.
+            with a shared type can leave out its type.
         all_elements: An index from FQN to IR element, used to look up the
             fields of referenced value objects and entities. Take these from
             the same resolved IR.

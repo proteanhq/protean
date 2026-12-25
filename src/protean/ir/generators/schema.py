@@ -406,7 +406,7 @@ def generate_element_schema(
         element: The IR of an aggregate, entity, value object, command, event
             or projection, with at least a ``fields`` key. Take it from an IR
             that ``resolve_shared_types`` returned, because a field with a
-            shared type has no type of its own.
+            shared type can leave out its type.
         all_elements: An index from FQN to element, used to build the
             ``$defs`` of referenced value objects and entities. Take these
             from the same resolved IR. Without it,

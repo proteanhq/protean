@@ -270,7 +270,7 @@ def generate_proto_schema(
     Args:
         element: The IR element to emit as the file's main message. Take it
             from an IR that ``resolve_shared_types`` returned, because a field
-            with a shared type has no type of its own.
+            with a shared type can leave out its type.
         all_elements: An index from FQN to IR element, used to look up the
             fields of referenced value objects and entities. Take these from
             the same resolved IR.
@@ -428,7 +428,8 @@ def generate_proto_schemas(ir: dict[str, Any]) -> dict[str, str]:
     imports another.
 
     Raises:
-        ValueError: On the same name clashes as :func:`generate_proto_schema`.
+        ValueError: On the same name clashes as :func:`generate_proto_schema`,
+            or as :func:`~protean.ir.shared_types.resolve_shared_types` raises.
     """
     warn_from_registry("generate_proto_schemas", "generate_proto_schemas()")
     flat = _build_flat_elements(resolve_shared_types(ir))

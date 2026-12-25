@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from protean import Aggregate, Event, Index, ProcessManager, handle
+from protean import Aggregate, Event, Index, ProcessManager, Projection, handle
 from protean._deprecation import RemovedInProtean021Warning
 from protean.fields import auto, field
 from protean.ir.generators.avro import generate_avro_schemas
@@ -19,6 +19,8 @@ from protean.ir.generators.schema_writer import write_all_schemas, write_schemas
 from protean.ir.shared_types import resolve_shared_types
 from tests.ir.support.shared_types import (
     Address,
+    AddressMap,
+    AddressSet,
     Amount,
     BareId,
     CheckedEmail,
@@ -27,11 +29,25 @@ from tests.ir.support.shared_types import (
     Email,
     Emails,
     MaybeText,
+    Nickname,
     OrderId,
     OrderStatus,
     Price,
     Quantity,
+    QuotedAddress,
+    QuotedAddressMap,
+    QuotedAddressSet,
+    QuotedCount,
+    QuotedCountMap,
+    QuotedCounts,
+    QuotedMaybeAddress,
+    QuotedMaybeCounts,
+    QuotedStatus,
+    QuotedStops,
+    QuotedWholeList,
+    RushOrderId,
     ShipTo,
+    ShortQuotedStops,
     ShortStops,
     Status,
     Stops,
@@ -80,6 +96,14 @@ _EQUAL_FORMS = {
         (WorkOrderId, None),
         (str, lambda: field(max_length=36)),
     ),
+    "a chain of three": (
+        (RushOrderId, None),
+        (str, lambda: field(max_length=36, description="Rush")),
+    ),
+    "a minimum length of the shared type": (
+        (Nickname, None),
+        (str, lambda: field(min_length=3)),
+    ),
     "validators and messages of a chain": (
         (
             WorkEmail,
@@ -113,6 +137,41 @@ _EQUAL_FORMS = {
     "a chain over a list of value objects": (
         (ShortStops, None),
         (list[Address], lambda: field(max_length=3)),
+    ),
+    "a set of value objects": ((AddressSet, None), (set[Address], None)),
+    "a dict of value objects": ((AddressMap, None), (dict[str, Address], None)),
+    "a quoted value object": ((QuotedAddress, None), (Address, None)),
+    "a quoted optional value object": (
+        (QuotedMaybeAddress, None),
+        (Address | None, None),
+    ),
+    "a quoted int": ((QuotedCount, None), (int, None)),
+    "a quoted enum": ((QuotedStatus, None), (OrderStatus, None)),
+    "a list of a quoted value object": ((QuotedStops, None), (list[Address], None)),
+    "a set of a quoted value object": (
+        (QuotedAddressSet, None),
+        (set[Address], None),
+    ),
+    "a dict of a quoted value object": (
+        (QuotedAddressMap, None),
+        (dict[str, Address], None),
+    ),
+    "a list of a quoted int": ((QuotedCounts, None), (list[int], None)),
+    "a dict with a quoted key and value": (
+        (QuotedCountMap, None),
+        (dict[str, int], None),
+    ),
+    "a list of a quoted optional int": (
+        (QuotedMaybeCounts, None),
+        (list[int | None], None),
+    ),
+    "a chain over a list of a quoted value object": (
+        (ShortQuotedStops, None),
+        (list[Address], lambda: field(max_length=3)),
+    ),
+    "a quoted list": (
+        (QuotedWholeList, lambda: field(default_factory=list)),
+        (list[Address], lambda: field(default_factory=list)),
     ),
     "a decimal bound of the field": (
         (Amount, lambda: field(min_value=Decimal("0.01"))),
@@ -314,6 +373,47 @@ class TestWholeIr:
         (resolved,) = resolve_shared_types(ir)["contracts"]["events"]
         assert resolved["fields"]["customer_id"]["type"] == "String"
         assert resolved["fields"]["customer_id"]["max_length"] == 36
+
+    @pytest.mark.parametrize("section", [None, [], "app.OrderId"])
+    def test_a_section_that_is_not_a_mapping_raises(self, section):
+        with pytest.raises(ValueError, match="`shared_types` section"):
+            resolve_shared_types({"shared_types": section})
+
+    @pytest.mark.parametrize("entry", [None, "String"])
+    def test_an_entry_that_is_not_a_mapping_raises_with_its_name(self, entry):
+        with pytest.raises(
+            ValueError, match="shared type `app.Bad` in the IR must be a mapping"
+        ):
+            resolve_shared_types({"shared_types": {"app.Bad": entry}})
+
+    @pytest.mark.parametrize(
+        "key, value", [("validators", None), ("error_messages", ["Too long"])]
+    )
+    def test_an_option_of_the_wrong_shape_raises_with_its_name(self, key, value):
+        entry = {"name": "Bad", "targets": [], "type": "String", key: value}
+        with pytest.raises(ValueError, match=f"`{key}` of the shared type `app.Bad`"):
+            resolve_shared_types({"shared_types": {"app.Bad": entry}})
+
+    def test_a_projection_field_resolves(self):
+        class Summary(Projection):
+            summary_id: str = field(identifier=True, max_length=36)
+            contact: Email
+
+        ir = build_ir(Summary)
+        (projection,) = ir["projections"].values()
+        assert "type" not in projection["projection"]["fields"]["contact"]
+        (resolved,) = resolve_shared_types(ir)["projections"].values()
+        contact = resolved["projection"]["fields"]["contact"]
+        assert contact["type"] == "String"
+        assert contact["max_length"] == 254
+
+    def test_a_process_manager_field_resolves(self):
+        ir = _process_manager_ir(Email)
+        (manager,) = ir["flows"]["process_managers"].values()
+        assert "max_length" not in manager["fields"]["ship_to"]
+        (resolved,) = resolve_shared_types(ir)["flows"]["process_managers"].values()
+        assert resolved["fields"]["ship_to"]["type"] == "String"
+        assert resolved["fields"]["ship_to"]["max_length"] == 254
 
     def test_an_index_on_a_shared_type_field_keeps_its_field_names(self):
         class Order(Aggregate):

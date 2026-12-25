@@ -293,7 +293,8 @@ def write_schemas(
 
     Raises:
         ValueError: *fmt* is not a supported format, or two elements map to
-            the same schema file.
+            the same schema file. It also raises as
+            :func:`~protean.ir.shared_types.resolve_shared_types` does.
     """
     if fmt not in _FORMATS:
         raise ValueError(
@@ -325,7 +326,8 @@ def write_all_schemas(
         The absolute paths of the written files, sorted.
 
     Raises:
-        ValueError: When two elements map to the same schema file.
+        ValueError: When two elements map to the same schema file, or as
+            :func:`~protean.ir.shared_types.resolve_shared_types` raises.
     """
     ir = resolve_shared_types(ir)
     schemas_dir = _reset_schemas_dir(output_dir)

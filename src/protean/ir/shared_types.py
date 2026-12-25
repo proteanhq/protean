@@ -9,8 +9,9 @@ from typing import Any
 # These keys describe the ``shared_types`` entry itself, and no field takes them.
 _ENTRY_KEYS = frozenset({"name", "shared_type", "targets"})
 
-# The type keys of a value object field. A field of another kind keeps its own
-# ``type``, such as a process manager's field that holds a value object.
+# The field kinds that take a shared type's ``target``. A field of another kind
+# keeps its own ``type``, such as a process manager's field that holds a value
+# object.
 _VALUE_OBJECT_KINDS = frozenset(
     {"value_object", "value_object_list", "value_object_set", "value_object_dict"}
 )
@@ -33,10 +34,13 @@ def resolve_shared_types(ir: Mapping[str, Any]) -> dict[str, Any]:
     Raises:
         ValueError: A field or an entry names a shared type that
             ``shared_types`` does not hold, or a shared type is built from
-            itself.
+            itself. ``shared_types`` or one of its entries is not a mapping, or
+            an entry's ``validators`` is not a list or its ``error_messages``
+            is not a mapping.
     """
     resolved = copy.deepcopy(dict(ir))
     section = resolved.get("shared_types", {})
+    _check_shapes(section)
     for name, entry in section.items():
         shared_type_keys(name, section)
         _check_item_type(entry, section)
@@ -69,6 +73,24 @@ def shared_type_keys(name: str, section: Mapping[str, Any]) -> dict[str, Any]:
         own = {key: value for key, value in entry.items() if key not in _ENTRY_KEYS}
         keys = _combine(keys, own)
     return keys
+
+
+def _check_shapes(section: Any) -> None:
+    """Raise ``ValueError`` when ``shared_types``, an entry in it or an entry's validators or messages has the wrong shape."""
+    _check_shape("`shared_types` section", section, Mapping)
+    for name, entry in section.items():
+        _check_shape(f"shared type `{name}`", entry, Mapping)
+        for key, shape in (("validators", list), ("error_messages", Mapping)):
+            if key in entry:
+                _check_shape(f"`{key}` of the shared type `{name}`", entry[key], shape)
+
+
+def _check_shape(label: str, value: Any, shape: type) -> None:
+    if not isinstance(value, shape):
+        # A wrong shape gets the same ``ValueError`` as every other malformed IR.
+        raise ValueError(  # noqa: TRY004
+            f"The {label} in the IR must be a {shape.__name__.lower()}, and it is {value!r}."
+        )
 
 
 def _check_held(name: str, section: Mapping[str, Any]) -> None:
