@@ -1266,6 +1266,26 @@ class TestRedactionBehindAQueueHandler:
         [line] = out.getvalue().splitlines()
         assert json.loads(line)["ssn"] == "[REDACTED]"
 
+    def test_incremental_call_leaves_a_handler_named_in_code_alone(self):
+        configure_logging(dict_config=self._config(io.StringIO()))
+        in_code = logging.handlers.QueueHandler(queue.Queue())
+        in_code.name = "in_code"
+        declared = logging.getHandlerByName("queue")
+
+        configure_logging(
+            dict_config={
+                "version": 1,
+                "incremental": True,
+                "handlers": {"queue": {"level": "INFO"}},
+            }
+        )
+
+        event = {"event": "order.placed", "ssn": "SSN"}
+        record = logging.LogRecord("app", logging.INFO, "", 0, event, None, None)
+        record._logger = record._name = "app"
+        assert in_code.prepare(record).msg == str(event)
+        assert declared.prepare(record).msg == event
+
     def test_filter_declared_on_the_root_logger_masks(self, test_domain):
         out = io.StringIO()
         config = self._config(out)

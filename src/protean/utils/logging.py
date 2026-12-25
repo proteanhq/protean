@@ -312,7 +312,7 @@ def _configure_from_dict(
     extra_processors: list[Any] | None,
 ) -> None:
     logging.config.dictConfig(dict_config)
-    _keep_event_dicts_on_declared_queue_handlers()
+    _keep_event_dicts_on_declared_queue_handlers(dict_config)
     # A stdlib dictConfig leaves structlog unset, and get_logger() would print to
     # stdout past the dict's handlers. ProcessorFormatter skips foreign_pre_chain
     # for a get_logger() event, so the correlation ids that the filter below writes
@@ -347,16 +347,18 @@ def _copy_root_filters_to_handlers() -> None:
             _install_root_filter(filter_)
 
 
-def _keep_event_dicts_on_declared_queue_handlers() -> None:
-    """Queue event dicts from the stock ``QueueHandler``s that a ``dictConfig`` declared.
+def _keep_event_dicts_on_declared_queue_handlers(dict_config: dict[str, Any]) -> None:
+    """Queue event dicts from the stock ``QueueHandler``s that ``dict_config`` names.
 
     A redaction filter behind the queue can then mask a ``get_logger()`` event by
     key. A handler that has its own ``prepare()`` or ``format()`` is left alone, and
     one with a formatter still queues the formatted text.
     """
-    # dictConfig() registers each handler under its name. The dict itself can hold
-    # a "cfg://" reference in place of the handlers section.
-    for name in logging.getHandlerNames():
+    # DictConfigurator resolves a "cfg://" reference in place of the handlers section.
+    # The registry alone is too wide: an incremental call leaves in it the handlers
+    # that code created and named.
+    declared = logging.config.DictConfigurator(dict_config).config.get("handlers", {})
+    for name in declared:
         handler = logging.getHandlerByName(name)
         if isinstance(handler, logging.handlers.QueueHandler) and _has_stock_prepare(
             handler
