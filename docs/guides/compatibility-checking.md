@@ -322,10 +322,16 @@ command reports it as `stored_name_changed` too.
 
 When you change a field from <code>str &#124; None</code> to `str`, a stored
 record or message that holds `None` no longer loads. The command reports a
-breaking `field_made_non_nullable`. It also reports a breaking
-`field_check_tightened` on an aggregate, an entity, a value object or an event,
-because the new field has a `min_length` of 1. Fill the empty values in stored
-records before you deploy. For an event, bump `__version__` and
+breaking `field_made_non_nullable`.
+
+A field declared as `note: str` has a `min_length` of 1. So a change from
+<code>note: str &#124; None</code> to `note: str` also reports a breaking
+`field_check_tightened` on an aggregate, an entity, a value object or an event.
+The [field check rules](../reference/compatibility/index.md#field-checks-validators-and-invariants)
+list the other declarations that have this `min_length`.
+
+Fill the empty values in stored records before you deploy. For an event, bump
+`__version__` and
 [register an upcaster](evolving-events.md#bump-the-version-and-write-upcasters)
 that gives the field a value.
 

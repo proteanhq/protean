@@ -165,7 +165,8 @@ depends on what else the rename changes:
 
 - **Type, value type and `Decimal` shape stay the same:** a breaking
   `field_made_non_nullable`. A string field that becomes required also gains a
-  `min_length` of 1, which gives a breaking `field_check_tightened`.
+  `min_length` of 1 when neither version declares a `min_length`. The checker
+  reports that as a breaking `field_check_tightened`.
 - **A `Decimal` field's `precision` is raised or removed:** only the safe
   `field_renamed` and `field_precision_widened`. The checker does not report the
   lost `None`.

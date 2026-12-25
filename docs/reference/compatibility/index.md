@@ -240,9 +240,11 @@ The check applies these rules:
 - Each changed length, bound, `pattern`, `choices` or `unique` gives its own
   entry. A change from `less_than=10` to `max_value=9` is one changed bound.
 - When the field's type changes, the check reports the type change alone.
-- An annotated `str` field, such as `note: str`, with no `| None` and no
-  `min_length` carries `min_length` 1 in the IR. A field declared as
-  `note = String()` carries it only when the field is required. So a change from
+- A string field that declares no `min_length` can carry `min_length` 1 in the
+  IR. When such a field is declared as `note: str`, with or without a default or a
+  `field()` call, it always carries that value. When it is declared with a field
+  function, such as `note = String()` or `note: str = String()`, it carries that
+  value only if it is required. So a change from
   <code>note: str &#124; None</code> to `note: str` reports a breaking
   `field_check_tightened` beside the breaking `field_made_non_nullable`.
 - A renamed field is compared with the old field whose data it holds. The entry
