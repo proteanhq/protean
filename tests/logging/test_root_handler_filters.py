@@ -1350,6 +1350,13 @@ class TestRedactionBehindAQueueHandler:
         assert self._queued(items) == [1, "[...]"]
         assert self._queued(pair) == ({"pair": "(...)"}, 2)
 
+    def test_repeated_empty_container_in_a_cycle_stays_empty(self):
+        empty: list[Any] = []
+        value: dict[str, Any] = {"first": empty, "second": empty}
+        value["self"] = value
+
+        assert self._queued(value) == {"first": [], "second": [], "self": "{...}"}
+
     def test_value_shared_without_a_cycle_is_written_in_full(self):
         address = {"city": "Pune"}
 

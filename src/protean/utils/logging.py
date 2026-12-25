@@ -440,8 +440,9 @@ def _transport_safe_event(event_dict: dict[Any, Any]) -> dict[Any, Any]:
     type. Any other leaf becomes its ``repr()``, and so does a key that JSON cannot
     hold.
 
-    A field that holds a reference cycle writes each container once. A repeat, or
-    a container at the depth limit, becomes ``{...}``, ``[...]`` or ``(...)``.
+    A field that holds a reference cycle writes each non-empty container once. A
+    repeat, or a non-empty container at the depth limit, becomes ``{...}``,
+    ``[...]`` or ``(...)``.
     """
     # The process that logs can import a class that the reading process cannot,
     # such as one from a path that domain discovery added to a worker's sys.path.

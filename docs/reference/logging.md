@@ -845,9 +845,9 @@ call it without `redact`.
   arrives as its `repr()`, and so does a `dict`, `list` or `tuple` nested 10
   levels below the event dict. A `dict` key arrives as its `repr()` unless it is
   `None`, a `str`, an `int`, a `float` or a `bool`. When the containers in a
-  field form a reference cycle, the copy holds each `dict`, `list` or `tuple` in
-  that field once. A repeat arrives as `{...}`, `[...]` or `(...)`, and so does a
-  non-empty container at the 10-level limit. A `QueueHandler` with its own
+  field form a reference cycle, the copy holds each non-empty `dict`, `list` or
+  `tuple` in that field once. A repeat arrives as `{...}`, `[...]` or `(...)`,
+  and so does a non-empty container at the 10-level limit. A `QueueHandler` with its own
   formatter queues text and needs the filter on the `QueueHandler` itself. A
   `QueueHandler` whose own `prepare()` or `format()` produces the queued text
   needs the filter there too. A filter that the `dict_config` declares on the
