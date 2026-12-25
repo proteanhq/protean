@@ -112,7 +112,7 @@ A worker can still be running when its lock expires. Another worker can then cla
 **Amended decision:** a claim adds one to the `_version` of each aggregate row it claims, and the entity it returns carries the new value. That value identifies the claim.
 
 - The portable claim adds the version it read to the guard of its per-row `update_all`, and writes that version plus one. The returned entity's next save expects the claimed version, so it advances the version again.
-- The PostgreSQL statement sets `_version = _version + 1` in its `UPDATE`.
+- The PostgreSQL statement sets `_version = _version + 1` in its `UPDATE`. Inside a Unit of Work, the statement and the load of its rows run in a savepoint. When an entity refuses the claimed values and the caller catches the error, the commit writes none of the claim.
 - A native claim from a custom adapter keeps the same promise. The `DAO` service passes `claim_fields` to it unchanged.
 - A claim on an entity class with no `_version` is unchanged.
 

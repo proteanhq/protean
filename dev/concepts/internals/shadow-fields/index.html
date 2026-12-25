@@ -3767,8 +3767,9 @@ records <em>shadow fields</em>: the flat column names that the database stores f
 that field.</p>
 <p>A <code>Reference</code> keeps its link value on the instance, and you can read and write it. A value object
 field keeps only the value object on the instance. Its column names appear in
-<code>attributes()</code>, in repository filters and in the stored record, and the instance
-holds no attribute under a column name.</p>
+<code>attributes()</code> and in the stored record, and the instance holds no attribute
+under a column name. A repository filter takes a path, such as
+<code>billing_address__city</code>, and refuses the column name.</p>
 <hr />
 <h2 id="what-creates-shadow-fields">What creates shadow fields</h2>
 <h3 id="valueobject-fields">ValueObject fields</h3>
@@ -3815,7 +3816,8 @@ names a column of the parent entity's table:</p>
 one link per annotated field. A field with no <code>via</code> keeps the default link,
 such as <code>order_id</code>, and each other field names its link with <code>via</code>. The parent
 <code>Reference</code> holds each link. Two <code>HasMany</code> or <code>HasOne</code> fields that hold one
-child type share one link.</p>
+child type share one link. When the <code>Reference</code> holds more than one link, a query
+names each link by its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
 <p>If the target aggregate uses a custom identifier (e.g., <code>email</code> with
 <code>identifier=True</code>), the shadow field name of a <code>Reference</code>, <code>HasMany</code> or
 <code>HasOne</code> field reflects it: <code>order_email</code> instead of <code>order_id</code>. A child
@@ -3944,8 +3946,9 @@ from its columns. It passes them to the entity as a dict:</p>
 annotation whose type accepts <code>None</code>, such as <code>phone: Phone | None</code>, also loads
 as <code>None</code>. An annotation whose type refuses <code>None</code>, such as <code>phone: Phone</code>,
 loads a <code>Phone</code> whose fields are <code>None</code>, with or without a default.</p>
-<p>Repository filters use the column names, as in
-<code>filter(billing_address_city="NYC")</code>.</p>
+<p>A repository filter names an inner field by its path, as in
+<code>filter(billing_address__city="NYC")</code>. The query layer translates the path to
+the column.</p>
 <hr />
 <h2 id="serialization-behavior">Serialization behavior</h2>
 <table>

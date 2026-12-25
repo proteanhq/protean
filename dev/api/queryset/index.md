@@ -10,16 +10,16 @@ A filter, sort, limit, offset or field-selection method returns a new QuerySet a
 
 The QuerySet keeps a non-empty result of its last run, and iterating or slicing again reuses it. An empty result is not kept, so the query runs again. When the Unit of Work transaction has changed since that run, the query runs again. `all()` always runs the query again, so call it to see changes made since the last run.
 
-| PARAMETER     | DESCRIPTION                                                                                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `owner_dao`   | The DAO that runs the query. **TYPE:** `DAO`                                                                                                                                  |
-| `domain`      | The domain that registers entity_cls. **TYPE:** `Domain`                                                                                                                      |
-| `entity_cls`  | The aggregate or entity class to query. **TYPE:** \`type\[BaseEntity                                                                                                          |
-| `criteria`    | The filter conditions. Defaults to no condition. **TYPE:** \`Q                                                                                                                |
-| `offset`      | The number of records to skip. **TYPE:** `int` **DEFAULT:** `0`                                                                                                               |
-| `limit`       | The most records to fetch. Defaults to the limit option of entity_cls. **TYPE:** \`int                                                                                        |
-| `order_by`    | The attribute names to sort by. A leading - sorts in descending order. When empty, a projection's query sorts by the order_by option of the projection. **TYPE:** \`list[str] |
-| `only_fields` | The attribute names to fetch. None fetches full entities. **TYPE:** \`list[str]                                                                                               |
+| PARAMETER     | DESCRIPTION                                                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner_dao`   | The DAO that runs the query. **TYPE:** `DAO`                                                                                                                               |
+| `domain`      | The domain that registers entity_cls. **TYPE:** `Domain`                                                                                                                   |
+| `entity_cls`  | The aggregate or entity class to query. **TYPE:** \`type\[BaseEntity                                                                                                       |
+| `criteria`    | The filter conditions. Defaults to no condition. **TYPE:** \`Q                                                                                                             |
+| `offset`      | The number of records to skip. **TYPE:** `int` **DEFAULT:** `0`                                                                                                            |
+| `limit`       | The most records to fetch. Defaults to the limit option of entity_cls. **TYPE:** \`int                                                                                     |
+| `order_by`    | The domain names to sort by. A leading - sorts in descending order. When empty, a projection's query sorts by the order_by option of the projection. **TYPE:** \`list[str] |
+| `only_fields` | The domain names to fetch. None fetches full entities. **TYPE:** \`list[str]                                                                                               |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -47,8 +47,7 @@ def __init__(
 
     # ``only()`` sets the field selection. ``None`` fetches full rows and
     # builds entities. A list fetches only those attributes and returns
-    # read-only ``Record`` objects. The list holds attribute (column)
-    # names, so adapters use it as it is.
+    # read-only ``Record`` objects.
     self._only_fields: list[str] | None = only_fields
 
     self._limit = limit or entity_cls.meta_.limit
@@ -141,11 +140,26 @@ filter(*args: Any, **kwargs: Any) -> Self
 
 Return a new QuerySet with the given conditions joined to the existing ones by AND.
 
+A key names a field, a link such as `order_id`, or a value object's attribute by its path, such as `ship__city`. A lookup can follow it, as in `ship__city__contains`.
+
+| RAISES     | DESCRIPTION                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `KeyError` | A key or an F target is no domain name of a stored attribute, such as a stored name or a whole value object. |
+
 Source code in `src/protean/core/queryset.py`
 
 ```
 def filter(self, *args: Any, **kwargs: Any) -> Self:
-    """Return a new QuerySet with the given conditions joined to the existing ones by AND."""
+    """Return a new QuerySet with the given conditions joined to the existing ones by AND.
+
+    A key names a field, a link such as ``order_id``, or a value object's
+    attribute by its path, such as ``ship__city``. A lookup can follow it,
+    as in ``ship__city__contains``.
+
+    Raises:
+        KeyError: A key or an ``F`` target is no domain name of a stored
+            attribute, such as a stored name or a whole value object.
+    """
     return self._filter_or_exclude(False, *args, **kwargs)
 ```
 
@@ -157,7 +171,7 @@ exclude(*args: Any, **kwargs: Any) -> Self
 
 Return a new QuerySet that drops every record matching any of the given conditions.
 
-Each keyword and each positional `Q` is negated on its own. The negated conditions join the existing ones by AND. `exclude(a=1, b=2)` keeps `NOT a=1 AND NOT b=2`. A positional `Q` with several conditions is negated as a whole. `exclude(Q(a=1, b=2))` drops only the records that match both. An empty `Q` drops nothing.
+Each keyword and each positional `Q` is negated on its own. The negated conditions join the existing ones by AND. `exclude(a=1, b=2)` keeps `NOT a=1 AND NOT b=2`. A positional `Q` with several conditions is negated as a whole. `exclude(Q(a=1, b=2))` drops only the records that match both. An empty `Q` drops nothing. A key follows the rule of :meth:`filter`.
 
 Source code in `src/protean/core/queryset.py`
 
@@ -169,7 +183,8 @@ def exclude(self, *args: Any, **kwargs: Any) -> Self:
     conditions join the existing ones by AND. ``exclude(a=1, b=2)`` keeps
     ``NOT a=1 AND NOT b=2``. A positional ``Q`` with several conditions is
     negated as a whole. ``exclude(Q(a=1, b=2))`` drops only the records that
-    match both. An empty ``Q`` drops nothing.
+    match both. An empty ``Q`` drops nothing. A key follows the rule of
+    :meth:`filter`.
     """
     return self._filter_or_exclude(True, *args, **kwargs)
 ```
@@ -224,7 +239,11 @@ order_by(order_by: list[str] | str) -> Self
 
 Return a new QuerySet sorted by the given fields after any existing sort fields.
 
-A leading `-` sorts a field in descending order. Field names and attribute names both work. On a projection, the `order_by` option is not an existing sort field: a call with at least one field replaces the option, and a call with no fields keeps it.
+A leading `-` sorts a field in descending order. A value object's attribute is named by its path, such as `-ship__city`. On a projection, the `order_by` option is not an existing sort field: a call with at least one field replaces the option, and a call with no fields keeps it.
+
+| RAISES     | DESCRIPTION                                     |
+| ---------- | ----------------------------------------------- |
+| `KeyError` | A name is no domain name of a stored attribute. |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -232,21 +251,24 @@ Source code in `src/protean/core/queryset.py`
 def order_by(self, order_by: list[str] | str) -> Self:
     """Return a new QuerySet sorted by the given fields after any existing sort fields.
 
-    A leading ``-`` sorts a field in descending order. Field names and
-    attribute names both work. On a projection, the ``order_by`` option is
-    not an existing sort field: a call with at least one field replaces the
-    option, and a call with no fields keeps it.
+    A leading ``-`` sorts a field in descending order. A value object's
+    attribute is named by its path, such as ``-ship__city``. On a
+    projection, the ``order_by`` option is not an existing sort field: a
+    call with at least one field replaces the option, and a call with no
+    fields keeps it.
+
+    Raises:
+        KeyError: A name is no domain name of a stored attribute.
     """
     clone = self._clone()
 
     if isinstance(order_by, str):
         order_by = [order_by]
 
-    new_order_by = [self._resolve_sort_key(key) for key in order_by]
-
-    clone._order_by.extend(
-        item for item in new_order_by if item not in clone._order_by
-    )
+    for key in order_by:
+        self._names.parse_sort_key(key)
+        if key not in clone._order_by:
+            clone._order_by.append(key)
 
     return clone
 ```
@@ -263,14 +285,13 @@ The new QuerySet fetches only these columns, plus the identifier, which is alway
 
 Calling `only()` again replaces the selection. Calling it with no arguments clears the selection and restores full entities.
 
-| PARAMETER      | DESCRIPTION                                                                                                          |
-| -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `*field_names` | Names of the persisted fields to fetch. Field names and attribute names both work. **TYPE:** `str` **DEFAULT:** `()` |
+| PARAMETER      | DESCRIPTION                                                                                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `*field_names` | Domain names of the stored attributes to fetch. A value object's attribute is named by its path, such as ship\_\_city, and record["ship\_\_city"] reads it. **TYPE:** `str` **DEFAULT:** `()` |
 
-| RAISES              | DESCRIPTION                                              |
-| ------------------- | -------------------------------------------------------- |
-| `KeyError`          | A name is not a field or attribute of the entity.        |
-| `NotSupportedError` | A name is not a persisted field, such as an association. |
+| RAISES     | DESCRIPTION                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `KeyError` | A name is no domain name of a stored attribute, such as a stored name, a whole value object or an association. |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -289,13 +310,13 @@ def only(self, *field_names: str) -> Self:
     arguments clears the selection and restores full entities.
 
     Args:
-        *field_names: Names of the persisted fields to fetch. Field names
-            and attribute names both work.
+        *field_names: Domain names of the stored attributes to fetch. A
+            value object's attribute is named by its path, such as
+            ``ship__city``, and ``record["ship__city"]`` reads it.
 
     Raises:
-        KeyError: A name is not a field or attribute of the entity.
-        NotSupportedError: A name is not a persisted field, such as an
-            association.
+        KeyError: A name is no domain name of a stored attribute, such as a
+            stored name, a whole value object or an association.
     """
     clone = self._clone()
 
@@ -303,35 +324,21 @@ def only(self, *field_names: str) -> Self:
         clone._only_fields = None
         return clone
 
-    entity_attributes = attributes(self._entity_cls)
-    resolved: list[str] = []
-
-    def _add(name: str) -> None:
-        attr_name = self._resolve_attribute_name(name)
-
-        # An association or another non-persisted field has no column to
-        # fetch.
-        if attr_name not in entity_attributes:
-            raise NotSupportedError(
-                f"`.only()` cannot project '{name}' on "
-                f"{self._entity_cls.__name__}: it is not a persisted field."
-            )
-
-        if attr_name not in resolved:
-            resolved.append(attr_name)
-
+    selected: list[str] = []
     # The identifier is always included so every Record is addressable.
     id_field_obj = id_field(self._entity_cls)
     if id_field_obj is not None:
         # A registered identity field gets its ``field_name`` from
         # ``__set_name__``. Only an unbound field has ``None``.
         assert id_field_obj.field_name is not None
-        _add(id_field_obj.field_name)
+        selected.append(id_field_obj.field_name)
 
     for name in field_names:
-        _add(name)
+        self._names.resolve(name)
+        if name not in selected:
+            selected.append(name)
 
-    clone._only_fields = resolved
+    clone._only_fields = selected
     return clone
 ```
 
@@ -678,12 +685,12 @@ A read-only selection of fields from one result.
 
 QuerySet.only returns records instead of domain entities. A `Record` is not a domain entity. It has no behavior, runs no invariants and cannot be persisted. It carries a subset of column values on read-optimized paths, such as counts, cleanups and statistics. It avoids the cost of a full entity and gives none of an entity's validity guarantees. `only()` returns no aggregate, so it cannot produce a partly valid one.
 
-Read a selected value by attribute (`record.status`) or by key (`record["status"]`). Reading a field that was not selected raises `AttributeError` or `KeyError`. A field that was not selected therefore never reads as `None`.
+Read a selected value by attribute (`record.status`) or by key (`record["status"]`, `record["ship__city"]`). Reading a field that was not selected raises `AttributeError` or `KeyError`. A field that was not selected therefore never reads as `None`.
 
-| PARAMETER     | DESCRIPTION                                                         |
-| ------------- | ------------------------------------------------------------------- |
-| `entity_name` | The name of the entity class the record comes from. **TYPE:** `str` |
-| `data`        | The selected values by attribute name. **TYPE:** `dict[str, Any]`   |
+| PARAMETER     | DESCRIPTION                                                                            |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `entity_name` | The name of the entity class the record comes from. **TYPE:** `str`                    |
+| `data`        | The selected values by the domain name the caller selected. **TYPE:** `dict[str, Any]` |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -744,9 +751,9 @@ Only a bare column reference is supported. Arithmetic (`F("a") + 1`), function c
 
 The in-memory and SQLAlchemy adapters support column references. The Elasticsearch adapter raises `NotImplementedError` for any predicate with a column reference.
 
-| PARAMETER | DESCRIPTION                                 |
-| --------- | ------------------------------------------- |
-| `name`    | The column to compare with. **TYPE:** `str` |
+| PARAMETER | DESCRIPTION                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| `name`    | The domain name of the column to compare with, such as max_retries or ship\_\_city. **TYPE:** `str` |
 
 Source code in `src/protean/utils/query.py`
 

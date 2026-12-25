@@ -165,7 +165,7 @@ An Enum field whose member values are all `int` or all `str` is measured as a fi
 
 The check counts a type missing from this table as zero bytes instead of guessing its width. So a key that goes over the limit because of such a type still gets MySQL's own error.
 
-An index may name a value object's shadow column (`Index("address_city")` for a `city` field on an embedded `Address`), and those are measured the same way, from the value object's own field.
+An index names a value object's attribute by its path (`Index("address__city")` for a `city` field on an embedded `Address`). The check measures its column the same way, from the value object's own field.
 
 An association column holds the identity of the entity it references, so it has the type and width of that entity's identifier column. A link to `sku: str = field(identifier=True, max_length=13)` is `VARCHAR(13)`, and a link to the added `id` on a `string` domain is `VARCHAR(36)`. A UUID identifier column is `CHAR(32)` and an integer one is `INT`. An identifier of another type, such as `Date` or `DateTime`, has the width of that type. Each counts toward the key.
 

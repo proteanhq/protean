@@ -37,14 +37,22 @@ Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 
 | Parameter | Type                                                                              | Default | Description                                                                                                                                         |
 | --------- | --------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `*fields` | `str`                                                                             | —       | **Required.** One or more field names, in index order. At least one.                                                                                |
+| `*fields` | `str`                                                                             | —       | **Required.** One or more domain names, in index order. At least one.                                                                               |
 | `name`    | \`str                                                                             | None\`  | `None`                                                                                                                                              |
 | `unique`  | `bool`                                                                            | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities. |
 | `desc`    | `tuple[str, ...]`                                                                 | `()`    | Subset of `fields` to index in descending order. Every entry must also appear in `fields`.                                                          |
 | `where`   | [`Q`](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md) \` | None\`  | `None`                                                                                                                                              |
-| `include` | `tuple[str, ...]`                                                                 | `()`    | Covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                                                 |
+| `include` | `tuple[str, ...]`                                                                 | `()`    | Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                             |
 
-`Index` is a frozen value object. `Domain.init()` checks each name against the element's declared fields and stored column names. A value object field has no column of its own, so an index names its columns, such as `Index("window_opens_at", "city")`.
+`Index` is a frozen value object. An index takes the names a query takes:
+
+| Attribute                              | Name in an index                  |
+| -------------------------------------- | --------------------------------- |
+| A field                                | The field name, such as `status`  |
+| A `Reference`, or the link to a parent | The link, such as `order_id`      |
+| An attribute of a value object field   | The path, such as `address__city` |
+
+The adapter translates each name to the column it stores, so an index on a field that a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column) renames still names the field.
 
 ### Naming
 
@@ -54,6 +62,8 @@ When `name` is omitted, the index name is derived as `<prefix>_<table>_<fields>`
 | ----------------------------- | ---------------------------- |
 | `Index("status", "priority")` | `ix_order_status_priority`   |
 | `Index("email", unique=True)` | `uq_order_email`             |
+
+A path keeps one underscore in the derived name: `Index("address__city")` gives `ix_order_address_city`. A field named `level__in` keeps both underscores, as does a path when another attribute already takes the name with one.
 
 When you need a stable, well-known identifier (for example to reference it from a migration or a monitoring query), provide an explicit `name=`.
 
@@ -128,9 +138,8 @@ ______________________________________________________________________
 
 Registering an aggregate, entity or projection raises `IncorrectUsageError` on a `RawIndex` in its `indexes`. `Domain.init()` checks the portable declarations after reference resolution, and raises `IncorrectUsageError` on:
 
-- a name in `fields` or `include` that is neither a declared field nor a stored column of the element;
-- a value object field in `fields` or `include`, with a message that lists the field's columns;
-- on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including a value object field a stored column name points to. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
+- a name in `fields`, `include` or `where` that no query on the element can use. A stored name such as `address_city`, a whole value object field and a `Reference` field are such names, and the message gives the name to use. For a column name that only a database model sets, the message lists the names a query can use;
+- on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including an attribute that a path names. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;
 - an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster.

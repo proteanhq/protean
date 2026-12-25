@@ -4924,9 +4924,17 @@ caches the class for each entity. The model class subclasses the
 <code>stored_names</code>. <code>stored_names</code> returns the stored name of each attribute,
 keyed by domain name. Its
 <code>_entity_to_dict()</code> helper converts an entity to a flat dictionary for
-<code>from_entity</code>. The dictionary holds each value object's shadow fields and
-each <code>Reference</code> as its id. It leaves out <code>HasOne</code> and <code>HasMany</code>
-associations.</p>
+<code>from_entity</code>, keyed by stored name. The dictionary holds one key for each
+attribute of a value object and each <code>Reference</code> as its id. It leaves out
+<code>HasOne</code> and <code>HasMany</code> associations.</p>
+<p>A DAO class receives stored names only. The <code>DAO</code> service translates the names
+in the criteria, the <code>F</code> references, the sort keys, the fields to read, the
+values to write and the <code>HoldBack</code> before it calls the adapter. So a DAO
+class applies each name as given.</p>
+<p>A criteria key can carry a lookup, such as <code>full_name__contains</code>. Split it with
+<code>split_lookup_key</code> from <code>protean.utils.query</code>, which takes the text after the
+last <code>__</code> as the lookup. A stored name that holds <code>__</code> always arrives with its
+lookup.</p>
 <p>Each lookup class subclasses <code>LookupPort</code>. Its constructor sets <code>source</code>,
 <code>target</code> and <code>database_model_cls</code>. Its <code>lookup_name</code> is the name a filter
 uses after <code>__</code>. The provider class subclasses <code>RegisterLookupMixin</code>, from

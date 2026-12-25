@@ -97,7 +97,7 @@ The concrete DAO implementation (e.g., `DictDAO` for memory, `SADAO` for SQLAlch
 
 `filter` accepts a `with_total` flag (default `True`). When `with_total` is `False`, the caller only needs `ResultSet.items`. Adapters may then skip an expensive total-count computation (such as SQL's separate wrapped `COUNT` query) and report only the size of the returned page. Adapters that derive the total for free (memory, Elasticsearch) may continue to populate it.
 
-`filter` also accepts an optional `fields` argument (a list of attribute names) set via `QuerySet.only()`. When `fields` is present, the adapter fetches only those columns (SQLAlchemy `load_only`, Elasticsearch `_source` filtering; the memory store selects when building the result). `fetch` then builds read-only `Record` objects through the model's `to_records` instead of materializing entities. A `Record` never enters the entity layer, so the field-selection path runs no invariants and does no event-position sync or Unit of Work tracking. Skipping that work keeps the field-selection path cheap and leaves the domain model uncompromised.
+`filter` also accepts an optional `fields` argument, a list of stored names. The `DAO` service builds it from the names passed to `QuerySet.only()`. When `fields` is present, the adapter fetches only those columns (SQLAlchemy `load_only`, Elasticsearch `_source` filtering; the memory store selects when building the result). `fetch` then builds read-only `Record` objects through the model's `to_records` instead of materializing entities. A `Record` never enters the entity layer, so the field-selection path runs no invariants and does no event-position sync or Unit of Work tracking. Skipping that work keeps the field-selection path cheap and leaves the domain model uncompromised.
 
 Counting takes a lighter path that bypasses `filter` entirely. `count()` on a QuerySet calls the `DAO` service's `count`, which calls the adapter's `count` in the session `session_scope` picks, with only the Q object tree. The concrete DAO issues a single `SELECT COUNT(*)` (SQLAlchemy `func.count()`, memory `len` over the filtered set, Elasticsearch's `_count` API) with no projection wrapper and no entity materialization. `offset`, `limit`, and `order_by` are ignored, since none of them affect the row count.
 
@@ -191,7 +191,7 @@ When a query uses a lookup suffix like `age__gte=18`, the system needs to resolv
 
 ### Parsing the lookup key
 
-`split_lookup_key` in `protean.utils.query` splits a composite key into the field name and the lookup name. The database adapter's `get_lookup` then returns the lookup class registered under that name:
+The query layer translates each key to stored names before the adapter sees it, as [Name translation](#name-translation) describes. In the adapter, `split_lookup_key` in `protean.utils.query` splits a key at its last `__` into the stored name and the lookup name. The adapter's `get_lookup` then returns the lookup class registered under that name:
 
 ```
 # fragment
@@ -284,29 +284,39 @@ On a list or set that declares its item type, such as `list[str]`, `contains` ta
 
 ______________________________________________________________________
 
-## Field name translation
+## Name translation
 
-QuerySet translates between **field names** (what domain code uses) and **attribute names** (what the database stores). This happens transparently in `_filter_or_exclude`:
+A query holds **domain names**: the names in the element's class. A DAO class receives **stored names**: the names of the columns or document fields. One module, `protean/infra/name_translation.py`, translates between the two. It reads the stored name of each field, link and value object attribute from the database model's `stored_names()`. The record version `_version` has no entry there. Its stored name is `entity_version` on Elasticsearch and `_version` on the other adapters.
+
+| Attribute                              | Domain name     | Default stored name |
+| -------------------------------------- | --------------- | ------------------- |
+| A field                                | `status`        | `status`            |
+| A `Reference`, or the link to a parent | `order_id`      | `order_id`          |
+| An attribute of a value object         | `address__city` | `address_city`      |
+
+When two fields of a parent reach one child class through separate links, the domain name of each link is its own name, such as `lead_id` and `backup_id`.
+
+The query layer reads a filter key in three steps:
+
+1. When the whole key is a domain name, the lookup is `exact`.
+1. Otherwise the text after the last `__` is the lookup, and the text before it must be a domain name. `address__city__contains` gives `address__city` and `contains`.
+1. When neither step finds a domain name, the query raises `KeyError`. For a stored name, the message gives the domain name to use.
+
+So the part after a value object's field always names an attribute, even an attribute called `contains`.
+
+`QuerySet` checks each name when you call `filter()`, `exclude()`, `order_by()` or `only()`, and keeps the domain name. The `DAO` service translates the criteria, the sort keys and the fields once, immediately before it calls the adapter:
 
 ```
 # fragment
-# User writes:
-dao.query.filter(user_id="123")
+# The database model holds: name = sa.Column("full_name")
+dao.query.filter(name__contains="Doe", address__city="Pune").order_by("-name")
 
-# QuerySet resolves:
-# field_name="user_id" → attribute_name="user_reference_id"
-# Final criteria sent to DAO: user_reference_id="123"
+# The adapter receives:
+# criteria: full_name__contains="Doe", address_city="Pune"
+# order_by: ["-full_name"]
 ```
 
-Because QuerySet translates the names, a field name can differ from its database column name (via the `referenced_as` option on fields), and query code does not need to know the column name.
-
-The same translation applies to `order_by`:
-
-```
-# fragment
-dao.query.order_by("-user_id")
-# → Resolved to order_by=["-user_reference_id"]
-```
+The same module translates the values of an update, the fields and order of a claim, the target of `F`, and the names in an `Index`. `raw()` sends the query to the database as written, so a raw query names the stored columns.
 
 ______________________________________________________________________
 

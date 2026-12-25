@@ -6745,9 +6745,9 @@ field of that value type, because its column holds the member's value.</p>
 <p>The check counts a type missing from this table as zero bytes instead of
 guessing its width. So a key that goes over the limit because of such a type
 still gets MySQL's own error.</p>
-<p>An index may name a value object's shadow column (<code>Index("address_city")</code> for a
-<code>city</code> field on an embedded <code>Address</code>), and those are measured the same way,
-from the value object's own field.</p>
+<p>An index names a value object's attribute by its path (<code>Index("address__city")</code>
+for a <code>city</code> field on an embedded <code>Address</code>). The check measures its column the
+same way, from the value object's own field.</p>
 <p>An association column holds the identity of the entity it references, so it
 has the type and width of that entity's identifier column. A link to
 <code>sku: str = field(identifier=True, max_length=13)</code> is <code>VARCHAR(13)</code>, and a link

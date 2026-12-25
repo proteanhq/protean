@@ -89,12 +89,12 @@ class OrderSummary(Projection):
     )  # Stored as shipping_address_street, etc.
 ```
 
-You can filter on one of those columns:
+A query names an inner field by its path, `<field>__<inner field>`:
 
 ```
 springfield_orders = (
     domain.view_for(OrderSummary)
-    .query.filter(shipping_address_city="Springfield")
+    .query.filter(shipping_address__city="Springfield")
     .all()
 )
 ```

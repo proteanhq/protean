@@ -5437,8 +5437,8 @@ is stored whole in one column.</p>
 <p>The aggregate takes a value object or a dict of its fields, and has no
 attribute for a column name. A keyword or an
 assignment such as <code>address_city="Springfield"</code> raises a <code>ValidationError</code> that
-says to pass <code>address=Address(...)</code> instead. Repository filters still use the
-column names, as in <code>filter(address_city="Springfield")</code>.</p>
+says to pass <code>address=Address(...)</code> instead. A repository filter names the
+attribute by its path, as in <code>filter(address__city="Springfield")</code>.</p>
 <h2 id="dict-based-initialization">Dict-Based Initialization</h2>
 <p>Value objects can be initialized from dictionaries, which is especially
 useful when receiving data from APIs or external sources:</p>

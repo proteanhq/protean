@@ -5007,10 +5007,10 @@ fields the projection needs, and use it as the type.</p>
         <span class="n">Address</span>
     <span class="p">)</span>  <span class="c1"># Stored as shipping_address_street, etc.</span>
 </code></pre></div>
-<p>You can filter on one of those columns:</p>
+<p>A query names an inner field by its path, <code>&lt;field&gt;__&lt;inner field&gt;</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">springfield_orders</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderSummary</span><span class="p">)</span>
-    <span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">shipping_address_city</span><span class="o">=</span><span class="s2">"Springfield"</span><span class="p">)</span>
+    <span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">shipping_address__city</span><span class="o">=</span><span class="s2">"Springfield"</span><span class="p">)</span>
     <span class="o">.</span><span class="n">all</span><span class="p">()</span>
 <span class="p">)</span>
 </code></pre></div>

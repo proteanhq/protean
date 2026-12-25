@@ -6108,7 +6108,7 @@ records why element options are class keywords.</p>
 <td><code>*fields</code></td>
 <td><code>str</code></td>
 <td>—</td>
-<td><strong>Required.</strong> One or more field names, in index order. At least one.</td>
+<td><strong>Required.</strong> One or more domain names, in index order. At least one.</td>
 </tr>
 <tr>
 <td><code>name</code></td>
@@ -6132,20 +6132,42 @@ records why element options are class keywords.</p>
 <td><code>where</code></td>
 <td><a href="../../../concepts/internals/query-system/"><code>Q</code></a> <code>&#124; None</code></td>
 <td><code>None</code></td>
-<td>Partial-index predicate. Honored on PostgreSQL and SQLite; ignored with a warning elsewhere.</td>
+<td>Partial-index predicate, keyed by domain names. Honored on PostgreSQL and SQLite; ignored with a warning elsewhere.</td>
 </tr>
 <tr>
 <td><code>include</code></td>
 <td><code>tuple[str, ...]</code></td>
 <td><code>()</code></td>
-<td>Covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.</td>
+<td>Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.</td>
 </tr>
 </tbody>
 </table>
-<p><code>Index</code> is a frozen value object. <code>Domain.init()</code> checks each name against the
-element's declared fields and stored column names. A value object field has no
-column of its own, so an index names its columns, such as
-<code>Index("window_opens_at", "city")</code>.</p>
+<p><code>Index</code> is a frozen value object. An index takes the names a query takes:</p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Name in an index</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A field</td>
+<td>The field name, such as <code>status</code></td>
+</tr>
+<tr>
+<td>A <code>Reference</code>, or the link to a parent</td>
+<td>The link, such as <code>order_id</code></td>
+</tr>
+<tr>
+<td>An attribute of a value object field</td>
+<td>The path, such as <code>address__city</code></td>
+</tr>
+</tbody>
+</table>
+<p>The adapter translates each name to the column it stores, so an index on a field
+that a <a href="../../../guides/change-state/database-models/#renaming-a-stored-column">database model</a>
+renames still names the field.</p>
 <h3 id="naming">Naming</h3>
 <p>When <code>name</code> is omitted, the index name is derived as
 <code>&lt;prefix&gt;_&lt;table&gt;_&lt;fields&gt;</code>, where the prefix is <code>uq</code> for unique indexes and
@@ -6168,6 +6190,9 @@ column of its own, so an index names its columns, such as
 </tr>
 </tbody>
 </table>
+<p>A path keeps one underscore in the derived name: <code>Index("address__city")</code> gives
+<code>ix_order_address_city</code>. A field named <code>level__in</code> keeps both underscores, as
+does a path when another attribute already takes the name with one.</p>
 <p>When you need a stable, well-known identifier (for example to reference it from
 a migration or a monitoring query), provide an explicit <code>name=</code>.</p>
 <hr />
@@ -6335,12 +6360,13 @@ unsupported opt-in.</p>
 on a <code>RawIndex</code> in its <code>indexes</code>. <code>Domain.init()</code> checks the portable
 declarations after reference resolution, and raises <code>IncorrectUsageError</code> on:</p>
 <ul>
-<li>a name in <code>fields</code> or <code>include</code> that is neither a declared field nor a
-  stored column of the element;</li>
-<li>a value object field in <code>fields</code> or <code>include</code>, with a message that lists the
-  field's columns;</li>
+<li>a name in <code>fields</code>, <code>include</code> or <code>where</code> that no query on the element can use.
+  A stored name such as <code>address_city</code>, a whole value object field and a
+  <code>Reference</code> field are such names, and the message gives the name to use.
+  For a column name that only a database model sets, the message lists the names
+  a query can use;</li>
 <li>on a concrete element, a key field in <code>fields</code> annotated <code>str</code> with no
-  <code>max_length</code>, including a value object field a stored column name points to.
+  <code>max_length</code>, including an attribute that a path names.
   An <code>auto()</code> identifier on the <code>uuid</code> strategy is exempt, because its column
   is <code>VARCHAR(36)</code>;</li>
 <li>a <code>desc</code> entry not present in <code>fields</code>;</li>

@@ -8,7 +8,7 @@ Base class for database models.
 
 A database model maps an aggregate, entity or projection to the schema of one kind of database. Protean generates a default database model for every aggregate. Declare one with `@domain.database_model` only to change the mapping, for example the table name or adapter-specific field types.
 
-A subclass must implement `from_entity()`. The default `to_entity()` maps each attribute back by name, using `referenced_as` when it is set. Override `to_entity()` only when the storage needs its own conversion, as Elasticsearch does for `meta.id`.
+A subclass must implement `from_entity()`. The default `to_entity()` reads each attribute under its stored name, as `stored_names()` gives it. Override `to_entity()` only when the storage needs its own conversion, as Elasticsearch does for `meta.id`.
 
 A concrete subclass satisfies `DatabaseModelPort`. The port lists the class methods the framework calls on an adapter's model class.
 
@@ -74,7 +74,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent, which another field of the parent reads, is keyed by its own name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
+A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `referenced_as`, or `via` on the parent's field, names it otherwise. A `Reference` that holds more than one link keys each by the link's own name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
 
 | RAISES                | DESCRIPTION                                                                                                                               |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -88,12 +88,12 @@ Source code in `src/protean/core/database_model.py`
 def stored_names(cls) -> dict[str, str]:
     """Return the stored name of each attribute the model stores, keyed by domain name.
 
-    A field is keyed by its name, a ``Reference`` link by
-    ``<field>_<linked attribute>``, such as ``order_id``, and a value
-    object's attribute by ``<field>__<attribute>``. A link keeps that key
-    when ``referenced_as``, or ``via`` on the parent's field, names it
-    otherwise. A second link to the same parent, which another field of
-    the parent reads, is keyed by its own name. ``_version`` has no entry.
+    A field is keyed by its name, and a value object's attribute by
+    ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
+    ``<field>_<linked attribute>``, such as ``order_id``, even when
+    ``referenced_as``, or ``via`` on the parent's field, names it
+    otherwise. A ``Reference`` that holds more than one link keys each by
+    the link's own name. ``_version`` has no entry.
     Each value is the rename the model declares in its adapter's form,
     else the field's ``referenced_as``, else the attribute name. The
     method opens no connection.
@@ -150,22 +150,16 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
     Elasticsearch ``meta.id``, overrides the whole method.
     """
     item_dict: dict[str, Any] = {}
-    for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
-        if isinstance(attr_obj, _ShadowField):
-            continue
-        referenced_as = attr_obj.referenced_as
-        if referenced_as:
-            # ``Field.__set_name__`` sets ``field_name`` on every field
-            # ``attributes()`` returns. The ``or attr_name`` fallback only
-            # satisfies the ``str | None`` type.
-            field_name = attr_obj.field_name or attr_name
-            item_dict[field_name] = cls._get_value(item, referenced_as)
-        else:
-            item_dict[attr_name] = cls._get_value(item, attr_name)
+    names = _query_names(cls)
+    for name in names.names.values():
+        if not name.is_path:
+            item_dict[name.python_name] = cls._get_value(item, name.stored)
+
+    def read(path: str) -> Any:
+        return cls._get_value(item, names.stored_name(path))
+
     for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
-        item_dict[field_name] = value_object_from_columns(
-            field_obj, partial(cls._get_value, item)
-        )
+        item_dict[field_name] = value_object_from_columns(field_obj, read)
     return cast(
         "BaseEntity | BaseProjection",
         cls.meta_.part_of._rebuild_from_values(**item_dict),
@@ -182,10 +176,10 @@ Build read-only `Record` objects that hold only the selected fields.
 
 QuerySet.only calls it. It builds no domain entities, so no validation or invariant runs. An adapter with storage-specific record access overrides it.
 
-| PARAMETER | DESCRIPTION                                                                         |
-| --------- | ----------------------------------------------------------------------------------- |
-| `items`   | The raw storage records the adapter's filter returned. **TYPE:** `list[Any]`        |
-| `fields`  | Attribute names to read. Each Record is keyed by these names. **TYPE:** `list[str]` |
+| PARAMETER | DESCRIPTION                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `items`   | The raw storage records the adapter's filter returned. **TYPE:** `list[Any]`                                     |
+| `fields`  | Domain names to read, such as status or ship\_\_city. Each Record is keyed by these names. **TYPE:** `list[str]` |
 
 | RETURNS        | DESCRIPTION                                 |
 | -------------- | ------------------------------------------- |
@@ -204,20 +198,16 @@ def to_records(cls, items: list[Any], fields: list[str]) -> list[Record]:
 
     Args:
         items: The raw storage records the adapter's ``filter`` returned.
-        fields: Attribute names to read. Each ``Record`` is keyed by these
-            names.
+        fields: Domain names to read, such as ``status`` or
+            ``ship__city``. Each ``Record`` is keyed by these names.
 
     Returns:
         One ``Record`` per item, in the order of ``items``.
     """
-    attrs = attributes(cls.meta_.part_of)
+    names = _query_names(cls)
     entity_name = cls.meta_.part_of.__name__
-    # Each pair holds the key ``only()`` selected and the storage name to
-    # read, resolved once for the whole batch.
-    resolved = [
-        (attr_name, attrs[attr_name].referenced_as or attr_name)
-        for attr_name in fields
-    ]
+    # Resolved once for the whole batch.
+    resolved = [(key, names.stored_name(key)) for key in fields]
     # This path skips entity construction, so it converts the identity
     # with ``identity_value``, the rule the repository's ``get`` uses.
     id_f = id_field(cls.meta_.part_of)

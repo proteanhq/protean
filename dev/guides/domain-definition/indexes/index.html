@@ -5101,9 +5101,10 @@ changing the domain.</p>
 <div class="admonition note">
 <p class="admonition-title">Validation</p>
 <p>Index declarations are checked when the domain initializes. <code>Domain.init()</code>
-raises <code>IncorrectUsageError</code> when a name in <code>fields</code> or <code>include</code> is neither
-a field nor a stored attribute of the element, and when a <code>desc</code> entry is
-not in <code>fields</code>. The
+raises <code>IncorrectUsageError</code> when a name in <code>fields</code>, <code>include</code> or <code>where</code>
+is not one a query can use, and when a <code>desc</code> entry is not in <code>fields</code>. An
+index names a value object's attribute by its path, such as
+<code>address__city</code>, and a <code>Reference</code> by its link, such as <code>order_id</code>. The
 <a href="../../../reference/domain-elements/indexes/#validation">Indexes reference</a>
 lists every check.</p>
 </div>

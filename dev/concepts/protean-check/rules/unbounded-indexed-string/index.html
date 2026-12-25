@@ -3615,8 +3615,8 @@ on it. It deliberately does <strong>not</strong> cover:</p>
 <ul>
 <li><strong>Abstract aggregates</strong>: A non-instantiable base emits no table, so its
   declared indexes are never flagged; the concrete subclass is checked instead.</li>
-<li><strong>Value-object attributes</strong>: An index over a value object's mapped column
-  name (for example <code>Index("address_street")</code>) is not flagged.</li>
+<li><strong>Value-object attributes</strong>: An index over a value object's attribute (for
+  example <code>Index("address__street")</code>) is not flagged.</li>
 <li><strong>Field-level <code>unique=True</code></strong>: An implicit unique index created by
   <code>String(max_length=None, unique=True)</code> without a declared <code>Index</code> is not
   flagged; only fields named in a declared <code>Index</code> are read.</li>

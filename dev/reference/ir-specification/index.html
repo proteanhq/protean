@@ -7821,7 +7821,8 @@ child, gives the link another name in two cases:</p>
 <li>The field sets no <code>via</code>, and the parent's identifier is not <code>id</code>. An <code>Order</code>
   with the identifier <code>order_code</code> gives <code>{"order_order_code": "order_id"}</code>.</li>
 </ul>
-<p>When several fields hold one child, the map holds at most one of their links.</p>
+<p>When several fields hold one child through separate links, each link has its own
+name as its default. The map then holds each link that the model renames.</p>
 <p>The key is absent when no stored name differs.</p>
 <h3 id="method-edges">Method Edges</h3>
 <p>Elements that own methods can carry a <code>method_edges</code> map (added in v0.2.0),

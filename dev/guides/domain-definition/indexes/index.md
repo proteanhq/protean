@@ -196,7 +196,7 @@ The memory provider does not render DDL, but it does enforce declared unique ind
 
 Validation
 
-Index declarations are checked when the domain initializes. `Domain.init()` raises `IncorrectUsageError` when a name in `fields` or `include` is neither a field nor a stored attribute of the element, and when a `desc` entry is not in `fields`. The [Indexes reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#validation) lists every check.
+Index declarations are checked when the domain initializes. `Domain.init()` raises `IncorrectUsageError` when a name in `fields`, `include` or `where` is not one a query can use, and when a `desc` entry is not in `fields`. An index names a value object's attribute by its path, such as `address__city`, and a `Reference` by its link, such as `order_id`. The [Indexes reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#validation) lists every check.
 
 ______________________________________________________________________
 

@@ -1113,7 +1113,7 @@ to_records(items: list[Any], fields: list[str]) -> list[Record]
 
 Return one read-only `Record` per storage record in `items`, in order.
 
-Each `Record` holds only the attributes named in `fields`.
+Each `Record` holds only the attributes `fields` names, keyed by these domain names, such as `status` or `ship__city`.
 
 Source code in `src/protean/port/database.py`
 
@@ -1123,7 +1123,8 @@ Source code in `src/protean/port/database.py`
 def to_records(cls, items: list[Any], fields: list[str]) -> "list[Record]":
     """Return one read-only `Record` per storage record in `items`, in order.
 
-    Each `Record` holds only the attributes named in `fields`.
+    Each `Record` holds only the attributes `fields` names, keyed by these
+    domain names, such as `status` or `ship__city`.
     """
 ```
 
@@ -1161,6 +1162,8 @@ An adapter's DAO class implements `DAOPort`, and subclasses the optional DAO por
 Bases: `Protocol`
 
 The storage operations every database adapter's DAO implements.
+
+Every name an operation receives is a stored name: the keys and `F` targets of `criteria`, `order_by`, `fields`, the keys of values to write and the names in a `HoldBack`. :class:`protean.infra.dao.DAO` translates domain names before each call. A filter key whose stored name holds `__` always ends in `__<lookup>`.
 
 A DAO reads and writes the rows of one entity class in one database, as database model objects. An adapter's DAO class subclasses this protocol explicitly.
 
@@ -1203,7 +1206,7 @@ Return one page of the rows that match `criteria`.
 | `limit`      | The most rows to return. **TYPE:** `int` **DEFAULT:** `10`                                                                                                                                                                            |
 | `order_by`   | Keys to sort by, applied in turn. A - prefix sorts that key descending. **TYPE:** `Sequence[str]` **DEFAULT:** `()`                                                                                                                   |
 | `with_total` | When False, the caller does not need the full match count. The adapter may skip computing it (for example, SQL's separate COUNT query) and set ResultSet.total to the size of the returned page. **TYPE:** `bool` **DEFAULT:** `True` |
-| `fields`     | Column names to fetch, set by QuerySet.only(). The identifier is always among them. The adapter fetches only those columns. None fetches full rows. **TYPE:** \`Sequence[str]                                                         |
+| `fields`     | Stored names to fetch, set by QuerySet.only(). The identifier is always among them. The adapter fetches only those columns. None fetches full rows. **TYPE:** \`Sequence[str]                                                         |
 
 | RETURNS     | DESCRIPTION                                      |
 | ----------- | ------------------------------------------------ |
@@ -1237,7 +1240,7 @@ def filter(
             match count. The adapter may skip computing it (for example,
             SQL's separate ``COUNT`` query) and set ``ResultSet.total`` to
             the size of the returned page.
-        fields: Column names to fetch, set by ``QuerySet.only()``. The
+        fields: Stored names to fetch, set by ``QuerySet.only()``. The
             identifier is always among them. The adapter fetches only those
             columns. ``None`` fetches full rows.
 
@@ -1605,6 +1608,10 @@ Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
 Returns the claimed entities. `limit` is at least 1.
 
+| RAISES            | DESCRIPTION                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. |
+
 Source code in `src/protean/port/dao.py`
 
 ```
@@ -1621,6 +1628,11 @@ def claim(
     """Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
     Returns the claimed entities. ``limit`` is at least 1.
+
+    Raises:
+        ValidationError: A row's entity refuses ``claim_fields``. Every row
+            is unchanged, also when a caller inside a Unit of Work catches
+            the error and commits.
     """
 ```
 
@@ -1703,14 +1715,14 @@ def delete_top(
 
 The rule by which :meth:`protean.infra.dao.DAO.claim` holds rows back.
 
-The claim holds back a row behind earlier rows of its group. Two rows share a group when both match `applies`, their `group_by` columns are equal, and both match the same `lanes` entry. A grouped row is claimable only when the same call also claims all earlier rows of its group that match `holds`. Rows that do not match `applies` are never held and never hold another row.
+The claim holds back a row behind earlier rows of its group. Two rows share a group when both match `applies`, their `group_by` columns are equal, and both match the same `lanes` entry. A grouped row is claimable only when the same call also claims all earlier rows of its group that match `holds`. Rows that do not match `applies` are never held and never hold another row. A caller of `claim` writes domain names, and an adapter receives the same rule with stored names.
 
 | ATTRIBUTE  | DESCRIPTION                                                                                                                                                                                                                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `group_by` | Column names that must be equal for two rows to share a group. **TYPE:** `tuple[str, ...]`                                                                                                                                                                                                                       |
+| `group_by` | Names of the columns that must be equal for two rows to share a group. **TYPE:** `tuple[str, ...]`                                                                                                                                                                                                               |
 | `applies`  | Rows that take part in grouping. It must require every group_by column to be non-null. Without that, rows with a NULL in a group_by column can share a group on a SQL adapter. **TYPE:** `Q`                                                                                                                     |
 | `holds`    | Rows that still hold their group (for example, every status except "published"). It must match every row the claim's criteria match. It must also match every row after claim_fields are applied to it. A row that can still be claimed, or is claimed and not finished, holds the rows behind it. **TYPE:** `Q` |
-| `order`    | Column names, all ascending, that define "earlier" within a group. NULL sorts last. The last key must be unique so that the order is total. **TYPE:** `tuple[str, ...]`                                                                                                                                          |
+| `order`    | Names of the columns, all ascending, that define "earlier" within a group. NULL sorts last. The last key must be unique so that the order is total. **TYPE:** `tuple[str, ...]`                                                                                                                                  |
 | `lane_of`  | The same split as applies and lanes, computed from an entity's own values. Returns None when the row does not match applies, else the index of its entry in lanes (0 when lanes is empty). **TYPE:** \`Callable\[[Any], int                                                                                      |
 | `lanes`    | Disjoint Q objects that together cover every grouped row. Rows in different lanes never share a group. Empty means one lane. **TYPE:** `tuple[Q, ...]`                                                                                                                                                           |
 
@@ -1752,6 +1764,14 @@ def __init__(self, domain: Domain, provider: Database, adapter: DAOPort) -> None
     self.query = QuerySet(self, domain, self.entity_cls)
     self._outside_uow = False
 ```
+
+## query_names
+
+```
+query_names: QueryNames
+```
+
+The domain names a query can use, and the stored name of each.
 
 ## is_standalone
 
@@ -1928,6 +1948,10 @@ Return one page of the entities that match `criteria`.
 
 The read runs in the session :meth:`session_scope` picks. The DAO marks each entity retrieved. Inside a Unit of Work, the DAO tracks each aggregate in it, or returns the instance the Unit of Work already tracks. With `fields` set, `items` holds read-only `Record` objects with those fields, and the DAO tracks nothing. An empty `fields` selects nothing and returns full entities. When `with_total` is `False`, the adapter need not compute `total`.
 
+| RAISES     | DESCRIPTION                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| `KeyError` | criteria, order_by or fields names something other than a stored attribute by its domain name. |
+
 Source code in `src/protean/infra/dao.py`
 
 ```
@@ -1950,10 +1974,14 @@ def fetch(
     objects with those fields, and the DAO tracks nothing. An empty
     ``fields`` selects nothing and returns full entities. When
     ``with_total`` is ``False``, the adapter need not compute ``total``.
+
+    Raises:
+        KeyError: ``criteria``, ``order_by`` or ``fields`` names something
+            other than a stored attribute by its domain name.
     """
     return dao_read.fetch(
         self,
-        self.query._stored_form_q(criteria),
+        self._stored_criteria(criteria),
         offset=offset,
         limit=limit,
         order_by=order_by,
@@ -1975,7 +2003,7 @@ Source code in `src/protean/infra/dao.py`
 ```
 def count(self, criteria: Q) -> int:
     """Return the number of rows that match ``criteria``."""
-    return dao_read.count(self, self.query._stored_form_q(criteria))
+    return dao_read.count(self, self._stored_criteria(criteria))
 ```
 
 ## raw
@@ -2123,7 +2151,7 @@ def delete_all(self, criteria: Q | None = None) -> int:
         Exception: The adapter's error, logged and re-raised.
     """
     if criteria is not None:
-        criteria = self.query._stored_form_q(criteria)
+        criteria = self._stored_criteria(criteria)
     return dao_write.delete_all(self, criteria)
 ```
 
@@ -2156,6 +2184,11 @@ Every implementation keeps these promises:
 | RETURNS            | DESCRIPTION                                      |
 | ------------------ | ------------------------------------------------ |
 | `list[BaseEntity]` | The claimed entities, with claim_fields applied. |
+
+| RAISES            | DESCRIPTION                                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `KeyError`        | A name in criteria, claim_fields, order_by or hold_back is no domain name of a stored attribute.                                                                                                                   |
+| `ValidationError` | A row's entity refuses claim_fields, such as a value object that misses a required attribute. That row is unchanged. With the native claim no row is claimed. The portable claim keeps the rows it claimed before. |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2206,21 +2239,42 @@ def claim(
 
     Returns:
         The claimed entities, with ``claim_fields`` applied.
+
+    Raises:
+        KeyError: A name in ``criteria``, ``claim_fields``, ``order_by`` or
+            ``hold_back`` is no domain name of a stored attribute.
+        ValidationError: A row's entity refuses ``claim_fields``, such as
+            a value object that misses a required attribute. That row is
+            unchanged. With the native claim no row is claimed. The
+            portable claim keeps the rows it claimed before.
     """
+    names = self.query_names
+    order = _order_keys(order_by)
+    # Every name is checked before the claim reads a row, so a bad name
+    # raises when no row matches too.
+    stored_criteria = self._stored_criteria(criteria)
+    stored_order = tuple(names.stored_sort_keys(order))
+    for name in claim_fields:
+        names.resolve(name)
+    stored_hold_back = names.stored_hold_back(hold_back) if hold_back else None
     if limit <= 0:
         return []
 
-    order = _order_keys(order_by)
-    criteria = self.query._stored_form_q(criteria)
     if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
         adapter = cast(NativeClaimPort, self._adapter)
-        claim_fields = self.query._stored_form_values(claim_fields)
+        values = names.stored_values(self.query._stored_form_values(claim_fields))
         with self._write_scope() as session:
             return adapter.claim(
-                session, criteria, claim_fields, limit, order, hold_back
+                session,
+                stored_criteria,
+                values,
+                limit,
+                stored_order,
+                stored_hold_back,
             )
-    # The portable claim converts ``claim_fields`` when it writes them, and
-    # sets the unconverted values on the entities it returns.
+    # The portable claim queries through this DAO, which translates again, so
+    # it takes the domain names. It converts ``claim_fields`` when it
+    # writes them.
     return portable_claim(self, criteria, claim_fields, limit, order, hold_back)
 ```
 
@@ -2253,6 +2307,10 @@ tracking. Do not call it from domain-level code.
 | ------- | ------------------------------------------ |
 | `int`   | The number of rows deleted, at most limit. |
 
+| RAISES     | DESCRIPTION                                                             |
+| ---------- | ----------------------------------------------------------------------- |
+| `KeyError` | A name in criteria or order_by is no domain name of a stored attribute. |
+
 Source code in `src/protean/infra/dao.py`
 
 ```
@@ -2281,15 +2339,23 @@ def delete_top(
 
     Returns:
         The number of rows deleted, at most ``limit``.
+
+    Raises:
+        KeyError: A name in ``criteria`` or ``order_by`` is no domain name
+            of a stored attribute.
     """
+    # As in ``claim()``, a bad name raises when no row can be deleted too.
+    stored_criteria = self._stored_criteria(criteria)
+    stored_order = None
+    if order_by:
+        [stored_order] = self.query_names.stored_sort_keys([order_by])
     if limit <= 0:
         return 0
 
     if _uses_adapter_operation(self, DatabaseCapabilities.BOUNDED_DELETE):
         adapter = cast(BoundedDeletePort, self._adapter)
-        criteria = self.query._stored_form_q(criteria)
         with self._write_scope() as session:
-            return adapter.delete_top(session, criteria, limit, order_by)
+            return adapter.delete_top(session, stored_criteria, limit, stored_order)
     return portable_delete_top(self, criteria, limit, order_by)
 ```
 
@@ -2711,7 +2777,7 @@ Bases: `Protocol`
 
 One comparison in a filter, such as `name == "John"`.
 
-`source` is the left side of the comparison and `target` the right side. The SQL and Elasticsearch lookups receive a field name as `source`, and the memory lookups receive the stored value of that field.
+`source` is the left side of the comparison and `target` the right side. The SQL and Elasticsearch lookups receive a stored name as `source`, and the memory lookups receive the stored value of that field.
 
 How a lookup becomes a query is private to the adapter that runs it. An adapter's lookup base class subclasses this Protocol explicitly, and the base class constructor sets `source`, `target` and `database_model_cls`. The Protocol supplies no constructor body, so a subclass without its own constructor builds without these attributes.
 

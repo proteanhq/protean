@@ -2892,10 +2892,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#field-name-translation" class="md-nav__link">
+  <a href="#name-translation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Field name translation
+        Name translation
       
     </span>
   </a>
@@ -3769,10 +3769,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#field-name-translation" class="md-nav__link">
+  <a href="#name-translation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Field name translation
+        Name translation
       
     </span>
   </a>
@@ -4036,8 +4036,8 @@ the provider's lookup registry, and builds a database-specific query.</p>
 expensive total-count computation (such as SQL's separate wrapped <code>COUNT</code>
 query) and report only the size of the returned page. Adapters that derive the
 total for free (memory, Elasticsearch) may continue to populate it.</p>
-<p><code>filter</code> also accepts an optional <code>fields</code> argument (a list of attribute
-names) set via <code>QuerySet.only()</code>. When <code>fields</code> is present, the adapter fetches
+<p><code>filter</code> also accepts an optional <code>fields</code> argument, a list of stored names. The
+<code>DAO</code> service builds it from the names passed to <code>QuerySet.only()</code>. When <code>fields</code> is present, the adapter fetches
 only those columns (SQLAlchemy <code>load_only</code>, Elasticsearch <code>_source</code> filtering;
 the memory store selects when building the result). <code>fetch</code> then builds
 read-only <code>Record</code> objects through the model's <code>to_records</code> instead of
@@ -4146,9 +4146,11 @@ keeps the tree shallow for simple AND/AND or OR/OR combinations:</p>
 <p>When a query uses a lookup suffix like <code>age__gte=18</code>, the system needs to
 resolve <code>gte</code> into a concrete comparison operation for the target database.</p>
 <h3 id="parsing-the-lookup-key">Parsing the lookup key</h3>
-<p><code>split_lookup_key</code> in <code>protean.utils.query</code> splits a composite key into the
-field name and the lookup name. The database adapter's <code>get_lookup</code> then
-returns the lookup class registered under that name:</p>
+<p>The query layer translates each key to stored names before the adapter sees it,
+as <a href="#name-translation">Name translation</a> describes. In the adapter,
+<code>split_lookup_key</code> in <code>protean.utils.query</code> splits a key at its last <code>__</code> into
+the stored name and the lookup name. The adapter's <code>get_lookup</code> then returns the
+lookup class registered under that name:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">split_lookup_key</span><span class="p">(</span><span class="s2">"age__gte"</span><span class="p">)</span>
 <span class="c1"># → ("age", "gte")</span>
@@ -4346,26 +4348,68 @@ SQLAlchemy lookups raise <code>NotImplementedError</code> for <code>contains</co
   implementations.</li>
 </ul>
 <hr />
-<h2 id="field-name-translation">Field name translation</h2>
-<p>QuerySet translates between <strong>field names</strong> (what domain code uses) and
-<strong>attribute names</strong> (what the database stores). This happens transparently
-in <code>_filter_or_exclude</code>:</p>
+<h2 id="name-translation">Name translation</h2>
+<p>A query holds <strong>domain names</strong>: the names in the element's class. A DAO
+class receives <strong>stored names</strong>: the names of the columns or document fields. One
+module, <code>protean/infra/name_translation.py</code>, translates between the two. It
+reads the stored name of each field, link and value object attribute from the
+database model's <code>stored_names()</code>. The record version <code>_version</code> has no entry
+there. Its stored name is <code>entity_version</code> on Elasticsearch and <code>_version</code> on
+the other adapters.</p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Domain name</th>
+<th>Default stored name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A field</td>
+<td><code>status</code></td>
+<td><code>status</code></td>
+</tr>
+<tr>
+<td>A <code>Reference</code>, or the link to a parent</td>
+<td><code>order_id</code></td>
+<td><code>order_id</code></td>
+</tr>
+<tr>
+<td>An attribute of a value object</td>
+<td><code>address__city</code></td>
+<td><code>address_city</code></td>
+</tr>
+</tbody>
+</table>
+<p>When two fields of a parent reach one child class through separate links, the
+domain name of each link is its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
+<p>The query layer reads a filter key in three steps:</p>
+<ol>
+<li>When the whole key is a domain name, the lookup is <code>exact</code>.</li>
+<li>Otherwise the text after the last <code>__</code> is the lookup, and the text before it
+   must be a domain name. <code>address__city__contains</code> gives <code>address__city</code> and
+   <code>contains</code>.</li>
+<li>When neither step finds a domain name, the query raises <code>KeyError</code>. For
+   a stored name, the message gives the domain name to use.</li>
+</ol>
+<p>So the part after a value object's field always names an attribute, even an
+attribute called <code>contains</code>.</p>
+<p><code>QuerySet</code> checks each name when you call <code>filter()</code>, <code>exclude()</code>, <code>order_by()</code>
+or <code>only()</code>, and keeps the domain name. The <code>DAO</code> service translates the
+criteria, the sort keys and the fields once, immediately before it calls the
+adapter:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># User writes:</span>
-<span class="n">dao</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="s2">"123"</span><span class="p">)</span>
+<span class="c1"># The database model holds: name = sa.Column("full_name")</span>
+<span class="n">dao</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">name__contains</span><span class="o">=</span><span class="s2">"Doe"</span><span class="p">,</span> <span class="n">address__city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">)</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"-name"</span><span class="p">)</span>
 
-<span class="c1"># QuerySet resolves:</span>
-<span class="c1"># field_name="user_id" → attribute_name="user_reference_id"</span>
-<span class="c1"># Final criteria sent to DAO: user_reference_id="123"</span>
+<span class="c1"># The adapter receives:</span>
+<span class="c1"># criteria: full_name__contains="Doe", address_city="Pune"</span>
+<span class="c1"># order_by: ["-full_name"]</span>
 </code></pre></div>
-<p>Because QuerySet translates the names, a field name can differ from its
-database column name (via the <code>referenced_as</code> option on fields), and query code
-does not need to know the column name.</p>
-<p>The same translation applies to <code>order_by</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">dao</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"-user_id"</span><span class="p">)</span>
-<span class="c1"># → Resolved to order_by=["-user_reference_id"]</span>
-</code></pre></div>
+<p>The same module translates the values of an update, the fields and order of a
+claim, the target of <code>F</code>, and the names in an <code>Index</code>. <code>raw()</code> sends the
+query to the database as written, so a raw query names the stored columns.</p>
 <hr />
 <h2 id="indexes-back-the-query-paths">Indexes back the query paths</h2>
 <p>The query system decides <em>how</em> to ask; indexes decide <em>how fast the database

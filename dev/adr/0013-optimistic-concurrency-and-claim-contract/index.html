@@ -6345,7 +6345,10 @@ identifies the claim.</p>
 <li>The portable claim adds the version it read to the guard of its per-row
   <code>update_all</code>, and writes that version plus one. The returned entity's next
   save expects the claimed version, so it advances the version again.</li>
-<li>The PostgreSQL statement sets <code>_version = _version + 1</code> in its <code>UPDATE</code>.</li>
+<li>The PostgreSQL statement sets <code>_version = _version + 1</code> in its <code>UPDATE</code>.
+  Inside a Unit of Work, the statement and the load of its rows run in a
+  savepoint. When an entity refuses the claimed values and the caller catches
+  the error, the commit writes none of the claim.</li>
 <li>A native claim from a custom adapter keeps the same promise. The <code>DAO</code>
   service passes <code>claim_fields</code> to it unchanged.</li>
 <li>A claim on an entity class with no <code>_version</code> is unchanged.</li>

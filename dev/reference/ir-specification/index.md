@@ -272,7 +272,7 @@ A database model whose stored names differ from the defaults carries a `stored_n
 - The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")` gives `{"order_id": "parent_ref"}` on the model of `Item`.
 - The field sets no `via`, and the parent's identifier is not `id`. An `Order` with the identifier `order_code` gives `{"order_order_code": "order_id"}`.
 
-When several fields hold one child, the map holds at most one of their links.
+When several fields hold one child through separate links, each link has its own name as its default. The map then holds each link that the model renames.
 
 The key is absent when no stored name differs.
 

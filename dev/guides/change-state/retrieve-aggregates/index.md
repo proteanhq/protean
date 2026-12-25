@@ -288,6 +288,39 @@ never_archived = articles.query.filter(archived_at__isnull=True).all().items
 archived = articles.query.filter(archived_at__isnull=False).all().items
 ```
 
+### Filtering on a value object
+
+A query names an attribute of a value object by its path: the field name, two underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`, `only()`, `find_by()` and `F` all take a path:
+
+```
+# fragment
+class Address(ValueObject):
+    street: String(max_length=100)
+    city: String(max_length=50)
+
+
+class Shipment(Aggregate):
+    carrier: String(max_length=50)
+    destination: ValueObjectField(Address)
+
+
+
+# Shipments to one city
+to_pune = shipments.query.filter(destination__city="Pune").all().items
+
+# A lookup goes after the attribute, and a sort takes the same path
+to_pu = (
+    shipments.query.filter(destination__city__startswith="Pu")
+    .order_by("-destination__city")
+    .all()
+    .items
+)
+```
+
+A query names a `Reference` field by its link. For `order = Reference(Order)`, the link is `order_id` when the identifier of `Order` is `id`, and `order_order_code` when it is `order_code`.
+
+A query names the attributes of the domain. A field's `referenced_as` option or the [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column) sets a different name for the database. A stored name, such as `destination_city` or a renamed column, raises `KeyError`, and the message gives the name to use. An unknown name and a whole value object raise `KeyError` too.
+
 ### Comparing two fields with `F`
 
 By default the right-hand side of a lookup is a literal value. To compare one field against **another field of the same aggregate**, wrap the other field's name in `F`:

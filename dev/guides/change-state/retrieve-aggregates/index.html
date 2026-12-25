@@ -2356,6 +2356,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#filtering-on-a-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filtering on a value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#comparing-two-fields-with-f" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5189,6 +5200,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#filtering-on-a-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filtering on a value object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#comparing-two-fields-with-f" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5859,6 +5881,41 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:<spa
 <span class="c1"># Aggregates that have been archived</span>
 <span class="n">archived</span> <span class="o">=</span> <span class="n">articles</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">archived_at__isnull</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
 </code></pre></div>
+<h3 id="filtering-on-a-value-object">Filtering on a value object</h3>
+<p>A query names an attribute of a value object by its path: the field name, two
+underscores, and the attribute name. <code>filter()</code>, <code>exclude()</code>, <code>order_by()</code>,
+<code>only()</code>, <code>find_by()</code> and <code>F</code> all take a path:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">city</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Shipment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">carrier</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">destination</span><span class="p">:</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
+
+
+
+<span class="c1"># Shipments to one city</span>
+<span class="n">to_pune</span> <span class="o">=</span> <span class="n">shipments</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">destination__city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">items</span>
+
+<span class="c1"># A lookup goes after the attribute, and a sort takes the same path</span>
+<span class="n">to_pu</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="n">shipments</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">destination__city__startswith</span><span class="o">=</span><span class="s2">"Pu"</span><span class="p">)</span>
+    <span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"-destination__city"</span><span class="p">)</span>
+    <span class="o">.</span><span class="n">all</span><span class="p">()</span>
+    <span class="o">.</span><span class="n">items</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>A query names a <code>Reference</code> field by its link. For <code>order = Reference(Order)</code>,
+the link is <code>order_id</code> when the identifier of <code>Order</code> is <code>id</code>, and
+<code>order_order_code</code> when it is <code>order_code</code>.</p>
+<p>A query names the attributes of the domain. A field's <code>referenced_as</code> option or
+the <a href="../database-models/#renaming-a-stored-column">database model</a> sets a
+different name for the database. A stored name, such as <code>destination_city</code> or a
+renamed column, raises <code>KeyError</code>, and the message gives the name to use. An
+unknown name and a whole value object raise <code>KeyError</code> too.</p>
 <h3 id="comparing-two-fields-with-f">Comparing two fields with <code>F</code></h3>
 <p>By default the right-hand side of a lookup is a literal value. To compare one
 field against <strong>another field of the same aggregate</strong>, wrap the other field's

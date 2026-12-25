@@ -3968,9 +3968,9 @@ A model renames the stored column or document field of an attribute in the form 
 | SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` or `name = orm.mapped_column("full_name")` |
 | Memory, Elasticsearch                              | `name = "full_name"`                                                       |
 
-The memory adapter keeps each record under its attribute names. A rename on a memory model changes what `stored_names()` returns and leaves the records as they are. `protean ir diff` applies its stored-name rules to a memory model too, so it can report the rename as a [breaking `stored_name_changed`](https://docs.proteanhq.com/dev/reference/compatibility/#stored-names).
+Every query, sort and index keeps the domain name, on every adapter. With the model below, `filter(name="Ann")` reads the `full_name` column, and `filter(full_name="Ann")` raises `KeyError`.
 
-An Elasticsearch filter or sort on a renamed field still names the attribute, so it matches no stored document field.
+The memory adapter keeps each record under its stored names. `protean ir diff` applies its stored-name rules to a memory model too, so it can report the rename as a [breaking `stored_name_changed`](https://docs.proteanhq.com/dev/reference/compatibility/#stored-names).
 
 ```
 import sqlalchemy as sa
@@ -5074,6 +5074,39 @@ never_archived = articles.query.filter(archived_at__isnull=True).all().items
 # Aggregates that have been archived
 archived = articles.query.filter(archived_at__isnull=False).all().items
 ```
+
+### Filtering on a value object
+
+A query names an attribute of a value object by its path: the field name, two underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`, `only()`, `find_by()` and `F` all take a path:
+
+```
+# fragment
+class Address(ValueObject):
+    street: String(max_length=100)
+    city: String(max_length=50)
+
+
+class Shipment(Aggregate):
+    carrier: String(max_length=50)
+    destination: ValueObjectField(Address)
+
+
+
+# Shipments to one city
+to_pune = shipments.query.filter(destination__city="Pune").all().items
+
+# A lookup goes after the attribute, and a sort takes the same path
+to_pu = (
+    shipments.query.filter(destination__city__startswith="Pu")
+    .order_by("-destination__city")
+    .all()
+    .items
+)
+```
+
+A query names a `Reference` field by its link. For `order = Reference(Order)`, the link is `order_id` when the identifier of `Order` is `id`, and `order_order_code` when it is `order_code`.
+
+A query names the attributes of the domain. A field's `referenced_as` option or the [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column) sets a different name for the database. A stored name, such as `destination_city` or a renamed column, raises `KeyError`, and the message gives the name to use. An unknown name and a whole value object raise `KeyError` too.
 
 ### Comparing two fields with `F`
 
@@ -9585,12 +9618,12 @@ class OrderSummary(Projection):
     )  # Stored as shipping_address_street, etc.
 ```
 
-You can filter on one of those columns:
+A query names an inner field by its path, `<field>__<inner field>`:
 
 ```
 springfield_orders = (
     domain.view_for(OrderSummary)
-    .query.filter(shipping_address_city="Springfield")
+    .query.filter(shipping_address__city="Springfield")
     .all()
 )
 ```
@@ -16269,7 +16302,7 @@ The memory provider does not render DDL, but it does enforce declared unique ind
 
 Validation
 
-Index declarations are checked when the domain initializes. `Domain.init()` raises `IncorrectUsageError` when a name in `fields` or `include` is neither a field nor a stored attribute of the element, and when a `desc` entry is not in `fields`. The [Indexes reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#validation) lists every check.
+Index declarations are checked when the domain initializes. `Domain.init()` raises `IncorrectUsageError` when a name in `fields`, `include` or `where` is not one a query can use, and when a `desc` entry is not in `fields`. An index names a value object's attribute by its path, such as `address__city`, and a `Reference` by its link, such as `order_id`. The [Indexes reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#validation) lists every check.
 
 ______________________________________________________________________
 
@@ -16971,7 +17004,7 @@ with domain.domain_context():
     assert store.address.location.latitude == 39.78
 ```
 
-The aggregate takes a value object or a dict of its fields, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. Repository filters still use the column names, as in `filter(address_city="Springfield")`.
+The aggregate takes a value object or a dict of its fields, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. A repository filter names the attribute by its path, as in `filter(address__city="Springfield")`.
 
 ## Dict-Based Initialization
 
@@ -43985,7 +44018,11 @@ The constructor takes `(name, domain, config)`, where `name` is the database's n
 
 Each DAO member that touches stored rows takes the session as its first argument. The DAO runs the operation in that session and leaves the session open. It never commits, rolls back or closes it. The DAO of a store with no transactions ignores the session and writes at once, as the Elasticsearch adapter does.
 
-`model_for(entity_cls, model_cls=None)` returns the database model class for the entity. When `model_cls` is `None`, it builds a model from the entity's fields. Otherwise it adds the adapter's internals to the user's model. It caches the class for each entity. The model class subclasses the `DatabaseModel` base, importable from `protean`, and implements `from_entity`. The base implements `to_entity`, `to_records` and `stored_names`. `stored_names` returns the stored name of each attribute, keyed by domain name. Its `_entity_to_dict()` helper converts an entity to a flat dictionary for `from_entity`. The dictionary holds each value object's shadow fields and each `Reference` as its id. It leaves out `HasOne` and `HasMany` associations.
+`model_for(entity_cls, model_cls=None)` returns the database model class for the entity. When `model_cls` is `None`, it builds a model from the entity's fields. Otherwise it adds the adapter's internals to the user's model. It caches the class for each entity. The model class subclasses the `DatabaseModel` base, importable from `protean`, and implements `from_entity`. The base implements `to_entity`, `to_records` and `stored_names`. `stored_names` returns the stored name of each attribute, keyed by domain name. Its `_entity_to_dict()` helper converts an entity to a flat dictionary for `from_entity`, keyed by stored name. The dictionary holds one key for each attribute of a value object and each `Reference` as its id. It leaves out `HasOne` and `HasMany` associations.
+
+A DAO class receives stored names only. The `DAO` service translates the names in the criteria, the `F` references, the sort keys, the fields to read, the values to write and the `HoldBack` before it calls the adapter. So a DAO class applies each name as given.
+
+A criteria key can carry a lookup, such as `full_name__contains`. Split it with `split_lookup_key` from `protean.utils.query`, which takes the text after the last `__` as the lookup. A stored name that holds `__` always arrives with its lookup.
 
 Each lookup class subclasses `LookupPort`. Its constructor sets `source`, `target` and `database_model_cls`. Its `lookup_name` is the name a filter uses after `__`. The provider class subclasses `RegisterLookupMixin`, from `protean.utils.query`, before the Port. The mixin implements `get_lookup` and `get_lookups`. Its `register_lookup` class method registers a lookup class on the provider. Every provider registers the [required lookups](https://docs.proteanhq.com/dev/reference/adapters/database/#required-lookups). The database registry raises `ConfigurationError` for a provider class that lacks one of them.
 
@@ -49171,7 +49208,7 @@ The concrete DAO implementation (e.g., `DictDAO` for memory, `SADAO` for SQLAlch
 
 `filter` accepts a `with_total` flag (default `True`). When `with_total` is `False`, the caller only needs `ResultSet.items`. Adapters may then skip an expensive total-count computation (such as SQL's separate wrapped `COUNT` query) and report only the size of the returned page. Adapters that derive the total for free (memory, Elasticsearch) may continue to populate it.
 
-`filter` also accepts an optional `fields` argument (a list of attribute names) set via `QuerySet.only()`. When `fields` is present, the adapter fetches only those columns (SQLAlchemy `load_only`, Elasticsearch `_source` filtering; the memory store selects when building the result). `fetch` then builds read-only `Record` objects through the model's `to_records` instead of materializing entities. A `Record` never enters the entity layer, so the field-selection path runs no invariants and does no event-position sync or Unit of Work tracking. Skipping that work keeps the field-selection path cheap and leaves the domain model uncompromised.
+`filter` also accepts an optional `fields` argument, a list of stored names. The `DAO` service builds it from the names passed to `QuerySet.only()`. When `fields` is present, the adapter fetches only those columns (SQLAlchemy `load_only`, Elasticsearch `_source` filtering; the memory store selects when building the result). `fetch` then builds read-only `Record` objects through the model's `to_records` instead of materializing entities. A `Record` never enters the entity layer, so the field-selection path runs no invariants and does no event-position sync or Unit of Work tracking. Skipping that work keeps the field-selection path cheap and leaves the domain model uncompromised.
 
 Counting takes a lighter path that bypasses `filter` entirely. `count()` on a QuerySet calls the `DAO` service's `count`, which calls the adapter's `count` in the session `session_scope` picks, with only the Q object tree. The concrete DAO issues a single `SELECT COUNT(*)` (SQLAlchemy `func.count()`, memory `len` over the filtered set, Elasticsearch's `_count` API) with no projection wrapper and no entity materialization. `offset`, `limit`, and `order_by` are ignored, since none of them affect the row count.
 
@@ -49265,7 +49302,7 @@ When a query uses a lookup suffix like `age__gte=18`, the system needs to resolv
 
 ### Parsing the lookup key
 
-`split_lookup_key` in `protean.utils.query` splits a composite key into the field name and the lookup name. The database adapter's `get_lookup` then returns the lookup class registered under that name:
+The query layer translates each key to stored names before the adapter sees it, as [Name translation](#name-translation) describes. In the adapter, `split_lookup_key` in `protean.utils.query` splits a key at its last `__` into the stored name and the lookup name. The adapter's `get_lookup` then returns the lookup class registered under that name:
 
 ```
 # fragment
@@ -49358,29 +49395,39 @@ On a list or set that declares its item type, such as `list[str]`, `contains` ta
 
 ______________________________________________________________________
 
-## Field name translation
+## Name translation
 
-QuerySet translates between **field names** (what domain code uses) and **attribute names** (what the database stores). This happens transparently in `_filter_or_exclude`:
+A query holds **domain names**: the names in the element's class. A DAO class receives **stored names**: the names of the columns or document fields. One module, `protean/infra/name_translation.py`, translates between the two. It reads the stored name of each field, link and value object attribute from the database model's `stored_names()`. The record version `_version` has no entry there. Its stored name is `entity_version` on Elasticsearch and `_version` on the other adapters.
+
+| Attribute                              | Domain name     | Default stored name |
+| -------------------------------------- | --------------- | ------------------- |
+| A field                                | `status`        | `status`            |
+| A `Reference`, or the link to a parent | `order_id`      | `order_id`          |
+| An attribute of a value object         | `address__city` | `address_city`      |
+
+When two fields of a parent reach one child class through separate links, the domain name of each link is its own name, such as `lead_id` and `backup_id`.
+
+The query layer reads a filter key in three steps:
+
+1. When the whole key is a domain name, the lookup is `exact`.
+1. Otherwise the text after the last `__` is the lookup, and the text before it must be a domain name. `address__city__contains` gives `address__city` and `contains`.
+1. When neither step finds a domain name, the query raises `KeyError`. For a stored name, the message gives the domain name to use.
+
+So the part after a value object's field always names an attribute, even an attribute called `contains`.
+
+`QuerySet` checks each name when you call `filter()`, `exclude()`, `order_by()` or `only()`, and keeps the domain name. The `DAO` service translates the criteria, the sort keys and the fields once, immediately before it calls the adapter:
 
 ```
 # fragment
-# User writes:
-dao.query.filter(user_id="123")
+# The database model holds: name = sa.Column("full_name")
+dao.query.filter(name__contains="Doe", address__city="Pune").order_by("-name")
 
-# QuerySet resolves:
-# field_name="user_id" → attribute_name="user_reference_id"
-# Final criteria sent to DAO: user_reference_id="123"
+# The adapter receives:
+# criteria: full_name__contains="Doe", address_city="Pune"
+# order_by: ["-full_name"]
 ```
 
-Because QuerySet translates the names, a field name can differ from its database column name (via the `referenced_as` option on fields), and query code does not need to know the column name.
-
-The same translation applies to `order_by`:
-
-```
-# fragment
-dao.query.order_by("-user_id")
-# → Resolved to order_by=["-user_reference_id"]
-```
+The same module translates the values of an update, the fields and order of a claim, the target of `F`, and the names in an `Index`. `raw()` sends the query to the database as written, so a raw query names the stored columns.
 
 ______________________________________________________________________
 
@@ -49506,7 +49553,7 @@ The service passes `expected_version` to the adapter's `update`, which checks th
 
 When a domain element contains a `ValueObject` or `Reference` field, Protean records *shadow fields*: the flat column names that the database stores for that field.
 
-A `Reference` keeps its link value on the instance, and you can read and write it. A value object field keeps only the value object on the instance. Its column names appear in `attributes()`, in repository filters and in the stored record, and the instance holds no attribute under a column name.
+A `Reference` keeps its link value on the instance, and you can read and write it. A value object field keeps only the value object on the instance. Its column names appear in `attributes()` and in the stored record, and the instance holds no attribute under a column name. A repository filter takes a path, such as `billing_address__city`, and refuses the column name.
 
 ______________________________________________________________________
 
@@ -49559,7 +49606,7 @@ class LineItem(Entity, part_of="Order"):
 
 - `order_id` (stores the referenced Order's identifier value)
 
-A child entity that more than one annotated field of its parent holds stores one link per annotated field. A field with no `via` keeps the default link, such as `order_id`, and each other field names its link with `via`. The parent `Reference` holds each link. Two `HasMany` or `HasOne` fields that hold one child type share one link.
+A child entity that more than one annotated field of its parent holds stores one link per annotated field. A field with no `via` keeps the default link, such as `order_id`, and each other field names its link with `via`. The parent `Reference` holds each link. Two `HasMany` or `HasOne` fields that hold one child type share one link. When the `Reference` holds more than one link, a query names each link by its own name, such as `lead_id` and `backup_id`.
 
 If the target aggregate uses a custom identifier (e.g., `email` with `identifier=True`), the shadow field name of a `Reference`, `HasMany` or `HasOne` field reflects it: `order_email` instead of `order_id`. A child entity annotation keeps `order_id`, the `<parent>_id` name.
 
@@ -49698,7 +49745,7 @@ SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Custom
 
 When every column is empty, a `ValueObject` field loads as `None`. An annotation whose type accepts `None`, such as `phone: Phone | None`, also loads as `None`. An annotation whose type refuses `None`, such as `phone: Phone`, loads a `Phone` whose fields are `None`, with or without a default.
 
-Repository filters use the column names, as in `filter(billing_address_city="NYC")`.
+A repository filter names an inner field by its path, as in `filter(billing_address__city="NYC")`. The query layer translates the path to the column.
 
 ______________________________________________________________________
 
@@ -50693,7 +50740,7 @@ On a concrete element, `Domain.init()` raises `IncorrectUsageError` for an index
 The rule reads each aggregate root's own scalar fields and the indexes declared on it. It deliberately does **not** cover:
 
 - **Abstract aggregates**: A non-instantiable base emits no table, so its declared indexes are never flagged; the concrete subclass is checked instead.
-- **Value-object attributes**: An index over a value object's mapped column name (for example `Index("address_street")`) is not flagged.
+- **Value-object attributes**: An index over a value object's attribute (for example `Index("address__street")`) is not flagged.
 - **Field-level `unique=True`**: An implicit unique index created by `String(max_length=None, unique=True)` without a declared `Index` is not flagged; only fields named in a declared `Index` are read.
 - **Child entities and projections**: Only the aggregate root is walked.
 
@@ -73660,7 +73707,7 @@ A database model whose stored names differ from the defaults carries a `stored_n
 - The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")` gives `{"order_id": "parent_ref"}` on the model of `Item`.
 - The field sets no `via`, and the parent's identifier is not `id`. An `Order` with the identifier `order_code` gives `{"order_order_code": "order_id"}`.
 
-When several fields hold one child, the map holds at most one of their links.
+When several fields hold one child through separate links, each link has its own name as its default. The map then holds each link that the model renames.
 
 The key is absent when no stored name differs.
 
@@ -78299,7 +78346,7 @@ An Enum field whose member values are all `int` or all `str` is measured as a fi
 
 The check counts a type missing from this table as zero bytes instead of guessing its width. So a key that goes over the limit because of such a type still gets MySQL's own error.
 
-An index may name a value object's shadow column (`Index("address_city")` for a `city` field on an embedded `Address`), and those are measured the same way, from the value object's own field.
+An index names a value object's attribute by its path (`Index("address__city")` for a `city` field on an embedded `Address`). The check measures its column the same way, from the value object's own field.
 
 An association column holds the identity of the entity it references, so it has the type and width of that entity's identifier column. A link to `sku: str = field(identifier=True, max_length=13)` is `VARCHAR(13)`, and a link to the added `id` on a `string` domain is `VARCHAR(36)`. A UUID identifier column is `CHAR(32)` and an integer one is `INT`. An identifier of another type, such as `Date` or `DateTime`, has the width of that type. Each counts toward the key.
 
@@ -85597,14 +85644,22 @@ Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 
 | Parameter | Type                                                                              | Default | Description                                                                                                                                         |
 | --------- | --------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `*fields` | `str`                                                                             | —       | **Required.** One or more field names, in index order. At least one.                                                                                |
+| `*fields` | `str`                                                                             | —       | **Required.** One or more domain names, in index order. At least one.                                                                               |
 | `name`    | \`str                                                                             | None\`  | `None`                                                                                                                                              |
 | `unique`  | `bool`                                                                            | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities. |
 | `desc`    | `tuple[str, ...]`                                                                 | `()`    | Subset of `fields` to index in descending order. Every entry must also appear in `fields`.                                                          |
 | `where`   | [`Q`](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md) \` | None\`  | `None`                                                                                                                                              |
-| `include` | `tuple[str, ...]`                                                                 | `()`    | Covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                                                 |
+| `include` | `tuple[str, ...]`                                                                 | `()`    | Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                             |
 
-`Index` is a frozen value object. `Domain.init()` checks each name against the element's declared fields and stored column names. A value object field has no column of its own, so an index names its columns, such as `Index("window_opens_at", "city")`.
+`Index` is a frozen value object. An index takes the names a query takes:
+
+| Attribute                              | Name in an index                  |
+| -------------------------------------- | --------------------------------- |
+| A field                                | The field name, such as `status`  |
+| A `Reference`, or the link to a parent | The link, such as `order_id`      |
+| An attribute of a value object field   | The path, such as `address__city` |
+
+The adapter translates each name to the column it stores, so an index on a field that a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/#renaming-a-stored-column) renames still names the field.
 
 ### Naming
 
@@ -85614,6 +85669,8 @@ When `name` is omitted, the index name is derived as `<prefix>_<table>_<fields>`
 | ----------------------------- | ---------------------------- |
 | `Index("status", "priority")` | `ix_order_status_priority`   |
 | `Index("email", unique=True)` | `uq_order_email`             |
+
+A path keeps one underscore in the derived name: `Index("address__city")` gives `ix_order_address_city`. A field named `level__in` keeps both underscores, as does a path when another attribute already takes the name with one.
 
 When you need a stable, well-known identifier (for example to reference it from a migration or a monitoring query), provide an explicit `name=`.
 
@@ -85688,9 +85745,8 @@ ______________________________________________________________________
 
 Registering an aggregate, entity or projection raises `IncorrectUsageError` on a `RawIndex` in its `indexes`. `Domain.init()` checks the portable declarations after reference resolution, and raises `IncorrectUsageError` on:
 
-- a name in `fields` or `include` that is neither a declared field nor a stored column of the element;
-- a value object field in `fields` or `include`, with a message that lists the field's columns;
-- on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including a value object field a stored column name points to. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
+- a name in `fields`, `include` or `where` that no query on the element can use. A stored name such as `address_city`, a whole value object field and a `Reference` field are such names, and the message gives the name to use. For a column name that only a database model sets, the message lists the names a query can use;
+- on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including an attribute that a path names. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;
 - an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster.
@@ -93321,6 +93377,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [`exact` and `in` on a list or set field compare the whole collection](#exact-and-in-on-a-list-or-set-field-compare-the-whole-collection)
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
+   - [Queries and indexes take domain names](#queries-and-indexes-take-domain-names)
    - [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index)
    - [Two events or commands with one class name raise at `domain.init()`](#two-events-or-commands-with-one-class-name-raise-at-domaininit)
    - [A `uuid` identity is a `UUID` object](#a-uuid-identity-is-a-uuid-object)
@@ -93391,14 +93448,14 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **A loaded child links to the loaded parent object**                                     | A child loaded with its aggregate holds the loaded parent in its `Reference`, so `post.comments[0].post is post` is true. A change through `comment.post` changes `post`. A child invariant that reads a parent field runs on load.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Check code that changes a loaded child's parent link and expects the parent to stay as it was.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A loaded `HasOne` child is unchanged**                                                 | Saving a loaded aggregate with no field change, no added or removed child and no raised event writes nothing and leaves `_version` as it was, also when it has a `HasOne` child.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Change a field on the aggregate before the save to advance `_version` or keep the version check. Change a field on the `HasOne` child to rewrite it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Adding or removing a `HasMany` child advances the version**                            | A save of a state-stored aggregate that only adds or removes `HasMany` children, at any depth, now writes the aggregate's row and advances `_version`. It also refreshes the aggregate's `timestamp(on="save")` and `auto_now` fields. When two callers load the same aggregate and each adds or removes a child, the second save raises `ExpectedVersionError`. Before, both saves could be stored, and together break an invariant that each one passed. With `fact_events=True`, such a save now raises a fact event, also when the method raises an event of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Command and event handlers retry the conflict by default. Elsewhere, load the aggregate again and repeat the change when `ExpectedVersionError` is raised. Check that consumers of the fact events accept the additional events.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| **A projection's `order_by` option sorts its queries**                                   | A projection query with no `order_by()` call sorts by the projection's `order_by` option. `domain.init()` raises `IncorrectUsageError` for an `order_by` value that is not a tuple or list, or names no field or attribute. It also raises for an entry that names a value object, `List` or `Dict` field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so `offset()` pages can repeat or skip them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Remove the option, or call `order_by()` on a query that needs another order. Pass a tuple, such as `order_by=("n",)`, in place of a string. For a value object field, name one of its columns, such as `address_street`. Add the identifier as the last key, such as `order_by=("status", "id")`, to page through the rows in a stable order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **A projection's `order_by` option sorts its queries**                                   | A projection query with no `order_by()` call sorts by the projection's `order_by` option. `domain.init()` raises `IncorrectUsageError` for an `order_by` value that is not a tuple or list, or names no field a query can use. It also raises for an entry that names a value object, `List` or `Dict` field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so `offset()` pages can repeat or skip them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Remove the option, or call `order_by()` on a query that needs another order. Pass a tuple, such as `order_by=("n",)`, in place of a string. For a value object field, name one of its attributes by its path, such as `address__street`. Add the identifier as the last key, such as `order_by=("status", "id")`, to page through the rows in a stable order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **An in-place change to a `List` or `Dict` field is saved**                              | On an aggregate or entity, an in-place change such as `order.tags.append("rush")` marks the entity changed, and the next save stores it. A change that breaks a field rule or an invariant raises `ValidationError`. An entity runs its invariants on such a change only while an aggregate holds it. After construction, an in-place change inside an invariant runs the invariants again. An invariant that makes such a change on every run repeats until Python's recursion limit stops it. `type(order.tags) is list` returns `False`, because the field holds a subclass of `list` or `dict`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Wrap a series of changes that passes only as a whole in `atomic_change`. Move an in-place change out of an invariant into the method that changes the aggregate. Use `isinstance()` in place of `type(...) is list` or `type(...) is dict` checks on these fields.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **An in-place change to a set field or to a projection field is saved**                  | On an aggregate or entity, an in-place change to a `set` field, such as `order.labels.add("rush")`, marks the entity changed, and the next save stores it. On a projection, an in-place change to a list, dict or set field, such as `view.tags.append("rush")`, does the same. A change that breaks a field rule, a `frozen` flag or an invariant raises `ValidationError`. An entity runs its invariants on such a change only while an aggregate holds it. A `set` change outside an `@apply` method of an event-sourced aggregate raises `IncorrectUsageError`. A call that leaves the value equal, such as `add()` of an item the set holds, also counts as a change: it marks the element changed, and a frozen field refuses it. `setdefault()` with a key the dict holds is the exception: it does not mark the element changed, and a frozen field accepts it. After construction, an in-place `set` change inside an invariant runs the invariants again. An invariant that makes such a change on every run repeats until Python's recursion limit stops it, also when the set already holds the item. When a Pydantic `model_validator(mode="after")` refuses a value, the field of an aggregate, an entity or a projection keeps its value from before the change. In 0.18 the refused value stayed in the field. A change to a copy of a projection from `copy.copy(view)` or `view.model_copy()` no longer marks `view` changed, and saving the copy no longer marks `view` saved. A copy of a child entity has its own state in the same way. `type(order.labels) is set` and `type(view.tags) is list` return `False`, because the field holds a subclass of `list`, `dict` or `set`. | On an aggregate or entity, wrap a series of changes that passes only as a whole in `atomic_change`. On a projection, build the final value and assign it once. Move an in-place change out of an invariant into the method that changes the aggregate. On an event-sourced aggregate, raise an event and change the set in its `@apply` method. Use `isinstance()` in place of `type(...) is set`, `type(...) is list` or `type(...) is dict` checks on these fields.                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **A shallow copy of an aggregate has its own state and events**                          | On a copy from `copy.copy(order)` or `order.model_copy()`, a write to the copy itself that breaks an invariant raises `ValidationError`. A new value for a simple field on the copy no longer marks `order` changed, and an event raised on the copy no longer reaches `order`. `add_<field>()` and `remove_<field>()` on the copy no longer change which children `order` holds in memory. The copy still holds the same child entities, so a change to one of these children shows on both. `order` stays the root of each child until your code adds or assigns that child to the copy. A write to a shared child therefore runs the invariants of `order`, and an event raised through a shared child goes to `order`. Saving the copy does not store that event. On a copy of an event-sourced aggregate, an `@apply` method that changes a field of a shared child, or adds or assigns the child to the copy, raises `IncorrectUsageError`. An annotated field such as `list[Item]` with `via` can add a second link to a child class that another field of the aggregate holds. Removing a shared child of that class from the copy then clears the child's link to `order`. The next save of `order` stores the cleared link.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Change `order` itself, and raise its events on it, where the code relied on the copy to do so. Use `copy.deepcopy(order)` when the code changes children, removes them, or raises events through them on the copy. Wrap a series of writes to the fields of the copy that passes only as a whole in `atomic_change(copy)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | **A custom SQL column receives a typed dict in its JSON form**                           | A custom database model maps a `dict[str, T]` field to its own column type, such as a `TypeDecorator`. The column type now receives `datetime.time`, `datetime.date`, `datetime.datetime`, `datetime.timedelta`, `decimal.Decimal`, `bytes`, `uuid.UUID` and Enum values as text or the Enum's value. A column type that calls a method of the Python value, such as `isoformat()`, fails on save, in `update_all()` and in `claim()`. `update_all()` and `claim()` also pass a list to a custom column type in its JSON form, as a save already does.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Remove the custom column type, or make it take the [JSON forms](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **A database class names its model class**                                               | `databases.get()` raises `ConfigurationError` for a database class that sets no `database_model_class`, and the domain cannot use it. A class that subclasses a built-in database class inherits the attribute.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Set `database_model_class` to the model class of the adapter, such as `MemoryModel` for a class that delegates to `MemoryDatabase`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **A rename on a database model needs `database_type`**                                   | Registering a database model that declares `name = sa.Column("full_name")` or `name = "full_name"` with `database_type` unset raises `IncorrectUsageError`. The message names the model, the attribute and `database_type`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Set `database_type` to the database type the rename serves.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **A string attribute on a memory or Elasticsearch model renames its field**              | On a model with `database_type="memory"` or `"elasticsearch"`, a class attribute such as `name = "full_name"` sets the stored name that `stored_names()` reports for the field `name`. Elasticsearch stores the value under `full_name`. The memory adapter keeps the value under `name`. Registration removes the attribute from the class.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Remove each string attribute that is not meant as a rename.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A string attribute on a memory or Elasticsearch model renames its field**              | On a model with `database_type="memory"` or `"elasticsearch"`, a class attribute such as `name = "full_name"` sets the stored name that `stored_names()` reports for the field `name`. Elasticsearch stores the value under `full_name`. The memory adapter keeps the value under `full_name` too. Registration removes the attribute from the class.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Remove each string attribute that is not meant as a rename.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **A string attribute on a SQLAlchemy model is refused**                                  | Registering a model with a SQLAlchemy `database_type` that declares a class attribute such as `name = "full_name"` raises `IncorrectUsageError`. The message names the model and the `sa.Column("full_name")` form.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Remove the string attribute, or rename the column with `name = sa.Column("full_name")`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **A renamed SQL column takes NOT NULL and UNIQUE from its field**                        | On a SQLAlchemy model, `name = sa.Column("full_name", sa.String(50))` creates a NOT NULL column when the field `name` is required, and a UNIQUE one when the field is unique. In 0.18 the column accepted NULL and duplicates. An existing table keeps its constraints until you migrate it. A column that states `nullable` or `unique` keeps what it states.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | To keep the 0.18 column, declare `name = sa.Column("full_name", sa.String(50), nullable=True, unique=False)`. To take the constraints, first fill the NULL values and remove the duplicates in the column. Then, on a database under schema migrations, run `protean db migrate`, review the migration it generates, and run `protean db upgrade`. On any other database, add the constraints with your own SQL.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -93428,7 +93485,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **The IR lists shared field types once**                                                  | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a field declared by annotation uses a name from a `type` statement, such as `type OrderId = str`. A field declared with a field function, such as `ref: OrderId = String()`, keeps its entry. For the other fields, the IR gains a `shared_types` section that holds the type and options of `OrderId`. An `order_id: OrderId` field names it in `shared_type` and no longer carries `type`, `target` or the options that `OrderId` declares. A field whose `kind` is `auto` keeps its `type`. A `list[OrderId]` field names it in `content_shared_type`. `domain.to_ir()` raises `IncorrectUsageError` when two `type` statements with one module and name give different `shared_types` entries, such as two base types or two values of `max_length`. It also raises when a quoted type inside a shared type names different types in two elements.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). In each tool that reads field entries from the IR, except a custom lint rule, call `resolve_shared_types()` from `protean.ir.shared_types` first ([Resolving a field](https://docs.proteanhq.com/dev/reference/ir-specification/#resolving-a-field)). A custom lint rule receives an IR that Protean has already resolved. Rename one of two `type` statements that share a module and name. Write a quoted type inside a shared type without quotes when it names different types. |
 | **The IR keeps the type of list choices**                                                 | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a field declares its choices as a list of values that are not all strings. The IR keeps each choice's type and sorts the choices by value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **The IR follows a handler's helpers for `invokes` edges**                                | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a handler calls an aggregate method through a module-level function or a private method called on `self`. The IR records those `invokes` edges under the calling handler method.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **The IR records the stored names of a database model**                                   | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when the domain has a database model. The IR entry of each database model gains an `element` key that names the aggregate, entity or projection it stores. The entry also gains a `stored_names` map of domain name to stored name in any of these cases: the model renames a field, a field of its aggregate, entity or projection that is not a value object sets `referenced_as`, an attribute of a value object in a single value object field sets `referenced_as`, or a child field declared by annotation, such as `items: list[Item] = field(via="parent_ref")`, is the only field that holds the child and sets a `via` other than `<parent>_<identifier>`, such as `order_id`. The model of a child in `items: list[Item]` with no `via` also gets the map when no other field holds the child and the parent's identifier is not `id`, such as `{"order_order_code": "order_id"}` for the identifier `order_code`. When several fields hold one child, the map holds at most one of their links.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **The IR records the stored names of a database model**                                   | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when the domain has a database model. The IR entry of each database model gains an `element` key that names the aggregate, entity or projection it stores. The entry also gains a `stored_names` map of domain name to stored name in any of these cases: the model renames a field, a field of its aggregate, entity or projection that is not a value object sets `referenced_as`, an attribute of a value object in a single value object field sets `referenced_as`, or a child field declared by annotation, such as `items: list[Item] = field(via="parent_ref")`, is the only field that holds the child and sets a `via` other than `<parent>_<identifier>`, such as `order_id`. The model of a child in `items: list[Item]` with no `via` also gets the map when no other field holds the child and the parent's identifier is not `id`, such as `{"order_order_code": "order_id"}` for the identifier `order_code`. When several fields hold one child, the map holds none of their links unless the model renames one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **The IR keeps a Pydantic `gt` or `lt` bound exclusive**                                  | The IR writes a Pydantic `gt` bound as `greater_than` and an `lt` bound as `less_than`. Generated JSON Schema writes them as `exclusiveMinimum` and `exclusiveMaximum`, except on a `Decimal` field. `ResolvedField.min_value` and `max_value` stay `None` for them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)) and the schemas generated from it. Read `ResolvedField.greater_than` or `less_than` for these bounds. Write `field(greater_than=0)` in place of `Annotated[int, Field(gt=0)]`.                                                                                                                                                                                                                                                                                                       |
 
 ### CLI
@@ -95201,8 +95258,10 @@ To change one inner field, assign a new value object, as in
 `order.shipping_address = Address(city="Mumbai")`. A dict of the value
 object's fields still works, as in `Order(shipping_address={"city": "Pune"})`.
 
-The column names stay in the database. Repository filters still use them, as
-in `filter(shipping_address_city="Pune")`. The generated
+The column names stay in the database. A repository filter names the
+attribute by its path, as in `filter(shipping_address__city="Pune")`. See
+[Queries and indexes take domain names](#queries-and-indexes-take-domain-names).
+The generated
 `filter_<children>()` and `get_one_from_<children>()` methods on an aggregate
 match child attributes, so a column name there now raises `AttributeError`.
 Pass the whole value object, as in
@@ -95217,7 +95276,7 @@ object:
   fields of one value object that share a `referenced_as` name. Rename one of
   the fields, or give the inner fields distinct `referenced_as` names.
 - An `Index` that names the value object field raises `IncorrectUsageError`
-  at `Domain.init()`. The message lists the columns to name instead.
+  at `Domain.init()`. The message lists the paths to name instead.
 - Saving a subclass of the declared value object raises
   `IncorrectUsageError` when the subclass adds fields, because the added
   fields have no column. Assign the declared class, or declare the field with
@@ -95235,11 +95294,9 @@ The new storage changes these behaviours of an annotated value object:
   repository checks before each save that no other record holds the same value
   in every column. `ValueObject(Email, unique=True)` gets the same check, and
   now rejects a second record with the same value.
-- A query must name the columns, as in `filter(shipping_address_city="Pune")`.
-  `only("shipping_address")` raises `NotSupportedError`. On the SQL adapters,
-  `filter()` and `order_by()` on the field name raise an error. On the memory
-  adapter, `filter()` on the field name raises `KeyError`. The memory and
-  Elasticsearch adapters return `order_by("shipping_address")` unsorted.
+- A query must name an attribute by its path, as in
+  `filter(shipping_address__city="Pune")`. `filter()`, `order_by()` and
+  `only()` raise `KeyError` for the field name `shipping_address`.
 - A value object whose type accepts `None`, such as `Address | None`, loads as
   `None` when every one of its columns is empty. A saved `Address()` with
   every field `None` used to load as that `Address()`, and now loads as
@@ -95265,6 +95322,111 @@ The new storage changes these behaviours of an annotated value object:
 `protean upgrade` does not rewrite the keyword or attribute forms yet.
 [Issue 2565](https://github.com/proteanhq/protean/issues/2565) tracks that
 rewrite.
+
+---
+
+## Queries and indexes take domain names
+
+Every query, sort and index names the attributes of the domain. A stored name
+raises an error, on every adapter:
+
+```
+
+# fragment
+
+shipments.query.filter(destination_city="Pune")
+
+# KeyError: "`destination_city` on `Shipment` is a stored name, and a query
+
+# takes the domain name: `destination__city`"
+
+```
+
+Change each name by this table:
+
+| Attribute | In 0.18 | In 0.19 |
+| --- | --- | --- |
+| A value object's attribute | `destination_city` | `destination__city` |
+| A field with `referenced_as="ref"` | The field name or `ref` | The field name |
+| A `Reference` field `order`, when the identifier of `Order` is `id` | `order` or `order_id` | `order_id` |
+| A `Reference` field `order`, when the identifier of `Order` is `order_code` | `order` or `order_order_code` | `order_order_code` |
+| A `Reference` field `order` with `referenced_as="parent_ref"`, when the identifier of `Order` is `id` | `order` or `parent_ref` | `order_id` |
+| An attribute `city` of a value object, with `referenced_as="town"` | `town` | `destination__city` |
+
+A plain field keeps its name. When two fields of a parent reach one child class
+through separate links, a query names each link by its own name, such as
+`lead_id` and `backup_id`. `raw()` queries still name the stored columns.
+
+```
+
+# fragment
+
+# Before
+
+shipments.query.filter(destination_city\_\_startswith="Pu").order_by("-destination_city") Index("carrier", "destination_city")
+
+# After
+
+shipments.query.filter(destination\_\_city\_\_startswith="Pu").order_by("-destination\_\_city") Index("carrier", "destination\_\_city")
+
+```
+
+### Who is affected
+
+- **`filter()`, `exclude()`, `find_by()`, `order_by()`, `only()`, `F`,
+  `count()`, `update_all()`, `delete_all()`, `delete_top()` and `claim()`**
+  raise `KeyError` for a stored name, an unknown name, a whole value object, a
+  `Reference` field or an association. The error comes from the call that takes
+  the name. In 0.18, an unknown name inside a positional `Q` or an `F` raised
+  when the query ran. In a positional `Q` on Elasticsearch, it matched nothing.
+  `only()` on an association used to raise `NotSupportedError`.
+- **`Index`** raises `IncorrectUsageError` at `Domain.init()` for the same
+  names. The check now covers `where` as well as `fields`, `desc` and
+  `include`.
+- **A projection's `order_by` option** raises `IncorrectUsageError` at
+  `Domain.init()` for the same names.
+- **An `F` inside a collection**, as in `filter(retries__in=[F("cap")])`, raises
+  `IncorrectUsageError`, at any depth of a list, tuple, set or dictionary. Pass the `F` as the whole value of a lookup such as
+  `gt`.
+- **An element with two attributes under one query name** raises
+  `IncorrectUsageError` at `Domain.init()`. A field `ship__city` beside a value
+  object `ship` with the attribute `city` is such a pair. Rename one of the
+  fields.
+- **A stored name that starts with `-`**, such as `referenced_as="-ref"`, raises
+  `IncorrectUsageError`. A leading `-` in a sort key means descending order.
+- **A `Record` from `only()`** holds each value under its domain name, on every
+  adapter. In 0.18, a field with `referenced_as="ref"` came back as `ref`. Read
+  it by the field name.
+- **Elasticsearch users of `referenced_as`** get one correction. `delete_all()`
+  on the field deletes the matching documents. In 0.18, it matched nothing.
+
+### Database index names
+
+An index on `destination__city` gets the default name the index on
+`destination_city` had, such as `ix_shipment_destination_city`, so the database
+needs no change. When another attribute has the default stored name
+`destination_city`, the index name keeps both underscores, as in
+`ix_shipment_destination__city`.
+
+These declarations change the default name of the index:
+
+| In 0.18 | In 0.19 | Default name in 0.18 | Default name in 0.19 |
+| --- | --- | --- | --- |
+| `Index("ref")`, for a field `reference` with `referenced_as="ref"` | `Index("reference")` | `ix_shipment_ref` | `ix_shipment_reference` |
+| `Index("order")`, for a `Reference` field, when the identifier of `Order` is `id` | `Index("order_id")` | `ix_shipment_order` | `ix_shipment_order_id` |
+| `Index("parent_ref")`, for a `Reference` field `order` with `referenced_as="parent_ref"`, when the identifier of `Order` is `id` | `Index("order_id")` | `ix_shipment_parent_ref` | `ix_shipment_order_id` |
+| `Index("town")`, for the attribute `city` with `referenced_as="town"` | `Index("destination__city")` | `ix_shipment_town` | `ix_shipment_destination_city` |
+
+To keep the existing index, pass its name, as in
+`Index("reference", name="ix_shipment_ref")`.
+
+`protean upgrade` has no rewrite for these names. Search the queries and indexes
+in the code for each of these names, then run the tests:
+
+- each value object field name followed by one underscore, such as
+  `destination_`;
+- each `referenced_as` name;
+- each `Reference` field name used as a query name, such as `filter(order=...)`.
 
 ---
 
@@ -96074,7 +96236,8 @@ These changes affect a custom database provider, DAO, event store, broker or cac
 | **A provider's `_raw()` is now `raw()` on `RawQueryDatabasePort`** | Protean no longer calls a provider's `_raw()`. A provider class that subclasses `RawQueryDatabasePort` without defining `raw()` raises `ConfigurationError` that names `raw` when the domain loads it. | In a provider that declares `RAW_QUERIES`, subclass `RawQueryDatabasePort` and rename `_raw(query, data=None)` to `raw(query, data=None)`. |
 | **A provider's `__database__` is now `database_type`** | Protean reads `database_type` on a provider to match a repository or database model registered with `database_type="..."`. A custom provider that sets only `__database__` no longer matches them. | Rename the class attribute `__database__` to `database_type`. Code that reads `__database__` on a provider reads `database_type`. |
 | **`BaseLookup` is now `LookupPort`** | Importing `protean.port.dao.BaseLookup` fails. `get_lookup()` raises `NotImplementedError` naming the lookup and the provider when the registered class does not have `LookupPort` in its MRO. | Subclass `LookupPort`. Set `source`, `target` and `database_model_cls` in your base class constructor, and define `process_source()` and `process_target()` if you call them. A subclass of the SQL or Elasticsearch `DefaultLookup` needs no change. |
-| **Splitting a filter key uses `split_lookup_key()`** | `BaseProvider._extract_lookup(key)` is gone. | Call `split_lookup_key(key)` from `protean.utils.query` to get the field name and the lookup name (`"exact"` for a key without `__`). Pass the name to the adapter's `get_lookup()` to get the class. |
+| **Splitting a filter key uses `split_lookup_key()`** | `BaseProvider._extract_lookup(key)` is gone. | Call `split_lookup_key(key)` from `protean.utils.query` to get the stored name and the lookup name (`"exact"` for a key without `__`). The lookup is the text after the last `__`. Pass the name to the adapter's `get_lookup()` to get the class. |
+| **A DAO class receives stored names only** | The `DAO` service translates each name before it calls the adapter's DAO class. The criteria, `F` references, `order_by`, `fields`, `values` and `HoldBack` hold stored names. `_entity_to_dict()` on a database model returns a dict keyed by stored name. | Remove any code in the DAO class that translates a name. In a `to_records()` override, keep the translation, because `fields` holds domain names there. In a `from_entity()` that builds a row from `_entity_to_dict()`, read each value under its stored name. |
 | **`REQUIRED_LOOKUPS` moved to `protean.port.dao`, and `validate_lookups()` is gone** | `BaseProvider.REQUIRED_LOOKUPS` and `BaseProvider.validate_lookups()` are gone. Setting `REQUIRED_LOOKUPS` on a provider subclass no longer changes which lookups the registry requires. | Import `REQUIRED_LOOKUPS` from `protean.port.dao`. List the missing lookups with `sorted(REQUIRED_LOOKUPS - set(YourDatabase.get_lookups()))`. |
 | **A provider missing a required lookup fails to load** | A provider class that lacks a lookup in `REQUIRED_LOOKUPS`, or registers one as a class that does not subclass `LookupPort`, raises `ConfigurationError` that names the provider and the lookups when the registry loads it. | Register every missing lookup with `@YourProvider.register_lookup`, and make each lookup class subclass `LookupPort`. A provider that implements the port without `RegisterLookupMixin` defines the class method `get_lookups()`. |
 | **A custom event store no longer defines `_stream_head_position`** | Protean no longer calls `_stream_head_position` on an event store adapter. Calling it raises `AttributeError`. | Delete `_stream_head_position` from a custom event store. Call `domain.event_store.category_head_position(category)` where code called `_stream_head_position`. |
@@ -98849,6 +99012,7 @@ The tests in `tests/conformance/database/` run against any database adapter. A t
 | `test_bulk_operations.py`       | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING`, `BOUNDED_DELETE`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for `update_all()` in a Unit of Work                                                                                                                                                                  | `update_all()`, `delete_all()`, `delete_top()`                                                        |
 | `test_claim.py`                 | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `CRUD` for every test class; `FILTER` for the core claim tests; `TRANSACTIONS` for no-double-claim; `FILTERED_CLAIM_CANDIDATES` for paged hold-back reads; `NATIVE_CLAIM` for the dispatch to the DAO; `TRANSACTIONS` and `NATIVE_CLAIM` for hold-back under contention | `claim()` find-and-claim correctness and no-double-claim                                              |
 | `test_persistence.py`           | `CRUD`; `FILTER` for persistence through a repository; `OPTIMISTIC_LOCKING` for concurrent updates                                                                                                                                                                                                                  | End-to-end aggregate persistence                                                                      |
+| `test_stored_names.py`          | `CRUD`, `FILTER`; `ORDERING` for the renamed field, claim and renamed identifier tests                                                                                                                                                                                                                              | Queries, sorts, writes and claims on renamed fields, links and value object paths                     |
 | `test_value_objects.py`         | `CRUD`                                                                                                                                                                                                                                                                                                              | Value object embedding and retrieval                                                                  |
 | `test_associations.py`          | `CRUD`                                                                                                                                                                                                                                                                                                              | HasOne, HasMany, Reference associations                                                               |
 | `test_complex_fields.py`        | `CRUD`                                                                                                                                                                                                                                                                                                              | List, Dict, and nested field types                                                                    |
@@ -99576,7 +99740,7 @@ Base class for database models.
 
 A database model maps an aggregate, entity or projection to the schema of one kind of database. Protean generates a default database model for every aggregate. Declare one with `@domain.database_model` only to change the mapping, for example the table name or adapter-specific field types.
 
-A subclass must implement `from_entity()`. The default `to_entity()` maps each attribute back by name, using `referenced_as` when it is set. Override `to_entity()` only when the storage needs its own conversion, as Elasticsearch does for `meta.id`.
+A subclass must implement `from_entity()`. The default `to_entity()` reads each attribute under its stored name, as `stored_names()` gives it. Override `to_entity()` only when the storage needs its own conversion, as Elasticsearch does for `meta.id`.
 
 A concrete subclass satisfies `DatabaseModelPort`. The port lists the class methods the framework calls on an adapter's model class.
 
@@ -99642,7 +99806,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent, which another field of the parent reads, is keyed by its own name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
+A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `referenced_as`, or `via` on the parent's field, names it otherwise. A `Reference` that holds more than one link keys each by the link's own name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
 
 | RAISES                | DESCRIPTION                                                                                                                               |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -99656,12 +99820,12 @@ Source code in `src/protean/core/database_model.py`
 def stored_names(cls) -> dict[str, str]:
     """Return the stored name of each attribute the model stores, keyed by domain name.
 
-    A field is keyed by its name, a ``Reference`` link by
-    ``<field>_<linked attribute>``, such as ``order_id``, and a value
-    object's attribute by ``<field>__<attribute>``. A link keeps that key
-    when ``referenced_as``, or ``via`` on the parent's field, names it
-    otherwise. A second link to the same parent, which another field of
-    the parent reads, is keyed by its own name. ``_version`` has no entry.
+    A field is keyed by its name, and a value object's attribute by
+    ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
+    ``<field>_<linked attribute>``, such as ``order_id``, even when
+    ``referenced_as``, or ``via`` on the parent's field, names it
+    otherwise. A ``Reference`` that holds more than one link keys each by
+    the link's own name. ``_version`` has no entry.
     Each value is the rename the model declares in its adapter's form,
     else the field's ``referenced_as``, else the attribute name. The
     method opens no connection.
@@ -99718,22 +99882,16 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
     Elasticsearch ``meta.id``, overrides the whole method.
     """
     item_dict: dict[str, Any] = {}
-    for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
-        if isinstance(attr_obj, _ShadowField):
-            continue
-        referenced_as = attr_obj.referenced_as
-        if referenced_as:
-            # ``Field.__set_name__`` sets ``field_name`` on every field
-            # ``attributes()`` returns. The ``or attr_name`` fallback only
-            # satisfies the ``str | None`` type.
-            field_name = attr_obj.field_name or attr_name
-            item_dict[field_name] = cls._get_value(item, referenced_as)
-        else:
-            item_dict[attr_name] = cls._get_value(item, attr_name)
+    names = _query_names(cls)
+    for name in names.names.values():
+        if not name.is_path:
+            item_dict[name.python_name] = cls._get_value(item, name.stored)
+
+    def read(path: str) -> Any:
+        return cls._get_value(item, names.stored_name(path))
+
     for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
-        item_dict[field_name] = value_object_from_columns(
-            field_obj, partial(cls._get_value, item)
-        )
+        item_dict[field_name] = value_object_from_columns(field_obj, read)
     return cast(
         "BaseEntity | BaseProjection",
         cls.meta_.part_of._rebuild_from_values(**item_dict),
@@ -99750,10 +99908,10 @@ Build read-only `Record` objects that hold only the selected fields.
 
 QuerySet.only calls it. It builds no domain entities, so no validation or invariant runs. An adapter with storage-specific record access overrides it.
 
-| PARAMETER | DESCRIPTION                                                                         |
-| --------- | ----------------------------------------------------------------------------------- |
-| `items`   | The raw storage records the adapter's filter returned. **TYPE:** `list[Any]`        |
-| `fields`  | Attribute names to read. Each Record is keyed by these names. **TYPE:** `list[str]` |
+| PARAMETER | DESCRIPTION                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `items`   | The raw storage records the adapter's filter returned. **TYPE:** `list[Any]`                                     |
+| `fields`  | Domain names to read, such as status or ship\_\_city. Each Record is keyed by these names. **TYPE:** `list[str]` |
 
 | RETURNS        | DESCRIPTION                                 |
 | -------------- | ------------------------------------------- |
@@ -99772,20 +99930,16 @@ def to_records(cls, items: list[Any], fields: list[str]) -> list[Record]:
 
     Args:
         items: The raw storage records the adapter's ``filter`` returned.
-        fields: Attribute names to read. Each ``Record`` is keyed by these
-            names.
+        fields: Domain names to read, such as ``status`` or
+            ``ship__city``. Each ``Record`` is keyed by these names.
 
     Returns:
         One ``Record`` per item, in the order of ``items``.
     """
-    attrs = attributes(cls.meta_.part_of)
+    names = _query_names(cls)
     entity_name = cls.meta_.part_of.__name__
-    # Each pair holds the key ``only()`` selected and the storage name to
-    # read, resolved once for the whole batch.
-    resolved = [
-        (attr_name, attrs[attr_name].referenced_as or attr_name)
-        for attr_name in fields
-    ]
+    # Resolved once for the whole batch.
+    resolved = [(key, names.stored_name(key)) for key in fields]
     # This path skips entity construction, so it converts the identity
     # with ``identity_value``, the rule the repository's ``get`` uses.
     id_f = id_field(cls.meta_.part_of)
@@ -101978,16 +102132,16 @@ A filter, sort, limit, offset or field-selection method returns a new QuerySet a
 
 The QuerySet keeps a non-empty result of its last run, and iterating or slicing again reuses it. An empty result is not kept, so the query runs again. When the Unit of Work transaction has changed since that run, the query runs again. `all()` always runs the query again, so call it to see changes made since the last run.
 
-| PARAMETER     | DESCRIPTION                                                                                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `owner_dao`   | The DAO that runs the query. **TYPE:** `DAO`                                                                                                                                  |
-| `domain`      | The domain that registers entity_cls. **TYPE:** `Domain`                                                                                                                      |
-| `entity_cls`  | The aggregate or entity class to query. **TYPE:** \`type\[BaseEntity                                                                                                          |
-| `criteria`    | The filter conditions. Defaults to no condition. **TYPE:** \`Q                                                                                                                |
-| `offset`      | The number of records to skip. **TYPE:** `int` **DEFAULT:** `0`                                                                                                               |
-| `limit`       | The most records to fetch. Defaults to the limit option of entity_cls. **TYPE:** \`int                                                                                        |
-| `order_by`    | The attribute names to sort by. A leading - sorts in descending order. When empty, a projection's query sorts by the order_by option of the projection. **TYPE:** \`list[str] |
-| `only_fields` | The attribute names to fetch. None fetches full entities. **TYPE:** \`list[str]                                                                                               |
+| PARAMETER     | DESCRIPTION                                                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner_dao`   | The DAO that runs the query. **TYPE:** `DAO`                                                                                                                               |
+| `domain`      | The domain that registers entity_cls. **TYPE:** `Domain`                                                                                                                   |
+| `entity_cls`  | The aggregate or entity class to query. **TYPE:** \`type\[BaseEntity                                                                                                       |
+| `criteria`    | The filter conditions. Defaults to no condition. **TYPE:** \`Q                                                                                                             |
+| `offset`      | The number of records to skip. **TYPE:** `int` **DEFAULT:** `0`                                                                                                            |
+| `limit`       | The most records to fetch. Defaults to the limit option of entity_cls. **TYPE:** \`int                                                                                     |
+| `order_by`    | The domain names to sort by. A leading - sorts in descending order. When empty, a projection's query sorts by the order_by option of the projection. **TYPE:** \`list[str] |
+| `only_fields` | The domain names to fetch. None fetches full entities. **TYPE:** \`list[str]                                                                                               |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -102015,8 +102169,7 @@ def __init__(
 
     # ``only()`` sets the field selection. ``None`` fetches full rows and
     # builds entities. A list fetches only those attributes and returns
-    # read-only ``Record`` objects. The list holds attribute (column)
-    # names, so adapters use it as it is.
+    # read-only ``Record`` objects.
     self._only_fields: list[str] | None = only_fields
 
     self._limit = limit or entity_cls.meta_.limit
@@ -102109,11 +102262,26 @@ filter(*args: Any, **kwargs: Any) -> Self
 
 Return a new QuerySet with the given conditions joined to the existing ones by AND.
 
+A key names a field, a link such as `order_id`, or a value object's attribute by its path, such as `ship__city`. A lookup can follow it, as in `ship__city__contains`.
+
+| RAISES     | DESCRIPTION                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `KeyError` | A key or an F target is no domain name of a stored attribute, such as a stored name or a whole value object. |
+
 Source code in `src/protean/core/queryset.py`
 
 ```
 def filter(self, *args: Any, **kwargs: Any) -> Self:
-    """Return a new QuerySet with the given conditions joined to the existing ones by AND."""
+    """Return a new QuerySet with the given conditions joined to the existing ones by AND.
+
+    A key names a field, a link such as ``order_id``, or a value object's
+    attribute by its path, such as ``ship__city``. A lookup can follow it,
+    as in ``ship__city__contains``.
+
+    Raises:
+        KeyError: A key or an ``F`` target is no domain name of a stored
+            attribute, such as a stored name or a whole value object.
+    """
     return self._filter_or_exclude(False, *args, **kwargs)
 ```
 
@@ -102125,7 +102293,7 @@ exclude(*args: Any, **kwargs: Any) -> Self
 
 Return a new QuerySet that drops every record matching any of the given conditions.
 
-Each keyword and each positional `Q` is negated on its own. The negated conditions join the existing ones by AND. `exclude(a=1, b=2)` keeps `NOT a=1 AND NOT b=2`. A positional `Q` with several conditions is negated as a whole. `exclude(Q(a=1, b=2))` drops only the records that match both. An empty `Q` drops nothing.
+Each keyword and each positional `Q` is negated on its own. The negated conditions join the existing ones by AND. `exclude(a=1, b=2)` keeps `NOT a=1 AND NOT b=2`. A positional `Q` with several conditions is negated as a whole. `exclude(Q(a=1, b=2))` drops only the records that match both. An empty `Q` drops nothing. A key follows the rule of :meth:`filter`.
 
 Source code in `src/protean/core/queryset.py`
 
@@ -102137,7 +102305,8 @@ def exclude(self, *args: Any, **kwargs: Any) -> Self:
     conditions join the existing ones by AND. ``exclude(a=1, b=2)`` keeps
     ``NOT a=1 AND NOT b=2``. A positional ``Q`` with several conditions is
     negated as a whole. ``exclude(Q(a=1, b=2))`` drops only the records that
-    match both. An empty ``Q`` drops nothing.
+    match both. An empty ``Q`` drops nothing. A key follows the rule of
+    :meth:`filter`.
     """
     return self._filter_or_exclude(True, *args, **kwargs)
 ```
@@ -102192,7 +102361,11 @@ order_by(order_by: list[str] | str) -> Self
 
 Return a new QuerySet sorted by the given fields after any existing sort fields.
 
-A leading `-` sorts a field in descending order. Field names and attribute names both work. On a projection, the `order_by` option is not an existing sort field: a call with at least one field replaces the option, and a call with no fields keeps it.
+A leading `-` sorts a field in descending order. A value object's attribute is named by its path, such as `-ship__city`. On a projection, the `order_by` option is not an existing sort field: a call with at least one field replaces the option, and a call with no fields keeps it.
+
+| RAISES     | DESCRIPTION                                     |
+| ---------- | ----------------------------------------------- |
+| `KeyError` | A name is no domain name of a stored attribute. |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -102200,21 +102373,24 @@ Source code in `src/protean/core/queryset.py`
 def order_by(self, order_by: list[str] | str) -> Self:
     """Return a new QuerySet sorted by the given fields after any existing sort fields.
 
-    A leading ``-`` sorts a field in descending order. Field names and
-    attribute names both work. On a projection, the ``order_by`` option is
-    not an existing sort field: a call with at least one field replaces the
-    option, and a call with no fields keeps it.
+    A leading ``-`` sorts a field in descending order. A value object's
+    attribute is named by its path, such as ``-ship__city``. On a
+    projection, the ``order_by`` option is not an existing sort field: a
+    call with at least one field replaces the option, and a call with no
+    fields keeps it.
+
+    Raises:
+        KeyError: A name is no domain name of a stored attribute.
     """
     clone = self._clone()
 
     if isinstance(order_by, str):
         order_by = [order_by]
 
-    new_order_by = [self._resolve_sort_key(key) for key in order_by]
-
-    clone._order_by.extend(
-        item for item in new_order_by if item not in clone._order_by
-    )
+    for key in order_by:
+        self._names.parse_sort_key(key)
+        if key not in clone._order_by:
+            clone._order_by.append(key)
 
     return clone
 ```
@@ -102231,14 +102407,13 @@ The new QuerySet fetches only these columns, plus the identifier, which is alway
 
 Calling `only()` again replaces the selection. Calling it with no arguments clears the selection and restores full entities.
 
-| PARAMETER      | DESCRIPTION                                                                                                          |
-| -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `*field_names` | Names of the persisted fields to fetch. Field names and attribute names both work. **TYPE:** `str` **DEFAULT:** `()` |
+| PARAMETER      | DESCRIPTION                                                                                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `*field_names` | Domain names of the stored attributes to fetch. A value object's attribute is named by its path, such as ship\_\_city, and record["ship\_\_city"] reads it. **TYPE:** `str` **DEFAULT:** `()` |
 
-| RAISES              | DESCRIPTION                                              |
-| ------------------- | -------------------------------------------------------- |
-| `KeyError`          | A name is not a field or attribute of the entity.        |
-| `NotSupportedError` | A name is not a persisted field, such as an association. |
+| RAISES     | DESCRIPTION                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `KeyError` | A name is no domain name of a stored attribute, such as a stored name, a whole value object or an association. |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -102257,13 +102432,13 @@ def only(self, *field_names: str) -> Self:
     arguments clears the selection and restores full entities.
 
     Args:
-        *field_names: Names of the persisted fields to fetch. Field names
-            and attribute names both work.
+        *field_names: Domain names of the stored attributes to fetch. A
+            value object's attribute is named by its path, such as
+            ``ship__city``, and ``record["ship__city"]`` reads it.
 
     Raises:
-        KeyError: A name is not a field or attribute of the entity.
-        NotSupportedError: A name is not a persisted field, such as an
-            association.
+        KeyError: A name is no domain name of a stored attribute, such as a
+            stored name, a whole value object or an association.
     """
     clone = self._clone()
 
@@ -102271,35 +102446,21 @@ def only(self, *field_names: str) -> Self:
         clone._only_fields = None
         return clone
 
-    entity_attributes = attributes(self._entity_cls)
-    resolved: list[str] = []
-
-    def _add(name: str) -> None:
-        attr_name = self._resolve_attribute_name(name)
-
-        # An association or another non-persisted field has no column to
-        # fetch.
-        if attr_name not in entity_attributes:
-            raise NotSupportedError(
-                f"`.only()` cannot project '{name}' on "
-                f"{self._entity_cls.__name__}: it is not a persisted field."
-            )
-
-        if attr_name not in resolved:
-            resolved.append(attr_name)
-
+    selected: list[str] = []
     # The identifier is always included so every Record is addressable.
     id_field_obj = id_field(self._entity_cls)
     if id_field_obj is not None:
         # A registered identity field gets its ``field_name`` from
         # ``__set_name__``. Only an unbound field has ``None``.
         assert id_field_obj.field_name is not None
-        _add(id_field_obj.field_name)
+        selected.append(id_field_obj.field_name)
 
     for name in field_names:
-        _add(name)
+        self._names.resolve(name)
+        if name not in selected:
+            selected.append(name)
 
-    clone._only_fields = resolved
+    clone._only_fields = selected
     return clone
 ```
 
@@ -102646,12 +102807,12 @@ A read-only selection of fields from one result.
 
 QuerySet.only returns records instead of domain entities. A `Record` is not a domain entity. It has no behavior, runs no invariants and cannot be persisted. It carries a subset of column values on read-optimized paths, such as counts, cleanups and statistics. It avoids the cost of a full entity and gives none of an entity's validity guarantees. `only()` returns no aggregate, so it cannot produce a partly valid one.
 
-Read a selected value by attribute (`record.status`) or by key (`record["status"]`). Reading a field that was not selected raises `AttributeError` or `KeyError`. A field that was not selected therefore never reads as `None`.
+Read a selected value by attribute (`record.status`) or by key (`record["status"]`, `record["ship__city"]`). Reading a field that was not selected raises `AttributeError` or `KeyError`. A field that was not selected therefore never reads as `None`.
 
-| PARAMETER     | DESCRIPTION                                                         |
-| ------------- | ------------------------------------------------------------------- |
-| `entity_name` | The name of the entity class the record comes from. **TYPE:** `str` |
-| `data`        | The selected values by attribute name. **TYPE:** `dict[str, Any]`   |
+| PARAMETER     | DESCRIPTION                                                                            |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `entity_name` | The name of the entity class the record comes from. **TYPE:** `str`                    |
+| `data`        | The selected values by the domain name the caller selected. **TYPE:** `dict[str, Any]` |
 
 Source code in `src/protean/core/queryset.py`
 
@@ -102712,9 +102873,9 @@ Only a bare column reference is supported. Arithmetic (`F("a") + 1`), function c
 
 The in-memory and SQLAlchemy adapters support column references. The Elasticsearch adapter raises `NotImplementedError` for any predicate with a column reference.
 
-| PARAMETER | DESCRIPTION                                 |
-| --------- | ------------------------------------------- |
-| `name`    | The column to compare with. **TYPE:** `str` |
+| PARAMETER | DESCRIPTION                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| `name`    | The domain name of the column to compare with, such as max_retries or ship\_\_city. **TYPE:** `str` |
 
 Source code in `src/protean/utils/query.py`
 
@@ -102827,17 +102988,17 @@ Projections are mutable. Two projections are equal when their identifiers are eq
 
 **Meta Options**
 
-| Option                 | Type             | Default                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------- | ---------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `abstract`             | `bool`           | `False`                  | The class is a base for other projections. It cannot be instantiated. Set as a class keyword, or with `@domain.projection(abstract=True)` on a plain class, it gets no added `id`.                                                                                                                                                                                                                                                        |
-| `cache`                | `str`            | `None`                   | The cache that stores the projection, by its name in the cache config. When set, it replaces `database`.                                                                                                                                                                                                                                                                                                                                  |
-| `externally_populated` | `bool`           | `False`                  | A subscriber or event handler fills the projection, instead of a `@projector` in this domain. Turns off the `PROJECTION_WITHOUT_PROJECTOR` check.                                                                                                                                                                                                                                                                                         |
-| `indexes`              | `tuple`          | `()`                     | `Index` declarations for the persistence layer. A raw SQL index from `Index.from_sql` raises `IncorrectUsageError`, because it belongs in a database model's `indexes`.                                                                                                                                                                                                                                                                   |
-| `order_by`             | `tuple`          | `()`                     | The default sort of the projection's queries: field names or attribute names, each with an optional leading `-` for descending order. A query with no `order_by()` call sorts by it, and an `order_by()` call with at least one field replaces it. `Domain.init()` raises `IncorrectUsageError` for a value that is not a tuple or list, for a name that is neither a field nor an attribute, and for a value object, list or dict field. |
-| `database`             | `str`            | `"default"`              | The `[databases.*]` entry that persists the projection.                                                                                                                                                                                                                                                                                                                                                                                   |
-| `schema_name`          | `str`            | Class name in snake case | The table or collection name Protean derives and stores on `meta_`. A database model's `schema_name` sets the table name, and passing `schema_name` here raises `ConfigurationError`.                                                                                                                                                                                                                                                     |
-| `limit`                | `int`            | `100`                    | The most results a query returns when it sets no limit of its own.                                                                                                                                                                                                                                                                                                                                                                        |
-| `suppress_checks`      | `tuple` of `str` | `()`                     | Diagnostic codes that `protean check` does not report for this projection.                                                                                                                                                                                                                                                                                                                                                                |
+| Option                 | Type             | Default                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | ---------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abstract`             | `bool`           | `False`                  | The class is a base for other projections. It cannot be instantiated. Set as a class keyword, or with `@domain.projection(abstract=True)` on a plain class, it gets no added `id`.                                                                                                                                                                                                                                                             |
+| `cache`                | `str`            | `None`                   | The cache that stores the projection, by its name in the cache config. When set, it replaces `database`.                                                                                                                                                                                                                                                                                                                                       |
+| `externally_populated` | `bool`           | `False`                  | A subscriber or event handler fills the projection, instead of a `@projector` in this domain. Turns off the `PROJECTION_WITHOUT_PROJECTOR` check.                                                                                                                                                                                                                                                                                              |
+| `indexes`              | `tuple`          | `()`                     | `Index` declarations for the persistence layer. A raw SQL index from `Index.from_sql` raises `IncorrectUsageError`, because it belongs in a database model's `indexes`.                                                                                                                                                                                                                                                                        |
+| `order_by`             | `tuple`          | `()`                     | The default sort of the projection's queries: field names, or paths into a value object field such as `ship__city`, each with an optional leading `-` for descending order. A query with no `order_by()` call sorts by it, and an `order_by()` call with at least one field replaces it. `Domain.init()` raises `IncorrectUsageError` for a value that is not a tuple or list, for any other name, and for a value object, list or dict field. |
+| `database`             | `str`            | `"default"`              | The `[databases.*]` entry that persists the projection.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `schema_name`          | `str`            | Class name in snake case | The table or collection name Protean derives and stores on `meta_`. A database model's `schema_name` sets the table name, and passing `schema_name` here raises `ConfigurationError`.                                                                                                                                                                                                                                                          |
+| `limit`                | `int`            | `100`                    | The most results a query returns when it sets no limit of its own.                                                                                                                                                                                                                                                                                                                                                                             |
+| `suppress_checks`      | `tuple` of `str` | `()`                     | Diagnostic codes that `protean check` does not report for this projection.                                                                                                                                                                                                                                                                                                                                                                     |
 
 | PARAMETER  | DESCRIPTION                                                                             |
 | ---------- | --------------------------------------------------------------------------------------- |
@@ -111044,7 +111205,7 @@ to_records(items: list[Any], fields: list[str]) -> list[Record]
 
 Return one read-only `Record` per storage record in `items`, in order.
 
-Each `Record` holds only the attributes named in `fields`.
+Each `Record` holds only the attributes `fields` names, keyed by these domain names, such as `status` or `ship__city`.
 
 Source code in `src/protean/port/database.py`
 
@@ -111054,7 +111215,8 @@ Source code in `src/protean/port/database.py`
 def to_records(cls, items: list[Any], fields: list[str]) -> "list[Record]":
     """Return one read-only `Record` per storage record in `items`, in order.
 
-    Each `Record` holds only the attributes named in `fields`.
+    Each `Record` holds only the attributes `fields` names, keyed by these
+    domain names, such as `status` or `ship__city`.
     """
 ```
 
@@ -111092,6 +111254,8 @@ An adapter's DAO class implements `DAOPort`, and subclasses the optional DAO por
 Bases: `Protocol`
 
 The storage operations every database adapter's DAO implements.
+
+Every name an operation receives is a stored name: the keys and `F` targets of `criteria`, `order_by`, `fields`, the keys of values to write and the names in a `HoldBack`. :class:`protean.infra.dao.DAO` translates domain names before each call. A filter key whose stored name holds `__` always ends in `__<lookup>`.
 
 A DAO reads and writes the rows of one entity class in one database, as database model objects. An adapter's DAO class subclasses this protocol explicitly.
 
@@ -111134,7 +111298,7 @@ Return one page of the rows that match `criteria`.
 | `limit`      | The most rows to return. **TYPE:** `int` **DEFAULT:** `10`                                                                                                                                                                            |
 | `order_by`   | Keys to sort by, applied in turn. A - prefix sorts that key descending. **TYPE:** `Sequence[str]` **DEFAULT:** `()`                                                                                                                   |
 | `with_total` | When False, the caller does not need the full match count. The adapter may skip computing it (for example, SQL's separate COUNT query) and set ResultSet.total to the size of the returned page. **TYPE:** `bool` **DEFAULT:** `True` |
-| `fields`     | Column names to fetch, set by QuerySet.only(). The identifier is always among them. The adapter fetches only those columns. None fetches full rows. **TYPE:** \`Sequence[str]                                                         |
+| `fields`     | Stored names to fetch, set by QuerySet.only(). The identifier is always among them. The adapter fetches only those columns. None fetches full rows. **TYPE:** \`Sequence[str]                                                         |
 
 | RETURNS     | DESCRIPTION                                      |
 | ----------- | ------------------------------------------------ |
@@ -111168,7 +111332,7 @@ def filter(
             match count. The adapter may skip computing it (for example,
             SQL's separate ``COUNT`` query) and set ``ResultSet.total`` to
             the size of the returned page.
-        fields: Column names to fetch, set by ``QuerySet.only()``. The
+        fields: Stored names to fetch, set by ``QuerySet.only()``. The
             identifier is always among them. The adapter fetches only those
             columns. ``None`` fetches full rows.
 
@@ -111536,6 +111700,10 @@ Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
 Returns the claimed entities. `limit` is at least 1.
 
+| RAISES            | DESCRIPTION                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValidationError` | A row's entity refuses claim_fields. Every row is unchanged, also when a caller inside a Unit of Work catches the error and commits. |
+
 Source code in `src/protean/port/dao.py`
 
 ```
@@ -111552,6 +111720,11 @@ def claim(
     """Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
     Returns the claimed entities. ``limit`` is at least 1.
+
+    Raises:
+        ValidationError: A row's entity refuses ``claim_fields``. Every row
+            is unchanged, also when a caller inside a Unit of Work catches
+            the error and commits.
     """
 ```
 
@@ -111634,14 +111807,14 @@ def delete_top(
 
 The rule by which :meth:`protean.infra.dao.DAO.claim` holds rows back.
 
-The claim holds back a row behind earlier rows of its group. Two rows share a group when both match `applies`, their `group_by` columns are equal, and both match the same `lanes` entry. A grouped row is claimable only when the same call also claims all earlier rows of its group that match `holds`. Rows that do not match `applies` are never held and never hold another row.
+The claim holds back a row behind earlier rows of its group. Two rows share a group when both match `applies`, their `group_by` columns are equal, and both match the same `lanes` entry. A grouped row is claimable only when the same call also claims all earlier rows of its group that match `holds`. Rows that do not match `applies` are never held and never hold another row. A caller of `claim` writes domain names, and an adapter receives the same rule with stored names.
 
 | ATTRIBUTE  | DESCRIPTION                                                                                                                                                                                                                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `group_by` | Column names that must be equal for two rows to share a group. **TYPE:** `tuple[str, ...]`                                                                                                                                                                                                                       |
+| `group_by` | Names of the columns that must be equal for two rows to share a group. **TYPE:** `tuple[str, ...]`                                                                                                                                                                                                               |
 | `applies`  | Rows that take part in grouping. It must require every group_by column to be non-null. Without that, rows with a NULL in a group_by column can share a group on a SQL adapter. **TYPE:** `Q`                                                                                                                     |
 | `holds`    | Rows that still hold their group (for example, every status except "published"). It must match every row the claim's criteria match. It must also match every row after claim_fields are applied to it. A row that can still be claimed, or is claimed and not finished, holds the rows behind it. **TYPE:** `Q` |
-| `order`    | Column names, all ascending, that define "earlier" within a group. NULL sorts last. The last key must be unique so that the order is total. **TYPE:** `tuple[str, ...]`                                                                                                                                          |
+| `order`    | Names of the columns, all ascending, that define "earlier" within a group. NULL sorts last. The last key must be unique so that the order is total. **TYPE:** `tuple[str, ...]`                                                                                                                                  |
 | `lane_of`  | The same split as applies and lanes, computed from an entity's own values. Returns None when the row does not match applies, else the index of its entry in lanes (0 when lanes is empty). **TYPE:** \`Callable\[[Any], int                                                                                      |
 | `lanes`    | Disjoint Q objects that together cover every grouped row. Rows in different lanes never share a group. Empty means one lane. **TYPE:** `tuple[Q, ...]`                                                                                                                                                           |
 
@@ -111683,6 +111856,14 @@ def __init__(self, domain: Domain, provider: Database, adapter: DAOPort) -> None
     self.query = QuerySet(self, domain, self.entity_cls)
     self._outside_uow = False
 ```
+
+## query_names
+
+```
+query_names: QueryNames
+```
+
+The domain names a query can use, and the stored name of each.
 
 ## is_standalone
 
@@ -111859,6 +112040,10 @@ Return one page of the entities that match `criteria`.
 
 The read runs in the session :meth:`session_scope` picks. The DAO marks each entity retrieved. Inside a Unit of Work, the DAO tracks each aggregate in it, or returns the instance the Unit of Work already tracks. With `fields` set, `items` holds read-only `Record` objects with those fields, and the DAO tracks nothing. An empty `fields` selects nothing and returns full entities. When `with_total` is `False`, the adapter need not compute `total`.
 
+| RAISES     | DESCRIPTION                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| `KeyError` | criteria, order_by or fields names something other than a stored attribute by its domain name. |
+
 Source code in `src/protean/infra/dao.py`
 
 ```
@@ -111881,10 +112066,14 @@ def fetch(
     objects with those fields, and the DAO tracks nothing. An empty
     ``fields`` selects nothing and returns full entities. When
     ``with_total`` is ``False``, the adapter need not compute ``total``.
+
+    Raises:
+        KeyError: ``criteria``, ``order_by`` or ``fields`` names something
+            other than a stored attribute by its domain name.
     """
     return dao_read.fetch(
         self,
-        self.query._stored_form_q(criteria),
+        self._stored_criteria(criteria),
         offset=offset,
         limit=limit,
         order_by=order_by,
@@ -111906,7 +112095,7 @@ Source code in `src/protean/infra/dao.py`
 ```
 def count(self, criteria: Q) -> int:
     """Return the number of rows that match ``criteria``."""
-    return dao_read.count(self, self.query._stored_form_q(criteria))
+    return dao_read.count(self, self._stored_criteria(criteria))
 ```
 
 ## raw
@@ -112054,7 +112243,7 @@ def delete_all(self, criteria: Q | None = None) -> int:
         Exception: The adapter's error, logged and re-raised.
     """
     if criteria is not None:
-        criteria = self.query._stored_form_q(criteria)
+        criteria = self._stored_criteria(criteria)
     return dao_write.delete_all(self, criteria)
 ```
 
@@ -112087,6 +112276,11 @@ Every implementation keeps these promises:
 | RETURNS            | DESCRIPTION                                      |
 | ------------------ | ------------------------------------------------ |
 | `list[BaseEntity]` | The claimed entities, with claim_fields applied. |
+
+| RAISES            | DESCRIPTION                                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `KeyError`        | A name in criteria, claim_fields, order_by or hold_back is no domain name of a stored attribute.                                                                                                                   |
+| `ValidationError` | A row's entity refuses claim_fields, such as a value object that misses a required attribute. That row is unchanged. With the native claim no row is claimed. The portable claim keeps the rows it claimed before. |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -112137,21 +112331,42 @@ def claim(
 
     Returns:
         The claimed entities, with ``claim_fields`` applied.
+
+    Raises:
+        KeyError: A name in ``criteria``, ``claim_fields``, ``order_by`` or
+            ``hold_back`` is no domain name of a stored attribute.
+        ValidationError: A row's entity refuses ``claim_fields``, such as
+            a value object that misses a required attribute. That row is
+            unchanged. With the native claim no row is claimed. The
+            portable claim keeps the rows it claimed before.
     """
+    names = self.query_names
+    order = _order_keys(order_by)
+    # Every name is checked before the claim reads a row, so a bad name
+    # raises when no row matches too.
+    stored_criteria = self._stored_criteria(criteria)
+    stored_order = tuple(names.stored_sort_keys(order))
+    for name in claim_fields:
+        names.resolve(name)
+    stored_hold_back = names.stored_hold_back(hold_back) if hold_back else None
     if limit <= 0:
         return []
 
-    order = _order_keys(order_by)
-    criteria = self.query._stored_form_q(criteria)
     if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
         adapter = cast(NativeClaimPort, self._adapter)
-        claim_fields = self.query._stored_form_values(claim_fields)
+        values = names.stored_values(self.query._stored_form_values(claim_fields))
         with self._write_scope() as session:
             return adapter.claim(
-                session, criteria, claim_fields, limit, order, hold_back
+                session,
+                stored_criteria,
+                values,
+                limit,
+                stored_order,
+                stored_hold_back,
             )
-    # The portable claim converts ``claim_fields`` when it writes them, and
-    # sets the unconverted values on the entities it returns.
+    # The portable claim queries through this DAO, which translates again, so
+    # it takes the domain names. It converts ``claim_fields`` when it
+    # writes them.
     return portable_claim(self, criteria, claim_fields, limit, order, hold_back)
 ```
 
@@ -112184,6 +112399,10 @@ tracking. Do not call it from domain-level code.
 | ------- | ------------------------------------------ |
 | `int`   | The number of rows deleted, at most limit. |
 
+| RAISES     | DESCRIPTION                                                             |
+| ---------- | ----------------------------------------------------------------------- |
+| `KeyError` | A name in criteria or order_by is no domain name of a stored attribute. |
+
 Source code in `src/protean/infra/dao.py`
 
 ```
@@ -112212,15 +112431,23 @@ def delete_top(
 
     Returns:
         The number of rows deleted, at most ``limit``.
+
+    Raises:
+        KeyError: A name in ``criteria`` or ``order_by`` is no domain name
+            of a stored attribute.
     """
+    # As in ``claim()``, a bad name raises when no row can be deleted too.
+    stored_criteria = self._stored_criteria(criteria)
+    stored_order = None
+    if order_by:
+        [stored_order] = self.query_names.stored_sort_keys([order_by])
     if limit <= 0:
         return 0
 
     if _uses_adapter_operation(self, DatabaseCapabilities.BOUNDED_DELETE):
         adapter = cast(BoundedDeletePort, self._adapter)
-        criteria = self.query._stored_form_q(criteria)
         with self._write_scope() as session:
-            return adapter.delete_top(session, criteria, limit, order_by)
+            return adapter.delete_top(session, stored_criteria, limit, stored_order)
     return portable_delete_top(self, criteria, limit, order_by)
 ```
 
@@ -112642,7 +112869,7 @@ Bases: `Protocol`
 
 One comparison in a filter, such as `name == "John"`.
 
-`source` is the left side of the comparison and `target` the right side. The SQL and Elasticsearch lookups receive a field name as `source`, and the memory lookups receive the stored value of that field.
+`source` is the left side of the comparison and `target` the right side. The SQL and Elasticsearch lookups receive a stored name as `source`, and the memory lookups receive the stored value of that field.
 
 How a lookup becomes a query is private to the adapter that runs it. An adapter's lookup base class subclasses this Protocol explicitly, and the base class constructor sets `source`, `target` and `database_model_cls`. The Protocol supplies no constructor body, so a subclass without its own constructor builds without these attributes.
 
@@ -118990,7 +119217,7 @@ A worker can still be running when its lock expires. Another worker can then cla
 **Amended decision:** a claim adds one to the `_version` of each aggregate row it claims, and the entity it returns carries the new value. That value identifies the claim.
 
 - The portable claim adds the version it read to the guard of its per-row `update_all`, and writes that version plus one. The returned entity's next save expects the claimed version, so it advances the version again.
-- The PostgreSQL statement sets `_version = _version + 1` in its `UPDATE`.
+- The PostgreSQL statement sets `_version = _version + 1` in its `UPDATE`. Inside a Unit of Work, the statement and the load of its rows run in a savepoint. When an entity refuses the claimed values and the caller catches the error, the commit writes none of the claim.
 - A native claim from a custom adapter keeps the same promise. The `DAO` service passes `claim_fields` to it unchanged.
 - A claim on an entity class with no `_version` is unchanged.
 
