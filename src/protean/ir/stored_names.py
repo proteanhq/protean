@@ -88,6 +88,8 @@ class AttributeChange:
     path: str
     old: Mapping[str, Any] | None
     new: Mapping[str, Any] | None
+    # The path of ``new`` when both sides record the attribute.
+    new_path: str | None = None
     # The new field that names the old one, or ``None`` for a value object's attribute.
     taken_over_by: str | None = None
     # The key in ``StoredNameDiff.renames`` of the rename that gives the change.
@@ -190,7 +192,9 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
         _compare_present_field(old_fields[old_name], new_fields[new_name], models, diff)
         holders = left.fields[old_name], right.fields[new_name]
         if old_name != new_name:
-            diff.attribute_changes.append(AttributeChange(old_name, *holders, new_name))
+            diff.attribute_changes.append(
+                AttributeChange(old_name, *holders, new_name, taken_over_by=new_name)
+            )
         _compare_documents(left, right, holders, old_name, diff)
     _compare_unmatched_keys(old_fields, new_fields, models, diff)
     _compare_table_names(left, right, models, diff)
@@ -440,7 +444,9 @@ def _compare_attributes(
     paired = set(pairs.values())
     return [
         *(
-            AttributeChange(path, entry, new[pairs[path]] if path in pairs else None)
+            AttributeChange(path, entry, new[pairs[path]], pairs[path])
+            if path in pairs
+            else AttributeChange(path, entry, None)
             for path, entry in old.items()
         ),
         *(

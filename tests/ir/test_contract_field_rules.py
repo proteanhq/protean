@@ -32,6 +32,7 @@ from protean.ir.diff import (
     diff_ir,
 )
 from tests.ir.support.git_repo import commit_ir
+from tests.ir.support.shared_types import has_no_spaces
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -169,10 +170,25 @@ _PARITY_CASES = {
         {"tags": List(content_type=String, description="Tags")},
         set(),
     ),
-    "non-shape-attribute-change": (
+    "looser-check": (
         {"note": String(max_length=50)},
         {"note": String(max_length=100)},
         set(),
+    ),
+    "stricter-check": (
+        {"note": String(max_length=100)},
+        {"note": String(max_length=50)},
+        {"note"},
+    ),
+    "rename-with-a-stricter-check": (
+        {"note": String(max_length=100)},
+        {"remark": String(max_length=50, renamed_from="note")},
+        {"remark"},
+    ),
+    "added-validator": (
+        {"note": String()},
+        {"note": String(validators=[has_no_spaces])},
+        {"note"},
     ),
 }
 
@@ -312,32 +328,32 @@ def _with_note(left_note: dict, right_note: dict, left_version: str = "0.5.0"):
 
 class TestNullabilityContractEntry:
     def test_a_dropped_none_gives_its_own_entry(self):
-        left, right = _build(note=String()), _build(note=String(required=True))
+        left, right = _build(qty=Integer()), _build(qty=Integer(required=True))
 
         assert _contract_breaks(left, right) == [
             {
                 "type": "contract_field_made_non_nullable",
                 "fqn": EVENT_FQN,
-                "field": "note",
+                "field": "qty",
                 "left": True,
                 "right": None,
                 "message": (
-                    f"Field 'note' no longer accepts None in published event "
+                    f"Field 'qty' no longer accepts None in published event "
                     f"'{EVENT_TYPE}'"
                 ),
             }
         ]
 
     def test_a_rename_that_drops_none_gives_one_entry(self):
-        left = _build(note=String())
-        right = _build(remark=String(required=True, renamed_from="note"))
+        left = _build(qty=Integer())
+        right = _build(count=Integer(required=True, renamed_from="qty"))
 
         (entry,) = _contract_breaks(left, right)
         assert entry["type"] == "contract_field_made_non_nullable"
-        assert (entry["field"], entry["renamed_to"]) == ("note", "remark")
+        assert (entry["field"], entry["renamed_to"]) == ("qty", "count")
         assert (entry["left"], entry["right"]) == (True, None)
         assert entry["message"] == (
-            "Field 'note' renamed to 'remark' and no longer accepts None in "
+            "Field 'qty' renamed to 'count' and no longer accepts None in "
             f"published event '{EVENT_TYPE}'"
         )
 
@@ -448,6 +464,96 @@ class TestContractAcrossIRVersions:
         assert "Field 'note' no longer accepts None" in err
 
 
+class TestFieldCheckContractEntry:
+    FIX = (
+        "Stored events that break the new rule need a data migration, which is an "
+        "upcaster to a new `__version__`"
+    )
+
+    def test_a_stricter_option_gives_one_entry(self):
+        result = diff_ir(
+            _build(note=String(max_length=100)), _build(note=String(max_length=50))
+        )
+
+        assert result["contracts"]["breaking_changes"] == [
+            {
+                "type": "contract_field_check_tightened",
+                "fqn": EVENT_FQN,
+                "field": "note",
+                "left": {"max_length": 100},
+                "right": {"max_length": 50},
+                "message": (
+                    "Field 'note' changes max_length from 100 to 50 in published "
+                    f"event '{EVENT_TYPE}'. {self.FIX}"
+                ),
+            }
+        ]
+        assert result["summary"]["has_breaking_changes"] is True
+
+    def test_a_looser_option_gives_no_entry(self):
+        left = _build(note=String(max_length=100))
+        right = _build(note=String(max_length=200))
+        assert _contract_breaks(left, right) == []
+
+    def test_a_bound_that_changes_its_key_names_both(self):
+        left = _build(qty=Integer(min_value=0))
+        right = _build(qty=Integer(greater_than=0))
+
+        (entry,) = _contract_breaks(left, right)
+        assert (entry["left"], entry["right"]) == (
+            {"min_value": 0},
+            {"greater_than": 0},
+        )
+
+    def test_an_added_validator_holds_its_ir_entry(self):
+        right = _build(note=String(validators=[has_no_spaces]))
+        (validator,) = right["contracts"]["events"][0]["fields"]["note"]["validators"]
+
+        (entry,) = _contract_breaks(_build(note=String()), right)
+        assert entry["type"] == "contract_field_check_tightened"
+        assert (entry["left"], entry["right"]) == (None, validator)
+        assert _contract_breaks(right, _build(note=String())) == []
+
+    def test_an_older_ir_gives_no_validator_entry(self):
+        left = _build(note=String())
+        right = _build(note=String(validators=[has_no_spaces]))
+        left["ir_version"] = "0.4.0"
+        assert "contract_field_check_tightened" not in {
+            entry["type"] for entry in _contract_breaks(left, right)
+        }
+
+    def test_a_type_change_gives_only_the_type_entry(self):
+        left = _build(code=String(max_length=100))
+        right = _build(code=Integer(max_value=50))
+        assert [entry["type"] for entry in _contract_breaks(left, right)] == [
+            "contract_field_type_changed"
+        ]
+
+    def test_a_safe_rename_keeps_its_entry_beside_the_break(self):
+        contracts = diff_ir(
+            _build(note=String(max_length=100)),
+            _build(remark=String(max_length=50, renamed_from="note")),
+        )["contracts"]
+
+        assert [r["renamed_to"] for r in contracts["renamed_fields"]] == ["remark"]
+        (entry,) = contracts["breaking_changes"]
+        assert entry["field"] == "remark"
+        assert "renamed_to" not in entry
+
+    def test_an_upcaster_leaves_the_contract_entry_in_place(self, tmp_path):
+        left = _build(note=String(max_length=100))
+        right = _build(version=2, note=String(max_length=50))
+        right["upcasters"] = {"Placed": [{"from_version": 1, "to_version": 2}]}
+
+        report = _report(left, right)
+        assert report.breaking_changes == []
+        assert "field_check_tightened" in {c.change_type for c in report.safe_changes}
+        assert "contract_field_check_tightened" in {
+            entry["type"] for entry in _contract_breaks(left, right)
+        }
+        assert _diff_cli(tmp_path, left, right).exit_code == 1
+
+
 class TestAddedFields:
     def test_a_required_field_without_a_default_is_a_contract_break(self):
         result = diff_ir(_build(), _build(note=String(required=True)))
@@ -507,9 +613,9 @@ class TestReportFieldName:
                 ("field_type_changed", "qty"),
             ),
             (
-                {"note": String()},
-                {"note": String(required=True)},
-                ("field_made_non_nullable", "note"),
+                {"qty": Integer()},
+                {"qty": Integer(required=True)},
+                ("field_made_non_nullable", "qty"),
             ),
             ({}, {"note": String(required=True)}, ("required_field_added", "note")),
         ],
@@ -597,6 +703,42 @@ class TestTextOutputPrintsEachBreakOnce:
         assert result.exit_code == 1
         section = _breaking_section(result.output)
         assert section.count("no longer accepts None") == 1
+
+    @pytest.mark.parametrize(
+        ("left_fields", "right_fields", "lines"),
+        [
+            (
+                {"note": String(max_length=100)},
+                {"note": String(max_length=50)},
+                ["max_length from 100 to 50"],
+            ),
+            (
+                {"note": String(max_length=100)},
+                {"remark": String(max_length=50, renamed_from="note")},
+                ["max_length from 100 to 50"],
+            ),
+            (
+                {"note": String(max_length=100)},
+                {"note": String(max_length=50, min_length=3)},
+                ["max_length from 100 to 50", "adds min_length 3"],
+            ),
+            (
+                {"note": String()},
+                {"note": String(max_length=50, validators=[has_no_spaces])},
+                ["Field 'note' changes max_length", "adds validator"],
+            ),
+        ],
+        ids=["one-option", "renamed", "two-options", "option-and-validator"],
+    )
+    def test_each_stricter_check_prints_once(
+        self, tmp_path, left_fields, right_fields, lines
+    ):
+        result = _diff_cli(tmp_path, _build(**left_fields), _build(**right_fields))
+
+        output = _breaking_section(result.output)
+        assert result.exit_code == 1
+        assert f"Breaking Changes ({len(lines)}):" in output
+        assert [output.count(line) for line in lines] == [1] * len(lines)
 
     def test_a_required_field_added_prints_once(self, tmp_path):
         result = _diff_cli(tmp_path, _build(), _build(note=String(required=True)))

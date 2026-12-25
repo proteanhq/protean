@@ -490,7 +490,8 @@ def _print_diff_text(
     if messages:
         print(f"\n[bold red]Breaking Changes ({len(messages)}):[/bold red]")
         for message in messages:
-            print(f"  [red]! {message}[/red]")
+            # A message can hold a field's ``pattern``, such as ``[a-z]+``.
+            print(f"  [red]! {escape(message)}[/red]")
 
     _print_element_sections(result)
     _print_contract_changes(result.get("contracts", {}))
@@ -676,10 +677,8 @@ def _print_field_changes(fields: dict[str, Any], pad: str) -> None:
 
     for name, attrs in sorted(fields.get("changed", {}).items()):
         for attr, vals in sorted(attrs.items()):
-            print(
-                f"{pad}[yellow]~ field {name}.{attr}: "
-                f"{vals['left']} → {vals['right']}[/yellow]"
-            )
+            left, right = escape(str(vals["left"])), escape(str(vals["right"]))
+            print(f"{pad}[yellow]~ field {name}.{attr}: {left} → {right}[/yellow]")
 
 
 def _print_handler_changes(handlers: dict[str, Any], pad: str) -> None:

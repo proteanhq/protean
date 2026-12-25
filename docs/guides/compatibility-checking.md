@@ -327,11 +327,31 @@ before you deploy. For an event, bump `__version__` and
 [register an upcaster](evolving-events.md#bump-the-version-and-write-upcasters)
 that gives the field a value.
 
+#### Make a field check stricter or add an invariant
+
+Protean runs field checks and `@invariant.post` methods again when it loads a
+stored record. When you lower a `max_length`, remove a value from `choices` or
+add an `@invariant.post` method, a stored record that breaks the new rule no
+longer loads. The command reports a breaking `field_check_tightened`, `field_validator_changed`, `invariant_added` or
+`invariant_changed`.
+
+1. Find the stored records that break the new rule.
+2. Correct them with a data migration before you deploy.
+3. [Land the change](#landing-a-deliberate-breaking-change).
+
+For an event, bump `__version__` and
+[register an upcaster](evolving-events.md#bump-the-version-and-write-upcasters)
+that turns each old value into one the new rule accepts. The reference lists
+[which changes count as stricter](../reference/compatibility/index.md#field-checks-validators-and-invariants).
+
 #### Compare with a baseline from an older Protean
 
 A baseline from before IR schema v0.5.0 holds no stored names, so the command
-cannot report a changed column against it. Regenerate the baseline before you
-rename a field. The reference lists
+cannot report a changed column against it. The command compares no validators
+against it either. It reports each option that the old baseline does not record
+as a stricter check, such as the `max_length` of 36 on a generated identifier.
+Regenerate the baseline before you rename a field or change a field check. The
+reference lists
 [what the command compares with an older IR](../reference/compatibility/index.md#comparing-with-an-older-ir).
 
 For the full CLI reference, see [`protean ir`](../reference/cli/ir.md).

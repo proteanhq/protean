@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import copy
+from enum import Enum
 
 import pytest
 
+from protean import Aggregate, invariant
 from protean.fields import auto, field
 from protean.ir.diff import (
     CompatibilityChange,
@@ -395,38 +397,32 @@ class TestClassifyAggregateFieldChanges:
         assert "Float" in change.message
         assert "Integer" in change.message
 
-    def test_non_type_field_attribute_change_produces_no_entry(self):
-        left = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order",
-                    fields={
-                        "name": {
-                            "kind": "standard",
-                            "type": "String",
-                            "max_length": 100,
-                        }
-                    },
-                )
-            }
+    def test_a_raised_max_length_gives_one_safe_entry(self):
+        report = _run(
+            _with_order({"name": _std(max_length=100)}),
+            _with_order({"name": _std(max_length=200)}),
         )
-        right = _minimal_ir(
-            clusters={
-                "app.Order": _make_cluster(
-                    "Order",
-                    fields={
-                        "name": {
-                            "kind": "standard",
-                            "type": "String",
-                            "max_length": 200,
-                        }
-                    },
-                )
-            }
-        )
-        report = _run(left, right)
         assert report.breaking_changes == []
+        assert [(c.change_type, c.field_name) for c in report.safe_changes] == [
+            ("field_check_loosened", "name")
+        ]
+        assert report.safe_changes[0].message == (
+            "Field 'name' changes max_length from 100 to 200 in AGGREGATE 'app.Order'"
+        )
+
+    def test_a_lowered_max_length_gives_one_breaking_entry(self):
+        report = _run(
+            _with_order({"name": _std(max_length=100)}),
+            _with_order({"name": _std(max_length=50)}),
+        )
         assert report.safe_changes == []
+        assert [(c.change_type, c.field_name) for c in report.breaking_changes] == [
+            ("field_check_tightened", "name")
+        ]
+        assert report.breaking_changes[0].message == (
+            "Field 'name' changes max_length from 100 to 50 in AGGREGATE 'app.Order'. "
+            "Stored data that breaks the new rule needs a data migration"
+        )
 
 
 def _std(type_name: str = "String", **extra: object) -> dict:
@@ -3228,3 +3224,572 @@ class TestSharedTypeMoves:
         report = _run(left, right)
         assert report.is_breaking is True
         assert any("value" in change.message for change in report.breaking_changes)
+
+
+TIGHTENED = ("breaking", "field_check_tightened")
+LOOSENED = ("safe", "field_check_loosened")
+VALIDATOR_CHANGED = ("breaking", "field_validator_changed")
+
+HASH_A = "sha256:" + "a" * 64
+HASH_B = "sha256:" + "b" * 64
+
+
+def _entries(report: CompatibilityReport) -> list[tuple[str, str]]:
+    """Return the severity and type of every entry, the breaking ones first."""
+    return [
+        (c.severity, c.change_type)
+        for c in report.breaking_changes + report.safe_changes
+    ]
+
+
+def _with_element(element_type: str, fields: dict, **ir: object) -> dict:
+    """Return an IR whose one element with fields is an *element_type*."""
+    if element_type == "AGGREGATE":
+        return _with_order(fields, **ir)
+    if element_type == "PROJECTION":
+        group = _make_projection_group("Summary", fields=fields)
+        return _minimal_ir(projections={"app.Summary": group}, **ir)
+    section = {
+        "ENTITY": "entities",
+        "VALUE_OBJECT": "value_objects",
+        "COMMAND": "commands",
+        "EVENT": "events",
+        "DATABASE_MODEL": "database_models",
+    }[element_type]
+    entry = {**_make_entity("Thing", "app.Thing", fields), "element_type": element_type}
+    cluster = _make_cluster("Order", **{section: {"app.Thing": entry}})
+    return _minimal_ir(clusters={"app.Order": cluster}, **ir)
+
+
+class TestClassifyFieldChecks:
+    """A stricter check can refuse stored data, and a looser one cannot."""
+
+    @pytest.mark.parametrize("element_type", ["AGGREGATE", "ENTITY"])
+    @pytest.mark.parametrize(
+        ("type_name", "loose", "strict"),
+        [
+            ("String", {"max_length": 100}, {"max_length": 50}),
+            ("String", {}, {"max_length": 50}),
+            ("String", {"min_length": 1}, {"min_length": 3}),
+            ("String", {}, {"min_length": 3}),
+            ("List", {"max_length": 5}, {"max_length": 3}),
+            ("Integer", {"min_value": 1}, {"min_value": 5}),
+            ("Integer", {}, {"min_value": 5}),
+            ("Integer", {"max_value": 10}, {"max_value": 9}),
+            ("Integer", {}, {"max_value": 10}),
+            ("Integer", {"greater_than": 0}, {"greater_than": 1}),
+            ("Integer", {}, {"greater_than": 0}),
+            ("Integer", {"less_than": 100}, {"less_than": 50}),
+            ("Integer", {}, {"less_than": 50}),
+            ("Integer", {"min_value": 0}, {"greater_than": 0}),
+            ("Integer", {"max_value": 9}, {"less_than": 9}),
+            ("Decimal", {"min_value": "9.75"}, {"min_value": "10.5"}),
+            ("String", {}, {"pattern": "[a-z]+"}),
+            ("String", {"choices": ["a", "b"]}, {"choices": ["a"]}),
+            ("String", {}, {"choices": ["a"]}),
+            ("String", {}, {"unique": True}),
+        ],
+    )
+    def test_each_option_in_both_directions(
+        self, element_type, type_name, loose, strict
+    ):
+        left = _with_element(element_type, {"code": _std(type_name, **loose)})
+        right = _with_element(element_type, {"code": _std(type_name, **strict)})
+
+        tightened, loosened = _run(left, right), _run(right, left)
+        assert _entries(tightened) == [TIGHTENED]
+        assert _entries(loosened) == [LOOSENED]
+        for change in tightened.breaking_changes + loosened.safe_changes:
+            assert change.field_name == "code"
+            assert f"in {element_type} '{change.element_fqn}'" in change.message
+
+    def test_a_changed_pattern_is_breaking(self):
+        report = _run(
+            _with_order({"code": _std(pattern="[a-z]+")}),
+            _with_order({"code": _std(pattern="[a-z0-9]+")}),
+        )
+        assert _entries(report) == [TIGHTENED]
+
+    def test_each_changed_option_gives_its_own_entry(self):
+        report = _run(
+            _with_order({"code": _std(max_length=9, min_value=5)}),
+            _with_order({"code": _std(max_length=8, min_value=4)}),
+        )
+        assert _entries(report) == [TIGHTENED, LOOSENED]
+
+    @pytest.mark.parametrize("flag", ["required", "nullable"])
+    def test_required_or_nullable_alone_on_an_int_is_no_check(self, flag):
+        plain = _with_order({"qty": _std("Integer")})
+        flagged = _with_order({"qty": _std("Integer", **{flag: True})})
+        for left, right in ((plain, flagged), (flagged, plain)):
+            assert not {TIGHTENED, LOOSENED} & set(_entries(_run(left, right)))
+
+    @pytest.mark.parametrize("option", ["max_length", "min_value"])
+    def test_a_type_change_gives_only_the_type_entry(self, option):
+        report = _run(
+            _with_order({"code": _std("String", **{option: 9})}),
+            _with_order({"code": _std("Integer", **{option: 5})}),
+        )
+        assert _entries(report) == [("breaking", "field_type_changed")]
+
+    def test_a_content_type_change_keeps_the_check_entry(self):
+        report = _run(
+            _with_order({"tags": _std("List", content_type="String", max_length=5)}),
+            _with_order({"tags": _std("List", content_type="Integer", max_length=3)}),
+        )
+        assert _entries(report) == [("breaking", "field_type_changed"), TIGHTENED]
+
+    def test_a_type_stored_the_same_way_compares_its_options(self):
+        old = {"kind": "text", "type": "Text", "max_length": 100, "required": True}
+        report = _run(
+            _with_order({"note": old}, ir_version="0.4.0"),
+            _with_order({"note": _std(max_length=50)}, ir_version="0.5.0"),
+        )
+        assert _entries(report) == [TIGHTENED]
+
+    def test_a_value_object_is_covered(self):
+        report = _run(
+            _with_element("VALUE_OBJECT", {"code": _std(max_length=100)}),
+            _with_element("VALUE_OBJECT", {"code": _std(max_length=50)}),
+        )
+        assert _entries(report) == [TIGHTENED]
+        (change,) = report.breaking_changes
+        assert change.field_name == "code"
+        for part in ("max_length", "100", "50", "data migration"):
+            assert part in change.message
+
+    @pytest.mark.parametrize(
+        "element_type", ["COMMAND", "PROJECTION", "DATABASE_MODEL"]
+    )
+    def test_other_elements_get_no_entry(self, element_type):
+        validator = {"name": "is_code", "hash": HASH_A}
+        report = _run(
+            _with_element(
+                element_type, {"code": _std(max_length=100)}, ir_version="0.5.0"
+            ),
+            _with_element(
+                element_type,
+                {"code": _std(max_length=50, validators=[validator])},
+                ir_version="0.5.0",
+            ),
+        )
+        assert _entries(report) == []
+
+    @pytest.mark.parametrize(
+        "element_type", ["AGGREGATE", "ENTITY", "VALUE_OBJECT", "EVENT"]
+    )
+    def test_a_field_renamed_with_an_alias_compares_its_checks(self, element_type):
+        report = _run(
+            _with_element(element_type, {"name": _std(max_length=100)}),
+            _with_element(
+                element_type,
+                {"full_name": _std(max_length=50, renamed_from=["name"])},
+            ),
+        )
+        assert _entries(report) == [TIGHTENED, ("safe", "field_renamed")]
+        (change,) = report.breaking_changes
+        assert change.field_name == "full_name"
+        assert "Field 'full_name' (renamed from 'name') changes" in change.message
+
+    def test_the_six_change_types_are_neutral_for_avro(self):
+        types = [
+            "field_check_tightened",
+            "field_check_loosened",
+            "field_validator_changed",
+            "invariant_added",
+            "invariant_changed",
+            "invariant_removed",
+        ]
+        report = CompatibilityReport(
+            breaking_changes=[
+                CompatibilityChange("breaking", "app.Order", change_type, "changed")
+                for change_type in types
+            ]
+        )
+        assert report.avro_verdict == "FULL"
+
+
+def _with_models(fields: dict, stored_names: dict | None = None) -> dict:
+    """Return an IR at 0.5.0 whose ``app.Order`` has one database model."""
+    model = {"element": "app.Order", "element_type": "DATABASE_MODEL"}
+    if stored_names:
+        model["stored_names"] = stored_names
+    cluster = _make_cluster(
+        "Order", fields=fields, database_models={"app.OrderModel": model}
+    )
+    return _minimal_ir(clusters={"app.Order": cluster}, ir_version="0.5.0")
+
+
+class TestFieldChecksFollowStoredData:
+    """On a saved element, the old check is that of the field whose data is read."""
+
+    def test_a_rename_found_by_its_stored_name(self):
+        report = _run(
+            _with_models({"name": _std(max_length=100)}),
+            _with_models({"full_name": _std(max_length=50)}, {"full_name": "name"}),
+        )
+        assert [(c.change_type, c.field_name) for c in report.breaking_changes] == [
+            ("field_check_tightened", "full_name")
+        ]
+        assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
+
+    def test_swapped_fields_compare_by_their_data(self):
+        """``name`` and ``label`` swap, and only the data of ``name`` gets a stricter check."""
+        report = _run(
+            _with_models({"name": _std(max_length=100), "label": _std(max_length=20)}),
+            _with_models(
+                {
+                    "label": _std(max_length=90, renamed_from=["name"]),
+                    "name": _std(max_length=20, renamed_from=["label"]),
+                },
+                {"label": "name", "name": "label"},
+            ),
+        )
+        assert [(c.change_type, c.field_name) for c in report.breaking_changes] == [
+            ("field_check_tightened", "label")
+        ]
+        assert "max_length from 100 to 90" in report.breaking_changes[0].message
+        assert report.safe_changes == []
+
+    @pytest.mark.parametrize("new_attribute", ["city", "town"])
+    def test_an_attribute_of_another_value_object_class(self, new_attribute):
+        def build(target: str, attribute: str, **extra: object) -> dict:
+            ir = _with_order(
+                {"address": {"kind": "value_object", "target": target}},
+                ir_version="0.5.0",
+            )
+            ir["value_objects"] = {
+                name: {
+                    "element_type": "VALUE_OBJECT",
+                    "fqn": name,
+                    "fields": {attribute: _std(**extra)},
+                }
+                for name in ("app.Address", "app.Place")
+                if name == target
+            }
+            return ir
+
+        alias = {} if new_attribute == "city" else {"renamed_from": ["city"]}
+        report = _run(
+            build("app.Address", "city", max_length=100),
+            build("app.Place", new_attribute, max_length=50, **alias),
+        )
+        tightened = [
+            (c.element_fqn, c.field_name)
+            for c in report.breaking_changes
+            if c.change_type == "field_check_tightened"
+        ]
+        assert tightened == [("app.Order", f"address__{new_attribute}")]
+
+
+def _with_validators(
+    *validators: dict, element_type: str = "AGGREGATE", version: str = "0.5.0"
+) -> dict:
+    extra = {"validators": list(validators)} if validators else {}
+    fields = {"code": _std(nullable=True, **extra)}
+    return _with_element(element_type, fields, ir_version=version)
+
+
+def _regex(pattern: str) -> dict:
+    return {"name": "RegexValidator", "hash": HASH_A, "args": {"regex": pattern}}
+
+
+class TestClassifyFieldValidators:
+    CHECK = {"name": "is_code", "hash": HASH_A}
+
+    @pytest.mark.parametrize("element_type", ["AGGREGATE", "ENTITY", "VALUE_OBJECT"])
+    def test_an_added_validator_is_breaking_and_a_removed_one_safe(self, element_type):
+        without = _with_validators(element_type=element_type)
+        having = _with_validators(self.CHECK, element_type=element_type)
+
+        added = _run(without, having)
+        assert _entries(added) == [VALIDATOR_CHANGED]
+        assert added.breaking_changes[0].field_name == "code"
+        assert "adds validator 'is_code'" in added.breaking_changes[0].message
+        assert "data migration" in added.breaking_changes[0].message
+        assert _entries(_run(having, without)) == [LOOSENED]
+
+    def test_a_different_hash_is_breaking(self):
+        report = _run(
+            _with_validators(self.CHECK),
+            _with_validators({**self.CHECK, "hash": HASH_B}),
+        )
+        assert _entries(report) == [VALIDATOR_CHANGED]
+
+    def test_different_arguments_are_breaking(self):
+        report = _run(_with_validators(_regex("a+")), _with_validators(_regex("b+")))
+        assert _entries(report) == [VALIDATOR_CHANGED]
+        assert (
+            "{'regex': 'a+'} to {'regex': 'b+'}" in report.breaking_changes[0].message
+        )
+
+    def test_a_change_of_order_gives_no_entry(self):
+        a, b = _regex("a+"), _regex("b+")
+        assert _entries(_run(_with_validators(a, b), _with_validators(b, a))) == []
+
+    def test_one_of_two_entries_with_new_arguments_gives_one_entry(self):
+        report = _run(
+            _with_validators(_regex("a+"), _regex("b+")),
+            _with_validators(_regex("b+"), _regex("c+")),
+        )
+        assert _entries(report) == [VALIDATOR_CHANGED]
+        assert "'a+'} to {'regex': 'c+'}" in report.breaking_changes[0].message
+
+    def test_a_validator_with_a_new_name_is_added_and_removed(self):
+        report = _run(
+            _with_validators(self.CHECK),
+            _with_validators({**self.CHECK, "name": "is_sku"}),
+        )
+        assert _entries(report) == [VALIDATOR_CHANGED, LOOSENED]
+
+    def test_a_missing_hash_counts_as_unchanged(self):
+        bare, hashed = (
+            _with_validators({"name": "is_code"}),
+            _with_validators(self.CHECK),
+        )
+        assert _entries(_run(bare, hashed)) == []
+        assert _entries(_run(hashed, bare)) == []
+
+    def test_an_ir_that_records_no_validators_gives_no_entry(self):
+        older, newer = _with_validators(version="0.4.0"), _with_validators(self.CHECK)
+        assert _entries(_run(older, newer)) == []
+        assert _entries(_run(newer, older)) == []
+
+
+def _with_invariants(
+    element_type: str, version: str = "0.5.0", **by_kind: list
+) -> dict:
+    ir = _with_element(element_type, {}, ir_version=version)
+    cluster = ir["clusters"]["app.Order"]
+    if element_type == "AGGREGATE":
+        element = cluster["aggregate"]
+    else:
+        section = "entities" if element_type == "ENTITY" else "value_objects"
+        element = cluster[section]["app.Thing"]
+    element["invariants"] = {"pre": [], "post": [], **by_kind}
+    return ir
+
+
+class TestClassifyInvariants:
+    CHECK = {"name": "check_total", "hash": HASH_A}
+
+    @pytest.mark.parametrize("category", ["pre", "post"])
+    @pytest.mark.parametrize("element_type", ["AGGREGATE", "ENTITY", "VALUE_OBJECT"])
+    def test_added_changed_and_removed(self, element_type, category):
+        without = _with_invariants(element_type)
+        having = _with_invariants(element_type, **{category: [self.CHECK]})
+        edited = _with_invariants(
+            element_type, **{category: [{**self.CHECK, "hash": HASH_B}]}
+        )
+
+        cases = [
+            (without, having, ("breaking", "invariant_added")),
+            (having, edited, ("breaking", "invariant_changed")),
+            (having, without, ("safe", "invariant_removed")),
+        ]
+        for left, right, expected in cases:
+            report = _run(left, right)
+            assert _entries(report) == [expected]
+            (change,) = report.breaking_changes + report.safe_changes
+            assert change.field_name is None
+            assert "'check_total'" in change.message
+            assert f"{element_type} '{change.element_fqn}'" in change.message
+            assert ("data migration" in change.message) == (expected[0] == "breaking")
+
+    def test_a_name_string_from_an_older_ir_counts_as_unchanged(self):
+        report = _run(
+            _with_invariants("AGGREGATE", "0.4.0", post=["check_total"]),
+            _with_invariants("AGGREGATE", post=[self.CHECK]),
+        )
+        assert _entries(report) == []
+
+
+class TestEventFieldChecks:
+    @staticmethod
+    def _versions(version: int, chain: list[tuple[int, int]]) -> CompatibilityReport:
+        """Lower ``max_length`` while the event goes from v1 to *version*."""
+
+        def build(number: int, max_length: int, **ir: object) -> dict:
+            validator = {"name": "is_code", "hash": HASH_A if number == 1 else HASH_B}
+            fields = {"code": _std(max_length=max_length, validators=[validator])}
+            events = {"app.OrderPlaced": _evt("OrderPlaced", number, fields)}
+            clusters = {"app.Order": _cluster_with_events(events)}
+            return _minimal_ir(clusters=clusters, ir_version="0.5.0", **ir)
+
+        edges = [{"from_version": a, "to_version": b} for a, b in chain]
+        return _run(build(1, 100), build(version, 50, upcasters={"OrderPlaced": edges}))
+
+    def test_a_stricter_check_names_an_upcaster(self):
+        report = _run(
+            _with_event({"code": _std(max_length=100)}),
+            _with_event({"code": _std(max_length=50)}),
+        )
+        assert _entries(report) == [TIGHTENED]
+        assert "upcaster to a new `__version__`" in report.breaking_changes[0].message
+        assert "data migration" in report.breaking_changes[0].message
+
+    def test_a_looser_check_is_safe_without_an_upcaster(self):
+        report = _run(
+            _with_event({"code": _std(max_length=100)}),
+            _with_event({"code": _std(max_length=200)}),
+        )
+        assert _entries(report) == [LOOSENED]
+
+    @pytest.mark.parametrize(
+        ("version", "chain"), [(2, [(1, 2)]), (3, [(1, 2), (2, 3)])]
+    )
+    def test_a_full_upcaster_chain_makes_the_changes_safe(self, version, chain):
+        report = self._versions(version, chain)
+        assert report.breaking_changes == []
+        assert {
+            c.change_type: c.mitigated_by for c in report.safe_changes
+        } == dict.fromkeys(
+            ["field_check_tightened", "field_validator_changed", "type_string_changed"],
+            f"upcaster OrderPlaced v1->v{version}",
+        )
+
+    def test_a_chain_with_a_gap_leaves_them_breaking(self):
+        report = self._versions(3, [(2, 3)])
+        assert {TIGHTENED, VALIDATOR_CHANGED} < set(_entries(report))
+        assert report.safe_changes == []
+
+
+def _shared_ir(shared_types: dict[str, dict], **fields: str | dict) -> dict:
+    """Return an IR in which a field given as a string uses that shared type."""
+    ir = _with_order(
+        {
+            name: {"kind": "standard", "shared_type": f} if isinstance(f, str) else f
+            for name, f in fields.items()
+        },
+        ir_version="0.5.0",
+    )
+    ir["shared_types"] = {
+        name: {
+            "name": name.rpartition(".")[2],
+            "targets": [],
+            "type": "String",
+            **options,
+        }
+        for name, options in shared_types.items()
+    }
+    return ir
+
+
+class TestSharedTypeChecks:
+    def test_a_stricter_shared_type_gives_one_entry_for_each_user(self):
+        def build(max_length: int) -> dict:
+            ir = _shared_ir(
+                {"app.Code": {"max_length": max_length}},
+                first="app.Code",
+                second="app.Code",
+                plain=_std(max_length=100),
+            )
+            line = {"code": {"kind": "standard", "shared_type": "app.Code"}}
+            ir["clusters"]["app.Order"]["entities"] = {
+                "app.Line": _make_entity("Line", "app.Line", line)
+            }
+            return ir
+
+        report = _run(build(100), build(50))
+        assert _entries(report) == [TIGHTENED] * 3
+        assert [(c.element_fqn, c.field_name) for c in report.breaking_changes] == [
+            ("app.Order", "first"),
+            ("app.Order", "second"),
+            ("app.Line", "code"),
+        ]
+        assert all(
+            "shared type 'app.Code'" in c.message for c in report.breaking_changes
+        )
+
+    def test_a_move_between_shared_types_names_both(self):
+        types = {"app.Long": {"max_length": 100}, "app.Short": {"max_length": 50}}
+        report = _run(
+            _shared_ir(types, code="app.Long"), _shared_ir(types, code="app.Short")
+        )
+        assert _entries(report) == [TIGHTENED]
+        assert (
+            "(shared type changed from 'app.Long' to 'app.Short')"
+            in report.breaking_changes[0].message
+        )
+
+    def test_a_field_that_gains_or_drops_a_shared_type_names_it(self):
+        types = {"app.Short": {"max_length": 50}}
+        shared_ir = _shared_ir(types, code="app.Short")
+        plain = _shared_ir(types, code=_std(max_length=100))
+
+        gained, dropped = _run(plain, shared_ir), _run(shared_ir, plain)
+        assert _entries(gained) == [TIGHTENED]
+        assert "now uses shared type 'app.Short'" in gained.breaking_changes[0].message
+        assert _entries(dropped) == [LOOSENED]
+        assert (
+            "no longer uses shared type 'app.Short'" in dropped.safe_changes[0].message
+        )
+
+    def test_a_field_with_its_own_option_on_top_ignores_the_shared_value(self):
+        def build(max_length: int) -> dict:
+            own = {"kind": "standard", "shared_type": "app.Code", "max_length": 20}
+            return _shared_ir({"app.Code": {"max_length": max_length}}, code=own)
+
+        assert _entries(_run(build(100), build(50))) == []
+
+    def test_built_irs_of_two_shared_types(self):
+        """``CustomerId`` allows 36 characters and ``OrderId`` 8."""
+        report = _run(
+            shared.order_ir(shared.CustomerId), shared.order_ir(shared.OrderId)
+        )
+        assert _entries(report) == [TIGHTENED]
+        assert "max_length from 36 to 8" in report.breaking_changes[0].message
+
+
+def _built_order(annotations: dict, *checks: str, **declared: object) -> dict:
+    """Return the built IR of an ``Order`` with the invariants named in *checks*."""
+
+    def check(self) -> None:
+        """Accept every order."""
+
+    invariants = {name: invariant.post(check) for name in checks}
+    order = type(
+        "Order",
+        (Aggregate,),
+        {
+            "__module__": "shop",
+            "__annotations__": annotations,
+            **declared,
+            **invariants,
+        },
+    )
+    return shared.build_ir(order)
+
+
+class TestChecksOfBuiltDomains:
+    def test_an_optional_string_that_becomes_required_gains_a_min_length(self):
+        report = _run(
+            _built_order({"note": str | None}, note=None), _built_order({"note": str})
+        )
+        (change,) = [
+            c
+            for c in report.breaking_changes
+            if c.change_type == "field_check_tightened"
+        ]
+        assert "adds min_length 1" in change.message
+
+    def test_an_enum_that_loses_a_member_is_breaking(self):
+        full = Enum("Status", {"OPEN": "open", "CLOSED": "closed"})
+        fewer = Enum("Status", {"OPEN": "open"})
+        report = _run(_built_order({"status": full}), _built_order({"status": fewer}))
+        assert _entries(report) == [TIGHTENED]
+        assert "choices from ['closed', 'open'] to ['open']" in (
+            report.breaking_changes[0].message
+        )
+
+    def test_a_validator_and_an_invariant_that_are_added(self):
+        plain = _built_order({"email": str}, email=field())
+        checked = _built_order(
+            {"email": str},
+            "check_total",
+            email=field(validators=[shared.is_company_domain]),
+        )
+        assert _entries(_run(plain, checked)) == [
+            VALIDATOR_CHANGED,
+            ("breaking", "invariant_added"),
+        ]

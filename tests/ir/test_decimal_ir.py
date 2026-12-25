@@ -727,7 +727,7 @@ class TestDiff:
         )
 
         assert report.breaking_changes == []
-        assert report.safe_changes == []
+        assert _kinds(report.safe_changes) == ["field_check_loosened"]
 
     @pytest.mark.parametrize(
         ("renamed", "delta"),
