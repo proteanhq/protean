@@ -4,8 +4,10 @@ import copy
 import functools
 import inspect
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, override
+
+from protean.exceptions import IncorrectUsageError
 
 if TYPE_CHECKING:
     from protean.port.dao import LookupPort
@@ -16,17 +18,13 @@ LookupT = TypeVar("LookupT", bound="type[LookupPort]")
 
 
 def split_lookup_key(key: str) -> tuple[str, str]:
-    """Split a filter key into its field name and lookup name.
+    """Split a stored filter key, which an adapter receives, into its stored name and lookup name.
 
     `"age__gte"` gives `("age", "gte")`. A key without `__` gives the lookup
-    name `"exact"`.
+    name `"exact"`. The lookup name follows the last `__`.
     """
-    parts = key.split("__")
-    # Only single-level lookup keys such as age__gte are supported. Value
-    # objects flatten into shadow fields such as billing_address_street. Child
-    # entities have their own repositories. So no query needs a nested key such
-    # as address__city__contains.
-    return parts[0], "exact" if len(parts) == 1 else parts[1]
+    name, separator, lookup_name = key.rpartition("__")
+    return (name, lookup_name) if separator else (key, "exact")
 
 
 def subclasses(cls: type) -> Iterator[type]:
@@ -158,7 +156,8 @@ class F:
     column reference.
 
     Args:
-        name: The column to compare with.
+        name: The domain name of the column to compare with, such as
+            ``max_retries`` or ``ship__city``.
     """
 
     __slots__ = ("name",)
@@ -177,6 +176,28 @@ class F:
     @override
     def __hash__(self) -> int:
         return hash(("F", self.name))
+
+
+def refuse_f_in_collection(key: str, value: Any) -> None:
+    """Raise when the value of the criterion ``key`` is a collection that holds an ``F``.
+
+    The check covers every level of a nested list, tuple, set or mapping.
+
+    Raises:
+        IncorrectUsageError: Naming ``key`` and the field the ``F`` names.
+    """
+    if isinstance(value, Mapping):
+        value = value.items()
+    elif not isinstance(value, list | tuple | set | frozenset):
+        return
+    for item in value:
+        if isinstance(item, F):
+            raise IncorrectUsageError(
+                f"The value of `{key}` is a collection that holds `{item!r}`. "
+                "An `F` compares one field with another, so pass it as the "
+                "whole value of a lookup such as `gt`."
+            )
+        refuse_f_in_collection(key, item)
 
 
 class Node:

@@ -10,6 +10,7 @@ from protean.utils.query import split_lookup_key
         ("name", ("name", "exact")),
         ("name__icontains", ("name", "icontains")),
         ("name__in", ("name", "in")),
+        ("full__name__contains", ("full__name", "contains")),
     ],
 )
 def test_split_lookup_key(key, expected):

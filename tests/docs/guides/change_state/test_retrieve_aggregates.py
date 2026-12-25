@@ -438,3 +438,20 @@ class TestIndexes:
         customers = repo.query.filter(country="US").order_by("-age").all()
 
         assert [customer.age for customer in customers.items] == [45, 30]
+
+
+class TestFilteringOnAValueObject:
+    @pytest.fixture
+    def shipping(self):
+        return load_example("guides/change-state/retrieve-aggregates/006/domain.py")
+
+    def test_a_path_filters_and_sorts_on_one_attribute(self, shipping):
+        assert [s.carrier for s in shipping.to_pune] == ["DHL"]
+        assert [s.destination.city for s in shipping.to_pu] == ["Puri", "Pune"]
+
+    def test_a_stored_name_raises_and_names_the_path(self, shipping):
+        with (
+            shipping.domain.domain_context(),
+            pytest.raises(KeyError, match="takes the domain name: `destination__city`"),
+        ):
+            shipping.shipments.query.filter(destination_city="Pune")

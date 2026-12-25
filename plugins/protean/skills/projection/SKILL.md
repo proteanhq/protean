@@ -90,7 +90,7 @@ Projections support these basic field types:
 | `DateTime` | `from protean.fields import DateTime` | `created_at: DateTime()` |
 | `Date` | `from protean.fields import Date` | `birth_date: Date()` |
 
-Projections also accept `ValueObject` fields (`from protean.fields import ValueObject as ValueObjectField`, e.g. `shipping_address = ValueObjectField(Address)`). Pass and read the value object as one object, as in `view.shipping_address.city`. The database stores it in one column per inner field (`shipping_address_street`, `shipping_address_city`, ...), and a repository filter can name one column, as in `filter(shipping_address_city="Pune")`. A column name as a keyword or an attribute raises an error.
+Projections also accept `ValueObject` fields (`from protean.fields import ValueObject as ValueObjectField`, e.g. `shipping_address = ValueObjectField(Address)`). Pass and read the value object as one object, as in `view.shipping_address.city`. The database stores it in one column per inner field (`shipping_address_street`, `shipping_address_city`, ...), and a repository filter names an inner field by its path, as in `filter(shipping_address__city="Pune")`. A column name in a filter, as a keyword or as an attribute raises an error.
 
 ## Quick example: Database-backed projection
 

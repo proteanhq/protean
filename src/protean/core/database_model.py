@@ -3,7 +3,6 @@
 from abc import abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, get_args, override
 
 from protean.core.index import validate_model_indexes
@@ -14,7 +13,7 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.association import _ReferenceField
-from protean.fields.embedded import ValueObject, _ShadowField, stored_columns
+from protean.fields.embedded import ValueObject, stored_columns
 from protean.fields.resolved import identity_value, serialize_custom_value
 from protean.utils import (
     DomainObjects,
@@ -31,6 +30,7 @@ from protean.utils.reflection import (
     attributes,
     declared_fields,
     id_field,
+    reference_fields,
     value_object_fields,
 )
 
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from protean.core.index import RawIndex
     from protean.core.projection import BaseProjection
     from protean.domain import Domain
+    from protean.infra.name_translation import QueryNames
 
 
 class BaseDatabaseModel(Element, OptionsMixin):
@@ -50,7 +51,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
     mapping, for example the table name or adapter-specific field types.
 
     A subclass must implement ``from_entity()``. The default ``to_entity()``
-    maps each attribute back by name, using ``referenced_as`` when it is set.
+    reads each attribute under its stored name, as ``stored_names()`` gives it.
     Override ``to_entity()`` only when the storage needs its own conversion,
     as Elasticsearch does for ``meta.id``.
 
@@ -137,12 +138,12 @@ class BaseDatabaseModel(Element, OptionsMixin):
     def stored_names(cls) -> dict[str, str]:
         """Return the stored name of each attribute the model stores, keyed by domain name.
 
-        A field is keyed by its name, a ``Reference`` link by
-        ``<field>_<linked attribute>``, such as ``order_id``, and a value
-        object's attribute by ``<field>__<attribute>``. A link keeps that key
-        when ``referenced_as``, or ``via`` on the parent's field, names it
-        otherwise. A second link to the same parent, which another field of
-        the parent reads, is keyed by its own name. ``_version`` has no entry.
+        A field is keyed by its name, and a value object's attribute by
+        ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
+        ``<field>_<linked attribute>``, such as ``order_id``, even when
+        ``referenced_as``, or ``via`` on the parent's field, names it
+        otherwise. A ``Reference`` that holds more than one link keys each by
+        the link's own name. ``_version`` has no entry.
         Each value is the rename the model declares in its adapter's form,
         else the field's ``referenced_as``, else the attribute name. The
         method opens no connection.
@@ -200,12 +201,12 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     @classmethod
     def _get_value(cls, item: Any, key: str) -> Any:
-        """Read the value at ``key`` from a storage record.
+        """Read the value stored under ``key``, a stored name, from a storage record.
 
         ``to_entity()``, ``to_records()`` and the unique-key check in
-        ``DAO.save_if_absent()`` read each value through it. The default uses
-        ``getattr()``, which suits object records such as SQLAlchemy ORM
-        instances. An adapter with another record shape overrides it.
+        ``DAO.save_if_absent()`` read each value through it. The default reads
+        the attribute ``key`` of ``item``. An adapter whose records hold their
+        values another way overrides it.
         """
         return getattr(item, key)
 
@@ -217,22 +218,16 @@ class BaseDatabaseModel(Element, OptionsMixin):
         Elasticsearch ``meta.id``, overrides the whole method.
         """
         item_dict: dict[str, Any] = {}
-        for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
-            if isinstance(attr_obj, _ShadowField):
-                continue
-            referenced_as = attr_obj.referenced_as
-            if referenced_as:
-                # ``Field.__set_name__`` sets ``field_name`` on every field
-                # ``attributes()`` returns. The ``or attr_name`` fallback only
-                # satisfies the ``str | None`` type.
-                field_name = attr_obj.field_name or attr_name
-                item_dict[field_name] = cls._get_value(item, referenced_as)
-            else:
-                item_dict[attr_name] = cls._get_value(item, attr_name)
+        names = _query_names(cls)
+        for name in names.names.values():
+            if not name.is_path:
+                item_dict[name.python_name] = cls._get_value(item, name.stored)
+
+        def read(path: str) -> Any:
+            return cls._get_value(item, names.stored_name(path))
+
         for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
-            item_dict[field_name] = value_object_from_columns(
-                field_obj, partial(cls._get_value, item)
-            )
+            item_dict[field_name] = value_object_from_columns(field_obj, read)
         return cast(
             "BaseEntity | BaseProjection",
             cls.meta_.part_of._rebuild_from_values(**item_dict),
@@ -248,20 +243,16 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
         Args:
             items: The raw storage records the adapter's ``filter`` returned.
-            fields: Attribute names to read. Each ``Record`` is keyed by these
-                names.
+            fields: Domain names to read, such as ``status`` or
+                ``ship__city``. Each ``Record`` is keyed by these names.
 
         Returns:
             One ``Record`` per item, in the order of ``items``.
         """
-        attrs = attributes(cls.meta_.part_of)
+        names = _query_names(cls)
         entity_name = cls.meta_.part_of.__name__
-        # Each pair holds the key ``only()`` selected and the storage name to
-        # read, resolved once for the whole batch.
-        resolved = [
-            (attr_name, attrs[attr_name].referenced_as or attr_name)
-            for attr_name in fields
-        ]
+        # Resolved once for the whole batch.
+        resolved = [(key, names.stored_name(key)) for key in fields]
         # This path skips entity construction, so it converts the identity
         # with ``identity_value``, the rule the repository's ``get`` uses.
         id_f = id_field(cls.meta_.part_of)
@@ -281,26 +272,21 @@ class BaseDatabaseModel(Element, OptionsMixin):
 def _entity_to_dict(
     model_cls: type["BaseDatabaseModel"], entity: Any
 ) -> dict[str, Any]:
-    """Return the entity's attribute values keyed by storage name.
+    """Return the entity's attribute values keyed by stored name.
 
-    A field with ``referenced_as`` is keyed by that name. An embedded value
-    object adds one key per stored column. Every adapter's ``from_entity()``
+    ``_version`` is keyed by the name the adapter stores it under. An embedded
+    value object adds one key per attribute. Every adapter's ``from_entity()``
     uses it.
 
     Raises:
         IncorrectUsageError: When a value object is a subclass of its field's
             declared class and adds fields that have no column.
     """
-    part_of = model_cls.meta_.part_of
+    names = _query_names(model_cls)
     item_dict: dict[str, Any] = {}
-    for attr_obj in attributes(part_of).values():
-        if isinstance(attr_obj, _ShadowField):
+    for name in names.names.values():
+        if name.is_path:
             continue
-        # ``Field.__set_name__`` sets both names on every field ``attributes()``
-        # returns. The asserts fail loudly instead of writing a ``""`` key if
-        # that ever breaks.
-        assert attr_obj.field_name is not None
-        assert attr_obj.attribute_name is not None
         # A ``Custom`` field holds an instance of an application-defined type,
         # and an Enum or ``uuid.UUID`` field holds a member or a ``UUID``. A
         # SQL driver rejects a custom instance or an Enum member on write.
@@ -308,22 +294,24 @@ def _entity_to_dict(
         # value here hands every adapter the same plain value. ``to_entity``
         # hands that value back to the field's parser. An identifier keeps the
         # object the entity holds.
-        if attr_obj.referenced_as:
-            value = getattr(entity, attr_obj.field_name, None)
-            key = attr_obj.referenced_as
-        else:
-            value = getattr(entity, attr_obj.attribute_name, None)
-            key = attr_obj.attribute_name
-        item_dict[key] = serialize_custom_value(attr_obj, value)
-    for field_name, field_obj in value_object_fields(part_of).items():
-        item_dict.update(
-            value_object_to_columns(field_obj, getattr(entity, field_name, None))
+        item_dict[name.stored] = serialize_custom_value(
+            name.field, getattr(entity, name.python_name, None)
         )
+    for field_name, field_obj in value_object_fields(model_cls.meta_.part_of).items():
+        columns = value_object_to_columns(field_obj, getattr(entity, field_name, None))
+        item_dict.update(names.stored_values(columns))
     return item_dict
 
 
+def _query_names(model_cls: type["BaseDatabaseModel"]) -> "QueryNames":
+    # ``name_translation`` reads the stored names this module defines.
+    from protean.infra.name_translation import query_names  # noqa: PLC0415
+
+    return query_names(model_cls)
+
+
 def value_object_to_columns(field_obj: Any, value: Any) -> dict[str, Any]:
-    """Return the stored column values of ``value``, keyed by column name.
+    """Return the stored column values of ``value``, keyed by path, such as ``ship__city``.
 
     ``field_obj`` is a field that embeds a value object. Every column is
     ``None`` when ``value`` is ``None``. Each value passes through
@@ -346,10 +334,10 @@ def value_object_to_columns(field_obj: Any, value: Any) -> dict[str, Any]:
             )
     columns: dict[str, Any] = {}
     for inner_name, column in embedded.items():
-        # ``_build_columns`` names every column.
-        assert column.attribute_name is not None
         inner_value = None if value is None else getattr(value, inner_name, None)
-        columns[column.attribute_name] = serialize_custom_value(column, inner_value)
+        columns[f"{field_obj.field_name}__{inner_name}"] = serialize_custom_value(
+            column, inner_value
+        )
     return columns
 
 
@@ -358,16 +346,15 @@ def value_object_from_columns(
 ) -> dict[str, Any] | None:
     """Return the value object's field values read from its stored columns.
 
-    ``read`` returns the stored value of one column name. The result is keyed
-    by the value object's field names, and holds every column as stored,
+    ``read`` returns the stored value of one path, such as ``ship__city``. The
+    result is keyed by the value object's field names, and holds every column as stored,
     ``None`` included, so a stored ``None`` does not take the field's default.
     It is ``None`` when every column is ``None`` and
     :func:`loads_empty_as_none` holds for the field.
     """
     values = {
-        inner_name: read(column.attribute_name)
-        for inner_name, column in stored_columns(field_obj).items()
-        if column.attribute_name is not None
+        inner_name: read(f"{field_obj.field_name}__{inner_name}")
+        for inner_name in stored_columns(field_obj)
     }
     if loads_empty_as_none(field_obj) and all(
         value is None for value in values.values()
@@ -482,6 +469,15 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
 
     ``_version`` has no entry.
     """
+    return dict(stored_name_pairs(part_of))
+
+
+def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
+    """Return the domain name and the stored names of each attribute ``part_of`` stores.
+
+    ``domain.init()`` refuses an element that gives two attributes one domain
+    name. ``_version`` has no pair.
+    """
     columns = {
         column.attribute_name: (
             f"{field_name}__{inner}",
@@ -492,7 +488,7 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
         for inner, column in stored_columns(field_obj).items()
         if column.attribute_name is not None
     }
-    entries: dict[str, _StoredName] = {}
+    pairs: list[tuple[str, _StoredName]] = []
     for attr_name, attr_obj in attributes(part_of).items():
         if attr_name == "_version":
             continue
@@ -502,7 +498,9 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
         elif isinstance(attr_obj, _ReferenceField):
             reference = attr_obj.reference
             field = reference.field_name or attr_name
-            if attr_obj.is_extra_link:
+            # With two links, the order of the parent's fields decides which
+            # one is the reference's own, so each goes by its own name.
+            if reference.extra_links:
                 key = default = attr_name
             else:
                 key = default = f"{field}_{reference.linked_attribute}"
@@ -510,8 +508,9 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
             key = default = field
         else:
             key = default = attr_name
-        entries[key] = _StoredName(attribute=attr_name, default=default, field=field)
-    return entries
+        names = _StoredName(attribute=attr_name, default=default, field=field)
+        pairs.append((key, names))
+    return pairs
 
 
 def renamed_stored_names(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
@@ -525,15 +524,6 @@ def renamed_stored_names(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
         key: stored
         for key, stored in sorted(model_cls.stored_names().items())
         if stored != entries[key].default
-    }
-
-
-def stored_names_by_attribute(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
-    """Return the stored name of each attribute, keyed by the name ``attributes()`` returns."""
-    entries = _stored_name_entries(model_cls.meta_.part_of)
-    return {
-        entries[key].attribute: stored
-        for key, stored in model_cls.stored_names().items()
     }
 
 
@@ -604,7 +594,7 @@ def _renames_by_key(
     Raises:
         IncorrectUsageError: A declared name matches neither, such as the name
             of a ``HasMany``, ``ValueObject`` or ``Reference`` field, or a
-            stored name is empty.
+            stored name is empty or starts with ``-``.
     """
     entries = _stored_name_entries(model_cls.meta_.part_of)
     aliases: dict[str, str] = {}
@@ -633,6 +623,14 @@ def _renames_by_key(
             f"Database Model `{model_cls.__name__}` renames `{empty[0]}` to an "
             f"empty name. Give `{empty[0]}` a stored name of at least one "
             f"character."
+        )
+    dashed = sorted(name for name, stored in declared.items() if stored[0] == "-")
+    if dashed:
+        raise IncorrectUsageError(
+            f"Database Model `{model_cls.__name__}` renames `{dashed[0]}` to "
+            f"`{declared[dashed[0]]}`. A leading `-` in a sort key means "
+            f"descending order, so give `{dashed[0]}` a stored name that starts "
+            f"with another character."
         )
     return {aliases[name]: stored for name, stored in declared.items()}
 
@@ -769,6 +767,35 @@ def _refuse_renames_without_database_type(model_cls: type[BaseDatabaseModel]) ->
             )
 
 
+def _refuse_replaced_link_renames(
+    model_cls: type[BaseDatabaseModel], renames: Mapping[str, str]
+) -> None:
+    """Refuse a rename of a link that ``domain.init()`` gave another domain name.
+
+    A ``Reference`` that holds more than one link gives each its own name as
+    the domain name.
+
+    Raises:
+        IncorrectUsageError: A key of ``renames`` is no domain name any more.
+    """
+    part_of = model_cls.meta_.part_of
+    entries = _stored_name_entries(part_of)
+    for key, stored in sorted(renames.items()):
+        if key in entries:
+            continue
+        links = ", ".join(
+            f"`{link}`"
+            for reference in reference_fields(part_of).values()
+            for link, _ in cast(Any, reference).link_fields()
+        )
+        raise IncorrectUsageError(
+            f"Database Model `{model_cls.__name__}` renames `{key}` to "
+            f"`{stored}`, and `domain.init()` gave the links of "
+            f"`{part_of.__name__}` other names: {links}. Remove the rename, or "
+            f"name the link with `via` on the parent's field."
+        )
+
+
 def _check_rename_conflicts(
     model_cls: type[BaseDatabaseModel], renames: Mapping[str, str], version_name: str
 ) -> None:
@@ -781,6 +808,7 @@ def _check_rename_conflicts(
             field, already names a renamed attribute, or a stored name holds a
             second attribute or the version.
     """
+    _refuse_replaced_link_renames(model_cls, renames)
     part_of = model_cls.meta_.part_of
     entries = _stored_name_entries(part_of)
     stores_version = "_version" in attributes(part_of)

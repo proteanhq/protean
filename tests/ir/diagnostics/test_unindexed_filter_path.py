@@ -345,3 +345,18 @@ class TestUnindexedFilterPathScalarScope:
         No column takes the declared name ``vendor``.
         """
         assert "filter_reference" not in _flagged_methods(scalar_scope_ir)
+
+
+class TestUnindexedFilterPathFieldNamedAsALookup:
+    def test_a_field_whose_name_holds_two_underscores_is_flagged_by_its_name(self):
+        """The rule reads a whole key as a field name first, as a query does."""
+        domain = Domain(name="FieldNamedAsLookup", root_path=CORPUS_ROOT)
+        domain.register(catalog.Gauge)
+        domain.register(catalog.GaugeRepository)
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+        domain.close()
+        assert sorted((_method_of(d), d["field"]) for d in _flagged(ir)) == [
+            ("filter_field_named_as_a_lookup", "level__in"),
+            ("filter_lookup_on_that_field", "level__in"),
+        ]

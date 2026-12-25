@@ -100,18 +100,16 @@ class TestOnlyProjection:
         with pytest.raises(KeyError, match="nonexistent"):
             repo.query.only("nonexistent")
 
-    def test_only_association_field_raises_not_supported(self, repo):
-        with pytest.raises(NotSupportedError, match="not a persisted field"):
+    def test_only_association_field_raises_keyerror(self, repo):
+        with pytest.raises(KeyError, match="`tasks` on `Document` is an association"):
             repo.query.only("tasks")
 
-    def test_only_selects_value_object_shadow_attribute(self, repo):
+    def test_only_selects_a_path_into_a_value_object(self, repo):
         repo.add(Document(title="Priced", price=Money(currency="USD", amount=9.99)))
 
-        # ``price_amount`` is a flattened attribute. ``attributes()`` lists it and
-        # ``fields()`` does not. ``only()`` resolves it by attribute name.
-        record = repo.query.filter(title="Priced").only("price_amount").all().first
+        record = repo.query.filter(title="Priced").only("price__amount").all().first
 
-        assert record.price_amount == 9.99
+        assert record.price__amount == 9.99
 
     def test_filter_combines_with_only(self, seeded_repo):
         records = seeded_repo.query.filter(status="draft").only("title").all().items

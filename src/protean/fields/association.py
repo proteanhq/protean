@@ -279,7 +279,7 @@ class Reference(FieldCacheMixin, Field):
             _cache_link(self, instance, reference_obj)
             return reference_obj
 
-        reference_obj = self._fetch_objects(self.linked_attribute, id_value)
+        reference_obj = self._fetch_objects(_id_field_name(self.to_cls), id_value)
         if reference_obj:
             self._set_own_value(instance, reference_obj)
         return reference_obj
@@ -298,7 +298,7 @@ class Reference(FieldCacheMixin, Field):
                 owner
                 for owner in reversed(_loading_owners.get())
                 if isinstance(owner, self.to_cls)
-                and str(getattr(owner, self.linked_attribute, None)) == wanted
+                and str(getattr(owner, _id_field_name(owner), None)) == wanted
             ),
             None,
         )
@@ -334,16 +334,15 @@ class Reference(FieldCacheMixin, Field):
             id_fld = id_field(value)
             assert id_fld is not None
             assert id_fld.field_name is not None
-            if getattr(value, id_fld.field_name) is None:
+            id_value = getattr(value, id_fld.field_name)
+            if id_value is None:
                 raise ValueError(
                     "Target Object must be saved before being referenced",
                     self.field_name,
                 )
             else:
                 self._set_own_value(instance, value)
-                self._set_relation_value(
-                    instance, getattr(value, self.linked_attribute)
-                )
+                self._set_relation_value(instance, id_value)
         else:
             self._reset_values(instance)
 
@@ -620,7 +619,7 @@ class HasOne(Association):
         try:
             repo = _repository_for(self.to_cls)
             with _loading_children_of(instance):
-                obj = repo._dao.find_by(**{key: value})
+                obj = repo._dao.find_by(**{repo._dao.query_names.key_of(key): value})
 
             # Writing to ``__dict__`` skips ``__setattr__``, which would call
             # ``mark_changed()`` and make a child just loaded with this value look changed.
@@ -988,9 +987,9 @@ class HasMany(Association):
     @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> list[Any]:
         """Return the stored children with the pending ``_temp_cache`` changes applied."""
-        children_repo = _repository_for(self._target_cls)
+        dao = _repository_for(self._target_cls)._dao
         with _loading_children_of(instance):
-            data = children_repo._dao.query.filter(**{key: value}).all().items
+            data = dao.query.filter(**{dao.query_names.key_of(key): value}).all().items
 
         # Writing to ``__dict__`` skips ``__setattr__``, which would call
         # ``mark_changed()`` and make a child just loaded with this value look changed.

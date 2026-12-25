@@ -226,9 +226,8 @@ FILTER_PATH_QUERY_METHODS = frozenset({"filter", "get", "find", "find_by", "excl
 #   the related element. The owning element's table has no column for it.
 # - A ``reference`` persists one FK column. The column takes the shadow
 #   attribute name from ``Reference.get_attribute_name()``, such as ``vendor_id``
-#   for ``vendor``. The column never has the declared name. A declared
-#   ``Index("vendor")`` resolves through the same shadow-attribute map, so it
-#   covers a filter on the declared name in the same way.
+#   for ``vendor``. The column never has the declared name, and ``Index`` and
+#   queries name the link.
 # The rule checks scalar fields only, the same scope as the sibling
 # ``UNBOUNDED_INDEXED_STRING`` rule.
 NON_SCALAR_FILTER_FIELD_KINDS = frozenset(
@@ -4398,9 +4397,12 @@ class IRBuilder:
             # An operator lookup (``age__gte``, ``status__in``) filters its base
             # field, so the loop strips the ``__<lookup>`` suffix. The loop
             # checks each base once per call site, because ``age__gte`` and
-            # ``age__lte`` name the one field ``age``. A real field name never
-            # contains ``__``, so the split is unambiguous.
-            field_name = raw_name.split("__", 1)[0]
+            # ``age__lte`` name the one field ``age``. A query reads a whole key
+            # that names a field first, so a field called ``age__gte`` keeps its
+            # name.
+            field_name = (
+                raw_name if raw_name in fields else raw_name.rpartition("__")[0]
+            )
             if field_name in seen:
                 continue
             seen.add(field_name)

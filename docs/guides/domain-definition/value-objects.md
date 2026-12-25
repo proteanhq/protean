@@ -199,8 +199,8 @@ Build a nested value object and pass it in:
 The aggregate takes a value object or a dict of its fields, and has no
 attribute for a column name. A keyword or an
 assignment such as `address_city="Springfield"` raises a `ValidationError` that
-says to pass `address=Address(...)` instead. Repository filters still use the
-column names, as in `filter(address_city="Springfield")`.
+says to pass `address=Address(...)` instead. A repository filter names the
+attribute by its path, as in `filter(address__city="Springfield")`.
 
 ## Dict-Based Initialization
 

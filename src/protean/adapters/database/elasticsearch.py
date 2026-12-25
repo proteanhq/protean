@@ -56,7 +56,6 @@ from elasticsearch.exceptions import ConflictError, NotFoundError
 
 from protean.core.database_model import (
     BaseDatabaseModel,
-    stored_names_by_attribute,
     string_renames,
     value_object_from_columns,
 )
@@ -87,6 +86,7 @@ from protean.fields.resolved import (
     literal_value_type,
 )
 from protean.infra.database import owns
+from protean.infra.name_translation import QueryName, query_names
 from protean.infra.registry import databases
 from protean.port.dao import BoundedDeletePort, DAOPort, LookupPort
 from protean.port.database import (
@@ -105,7 +105,7 @@ from protean.utils.class_form import (
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
-from protean.utils.reflection import attributes, fields, id_field, value_object_fields
+from protean.utils.reflection import id_field, value_object_fields
 
 if typing.TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -602,38 +602,25 @@ class ElasticsearchModel(
     @classmethod
     @override
     def _version_stored_name(cls) -> str:
-        return _document_field("_version")
+        # Elasticsearch reserves ``_version`` for its own metadata.
+        return "entity_version"
 
     @classmethod
     @override
     def from_entity(cls, entity: _Any) -> "ElasticsearchModel":
         item_dict = cls._entity_to_dict(entity)
-        for attr_obj in attributes(cls.meta_.part_of).values():
-            # ``_entity_to_dict`` keys a field by its ``referenced_as`` name, and
-            # a value object's stored column by its column name.
-            key = attr_obj.attribute_name
-            if attr_obj.referenced_as and not isinstance(attr_obj, _ShadowField):
-                key = attr_obj.referenced_as
-            assert key is not None
-            item_dict[key] = _es_stored_field_value(attr_obj, item_dict[key])
-
-        # Elasticsearch reserves ``_version`` for its own metadata.
-        if "_version" in item_dict:
-            item_dict["entity_version"] = item_dict.pop("_version")
+        names = query_names(cls)
+        for name in names.names.values():
+            item_dict[name.stored] = _es_stored_field_value(
+                name.field, item_dict[name.stored]
+            )
 
         # Elasticsearch stores the document identity in ``meta.id``.
         id_field_obj = id_field(cls.meta_.part_of)
-        assert id_field_obj is not None
-        # ``_entity_to_dict`` writes every attribute, and keys the identifier
-        # by its stored name.
-        id_attribute_name = id_field_obj.get_attribute_name()
-        assert id_attribute_name is not None
-        identity = item_dict[id_attribute_name]
+        assert id_field_obj is not None and id_field_obj.field_name is not None
+        identity = item_dict[names.stored_name(id_field_obj.field_name)]
 
-        stored = stored_names_by_attribute(cls)
-        model_obj = cls(
-            **{stored.get(key, key): value for key, value in item_dict.items()}
-        )
+        model_obj = cls(**item_dict)
         assert model_obj.meta is not None
         # Elasticsearch holds the document id as text.
         model_obj.meta.id = str(identity) if isinstance(identity, UUID) else identity
@@ -648,27 +635,19 @@ class ElasticsearchModel(
         # The default ``skip_empty=True`` drops an empty list, which a list or
         # set field refuses as a missing value.
         values = item.to_dict(skip_empty=False)
-        attrs = attributes(cls.meta_.part_of)
-        # ``from_entity`` writes each attribute under its stored name.
-        stored = stored_names_by_attribute(cls)
-        for attr_name, attr_obj in attrs.items():
-            if isinstance(attr_obj, _ShadowField):
-                continue
-            value = _loaded_value(
-                attr_obj, values.get(stored.get(attr_name, attr_name), None)
-            )
-            # The entity takes a ``referenced_as`` field by its field name.
-            if attr_obj.referenced_as:
-                item_dict[attr_obj.field_name or attr_name] = value
-            else:
-                item_dict[attr_name] = value
+        names = query_names(cls)
+        for name in names.names.values():
+            if not name.is_path:
+                item_dict[name.python_name] = _loaded_value(
+                    name.field, values.get(name.stored)
+                )
+
+        def read(path: str) -> _Any:
+            name = names.resolve(path)
+            return _loaded_value(name.field, values.get(name.stored))
+
         for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
-            item_dict[field_name] = value_object_from_columns(
-                field_obj,
-                lambda column: _loaded_value(
-                    attrs[column], values.get(stored.get(column, column))
-                ),
-            )
+            item_dict[field_name] = value_object_from_columns(field_obj, read)
 
         assert item.meta is not None
         identifier = cls._identity_from_meta(item.meta.id)
@@ -710,31 +689,21 @@ class ElasticsearchModel(
 
         Every other field comes from ``_source``.
         """
-        attrs = attributes(cls.meta_.part_of)
         entity_name = cls.meta_.part_of.__name__
         id_field_obj = id_field(cls.meta_.part_of)
-        id_attr = id_field_obj.attribute_name if id_field_obj else None
-        # ``from_entity`` writes each attribute under its stored name.
-        stored = stored_names_by_attribute(cls)
-        projected = [
-            (
-                attr_name,
-                attr_name == id_attr,
-                stored.get(attr_name, attrs[attr_name].referenced_as or attr_name),
-                attrs[attr_name],
-            )
-            for attr_name in fields
-        ]
+        id_name = id_field_obj.field_name if id_field_obj else None
+        names = query_names(cls)
+        projected = [(key, names.resolve(key)) for key in fields]
 
         records = []
         for item in items:
             values = item.to_dict(skip_empty=False)
             data: dict[str, _Any] = {}
-            for key, is_identity, source, field_obj in projected:
-                if is_identity:
+            for key, name in projected:
+                if key == id_name:
                     data[key] = cls._identity_from_meta(item.meta.id)
                 else:
-                    data[key] = _loaded_value(field_obj, values.get(source))
+                    data[key] = _loaded_value(name.field, values.get(name.stored))
             records.append(Record(entity_name, data))
         return records
 
@@ -816,9 +785,28 @@ def _result_set(
     )
 
 
-def _document_field(field_name: str) -> str:
-    """Return the document field that stores the entity attribute ``field_name``."""
-    return "entity_version" if field_name == "_version" else field_name
+def _query_name(model_cls: _Any, stored_name: str) -> QueryName | None:
+    """Return the query name of the attribute ``model_cls`` stores as ``stored_name``, if any."""
+    if getattr(model_cls, "meta_", None) is None:
+        return None
+    return query_names(model_cls).by_stored.get(stored_name)
+
+
+def _shown_name(model_cls: _Any, stored_name: str) -> str:
+    """Return the name a query uses for ``stored_name``, for an error message."""
+    found = _query_name(model_cls, stored_name)
+    return stored_name if found is None else found.key
+
+
+def _stored_field(model_cls: _Any, stored_name: str) -> _Any:
+    """Return the field ``model_cls`` stores as ``stored_name``, or ``None``.
+
+    A value object's attribute gives the value object's own field.
+    """
+    found = _query_name(model_cls, stored_name)
+    if found is None:
+        return None
+    return getattr(found.field, "field_obj", found.field)
 
 
 def _holds_value_objects(field_obj: _Any) -> bool:
@@ -827,7 +815,9 @@ def _holds_value_objects(field_obj: _Any) -> bool:
     return isinstance(item_type, type) and issubclass(item_type, BaseValueObject)
 
 
-def _refuse_whole_collection(dao: "ElasticsearchDAO", name: str, lookup: str) -> None:
+def _refuse_whole_collection(
+    dao: "ElasticsearchDAO", stored_name: str, lookup: str
+) -> None:
     """Raise ``NotImplementedError`` for ``exact`` or ``in`` on a list or set field.
 
     Elasticsearch indexes the items of an array and keeps neither their order
@@ -835,13 +825,10 @@ def _refuse_whole_collection(dao: "ElasticsearchDAO", name: str, lookup: str) ->
     """
     if lookup not in ("exact", "in"):
         return
-    # A criterion names a stored attribute, which can share its name with
-    # another field.
-    field_obj = attributes(dao.entity_cls).get(name) or fields(dao.entity_cls).get(name)
-    if isinstance(field_obj, _ShadowField):
-        field_obj = field_obj.field_obj
+    field_obj = _stored_field(dao.database_model_cls, stored_name)
     if not is_list_or_set_field(field_obj):
         return
+    name = _shown_name(dao.database_model_cls, stored_name)
     hint = (
         f"Use `{name}__any` or `{name}__overlap` to match items, and "
         f"`{name}__isnull` to match a missing value."
@@ -870,7 +857,6 @@ def _lookup_expression(
     """Return the query expression for one ``(lookup key, value)`` criterion."""
     stripped_key, lookup_name = split_lookup_key(child[0])
     _refuse_whole_collection(dao, stripped_key, lookup_name)
-    stripped_key = _document_field(stripped_key)
     # Every lookup registered on ``ESDatabase`` is a ``DefaultLookup``, which
     # declares ``as_expression``; ``get_lookup`` returns the wider type.
     lookup_class = typing.cast(
@@ -902,29 +888,24 @@ def _custom_index_options(
     return options
 
 
-def _custom_model_mapping(
-    entity_cls: _Any, custom_attrs: dict[str, _Any], stored: dict[str, str]
+def _derived_mapping(
+    model_cls: type["ElasticsearchModel"], custom_attrs: TypingMapping[str, _Any]
 ) -> Mapping:
-    """Return the mapping for the entity attributes a custom model does not define.
+    """Return the mapping, by stored name, for the attributes a custom model does not define.
 
-    A field the custom model defines keeps its own mapping. Each other
-    attribute maps under its name in ``stored``, a map from the name
-    ``attributes()`` returns to the stored name. ``_version`` maps to
-    ``entity_version``, unless the custom model defines that.
+    ``custom_attrs`` holds what the custom model defines. A field in it keeps
+    its own mapping.
     """
     m = Mapping()
-    entity_attributes = attributes(entity_cls)
-    for attr_name, field_obj in entity_attributes.items():
-        # ``from_entity`` stores ``_version`` as ``entity_version``.
-        if attr_name == "_version":
+    for stored_name, name in query_names(model_cls).by_stored.items():
+        if stored_name in custom_attrs:
             continue
-        if attr_name not in custom_attrs:
-            es_field = _es_field_mapping_for(field_obj)
-            if es_field is not None:
-                m.field(stored.get(attr_name, attr_name), es_field)
-
-    if hasattr(entity_cls, "_version") and "entity_version" not in custom_attrs:
-        m.field("entity_version", ESInteger())
+        if name.key == "_version":
+            m.field(stored_name, ESInteger())
+            continue
+        es_field = _es_field_mapping_for(name.field)
+        if es_field is not None:
+            m.field(stored_name, es_field)
 
     return m
 
@@ -1145,20 +1126,16 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         script_lines = []
         params: dict[str, _Any] = {}
-        attrs = attributes(self.entity_cls)
-        # ``from_entity`` writes each attribute under its stored name.
-        stored = stored_names_by_attribute(self.database_model_cls)
-        for position, (attribute_name, field_value) in enumerate(values.items()):
+        names = query_names(self.database_model_cls)
+        for position, (stored_name, field_value) in enumerate(values.items()):
             # A stored name such as ``full-name`` is no Painless identifier, so
             # the script reads each name from its parameters.
             script_lines.append(
                 f"ctx._source[params.field_{position}] = params.value_{position}"
             )
-            params[f"field_{position}"] = stored.get(
-                attribute_name, _document_field(attribute_name)
-            )
+            params[f"field_{position}"] = stored_name
             params[f"value_{position}"] = _es_stored_field_value(
-                attrs.get(attribute_name), field_value
+                names.by_stored[stored_name].field, field_value
             )
 
         script = "; ".join(script_lines)
@@ -1193,10 +1170,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
             )
         except NotFoundError as exc:
             logger.exception("repository.elasticsearch.record_not_found")
-            id_field_obj = id_field(self.entity_cls)
-            assert id_field_obj is not None
-            assert id_field_obj.attribute_name is not None
-            identifier = getattr(model, id_field_obj.attribute_name)
+            identifier = model.meta.id
             raise ObjectNotFoundError(
                 f"`{self.entity_cls.__name__}` object with identifier {identifier} "
                 f"does not exist."
@@ -1409,51 +1383,36 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
 
         return schema_name
 
-    def _compute_keyword_fields(
-        self,
-        entity_cls: _Any,
-        database_model_cls: _Any = None,
-        custom_attrs: dict[str, _Any] | None = None,
-    ) -> set[str]:
-        """Return the fields whose lookups and sorts read the ``.keyword`` sub-field.
-
-        These are the ``Text`` fields of a custom model and the entity
-        attributes the model builds as ``text`` with a ``wildcard`` sub-field.
-        A custom model builds the entity attributes it does not define.
-        """
-        custom_attrs = custom_attrs or {}
-        keyword_fields: set[str] = {
-            attr_name
-            for attr_name, attr_value in custom_attrs.items()
-            if isinstance(attr_value, elasticsearch_dsl.Text)
-        }
-        return keyword_fields | self._compute_wildcard_fields(entity_cls, custom_attrs)
-
     @staticmethod
-    def _compute_text_item_fields(
-        entity_cls: _Any, custom_attrs: dict[str, _Any] | None = None
-    ) -> set[str]:
-        """Return the list and set attributes whose string items Elasticsearch maps as ``text``.
+    def _set_subfield_names(
+        model_cls: type[ElasticsearchModel], custom_attrs: TypingMapping[str, _Any]
+    ) -> None:
+        """Record which stored names of ``model_cls`` hold text with a sub-field.
 
-        A custom model maps the attributes it defines, so they are left out.
+        The keyword fields are the ``Text`` fields of a custom model and the
+        attributes Protean maps as ``text`` with a ``wildcard`` sub-field. A
+        custom model maps the fields in ``custom_attrs`` itself.
         """
-        custom_attrs = custom_attrs or {}
-        return {
-            attr_name
-            for attr_name, field_obj in attributes(entity_cls).items()
-            if attr_name not in custom_attrs and _holds_text_items(field_obj)
+        derived = {
+            stored_name: name.field
+            for stored_name, name in query_names(model_cls).by_stored.items()
+            if stored_name not in custom_attrs
         }
-
-    @staticmethod
-    def _compute_wildcard_fields(
-        entity_cls: _Any, custom_attrs: dict[str, _Any] | None = None
-    ) -> set[str]:
-        """Return the entity attributes the model builds as ``text`` with a ``wildcard`` sub-field."""
-        custom_attrs = custom_attrs or {}
-        return {
-            attr_name
-            for attr_name, field_obj in attributes(entity_cls).items()
-            if attr_name not in custom_attrs and _needs_wildcard_subfield(field_obj)
+        custom_text = {
+            stored_name
+            for stored_name, value in custom_attrs.items()
+            if isinstance(value, elasticsearch_dsl.Text)
+        }
+        model_cls._wildcard_fields = {
+            stored_name
+            for stored_name, field_obj in derived.items()
+            if _needs_wildcard_subfield(field_obj)
+        }
+        model_cls._keyword_fields = custom_text | model_cls._wildcard_fields
+        model_cls._text_item_fields = {
+            stored_name
+            for stored_name, field_obj in derived.items()
+            if _holds_text_items(field_obj)
         }
 
     @override
@@ -1548,26 +1507,12 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
             )
 
             decorated_database_database_model_cls._index.mapping(
-                _custom_model_mapping(
-                    entity_cls,
-                    custom_attrs_snapshot,
-                    stored_names_by_attribute(database_model_cls),
+                _derived_mapping(
+                    decorated_database_database_model_cls, custom_attrs_snapshot
                 )
             )
-
-            keyword_fields = self._compute_keyword_fields(
-                entity_cls, custom_attrs=custom_attrs_snapshot
-            )
-            decorated_database_database_model_cls._keyword_fields = keyword_fields
-            decorated_database_database_model_cls._text_item_fields = (
-                self._compute_text_item_fields(
-                    entity_cls, custom_attrs=custom_attrs_snapshot
-                )
-            )
-            decorated_database_database_model_cls._wildcard_fields = (
-                self._compute_wildcard_fields(
-                    entity_cls, custom_attrs=custom_attrs_snapshot
-                )
+            self._set_subfield_names(
+                decorated_database_database_model_cls, custom_attrs_snapshot
             )
 
             self._database_model_classes[cache_key] = (
@@ -1603,29 +1548,8 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
                 type(entity_cls.__name__ + "Model", (ElasticsearchModel,), attrs),
             )
 
-            m = Mapping()
-            entity_attributes = attributes(entity_cls)
-            for attr_name, field_obj in entity_attributes.items():
-                # ``from_entity`` stores ``_version`` as ``entity_version``.
-                if attr_name == "_version":
-                    continue
-                es_field = _es_field_mapping_for(field_obj)
-                if es_field is not None:
-                    m.field(attr_name, es_field)
-
-            if hasattr(entity_cls, "_version"):
-                m.field("entity_version", ESInteger())
-
-            database_model_cls._index.mapping(m)
-
-            keyword_fields = self._compute_keyword_fields(entity_cls)
-            database_model_cls._keyword_fields = keyword_fields
-            database_model_cls._text_item_fields = self._compute_text_item_fields(
-                entity_cls
-            )
-            database_model_cls._wildcard_fields = self._compute_wildcard_fields(
-                entity_cls
-            )
+            database_model_cls._index.mapping(_derived_mapping(database_model_cls, {}))
+            self._set_subfield_names(database_model_cls, {})
 
             self._database_model_classes[cache_key] = database_model_cls
 
@@ -1735,8 +1659,9 @@ class DefaultLookup(LookupPort):
                 ``script`` query, which this adapter does not build.
         """
         if isinstance(self.target, F):
+            target_name = _shown_name(self.database_model_cls, self.target.name)
             raise NotImplementedError(
-                f"Column-to-column comparison via F({self.target.name!r}) is not "
+                f"Column-to-column comparison via F({target_name!r}) is not "
                 "supported on the Elasticsearch adapter. This lookup needs a "
                 "Painless script query, which is not implemented. Use a backend "
                 "that supports column-to-column comparison (the in-memory or "
@@ -1942,13 +1867,10 @@ class Contains(DefaultLookup):
     lookup_name = "contains"
 
     def _is_list_source(self) -> bool:
-        meta = getattr(self.database_model_cls, "meta_", None)
-        if meta is None:
-            return False
         source: str = self.process_source()
-        field_obj = attributes(meta.part_of).get(source.removesuffix(".keyword"))
-        if isinstance(field_obj, _ShadowField):
-            field_obj = field_obj.field_obj
+        field_obj = _stored_field(
+            self.database_model_cls, source.removesuffix(".keyword")
+        )
         return is_list_or_set_field(field_obj)
 
     @override
@@ -1962,8 +1884,9 @@ class Contains(DefaultLookup):
             items = self.process_target()
             if not isinstance(items, list):
                 # A scalar would be split into its characters.
+                source_name = _shown_name(self.database_model_cls, self.source)
                 raise IncorrectUsageError(
-                    f"`contains` on `{self.source}` takes a list, not {items!r}."
+                    f"`contains` on `{source_name}` takes a list, not {items!r}."
                 )
             return query.Q(
                 "bool",

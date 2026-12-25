@@ -35,7 +35,6 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
-from protean.fields.embedded import stored_columns
 from protean.fields.legal_types import (
     check_annotations_beside,
     refuse_association_field,
@@ -80,9 +79,6 @@ from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (
     _FIELDS,
     _ID_FIELD_NAME,
-    attributes,
-    fields,
-    value_object_fields,
 )
 
 if TYPE_CHECKING:
@@ -118,7 +114,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     | ``cache`` | ``str`` | ``None`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
     | ``externally_populated`` | ``bool`` | ``False`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
     | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
-    | ``order_by`` | ``tuple`` | ``()`` | The default sort of the projection's queries: field names or attribute names, each with an optional leading ``-`` for descending order. A query with no ``order_by()`` call sorts by it, and an ``order_by()`` call with at least one field replaces it. ``Domain.init()`` raises ``IncorrectUsageError`` for a value that is not a tuple or list, for a name that is neither a field nor an attribute, and for a value object, list or dict field. |
+    | ``order_by`` | ``tuple`` | ``()`` | The default sort of the projection's queries: field names, or paths into a value object field such as ``ship__city``, each with an optional leading ``-`` for descending order. A query with no ``order_by()`` call sorts by it, and an ``order_by()`` call with at least one field replaces it. ``Domain.init()`` raises ``IncorrectUsageError`` for a value that is not a tuple or list, for any other name, and for a value object, list or dict field. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the projection. |
     | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name Protean derives and stores on ``meta_``. A database model's ``schema_name`` sets the table name, and passing ``schema_name`` here raises ``ConfigurationError``. |
     | ``limit`` | ``int`` | ``100`` | The most results a query returns when it sets no limit of its own. |
@@ -737,7 +733,8 @@ def validate_order_by(projection_cls: type[BaseProjection]) -> None:
 
     Raises:
         IncorrectUsageError: ``order_by`` is not a tuple or list, or an entry is
-            not a field name or attribute name with an optional leading ``-``,
+            not a field name or a value object attribute's path, such as
+            ``ship__city``, with an optional leading ``-``,
             or an entry names a value object field, a list field or a dict
             field.
     """
@@ -766,37 +763,16 @@ def validate_order_by(projection_cls: type[BaseProjection]) -> None:
 
 def _check_sort_field(projection_cls: type[BaseProjection], entry: str) -> None:
     """Raise ``IncorrectUsageError`` unless ``entry`` names a sortable attribute."""
+    # ``name_translation`` imports modules that import this one.
+    from protean.infra.name_translation import QueryNames  # noqa: PLC0415
+
     name = projection_cls.__name__
-    key = entry.removeprefix("-")
-    projection_fields = fields(projection_cls)
-    projection_attributes = attributes(projection_cls)
-
-    value_object_field = value_object_fields(projection_cls).get(key)
-    if value_object_field is not None:
-        # A value object field stores one column per value object field, and
-        # no column under its own name.
-        shadow_names = sorted(
-            column.attribute_name
-            for column in stored_columns(value_object_field).values()
-            if column.attribute_name is not None
-        )
+    try:
+        target = QueryNames(projection_cls).parse_sort_key(entry)[0].field
+    except KeyError as exc:
         raise IncorrectUsageError(
-            f"`order_by` on projection '{name}' names '{entry}', a value object "
-            f"field. Sort by one of its attributes: {', '.join(shadow_names)}."
-        )
-
-    if key in projection_fields:
-        target = projection_attributes.get(
-            projection_fields[key].get_attribute_name() or ""
-        )
-    else:
-        target = projection_attributes.get(key)
-
-    if target is None:
-        raise IncorrectUsageError(
-            f"`order_by` on projection '{name}' names '{entry}', which is "
-            f"neither a field nor an attribute of the projection."
-        )
+            f"`order_by` on projection '{name}' names '{entry}': {exc.args[0]}."
+        ) from None
 
     # An attribute of a value object field holds the value object's own field.
     if _is_container_field(getattr(target, "field_obj", target)):

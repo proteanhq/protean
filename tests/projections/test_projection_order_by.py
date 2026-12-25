@@ -64,7 +64,7 @@ class NumberedOrderedByFieldName(Numbered, order_by=("-n",)):
     pass
 
 
-class NumberedOrderedByAttributeName(Numbered, order_by=("-num",)):
+class NumberedOrderedByStoredName(Numbered, order_by=("-num",)):
     pass
 
 
@@ -101,7 +101,7 @@ class Profile(ValueObject):
     data = Dict()
 
 
-class CustomerViewOrderedByStreet(CustomerView, order_by=("address_street",)):
+class CustomerViewOrderedByStreet(CustomerView, order_by=("address__street",)):
     pass
 
 
@@ -115,11 +115,11 @@ class ProfileView(Projection):
     addresses = List(content_type=ValueObjectField(Address))
 
 
-class ProfileViewOrderedByProfileTags(ProfileView, order_by=("profile_tags",)):
+class ProfileViewOrderedByProfileTags(ProfileView, order_by=("profile__tags",)):
     pass
 
 
-class ProfileViewOrderedByProfileData(ProfileView, order_by=("-profile_data",)):
+class ProfileViewOrderedByProfileData(ProfileView, order_by=("-profile__data",)):
     pass
 
 
@@ -225,20 +225,26 @@ class TestDefaultSortWithSeveralKeys:
 
 
 class TestReferencedAs:
-    @pytest.mark.parametrize(
-        "projection", [NumberedOrderedByFieldName, NumberedOrderedByAttributeName]
-    )
-    def test_a_field_name_and_its_attribute_name_both_sort(
-        self, test_domain, projection
-    ):
-        test_domain.register(projection)
+    def test_a_field_name_sorts(self, test_domain):
+        test_domain.register(NumberedOrderedByFieldName)
         test_domain.init(traverse=False)
 
-        repo = test_domain.repository_for(projection)
+        repo = test_domain.repository_for(NumberedOrderedByFieldName)
         for key, n in enumerate([1, 3, 2]):
-            repo.add(projection(key=str(key), n=n))
+            repo.add(NumberedOrderedByFieldName(key=str(key), n=n))
 
-        assert _ns(test_domain.view_for(projection).query) == [3, 2, 1]
+        assert _ns(test_domain.view_for(NumberedOrderedByFieldName).query) == [3, 2, 1]
+
+    def test_a_stored_name_raises_and_names_the_field(self, test_domain):
+        test_domain.register(NumberedOrderedByStoredName)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`num` on `NumberedOrderedByStoredName` is a stored name" in str(
+            exc.value
+        )
+        assert "domain name: `n`" in str(exc.value)
 
 
 class TestNoOption:
@@ -310,8 +316,8 @@ class TestValidation:
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
-        assert "'address', a value object field" in str(exc.value)
-        assert "address_city, address_street" in str(exc.value)
+        assert "names 'address': `address`" in str(exc.value)
+        assert "`address__street`, `address__city`" in str(exc.value)
 
     @pytest.mark.parametrize("projection", [TaggedOrderedByList, TaggedOrderedByDict])
     def test_a_list_or_dict_field_raises(self, test_domain, projection):

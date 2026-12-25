@@ -257,9 +257,9 @@ The check counts a type missing from this table as zero bytes instead of
 guessing its width. So a key that goes over the limit because of such a type
 still gets MySQL's own error.
 
-An index may name a value object's shadow column (`Index("address_city")` for a
-`city` field on an embedded `Address`), and those are measured the same way,
-from the value object's own field.
+An index names a value object's attribute by its path (`Index("address__city")`
+for a `city` field on an embedded `Address`). The check measures its column the
+same way, from the value object's own field.
 
 An association column holds the identity of the entity it references, so it
 has the type and width of that entity's identifier column. A link to

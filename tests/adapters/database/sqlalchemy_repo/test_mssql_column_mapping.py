@@ -358,7 +358,7 @@ class TestIndexKeyColumnsOnSqlServer:
         ]
 
 
-class Place(Aggregate, indexes=[Index("window_opens_at", "city", name="ix_place")]):
+class Place(Aggregate, indexes=[Index("window__opens_at", "city", name="ix_place")]):
     city: String(max_length=None)
     window: ValueObjectField(Window)
 
@@ -554,26 +554,27 @@ class TestAssociationKeyColumnOnSqlServer:
         finally:
             domain.close()
 
-    @pytest.mark.parametrize("field_name", ["rack_id", "rack"])
-    def test_a_string_identity_reference_is_refused(self, field_name):
+    def test_a_string_identity_reference_is_refused(self):
         for build in (self.render, self.model_index_names):
             with pytest.raises(IncorrectUsageError) as exc:
-                build("string", field_name)
+                build("string", "rack_id")
 
             message = str(exc.value)
-            assert f"covers {field_name}, which maps" in message
-            assert (
-                f"{field_name} holds the referenced aggregate's string identity"
-                in message
-            )
+            assert "covers rack_id, which maps" in message
+            assert "rack_id holds the referenced aggregate's string identity" in message
             assert "max_length" not in message
 
-    @pytest.mark.parametrize("field_name", ["rack_id", "rack"])
-    def test_a_uuid_identity_reference_is_accepted(self, field_name):
-        assert self.render("uuid", field_name) == [
+    def test_a_uuid_identity_reference_is_accepted(self):
+        assert self.render("uuid", "rack_id") == [
             "CREATE INDEX ix_rack ON bin (rack_id)"
         ]
-        assert "ix_rack" in self.model_index_names("uuid", field_name)
+        assert "ix_rack" in self.model_index_names("uuid", "rack_id")
+
+    def test_a_reference_name_is_refused_and_gives_its_link(self):
+        with pytest.raises(
+            IncorrectUsageError, match="a query names its link: `rack_id`"
+        ):
+            self.render("uuid", "rack")
 
 
 class Coupon(Aggregate):

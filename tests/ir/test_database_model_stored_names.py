@@ -92,6 +92,30 @@ class TestStoredNamesInTheIR:
         assert entry["stored_names"] == {"address__street": "strt"}
         validate(instance=ir, schema=load_schema())
 
+    def test_two_links_to_one_parent_are_each_recorded_when_renamed(self):
+        domain = Domain(name="TwoLinks", root_path=".")
+
+        class Person(Entity, domain=domain, part_of="Team"):
+            name: String(max_length=50)
+
+        class Team(Aggregate, domain=domain):
+            lead: Person | None = field(default=None, via="lead_id")
+            backup: Person | None = field(default=None, via="backup_id")
+
+        domain.init(traverse=False)
+
+        class PersonModel(
+            DatabaseModel, part_of=Person, database_type="memory", domain=domain
+        ):
+            lead_id = "lead_ref"
+            backup_id = "backup_ref"
+
+        entry = _model_entry(IRBuilder(domain).build(), "PersonModel")
+        assert entry["stored_names"] == {
+            "backup_id": "backup_ref",
+            "lead_id": "lead_ref",
+        }
+
     def test_the_schema_refuses_an_empty_map(self):
         ir = IRBuilder(_renaming_domain()).build()
         _model_entry(ir, "CustomerModel")["stored_names"] = {}

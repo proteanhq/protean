@@ -71,11 +71,11 @@ class TestStoredNames:
         shipment = Shipment(name="Kit", address=Address(city="Pune"))
 
         [record] = model_cls.to_records(
-            [model_cls.from_entity(shipment)], ["name", "address_city"]
+            [model_cls.from_entity(shipment)], ["name", "address__city"]
         )
 
         assert record.name == "Kit"
-        assert record.address_city == "Pune"
+        assert record.address__city == "Pune"
 
     def test_the_index_maps_each_stored_name(self, model_cls):
         properties = model_cls._index.to_dict()["mappings"]["properties"]

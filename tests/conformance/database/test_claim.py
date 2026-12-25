@@ -15,9 +15,10 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from protean import Aggregate, DatabaseModel, Projection
+from protean import Aggregate, DatabaseModel, Entity, Projection, invariant
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, Integer, String
+from protean.exceptions import ValidationError
+from protean.fields import HasMany, Identifier, Integer, String
 from protean.infra import dao as dao_module
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
@@ -36,6 +37,22 @@ class KeyedJob(Aggregate):
     key: String(max_length=20)
     priority: Integer(default=0)
     seq: Integer(required=True)
+
+
+class KeyedBatch(Aggregate):
+    status: String(max_length=20, default="ready")
+    key: String(max_length=20)
+    seq: Integer(required=True)
+    parts = HasMany("BatchPart")
+
+    @invariant.post
+    def a_claimed_batch_has_two_parts(self):
+        if self.status == "claimed" and len(self.parts) != 2:
+            raise ValidationError({"parts": ["are not two"]})
+
+
+class BatchPart(Entity, part_of=KeyedBatch):
+    name: String(max_length=20)
 
 
 class ClaimJobView(Projection):
@@ -68,6 +85,8 @@ def register_elements(test_domain):
     test_domain.register(ClaimJobModel)
     test_domain.register(KeyedJob)
     test_domain.register(KeyedJobModel)
+    test_domain.register(KeyedBatch)
+    test_domain.register(BatchPart)
     test_domain.register(ClaimJobView)
     test_domain.register(ClaimJobViewModel)
     test_domain.init(traverse=False)
@@ -747,6 +766,82 @@ def _saved_twice(test_domain) -> ClaimJob:
     job.priority = 1
     repo.add(job)
     return job
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
+@pytest.mark.requires_any(
+    DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+)
+@pytest.mark.parametrize("hold_back", [None, HOLD_BY_KEY], ids=["plain", "held-back"])
+class TestClaimInsideAUnitOfWork:
+    """A portable claim works on the instance the Unit of Work holds."""
+
+    @staticmethod
+    def _batches(test_domain, *part_names):
+        _skip_if_native_claim(test_domain)
+        repo = test_domain.repository_for(KeyedBatch)
+        parts = [BatchPart(name=name) for name in part_names]
+        repo.add(KeyedBatch(id="b1", key="k1", seq=0, parts=parts))
+        return repo
+
+    @staticmethod
+    def _claim(repo, hold_back):
+        return repo._dao.claim(
+            Q(status="ready"),
+            {"status": "claimed"},
+            limit=10,
+            order_by=["seq"],
+            hold_back=hold_back,
+        )
+
+    def test_the_loaded_instance_takes_the_claim(self, test_domain, hold_back):
+        batches = self._batches(test_domain, "one")
+        uow = UnitOfWork()
+        uow.start()
+        batch = batches.get("b1")
+        batch.add_parts(BatchPart(name="two"))
+
+        (claimed,) = self._claim(batches, hold_back)
+
+        assert claimed is batch
+        assert batch.status == "claimed"
+        assert [part.name for part in batch.parts] == ["one", "two"]
+        uow.rollback()
+
+    def test_the_claim_and_an_unsaved_child_commit_together(
+        self, test_domain, hold_back
+    ):
+        batches = self._batches(test_domain, "one")
+        with UnitOfWork():
+            batch = batches.get("b1")
+            batch.add_parts(BatchPart(name="two"))
+            self._claim(batches, hold_back)
+            batches.add(batch)
+
+        stored = batches.get("b1")
+        assert stored.status == "claimed"
+        assert sorted(part.name for part in stored.parts) == ["one", "two"]
+
+    def test_a_later_load_returns_the_claimed_instance(self, test_domain, hold_back):
+        batches = self._batches(test_domain, "one", "two")
+
+        with UnitOfWork():
+            (claimed,) = self._claim(batches, hold_back)
+
+            assert batches.get("b1") is claimed
+
+    def test_an_unsaved_removal_refuses_the_claim(self, test_domain, hold_back):
+        batches = self._batches(test_domain, "one", "two")
+
+        with UnitOfWork():
+            batch = batches.get("b1")
+            batch.remove_parts(batch.parts[0])
+
+            with pytest.raises(ValidationError) as err:
+                self._claim(batches, hold_back)
+
+            assert err.value.messages == {"parts": ["are not two"]}
+            assert batch.status == "ready"
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)

@@ -4,7 +4,7 @@ import time
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from protean import Aggregate, DatabaseModel, Entity
+from protean import Aggregate, DatabaseModel, Entity, ValueObject
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
@@ -40,8 +40,12 @@ class RenamedKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
     email: String(max_length=50, referenced_as="email_address")
 
 
-class StoredNameKeyRow(Aggregate, indexes=[Index("email_address", unique=True)]):
-    email: String(max_length=50, referenced_as="email_address")
+class Contact(ValueObject):
+    email: String(max_length=50)
+
+
+class PathKeyRow(Aggregate, indexes=[Index("contact__email", unique=True)]):
+    contact: Contact | None = None
 
 
 class UniqueFieldKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
@@ -96,10 +100,10 @@ class RenamedKeyRowModel(
     pass
 
 
-class StoredNameKeyRowModel(
+class PathKeyRowModel(
     DatabaseModel,
-    part_of=StoredNameKeyRow,
-    schema_name="generic_stored_name_key_row",
+    part_of=PathKeyRow,
+    schema_name="generic_path_key_row",
 ):
     pass
 
@@ -138,8 +142,9 @@ def register_elements(test_domain):
     test_domain.register(RawKeyedRowModel)
     test_domain.register(RenamedKeyRow)
     test_domain.register(RenamedKeyRowModel)
-    test_domain.register(StoredNameKeyRow)
-    test_domain.register(StoredNameKeyRowModel)
+    test_domain.register(Contact)
+    test_domain.register(PathKeyRow)
+    test_domain.register(PathKeyRowModel)
     test_domain.register(UniqueFieldKeyRow)
     test_domain.register(UniqueFieldKeyRowModel)
     test_domain.register(KeyedParent)
@@ -267,18 +272,21 @@ class TestSaveIfAbsent:
         # field is stored under another name.
         assert dao.query.filter(email="a@example.com").count() == 1
 
-    def test_an_index_that_names_the_stored_attribute_is_matched(self, test_domain):
-        dao = _dao(test_domain, StoredNameKeyRow)
-        dao.save(StoredNameKeyRow(email="a@example.com"))
+    def test_an_index_on_a_path_is_matched(self, test_domain):
+        dao = _dao(test_domain, PathKeyRow)
+        dao.save(PathKeyRow(contact=Contact(email="a@example.com")))
 
-        assert dao.save_if_absent(StoredNameKeyRow(email="a@example.com")) is None
+        assert (
+            dao.save_if_absent(PathKeyRow(contact=Contact(email="a@example.com")))
+            is None
+        )
         assert (
             dao._save_if_key_free(
-                StoredNameKeyRow(email="a@example.com"), apply_hooks=True
+                PathKeyRow(contact=Contact(email="a@example.com")), apply_hooks=True
             )
             is None
         )
-        assert dao.query.filter(email="a@example.com").count() == 1
+        assert dao.query.filter(contact__email="a@example.com").count() == 1
 
     def test_a_key_field_also_declared_unique_is_skipped(self, test_domain):
         dao = _dao(test_domain, UniqueFieldKeyRow)

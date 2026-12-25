@@ -1001,7 +1001,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         _init_reference_shadows(self)
         _attach_association_methods(self)
-        _raise_post_init_invariants(self)
+        if _unchecked_cls.get() is not type(self):
+            _raise_post_init_invariants(self)
 
         bind_fields(self)
         self._initialized = True
@@ -2154,6 +2155,25 @@ def _undo_joins_on_failure(aggregate: BaseEntity) -> Iterator[None]:
     aggregate._children_marked.clear()
 
 
+# The entity class that ``rebuild_without_invariants`` is constructing.
+_unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
+    "_unchecked_cls", default=None
+)
+
+
+def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any]) -> T:
+    """Build an instance as ``_rebuild_from_values`` does, and skip its own ``post`` invariants.
+
+    Every field and value object is still checked. The caller runs the
+    invariants on the entity that takes the values.
+    """
+    token = _unchecked_cls.set(element_cls)
+    try:
+        return cast(T, cast(Any, element_cls)._rebuild_from_values(**values))
+    finally:
+        _unchecked_cls.reset(token)
+
+
 def _raise_post_init_invariants(entity: BaseEntity) -> None:
     """Run the checks that follow construction and raise their errors.
 
@@ -2163,8 +2183,19 @@ def _raise_post_init_invariants(entity: BaseEntity) -> None:
     if entity.element_type != DomainObjects.AGGREGATE:
         _raise_child_rule_errors(entity)
         return
-    fired_codes: list[str] = []
     _mark_children_joined(entity)
+    raise_post_invariants(entity)
+
+
+def raise_post_invariants(entity: BaseEntity) -> None:
+    """Run the post invariants of ``entity`` and its children and raise their errors.
+
+    An unattached child runs its child field checks only.
+    """
+    if _is_unattached(entity):
+        _raise_child_rule_errors(entity)
+        return
+    fired_codes: list[str] = []
     errors = entity._run_invariants("post", return_errors=True, fired_codes=fired_codes)
     if errors:
         raise ValidationError(

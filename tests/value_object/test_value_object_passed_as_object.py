@@ -285,7 +285,7 @@ class TestStoredColumns:
         for city in ("Pune", "Agra", "Delhi"):
             repo.add(element_cls(**{field_name: Address(city=city)}))
 
-        results = repo.query.order_by(f"{field_name}_city").all()
+        results = repo.query.order_by(f"{field_name}__city").all()
 
         assert [getattr(item, field_name).city for item in results] == [
             "Agra",
@@ -326,7 +326,7 @@ class TestStoredColumns:
         repo.add(Order(shipping_address=Address(city="Pune")))
         repo.add(Order(shipping_address=Address(city="Delhi")))
 
-        results = repo.query.filter(shipping_address_city="Pune").all()
+        results = repo.query.filter(shipping_address__city="Pune").all()
 
         assert [order.shipping_address.city for order in results] == ["Pune"]
 
@@ -432,9 +432,9 @@ class TestDeclarationErrors:
             test_domain.init(traverse=False)
 
         assert str(exc.value) == (
-            "Index on 'Parcel' names 'destination', a value object field, which"
-            " has no column of its own. Name its columns instead:"
-            " ['destination_city', 'destination_country']."
+            "Index `Index('destination')` on 'Parcel': `destination` on `Parcel`"
+            " is a value object, and a query names one of its attributes:"
+            " `destination__city`, `destination__country`."
         )
 
     def test_index_that_includes_a_value_object_field_raises(self, test_domain):
@@ -447,10 +447,10 @@ class TestDeclarationErrors:
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
-        assert "names 'destination', a value object field" in str(exc.value)
+        assert "`destination` on `Parcel` is a value object" in str(exc.value)
 
     def test_index_on_a_value_object_column_initializes(self, test_domain):
-        class Parcel(Aggregate, indexes=[Index("destination_city")]):
+        class Parcel(Aggregate, indexes=[Index("destination__city")]):
             destination: Address | None = None
 
         test_domain.register(Parcel)
@@ -472,8 +472,8 @@ class TestDeclarationErrors:
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
-        assert "names 'window', a value object field" in str(exc.value)
-        assert "['window_opens_at', 'window_opens_on']" in str(exc.value)
+        assert "`window` on `Venue` is a value object" in str(exc.value)
+        assert "`window__opens_at`, `window__opens_on`" in str(exc.value)
 
     def test_index_on_one_value_object_column_and_a_field_initializes(
         self, test_domain
@@ -482,7 +482,7 @@ class TestDeclarationErrors:
             opens_at: DateTime()
             opens_on: Date()
 
-        class Venue(Aggregate, indexes=[Index("window_opens_at", "city")]):
+        class Venue(Aggregate, indexes=[Index("window__opens_at", "city")]):
             city: String(max_length=50)
             window = ValueObjectField(Window)
 
@@ -490,5 +490,5 @@ class TestDeclarationErrors:
         test_domain.init(traverse=False)
 
         assert [index.fields for index in Venue.meta_.indexes] == [
-            ("window_opens_at", "city")
+            ("window__opens_at", "city")
         ]

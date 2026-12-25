@@ -175,9 +175,10 @@ changing the domain.
 !!! note "Validation"
 
     Index declarations are checked when the domain initializes. `Domain.init()`
-    raises `IncorrectUsageError` when a name in `fields` or `include` is neither
-    a field nor a stored attribute of the element, and when a `desc` entry is
-    not in `fields`. The
+    raises `IncorrectUsageError` when a name in `fields`, `include` or `where`
+    is not one a query can use, and when a `desc` entry is not in `fields`. An
+    index names a value object's attribute by its path, such as
+    `address__city`, and a `Reference` by its link, such as `order_id`. The
     [Indexes reference](../../reference/domain-elements/indexes.md#validation)
     lists every check.
 

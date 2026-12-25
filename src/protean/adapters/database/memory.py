@@ -23,6 +23,7 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.infra.dao_write import _unique_key_indexes
+from protean.infra.name_translation import query_names
 from protean.infra.registry import databases
 from protean.port.dao import (
     BoundedDeletePort,
@@ -49,7 +50,7 @@ from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
-from protean.utils.reflection import fields, id_field
+from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -119,7 +120,7 @@ class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
     def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
         """Read ``name = "full_name"`` as a rename of ``name``.
 
-        The memory store keeps each record under its attribute names.
+        The memory store keeps each record under its stored names.
         """
         return string_renames(model_cls)
 
@@ -340,9 +341,15 @@ class MemorySession:
         The method skips a record this session inserted. The live store holds
         no earlier version of it.
         """
-        if (schema, identifier) in self._db["created"]:
+        key = (schema, identifier)
+        if key in self._db["created"]:
             return
-        self._db["version_checks"].setdefault((schema, identifier), expected_version)
+        # An earlier ``update_all`` in this session, such as a claim, can have
+        # advanced ``_version``, and the live store does not hold that version.
+        original = self._db["originals"].get(key, {})
+        self._db["version_checks"].setdefault(
+            key, original.get("_version", expected_version)
+        )
 
     def record_row_check(self, schema: str, identifier: typing.Any) -> None:
         """Make the commit apply only while the live store holds the original row.
@@ -935,23 +942,8 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def _identifier(self, model_obj: dict[str, typing.Any]) -> typing.Any:
         id_fld = id_field(self.entity_cls)
         assert id_fld is not None and id_fld.field_name is not None
-        return model_obj[self._storage_key(id_fld.field_name)]
-
-    def _storage_key(self, field_name: str) -> str:
-        """Return the record key that an index field name is stored under.
-
-        Records are keyed by attribute name, which already includes
-        ``referenced_as``. An :class:`~protean.core.index.Index` declares field
-        names. The two differ for value-object and association attributes.
-        """
-        field_obj = fields(self.entity_cls).get(field_name)
-        # Only an unbound field lacks ``attribute_name``, which
-        # ``__set_name__`` sets.
-        if field_obj is not None and field_obj.attribute_name is not None:
-            return field_obj.attribute_name
-        # The name is already an attribute name, such as a value-object shadow
-        # attribute.
-        return field_name
+        names = query_names(self.database_model_cls)
+        return model_obj[names.stored_name(id_fld.field_name)]
 
     def _unique_index_collision(
         self,
@@ -973,8 +965,9 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         # ``_unique_key_indexes`` leaves them out. Enforcing a partial unique
         # index globally would reject rows that are valid on PostgreSQL/SQLite,
         # where the `where` predicate excludes them from the constraint.
+        names = query_names(self.database_model_cls)
         for index in _unique_key_indexes(self.entity_cls):
-            keys = [self._storage_key(f) for f in index.fields]
+            keys = [names.stored_name(f) for f in index.fields]
             values = [model_obj.get(k) for k in keys]
 
             if any(v is None for v in values):
@@ -1000,17 +993,19 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         the claim do not run this check.
 
         Raises:
-            ValidationError: Keyed by the index's field names joined with ``_``.
+            ValidationError: Keyed by the index's field names joined with ``_``,
+                where each name reads as in the index's derived name.
         """
         collision = self._unique_index_collision(model_obj, records, identifier)
         if collision is None:
             return
         index, values = collision
+        names = query_names(self.database_model_cls)
         fields_desc = ", ".join(index.fields)
         values_desc = ", ".join(repr(v) for v in values)
         raise ValidationError(
             {
-                "_".join(index.fields): [
+                "_".join(names.index_name_part(f) for f in index.fields): [
                     (
                         f"{self.entity_cls.__name__} with "
                         f"({fields_desc}) ({values_desc}) is already present."

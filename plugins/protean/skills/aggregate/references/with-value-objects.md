@@ -81,7 +81,7 @@ When persisted, value object attributes are flattened into the parent:
 # - shipping_address_country
 ```
 
-A repository filter names one of these columns, such as `shipping_address_city`. Your code reads the value through the object: `order.shipping_address.city`.
+A repository filter names an attribute by its path, such as `shipping_address__city`. Your code reads the value through the object: `order.shipping_address.city`.
 
 ### Working with Value Objects
 

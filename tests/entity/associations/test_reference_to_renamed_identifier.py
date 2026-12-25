@@ -1,0 +1,46 @@
+"""A ``Reference`` to an element whose identifier has ``referenced_as``."""
+
+import pytest
+
+from protean import Aggregate, Entity
+from protean.fields import HasMany, Reference, String
+
+
+class Basket(Aggregate):
+    code: String(identifier=True, max_length=20, referenced_as="ref")
+    lines = HasMany("Line")
+
+
+class Line(Entity, part_of=Basket):
+    sku: String(max_length=20)
+    basket = Reference(Basket)
+
+
+class Note(Aggregate):
+    text: String(max_length=50)
+    basket = Reference(Basket)
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    for element in (Basket, Line, Note):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+
+def test_the_link_takes_the_identifier_of_the_object_it_is_set_to():
+    note = Note(text="fragile")
+    note.basket = Basket(code="b1")
+
+    assert note.basket_ref == "b1"
+
+
+def test_a_loaded_child_links_to_the_parent_that_loaded_it(test_domain):
+    repo = test_domain.repository_for(Basket)
+    repo.add(Basket(code="b1", lines=[Line(sku="pen")]))
+
+    basket = repo.get("b1")
+
+    (line,) = basket.lines
+    assert line.basket_ref == "b1"
+    assert line.basket is basket

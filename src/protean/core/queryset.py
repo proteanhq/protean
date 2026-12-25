@@ -22,8 +22,8 @@ from protean.fields.resolved import (
     whole_collection_value,
 )
 from protean.utils.globals import _find_uow
-from protean.utils.query import F, Q, split_lookup_key
-from protean.utils.reflection import attributes, fields, id_field
+from protean.utils.query import F, Q, refuse_f_in_collection
+from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from protean.core.unit_of_work import UnitOfWork
     from protean.domain import Domain
     from protean.infra.dao import DAO
+    from protean.infra.name_translation import QueryNames
 
 logger = logging.getLogger(__name__)
 
@@ -226,10 +227,10 @@ class QuerySet:
         offset: The number of records to skip.
         limit: The most records to fetch. Defaults to the ``limit`` option of
             ``entity_cls``.
-        order_by: The attribute names to sort by. A leading ``-`` sorts in
+        order_by: The domain names to sort by. A leading ``-`` sorts in
             descending order. When empty, a projection's query sorts by the
             ``order_by`` option of the projection.
-        only_fields: The attribute names to fetch. ``None`` fetches full
+        only_fields: The domain names to fetch. ``None`` fetches full
             entities.
     """
 
@@ -256,8 +257,7 @@ class QuerySet:
 
         # ``only()`` sets the field selection. ``None`` fetches full rows and
         # builds entities. A list fetches only those attributes and returns
-        # read-only ``Record`` objects. The list holds attribute (column)
-        # names, so adapters use it as it is.
+        # read-only ``Record`` objects.
         self._only_fields: list[str] | None = only_fields
 
         self._limit = limit or entity_cls.meta_.limit
@@ -289,7 +289,16 @@ class QuerySet:
         self._criteria = self._criteria._combine(q_object, q_object.connector)
 
     def filter(self, *args: Any, **kwargs: Any) -> Self:
-        """Return a new QuerySet with the given conditions joined to the existing ones by AND."""
+        """Return a new QuerySet with the given conditions joined to the existing ones by AND.
+
+        A key names a field, a link such as ``order_id``, or a value object's
+        attribute by its path, such as ``ship__city``. A lookup can follow it,
+        as in ``ship__city__contains``.
+
+        Raises:
+            KeyError: A key or an ``F`` target is no domain name of a stored
+                attribute, such as a stored name or a whole value object.
+        """
         return self._filter_or_exclude(False, *args, **kwargs)
 
     def exclude(self, *args: Any, **kwargs: Any) -> Self:
@@ -299,39 +308,20 @@ class QuerySet:
         conditions join the existing ones by AND. ``exclude(a=1, b=2)`` keeps
         ``NOT a=1 AND NOT b=2``. A positional ``Q`` with several conditions is
         negated as a whole. ``exclude(Q(a=1, b=2))`` drops only the records that
-        match both. An empty ``Q`` drops nothing.
+        match both. An empty ``Q`` drops nothing. A key follows the rule of
+        :meth:`filter`.
         """
         return self._filter_or_exclude(True, *args, **kwargs)
 
     def _filter_or_exclude(self, negate: bool, *args: Any, **kwargs: Any) -> Self:
         clone = self._clone()
 
-        # The domain refers to a field by its field name. The database uses its
-        # ``referenced_as`` attribute name. Each key's field name therefore
-        # becomes the attribute name.
         new_kwargs = {}
         for key, value in kwargs.items():
-            extracted_key_name, lookup_name = split_lookup_key(key)
+            _, lookup_name = self._names.parse(key)
             # Resolve the lookup now so an unknown one fails at filter time.
             self._owner_dao.provider._get_lookup(lookup_name)
-
-            field_obj = self._resolve_field(extracted_key_name)
-            _refuse_element_lookup(field_obj, extracted_key_name, lookup_name, value)
-            attr_name = field_obj.attribute_name
-            # A field returned from a registered entity always has its
-            # ``attribute_name`` populated (set during ``__set_name__``).
-            assert attr_name is not None
-
-            new_key_name = key.replace(extracted_key_name, attr_name)
-            # The save hands the adapter a custom field's ``as_dict()`` value,
-            # an Enum member's value and a ``UUID``'s text. A filter value goes
-            # through the same conversion. Without it, the criterion would
-            # compare an object that the store never saw, or pass that object to
-            # the database driver. An ``__in`` list is converted item by item.
-            # ``serialize_custom_value`` states which plain values change.
-            new_kwargs[new_key_name] = _filter_value(
-                field_obj, extracted_key_name, lookup_name, value
-            )
+            _, new_kwargs[key] = self._stored_form_leaf(key, value)
 
         # ``exclude(a=1, b=2)`` drops a record that matches either condition.
         # It therefore negates each condition on its own. ``~Q(a=1, b=2)``
@@ -363,21 +353,24 @@ class QuerySet:
     def order_by(self, order_by: list[str] | str) -> Self:
         """Return a new QuerySet sorted by the given fields after any existing sort fields.
 
-        A leading ``-`` sorts a field in descending order. Field names and
-        attribute names both work. On a projection, the ``order_by`` option is
-        not an existing sort field: a call with at least one field replaces the
-        option, and a call with no fields keeps it.
+        A leading ``-`` sorts a field in descending order. A value object's
+        attribute is named by its path, such as ``-ship__city``. On a
+        projection, the ``order_by`` option is not an existing sort field: a
+        call with at least one field replaces the option, and a call with no
+        fields keeps it.
+
+        Raises:
+            KeyError: A name is no domain name of a stored attribute.
         """
         clone = self._clone()
 
         if isinstance(order_by, str):
             order_by = [order_by]
 
-        new_order_by = [self._resolve_sort_key(key) for key in order_by]
-
-        clone._order_by.extend(
-            item for item in new_order_by if item not in clone._order_by
-        )
+        for key in order_by:
+            self._names.parse_sort_key(key)
+            if key not in clone._order_by:
+                clone._order_by.append(key)
 
         return clone
 
@@ -395,13 +388,13 @@ class QuerySet:
         arguments clears the selection and restores full entities.
 
         Args:
-            *field_names: Names of the persisted fields to fetch. Field names
-                and attribute names both work.
+            *field_names: Domain names of the stored attributes to fetch. A
+                value object's attribute is named by its path, such as
+                ``ship__city``, and ``record["ship__city"]`` reads it.
 
         Raises:
-            KeyError: A name is not a field or attribute of the entity.
-            NotSupportedError: A name is not a persisted field, such as an
-                association.
+            KeyError: A name is no domain name of a stored attribute, such as a
+                stored name, a whole value object or an association.
         """
         clone = self._clone()
 
@@ -409,140 +402,77 @@ class QuerySet:
             clone._only_fields = None
             return clone
 
-        entity_attributes = attributes(self._entity_cls)
-        resolved: list[str] = []
-
-        def _add(name: str) -> None:
-            attr_name = self._resolve_attribute_name(name)
-
-            # An association or another non-persisted field has no column to
-            # fetch.
-            if attr_name not in entity_attributes:
-                raise NotSupportedError(
-                    f"`.only()` cannot project '{name}' on "
-                    f"{self._entity_cls.__name__}: it is not a persisted field."
-                )
-
-            if attr_name not in resolved:
-                resolved.append(attr_name)
-
+        selected: list[str] = []
         # The identifier is always included so every Record is addressable.
         id_field_obj = id_field(self._entity_cls)
         if id_field_obj is not None:
             # A registered identity field gets its ``field_name`` from
             # ``__set_name__``. Only an unbound field has ``None``.
             assert id_field_obj.field_name is not None
-            _add(id_field_obj.field_name)
+            selected.append(id_field_obj.field_name)
 
         for name in field_names:
-            _add(name)
+            self._names.resolve(name)
+            if name not in selected:
+                selected.append(name)
 
-        clone._only_fields = resolved
+        clone._only_fields = selected
         return clone
+
+    @property
+    def _names(self) -> "QueryNames":
+        return self._owner_dao.query_names
 
     def _stored_form_q(self, node: Any) -> Any:
         """Return a copy of a ``Q`` with each leaf value in its stored form.
 
-        A keyword filter's value goes through the same conversion. A leaf whose
-        name matches no field keeps its value and passes unchecked. The caller's
-        ``Q`` is unchanged.
+        The keys stay domain names. The caller's ``Q`` is unchanged.
 
         Raises:
+            KeyError: A leaf's key or ``F`` target is no domain name of a
+                stored attribute.
             NotImplementedError: A leaf filters a free-form list by element, or
                 a ``uuid.UUID`` field that is not an identifier by text.
             IncorrectUsageError: A leaf's value does not fit its field, as
-                ``_refuse_element_lookup`` states.
+                ``_refuse_element_lookup`` states, or is a collection that
+                holds an ``F``.
             ValidationError: A leaf's field refuses an aware ``time``, and its
                 value is or holds one.
         """
-        if isinstance(node, Q):
-            return Q._new_instance(
-                [self._stored_form_q(child) for child in node.children],
-                node.connector,
-                node.negated,
-            )
-
         # Every adapter reads a leaf that is not a ``Q`` as a ``(key, value)`` pair.
-        key, value = node
-        field_name, lookup_name = split_lookup_key(key)
-        try:
-            field_obj = self._resolve_stored_field(field_name)
-        except KeyError:
-            return node
-        _refuse_element_lookup(field_obj, field_name, lookup_name, value)
-        return (key, _filter_value(field_obj, field_name, lookup_name, value))
+        if not isinstance(node, Q):
+            return self._stored_form_leaf(*node)
+        return Q._new_instance(
+            [self._stored_form_q(child) for child in node.children],
+            node.connector,
+            node.negated,
+        )
+
+    def _stored_form_leaf(self, key: str, value: Any) -> tuple[str, Any]:
+        """Return ``key`` with ``value`` in the form a save hands the adapter.
+
+        Without the conversion, the criterion would compare an object that the
+        store never saw, or pass that object to the database driver.
+        """
+        name, lookup_name = self._names.parse(key)
+        if isinstance(value, F):
+            self._names.resolve(value.name)
+        _refuse_element_lookup(name.field, name.key, lookup_name, value)
+        refuse_f_in_collection(key, value)
+        return key, _filter_value(name.field, name.key, lookup_name, value)
 
     def _stored_form_values(self, values: Mapping[str, Any]) -> dict[str, Any]:
-        """Return ``values``, keyed by field name, with each value in its stored form.
-
-        A key that matches no field keeps its value.
+        """Return ``values``, keyed by domain name, with each value in its stored form.
 
         Raises:
+            KeyError: A key is no domain name of a stored attribute.
             ValidationError: A field refuses an aware ``time``, and its value is
                 or holds an aware ``time``, text with a UTC offset or a number.
         """
-        stored: dict[str, Any] = {}
-        for key, value in values.items():
-            try:
-                field_obj = self._resolve_field(key)
-            except KeyError:
-                stored[key] = value
-            else:
-                stored[key] = stored_update_value(field_obj, key, value)
-        return stored
-
-    def _resolve_field(self, name: str) -> Any:
-        """Return the field object for a field name or an attribute name.
-
-        Raises:
-            KeyError: ``name`` is neither a field nor an attribute.
-        """
-        entity_fields = fields(self._entity_cls)
-        if name in entity_fields:
-            return entity_fields[name]
-
-        entity_attributes = attributes(self._entity_cls)
-        if name in entity_attributes:
-            return entity_attributes[name]
-
-        raise KeyError(
-            f"Key '{name}' not found in either fields or attributes "
-            f"of {self._entity_cls}"
-        )
-
-    def _resolve_stored_field(self, name: str) -> Any:
-        """Return the field object for an attribute name, or for a field name.
-
-        A stored name wins over the name of another field, because an adapter
-        reads the names in a ``Q`` as stored names.
-
-        Raises:
-            KeyError: ``name`` is neither an attribute nor a field.
-        """
-        entity_attributes = attributes(self._entity_cls)
-        if name in entity_attributes:
-            return entity_attributes[name]
-        return self._resolve_field(name)
-
-    def _resolve_attribute_name(self, name: str) -> str:
-        """Return the persisted attribute name for a field name or an attribute name.
-
-        Raises:
-            KeyError: ``name`` is neither a field nor an attribute.
-        """
-        attr_name: str | None = self._resolve_field(name).attribute_name
-
-        # Every field from a registered entity's ``fields()`` or
-        # ``attributes()`` gets its ``attribute_name`` from ``__set_name__``.
-        # Only an unbound field has ``None``. This code never receives one.
-        assert attr_name is not None
-        return attr_name
-
-    def _resolve_sort_key(self, key: str) -> str:
-        """Return ``key`` with its name resolved to the attribute name, keeping a leading ``-``."""
-        if key.startswith("-"):
-            return f"-{self._resolve_attribute_name(key[1:])}"
-        return self._resolve_attribute_name(key)
+        return {
+            key: stored_update_value(self._names.resolve(key).field, key, value)
+            for key, value in values.items()
+        }
 
     def _sort_keys(self) -> list[str]:
         """Return the sort that a query runs with.
@@ -552,9 +482,7 @@ class QuerySet:
         """
         if self._order_by:
             return self._order_by
-        # The names resolve at query time, because a value object field named
-        # by a string has no attributes until ``Domain.init()``.
-        return [self._resolve_sort_key(key) for key in self._default_order_by()]
+        return list(self._default_order_by())
 
     def _default_order_by(self) -> tuple[str, ...] | list[str]:
         """Return the ``order_by`` option, or ``()`` for an aggregate or entity, which has no such option."""
@@ -931,13 +859,13 @@ class Record:
     produce a partly valid one.
 
     Read a selected value by attribute (``record.status``) or by key
-    (``record["status"]``). Reading a field that was not selected raises
+    (``record["status"]``, ``record["ship__city"]``). Reading a field that was not selected raises
     ``AttributeError`` or ``KeyError``. A field that was not selected therefore
     never reads as ``None``.
 
     Args:
         entity_name: The name of the entity class the record comes from.
-        data: The selected values by attribute name.
+        data: The selected values by the domain name the caller selected.
     """
 
     # Records compare by value and are unhashable. A record carries data and

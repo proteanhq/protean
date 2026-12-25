@@ -1,5 +1,6 @@
 """SQLAlchemy database providers, DAO, column types and lookups."""
 
+import contextlib
 import copy
 import decimal
 import functools
@@ -30,6 +31,7 @@ from sqlalchemy import (
     Column,
     Computed,
     MetaData,
+    Row,
     Table,
     and_,
     case,
@@ -83,7 +85,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
 )
-from protean.fields.association import Reference, _ReferenceField
+from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _ShadowField
 from protean.fields.resolved import (
@@ -99,6 +101,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import _UNSET, FieldSpec
 from protean.infra.dao_write import _unique_key_criteria
 from protean.infra.database import owns
+from protean.infra.name_translation import QueryName, QueryNames, query_names
 from protean.infra.registry import databases
 from protean.port.dao import (
     BoundedDeletePort,
@@ -133,7 +136,7 @@ from protean.utils.container import Options
 from protean.utils.globals import _domain_context_stack, current_domain, current_uow
 from protean.utils.logging import get_logging_config_value
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
-from protean.utils.reflection import attributes, fields, id_field
+from protean.utils.reflection import attributes, id_field
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -160,9 +163,12 @@ def _order_keys(order_by: str | Sequence[str] | None) -> list[str]:
     return [order_by] if isinstance(order_by, str) else list(order_by)
 
 
-def _null_aware_sort_key(attr: str, entity: typing.Any) -> tuple[bool, typing.Any]:
-    """Return a sort key that ranks ``None`` above every value, as PostgreSQL does."""
-    value = getattr(entity, attr)
+def _null_aware_sort_key(stored: str, row: typing.Any) -> tuple[bool, typing.Any]:
+    """Return a sort key that ranks ``None`` above every value, as PostgreSQL does.
+
+    ``stored`` is the name of the column of ``row`` to sort by.
+    """
+    value = row._mapping[stored]
     return (value is None, value)
 
 
@@ -858,15 +864,41 @@ def _sql_lookup(
     return lookup_class(column, value, database_model_cls=model)
 
 
-def _q_field_names(criteria: Q) -> set[str]:
-    """Collect the field names referenced by a ``Q`` predicate (recursively)."""
-    names: set[str] = set()
+def _q_field_names(criteria: Q, names: QueryNames) -> set[str]:
+    """Collect the domain names in the keys and ``F`` targets of ``criteria``, nested ones included."""
+    found: set[str] = set()
     for child in criteria.children:
         if isinstance(child, Q):
-            names |= _q_field_names(child)
-        else:
-            names.add(child[0].split("__")[0])
-    return names
+            found |= _q_field_names(child, names)
+            continue
+        key, value = child
+        found.add(names.parse(key)[0].key)
+        if isinstance(value, F):
+            found.add(value.name)
+    return found
+
+
+def _names_of(model: typing.Any) -> QueryNames:
+    """Return the query names of ``model``, a mapped class or an ``orm.aliased`` copy of one."""
+    return query_names(inspect(model).mapper.class_)
+
+
+def _query_name(model: typing.Any, stored: str) -> QueryName | None:
+    """Return the query name of the attribute ``model`` stores as ``stored``, if any."""
+    # A lookup also accepts a mapped class that is no database model.
+    if not hasattr(inspect(model).mapper.class_, "meta_"):
+        return None
+    return _names_of(model).by_stored.get(stored)
+
+
+def _mapped_attribute(model: typing.Any, stored: str) -> typing.Any:
+    """Return the attribute ``model`` maps to the column stored as ``stored``.
+
+    A renamed column keeps the domain attribute on the model, as in
+    ``name = sa.Column("full_name")``.
+    """
+    name = _query_name(model, stored)
+    return getattr(model, stored if name is None else name.attribute)
 
 
 def _dialect_of(model: typing.Any) -> typing.Any:
@@ -987,26 +1019,32 @@ def _update_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
 
 
 def _partial_index_predicate(
-    criteria: Q, column_for: Callable[[str], typing.Any]
+    criteria: Q, names: QueryNames, column_for: Callable[[str], typing.Any]
 ) -> typing.Any:
-    """Compile an ``Index`` ``where=`` predicate into a SQLAlchemy expression."""
+    """Compile an ``Index`` ``where=`` predicate into a SQLAlchemy expression.
+
+    ``column_for`` returns the column of a domain name.
+    """
     clauses = []
     for child in criteria.children:
         if isinstance(child, Q):
-            clauses.append(_partial_index_predicate(child, column_for))
+            clauses.append(_partial_index_predicate(child, names, column_for))
             continue
 
         key, value = child
-        parts = key.split("__")
-        field_name = parts[0]
-        op = parts[1] if len(parts) > 1 else "exact"
+        name, op = names.parse(key)
         if op not in _PARTIAL_INDEX_OPS:
             raise IncorrectUsageError(
                 f"Lookup '{op}' is not supported in a partial-index `where=` "
                 f"predicate. Supported: {sorted(_PARTIAL_INDEX_OPS)}."
             )
-        column = column_for(field_name)
-        clauses.append(_PARTIAL_INDEX_OPS[op](column, _bind_value_for(column, value)))
+        column = column_for(name.key)
+        target = (
+            column_for(value.name)
+            if isinstance(value, F)
+            else _bind_value_for(column, value)
+        )
+        clauses.append(_PARTIAL_INDEX_OPS[op](column, target))
 
     combined = and_(*clauses) if criteria.connector == criteria.AND else or_(*clauses)
     return ~combined if criteria.negated else combined
@@ -1016,7 +1054,7 @@ def _index_dialect_kwargs(
     index: ProteanIndex,
     name: str,
     column_for: Callable[[str], typing.Any],
-    column_names: Mapping[str, str],
+    names: QueryNames,
     dialect_name: str,
     owner_name: str,
     warn: bool = True,
@@ -1031,7 +1069,7 @@ def _index_dialect_kwargs(
     if index.where is not None:
         if dialect_name in _PARTIAL_INDEX_DIALECTS:
             kwargs[f"{dialect_name}_where"] = _partial_index_predicate(
-                index.where, column_for
+                index.where, names, column_for
             )
         elif warn:
             logger.warning(
@@ -1045,7 +1083,7 @@ def _index_dialect_kwargs(
     if index.include:
         if dialect_name in _INCLUDE_INDEX_DIALECTS:
             kwargs[f"{dialect_name}_include"] = [
-                column_names.get(f, f) for f in index.include
+                names.stored_name(f) for f in index.include
             ]
         elif warn:
             logger.warning(
@@ -1074,16 +1112,16 @@ def _raw_indexes_of(table: Table) -> list[RawIndex]:
 def _make_sa_indexes(
     declared: typing.Any,
     column_for: Callable[[str], typing.Any],
-    column_names: Mapping[str, str],
+    names: QueryNames,
     table_name: str,
     dialect_name: str,
     owner_name: str,
 ) -> list[SAIndex]:
     """Translate ``Index`` declarations into SQLAlchemy indexes.
 
-    ``column_for`` resolves a field to its column, so the mapped model and the
-    DDL renderer both use this function. ``column_names`` maps a field to the
-    name of that column in the table.
+    ``column_for`` returns the column of a domain name, so the mapped model and
+    the DDL renderer both use this function. ``names`` gives the stored name of
+    each domain name.
     """
     sa_indexes: list[SAIndex] = []
 
@@ -1091,13 +1129,13 @@ def _make_sa_indexes(
         if not isinstance(index, ProteanIndex):
             continue
 
-        name = index.resolved_name(table_name)
+        name = index.resolved_name(table_name, names)
         columns = [
             column_for(f).desc() if f in index.desc else column_for(f)
             for f in index.fields
         ]
         kwargs = _index_dialect_kwargs(
-            index, name, column_for, column_names, dialect_name, owner_name
+            index, name, column_for, names, dialect_name, owner_name
         )
         sa_indexes.append(SAIndex(name, *columns, **kwargs))
 
@@ -1260,11 +1298,11 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
 
     entity_cls = model_cls.__dict__["meta_"].part_of
     table = model_cls.__table__
-    column_names = _index_column_names(entity_cls, model_cls.__mapper__.columns)
+    names = query_names(model_cls)
     max_length = _max_identifier_length(engine_dialect)
 
     def column_for(field_name: str) -> typing.Any:
-        return table.c[column_names.get(field_name, field_name)]
+        return table.c[names.stored_name(field_name)]
 
     for index in getattr(entity_cls.meta_, "indexes", ()) or ():
         if not isinstance(index, ProteanIndex):
@@ -1289,13 +1327,14 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
                     entity_cls.__name__,
                 )
             )
-        name = _fit_identifier(f"{index.resolved_name(table.name)}_nl", max_length)
-        _check_sort_index_name(name, index, table, raw_names, entity_cls.__name__)
+        index_name = index.resolved_name(table.name, names)
+        name = _fit_identifier(f"{index_name}_nl", max_length)
+        _check_sort_index_name(name, index_name, table, raw_names, entity_cls.__name__)
         kwargs = _index_dialect_kwargs(
             index,
             name,
             column_for,
-            column_names,
+            names,
             dialect_name,
             entity_cls.__name__,
             warn=False,
@@ -1308,19 +1347,20 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
 
 def _check_sort_index_name(
     name: str,
-    index: ProteanIndex,
+    index_name: str,
     table: Table,
     raw_names: set[str],
     owner_name: str,
 ) -> None:
     """Raise ``IncorrectUsageError`` when a declared or raw index of ``table`` holds ``name``.
 
-    ``name`` is the sort index name.
+    ``name`` is the sort index name, and ``index_name`` the name of the index it
+    serves.
     """
     if name in raw_names or any(existing.name == name for existing in table.indexes):
         raise IncorrectUsageError(
             f"'{owner_name}' declares an index named '{name}', the name of the "
-            f"sort index for '{index.resolved_name(table.name)}'. Rename the "
+            f"sort index for '{index_name}'. Rename the "
             f"index, or set null_sort_indexes = false on the database."
         )
 
@@ -1456,32 +1496,6 @@ def _null_sort_indexes_setting(name: str, config: Mapping[str, typing.Any]) -> b
             f"a boolean, written true or false with no quotes."
         )
     return value
-
-
-def _attribute_map(entity_cls: typing.Any) -> dict[str, str]:
-    """Map declared field names to their persisted column attribute names."""
-    return {
-        name: field_obj.attribute_name or name
-        for name, field_obj in fields(entity_cls).items()
-    }
-
-
-def _index_column_names(
-    entity_cls: typing.Any, declared: Mapping[str, typing.Any]
-) -> dict[str, str]:
-    """Map each name an index may use to the name of its column in the table.
-
-    An index may name a declared field or the persisted attribute behind it.
-    ``declared`` holds the model's columns, keyed by attribute name. An
-    attribute with no named column there keeps its own name.
-    """
-    attribute_for = {name: name for name in attributes(entity_cls)}
-    attribute_for.update(_attribute_map(entity_cls))
-    return {
-        name: getattr(_declared_column(declared.get(attribute)), "name", None)
-        or attribute
-        for name, attribute in attribute_for.items()
-    }
 
 
 def _merge_table_args(
@@ -1798,8 +1812,6 @@ def _mysql_index_key_width(
 ) -> tuple[int, list[str], list[str]]:
     """Measure the InnoDB key width of the fields ``index`` names.
 
-    ``index`` may name a declared field or the persisted attribute behind it.
-
     Returns:
         A tuple of the key width in bytes, the names of fields stored as
         ``TEXT`` or BLOB, and the names of fields stored as ``JSON``. Every
@@ -1810,9 +1822,9 @@ def _mysql_index_key_width(
     width = 0
     unbounded: list[str] = []
     json_columns: list[str] = []
-    entity_fields = {**attributes(entity_cls), **fields(entity_cls)}
+    names = QueryNames(entity_cls)
     for field_name in index.fields:
-        field_obj = entity_fields.get(field_name)
+        field_obj: typing.Any = names.resolve(field_name).field
         # A value-object attribute arrives as a ``_ShadowField`` wrapping the
         # value object's own field. Unwrap it the way the model mapper does.
         if isinstance(field_obj, _ShadowField):
@@ -1832,10 +1844,6 @@ def _mysql_index_key_width_from_columns(
     on the field would reject an index over a column the model narrowed. It
     would also pass one over a column the model widened, which MySQL then
     refuses with error 1071.
-
-    A field ``column_for`` cannot resolve counts 0 bytes. A value object
-    indexed by its logical name is one such field. ``_make_sa_indexes`` raises
-    its own error for it.
     """
     width = 0
     unbounded: list[str] = []
@@ -2011,29 +2019,9 @@ def _mssql_field_column_type(field_obj: typing.Any) -> typing.Any:
     return sa_type_cls(*type_args, **type_kwargs)
 
 
-def _mssql_column_fields(entity_cls: typing.Any) -> dict[str, typing.Any]:
-    """Map each name an index may use to the field stored in that column.
-
-    An index may name a declared field or the persisted attribute behind it.
-    A declared name maps to its attribute's field, so ``Index("rack")`` on a
-    ``HasMany`` child reads the ``rack_id`` column field.
-    """
-    columns = attributes(entity_cls)
-    # A value object's logical name has no single column, so it is left out
-    # and the check skips it.
-    return {
-        **columns,
-        **{
-            name: columns[field_obj.attribute_name or name]
-            for name, field_obj in fields(entity_cls).items()
-            if (field_obj.attribute_name or name) in columns
-        },
-    }
-
-
 def _unbounded_mssql_key_fields(
     index: ProteanIndex,
-    entity_fields: Mapping[str, typing.Any],
+    names: QueryNames,
     column_for: Callable[[str], typing.Any] | None,
     deprecate_large_types: bool,
 ) -> list[str]:
@@ -2043,9 +2031,7 @@ def _unbounded_mssql_key_fields(
         if column_for is not None:
             column_type = getattr(column_for(field_name), "type", None)
         else:
-            field_obj = entity_fields.get(field_name)
-            if field_obj is None:
-                continue
+            field_obj: typing.Any = names.resolve(field_name).field
             if isinstance(field_obj, _ShadowField):
                 field_obj = field_obj.field_obj
             column_type = _mssql_field_column_type(field_obj)
@@ -2080,23 +2066,23 @@ def _check_mssql_index_key_columns(
         IncorrectUsageError: A key column of a declared index has no bounded
             length on SQL Server.
     """
-    entity_fields = _mssql_column_fields(entity_cls)
+    names = QueryNames(entity_cls)
     for index in declared:
         if not isinstance(index, ProteanIndex):
             continue
 
         unbounded = _unbounded_mssql_key_fields(
-            index, entity_fields, column_for, deprecate_large_types
+            index, names, column_for, deprecate_large_types
         )
         if unbounded:
-            _reject_unbounded_mssql_key(index, entity_cls, unbounded, entity_fields)
+            _reject_unbounded_mssql_key(index, entity_cls, unbounded, names)
 
 
 def _reject_unbounded_mssql_key(
     index: ProteanIndex,
     entity_cls: typing.Any,
     unbounded: list[str],
-    entity_fields: Mapping[str, typing.Any],
+    names: QueryNames,
 ) -> None:
     """Raise ``IncorrectUsageError`` naming the unbounded key columns of ``index``."""
     name = index.name or f"over {', '.join(index.fields)}"
@@ -2105,7 +2091,7 @@ def _reject_unbounded_mssql_key(
     references = [
         field_name
         for field_name in unbounded
-        if type(entity_fields.get(field_name)) is _ReferenceField
+        if type(names.resolve(field_name).field) is _ReferenceField
     ]
     if references:
         remedy = (
@@ -2148,25 +2134,22 @@ def _build_sa_indexes(
     if not declared:
         return [], raw_indexes
 
-    attr_for = _attribute_map(entity_cls)
+    names = query_names(model_cls)
 
     def column_for(field_name: str) -> typing.Any:
-        return getattr(model_cls, attr_for.get(field_name, field_name))
-
-    def declared_column_for(field_name: str) -> typing.Any:
-        return getattr(model_cls, attr_for.get(field_name, field_name), None)
+        return getattr(model_cls, names.resolve(field_name).attribute)
 
     if dialect_name in _MYSQL_DIALECTS:
-        _check_mysql_index_key_widths(declared, entity_cls, declared_column_for)
+        _check_mysql_index_key_widths(declared, entity_cls, column_for)
     elif dialect_name == "mssql":
         _check_mssql_index_key_columns(
-            declared, entity_cls, declared_column_for, deprecate_large_types
+            declared, entity_cls, column_for, deprecate_large_types
         )
 
     sa_indexes = _make_sa_indexes(
         declared,
         column_for,
-        _index_column_names(entity_cls, vars(model_cls)),
+        names,
         model_cls.derive_schema_name(),
         dialect_name,
         entity_cls.__name__,
@@ -2198,15 +2181,15 @@ def _index_ddl_table_name(entity_cls: typing.Any, model_cls: typing.Any) -> str:
     return str(entity_cls.meta_.schema_name or entity_cls.derive_schema_name())
 
 
-def _index_field_names(declared: typing.Any) -> set[str]:
-    """Return every field the portable indexes use as a key, include or filter."""
+def _index_field_names(declared: typing.Any, names: QueryNames) -> set[str]:
+    """Return the domain name of every field the portable indexes use as a key, include or filter."""
     referenced: set[str] = set()
     for index in declared:
         if isinstance(index, ProteanIndex):
             referenced.update(index.fields)
             referenced.update(index.include)
             if index.where is not None:
-                referenced.update(_q_field_names(index.where))
+                referenced.update(_q_field_names(index.where, names))
     return referenced
 
 
@@ -2264,25 +2247,23 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     ):
         _check_mssql_index_key_columns(declared, entity_cls)
 
-    column_names = _index_column_names(
-        entity_cls, vars(model_cls) if model_cls is not None else {}
-    )
+    names = QueryNames(entity_cls) if model_cls is None else query_names(model_cls)
     table_name = _index_ddl_table_name(entity_cls, model_cls)
 
     metadata = MetaData()
-    columns = {
-        field: Column(column_names.get(field, field), sa_types.String())
-        for field in _index_field_names(declared)
-    }
-    table = Table(table_name, metadata, *columns.values())
+    columns = [
+        Column(names.stored_name(field), sa_types.String())
+        for field in _index_field_names(declared, names)
+    ]
+    table = Table(table_name, metadata, *columns)
 
     def column_for(field_name: str) -> typing.Any:
-        return table.c[column_names.get(field_name, field_name)]
+        return table.c[names.stored_name(field_name)]
 
     sa_indexes = _make_sa_indexes(
         declared,
         column_for,
-        column_names,
+        names,
         table_name,
         dialect_name,
         entity_cls.__name__,
@@ -3023,27 +3004,39 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     @classmethod
     @override
     def from_entity(cls, entity: typing.Any) -> "SqlalchemyModel":
-        item_dict = cls._entity_to_dict(entity)
-
+        names = query_names(cls)
         columns = orm.class_mapper(cls).columns
-        # Serialize list and dict values before constructing the database model.
-        for attr_obj in attributes(cls.meta_.part_of).values():
-            if isinstance(attr_obj, Reference):
-                continue
-            key = attr_obj.referenced_as or attr_obj.attribute_name
-            assert key is not None
-            value = item_dict.get(key)
-            if isinstance(attr_obj, _ShadowField):
-                # Use the column's inner field because shadow fields cannot serialize.
-                attr_obj = attr_obj.field_obj
-            if _is_native_array(columns.get(key)):
-                continue
-            if (isinstance(attr_obj, ValueObjectList) and value) or (
-                hasattr(attr_obj, "as_dict") and isinstance(value, (list, tuple, dict))
-            ):
-                item_dict[key] = attr_obj.as_dict(_utc_items(value))
+        values = {}
+        for stored, value in cls._entity_to_dict(entity).items():
+            name = names.by_stored[stored]
+            values[name.attribute] = _column_value(
+                name.field, columns.get(name.attribute), value
+            )
+        return cls(**values)
 
-        return cls(**item_dict)
+    @classmethod
+    @override
+    def _get_value(cls, item: typing.Any, key: str) -> typing.Any:
+        # A claim and a raw query return ``Row`` objects, keyed by column name.
+        if isinstance(item, Row):
+            return item._mapping[key]
+        return getattr(item, query_names(cls).by_stored[key].attribute)
+
+
+def _column_value(
+    field_obj: typing.Any, column: typing.Any, value: typing.Any
+) -> typing.Any:
+    """Return ``value`` in the form ``column`` stores, with a list or dict in its JSON form."""
+    if isinstance(field_obj, _ShadowField):
+        # Use the column's inner field because shadow fields cannot serialize.
+        field_obj = field_obj.field_obj
+    if _is_native_array(column):
+        return value
+    if (isinstance(field_obj, ValueObjectList) and value) or (
+        hasattr(field_obj, "as_dict") and isinstance(value, (list, tuple, dict))
+    ):
+        return field_obj.as_dict(_utc_items(value))
+    return value
 
 
 # The key in a session's ``info`` dict under which ``SADAO.update`` keeps the
@@ -3157,17 +3150,9 @@ class SADAO(
         qs = conn.query(self.database_model_cls)
 
         # Large JSON columns stay out of the SELECT. SQLAlchemy always loads the
-        # primary key as well. The mapped attribute follows ``referenced_as``.
-        # It then matches the key ``to_records`` reads.
+        # primary key as well.
         if fields is not None:
-            entity_attrs = attributes(self.entity_cls)
-            cols = [
-                getattr(
-                    self.database_model_cls,
-                    entity_attrs[attr].referenced_as or attr,
-                )
-                for attr in fields
-            ]
+            cols = [_mapped_attribute(self.database_model_cls, f) for f in fields]
             qs = qs.options(orm.load_only(*cols))
 
         if criteria.children:
@@ -3175,7 +3160,9 @@ class SADAO(
 
         order_cols = []
         for order_col in order_by:
-            col = getattr(self.database_model_cls, order_col.lstrip("-"))
+            col = _mapped_attribute(
+                self.database_model_cls, order_col.removeprefix("-")
+            )
             order_cols.extend(
                 self._order_clauses(col.expression, order_col.startswith("-"))
             )
@@ -3364,7 +3351,10 @@ class SADAO(
 
     def _key_held_elsewhere(self, session: Session, model: typing.Any) -> bool:
         criteria = _unique_key_criteria(self.entity_cls, self.database_model_cls, model)
-        return criteria is not None and self.count(session, criteria) > 0
+        if criteria is None:
+            return False
+        names = query_names(self.database_model_cls)
+        return self.count(session, names.stored_criteria(criteria)) > 0
 
     def _begin_sqlite_transaction(self, session: Session) -> None:
         """Open the transaction on a SQLite connection that has none yet."""
@@ -3480,11 +3470,11 @@ class SADAO(
     ) -> int:
         conn = typing.cast(Session, session)
         qs = conn.query(self.database_model_cls).filter(self._build_filters(criteria))
-        # ``Query.update`` keys its values by column or column name.
-        values_by_column: dict[typing.Any, typing.Any] = {
-            name: _update_value_for(getattr(self.database_model_cls, name, None), value)
-            for name, value in values.items()
-        }
+        # ``Query.update`` keys its values by mapped attribute.
+        values_by_column: dict[typing.Any, typing.Any] = {}
+        for stored, value in values.items():
+            column = _mapped_attribute(self.database_model_cls, stored)
+            values_by_column[column] = _update_value_for(column, value)
         try:
             updated_count: int = qs.update(values_by_column)
         except DatabaseError:
@@ -3533,15 +3523,18 @@ class SADAO(
         entity_id_field = id_field(self.entity_cls)
         assert entity_id_field is not None
         assert entity_id_field.attribute_name is not None
-        id_attr = entity_id_field.attribute_name
+        assert entity_id_field.field_name is not None
 
         table = self.database_model_cls.__table__
-        id_col = table.c[id_attr]
+        id_name = query_names(self.database_model_cls).stored_name(
+            entity_id_field.field_name
+        )
+        id_col = table.c[id_name]
 
         order_cols = []
         for key in _order_keys(order_by):
             order_cols.extend(
-                self._order_clauses(table.c[key.lstrip("-")], key.startswith("-"))
+                self._order_clauses(table.c[key.removeprefix("-")], key.startswith("-"))
             )
         if not order_cols:
             order_cols.append(id_col.asc())
@@ -3566,9 +3559,10 @@ class SADAO(
         before_clauses = []
         equal_so_far: list[typing.Any] = []
         for key in keys:
-            name = key.lstrip("-")
+            name = key.removeprefix("-")
             descending = key.startswith("-")
-            left_col, right_col = getattr(left, name), getattr(right, name)
+            left_col = _mapped_attribute(left, name)
+            right_col = _mapped_attribute(right, name)
             before = left_col > right_col if descending else left_col < right_col
             if table.c[name].nullable:
                 if descending:
@@ -3594,10 +3588,9 @@ class SADAO(
         # Through the provider's exact lookup, so the comparison is as
         # case-sensitive as a ``Q`` filter (MSSQL's default collation is not).
         clauses = []
-        for column in hold_back.group_by:
-            name, lookup_name = split_lookup_key(column)
+        for stored in hold_back.group_by:
             lookup = _sql_lookup(
-                self.provider, lookup_name, name, getattr(row, column), other
+                self.provider, "exact", stored, _mapped_attribute(row, stored), other
             )
             clauses.append(lookup.as_expression())
         clauses.append(self._build_filters(hold_back.applies, row))
@@ -3630,8 +3623,10 @@ class SADAO(
         earlier = orm.aliased(model, name="hold_back_earlier")
         entity_id_field = id_field(self.entity_cls)
         assert entity_id_field is not None
-        assert entity_id_field.attribute_name is not None
-        claim_order = _order_keys(order_by) or [entity_id_field.attribute_name]
+        assert entity_id_field.field_name is not None
+        claim_order = _order_keys(order_by) or [
+            query_names(model).stored_name(entity_id_field.field_name)
+        ]
         return (
             select(1)
             .select_from(earlier)
@@ -3697,6 +3692,10 @@ class SADAO(
         Only PostgreSQL has both constructs. Only ``PostgresqlDatabase``
         declares ``NATIVE_CLAIM``, and every other dialect takes the portable
         claim. ADR-0013 shows the statement.
+
+        Inside a Unit of Work, the statement and the load of its rows run in a
+        savepoint. A row that an entity refuses then leaves every row unchanged
+        when the caller catches the error and commits.
         """
         table, id_col, inner = self._bounded_id_select(criteria, limit, order_by)
         inner = inner.with_for_update(skip_locked=True, of=table)
@@ -3724,7 +3723,7 @@ class SADAO(
                     self._same_group(hold_back, model, outside),
                     self._build_filters(hold_back.holds, outside),
                     self._sorts_before(outside, model, hold_back.order),
-                    getattr(outside, id_col.name).not_in(candidate_ids),
+                    _mapped_attribute(outside, id_col.name).not_in(candidate_ids),
                 )
                 .exists()
             )
@@ -3739,28 +3738,34 @@ class SADAO(
         stmt = update(table).where(claimable).values(**values).returning(table)
 
         conn = typing.cast(Session, session)
+        # A Unit of Work holds the scoped registry. The DAO rolls a standalone
+        # session back on an error, so that claim stays one statement.
+        in_uow = isinstance(session, orm.scoped_session)
+        if in_uow:
+            self._prepare_savepoint(conn)
         try:
-            # Core ``Row`` objects support attribute access by column name,
-            # which is what ``to_entity`` (via ``getattr``) expects.
-            rows = list(conn.execute(stmt).all())
+            with conn.begin_nested() if in_uow else contextlib.nullcontext():
+                rows = list(conn.execute(stmt).all())
 
-            # ``RETURNING`` does not preserve the inner ``ORDER BY`` used to
-            # select the top-N rows, so restore the requested order here.
-            # Stable sorts from the last key to the first apply each key in its
-            # own direction. The sort reads the column values, not the
-            # entity's: an ``Auto`` id on an integer column is a ``str`` on the
-            # entity, and ``"10"`` sorts before ``"2"``.
-            for key in reversed(_order_keys(order_by)):
-                rows.sort(
-                    key=functools.partial(_null_aware_sort_key, key.lstrip("-")),
-                    reverse=key.startswith("-"),
-                )
+                # ``RETURNING`` does not preserve the inner ``ORDER BY`` used to
+                # select the top-N rows, so restore the requested order here.
+                # Stable sorts from the last key to the first apply each key in its
+                # own direction. The sort reads the column values, not the
+                # entity's: an ``Auto`` id on an integer column is a ``str`` on the
+                # entity, and ``"10"`` sorts before ``"2"``.
+                for key in reversed(_order_keys(order_by)):
+                    rows.sort(
+                        key=functools.partial(
+                            _null_aware_sort_key, key.removeprefix("-")
+                        ),
+                        reverse=key.startswith("-"),
+                    )
 
-            claimed = []
-            for row in rows:
-                entity = self.database_model_cls.to_entity(row)
-                entity.state_.mark_retrieved()
-                claimed.append(entity)
+                claimed = []
+                for row in rows:
+                    entity = self.database_model_cls.to_entity(row)
+                    entity.state_.mark_retrieved()
+                    claimed.append(entity)
         except DatabaseError:
             logger.exception("repository.sqlalchemy.claim_atomically_failed")
             raise
@@ -5048,7 +5053,7 @@ class DefaultLookup(LookupPort):
     """The base SQLAlchemy lookup, which compares a model column with a value.
 
     Args:
-        source: The column name, the left side of the comparison.
+        source: The stored column name, the left side of the comparison.
         target: The value, the right side of the comparison.
         database_model_cls: The model whose column ``source`` names.
     """
@@ -5065,8 +5070,15 @@ class DefaultLookup(LookupPort):
 
     def process_source(self) -> typing.Any:
         """Return the model column ``source`` names."""
-        source_col = getattr(self.database_model_cls, self.source)
-        return source_col
+        return self._column()
+
+    def _column(self) -> typing.Any:
+        return _mapped_attribute(self.database_model_cls, self.source)
+
+    def _shown_name(self) -> str:
+        """Return the domain name of the source column, for an error message."""
+        name = _query_name(self.database_model_cls, self.source)
+        return str(self.source) if name is None else name.key
 
     def process_target(self) -> typing.Any:
         """Return the right side of the comparison.
@@ -5077,9 +5089,9 @@ class DefaultLookup(LookupPort):
         hyphenated string.
         """
         if isinstance(self.target, F):
-            return getattr(self.database_model_cls, self.target.name)
+            return _mapped_attribute(self.database_model_cls, self.target.name)
         return _bind_value_for(
-            getattr(self.database_model_cls, self.source),
+            self._column(),
             self.target,
             _dialect_of(self.database_model_cls),
         )
@@ -5087,14 +5099,14 @@ class DefaultLookup(LookupPort):
     def _source_type(self) -> typing.Any:
         """Return the type the source column has on the model's database."""
         return _database_type(
-            getattr(self.database_model_cls, self.source).type,
+            self._column().type,
             _dialect_of(self.database_model_cls),
         )
 
     def _source_holds_collection(self) -> bool:
         """Return whether the source column is an array or JSON column."""
         return _holds_collection(
-            getattr(self.database_model_cls, self.source),
+            self._column(),
             _dialect_of(self.database_model_cls),
         )
 
@@ -5108,7 +5120,7 @@ class DefaultLookup(LookupPort):
         source_type = self._source_type()
         if not isinstance(source_type, sa_types.JSON) or source_type.none_as_null:
             return condition
-        column = getattr(self.database_model_cls, self.source)
+        column = self._column()
         holds_json_null = column == _ServerJSON(None, column)
         return or_(condition, and_(holds_json_null, _unknown()))
 
@@ -5124,16 +5136,16 @@ class DefaultLookup(LookupPort):
         text, SQL Server included. An element lookup on that text would match a
         substring or fail, so it is refused.
         """
-        model_cls = typing.cast(type[BaseDatabaseModel], self.database_model_cls)
-        field_obj = attributes(model_cls.meta_.part_of).get(self.source)
+        name = _query_name(self.database_model_cls, self.source)
+        field_obj: typing.Any = None if name is None else name.field
         if isinstance(field_obj, _ShadowField):
             field_obj = field_obj.field_obj
-        column = getattr(model_cls, self.source)
+        column = self._column()
         if is_list_or_set_field(field_obj) and not isinstance(
             column.type, sa_types.ARRAY
         ):
             raise NotImplementedError(
-                f"Lookup `{self.lookup_name}` on `{self.source}` is not supported: "
+                f"Lookup `{self.lookup_name}` on `{self._shown_name()}` is not supported: "
                 f"this database stores a list or set field as JSON and cannot "
                 f"filter it by item. Use the memory, PostgreSQL or Elasticsearch "
                 f"adapter to filter by item."
@@ -5260,7 +5272,7 @@ class In(DefaultLookup):
     def as_expression(self) -> typing.Any:
         if not self._source_holds_collection():
             return super().as_expression()
-        column = getattr(self.database_model_cls, self.source)
+        column = self._column()
         values = self.process_target()
         condition = (
             self._matches_a_value(values) if values else _matches_no_value(column)
@@ -5456,8 +5468,8 @@ def _refuse_json_equality(lookup: DefaultLookup) -> None:
         column_type, psql.JSONB
     ):
         raise NotImplementedError(
-            f"Lookup `{lookup.lookup_name}` on `{lookup.source}` is not supported: "
-            f"PostgreSQL stores `{lookup.source}` as `JSON`, which has no equality "
+            f"Lookup `{lookup.lookup_name}` on `{lookup._shown_name()}` is not supported: "
+            f"PostgreSQL stores `{lookup._shown_name()}` as `JSON`, which has no equality "
             f"operator."
         )
 
@@ -5494,8 +5506,9 @@ class MSSQLStringLookupMixin:
         # This mixin is only ever combined with ``DefaultLookup`` subclasses (see
         # the ``MSSQL*`` lookups below), which supply these attributes at
         # runtime. Declared here so the mixin's own methods type-check.
-        source: typing.Any
         database_model_cls: type[DatabaseModelPort] | None
+
+        def _column(self) -> typing.Any: ...
 
     def _is_string_type(self, column: typing.Any) -> bool:
         """Return whether ``column`` has a string type, ``MSSQLJSON`` included."""
@@ -5526,7 +5539,7 @@ class MSSQLStringLookupMixin:
 
     def process_source(self) -> typing.Any:
         """Return the source column, with a case-sensitive collation on strings."""
-        source_col = getattr(self.database_model_cls, self.source)
+        source_col = self._column()
 
         if self._is_string_type(source_col):
             return source_col.collate("Latin1_General_CS_AS")
@@ -5554,7 +5567,7 @@ class MSSQLIn(MSSQLStringLookupMixin, In):
     @override
     def process_source(self) -> typing.Any:
         """Return the source column, with a case-sensitive collation on JSON text."""
-        source_col = getattr(self.database_model_cls, self.source)
+        source_col = self._column()
         if isinstance(self._source_type(), MSSQLJSON):
             return super().process_source()
         return source_col

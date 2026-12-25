@@ -25,9 +25,12 @@ class TestFilterPaths:
 
     def test_unmapped_sort_field_retries_without_the_sort(self, dao, caplog):
         with caplog.at_level(logging.WARNING):
-            result = dao.fetch(Q(age__gte=10), order_by=["nonexistent"])
+            with dao.session_scope() as session:
+                result = dao._adapter.filter(
+                    session, Q(age__gte=10), order_by=["nonexistent"]
+                )
 
-        assert sorted(item.first_name for item in result.items) == [
+        assert sorted(item["first_name"] for item in result.items) == [
             "Aramis",
             "Athos",
             "Porthos",
@@ -38,7 +41,14 @@ class TestFilterPaths:
         # From offset 1, a None limit asks for documents 1 to 10001, past
         # Elasticsearch's default result window of 10000, so the retry fails.
         with pytest.raises(DatabaseError, match="Result window is too large"):
-            dao.fetch(Q(age__gte=10), offset=1, limit=None, order_by=["nonexistent"])
+            with dao.session_scope() as session:
+                dao._adapter.filter(
+                    session,
+                    Q(age__gte=10),
+                    offset=1,
+                    limit=None,
+                    order_by=["nonexistent"],
+                )
 
     def test_or_of_plain_criteria_matches_either_criterion(self, dao):
         result = dao.fetch(Q(first_name="Athos") | Q(age=50))

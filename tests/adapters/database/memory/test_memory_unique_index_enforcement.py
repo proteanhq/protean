@@ -54,9 +54,19 @@ class Balance(ValueObject):
 
 class AccountWithUniqueBalance(
     Aggregate,
-    indexes=[Index("balance_currency", "balance_amount", unique=True)],
+    indexes=[Index("balance__currency", "balance__amount", unique=True)],
 ):
     balance = ValueObjectField(Balance)
+
+
+class AccountWithUniqueCurrency(
+    Aggregate, indexes=[Index("balance__currency", unique=True)]
+):
+    balance: ValueObjectField(Balance)
+
+
+class AccountWithUniqueLevel(Aggregate, indexes=[Index("level__in", unique=True)]):
+    level__in: Integer()
 
 
 class AccountWithRawIndex(Aggregate, indexes=[Index("email", unique=True)]):
@@ -212,12 +222,7 @@ def test_unique_index_resolves_referenced_as_attribute(test_domain):
 
 
 def test_composite_unique_index_over_value_object_attributes(test_domain):
-    """Index fields that are value-object shadow attributes resolve correctly.
-
-    The declared index names the stored attributes (`balance_currency`,
-    `balance_amount`), which are not in `fields()` — exercising the
-    `_storage_key` attribute-name fallback.
-    """
+    """A unique index over two paths into a value object refuses a second equal pair."""
     test_domain.register(Balance)
     test_domain.register(AccountWithUniqueBalance)
 
@@ -229,6 +234,40 @@ def test_composite_unique_index_over_value_object_attributes(test_domain):
 
     with pytest.raises(ValidationError):
         dao.save(AccountWithUniqueBalance(balance=Balance(currency="USD", amount=100)))
+
+
+def test_a_unique_index_over_one_path_names_the_path_in_its_message(test_domain):
+    test_domain.register(AccountWithUniqueCurrency)
+
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(AccountWithUniqueCurrency)
+
+    repo.add(AccountWithUniqueCurrency(balance=Balance(currency="USD", amount=1)))
+    with pytest.raises(ValidationError) as err:
+        repo.add(AccountWithUniqueCurrency(balance=Balance(currency="USD", amount=2)))
+
+    assert err.value.messages == {
+        "balance_currency": [
+            (
+                "AccountWithUniqueCurrency with (balance__currency) ('USD') is "
+                "already present."
+            )
+        ]
+    }
+
+
+def test_a_unique_index_over_a_field_with_two_underscores_keys_the_error_by_its_name(
+    test_domain,
+):
+    test_domain.register(AccountWithUniqueLevel)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(AccountWithUniqueLevel)
+
+    repo.add(AccountWithUniqueLevel(level__in=1))
+    with pytest.raises(ValidationError) as err:
+        repo.add(AccountWithUniqueLevel(level__in=1))
+
+    assert list(err.value.messages) == ["level__in"]
 
 
 def test_raw_index_is_skipped(test_domain):

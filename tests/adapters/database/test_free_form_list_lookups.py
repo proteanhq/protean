@@ -204,12 +204,12 @@ class TestEveryEntryPointRefuses:
         with pytest.raises(NotImplementedError, match="Lookup `any` on `history`"):
             repo.query.filter(Q(["history__any", "a"]))
 
-    def test_positional_q_by_attribute_name(self, domain):
+    def test_a_field_with_a_stored_name_of_its_own(self, domain):
         repo = domain.repository_for(Archive)
         repo.add(Archive(name="first", entries=["a"]))
 
-        with pytest.raises(NotImplementedError, match="Lookup `any` on `entry_list`"):
-            repo.query.filter(Q(entry_list__any="a"))
+        with pytest.raises(NotImplementedError, match="Lookup `any` on `entries`"):
+            repo.query.filter(Q(entries__any="a"))
 
 
 @pytest.mark.parametrize("domain", ["memory"], indirect=True)
@@ -238,17 +238,17 @@ def test_element_lookup_on_value_object_free_form_list_raises(domain, lookup):
     query = domain.repository_for(Shelf).query
 
     with pytest.raises(
-        NotImplementedError, match=f"Lookup `{lookup}` on `labels_tags` is not"
+        NotImplementedError, match=f"Lookup `{lookup}` on `labels__tags` is not"
     ):
-        query.filter(**{f"labels_tags__{lookup}": "a"})
+        query.filter(**{f"labels__tags__{lookup}": "a"})
 
 
 @pytest.mark.parametrize("domain", ["memory"], indirect=True)
 def test_value_object_free_form_list_refuses_in_a_q(domain):
     query = domain.repository_for(Shelf).query
 
-    with pytest.raises(NotImplementedError, match="Lookup `any` on `labels_tags`"):
-        query.filter(~Q(labels_tags__any="a"))
+    with pytest.raises(NotImplementedError, match="Lookup `any` on `labels__tags`"):
+        query.filter(~Q(labels__tags__any="a"))
 
 
 @pytest.mark.parametrize(
@@ -283,8 +283,6 @@ class TestOtherLookupsOnFreeFormListPass:
         items = repo.query.filter(rows__isnull=True).all().items
         assert _names(items) == ["first", "second"]
 
-    def test_positional_q_with_unknown_name_keeps_its_error(self, repo):
-        query = repo.query.filter(Q(unknown__any="a"))
-
-        with pytest.raises(KeyError, match="unknown"):
-            query.all()
+    def test_positional_q_with_unknown_name_raises(self, repo):
+        with pytest.raises(KeyError, match="`unknown` is not a field on `Ledger`"):
+            repo.query.filter(Q(unknown__any="a"))

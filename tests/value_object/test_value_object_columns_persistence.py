@@ -116,7 +116,7 @@ class TestRoundTrip:
         repo.add(Order(**{field_name: Address(city="Pune")}))
         repo.add(Order(**{field_name: Address(city="Delhi")}))
 
-        results = repo.query.filter(**{f"{field_name}_city": "Pune"}).all()
+        results = repo.query.filter(**{f"{field_name}__city": "Pune"}).all()
 
         assert [getattr(order, field_name).city for order in results] == ["Pune"]
 
@@ -125,7 +125,7 @@ class TestRoundTrip:
         repo.add(Order(postcode=Postcode(code="411001")))
         repo.add(Order(postcode=Postcode(code="110001")))
 
-        results = repo.query.filter(pin="411001").all()
+        results = repo.query.filter(postcode__code="411001").all()
 
         assert [order.postcode for order in results] == [Postcode(code="411001")]
 

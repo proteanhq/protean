@@ -9,6 +9,7 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Auto, HasMany, Identifier, Reference, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
+from protean.utils.query import Q
 from protean.utils.reflection import fields
 
 
@@ -627,6 +628,41 @@ class TestExtraLinks:
         del worker.backup_id
 
         assert worker.person is None
+
+    def test_a_claim_that_changes_an_extra_link_reads_the_new_parent(self, test_domain):
+        parents = []
+        stored = []
+
+        @test_domain.aggregate
+        class Person(Aggregate):
+            lead: "Worker | None" = field(default=None, via="lead_id")
+            backup: "Worker | None" = field(default=None, via="backup_id")
+
+        @test_domain.entity(part_of=Person)
+        class Worker(Entity):
+            name: str
+
+            def model_post_init(self, context, /):
+                super().model_post_init(context)
+                # The parent is stored after its child is built.
+                if stored:
+                    parents.append(self.person.id)
+
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Person)
+        other = Person()
+        repo.add(other)
+        person = Person(backup=Worker(name="Ida"))
+        repo.add(person)
+        stored.append(person)
+
+        (claimed,) = test_domain.repository_for(Worker)._dao.claim(
+            Q(name="Ida"), {"backup_id": other.id}, limit=1
+        )
+
+        # The load cached the old parent before the claim changed the link.
+        assert parents[0] == person.id
+        assert claimed.person.id == other.id
 
     def test_changing_an_extra_link_reads_the_new_parent(self, test_domain, person_cls):
         repo = test_domain.repository_for(person_cls)

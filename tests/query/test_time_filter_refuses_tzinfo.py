@@ -57,6 +57,7 @@ class Desk(CheckedMixin, Aggregate):
     notes: dict[str, Any] | None = None
     aliased = List(content_type=ClockTime)
     nested = List(content_type=List(content_type=time))
+    grid = List(content_type=List(content_type=int))
 
 
 @pytest.fixture(autouse=True)
@@ -154,7 +155,7 @@ class TestFilterRefusesAnAwareTime:
         refused("closes", lambda: dao.query.filter(closes=paris))
 
     def test_a_value_object_column_is_named(self, dao):
-        refused("window_opens", lambda: dao.query.filter(window_opens__lt=AWARE))
+        refused("window__opens", lambda: dao.query.filter(window__opens__lt=AWARE))
 
     @pytest.mark.parametrize("lookup", ["any", "overlap", "contains"])
     def test_a_list_lookup(self, dao, lookup):
@@ -241,8 +242,8 @@ class TestWritesRefuseAnAwareTime:
             ("aliased", [AWARE], MESSAGE),
             ("nested", [[AWARE]], MESSAGE),
             ("named", {"mon": AWARE}, MESSAGE),
-            ("window_opens", AWARE, MESSAGE),
-            ("window_opens", "09:00:00Z", MESSAGE),
+            ("window__opens", AWARE, MESSAGE),
+            ("window__opens", "09:00:00Z", MESSAGE),
             # The value does not have the shape of the field.
             ("breaks", AWARE, MESSAGE),
             ("breaks", "09:00:00Z", MESSAGE),
@@ -305,10 +306,10 @@ class TestOtherValuesPass:
             ({"opens__lte": time(8)}, {"early"}),
             ({"opens__in": [time(8), time(10)]}, {"early", "late"}),
             ({"closes": time(18)}, {"late"}),
-            ({"window_opens": NINE}, {"late"}),
+            ({"window__opens": NINE}, {"late"}),
             ({"breaks__any": time(12)}, {"early"}),
             ({"breaks__contains": [time(10)]}, {"early"}),
-            ({"opens": F("window_opens")}, {"early"}),
+            ({"opens": F("window__opens")}, {"early"}),
         ],
     )
     def test_a_filter_matches(self, dao, condition, matched):
@@ -375,6 +376,28 @@ class TestOtherValuesPass:
         assert [desk.breaks for desk in dao.query.filter(both).all().items] == [
             [NINE, time(10)]
         ] * 2
+
+    @pytest.mark.parametrize(
+        ("name", "value", "held"),
+        [
+            ("nested", lambda: [iter([NINE])], [[NINE]]),
+            ("nested", lambda: iter([iter([NINE])]), [[NINE]]),
+            ("nested", lambda: (iter([NINE]),), [[NINE]]),
+            ("notes", lambda: {"at": iter(["a", "b"])}, {"at": ["a", "b"]}),
+            ("notes", lambda: {"at": {"in": iter([1])}}, {"at": {"in": [1]}}),
+            ("grid", lambda: [iter([1, 2])], [[1, 2]]),
+        ],
+    )
+    def test_a_claim_with_a_nested_iterator_writes_what_it_returns(
+        self, dao, name, value, held
+    ):
+        both = Q(name__in=["early", "late"])
+
+        claimed = dao.claim(both, {name: value()}, limit=2)
+
+        assert [getattr(desk, name) for desk in claimed] == [held] * 2
+        stored = dao.query.filter(both).all().items
+        assert [getattr(desk, name) for desk in stored] == [held] * 2
 
     def test_a_filter_on_a_dict_of_any_value(self, dao):
         assert names(dao.query.filter(notes={"at": AWARE})) == set()

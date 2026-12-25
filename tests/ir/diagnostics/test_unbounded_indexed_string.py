@@ -86,7 +86,7 @@ class Meta(ValueObject):
     note = Text()
 
 
-class Location(Aggregate, indexes=[Index("meta_note")]):
+class Location(Aggregate, indexes=[Index("meta__note")]):
     meta = ValueObjectField(Meta)
     name = String(max_length=50)
 

@@ -111,7 +111,7 @@ class TestIndexValidation:
         domain.register(Outbox)
 
         with pytest.raises(
-            IncorrectUsageError, match=r"unknown field\(s\) \['priority'\]"
+            IncorrectUsageError, match="`priority` is not a field on `Outbox`"
         ):
             domain.init(traverse=False)
 
