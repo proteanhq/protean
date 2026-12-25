@@ -665,14 +665,15 @@ aggregates.
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
 `dict[str, T]` field in the same form. The constructor reads each form back,
-so `Order(**order.to_dict())` rebuilds equal field values, with two exceptions:
+so `Order(**order.to_dict())` rebuilds equal field values. The
+constructor refuses the text that `to_dict()` writes for these values:
 
 - **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that
-  [skips the `time` checks](#time-and-timedelta) can hold it. `to_dict()` writes
-  the seconds, and the constructor refuses that text.
+  [skips the `time` checks](#time-and-timedelta) can hold it.
 - **An item of a `List()` whose `content_type` is a `Date` or `Decimal` with
-  `choices`:** `to_dict()` writes the item as text, and the constructor
-  [refuses that text](./arguments.md#choices).
+  `choices`:** see [`choices`](./arguments.md#choices).
+- **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an
+  Enum whose values are dates gives such a field.
 
 | Python type | JSON form | Example |
 |---|---|---|
