@@ -15,6 +15,7 @@ import types
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any, NoReturn
 
 import pytest
 import structlog
@@ -30,6 +31,7 @@ from protean import (
     current_domain,
     handle,
 )
+from protean.core.repository import BaseRepository
 from protean.fields import String
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -106,6 +108,27 @@ def load_example(path: str, root: Path = DOCS_SRC) -> types.ModuleType:
 # The names ``load_example`` gave its modules. A module loaded from a folder
 # outside ``DOCS_SRC``, such as a test's ``tmp_path``, is an example too.
 _loaded_names: set[str] = set()
+
+
+def fail_repository_loads(
+    monkeypatch: pytest.MonkeyPatch, repository: BaseRepository
+) -> None:
+    """Make ``get`` on the DAO class of ``repository`` raise ``ConnectionError``.
+
+    ``repository_for()`` returns a new repository on each call, so the patch
+    goes on the DAO class, and every repository that uses that class fails.
+    """
+
+    def get(self: object, identifier: object) -> NoReturn:
+        raise ConnectionError("database unavailable")
+
+    monkeypatch.setattr(type(repository._dao), "get", get)
+
+
+def latest_fact_event(domain: Domain, aggregate_cls: type, identifier: str) -> Any:
+    """Return the last event in the fact stream of one aggregate."""
+    stream = f"{aggregate_cls.meta_.stream_category}-fact-{identifier}"
+    return domain.event_store.read(stream)[-1].to_domain_object()
 
 
 def table_defaults(page: str, marker: str) -> dict[str, object]:

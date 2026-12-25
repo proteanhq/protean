@@ -34,6 +34,8 @@ from tests.docs.support import (
     _text,
     added_example_modules,
     close_examples,
+    fail_repository_loads,
+    latest_fact_event,
     load_example,
     outcome_counts,
     run_example_tests,
@@ -1243,6 +1245,17 @@ class TestTutorialCh15(_TutorialBase):
             assert report.price == 9.99
             assert report.isbn == ""
 
+    def test_report_handler_lets_a_load_failure_propagate(self, monkeypatch):
+        domain = ch15.domain
+        with domain.domain_context():
+            book = ch15.Book(title="Dune", author="Frank Herbert")
+            domain.repository_for(ch15.Book).add(book)
+            fact = latest_fact_event(domain, ch15.Book, book.id)
+            fail_repository_loads(monkeypatch, domain.repository_for(ch15.BookReport))
+
+            with pytest.raises(ConnectionError, match="database unavailable"):
+                ch15.BookReportHandler().on_book_fact(fact)
+
     def test_report_has_no_price_for_a_book_without_one(self):
         domain = ch15.domain
         with domain.domain_context():
@@ -1796,6 +1809,36 @@ class TestTutorialCh21(_TutorialBase):
             updated = storefront_repo.get(book.id)
             assert updated.quantity == 25
             assert updated.in_stock is True
+
+    def test_projector_lets_a_load_failure_propagate(self, monkeypatch):
+        domain = ch21.domain
+        with domain.domain_context():
+            storefront = domain.repository_for(ch21.StorefrontView)
+            storefront.add(
+                ch21.StorefrontView(
+                    book_id="b1", title="The Great Gatsby", author="F. Scott Fitzgerald"
+                )
+            )
+            stocked = ch21.InventoryStocked(
+                book_id="b1", title="The Great Gatsby", quantity=25
+            )
+            fail_repository_loads(
+                monkeypatch, domain.repository_for(ch21.StorefrontView)
+            )
+
+            with pytest.raises(ConnectionError, match="database unavailable"):
+                ch21.StorefrontProjector().on_inventory_stocked(stocked)
+
+    def test_projector_skips_stock_for_a_book_not_in_the_storefront(self):
+        domain = ch21.domain
+        with domain.domain_context():
+            stocked = ch21.InventoryStocked(
+                book_id="b1", title="The Great Gatsby", quantity=25
+            )
+
+            ch21.StorefrontProjector().on_inventory_stocked(stocked)
+
+            assert domain.repository_for(ch21.StorefrontView).get_or_none("b1") is None
 
     def test_view_for_storefront(self):
         domain = ch21.domain
