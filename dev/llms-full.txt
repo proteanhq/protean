@@ -79867,7 +79867,7 @@ The `--domain` option uses the same domain discovery mechanism as other Protean 
 - a `register()` call that passes element options, or that sits in its domain's folder
 - a `register_database_model()` call
 - a `Base*` name, such as `BaseAggregate`
-- a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Status`, `List` or `Dict`
+- a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto` or `Identifier`
 
 The command reads the source and imports none of it, so it runs on code that no longer loads.
 
@@ -79941,11 +79941,11 @@ class Order(Aggregate):
 
 The annotation maps `String` and `Text` to `str`, `Integer` to `int`, `Float` to `float`, `Decimal` to `decimal.Decimal`, `Boolean` to `bool`, `Date` to `datetime.date`, and `DateTime` to `datetime.datetime`. `Status(E)` and an Enum passed to `choices=` use the Enum as the annotation. `List()` becomes `list[Any]`, and `Dict()` becomes `dict[str, Any] | list[Any]`. A typed `List` uses its item type. `List(content_type=dict)`, `List(content_type=Dict)`, and `List(content_type=Dict())` become `list[dict[str, Any]]`.
 
-A required field has no default. An optional scalar gets `| None` and a `None` default. An optional `List` or `Dict` gets a `list` or `dict` factory. A call with both `required=True` and a default keeps the default. A required text field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A literal stays a value default. A mutable display, a lambda, a builtin type, a function or class in the module, and a recognized `datetime` or `uuid` callable become factories. A named default counts only when one unconditional module-level statement binds the name and no other module-level, class-body or `global` statement binds it. A named mutable display also needs every read of the name to be a `default=`. An Enum name and a named `indexes` value follow the same binding rule, and the class body must not bind the Enum name. A named `indexes` list or set also needs every read of the name to be an `indexes` value. A default that the source cannot sort stays unchanged, and the fix names both `default=` and `default_factory=`.
+A required field has no default. An optional scalar with no default gets `| None` and a `None` default, unless it is an identifier, an `auto()` field or a `timestamp()` field. An optional `List` or `Dict` gets a `list` or `dict` factory. A call with both `required=True` and a default keeps the default. A required text field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A literal stays a value default. A mutable display, a lambda, a builtin type, a function or class in the module, and a recognized `datetime` or `uuid` callable become factories. A named default counts only when one unconditional module-level statement binds the name and no other module-level, class-body or `global` statement binds it. A named mutable display also needs every read of the name to be a `default=`. An Enum name and a named `indexes` value follow the same binding rule, and the class body must not bind the Enum name. A named `indexes` list or set also needs every read of the name to be an `indexes` value. A default that the source cannot sort stays unchanged, and the fix names both `default=` and `default_factory=`.
 
 Positional arguments become their parameter names. Other options keep their source order, and the default or factory comes last. A tuple of `choices` becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid` to `type` and `invalid_choice` to `choices`. An optional text field with no `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`, or the `str` factory.
 
-The pass adds `field` from `protean.fields` only when a statement needs it. It reuses an existing import of the same function, including an alias. It removes each field-function import that has no use left and that `__all__` does not export. Standard types reuse the module's unconditional `datetime`, `decimal`, and `typing` bindings that no module-level or class-body name rebinds, or the pass adds the needed import. Comments and line endings outside a rewritten statement stay as they were.
+The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a statement needs it. It reuses an existing import of the same function, including an alias. It removes each field-function import that has no use left and that `__all__` does not export. Standard types reuse the module's unconditional `datetime`, `decimal`, `typing` and `uuid` bindings that no module-level or class-body name rebinds, or the pass adds the needed import. Comments and line endings outside a rewritten statement stay as they were.
 
 `OLD_FIELD_FUNCTION` shows the exact new statement. The pass leaves the call unchanged and explains the manual fix in these cases:
 
@@ -79953,17 +79953,105 @@ The pass adds `field` from `protean.fields` only when a statement needs it. It r
 - The statement holds more than one field call.
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an argument, or declares both `default=` and a non-`None` `default_factory=`.
-- The call uses `identifier`, `auto_now`, `auto_now_add`, or `referenced_as`.
-- The call uses an option that `field()` does not declare, or its `required` value is not one of the constants `True`, `False` and `None`.
+- The call uses `referenced_as`.
+- The call uses an option that `field()` does not declare. The rules in [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and `identity_function` on `Auto`.
+- The `required` value is not one of the constants `True`, `False` and `None`.
 - A `List` call declares `Status` as its item type. The call needs a shared field type.
 - Another item type has options or has no supported annotation. A value object, an association, a custom field, or `List(content_type=list)` needs a shared field type.
 - A `Dict` call declares `value_type`. Choose `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
-- A required `String` or `Text` has the default `""`, which the old field refuses. Remove `default=` or `required=True`.
+- A required `String`, `Text` or `Identifier` has the default `""`, which the old field refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a key has no check on the rewritten field.
-- A `String` or `Text` without a maximum has `unique=True`, appears in an `Index`, or has an `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after choosing the length.
-- Another class-body or module-level binding already owns the name the new statement would need for `field()`.
-- The class or module rebinds a builtin name that the new statement needs, such as `str` or `list`.
+- A `String`, a `Text`, or an `Identifier` without `identifier=True` has no maximum, and it has `unique=True`, appears in an `Index`, or has an `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after choosing the length. The same rule covers an `Auto` without `identifier=True` on a `string` domain, which takes `auto(max_length=..., unique=True)`.
+- Another binding in the class body, a function around the class or the module already owns the name the new statement would need for `field()`, `auto()` or `timestamp()`.
+- The class, a function around it or the module rebinds a builtin name that the new statement needs, such as `str` or `list`.
+
+## Identifiers and time roles
+
+The field pass rewrites `Auto` and `Identifier` by the element kind of the class. It reads the kind from a decorator, a call such as `domain.aggregate(Order)` in the same module, or a Protean base class. A class with none of these takes the kind of a base class in the same module.
+
+```
+import datetime
+
+from protean import Aggregate, Command
+from protean.fields import auto, field, timestamp
+
+
+class Order(Aggregate):
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    placed_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id: str = field(identifier=True)
+```
+
+| Old field                                                                      | Class                                                                               | New value                                                   |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `Auto(identifier=True)` or `Identifier(identifier=True)`                       | Aggregate, entity, projection, process manager                                      | `auto(identifier=True)`                                     |
+| `Auto(identifier=True)` or `Identifier(identifier=True)`                       | Command, event, query                                                               | `field(identifier=True)`                                    |
+| `Auto(identifier=True)` or `Identifier(identifier=True)` with its own function | Each of these kinds, except an aggregate, entity or projection on a `string` domain | `field(identifier=True, default_factory=...)`               |
+| `Auto()` with no Enum in `choices`                                             | Every class except a value object                                                   | `auto()`                                                    |
+| `Identifier()`                                                                 | Every class                                                                         | The same as `String()`, on `str`                            |
+| `String`, `Text` or `Integer` with `identifier=True`                           | Every class                                                                         | `field(identifier=True)` with the other options of the call |
+| `DateTime(auto_now_add=True)` or `Date(auto_now_add=True)`                     | Every class                                                                         | `timestamp(on="create")`                                    |
+| `DateTime(auto_now=True)` or `Date(auto_now=True)`                             | Every class                                                                         | `timestamp(on="save")`                                      |
+
+An identifier's own function is a factory in `default=` or `default_factory=`. On a domain with the `function` strategy, `identity_function=` counts too. With another strategy, the pass drops `identity_function=`, because Protean never called it. An `Auto()` without `identifier=True` that sets `identity_function=` stays unchanged on a domain with the `function` strategy.
+
+The pass drops a false `identifier`, `increment`, `auto_now` or `auto_now_add`. It also drops a `default` or `default_factory` beside a time option.
+
+`timestamp()` accepts only `datetime.datetime`. A command, an event, a query and a value object refuse `on="save"`. The rewritten class raises on import in both cases, and the error names the form to write.
+
+On an aggregate or an entity that is not event-sourced, and on a projection without `cache`, an old time field with no default had no value until the first save. The new field takes its value at construction. The command reports no finding for this change.
+
+The command reads `event_sourced` and `cache` from the class statement, a decorator, or a call such as `domain.register(Order, event_sourced=True)` in any module it reads. A value that is not a constant counts as set. So does an option that `**options` can hold. A class does not take these options from its base class.
+
+### Identity settings
+
+The domain's `identity_type` gives the annotation of each rewritten `Auto`, and of each rewritten `Identifier` with `identifier=True`:
+
+| `identity_type` | Annotation  |
+| --------------- | ----------- |
+| `string`        | `str`       |
+| `integer`       | `int`       |
+| `uuid`          | `uuid.UUID` |
+
+The command reads `identity_type` and `identity_strategy` without importing the project. For a module in a domain's folder, it searches for the config file from that folder. For another module, it searches from the module's own folder. The search order is the one [`Domain` uses](https://docs.proteanhq.com/dev/reference/configuration/index.md). With no config file, the defaults apply.
+
+For a module in a domain's folder, a dictionary passed as `Domain(config=...)` replaces the config file, and the defaults fill its missing keys.
+
+A domain owns no folder when it passes `**options` or a `root_path` other than `None` or `__file__`, or when a module calls `init(traverse=False)` on it. Its modules take their settings from a config file, or from the domain whose folder holds them. When no domain's folder holds a module, the command compares the config file with the `config=` of each such domain at or above the module. It skips a domain when a folder that `domain.init()` does not read, or a folder with its own config file, lies between the domain file and the module. The command leaves the identifiers unchanged when the identity settings differ, or when `*args` or `**options` may hold the `config` of such a domain. A `config=` stated beside `**options` is the one the command compares.
+
+When `<path>` is one file and no `pyproject.toml` sits at or above it, the command reads a domain file only from the folder of `<path>` and the folders below. To use a `config=` in another domain file, pass the folder that holds that file.
+
+The section that `PROTEAN_ENV` names applies in a dictionary and in a config file. In a config file, the command replaces `${VAR}` in the two identity values only. When such a variable is unset and has no default, the run stops with an error before it writes a file.
+
+### Identifiers and time fields left unchanged
+
+- The module does not state the element kind of a class with `Auto(identifier=True)` or `Identifier(identifier=True)`.
+- The command cannot read the identity settings. `config=` is not a dictionary with literal identity values, the config file is not valid, a value is not one Protean defines, or the domains of one folder disagree. A domain that owns no folder passes a `config=` whose identity settings differ from the config file, or unpacks `*args` or `**options` that may hold a `config`.
+- `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`, or `field(identifier=True, default_factory=...)` for an identifier.
+- `identity_strategy` or `identity_type` on the call is not a string literal equal to the domain's setting.
+- An identifier has a constant default, a `None` default, or a default the pass cannot sort.
+- An identifier sets `init=False`, and the new form is a `field()` with no factory. Nothing would set its value.
+- `Auto()` without `identifier=True` has a default.
+- `Auto()` without `identifier=True` sets `identity_function` on a domain with the `function` strategy. Write `field(default_factory=...)` with the function.
+- A function makes the `str` value of an `Auto` or `Identifier` with `identifier=True` on an aggregate, an entity or a projection. The function is the identifier's own, or the domain's under the `function` strategy.
+- `identity_function` is a string on a domain with the `function` strategy.
+- A `String` or `Text` with `identifier=True` has no `max_length`, on an aggregate, an entity, a projection or a class of unknown kind. On another kind, the pass leaves the call only when it also has `unique=True`, appears in an `Index`, or has an `indexes` value the pass cannot read.
+- An `Auto`, or an `Identifier` with `identifier=True`, sets an option that the domain's identity type refuses. Every type refuses `precision`, `scale` and `transitions`. `str` and `uuid.UUID` refuse `min_value`, `max_value`, `greater_than` and `less_than`. `int` and `uuid.UUID` refuse `max_length`, `min_length`, `pattern` and `sanitize`.
+- An `Auto`, or an `Identifier` with `identifier=True`, sets `choices` on an `integer` or `uuid` domain.
+- An `Auto` or `Identifier` with `identifier=True` sets `choices` with no `max_length`, on an aggregate, an entity or a projection. Add `max_length=`.
+- An identifier or an `Auto` sets `choices` to an Enum.
+- A `Date`, `DateTime`, `Float`, `Decimal` or `Boolean` sets `identifier=True`. An identifier is `str`, `int` or `uuid.UUID`.
+- A call with `auto_now` or `auto_now_add` sets an option that `timestamp()` refuses: `max_length`, `min_length`, `pattern`, `sanitize`, `min_value`, `max_value`, `greater_than`, `less_than`, `precision`, `scale` or `transitions`.
+- A value object declares `Auto()`, or an `Auto` or `Identifier` with `identifier=True`.
+- A call sets both `auto_now` and `auto_now_add`, or sets one on a field that holds no time.
+- A `List`, `Dict` or `Status` sets `identifier=True`.
+- The value of `identifier`, `increment`, `auto_now` or `auto_now_add` is not one of the constants `True`, `False` and `None`.
 
 ## Where each class gets its domain
 
@@ -80022,11 +80110,18 @@ Behaviour findings follow the left-unchanged lines and precede the summary. The 
 
 `protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line for each old form, then `<n> old form(s) found` or `No old forms found.`. A `SYNTAX_ERROR` line carries the parser's message in place of the fix. An `UNREADABLE_PATH` line carries the operating system's message, and the line of a folder gives the folder with no line number. The count includes each `SYNTAX_ERROR` and `UNREADABLE_PATH` line. With `--domain`, the report of the readiness checks follows. A line never wraps, and a fix that spans lines prints on one line. Under `--format json`, each old form is an entry with `level` set to `warning`, `element` set to `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an `UNREADABLE_PATH` entry holds the operating system's message. The readiness findings follow in the same list. Each behaviour entry follows the `OLD_FIELD_FUNCTION` entry of its statement. The text count excludes behaviour findings, and the JSON list includes them with `level` set to `warning`.
 
-| Behaviour code               | Title                                          | Fix                                                                                                                                                                            |
-| ---------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                          |
-| `FIELD_REFUSES_EMPTY`        | Field now refuses an empty value               | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
-| `FIELD_HOLDS_ENUM_MEMBER`    | Field now holds the Enum member                | Review the member default and each length or sanitize option that the rewrite drops.                                                                                           |
+| Behaviour code               | Title                                                   | Fix                                                                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters          | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                          |
+| `FIELD_REFUSES_EMPTY`        | Field now refuses an empty value                        | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
+| `FIELD_HOLDS_ENUM_MEMBER`    | Field now holds the Enum member                         | Review the member default and each length or sanitize option that the rewrite drops.                                                                                           |
+| `FIELD_NO_LONGER_GENERATED`  | Identifier no longer generates a value                  | Pass the identifier to each new command, event or query.                                                                                                                       |
+| `FIELD_HOLDS_UUID`           | Field now holds a UUID object                           | Check each comparison of the field with text.                                                                                                                                  |
+| `FIELD_HOLDS_INT`            | Field now holds an int                                  | Check each comparison of the field with text.                                                                                                                                  |
+| `FIELD_GENERATOR_CHANGED`    | Field now generates from the domain's identity settings | Review the code that expects a UUID in text form.                                                                                                                              |
+| `FIELD_MAY_HOLD_IDENTITY`    | Field may hold another aggregate's identity             | When it does, annotate the field with that aggregate's identity type.                                                                                                          |
+| `FIELD_TIME_FROM_EVENTS`     | Time field now set from events                          | Remove each time value that code passes to the constructor or assigns outside an `@apply` method.                                                                              |
+| `FIELD_TIME_NOW_FILLED`      | Time field now filled at construction                   | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                             |
 
 When the domain given with `--domain` fails to load, to initialize or to run its checks and the tree holds an old form or a file that does not read or parse, the command prints those lines and a note on stderr, and exits `1`. An old form, or a file Python cannot read or parse, can be the reason the domain fails to load.
 
@@ -80042,6 +80137,13 @@ When the domain given with `--domain` fails to load, to initialize or to run its
 | `FIELD_LENGTH_LIMIT_DROPPED`  | String field loses the limit of 255 characters                         |
 | `FIELD_REFUSES_EMPTY`         | Field now refuses an empty value                                       |
 | `FIELD_HOLDS_ENUM_MEMBER`     | Field now holds the Enum member                                        |
+| `FIELD_NO_LONGER_GENERATED`   | Identifier no longer generates a value                                 |
+| `FIELD_HOLDS_UUID`            | Field now holds a UUID object                                          |
+| `FIELD_HOLDS_INT`             | Field now holds an int                                                 |
+| `FIELD_GENERATOR_CHANGED`     | Field now generates from the domain's identity settings                |
+| `FIELD_MAY_HOLD_IDENTITY`     | Field may hold another aggregate's identity                            |
+| `FIELD_TIME_FROM_EVENTS`      | Time field now set from events                                         |
+| `FIELD_TIME_NOW_FILLED`       | Time field now filled at construction                                  |
 | `SYNTAX_ERROR`                | File that Python cannot parse                                          |
 | `UNREADABLE_PATH`             | File or folder that the command cannot read                            |
 
@@ -87925,6 +88027,8 @@ class Article(Aggregate):
 
 The two flags are mutually exclusive, are only valid on `DateTime`/`Date` fields, and cannot be combined with `required=True` (the value is filled at save time, so the field must be optional). Unlike a construction-time `default=utc_now`, an `auto_now*` field is `None` until the first save. Protean stamps the value on the `repository.add()` → save path. Pass `apply_hooks=False` to the DAO's `save()` to skip the stamp.
 
+[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites both flags as `timestamp()`.
+
 The deprecated `DAO.update()` and `QuerySet.update()` also stamp each aggregate they save, and take `apply_hooks=False`. Both emit `RemovedInProtean020Warning` (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). In their place, load the aggregate, call a behaviour method, and save it with `repository.add()`.
 
 The stamp does not run the aggregate's `@invariant.pre` checks. So you can still save an aggregate after `close()`, even when its pre-invariant rejects changes to a closed aggregate. The `@invariant.post` checks run once after the stamp. If one fails, the save is aborted with a `ValidationError` whose `location` names the stamping and the fields, for example `auto_now stamping of updated_at on Account`.
@@ -88140,6 +88244,8 @@ Identity values are UUIDs by default. You can customize this behavior with `iden
 
 The [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section covers identities in Protean.
 
+[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites `Auto` as `auto()` or `field()`.
+
 ## Identifier
 
 An Identifier. It always holds its value as a string. The `identity_type` configuration attribute does not change that, and `Identifier` takes no `identity_type` argument. On a SQL provider the column type does follow the domain's `identity_type`, so on an `integer` domain the string is stored in an integer column. An `Identifier` with no default then gets a 128-bit integer under the `uuid` strategy, which `Domain.init()` refuses (see [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type)).
@@ -88169,6 +88275,8 @@ Out[2]: {'user_id': '1', 'name': 'John Doe', 'subscribed': False, '_version': -1
 ```
 
 Refer to [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section for more on identities in Protean.
+
+[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites `Identifier` as an annotation, with `auto()` or `field()` where needed.
 
 ## Status
 
@@ -93182,7 +93290,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`protean new` and `protean add` write the class form**               | `protean new` and `protean add` write each element with a base class and class keywords and no domain import. `generate_slice_plan()` called with three arguments raises `TypeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Drop the `domain_var` argument from `generate_slice_plan()` calls. Rename an element that clashes with a name the generated module imports. Files written by earlier releases keep their decorators.                                                                                                                                                                                                                                                                                                                         |
 | **The agent skills and rules teach the class form**                    | Files installed by `protean dx install` or by `protean new` 0.18 still teach the domain decorators. A skill's example file `assets/<stem>.py` is now `assets/<stem>/domain.py`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Run `protean dx refresh`. Claude Code plugin users run `claude plugin marketplace update proteanhq`, then `claude plugin update protean@proteanhq`. Change prompts and scripts that name `assets/<stem>.py`.                                                                                                                                                                                                                                                                                                                 |
 | **`protean upgrade-check` is now `protean upgrade --check`**           | `protean upgrade-check` is removed. `protean upgrade --check <path>` lists old forms as `warning` findings and exits `1`. It runs the readiness checks only with `--domain`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Change scripts and CI jobs to `protean upgrade --check . --domain=my_app`. Pass `--domain` with `--opportunities` or `--pinned-version` too. See the [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md).                                                                                                                                                                                                                                                                           |
-| **`protean upgrade` rewrites field functions**                         | `protean upgrade <path>` rewrites a field function in a class body as an annotation, with `field()` where needed, and reports `OLD_FIELD_FUNCTION` for each.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Review the `FIELD_LENGTH_LIMIT_DROPPED`, `FIELD_REFUSES_EMPTY` and `FIELD_HOLDS_ENUM_MEMBER` findings after a rewrite. Add `field(max_length=...)` to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.                                                                                                                                                                                                                                                                      |
+| **`protean upgrade` rewrites field functions**                         | `protean upgrade <path>` rewrites a field function in a class body as an annotation, with `field()`, `auto()` or `timestamp()` where needed. `protean upgrade --check <path>` reports `OLD_FIELD_FUNCTION` for each.                                                                                                                                                                                                                                                                                                                                                                                                                                               | Review the [behaviour findings](https://docs.proteanhq.com/dev/reference/cli/upgrade/#output), whose codes start with `FIELD_`, after a rewrite. Add `field(max_length=...)` to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.                                                                                                                                                                                                                                            |
 | **`protean new --from-model` drops the `text` and `identifier` types** | A model file that declares a field as `text` or `identifier` makes `protean new --from-model` fail with an error that names the replacement. In `protean.scaffold`, `emit_model` raises `ModelEmitError` on an IR field of kind `text` or `identifier`, and `generate_slice_plan` raises `SliceGeneratorError` on a field of type `Text` or `Identifier`.                                                                                                                                                                                                                                                                                                          | Write `string` in place of `text` and `identifier`. Write `string(key)` for the key field of a projection ([Building from a model](https://docs.proteanhq.com/dev/reference/cli/project/new/#building-from-a-model)).                                                                                                                                                                                                                                                                                                        |
 
 ### Domain model
@@ -93246,7 +93354,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **An identifier declared with `field()` follows the identifier rules**                                  | `field(identifier=True)` raises `IncorrectUsageError` when Protean creates the class for an annotation other than `str`, `int` or `uuid.UUID`, an annotation that accepts `None`, or a `default`. Protean no longer generates its value: constructing the object without it raises `ValidationError`, such as `{'ref': ['is required']}`, and so does `_create_new()`. `auto()`, `Identifier(identifier=True)` and the added `id` still generate a value. `String(identifier=True)` still gets a generated value from `_create_new()`. | Annotate the identifier as `str`, `int` or `uuid.UUID` with no `None`, and remove the `default`. Pass the value, or give the field a `default_factory` that returns a new identity.                                                                                                                                                                                                                                                                                                                                              |
 | **Surrogate `Auto` fields read the identity settings**                                                  | An `Auto()` field without `identifier=True` generates its value from its own identity arguments and the domain's `identity_strategy`, `identity_function` and `identity_type`. The default domain still generates UUID text. A custom strategy, function or type can give another value.                                                                                                                                                                                                                                               | Check code and stored data that depend on the UUID form. Pass an explicit surrogate key when an existing record must keep its value.                                                                                                                                                                                                                                                                                                                                                                                             |
 | **A plain type annotation builds a Protean field**                                                      | A plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`, `time` or `bytes`, or a collection of them, builds a Protean field. A `str` field with no \`                                                                                                                                                                                                                                                                                                                                                       | None`refuses`""`, and an `int`or`float`field refuses`True`and`False\`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| **A rewritten field on a plain mixin becomes a field of the element**                                   | Protean 0.18 builds no field from a field function on a plain mixin, such as `note = String(max_length=5)` on a class that is neither a Protean element nor a Pydantic model. `protean upgrade` rewrites the declaration as an annotation, such as \`note: str                                                                                                                                                                                                                                                                         | None = field(max_length=5, default=None)`, `title: str`for`String(required=True)`or`qty: int = 3`for`Integer(default=3)`. `class Memo(NoteMixin, Aggregate)`then has each field with the mixin's default and options. A field with no default is required, so`Memo()`raises`ValidationError`without it. An identifier that you rewrite by hand as`field(identifier=True)`replaces the added`id\`.                                                                                                                                |
+| **A rewritten field on a plain mixin becomes a field of the element**                                   | Protean 0.18 builds no field from a field function on a plain mixin, such as `note = String(max_length=5)` on a class that is neither a Protean element nor a Pydantic model. `protean upgrade` rewrites the declaration as an annotation, such as \`note: str                                                                                                                                                                                                                                                                         | None = field(max_length=5, default=None)`, `title: str`for`String(required=True)`or`qty: int = 3`for`Integer(default=3)`. `class Memo(NoteMixin, Aggregate)`then has each field with the mixin's default and options.`auto()`and`timestamp()`fields fill their own values. Any other field with no default is required, so`Memo()`raises`ValidationError`without it. A field declared`field(identifier=True)`replaces the added`id\`.                                                                                            |
 | **A field on the element replaces a plain mixin's default**                                             | A plain mixin declares `note: str = "hi"`, and `class Memo(NoteMixin, Aggregate)` declares `note` with a field function such as `String()`. Protean 0.18 gave `Memo().note` the mixin's `"hi"`. The declaration on `Memo`, a field function or a `field()`, now sets the default, so with `note = String()` it is `None`. With `String(required=True)`, or `field()` with no default, `Memo()` raises `ValidationError`.                                                                                                               | To keep the mixin's default, repeat it on the element class, as in `note = String(default="hi")` or `note: str = field(default="hi")`.                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A field annotation outside the legal list raises**                                                    | A field annotation outside the legal field types, such as `dict`, `Any`, `tuple[int, int]`, \`int                                                                                                                                                                                                                                                                                                                                                                                                                                      | str`or`Annotated[int, Field(...)]`, raises `IncorrectUsageError\` when Python creates the class.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **A field that names an entity or an aggregate raises**                                                 | An aggregate, an entity or a process manager raises `IncorrectUsageError` for a field that names an aggregate. A process manager, command, event, value object, projection or query raises it for a field that names an entity or an aggregate. An aggregate or entity builds a child entity field for an entity of the same aggregate. The check reads unions such as \`Customer                                                                                                                                                      | None`, type arguments such as `list[Item]`, `Annotated`, type aliases, and the annotation written beside a `ValueObject(...)`field. A quoted name raises once it resolves, when the class statement runs or at`domain.init()`. On a command, an event, a value object, a projection, a query or a process manager, a `HasOne`, `HasMany`or`Reference\` field raises with the same message form.                                                                                                                                  |
@@ -94110,8 +94218,9 @@ replacement. `Auto()` takes keyword arguments only, so `Auto(True)` raises
 
 ### Change the declaration
 
-`protean upgrade --check` does not report `increment`. Search your source for
-`increment=` to find each declaration.
+`protean upgrade --check` reports each `Auto(increment=True)` in a class body as
+`OLD_FIELD_FUNCTION`. The command leaves the declaration unchanged, so change it
+by hand.
 
 Write a function that returns the next number, and pass it as the
 `default_factory`. The constructor calls the function when it gets no number. A

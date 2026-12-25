@@ -6683,6 +6683,8 @@ save time, so the field must be optional). Unlike a construction-time
 <code>default=utc_now</code>, an <code>auto_now*</code> field is <code>None</code> until the first save.
 Protean stamps the value on the <code>repository.add()</code> → save path. Pass
 <code>apply_hooks=False</code> to the DAO's <code>save()</code> to skip the stamp.</p>
+<p><a href="../../cli/upgrade/#identifiers-and-time-roles"><code>protean upgrade</code></a> rewrites both flags as
+<code>timestamp()</code>.</p>
 <p>The deprecated <code>DAO.update()</code> and <code>QuerySet.update()</code> also stamp each aggregate
 they save, and take <code>apply_hooks=False</code>. Both emit
 <code>RemovedInProtean020Warning</code> (see the
@@ -6992,6 +6994,8 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:
 <p>Identity values are UUIDs by default. You can customize this behavior with
 <code>identity_strategy</code> and <code>identity_type</code> <a href="../../configuration/#identity_strategy">config attributes</a>.</p>
 <p>The <a href="../../domain-elements/identity/">Identity</a> section covers identities in Protean.</p>
+<p><a href="../../cli/upgrade/#identifiers-and-time-roles"><code>protean upgrade</code></a> rewrites <code>Auto</code> as
+<code>auto()</code> or <code>field()</code>.</p>
 <h2 id="identifier">Identifier</h2>
 <p>An Identifier. It always holds its value as a string. The <code>identity_type</code>
 configuration attribute does not change that, and <code>Identifier</code> takes no
@@ -7022,6 +7026,8 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 </span></code></pre></div>
 <p>Refer to <a href="../../domain-elements/identity/">Identity</a> section for more on identities
 in Protean.</p>
+<p><a href="../../cli/upgrade/#identifiers-and-time-roles"><code>protean upgrade</code></a> rewrites <code>Identifier</code> as
+an annotation, with <code>auto()</code> or <code>field()</code> where needed.</p>
 <h2 id="status">Status</h2>
 <p>A status field for modeling aggregate lifecycle states with enforced transitions.
 Requires an Enum class as the first argument. Valid values are the Enum members'

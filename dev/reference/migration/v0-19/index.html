@@ -8463,8 +8463,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-rewrites-field-functions"><code>protean upgrade</code> rewrites field functions</strong></td>
-<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code> where needed, and reports <code>OLD_FIELD_FUNCTION</code> for each.</td>
-<td>Review the <code>FIELD_LENGTH_LIMIT_DROPPED</code>, <code>FIELD_REFUSES_EMPTY</code> and <code>FIELD_HOLDS_ENUM_MEMBER</code> findings after a rewrite. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
+<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. <code>protean upgrade --check &lt;path&gt;</code> reports <code>OLD_FIELD_FUNCTION</code> for each.</td>
+<td>Review the <a href="../../cli/upgrade/#output">behaviour findings</a>, whose codes start with <code>FIELD_</code>, after a rewrite. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
 </tr>
 <tr>
 <td><strong id="protean-new-from-model-drops-the-text-and-identifier-types"><code>protean new --from-model</code> drops the <code>text</code> and <code>identifier</code> types</strong></td>
@@ -8757,7 +8757,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-rewritten-field-on-a-plain-mixin-becomes-a-field-of-the-element">A rewritten field on a plain mixin becomes a field of the element</strong></td>
-<td>Protean 0.18 builds no field from a field function on a plain mixin, such as <code>note = String(max_length=5)</code> on a class that is neither a Protean element nor a Pydantic model. <code>protean upgrade</code> rewrites the declaration as an annotation, such as <code>note: str &#124; None = field(max_length=5, default=None)</code>, <code>title: str</code> for <code>String(required=True)</code> or <code>qty: int = 3</code> for <code>Integer(default=3)</code>. <code>class Memo(NoteMixin, Aggregate)</code> then has each field with the mixin's default and options. A field with no default is required, so <code>Memo()</code> raises <code>ValidationError</code> without it. An identifier that you rewrite by hand as <code>field(identifier=True)</code> replaces the added <code>id</code>.</td>
+<td>Protean 0.18 builds no field from a field function on a plain mixin, such as <code>note = String(max_length=5)</code> on a class that is neither a Protean element nor a Pydantic model. <code>protean upgrade</code> rewrites the declaration as an annotation, such as <code>note: str &#124; None = field(max_length=5, default=None)</code>, <code>title: str</code> for <code>String(required=True)</code> or <code>qty: int = 3</code> for <code>Integer(default=3)</code>. <code>class Memo(NoteMixin, Aggregate)</code> then has each field with the mixin's default and options. <code>auto()</code> and <code>timestamp()</code> fields fill their own values. Any other field with no default is required, so <code>Memo()</code> raises <code>ValidationError</code> without it. A field declared <code>field(identifier=True)</code> replaces the added <code>id</code>.</td>
 <td>Delete the declaration from the mixin where the element must not have the field. Where you keep it, add the field's column to the element's table, and pass each required field. See <a href="../../fields/defining-fields/">the rules for a mixin's <code>field()</code></a>.</td>
 </tr>
 <tr>
@@ -10083,8 +10083,9 @@ it gets <code>increment</code>, <code>increment=False</code> included, and the e
 replacement. <code>Auto()</code> takes keyword arguments only, so <code>Auto(True)</code> raises
 <code>TypeError</code>.</p>
 <h3 id="change-the-declaration">Change the declaration</h3>
-<p><code>protean upgrade --check</code> does not report <code>increment</code>. Search your source for
-<code>increment=</code> to find each declaration.</p>
+<p><code>protean upgrade --check</code> reports each <code>Auto(increment=True)</code> in a class body as
+<code>OLD_FIELD_FUNCTION</code>. The command leaves the declaration unchanged, so change it
+by hand.</p>
 <p>Write a function that returns the next number, and pass it as the
 <code>default_factory</code>. The constructor calls the function when it gets no number. A
 sequence number is a field on an aggregate with its own identifier:</p>

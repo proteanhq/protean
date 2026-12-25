@@ -216,6 +216,8 @@ class Article(Aggregate):
 
 The two flags are mutually exclusive, are only valid on `DateTime`/`Date` fields, and cannot be combined with `required=True` (the value is filled at save time, so the field must be optional). Unlike a construction-time `default=utc_now`, an `auto_now*` field is `None` until the first save. Protean stamps the value on the `repository.add()` → save path. Pass `apply_hooks=False` to the DAO's `save()` to skip the stamp.
 
+[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites both flags as `timestamp()`.
+
 The deprecated `DAO.update()` and `QuerySet.update()` also stamp each aggregate they save, and take `apply_hooks=False`. Both emit `RemovedInProtean020Warning` (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). In their place, load the aggregate, call a behaviour method, and save it with `repository.add()`.
 
 The stamp does not run the aggregate's `@invariant.pre` checks. So you can still save an aggregate after `close()`, even when its pre-invariant rejects changes to a closed aggregate. The `@invariant.post` checks run once after the stamp. If one fails, the save is aborted with a `ValidationError` whose `location` names the stamping and the fields, for example `auto_now stamping of updated_at on Account`.
@@ -431,6 +433,8 @@ Identity values are UUIDs by default. You can customize this behavior with `iden
 
 The [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section covers identities in Protean.
 
+[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites `Auto` as `auto()` or `field()`.
+
 ## Identifier
 
 An Identifier. It always holds its value as a string. The `identity_type` configuration attribute does not change that, and `Identifier` takes no `identity_type` argument. On a SQL provider the column type does follow the domain's `identity_type`, so on an `integer` domain the string is stored in an integer column. An `Identifier` with no default then gets a 128-bit integer under the `uuid` strategy, which `Domain.init()` refuses (see [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type)).
@@ -460,6 +464,8 @@ Out[2]: {'user_id': '1', 'name': 'John Doe', 'subscribed': False, '_version': -1
 ```
 
 Refer to [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) section for more on identities in Protean.
+
+[`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/#identifiers-and-time-roles) rewrites `Identifier` as an annotation, with `auto()` or `field()` where needed.
 
 ## Status
 

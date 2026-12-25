@@ -1901,6 +1901,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#identifiers-and-time-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers and time roles
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Identifiers and time roles">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identity-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identity settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#identifiers-and-time-fields-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers and time fields left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6031,6 +6070,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#identifiers-and-time-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers and time roles
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Identifiers and time roles">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identity-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identity settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#identifiers-and-time-fields-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers and time fields left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6254,7 +6332,8 @@
 <li>a <code>register_database_model()</code> call</li>
 <li>a <code>Base*</code> name, such as <code>BaseAggregate</code></li>
 <li>a field declared with <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
-  <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Status</code>, <code>List</code> or <code>Dict</code></li>
+  <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Status</code>, <code>List</code>, <code>Dict</code>, <code>Auto</code> or
+  <code>Identifier</code></li>
 </ul>
 <p>The command reads the source and imports none of it, so it runs on code that
 no longer loads.</p>
@@ -6404,8 +6483,9 @@ passed to <code>choices=</code> use the Enum as the annotation. <code>List()</co
 <code>list[Any]</code>, and <code>Dict()</code> becomes <code>dict[str, Any] | list[Any]</code>. A typed <code>List</code>
 uses its item type. <code>List(content_type=dict)</code>, <code>List(content_type=Dict)</code>, and
 <code>List(content_type=Dict())</code> become <code>list[dict[str, Any]]</code>.</p>
-<p>A required field has no default. An optional scalar gets <code>| None</code> and a <code>None</code>
-default. An optional <code>List</code> or <code>Dict</code> gets a <code>list</code> or <code>dict</code> factory. A call
+<p>A required field has no default. An optional scalar with no default gets
+<code>| None</code> and a <code>None</code> default, unless it is an identifier, an <code>auto()</code> field or a
+<code>timestamp()</code> field. An optional <code>List</code> or <code>Dict</code> gets a <code>list</code> or <code>dict</code> factory. A call
 with both <code>required=True</code> and a default keeps the default. A required text
 field with a <code>None</code> default gets <code>min_length=1</code>, so it keeps refusing <code>""</code>. A
 literal stays a value default. A mutable display, a lambda, a builtin type, a function or class
@@ -6424,13 +6504,13 @@ becomes a list. <code>pickled</code> on <code>List</code> goes away. <code>error
 to <code>type</code> and <code>invalid_choice</code> to <code>choices</code>. An optional text field with no
 <code>min_length</code> gets <code>min_length=0</code> when its default is <code>""</code>, a module constant that holds <code>""</code>,
 or the <code>str</code> factory.</p>
-<p>The pass adds <code>field</code> from <code>protean.fields</code> only when a statement needs it. It
-reuses an existing import of the same function, including an alias. It removes
-each field-function import that has no use left and that <code>__all__</code> does not
-export. Standard types reuse
-the module's unconditional <code>datetime</code>, <code>decimal</code>, and <code>typing</code> bindings that no
-module-level or class-body name rebinds, or the pass adds the needed import. Comments and line endings outside a rewritten statement stay as
-they were.</p>
+<p>The pass adds <code>field</code>, <code>auto</code> or <code>timestamp</code> from <code>protean.fields</code> only when a
+statement needs it. It reuses an existing import of the same function, including
+an alias. It removes each field-function import that has no use left and that
+<code>__all__</code> does not export. Standard types reuse the module's unconditional
+<code>datetime</code>, <code>decimal</code>, <code>typing</code> and <code>uuid</code> bindings that no module-level or
+class-body name rebinds, or the pass adds the needed import. Comments and line
+endings outside a rewritten statement stay as they were.</p>
 <p><code>OLD_FIELD_FUNCTION</code> shows the exact new statement. The pass leaves the call
 unchanged and explains the manual fix in these cases:</p>
 <ul>
@@ -6440,9 +6520,12 @@ unchanged and explains the manual fix in these cases:</p>
 <li>A conditional import binds the field function.</li>
 <li>The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both <code>default=</code> and a non-<code>None</code> <code>default_factory=</code>.</li>
-<li>The call uses <code>identifier</code>, <code>auto_now</code>, <code>auto_now_add</code>, or <code>referenced_as</code>.</li>
-<li>The call uses an option that <code>field()</code> does not declare, or its <code>required</code>
-  value is not one of the constants <code>True</code>, <code>False</code> and <code>None</code>.</li>
+<li>The call uses <code>referenced_as</code>.</li>
+<li>The call uses an option that <code>field()</code> does not declare. The rules in
+  <a href="#identifiers-and-time-roles">Identifiers and time roles</a> cover <code>auto_now</code> and
+  <code>auto_now_add</code>, and cover <code>increment</code>, <code>identity_strategy</code>, <code>identity_type</code> and
+  <code>identity_function</code> on <code>Auto</code>.</li>
+<li>The <code>required</code> value is not one of the constants <code>True</code>, <code>False</code> and <code>None</code>.</li>
 <li>A <code>List</code> call declares <code>Status</code> as its item type. The call needs a shared
   field type.</li>
 <li>Another item type has options or has no supported annotation. A value
@@ -6451,17 +6534,211 @@ unchanged and explains the manual fix in these cases:</p>
 <li>A <code>Dict</code> call declares <code>value_type</code>. Choose <code>dict[str, Any]</code> or a shared
   value-object type by hand.</li>
 <li>The source cannot resolve an Enum or sort a default.</li>
-<li>A required <code>String</code> or <code>Text</code> has the default <code>""</code>, which the old field
-  refuses. Remove <code>default=</code> or <code>required=True</code>.</li>
+<li>A required <code>String</code>, <code>Text</code> or <code>Identifier</code> has the default <code>""</code>, which the old
+  field refuses. Remove <code>default=</code> or <code>required=True</code>.</li>
 <li><code>error_messages</code> is not a readable dictionary with string-literal keys, or a
   key has no check on the rewritten field.</li>
-<li>A <code>String</code> or <code>Text</code> without a maximum has <code>unique=True</code>, appears in an
-  <code>Index</code>, or has an <code>indexes</code> value the pass cannot read. Add
-  <code>field(max_length=..., unique=True)</code> after choosing the length.</li>
-<li>Another class-body or module-level binding already owns the name the new
-  statement would need for <code>field()</code>.</li>
-<li>The class or module rebinds a builtin name that the new statement needs, such
-  as <code>str</code> or <code>list</code>.</li>
+<li>A <code>String</code>, a <code>Text</code>, or an <code>Identifier</code> without <code>identifier=True</code> has no
+  maximum, and it has <code>unique=True</code>, appears in an <code>Index</code>, or has an <code>indexes</code>
+  value the pass cannot read. Add <code>field(max_length=..., unique=True)</code> after
+  choosing the length. The same rule covers an <code>Auto</code> without <code>identifier=True</code>
+  on a <code>string</code> domain, which takes <code>auto(max_length=..., unique=True)</code>.</li>
+<li>Another binding in the class body, a function around the class or the module
+  already owns the name the new statement would need for <code>field()</code>, <code>auto()</code> or
+  <code>timestamp()</code>.</li>
+<li>The class, a function around it or the module rebinds a builtin name that the
+  new statement needs, such as <code>str</code> or <code>list</code>.</li>
+</ul>
+<h2 id="identifiers-and-time-roles">Identifiers and time roles</h2>
+<p>The field pass rewrites <code>Auto</code> and <code>Identifier</code> by the element kind of the
+class. It reads the kind from a decorator, a call such as
+<code>domain.aggregate(Order)</code> in the same module, or a Protean base class. A class
+with none of these takes the kind of a base class in the same module.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">timestamp</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">placed_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">=</span> <span class="n">timestamp</span><span class="p">(</span><span class="n">on</span><span class="o">=</span><span class="s2">"create"</span><span class="p">)</span>
+    <span class="n">updated_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">=</span> <span class="n">timestamp</span><span class="p">(</span><span class="n">on</span><span class="o">=</span><span class="s2">"save"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Old field</th>
+<th>Class</th>
+<th>New value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Auto(identifier=True)</code> or <code>Identifier(identifier=True)</code></td>
+<td>Aggregate, entity, projection, process manager</td>
+<td><code>auto(identifier=True)</code></td>
+</tr>
+<tr>
+<td><code>Auto(identifier=True)</code> or <code>Identifier(identifier=True)</code></td>
+<td>Command, event, query</td>
+<td><code>field(identifier=True)</code></td>
+</tr>
+<tr>
+<td><code>Auto(identifier=True)</code> or <code>Identifier(identifier=True)</code> with its own function</td>
+<td>Each of these kinds, except an aggregate, entity or projection on a <code>string</code> domain</td>
+<td><code>field(identifier=True, default_factory=...)</code></td>
+</tr>
+<tr>
+<td><code>Auto()</code> with no Enum in <code>choices</code></td>
+<td>Every class except a value object</td>
+<td><code>auto()</code></td>
+</tr>
+<tr>
+<td><code>Identifier()</code></td>
+<td>Every class</td>
+<td>The same as <code>String()</code>, on <code>str</code></td>
+</tr>
+<tr>
+<td><code>String</code>, <code>Text</code> or <code>Integer</code> with <code>identifier=True</code></td>
+<td>Every class</td>
+<td><code>field(identifier=True)</code> with the other options of the call</td>
+</tr>
+<tr>
+<td><code>DateTime(auto_now_add=True)</code> or <code>Date(auto_now_add=True)</code></td>
+<td>Every class</td>
+<td><code>timestamp(on="create")</code></td>
+</tr>
+<tr>
+<td><code>DateTime(auto_now=True)</code> or <code>Date(auto_now=True)</code></td>
+<td>Every class</td>
+<td><code>timestamp(on="save")</code></td>
+</tr>
+</tbody>
+</table>
+<p>An identifier's own function is a factory in <code>default=</code> or <code>default_factory=</code>.
+On a domain with the <code>function</code> strategy, <code>identity_function=</code> counts too. With
+another strategy, the pass drops <code>identity_function=</code>, because Protean never
+called it. An <code>Auto()</code> without <code>identifier=True</code> that sets <code>identity_function=</code>
+stays unchanged on a domain with the <code>function</code> strategy.</p>
+<p>The pass drops a false <code>identifier</code>, <code>increment</code>, <code>auto_now</code> or <code>auto_now_add</code>.
+It also drops a <code>default</code> or <code>default_factory</code> beside a time option.</p>
+<p><code>timestamp()</code> accepts only <code>datetime.datetime</code>. A command, an event, a query and
+a value object refuse <code>on="save"</code>. The rewritten class raises on import in both
+cases, and the error names the form to write.</p>
+<p>On an aggregate or an entity that is not event-sourced, and on a projection
+without <code>cache</code>, an old time field with no default had no value until the first
+save. The new field takes its value at construction. The command reports no
+finding for this change.</p>
+<p>The command reads <code>event_sourced</code> and <code>cache</code> from the class statement, a
+decorator, or a call such as <code>domain.register(Order, event_sourced=True)</code> in any
+module it reads. A value that is not a constant counts as set. So does an
+option that <code>**options</code> can hold. A class does not take these options from its
+base class.</p>
+<h3 id="identity-settings">Identity settings</h3>
+<p>The domain's <code>identity_type</code> gives the annotation of each rewritten <code>Auto</code>, and
+of each rewritten <code>Identifier</code> with <code>identifier=True</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>identity_type</code></th>
+<th>Annotation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td><code>str</code></td>
+</tr>
+<tr>
+<td><code>integer</code></td>
+<td><code>int</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td><code>uuid.UUID</code></td>
+</tr>
+</tbody>
+</table>
+<p>The command reads <code>identity_type</code> and <code>identity_strategy</code> without importing the
+project. For a module in a domain's folder, it searches for the config file from
+that folder. For another module, it searches from the module's own folder. The
+search order is the one <a href="../../configuration/"><code>Domain</code> uses</a>. With no
+config file, the defaults apply.</p>
+<p>For a module in a domain's folder, a dictionary passed as <code>Domain(config=...)</code>
+replaces the config file, and the defaults fill its missing keys.</p>
+<p>A domain owns no folder when it passes <code>**options</code> or a <code>root_path</code> other than
+<code>None</code> or <code>__file__</code>, or when a module calls <code>init(traverse=False)</code> on it. Its
+modules take their settings from a config file, or from the domain whose folder
+holds them. When no domain's folder holds a module, the command compares the
+config file with the <code>config=</code> of each such domain at or above the module. It
+skips a domain when a folder that <code>domain.init()</code> does not read, or a folder with
+its own config file, lies between the domain file and the module. The command
+leaves the identifiers unchanged when the identity settings differ, or when
+<code>*args</code> or <code>**options</code> may hold the <code>config</code> of such a domain. A <code>config=</code> stated
+beside <code>**options</code> is the one the command compares.</p>
+<p>When <code>&lt;path&gt;</code> is one file and no <code>pyproject.toml</code> sits at or above it, the command
+reads a domain file only from the folder of <code>&lt;path&gt;</code> and the folders below. To use
+a <code>config=</code> in another domain file, pass the folder that holds that file.</p>
+<p>The section that <code>PROTEAN_ENV</code> names applies in a dictionary and in a config file.
+In a config file, the command replaces <code>${VAR}</code> in the two identity values only.
+When such a variable is unset and has no default, the run stops with an error
+before it writes a file.</p>
+<h3 id="identifiers-and-time-fields-left-unchanged">Identifiers and time fields left unchanged</h3>
+<ul>
+<li>The module does not state the element kind of a class with
+  <code>Auto(identifier=True)</code> or <code>Identifier(identifier=True)</code>.</li>
+<li>The command cannot read the identity settings. <code>config=</code> is not a dictionary
+  with literal identity values, the config file is not valid, a value is not one
+  Protean defines, or the domains of one folder disagree. A domain that owns no
+  folder passes a <code>config=</code> whose identity settings differ from the config file,
+  or unpacks <code>*args</code> or <code>**options</code> that may hold a <code>config</code>.</li>
+<li><code>Auto</code> sets <code>increment=True</code>. Write <code>field(default_factory=..., unique=True)</code>,
+  or <code>field(identifier=True, default_factory=...)</code> for an identifier.</li>
+<li><code>identity_strategy</code> or <code>identity_type</code> on the call is not a string literal equal
+  to the domain's setting.</li>
+<li>An identifier has a constant default, a <code>None</code> default, or a default the pass
+  cannot sort.</li>
+<li>An identifier sets <code>init=False</code>, and the new form is a <code>field()</code> with no
+  factory. Nothing would set its value.</li>
+<li><code>Auto()</code> without <code>identifier=True</code> has a default.</li>
+<li><code>Auto()</code> without <code>identifier=True</code> sets <code>identity_function</code> on a domain with
+  the <code>function</code> strategy. Write <code>field(default_factory=...)</code> with the function.</li>
+<li>A function makes the <code>str</code> value of an <code>Auto</code> or <code>Identifier</code> with
+  <code>identifier=True</code> on an aggregate, an entity or a projection. The function is
+  the identifier's own, or the domain's under the <code>function</code> strategy.</li>
+<li><code>identity_function</code> is a string on a domain with the <code>function</code> strategy.</li>
+<li>A <code>String</code> or <code>Text</code> with <code>identifier=True</code> has no <code>max_length</code>, on an
+  aggregate, an entity, a projection or a class of unknown kind. On another
+  kind, the pass leaves the call only when it also has <code>unique=True</code>, appears in
+  an <code>Index</code>, or has an <code>indexes</code> value the pass cannot read.</li>
+<li>An <code>Auto</code>, or an <code>Identifier</code> with <code>identifier=True</code>, sets an option that the
+  domain's identity type refuses. Every type refuses <code>precision</code>, <code>scale</code> and
+  <code>transitions</code>. <code>str</code> and <code>uuid.UUID</code> refuse <code>min_value</code>, <code>max_value</code>,
+  <code>greater_than</code> and <code>less_than</code>. <code>int</code> and <code>uuid.UUID</code> refuse <code>max_length</code>,
+  <code>min_length</code>, <code>pattern</code> and <code>sanitize</code>.</li>
+<li>An <code>Auto</code>, or an <code>Identifier</code> with <code>identifier=True</code>, sets <code>choices</code> on an
+  <code>integer</code> or <code>uuid</code> domain.</li>
+<li>An <code>Auto</code> or <code>Identifier</code> with <code>identifier=True</code> sets <code>choices</code> with no
+  <code>max_length</code>, on an aggregate, an entity or a projection. Add <code>max_length=</code>.</li>
+<li>An identifier or an <code>Auto</code> sets <code>choices</code> to an Enum.</li>
+<li>A <code>Date</code>, <code>DateTime</code>, <code>Float</code>, <code>Decimal</code> or <code>Boolean</code> sets <code>identifier=True</code>. An
+  identifier is <code>str</code>, <code>int</code> or <code>uuid.UUID</code>.</li>
+<li>A call with <code>auto_now</code> or <code>auto_now_add</code> sets an option that <code>timestamp()</code>
+  refuses: <code>max_length</code>, <code>min_length</code>, <code>pattern</code>, <code>sanitize</code>, <code>min_value</code>,
+  <code>max_value</code>, <code>greater_than</code>, <code>less_than</code>, <code>precision</code>, <code>scale</code> or <code>transitions</code>.</li>
+<li>A value object declares <code>Auto()</code>, or an <code>Auto</code> or <code>Identifier</code> with
+  <code>identifier=True</code>.</li>
+<li>A call sets both <code>auto_now</code> and <code>auto_now_add</code>, or sets one on a field that
+  holds no time.</li>
+<li>A <code>List</code>, <code>Dict</code> or <code>Status</code> sets <code>identifier=True</code>.</li>
+<li>The value of <code>identifier</code>, <code>increment</code>, <code>auto_now</code> or <code>auto_now_add</code> is not one
+  of the constants <code>True</code>, <code>False</code> and <code>None</code>.</li>
 </ul>
 <h2 id="where-each-class-gets-its-domain">Where each class gets its domain</h2>
 <p>A decorated class states its domain only where the folder rule cannot give one:</p>
@@ -6615,6 +6892,41 @@ findings, and the JSON list includes them with <code>level</code> set to <code>w
 <td>Field now holds the Enum member</td>
 <td>Review the member default and each length or sanitize option that the rewrite drops.</td>
 </tr>
+<tr>
+<td><code>FIELD_NO_LONGER_GENERATED</code></td>
+<td>Identifier no longer generates a value</td>
+<td>Pass the identifier to each new command, event or query.</td>
+</tr>
+<tr>
+<td><code>FIELD_HOLDS_UUID</code></td>
+<td>Field now holds a UUID object</td>
+<td>Check each comparison of the field with text.</td>
+</tr>
+<tr>
+<td><code>FIELD_HOLDS_INT</code></td>
+<td>Field now holds an int</td>
+<td>Check each comparison of the field with text.</td>
+</tr>
+<tr>
+<td><code>FIELD_GENERATOR_CHANGED</code></td>
+<td>Field now generates from the domain's identity settings</td>
+<td>Review the code that expects a UUID in text form.</td>
+</tr>
+<tr>
+<td><code>FIELD_MAY_HOLD_IDENTITY</code></td>
+<td>Field may hold another aggregate's identity</td>
+<td>When it does, annotate the field with that aggregate's identity type.</td>
+</tr>
+<tr>
+<td><code>FIELD_TIME_FROM_EVENTS</code></td>
+<td>Time field now set from events</td>
+<td>Remove each time value that code passes to the constructor or assigns outside an <code>@apply</code> method.</td>
+</tr>
+<tr>
+<td><code>FIELD_TIME_NOW_FILLED</code></td>
+<td>Time field now filled at construction</td>
+<td>Review code that expects no time in the field. The finding names a default that the rewrite drops.</td>
+</tr>
 </tbody>
 </table>
 <p>When the domain given with <code>--domain</code> fails to load, to initialize or to run
@@ -6669,6 +6981,34 @@ fails to load.</p>
 <tr>
 <td><code>FIELD_HOLDS_ENUM_MEMBER</code></td>
 <td>Field now holds the Enum member</td>
+</tr>
+<tr>
+<td><code>FIELD_NO_LONGER_GENERATED</code></td>
+<td>Identifier no longer generates a value</td>
+</tr>
+<tr>
+<td><code>FIELD_HOLDS_UUID</code></td>
+<td>Field now holds a UUID object</td>
+</tr>
+<tr>
+<td><code>FIELD_HOLDS_INT</code></td>
+<td>Field now holds an int</td>
+</tr>
+<tr>
+<td><code>FIELD_GENERATOR_CHANGED</code></td>
+<td>Field now generates from the domain's identity settings</td>
+</tr>
+<tr>
+<td><code>FIELD_MAY_HOLD_IDENTITY</code></td>
+<td>Field may hold another aggregate's identity</td>
+</tr>
+<tr>
+<td><code>FIELD_TIME_FROM_EVENTS</code></td>
+<td>Time field now set from events</td>
+</tr>
+<tr>
+<td><code>FIELD_TIME_NOW_FILLED</code></td>
+<td>Time field now filled at construction</td>
 </tr>
 <tr>
 <td><code>SYNTAX_ERROR</code></td>
