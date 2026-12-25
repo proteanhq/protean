@@ -473,7 +473,7 @@ def _link_children_to_new_text(client, rates, tiers) -> None:
 
 
 def _move_to_new_text(client, rates) -> None:
-    """Run the guide's last step, which writes each old document under its new id."""
+    """Run the guide's step that writes each old document under its new id."""
     for document in scan(client, index=_index(rates)):
         source = document["_source"]
         if isinstance(source["value"], str):
