@@ -135,27 +135,21 @@ def test_production_overlay_refuses_an_unset_url(
         environments_domain("production")
 
 
-LOCAL_ENVS = pytest.mark.parametrize("env", [None, "test"], ids=["unset", "test"])
-
-
-@LOCAL_ENVS
-def test_base_and_test_overlay_use_memory_adapters_and_sync_processing(
+@pytest.mark.parametrize("env", [None, "test"], ids=["unset", "test"])
+def test_base_and_test_overlay_use_memory_adapters_and_handle_commands_inline(
     environments_domain, env
 ):
-    config = environments_domain(env).config
+    domain = environments_domain(env)
+    config = domain.config
 
+    # Checked before init(), so a real provider fails here without a connection.
     assert config["databases"]["default"]["provider"] == "memory"
     assert config["brokers"]["default"]["provider"] == "inline"
     assert config["event_store"]["provider"] == "memory"
     assert config["event_processing"] == "sync"
     assert config["command_processing"] == "sync"
 
-
-@LOCAL_ENVS
-def test_base_and_test_overlay_handle_a_command_before_process_returns(
-    environments_domain, env
-):
-    assert_process_runs_the_handler(environments_domain(env))
+    assert_process_runs_the_handler(domain)
 
 
 def test_test_overlay_sets_sync_processing_over_an_async_base(tmp_path, monkeypatch):
