@@ -158,6 +158,4 @@ class TestSqlalchemyGetValueDefault:
         from protean.adapters.database.sqlalchemy import SqlalchemyModel
 
         assert "to_entity" not in SqlalchemyModel.__dict__
-        assert "_get_value" not in SqlalchemyModel.__dict__
         assert hasattr(SqlalchemyModel, "to_entity")
-        assert hasattr(SqlalchemyModel, "_get_value")

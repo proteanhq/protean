@@ -9,6 +9,7 @@ from protean import Aggregate, Domain, ValueObject
 from protean.adapters.database.elasticsearch import ElasticsearchDAO, ESDatabase
 from protean.fields import List, String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.infra.name_translation import query_names
 from protean.utils.query import Q
 
 pytestmark = pytest.mark.no_test_domain
@@ -72,7 +73,7 @@ def swapped_dao() -> Iterator[ElasticsearchDAO]:
 
 
 @pytest.mark.parametrize(
-    "name", ["tags", "marks", "labels", "label_list", "history", "palette_colors"]
+    "name", ["tags", "marks", "labels", "history", "palette__colors"]
 )
 @pytest.mark.parametrize(
     ("lookup", "value"),
@@ -83,7 +84,11 @@ def test_a_whole_collection_lookup_raises(dao, name, lookup, value, negated):
     criteria = Q(**{f"{name}__{lookup}": value})
 
     with pytest.raises(NotImplementedError) as raised:
-        dao._build_filters(~criteria if negated else criteria)
+        dao._build_filters(
+            query_names(dao.database_model_cls).stored_criteria(
+                ~criteria if negated else criteria
+            )
+        )
 
     assert str(raised.value).startswith(
         f"Lookup `{lookup}` on `{name}` is not supported"
@@ -127,9 +132,9 @@ def test_a_list_of_value_objects_raises(dao, name, lookup):
     )
 
 
-def test_a_criterion_names_the_stored_field(swapped_dao):
+def test_a_criterion_with_stored_names_is_refused_by_its_field_name(swapped_dao):
     text = swapped_dao._build_filters(Q(tags="a")).to_dict()
-    with pytest.raises(NotImplementedError, match="`exact` on `tag_list`"):
+    with pytest.raises(NotImplementedError, match="`exact` on `tags`"):
         swapped_dao._build_filters(Q(tag_list=["a"]))
 
     assert text == {"term": {"tags": "a"}}

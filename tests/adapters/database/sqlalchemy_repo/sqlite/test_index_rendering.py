@@ -292,8 +292,8 @@ class TestPartialIndexPredicate:
         assert f"WHERE status IN ('{UUID(int=1)}')" in ddl
 
     def test_isnull_lookup(self, test_domain):
-        ddl = self._ddl(test_domain, Q(locked_by__isnull=True))
-        assert "locked_by IS NULL" in ddl
+        ddl = self._ddl(test_domain, Q(message_id__isnull=True))
+        assert "message_id IS NULL" in ddl
 
     def test_unsupported_lookup_raises(self, test_domain):
         from protean.exceptions import IncorrectUsageError

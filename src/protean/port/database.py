@@ -241,7 +241,8 @@ class DatabaseModelPort(Protocol):
     def to_records(cls, items: list[Any], fields: list[str]) -> "list[Record]":
         """Return one read-only `Record` per storage record in `items`, in order.
 
-        Each `Record` holds only the attributes named in `fields`.
+        Each `Record` holds only the attributes `fields` names, keyed by these
+        domain names, such as `status` or `ship__city`.
         """
 
     @classmethod

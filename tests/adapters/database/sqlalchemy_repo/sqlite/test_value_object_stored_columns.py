@@ -135,8 +135,8 @@ class TestRoundTrip:
         repo.add(Shipment(shipping_address=Address(city="Pune")))
         repo.add(Shipment(billing_address=Address(city="Pune")))
 
-        by_shipping = repo.query.filter(shipping_address_city="Pune").all()
-        by_billing = repo.query.filter(billing_address_city="Pune").all()
+        by_shipping = repo.query.filter(shipping_address__city="Pune").all()
+        by_billing = repo.query.filter(billing_address__city="Pune").all()
 
         assert len(by_shipping) == 1
         assert by_shipping.first.shipping_address == Address(city="Pune")

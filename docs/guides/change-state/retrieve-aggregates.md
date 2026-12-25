@@ -291,6 +291,28 @@ Use the `isnull` lookup for fields that may be unset:
 --8<-- "guides/change-state/retrieve-aggregates/002/domain.py:isnull"
 ```
 
+### Filtering on a value object
+
+A query names an attribute of a value object by its path: the field name, two
+underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`,
+`only()`, `find_by()` and `F` all take a path:
+
+```python
+# fragment
+--8<-- "guides/change-state/retrieve-aggregates/006/domain.py:shipment"
+
+--8<-- "guides/change-state/retrieve-aggregates/006/domain.py:path"
+```
+
+A query names a `Reference` field by its link, such as `order_id` for
+`order = Reference(Order)`.
+
+A query names the attributes of the domain. The names the database stores stay
+in the [database model](database-models.md#renaming-a-stored-column). A stored
+name, such as `destination_city` or a renamed column, raises `KeyError`, and
+the message gives the name to use. An unknown name and a whole value object
+raise `KeyError` too.
+
 ### Comparing two fields with `F`
 
 By default the right-hand side of a lookup is a literal value. To compare one

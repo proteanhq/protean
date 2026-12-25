@@ -14,7 +14,6 @@ from protean.exceptions import IncorrectUsageError
 from protean.fields.embedded import (
     _ShadowField,
     embedded_value_object_cls,
-    stored_columns,
 )
 from protean.fields.resolved import (
     ResolvedField,
@@ -23,13 +22,11 @@ from protean.fields.resolved import (
     is_unbounded_annotated_str,
 )
 from protean.utils.reflection import (
-    attributes,
     declared_fields,
-    fields,
-    value_object_fields,
 )
 
 if TYPE_CHECKING:
+    from protean.infra.name_translation import QueryNames
     from protean.utils.query import Q
 
 
@@ -66,17 +63,19 @@ class Index:
     Every adapter honors ``fields``, ``name``, ``unique`` and ``desc``.
 
     Args:
-        *fields: Field names, in index order. At least one is required.
+        *fields: Domain names, in index order: a field, a link such as
+            ``order_id``, or a value object's attribute as a path such as
+            ``ship__city``. At least one is required.
         name: The index name. When omitted, the renderer derives one from the
             table and fields.
         unique: Whether the index enforces uniqueness.
         desc: Fields to index in descending order. Each one must also appear
             in ``fields``.
         where: A :class:`~protean.utils.query.Q` predicate for a partial
-            index. PostgreSQL and SQLite honor it. Dialects without partial
-            indexes ignore it with a warning.
-        include: Covering (non-key) columns. PostgreSQL and SQL Server honor
-            them. Other dialects ignore them with a warning.
+            index, keyed by domain names. PostgreSQL and SQLite honor it.
+            Dialects without partial indexes ignore it with a warning.
+        include: Domain names of covering (non-key) columns. PostgreSQL and
+            SQL Server honor them. Other dialects ignore them with a warning.
 
     Example:
         ```python
@@ -152,12 +151,14 @@ class Index:
     def resolved_name(self, table_name: str) -> str:
         """Return the explicit name, or derive ``ix_<table>_<fields>``.
 
-        A unique index takes the ``uq_`` prefix in place of ``ix_``.
+        A unique index takes the ``uq_`` prefix in place of ``ix_``. A path
+        such as ``ship__city`` reads ``ship_city`` in the derived name.
         """
         if self.name:
             return self.name
         prefix = "uq" if self.unique else "ix"
-        return "_".join([prefix, table_name, *self.fields])
+        columns = [name.replace("__", "_") for name in self.fields]
+        return "_".join([prefix, table_name, *columns])
 
 
 @dataclass(frozen=True)
@@ -304,10 +305,9 @@ def validate_indexes(element_cls: type, config: Mapping[str, Any]) -> None:
         IncorrectUsageError: On the first of these problems:
 
             - ``indexes`` is not a list or tuple of :class:`Index` entries.
-            - An :class:`Index` names a field in ``fields``, ``desc`` or
-              ``include`` that the element does not declare.
-            - An :class:`Index` names a value object field in ``fields`` or
-              ``include``. The field has no column of its own.
+            - A name in ``fields``, ``include`` or ``where`` is no domain name
+              of a stored attribute, such as a stored name or a whole value
+              object. The message gives the name to use.
             - A ``desc`` entry is not also in ``fields``.
             - A key field in ``fields`` of a concrete element is a ``str``
               declared by its annotation with no ``max_length``, other than
@@ -331,9 +331,7 @@ def validate_indexes(element_cls: type, config: Mapping[str, Any]) -> None:
     if not indexes:
         return
 
-    # Attribute names let an index refer to the stored attributes of value
-    # objects and associations.
-    known = set(fields(element_cls)) | set(attributes(element_cls))
+    names = _element_names(element_cls)
 
     for index in indexes:
         if not isinstance(index, Index):
@@ -341,9 +339,9 @@ def validate_indexes(element_cls: type, config: Mapping[str, Any]) -> None:
                 f"`indexes` on '{element_cls.__name__}' must contain Index "
                 f"instances, got {type(index).__name__}."
             )
-        _validate_index_fields(element_cls, index, known)
+        _validate_index_fields(element_cls, index, names)
         if not getattr(meta, "abstract", False):
-            _refuse_unbounded_index_keys(element_cls, index, config)
+            _refuse_unbounded_index_keys(element_cls, index, names, config)
 
 
 def refuse_unique_indexes_under_event_sourcing(
@@ -409,26 +407,23 @@ def _validate_raw_index(model_cls: type, index: RawIndex) -> None:
         )
 
 
-def _validate_index_fields(element_cls: type, index: Index, known: set[str]) -> None:
-    embedded = value_object_fields(element_cls)
-    for name in (*index.fields, *index.include):
-        if name in embedded:
-            columns = sorted(
-                column.attribute_name or ""
-                for column in stored_columns(embedded[name]).values()
-            )
-            raise IncorrectUsageError(
-                f"Index on '{element_cls.__name__}' names '{name}', a value "
-                f"object field, which has no column of its own. Name its "
-                f"columns instead: {columns}."
-            )
+def _element_names(element_cls: type) -> QueryNames:
+    # ``name_translation`` imports modules that import this one.
+    from protean.infra.name_translation import QueryNames  # noqa: PLC0415
 
-    unknown = [f for f in index.fields if f not in known]
-    if unknown:
+    return QueryNames(element_cls)
+
+
+def _validate_index_fields(element_cls: type, index: Index, names: QueryNames) -> None:
+    try:
+        for name in (*index.fields, *index.include):
+            names.resolve(name)
+        if index.where is not None:
+            names.stored_criteria(index.where)
+    except KeyError as exc:
         raise IncorrectUsageError(
-            f"Index on '{element_cls.__name__}' references unknown "
-            f"field(s) {unknown}. Declared fields: {sorted(known)}."
-        )
+            f"Index {_index_label(index)} on '{element_cls.__name__}': {exc.args[0]}."
+        ) from None
 
     bad_desc = [f for f in index.desc if f not in index.fields]
     if bad_desc:
@@ -438,16 +433,9 @@ def _validate_index_fields(element_cls: type, index: Index, known: set[str]) -> 
             f"{list(index.fields)}."
         )
 
-    unknown_include = [f for f in index.include if f not in known]
-    if unknown_include:
-        raise IncorrectUsageError(
-            f"Index on '{element_cls.__name__}' references unknown "
-            f"include field(s) {unknown_include}."
-        )
-
 
 def _refuse_unbounded_index_keys(
-    element_cls: type, index: Index, config: Mapping[str, Any]
+    element_cls: type, index: Index, names: QueryNames, config: Mapping[str, Any]
 ) -> None:
     """Raise when a key field of ``index`` is a ``str`` with no ``max_length``.
 
@@ -457,10 +445,8 @@ def _refuse_unbounded_index_keys(
     gives a link column the width of the identifier it holds, and SQL Server
     refuses an index over an unlengthed link column when it builds the model.
     """
-    element_fields = fields(element_cls)
-    element_attributes = attributes(element_cls)
     for name in index.fields:
-        field_obj = element_fields.get(name) or element_attributes.get(name)
+        field_obj: Any = names.resolve(name).field
         shown = f"`{name}`"
         owner = element_cls
         if isinstance(field_obj, _ShadowField):

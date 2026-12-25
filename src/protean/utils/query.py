@@ -16,17 +16,13 @@ LookupT = TypeVar("LookupT", bound="type[LookupPort]")
 
 
 def split_lookup_key(key: str) -> tuple[str, str]:
-    """Split a filter key into its field name and lookup name.
+    """Split a stored filter key, which an adapter receives, into its stored name and lookup name.
 
     `"age__gte"` gives `("age", "gte")`. A key without `__` gives the lookup
-    name `"exact"`.
+    name `"exact"`. The lookup name follows the last `__`.
     """
-    parts = key.split("__")
-    # Only single-level lookup keys such as age__gte are supported. Value
-    # objects flatten into shadow fields such as billing_address_street. Child
-    # entities have their own repositories. So no query needs a nested key such
-    # as address__city__contains.
-    return parts[0], "exact" if len(parts) == 1 else parts[1]
+    name, separator, lookup_name = key.rpartition("__")
+    return (name, lookup_name) if separator else (key, "exact")
 
 
 def subclasses(cls: type) -> Iterator[type]:
@@ -158,7 +154,8 @@ class F:
     column reference.
 
     Args:
-        name: The column to compare with.
+        name: The domain name of the column to compare with, such as
+            ``max_retries`` or ``ship__city``.
     """
 
     __slots__ = ("name",)

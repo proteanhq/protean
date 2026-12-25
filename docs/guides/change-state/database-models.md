@@ -63,14 +63,14 @@ database type:
 | SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` or `name = orm.mapped_column("full_name")` |
 | Memory, Elasticsearch | `name = "full_name"` |
 
-The memory adapter keeps each record under its attribute names. A rename on a
-memory model changes what `stored_names()` returns and leaves the records as
-they are. `protean ir diff` applies its stored-name rules to a memory model too,
-so it can report the rename as a
-[breaking `stored_name_changed`](../../reference/compatibility/index.md#stored-names).
+Every query, sort and index keeps the domain name, on every adapter. With the
+model below, `filter(name="Ann")` reads the `full_name` column, and
+`filter(full_name="Ann")` raises `KeyError`.
 
-An Elasticsearch filter or sort on a renamed field still names the attribute,
-so it matches no stored document field.
+The memory adapter keeps each record under its stored names. `protean ir diff`
+applies its stored-name rules to a memory model too, so it can report the
+rename as a
+[breaking `stored_name_changed`](../../reference/compatibility/index.md#stored-names).
 
 ```python
 --8<-- "guides/change-state/database-models/005/domain.py:rename"

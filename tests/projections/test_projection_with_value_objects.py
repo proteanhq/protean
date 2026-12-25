@@ -287,7 +287,7 @@ class TestVOPersistence:
         assert refreshed.billing_address.street == "456 Elm Ave"
         assert refreshed.billing_address.city == "Shelbyville"
 
-    def test_filter_on_shadow_field(self, test_domain):
+    def test_filter_on_a_path_into_a_value_object(self, test_domain):
         addr1 = Address(street="123 Main St", city="Springfield", zip_code="62704")
         addr2 = Address(street="456 Elm Ave", city="Shelbyville", zip_code="62705")
         test_domain.repository_for(CustomerView).add(
@@ -299,7 +299,7 @@ class TestVOPersistence:
 
         results = (
             test_domain.repository_for(CustomerView)
-            .query.filter(billing_address_city="Springfield")
+            .query.filter(billing_address__city="Springfield")
             .all()
         )
         assert len(results) == 1

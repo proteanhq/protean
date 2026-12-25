@@ -75,54 +75,40 @@ class TestReferencedAs:
         hydrated_user = user_repo.query.filter(name="John Doe").first
         assert hydrated_user.name == "John Doe"
 
-    def test_query_by_attribute_name_with_referenced_as(self, test_domain):
-        user = User(name="John Doe")
+    @pytest.mark.parametrize(
+        ("key", "value", "field_name"),
+        [
+            ("full_name", "John Doe", "name"),
+            ("full_name__contains", "John", "name"),
+            ("years", 21, "age"),
+            ("years__gte", 21, "age"),
+        ],
+    )
+    def test_a_filter_on_the_stored_name_raises(
+        self, test_domain, key, value, field_name
+    ):
+        query = test_domain.repository_for(User).query
+
+        with pytest.raises(KeyError, match=f"takes the domain name: `{field_name}`"):
+            query.filter(**{key: value}).all()
+
+    @pytest.mark.parametrize(
+        ("criteria", "names"),
+        [
+            ({"age": 21}, ["John Doe"]),
+            ({"age__gt": 21}, []),
+            ({"age__gte": 21}, ["John Doe"]),
+            ({"name__contains": "John"}, ["John Doe"]),
+            ({"name__iexact": "john doe"}, ["John Doe"]),
+        ],
+    )
+    def test_lookups_by_field_with_referenced_as(self, test_domain, criteria, names):
         user_repo = test_domain.repository_for(User)
-        user_repo.add(user)
+        user_repo.add(User(name="John Doe"))
 
-        hydrated_user = user_repo.query.filter(full_name="John Doe").first
-        assert hydrated_user.name == "John Doe"
+        items = user_repo.query.filter(**criteria).all().items
 
-    def test_different_queries_by_field_with_referenced_as(self, test_domain):
-        user = User(name="John Doe")
-        user_repo = test_domain.repository_for(User)
-        user_repo.add(user)
-
-        hydrated_user = user_repo.query.filter(name="John Doe").first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(full_name="John Doe").first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(age=21).first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(years=21).first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(age__gt=21).first
-        assert hydrated_user is None
-
-        hydrated_user = user_repo.query.filter(years__gt=21).first
-        assert hydrated_user is None
-
-        hydrated_user = user_repo.query.filter(age__gte=21).first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(years__gte=21).first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(name__contains="John").first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(full_name__contains="John").first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(name__iexact="john doe").first
-        assert hydrated_user.name == "John Doe"
-
-        hydrated_user = user_repo.query.filter(full_name__iexact="john doe").first
-        assert hydrated_user.name == "John Doe"
+        assert [user.name for user in items] == names
 
     def test_order_by_referenced_as(self, test_domain):
         user1 = User(name="John Doe", age=45)
@@ -141,14 +127,10 @@ class TestReferencedAs:
         assert asc_ordered_users[2].name in ["Uncle Doe", "John Doe"]
         assert asc_ordered_users[3].name in ["Uncle Doe", "John Doe"]
 
-        # `years` is the referenced_as name of the age field.
-        asc_ordered_users = user_repo.query.order_by("years").all().items
-        assert asc_ordered_users[0].name == "Jim Doe"
-        assert asc_ordered_users[1].name == "Jane Doe"
-        assert asc_ordered_users[2].name in ["Uncle Doe", "John Doe"]
-        assert asc_ordered_users[3].name in ["Uncle Doe", "John Doe"]
+        with pytest.raises(KeyError, match="takes the domain name: `age`"):
+            user_repo.query.order_by("years").all()
 
-        desc_ordered_users = user_repo.query.order_by("-years").all().items
+        desc_ordered_users = user_repo.query.order_by("-age").all().items
         assert desc_ordered_users[0].name in ["Uncle Doe", "John Doe"]
         assert desc_ordered_users[1].name in ["Uncle Doe", "John Doe"]
         assert desc_ordered_users[2].name == "Jane Doe"

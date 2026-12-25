@@ -154,7 +154,7 @@ class TestFilterRefusesAnAwareTime:
         refused("closes", lambda: dao.query.filter(closes=paris))
 
     def test_a_value_object_column_is_named(self, dao):
-        refused("window_opens", lambda: dao.query.filter(window_opens__lt=AWARE))
+        refused("window__opens", lambda: dao.query.filter(window__opens__lt=AWARE))
 
     @pytest.mark.parametrize("lookup", ["any", "overlap", "contains"])
     def test_a_list_lookup(self, dao, lookup):
@@ -241,8 +241,8 @@ class TestWritesRefuseAnAwareTime:
             ("aliased", [AWARE], MESSAGE),
             ("nested", [[AWARE]], MESSAGE),
             ("named", {"mon": AWARE}, MESSAGE),
-            ("window_opens", AWARE, MESSAGE),
-            ("window_opens", "09:00:00Z", MESSAGE),
+            ("window__opens", AWARE, MESSAGE),
+            ("window__opens", "09:00:00Z", MESSAGE),
             # The value does not have the shape of the field.
             ("breaks", AWARE, MESSAGE),
             ("breaks", "09:00:00Z", MESSAGE),
@@ -305,10 +305,10 @@ class TestOtherValuesPass:
             ({"opens__lte": time(8)}, {"early"}),
             ({"opens__in": [time(8), time(10)]}, {"early", "late"}),
             ({"closes": time(18)}, {"late"}),
-            ({"window_opens": NINE}, {"late"}),
+            ({"window__opens": NINE}, {"late"}),
             ({"breaks__any": time(12)}, {"early"}),
             ({"breaks__contains": [time(10)]}, {"early"}),
-            ({"opens": F("window_opens")}, {"early"}),
+            ({"opens": F("window__opens")}, {"early"}),
         ],
     )
     def test_a_filter_matches(self, dao, condition, matched):

@@ -2,10 +2,11 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from protean import Aggregate, F
+from protean import Aggregate, F, ValueObject
 from protean.core.queryset import QuerySet
 from protean.exceptions import TooManyObjectsError
 from protean.fields import DateTime, Integer, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
@@ -17,9 +18,20 @@ class Person(Aggregate):
     created_at: DateTime(default=datetime.now())
 
 
+class Address(ValueObject):
+    street: String(max_length=50)
+    city: String(max_length=50)
+
+
+class Shipment(Aggregate):
+    code: String(max_length=50, referenced_as="shipment_code")
+    to: ValueObjectField(Address)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
+    test_domain.register(Shipment)
 
 
 @pytest.mark.requires(
@@ -545,3 +557,63 @@ class TestFColumnExpression:
         repo = test_domain.repository_for(RetryTask)
         result = repo.query.filter(retry_count__gte=F("max_retries")).all().items
         assert {r.retry_count for r in result} == {3, 5}
+
+
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.ORDERING,
+)
+class TestFilterNames:
+    @pytest.fixture
+    def repo(self, test_domain, db):
+        repo = test_domain.repository_for(Shipment)
+        repo.add(Shipment(id="s1", code="A", to=Address(street="1 Main", city="Pune")))
+        repo.add(Shipment(id="s2", code="B", to=Address(street="2 Main", city="Goa")))
+        repo.add(Shipment(id="s3", code="C"))
+        return repo
+
+    @pytest.mark.parametrize(
+        ("criteria", "ids"),
+        [
+            (Q(to__city="Pune"), ["s1"]),
+            (Q(to__city__contains="oa"), ["s2"]),
+            (Q(to__city__isnull=True), ["s3"]),
+            (Q(code="A") | Q(to__city="Goa"), ["s1", "s2"]),
+            (~Q(code="A") & Q(to__street__startswith="2"), ["s2"]),
+        ],
+    )
+    def test_a_positional_q_takes_fields_and_paths(self, repo, criteria, ids):
+        found = repo.query.filter(criteria).order_by("id").all().items
+
+        assert [shipment.id for shipment in found] == ids
+
+    def test_a_whole_value_object_raises_and_lists_its_paths(self, repo):
+        with pytest.raises(KeyError) as err:
+            repo.query.filter(to=Address(street="1 Main", city="Pune"))
+
+        assert err.value.args[0] == (
+            "`to` on `Shipment` is a value object, and a query names one of its "
+            "attributes: `to__street`, `to__city`"
+        )
+
+    @pytest.mark.parametrize(
+        ("stored", "name"), [("shipment_code", "code"), ("to_city", "to__city")]
+    )
+    def test_a_stored_name_raises_and_names_the_domain_name(self, repo, stored, name):
+        with pytest.raises(KeyError, match=f"takes the domain name: `{name}`"):
+            repo.query.filter(Q(code="A") | Q(**{stored: "A"}))
+
+    def test_a_field_with_referenced_as_takes_its_field_name(self, repo):
+        assert repo.get("s1").code == "A"
+        assert repo.query.filter(code="A").all().first.id == "s1"
+        assert [s.id for s in repo.query.order_by("-code").all().items] == [
+            "s3",
+            "s2",
+            "s1",
+        ]
+        record = repo.query.filter(code="A").only("code").all().first
+        assert record["code"] == "A"
+        assert "shipment_code" not in record
+        assert repo._dao.delete_all(Q(code="A")) == 1
+        assert repo._dao.count(Q()) == 2

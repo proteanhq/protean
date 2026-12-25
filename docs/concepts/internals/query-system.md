@@ -259,9 +259,11 @@ resolve `gte` into a concrete comparison operation for the target database.
 
 ### Parsing the lookup key
 
-`split_lookup_key` in `protean.utils.query` splits a composite key into the
-field name and the lookup name. The database adapter's `get_lookup` then
-returns the lookup class registered under that name:
+The query layer translates each key to stored names before the adapter sees it,
+as [Name translation](#name-translation) describes. In the adapter,
+`split_lookup_key` in `protean.utils.query` splits a key at its last `__` into
+the stored name and the lookup name. The adapter's `get_lookup` then returns the
+lookup class registered under that name:
 
 ```python
 # fragment
@@ -429,33 +431,49 @@ SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and
 
 ---
 
-## Field name translation
+## Name translation
 
-QuerySet translates between **field names** (what domain code uses) and
-**attribute names** (what the database stores). This happens transparently
-in `_filter_or_exclude`:
+A query holds **domain names**: the names in the element's class. An adapter
+receives **stored names**: the names of the columns or document fields. One
+module, `protean/infra/name_translation.py`, translates between the two. It
+reads every stored name from the database model's `stored_names()`.
+
+| Attribute | Domain name | Default stored name |
+|---|---|---|
+| A field | `status` | `status` |
+| A `Reference`, or the link to a parent | `order_id` | `order_id` |
+| An attribute of a value object | `address__city` | `address_city` |
+
+The query layer reads a filter key in three steps:
+
+1. When the whole key is a domain name, the lookup is `exact`.
+2. Otherwise the text after the last `__` is the lookup, and the text before it
+   must be a domain name. `address__city__contains` gives `address__city` and
+   `contains`.
+3. When neither step finds a domain name, the query raises `KeyError`. The
+   message gives the domain name to use, or lists the names the element has.
+
+So the part after a value object's field always names an attribute, even an
+attribute called `contains`.
+
+`QuerySet` checks each name when you call `filter()`, `exclude()`, `order_by()`
+or `only()`, and keeps the domain name. The `DAO` service translates the
+criteria, the sort keys and the fields once, immediately before it calls the
+adapter:
 
 ```python
 # fragment
-# User writes:
-dao.query.filter(user_id="123")
+# The database model holds: name = sa.Column("full_name")
+dao.query.filter(name__contains="Doe", address__city="Pune").order_by("-name")
 
-# QuerySet resolves:
-# field_name="user_id" → attribute_name="user_reference_id"
-# Final criteria sent to DAO: user_reference_id="123"
+# The adapter receives:
+# criteria: full_name__contains="Doe", address_city="Pune"
+# order_by: ["-full_name"]
 ```
 
-Because QuerySet translates the names, a field name can differ from its
-database column name (via the `referenced_as` option on fields), and query code
-does not need to know the column name.
-
-The same translation applies to `order_by`:
-
-```python
-# fragment
-dao.query.order_by("-user_id")
-# → Resolved to order_by=["-user_reference_id"]
-```
+The same module translates the values of an update, the fields and order of a
+claim, the target of `F`, and the names in an `Index`. `raw()` sends the
+query to the database as written, so a raw query names the stored columns.
 
 ---
 

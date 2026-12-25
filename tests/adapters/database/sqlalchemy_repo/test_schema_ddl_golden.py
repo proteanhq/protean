@@ -220,7 +220,7 @@ class IndexedJobModel(
 SIZED_KEYS_INDEXES = [
     Index("flag", "count", "ratio", "day", "at", "amount", "loose_amount", "code"),
     Index("id", "code"),
-    Index("address_city"),
+    Index("address__city"),
 ]
 
 

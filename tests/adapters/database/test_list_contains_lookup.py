@@ -222,7 +222,7 @@ def test_value_object_list_matches_every_item(domain):
     repo.add(Swatch(palette=Palette(colors=["red", "blue"])))
     repo.add(Swatch(palette=Palette(colors=["red"])))
 
-    items = repo.query.filter(palette_colors__contains=["red", "blue"]).all().items
+    items = repo.query.filter(palette__colors__contains=["red", "blue"]).all().items
 
     assert [swatch.palette.colors for swatch in items] == [["red", "blue"]]
 
@@ -291,9 +291,9 @@ class TestEveryEntryPointRefusesAScalar:
         with pytest.raises(IncorrectUsageError, match="`tags` takes a list"):
             repo.find_by(tags__contains="a")
 
-    def test_attribute_name(self, repo):
-        with pytest.raises(IncorrectUsageError, match="`label_list` takes a list"):
-            repo.query.filter(Q(label_list__contains="a"))
+    def test_a_field_with_a_stored_name_of_its_own(self, repo):
+        with pytest.raises(IncorrectUsageError, match="`labels` takes a list"):
+            repo.query.filter(Q(labels__contains="a"))
 
     def test_message_suggests_the_fixes(self, repo):
         with pytest.raises(
@@ -314,7 +314,7 @@ class TestEveryEntryPointRefusesAScalar:
         ({"tags__contains": ["a"]}, "contains", "tags"),
         ({"tags__any": "a"}, "any", "tags"),
         ({"tags__overlap": ["a"]}, "overlap", "tags"),
-        ({"labels__any": "a"}, "any", "label_list"),
+        ({"labels__any": "a"}, "any", "labels"),
         ({"marks__contains": ["a"]}, "contains", "marks"),
     ],
 )
@@ -332,9 +332,9 @@ def test_element_lookup_on_a_json_value_object_list_raises(domain):
 
     with pytest.raises(
         NotImplementedError,
-        match="Lookup `contains` on `palette_colors` is not supported",
+        match="Lookup `contains` on `palette__colors` is not supported",
     ):
-        query.filter(palette_colors__contains=["red"]).all()
+        query.filter(palette__colors__contains=["red"]).all()
 
 
 @pytest.mark.parametrize(
@@ -350,21 +350,21 @@ def test_contains_on_a_string_matches_a_substring(repo):
 @pytest.mark.parametrize("domain", ["memory"], indirect=True)
 class TestContainsOnOtherFieldsOnMemory:
     def test_column_reference_is_not_refused(self, repo):
-        items = repo.query.filter(tags__contains=F("label_list")).all().items
+        items = repo.query.filter(tags__contains=F("labels")).all().items
         assert _names(items) == ["Jane Roe", "John Doe"]
 
     def test_value_object_list_refuses_a_scalar(self, domain):
         query = domain.repository_for(Board).query
 
-        with pytest.raises(IncorrectUsageError, match="`palette_colors` takes a list"):
-            query.filter(palette_colors__contains="red")
+        with pytest.raises(IncorrectUsageError, match="`palette__colors` takes a list"):
+            query.filter(palette__colors__contains="red")
 
     def test_value_object_list_matches_every_item(self, domain):
         repo = domain.repository_for(Board)
         repo.add(Board(palette=Palette(colors=["red", "blue"])))
         repo.add(Board(palette=Palette(colors=["red"])))
 
-        items = repo.query.filter(palette_colors__contains=["red", "blue"]).all()
+        items = repo.query.filter(palette__colors__contains=["red", "blue"]).all()
 
         assert [board.palette.colors for board in items] == [["red", "blue"]]
 
@@ -382,8 +382,8 @@ class TestContainsOnOtherFieldsOnMemory:
 @pytest.mark.parametrize("domain", ["elasticsearch"], indirect=True)
 class TestContainsOnElasticsearch:
     def test_column_reference_is_refused(self, repo):
-        with pytest.raises(NotImplementedError, match=r"F\('label_list'\)"):
-            repo.query.filter(tags__contains=F("label_list")).all()
+        with pytest.raises(NotImplementedError, match=r"F\('labels'\)"):
+            repo.query.filter(tags__contains=F("labels")).all()
 
     def test_lookup_refuses_a_target_that_is_not_a_list(self, repo):
         lookup = repo._dao.provider._get_lookup("contains")(

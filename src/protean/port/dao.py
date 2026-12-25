@@ -37,10 +37,11 @@ class HoldBack:
     and both match the same ``lanes`` entry. A grouped row is claimable only
     when the same call also claims all earlier rows of its group that match
     ``holds``. Rows that do not match ``applies`` are never held and never hold
-    another row.
+    another row. A caller of ``claim`` writes domain names, and an adapter
+    receives the same rule with stored names.
 
     Attributes:
-        group_by: Column names that must be equal for two rows to share a
+        group_by: Names of the columns that must be equal for two rows to share a
             group.
         applies: Rows that take part in grouping. It must require every
             ``group_by`` column to be non-null. Without that, rows with a NULL
@@ -50,7 +51,7 @@ class HoldBack:
             match. It must also match every row after ``claim_fields`` are
             applied to it. A row that can still be claimed, or is claimed and
             not finished, holds the rows behind it.
-        order: Column names, all ascending, that define "earlier" within a
+        order: Names of the columns, all ascending, that define "earlier" within a
             group. NULL sorts last. The last key must be unique so that the
             order is total.
         lane_of: The same split as ``applies`` and ``lanes``, computed from an
@@ -71,6 +72,12 @@ class HoldBack:
 
 class DAOPort(Protocol):
     """The storage operations every database adapter's DAO implements.
+
+    Every name an operation receives is a stored name: the keys and ``F``
+    targets of ``criteria``, ``order_by``, ``fields``, the keys of values to
+    write and the names in a ``HoldBack``. :class:`protean.infra.dao.DAO`
+    translates domain names before each call. A filter key whose stored name
+    holds ``__`` always ends in ``__<lookup>``.
 
     A DAO reads and writes the rows of one entity class in one database, as
     database model objects. An adapter's DAO class subclasses this protocol
@@ -126,7 +133,7 @@ class DAOPort(Protocol):
                 match count. The adapter may skip computing it (for example,
                 SQL's separate ``COUNT`` query) and set ``ResultSet.total`` to
                 the size of the returned page.
-            fields: Column names to fetch, set by ``QuerySet.only()``. The
+            fields: Stored names to fetch, set by ``QuerySet.only()``. The
                 identifier is always among them. The adapter fetches only those
                 columns. ``None`` fetches full rows.
 
@@ -415,7 +422,7 @@ class LookupPort(Protocol):
     """One comparison in a filter, such as `name == "John"`.
 
     `source` is the left side of the comparison and `target` the right side.
-    The SQL and Elasticsearch lookups receive a field name as `source`, and
+    The SQL and Elasticsearch lookups receive a stored name as `source`, and
     the memory lookups receive the stored value of that field.
 
     How a lookup becomes a query is private to the adapter that runs it. An

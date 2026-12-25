@@ -255,7 +255,7 @@ class TestIndexDecoratorOption:
     def test_projection_index_validates_fields(self, test_domain):
         test_domain.register(BadView)
 
-        with pytest.raises(IncorrectUsageError, match="unknown"):
+        with pytest.raises(IncorrectUsageError, match="`ghost` is not a field"):
             test_domain.init(traverse=False)
 
 
@@ -268,7 +268,7 @@ class TestIndexValidation:
     def test_unknown_field_rejected(self, test_domain):
         test_domain.register(JobWithUnknownField)
 
-        with pytest.raises(IncorrectUsageError, match="unknown"):
+        with pytest.raises(IncorrectUsageError, match="`nonexistent` is not a field"):
             test_domain.init(traverse=False)
 
     def test_desc_must_be_subset_of_fields(self, test_domain):
@@ -280,7 +280,9 @@ class TestIndexValidation:
     def test_unknown_include_field_rejected(self, test_domain):
         test_domain.register(JobWithUnknownIncludeField)
 
-        with pytest.raises(IncorrectUsageError, match="include"):
+        with pytest.raises(
+            IncorrectUsageError, match="is not a field on `JobWithUnknownIncludeField`"
+        ):
             test_domain.init(traverse=False)
 
     def test_non_index_entry_rejected(self, test_domain):

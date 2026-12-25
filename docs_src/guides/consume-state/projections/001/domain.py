@@ -68,7 +68,7 @@ with domain.domain_context():
 # --8<-- [start:shadow-field-query]
 springfield_orders = (
     domain.view_for(OrderSummary)
-    .query.filter(shipping_address_city="Springfield")
+    .query.filter(shipping_address__city="Springfield")
     .all()
 )
 # --8<-- [end:shadow-field-query]

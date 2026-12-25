@@ -59,23 +59,25 @@ def fetch(
 ) -> ResultSet:
     """Return one page of the entities that match ``criteria``.
 
-    With ``fields`` set, ``items`` holds read-only `Record` objects with
-    those fields, and nothing is tracked in the Unit of Work. An empty
-    ``fields`` selects nothing, as ``QuerySet.only()`` with no names does. With
-    ``with_total`` set to ``False``, the adapter may skip computing
+    ``criteria`` holds stored names, and ``order_by`` and ``fields`` hold
+    domain names. With ``fields`` set, ``items`` holds read-only `Record`
+    objects with those fields, and nothing is tracked in the Unit of Work. An
+    empty ``fields`` selects nothing, as ``QuerySet.only()`` with no names
+    does. With ``with_total`` set to ``False``, the adapter may skip computing
     ``total``.
     """
     # An empty selection means full entities, as in ``QuerySet.only()``.
     fields = fields or None
+    names = dao.query_names
     with dao.session_scope() as session:
         results = dao._adapter.filter(
             session,
             criteria,
             offset=offset,
             limit=limit,
-            order_by=order_by,
+            order_by=names.stored_sort_keys(order_by),
             with_total=with_total,
-            fields=fields,
+            fields=None if fields is None else [names.stored_name(f) for f in fields],
         )
 
     if fields is not None:
@@ -86,7 +88,7 @@ def fetch(
 
 
 def count(dao: DAO, criteria: Q) -> int:
-    """Return the number of rows that match ``criteria``."""
+    """Return the number of rows that match ``criteria``, which holds stored names."""
     with dao.session_scope() as session:
         return dao._adapter.count(session, criteria)
 

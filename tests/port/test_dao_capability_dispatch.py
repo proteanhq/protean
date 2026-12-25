@@ -76,7 +76,8 @@ def _stub_provider(flags: DatabaseCapabilities) -> SimpleNamespace:
 
 def _service(test_domain, adapter_cls, flags: DatabaseCapabilities) -> DAO:
     provider = _stub_provider(flags)
-    return DAO(test_domain, provider, adapter_cls(provider, Task, None))
+    model_cls = test_domain.repository_for(Task)._dao.database_model_cls
+    return DAO(test_domain, provider, adapter_cls(provider, Task, model_cls))
 
 
 HOLD_BY_KEY = HoldBack(

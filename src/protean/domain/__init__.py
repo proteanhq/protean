@@ -100,6 +100,7 @@ from protean.fields.child import wire_child_links
 from protean.infra.broker import Brokers
 from protean.infra.causation import CausationNode
 from protean.infra.event_store import EventStore
+from protean.infra.name_translation import forget_query_names
 from protean.integrations.logging import (
     OTelTraceContextFilter,
     ProteanCorrelationFilter,
@@ -1566,6 +1567,8 @@ class Domain:
         for models in self._database_models.values():
             for model_cls in models.values():
                 check_fields_and_register_stored_names(model_cls)
+        # A query before ``init()`` kept names that a later step renamed.
+        forget_query_names()
 
     def _check_repositories_are_state_based(self) -> None:
         """Raise ``IncorrectUsageError`` for a repository on an event-sourced aggregate."""

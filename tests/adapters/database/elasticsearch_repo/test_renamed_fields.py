@@ -107,7 +107,7 @@ def test_update_all_writes_a_stored_name_that_is_no_identifier(test_domain):
         customer = Customer(name="Jane", address=Address(city="Pune"))
         repo.add(customer)
 
-        updated = repo._dao.update_all(Q(), {"name": "Kim", "address_city": "Goa"})
+        updated = repo._dao.update_all(Q(), {"name": "Kim", "address__city": "Goa"})
 
         assert updated == 1
         restored = repo.get(customer.id)

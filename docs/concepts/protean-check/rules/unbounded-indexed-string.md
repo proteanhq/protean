@@ -44,8 +44,8 @@ on it. It deliberately does **not** cover:
 
 - **Abstract aggregates**: A non-instantiable base emits no table, so its
   declared indexes are never flagged; the concrete subclass is checked instead.
-- **Value-object attributes**: An index over a value object's mapped column
-  name (for example `Index("address_street")`) is not flagged.
+- **Value-object attributes**: An index over a value object's attribute (for
+  example `Index("address__street")`) is not flagged.
 - **Field-level `unique=True`**: An implicit unique index created by
   `String(max_length=None, unique=True)` without a declared `Index` is not
   flagged; only fields named in a declared `Index` are read.

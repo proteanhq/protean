@@ -54,7 +54,7 @@ class Balance(ValueObject):
 
 class AccountWithUniqueBalance(
     Aggregate,
-    indexes=[Index("balance_currency", "balance_amount", unique=True)],
+    indexes=[Index("balance__currency", "balance__amount", unique=True)],
 ):
     balance = ValueObjectField(Balance)
 
@@ -212,12 +212,7 @@ def test_unique_index_resolves_referenced_as_attribute(test_domain):
 
 
 def test_composite_unique_index_over_value_object_attributes(test_domain):
-    """Index fields that are value-object shadow attributes resolve correctly.
-
-    The declared index names the stored attributes (`balance_currency`,
-    `balance_amount`), which are not in `fields()` — exercising the
-    `_storage_key` attribute-name fallback.
-    """
+    """A unique index over two paths into a value object refuses a second equal pair."""
     test_domain.register(Balance)
     test_domain.register(AccountWithUniqueBalance)
 

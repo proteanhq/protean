@@ -226,9 +226,8 @@ FILTER_PATH_QUERY_METHODS = frozenset({"filter", "get", "find", "find_by", "excl
 #   the related element. The owning element's table has no column for it.
 # - A ``reference`` persists one FK column. The column takes the shadow
 #   attribute name from ``Reference.get_attribute_name()``, such as ``vendor_id``
-#   for ``vendor``. The column never has the declared name. A declared
-#   ``Index("vendor")`` resolves through the same shadow-attribute map, so it
-#   covers a filter on the declared name in the same way.
+#   for ``vendor``. The column never has the declared name, and ``Index`` and
+#   queries name the link.
 # The rule checks scalar fields only, the same scope as the sibling
 # ``UNBOUNDED_INDEXED_STRING`` rule.
 NON_SCALAR_FILTER_FIELD_KINDS = frozenset(

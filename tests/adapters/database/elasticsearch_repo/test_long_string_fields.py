@@ -499,7 +499,7 @@ class TestValueObjectLongString:
         for shop in shops:
             shop_repo.add(shop)
 
-        items = shop_repo.query.filter(address_street=LONG_A).all().items
+        items = shop_repo.query.filter(address__street=LONG_A).all().items
 
         assert [s.id for s in items] == [shops[0].id]
 

@@ -76,7 +76,7 @@ The database stores a `ValueObject` field as one column per inner field:
 --8<-- "guides/consume-state/projections/001/domain.py:value-object-field"
 ```
 
-You can filter on one of those columns:
+A query names an inner field by its path, `<field>__<inner field>`:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:shadow-field-query"

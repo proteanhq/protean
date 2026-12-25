@@ -56,14 +56,14 @@ def query(test_domain):
         (Q(marks="a"), "exact", "marks"),
         (~Q(tags="a"), "exact", "tags"),
         (Q(title="Kit") | (Q(title="Box") & Q(tags="a")), "exact", "tags"),
-        (Q(label_list="a"), "exact", "label_list"),
-        (Q(palette_colors="red"), "exact", "palette_colors"),
+        (Q(labels="a"), "exact", "labels"),
+        (Q(palette__colors="red"), "exact", "palette__colors"),
         (Q(tags__in="a"), "in", "tags"),
         (Q(tags__in=["a", "b"]), "in", "tags"),
         (Q(tags__in=[["a"], "b"]), "in", "tags"),
         (Q(tags__in=[F("marks")]), "in", "tags"),
         (Q(marks__in={"a"}), "in", "marks"),
-        (Q(palette_colors__in=["red"]), "in", "palette_colors"),
+        (Q(palette__colors__in=["red"]), "in", "palette__colors"),
     ],
 )
 def test_a_single_item_raises(query, criteria, lookup, name):
@@ -114,10 +114,10 @@ def test_exact_compares_two_set_fields(query, test_domain):
 @pytest.mark.parametrize(
     "criteria",
     [
-        {"label_list": ("a", "b")},
-        {"label_list__in": [("a", "b")]},
-        {"palette_colors": ("red", "blue")},
-        {"palette_colors__in": (("red", "blue"),)},
+        {"labels": ("a", "b")},
+        {"labels__in": [("a", "b")]},
+        {"palette__colors": ("red", "blue")},
+        {"palette__colors__in": (("red", "blue"),)},
     ],
 )
 def test_a_renamed_field_and_a_value_object_field_compare_whole(
@@ -187,26 +187,25 @@ def swapped_repo(test_domain):
 @pytest.mark.parametrize(
     "criteria",
     [
-        {"tags": ["a"]},
-        {"tags__in": [["a"]]},
-        {"label": "red"},
-        {"label__in": ["red"]},
+        Q(tags=["a"]),
+        Q(tags__in=[["a"]]),
+        Q(label="red"),
+        Q(label__in=["red"]),
+        ~Q(label="blue"),
     ],
 )
-def test_a_keyword_reads_a_field_name_before_a_stored_name(swapped_repo, criteria):
-    query = swapped_repo._dao.query.filter(**criteria)
+def test_a_field_name_wins_over_the_stored_name_it_equals(swapped_repo, criteria):
+    query = swapped_repo._dao.query.filter(criteria)
 
     assert [item.label for item in query.all().items] == ["red"]
-    assert swapped_repo._dao.count(query._criteria) == 1
+    assert query.count() == 1
 
 
-@pytest.mark.parametrize("criteria", [Q(tags="red"), Q(tag_list=["a"])])
-def test_a_q_reads_a_stored_name_before_a_field_name(swapped_repo, criteria):
-    items = swapped_repo._dao.query.filter(criteria).all().items
-
-    assert [item.label for item in items] == ["red"]
+def test_the_check_names_the_field_a_q_key_names(swapped_repo):
+    with pytest.raises(IncorrectUsageError, match="`exact` on `tags`"):
+        swapped_repo._dao.query.filter(Q(tags="red")).all()
 
 
-def test_a_q_checks_the_field_that_owns_the_stored_name(swapped_repo):
-    with pytest.raises(IncorrectUsageError, match="`exact` on `tag_list`"):
-        swapped_repo._dao.query.filter(Q(tag_list="a")).all()
+def test_a_stored_name_in_a_q_raises(swapped_repo):
+    with pytest.raises(KeyError, match="takes the domain name: `tags`"):
+        swapped_repo._dao.query.filter(Q(tag_list=["a"])).all()

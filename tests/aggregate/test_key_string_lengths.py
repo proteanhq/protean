@@ -851,7 +851,7 @@ class TestIndexKeyStrings:
         class Address(Located, ValueObject):
             pass
 
-        class Customer(Aggregate, indexes=[Index("address_city")]):
+        class Customer(Aggregate, indexes=[Index("address__city")]):
             address = ValueObjectField(Address)
 
         test_domain.register(Address)
@@ -920,7 +920,7 @@ class TestIndexKeyStrings:
 
         ArticleCopy = value_object_from_entity(Article)
 
-        class Archive(Aggregate, indexes=[Index("article_body")]):
+        class Archive(Aggregate, indexes=[Index("article__body")]):
             article = ValueObjectField(ArticleCopy)
 
         test_domain.register(Article)
@@ -974,7 +974,7 @@ class TestIndexKeyStrings:
         class Address(ValueObject):
             city: str | None = None
 
-        class Customer(Aggregate, indexes=[Index("address_city", name="ix_city")]):
+        class Customer(Aggregate, indexes=[Index("address__city", name="ix_city")]):
             address = ValueObjectField(Address)
 
         test_domain.register(Address)
@@ -983,7 +983,7 @@ class TestIndexKeyStrings:
             test_domain.init(traverse=False)
 
         message = str(exc.value)
-        assert "names `address_city`" in message
+        assert "names `address__city`" in message
         assert "the value object field `Address.city`" in message
 
     def test_an_index_over_a_link_to_a_bounded_identifier_passes(self, test_domain):

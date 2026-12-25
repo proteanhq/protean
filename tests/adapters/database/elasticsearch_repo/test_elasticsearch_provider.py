@@ -63,10 +63,10 @@ class TestESDatabase:
 
         assert keyword_fields == set()
 
-    def test_compute_keyword_fields_method(self, test_domain):
-        provider = provider_adapter(test_domain, "default")
-
-        keyword_fields = provider._compute_keyword_fields(Person)
+    def test_a_short_string_needs_no_keyword_sub_field(self, test_domain):
+        keyword_fields = test_domain.repository_for(
+            Person
+        )._database_model._keyword_fields
 
         assert isinstance(keyword_fields, set)
 

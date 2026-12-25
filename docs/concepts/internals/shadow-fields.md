@@ -167,8 +167,9 @@ annotation whose type accepts `None`, such as `phone: Phone | None`, also loads
 as `None`. An annotation whose type refuses `None`, such as `phone: Phone`,
 loads a `Phone` whose fields are `None`, with or without a default.
 
-Repository filters use the column names, as in
-`filter(billing_address_city="NYC")`.
+A repository filter names an inner field by its path, as in
+`filter(billing_address__city="NYC")`. The query layer translates the path to
+the column.
 
 ---
 

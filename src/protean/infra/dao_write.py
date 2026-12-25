@@ -62,16 +62,15 @@ from protean.core.value_object import BaseValueObject
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields.resolved import json_form
 from protean.fields.spec import time_role_fields
+from protean.infra.name_translation import query_names
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects, _callable_qualname
 from protean.utils.globals import _domain_now, current_domain, current_uow
 from protean.utils.query import Q
 from protean.utils.reflection import (
-    declared_fields,
     fields,
     id_field,
-    unique_fields,
     value_object_fields,
 )
 
@@ -164,23 +163,17 @@ def _stored_value(
 
 
 def _key_values(
-    entity_cls: type[BaseEntity | BaseProjection],
-    database_model_cls: type[DatabaseModelPort],
-    model_obj: Any,
-    index: Index,
+    database_model_cls: type[DatabaseModelPort], model_obj: Any, index: Index
 ) -> dict[str, Any] | None:
-    """Return ``model_obj``'s values for ``index``'s fields, keyed by stored name.
+    """Return ``model_obj``'s values for ``index``'s fields, keyed by domain name.
 
     Returns ``None`` when any value is ``None``.
     """
-    entity_fields = fields(entity_cls)
-    values = {}
-    for name in index.fields:
-        field_obj = entity_fields.get(name)
-        # An index names either a field or the attribute it is stored under,
-        # and a filter matches stored names.
-        stored_name = getattr(field_obj, "attribute_name", None) or name
-        values[stored_name] = _stored_value(database_model_cls, model_obj, stored_name)
+    names = query_names(database_model_cls)
+    values = {
+        name: _stored_value(database_model_cls, model_obj, names.stored_name(name))
+        for name in index.fields
+    }
     if any(value is None for value in values.values()):
         return None
     return values
@@ -191,7 +184,7 @@ def _unique_key_criteria(
     database_model_cls: type[DatabaseModelPort],
     model_obj: Any,
 ) -> Q | None:
-    """Return criteria matching other rows that share a unique key with ``model_obj``.
+    """Return criteria, keyed by domain name, for other rows that share a unique key with ``model_obj``.
 
     A unique key is the values of the fields of one unique index with no
     ``where`` predicate. A key with a ``None`` value is left out, and the result
@@ -201,8 +194,7 @@ def _unique_key_criteria(
     groups = [
         Q(**values)
         for index in _unique_key_indexes(entity_cls)
-        if (values := _key_values(entity_cls, database_model_cls, model_obj, index))
-        is not None
+        if (values := _key_values(database_model_cls, model_obj, index)) is not None
     ]
     if not groups:
         return None
@@ -210,9 +202,9 @@ def _unique_key_criteria(
     criteria = reduce(operator.or_, groups)
     id_f = id_field(entity_cls)
     assert id_f is not None and id_f.field_name is not None
-    id_attr = id_f.attribute_name or id_f.field_name
-    identifier = _stored_value(database_model_cls, model_obj, id_attr)
-    return criteria & ~Q(**{id_attr: identifier})
+    id_stored_name = query_names(database_model_cls).stored_name(id_f.field_name)
+    identifier = _stored_value(database_model_cls, model_obj, id_stored_name)
+    return criteria & ~Q(**{id_f.field_name: identifier})
 
 
 def _log_save_failure(exc: Exception) -> None:
@@ -628,27 +620,24 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
     filters: dict[str, Any] = {}
     excludes: dict[str, Any] = {}
 
-    # ``unique_fields()`` is keyed by stored attribute name, which differs from
-    # the field name under ``referenced_as``. The entity, ``exists()`` and
-    # ``declared_fields()`` all take the field name.
-    for field_obj in unique_fields(dao.entity_cls).values():
-        field_name = field_obj.field_name
-        assert field_name is not None
-        lookup_value = getattr(entity_obj, field_name, None)
+    for name in dao.query_names.names.values():
+        # A value object is unique as a whole, checked below.
+        if name.is_path or not name.field.unique:
+            continue
+        lookup_value = getattr(entity_obj, name.python_name, None)
 
         if lookup_value in (None, "", [], (), {}):
             continue
 
-        if not create and field_obj.identifier:
-            excludes[field_name] = lookup_value
+        if not create and name.field.identifier:
+            excludes[name.key] = lookup_value
             continue
 
-        filters[field_name] = lookup_value
+        filters[name.key] = lookup_value
 
     for filter_key, lookup_value in filters.items():
         if dao.exists(excludes, **{filter_key: lookup_value}):
-            field_obj = declared_fields(dao.entity_cls)[filter_key]
-            field_obj.fail(
+            dao.query_names.resolve(filter_key).field.fail(
                 "unique",
                 entity_name=dao.entity_cls.__name__,
                 field_name=filter_key,
@@ -698,7 +687,10 @@ def _value_object_is_stored(
     columns: dict[str, Any],
     excludes: dict[str, Any],
 ) -> bool:
-    """Return whether a row outside ``excludes`` loads ``value`` under ``field_name``."""
+    """Return whether a row outside ``excludes`` loads ``value`` under ``field_name``.
+
+    ``columns`` holds the column values by path, such as ``ship__city``.
+    """
     # Databases differ on when two dicts, lists or nested value objects are
     # equal, and some refuse to compare them. A JSON ``null`` is also not SQL
     # ``NULL``. Only plain values filter in the database, and the loaded value

@@ -4,7 +4,6 @@ import pytest
 
 from protean import Aggregate
 from protean.fields import Boolean, Date, DateTime, Float, Integer, String
-from tests.shared import provider_adapter
 
 
 class DummyEntity(Aggregate):
@@ -46,22 +45,24 @@ class TestFieldTypeDetectionIntegration:
         test_domain.init(traverse=False)
 
     def test_comprehensive_field_type_detection(self, test_domain):
-        provider = provider_adapter(test_domain, "default")
-
         # A String of 8191 characters or fewer maps to Keyword, so the String
         # fields need no ``.keyword`` sub-field.
-        test_keyword_fields = provider._compute_keyword_fields(DummyEntity)
+        test_keyword_fields = test_domain.repository_for(
+            DummyEntity
+        )._database_model._keyword_fields
         assert test_keyword_fields == set()
 
     def test_minimal_entity_all_string_fields(self, test_domain):
-        provider = provider_adapter(test_domain, "default")
-        keyword_fields = provider._compute_keyword_fields(MinimalEntity)
+        keyword_fields = test_domain.repository_for(
+            MinimalEntity
+        )._database_model._keyword_fields
 
         assert keyword_fields == set()
 
     def test_numeric_entity_no_keyword_fields(self, test_domain):
-        provider = provider_adapter(test_domain, "default")
-        keyword_fields = provider._compute_keyword_fields(NumericEntity)
+        keyword_fields = test_domain.repository_for(
+            NumericEntity
+        )._database_model._keyword_fields
 
         assert keyword_fields == set()
 
@@ -195,8 +196,9 @@ class TestFieldTypeDetectionEdgeCases:
         assert query_dict == {"term": {"name": "value"}}
 
     def test_empty_keyword_fields_set(self, test_domain):
-        provider = provider_adapter(test_domain, "default")
-        keyword_fields = provider._compute_keyword_fields(NumericEntity)
+        keyword_fields = test_domain.repository_for(
+            NumericEntity
+        )._database_model._keyword_fields
 
         assert isinstance(keyword_fields, set)
         assert len(keyword_fields) == 0

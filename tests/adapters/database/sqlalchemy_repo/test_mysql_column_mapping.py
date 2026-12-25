@@ -439,16 +439,6 @@ class KeyedByUuid(Aggregate, indexes=[Index("id", "slug", name="ix_uuid_id")]):
     slug: String(max_length=600)
 
 
-class Money(ValueObject):
-    amount: Integer()
-    currency: String(max_length=3)
-
-
-class PricedByMoney(Aggregate):
-    price: ValueObjectField(Money)
-    slug: String(max_length=700)
-
-
 class Raw(Aggregate):
     slug: String(max_length=769)
 
@@ -467,7 +457,7 @@ class Profile(ValueObject):
     bio: String(max_length=900)
 
 
-class Author(Aggregate, indexes=[Index("profile_bio", name="ix_bio")]):
+class Author(Aggregate, indexes=[Index("profile__bio", name="ix_bio")]):
     profile: ValueObjectField(Profile)
 
 
@@ -475,7 +465,7 @@ class Handle(ValueObject):
     nickname: String(max_length=None)
 
 
-class Member(Aggregate, indexes=[Index("handle_nickname", name="ix_nick")]):
+class Member(Aggregate, indexes=[Index("handle__nickname", name="ix_nick")]):
     handle: ValueObjectField(Handle)
 
 
@@ -483,7 +473,7 @@ class Address(ValueObject):
     city: String(max_length=100)
 
 
-class Store(Aggregate, indexes=[Index("address_city", name="ix_city")]):
+class Store(Aggregate, indexes=[Index("address__city", name="ix_city")]):
     address: ValueObjectField(Address)
 
 
@@ -651,27 +641,6 @@ class TestDeclaredIndexKeyWidths:
 
         assert "ix_uuid_id" in {index.name for index in table.indexes}
 
-    def test_a_value_object_field_is_not_measured(self):
-        """A value object flattens into shadow columns and adds no width of its own.
-
-        A value object field is no ``ResolvedField``, the wrapper Protean builds
-        around each annotated field. The test calls the helper directly. The
-        index builder fails on an index that names a value object by its logical
-        name, such as `price`. The builder looks for `price` among the shadow
-        columns `price_amount` and `price_currency`. Every SQL provider has that
-        limitation. This test does not cover it.
-        """
-        domain = host_domain([Money, PricedByMoney])
-
-        try:
-            # 700 characters take 2800 bytes and the value object adds nothing,
-            # so the key stays under the cap.
-            _check_mysql_index_key_widths(
-                [Index("price", "slug", name="ix_priced")], PricedByMoney
-            )
-        finally:
-            domain.close()
-
     def test_a_non_field_index_entry_is_skipped(self):
         domain = host_domain([Raw, RawModel])
         try:
@@ -695,12 +664,12 @@ class TestDeclaredIndexKeyWidths:
         try:
             with pytest.raises(IncorrectUsageError) as exc:
                 _check_mysql_index_key_widths(
-                    [Index("profile_bio", name="ix_bio")], Author
+                    [Index("profile__bio", name="ix_bio")], Author
                 )
         finally:
             domain.close()
 
-        assert "profile_bio" in str(exc.value)
+        assert "profile__bio" in str(exc.value)
         assert "3600 bytes" in str(exc.value)
 
     def test_an_unbounded_value_object_shadow_column_is_rejected(self):
@@ -710,12 +679,12 @@ class TestDeclaredIndexKeyWidths:
         try:
             with pytest.raises(IncorrectUsageError) as exc:
                 _check_mysql_index_key_widths(
-                    [Index("handle_nickname", name="ix_nick")], Member
+                    [Index("handle__nickname", name="ix_nick")], Member
                 )
         finally:
             domain.close()
 
-        assert "handle_nickname" in str(exc.value)
+        assert "handle__nickname" in str(exc.value)
         assert "TEXT" in str(exc.value)
 
     def test_a_shadow_column_within_the_cap_is_accepted(self):
@@ -723,7 +692,7 @@ class TestDeclaredIndexKeyWidths:
 
         try:
             _check_mysql_index_key_widths(
-                [Index("address_city", name="ix_city")], Store
+                [Index("address__city", name="ix_city")], Store
             )
         finally:
             domain.close()
@@ -872,7 +841,7 @@ class Bio(ValueObject):
     text: String(max_length=900)
 
 
-class Writer(Aggregate, indexes=[Index("bio_text", name="ix_bio")]):
+class Writer(Aggregate, indexes=[Index("bio__text", name="ix_bio")]):
     bio: ValueObjectField(Bio)
 
 
@@ -946,7 +915,7 @@ class TestMappedColumnKeyWidths:
         """
         exc = model_error(host_domain([Bio, Writer]), Writer)
 
-        assert "bio_text" in str(exc.value)
+        assert "bio__text" in str(exc.value)
         assert "3600 bytes" in str(exc.value)
 
 

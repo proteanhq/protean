@@ -215,13 +215,13 @@ class TestCriteriaConstruction:
 
     def test_query_construction_with_multiple_AND_criteria(self, test_domain):
         q1 = test_domain.repository_for(Person).query.filter(
-            Q(last_name="John") & Q(age=3) & Q(name="Jean")
+            Q(last_name="John") & Q(age=3) & Q(first_name="Jean")
         )
 
         _, decon_args, decon_kwargs = q1._criteria.deconstruct()
 
         assert str(decon_args) == (
-            "(<Q: (AND: ('last_name', 'John'), ('age', 3), ('name', 'Jean'))>,)"
+            "(<Q: (AND: ('last_name', 'John'), ('age', 3), ('first_name', 'Jean'))>,)"
         )
         assert decon_kwargs == {}
         assert q1._criteria.children[0].connector == Q.AND
@@ -230,13 +230,13 @@ class TestCriteriaConstruction:
 
     def test_query_construction_with_multiple_OR_criteria(self, test_domain):
         q1 = test_domain.repository_for(Person).query.filter(
-            Q(last_name="John") | Q(age=3) | Q(name="Jean")
+            Q(last_name="John") | Q(age=3) | Q(first_name="Jean")
         )
 
         _, decon_args, decon_kwargs = q1._criteria.deconstruct()
 
         assert str(decon_args) == (
-            "(<Q: (OR: ('last_name', 'John'), ('age', 3), ('name', 'Jean'))>,)"
+            "(<Q: (OR: ('last_name', 'John'), ('age', 3), ('first_name', 'Jean'))>,)"
         )
         assert decon_kwargs == {}
         assert q1._criteria.children[0].connector == Q.OR
@@ -706,12 +706,16 @@ class TestQuerySetBadKeys:
 
     def test_filter_with_unknown_field_raises_key_error(self, test_domain):
         query = test_domain.repository_for(Person).query
-        with pytest.raises(KeyError, match="not found in either fields or attributes"):
+        with pytest.raises(
+            KeyError, match="`nonexistent_field` is not a field on `Person`"
+        ):
             query.filter(nonexistent_field="value")
 
     def test_order_by_with_unknown_field_raises_key_error(self, test_domain):
         query = test_domain.repository_for(Person).query
-        with pytest.raises(KeyError, match="not found in either fields or attributes"):
+        with pytest.raises(
+            KeyError, match="`nonexistent_field` is not a field on `Person`"
+        ):
             query.order_by("nonexistent_field")
 
 

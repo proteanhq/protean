@@ -14,7 +14,9 @@ from protean.core.entity import BaseEntity
 from protean.core.projection import BaseProjection
 from protean.core.queryset import QuerySet, ResultSet
 from protean.exceptions import ConfigurationError
+from protean.fields.embedded import _ShadowField
 from protean.infra import dao_read, dao_tracking, dao_write
+from protean.infra.name_translation import QueryName, QueryNames, query_names
 from protean.port.dao import (
     _FLAG_PORTS,
     BoundedDeletePort,
@@ -75,17 +77,22 @@ def _lookup(key: str, value: Any) -> Q:
     return Q(**kwargs)
 
 
-def _earlier_than(entity: Any, order: Sequence[str]) -> Q:
+def _earlier_than(
+    entity: Any,
+    order: Sequence[str],
+    read: Callable[[Any, str], Any] = getattr,
+) -> Q:
     """Return a ``Q`` for rows that sort before ``entity`` on ``order``, NULL last.
 
-    Each key in ``order`` sorts ascending. The ``Q`` holds ``entity``'s values,
+    Each key in ``order`` sorts ascending. ``read`` returns the value ``entity``
+    holds under a key. The ``Q`` holds ``entity``'s values,
     so every adapter can run it. A NULL never matches ``<``, so a row with NULL
     in a key never sorts before a row with a value there.
     """
     earlier = Q()
     equal_so_far = Q()
     for key in order:
-        value = getattr(entity, key)
+        value = read(entity, key)
         if value is None:
             before = _lookup(f"{key}__isnull", False)
             same = _lookup(f"{key}__isnull", True)
@@ -95,6 +102,36 @@ def _earlier_than(entity: Any, order: Sequence[str]) -> Q:
         earlier = earlier | (equal_so_far & before)
         equal_so_far = equal_so_far & same
     return earlier
+
+
+def _apply_values(names: QueryNames, entity: Any, values: Mapping[str, Any]) -> None:
+    """Set each of ``values``, keyed by domain name, on ``entity``.
+
+    The paths into one value object are set in one replacement of it, because
+    its invariants check each copy. An unset value object is built from the
+    paths.
+    """
+    paths: dict[str, dict[str, Any]] = {}
+    for key, value in values.items():
+        name = names.resolve(key)
+        if name.is_path:
+            field_name, inner_name = _path_parts(name)
+            paths.setdefault(field_name, {})[inner_name] = value
+        else:
+            setattr(entity, name.python_name, value)
+    for field_name, changes in paths.items():
+        current = getattr(entity, field_name, None)
+        # The field builds the value object from a dict.
+        setattr(
+            entity,
+            field_name,
+            changes if current is None else current.replace(**changes),
+        )
+
+
+def _path_parts(name: QueryName) -> tuple[str, str]:
+    column = cast(_ShadowField, name.field)
+    return column.owner.field_name, cast(str, column.field_name)
 
 
 def _try_claim(
@@ -121,8 +158,7 @@ def _try_claim(
     # The portable claim already holds ``claim_lock()``, so the write must
     # not take it again: a custom adapter's lock need not be reentrant.
     if dao._update_all_unlocked(guard, values) > 0:
-        for attr, value in claim_fields.items():
-            setattr(entity, attr, value)
+        _apply_values(dao.query_names, entity, claim_fields)
         if versioned:
             # The next save of ``entity`` expects the claimed version.
             entity._version += 1
@@ -192,8 +228,11 @@ def _try_claim_in_group(
     if lane_index is None:
         return try_claim(entity)
 
+    def read(entity: Any, key: str) -> Any:
+        return dao.query_names.resolve(key).value_of(entity)
+
     same_group: dict[str, Any] = {
-        column: getattr(entity, column) for column in hold_back.group_by
+        name: read(entity, name) for name in hold_back.group_by
     }
     group = (*same_group.values(), lane_index)
     earlier = (
@@ -201,7 +240,7 @@ def _try_claim_in_group(
         & hold_back.applies
         & lanes[lane_index]
         & hold_back.holds
-        & _earlier_than(entity, hold_back.order)
+        & _earlier_than(entity, hold_back.order, read)
     )
     # The rows this call claimed in the group are all earlier than
     # this row and still hold, so a larger count means an earlier
@@ -245,9 +284,15 @@ def _read_filtered_claim_candidates(
     The adapter omits the rows that ``hold_back`` holds.
     """
     adapter = cast(ClaimCandidatesPort, dao._adapter)
+    names = dao.query_names
     with dao.session_scope() as session:
         return adapter.claim_candidates(
-            session, criteria, limit, offset, order_by, hold_back
+            session,
+            dao._stored_criteria(criteria),
+            limit,
+            offset,
+            names.stored_sort_keys(order_by),
+            names.stored_hold_back(hold_back),
         )
 
 
@@ -368,6 +413,15 @@ class DAO:
     @override
     def __repr__(self) -> str:
         return f"DAO <{self.entity_cls.__name__}> over {self._adapter!r}"
+
+    @property
+    def query_names(self) -> QueryNames:
+        """The domain names a query can use, and the stored name of each."""
+        return query_names(self.database_model_cls)
+
+    def _stored_criteria(self, criteria: Q) -> Q:
+        """Return ``criteria`` with the names and values the adapter stores."""
+        return self.query_names.stored_criteria(self.query._stored_form_q(criteria))
 
     @property
     def is_standalone(self) -> bool:
@@ -492,10 +546,14 @@ class DAO:
         objects with those fields, and the DAO tracks nothing. An empty
         ``fields`` selects nothing and returns full entities. When
         ``with_total`` is ``False``, the adapter need not compute ``total``.
+
+        Raises:
+            KeyError: ``criteria``, ``order_by`` or ``fields`` names something
+                other than a stored attribute by its domain name.
         """
         return dao_read.fetch(
             self,
-            self.query._stored_form_q(criteria),
+            self._stored_criteria(criteria),
             offset=offset,
             limit=limit,
             order_by=order_by,
@@ -505,7 +563,7 @@ class DAO:
 
     def count(self, criteria: Q) -> int:
         """Return the number of rows that match ``criteria``."""
-        return dao_read.count(self, self.query._stored_form_q(criteria))
+        return dao_read.count(self, self._stored_criteria(criteria))
 
     def raw(self, query: Any, data: Any = None) -> ResultSet:
         """Run ``query`` through the adapter's ``raw`` and return the entities.
@@ -555,8 +613,8 @@ class DAO:
         """
         # The adapter compares and writes the stored form, as a filter and a
         # save do.
-        criteria = self.query._stored_form_q(criteria)
-        values = self.query._stored_form_values(values)
+        criteria = self._stored_criteria(criteria)
+        values = self.query_names.stored_values(self.query._stored_form_values(values))
         with self._write_scope() as session:
             return self._adapter.update_all(session, criteria, values)
 
@@ -577,7 +635,7 @@ class DAO:
             Exception: The adapter's error, logged and re-raised.
         """
         if criteria is not None:
-            criteria = self.query._stored_form_q(criteria)
+            criteria = self._stored_criteria(criteria)
         return dao_write.delete_all(self, criteria)
 
     def claim(
@@ -626,21 +684,38 @@ class DAO:
 
         Returns:
             The claimed entities, with ``claim_fields`` applied.
+
+        Raises:
+            KeyError: A name in ``criteria``, ``claim_fields``, ``order_by`` or
+                ``hold_back`` is no domain name of a stored attribute.
         """
         if limit <= 0:
             return []
 
+        names = self.query_names
         order = _order_keys(order_by)
-        criteria = self.query._stored_form_q(criteria)
+        # Every name is checked before the claim reads a row, so a bad name
+        # raises when no row matches too.
+        stored_criteria = self._stored_criteria(criteria)
+        stored_order = tuple(names.stored_sort_keys(order))
+        for name in claim_fields:
+            names.resolve(name)
+        stored_hold_back = names.stored_hold_back(hold_back) if hold_back else None
         if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
             adapter = cast(NativeClaimPort, self._adapter)
-            claim_fields = self.query._stored_form_values(claim_fields)
+            values = names.stored_values(self.query._stored_form_values(claim_fields))
             with self._write_scope() as session:
                 return adapter.claim(
-                    session, criteria, claim_fields, limit, order, hold_back
+                    session,
+                    stored_criteria,
+                    values,
+                    limit,
+                    stored_order,
+                    stored_hold_back,
                 )
-        # The portable claim converts ``claim_fields`` when it writes them, and
-        # sets the unconverted values on the entities it returns.
+        # The portable claim queries through this DAO, which translates again, so
+        # it takes the domain names. It converts ``claim_fields`` when it
+        # writes them, and sets the unconverted values on the entities it returns.
         return portable_claim(self, criteria, claim_fields, limit, order, hold_back)
 
     def delete_top(
@@ -674,7 +749,9 @@ class DAO:
 
         if _uses_adapter_operation(self, DatabaseCapabilities.BOUNDED_DELETE):
             adapter = cast(BoundedDeletePort, self._adapter)
-            criteria = self.query._stored_form_q(criteria)
+            criteria = self._stored_criteria(criteria)
+            if order_by:
+                [order_by] = self.query_names.stored_sort_keys([order_by])
             with self._write_scope() as session:
                 return adapter.delete_top(session, criteria, limit, order_by)
         return portable_delete_top(self, criteria, limit, order_by)

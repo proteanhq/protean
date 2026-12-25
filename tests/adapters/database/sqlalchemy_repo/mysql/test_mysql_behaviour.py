@@ -45,7 +45,7 @@ class Profile(ValueObject):
     handle: String(max_length=None)
 
 
-class Author(Aggregate, indexes=[Index("profile_handle", name="ix_handle")]):
+class Author(Aggregate, indexes=[Index("profile__handle", name="ix_handle")]):
     profile: ValueObjectField(Profile)
 
 
@@ -53,7 +53,7 @@ class Bio(ValueObject):
     text: String(max_length=900)
 
 
-class Writer(Aggregate, indexes=[Index("bio_text", name="ix_bio")]):
+class Writer(Aggregate, indexes=[Index("bio__text", name="ix_bio")]):
     bio: ValueObjectField(Bio)
 
 
@@ -293,7 +293,7 @@ class TestIndexKeyWidthGuard:
         with pytest.raises(IncorrectUsageError) as exc:
             self.build(uri, Author, Profile)
 
-        assert "profile_handle" in str(exc.value)
+        assert "profile__handle" in str(exc.value)
         assert "TEXT" in str(exc.value)
 
     @pytest.mark.parametrize("uri", SERVERS)
@@ -301,7 +301,7 @@ class TestIndexKeyWidthGuard:
         with pytest.raises(IncorrectUsageError) as exc:
             self.build(uri, Writer, Bio)
 
-        assert "bio_text" in str(exc.value)
+        assert "bio__text" in str(exc.value)
         assert "3600 bytes" in str(exc.value)
 
     @pytest.mark.parametrize("uri", SERVERS)
