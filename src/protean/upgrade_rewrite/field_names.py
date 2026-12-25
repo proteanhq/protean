@@ -1,0 +1,260 @@
+"""Find the old field calls of a module and the Protean functions its names reach."""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass
+
+from protean.upgrade_rewrite.class_form import ModuleContext
+from protean.upgrade_rewrite.field_types import class_binds
+from protean.upgrade_rewrite.scope import FUNCTIONS, dotted
+
+SCALARS = {
+    "String",
+    "Text",
+    "Integer",
+    "Float",
+    "Decimal",
+    "Boolean",
+    "Date",
+    "DateTime",
+}
+IDENTITY_FIELDS = {"Auto", "Identifier"}
+ASSOCIATIONS = {"HasMany", "HasOne"}
+# Field functions that name an element class.
+ELEMENT_FIELDS = {*ASSOCIATIONS, "Reference", "ValueObject"}
+SUPPORTED = {
+    *SCALARS,
+    *IDENTITY_FIELDS,
+    *ELEMENT_FIELDS,
+    "Status",
+    "List",
+    "Dict",
+}
+OTHER_FIELDS = {"Custom", "ValueObjectFromEntity", "ValueObjectList"}
+FIELD_KINDS = SUPPORTED | OTHER_FIELDS
+FIELD_MODULES = {
+    "protean.fields",
+    "protean.fields.association",
+    "protean.fields.basic",
+    "protean.fields.containers",
+    "protean.fields.embedded",
+    "protean.fields.simple",
+}
+# The functions the pass writes, with the modules that export them.
+NEW_FUNCTIONS = {"auto", "field", "timestamp"}
+_NEW_MODULES = {"protean.fields", "protean.fields.simple", "protean.fields.spec"}
+POSITIONAL = {
+    "Auto": ("increment",),
+    "Identifier": ("identifier",),
+    "String": ("max_length", "min_length", "sanitize"),
+    "Text": ("sanitize",),
+    "Integer": ("min_value", "max_value"),
+    "Float": ("min_value", "max_value"),
+    "Decimal": ("min_value", "max_value", "precision", "scale"),
+    "Status": ("enum_cls",),
+    "List": ("content_type",),
+    "Dict": ("value_type",),
+    "HasMany": ("to_cls",),
+    "HasOne": ("to_cls",),
+    "Reference": ("to_cls",),
+    "ValueObject": ("value_object_cls",),
+}
+
+
+@dataclass(eq=False)
+class FieldCall:
+    """One old field call and the statement that holds it."""
+
+    kind: str
+    call: ast.Call
+    statement: ast.stmt
+    # The innermost class around the call.
+    owner: ast.ClassDef | None
+    # The class and the name the call declares a field on, when it does so directly.
+    cls: ast.ClassDef | None
+    target: str | None
+    # The statement holds more than one field call.
+    several: bool = False
+
+
+def field_calls(module: ModuleContext) -> list[FieldCall]:
+    """Return each old field call of ``module`` that is not an argument of another one."""
+    found: list[FieldCall] = []
+
+    def visit(node: ast.AST) -> None:
+        if isinstance(node, ast.Call):
+            kind = resolve_field(module, node.func)
+            if kind is not None:
+                if kind in SUPPORTED:
+                    found.append(_field_call(module, node, kind))
+                return
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    visit(module.source.tree)
+    counts: dict[ast.stmt, int] = {}
+    for site in found:
+        counts[site.statement] = counts.get(site.statement, 0) + 1
+    for site in found:
+        site.several = counts[site.statement] > 1
+    return found
+
+
+def _field_call(module: ModuleContext, call: ast.Call, kind: str) -> FieldCall:
+    parents = module.source.parents
+    statement = parents.get(call)
+    while statement is not None and not isinstance(statement, ast.stmt):
+        statement = parents.get(statement)
+    assert isinstance(statement, ast.stmt)
+    parent = parents.get(statement)
+    cls = parent if isinstance(parent, ast.ClassDef) else None
+    target = declared_name(statement) if cls is not None else None
+    if target is not None and field_value(statement) is not call:
+        target = None
+    return FieldCall(kind, call, statement, _class_around(module, call), cls, target)
+
+
+def declared_name(statement: ast.stmt) -> str | None:
+    """Return the one name that an assignment or an annotation binds."""
+    if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+        target = statement.targets[0]
+    elif isinstance(statement, ast.AnnAssign):
+        target = statement.target
+    else:
+        return None
+    return target.id if isinstance(target, ast.Name) else None
+
+
+def field_value(statement: ast.stmt) -> ast.expr | None:
+    """Return the value that a field statement assigns, or the annotation when it assigns none."""
+    if isinstance(statement, ast.Assign):
+        return statement.value
+    if isinstance(statement, ast.AnnAssign):
+        return statement.value if statement.value is not None else statement.annotation
+    return None
+
+
+def bound_arguments(kind: str, call: ast.Call) -> dict[str, ast.expr] | None:
+    """Return the arguments of an old field call by name.
+
+    ``None`` means the call unpacks arguments or passes too many of them by
+    position.
+    """
+    names = POSITIONAL.get(kind, ())
+    if (
+        len(call.args) > len(names)
+        or any(isinstance(value, ast.Starred) for value in call.args)
+        or any(keyword.arg is None for keyword in call.keywords)
+    ):
+        return None
+    found = dict(zip(names, call.args, strict=False))
+    found.update({k.arg: k.value for k in call.keywords if k.arg is not None})
+    return found
+
+
+def element_expression(kind: str, call: ast.Call) -> ast.expr | None:
+    """Return the class or the quoted name that an element field call names."""
+    if call.args:
+        first = call.args[0]
+        return None if isinstance(first, ast.Starred) else first
+    name = POSITIONAL[kind][0]
+    return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+def conditional_import(module: ModuleContext, expression: ast.expr) -> bool:
+    """Return whether an import inside a module-level block binds the field function."""
+    parts = dotted(expression)
+    if not parts:
+        return False
+    if parts[0] in module.scope.conditional_imports:
+        return True
+    return isinstance(expression, ast.Name) and any(
+        name in FIELD_MODULES and not level and conditional
+        for name, level, conditional in module.scope.star_imports
+    )
+
+
+def resolve_field(module: ModuleContext, expression: ast.expr) -> str | None:
+    """Return the Protean field kind ``expression`` calls, if its import proves it."""
+    return _resolve(module, expression, FIELD_KINDS, FIELD_MODULES)
+
+
+def resolve_new(module: ModuleContext, expression: ast.expr) -> str | None:
+    """Return the function of the new field form that ``expression`` calls, if its import proves it."""
+    return _resolve(module, expression, NEW_FUNCTIONS, _NEW_MODULES)
+
+
+def _resolve(
+    module: ModuleContext, expression: ast.expr, names: set[str], modules: set[str]
+) -> str | None:
+    if isinstance(expression, ast.Name):
+        return _direct(module, expression, names, modules)
+    return _through_module(module, expression, names, modules)
+
+
+def _direct(
+    module: ModuleContext, expression: ast.Name, names: set[str], modules: set[str]
+) -> str | None:
+    """Resolve a function imported under a local name."""
+    if _rebound(module, expression.id, expression):
+        return None
+    imported = module.scope.imported.get(expression.id)
+    if imported is not None:
+        if imported[1] or imported[0] not in modules:
+            return None
+        return imported[2] if imported[2] in names else None
+    if expression.id in names and any(
+        imported_module in modules and not level
+        for imported_module, level, _conditional in module.scope.star_imports
+    ):
+        return expression.id
+    return None
+
+
+def _through_module(
+    module: ModuleContext, expression: ast.expr, names: set[str], modules: set[str]
+) -> str | None:
+    """Resolve a function reached through an imported module."""
+    parts = dotted(expression)
+    if len(parts) < 2 or parts[-1] not in names:
+        return None
+    root, *path = parts
+    if _rebound(module, root, expression):
+        return None
+    name = path.pop()
+    base = _imported_module(module, root)
+    if base is None:
+        return None
+    return name if ".".join([base, *path]) in modules else None
+
+
+def _rebound(module: ModuleContext, name: str, node: ast.AST) -> bool:
+    """Return whether a binding other than a module-level import owns ``name`` at ``node``."""
+    return (
+        name in module.scope.module_names
+        or module.scope.is_local(name, node)
+        or _class_shadows(module, name, node)
+    )
+
+
+def _class_around(module: ModuleContext, node: ast.AST) -> ast.ClassDef | None:
+    """Return the class whose body scope holds ``node``."""
+    current = module.source.parents.get(node)
+    while current is not None and not isinstance(current, (*FUNCTIONS, ast.ClassDef)):
+        current = module.source.parents.get(current)
+    return current if isinstance(current, ast.ClassDef) else None
+
+
+def _class_shadows(module: ModuleContext, name: str, node: ast.AST) -> bool:
+    """Return whether the class body whose scope holds ``node`` binds ``name``."""
+    cls = _class_around(module, node)
+    return cls is not None and class_binds(cls, name)
+
+
+def _imported_module(module: ModuleContext, root: str) -> str | None:
+    """Return the absolute module that ``root`` binds."""
+    imported = module.scope.imported.get(root)
+    if imported is not None and not imported[1]:
+        return ".".join(part for part in (imported[0], imported[2]) if part)
+    return module.scope.modules.get(root)

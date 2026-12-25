@@ -6,9 +6,11 @@ import ast
 from dataclasses import dataclass, field
 
 from protean.upgrade_rewrite import findings as codes
+from protean.upgrade_rewrite.classes import IdentifierField
 from protean.upgrade_rewrite.elements import Elements
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.identity import IdentitySettings
+from protean.upgrade_rewrite.scope import dotted
 
 # Kinds whose identifier Protean generates.
 _GENERATING = {"Aggregate", "Entity", "ProcessManager", "Projection"}
@@ -120,7 +122,7 @@ def identifier_role(site: FieldSite, settings: IdentitySettings | None) -> Role 
                 "The field no longer generates a value. The caller passes the identifier to each new instance.",
             )
         )
-    role.behaviours.extend(_held_type(settings))
+    role.behaviours.extend(held_type(settings.type))
     return role
 
 
@@ -152,7 +154,7 @@ def surrogate_role(site: FieldSite, settings: IdentitySettings | None) -> Role |
                 f"In Protean 0.18, the field held a UUID in text form. The new field takes its value from the domain's `{settings.strategy}` strategy and `{settings.type}` type.",
             )
         )
-    role.behaviours.extend(_held_type(settings))
+    role.behaviours.extend(held_type(settings.type))
     return role
 
 
@@ -279,19 +281,69 @@ def unset_identifier_reason() -> str:
     return "Left unchanged: `init=False` stops the caller from passing this identifier, and the new form generates no value. Remove `init=False`, or write `field(identifier=True, init=False, default_factory=...)` by hand with a function."
 
 
-def _held_type(settings: IdentitySettings) -> list[tuple[str, str]]:
-    if settings.type == "string":
+def held_type(identity_type: str) -> list[tuple[str, str]]:
+    """Return the finding of a field that held text and now holds ``identity_type``."""
+    if identity_type == "string":
         return []
     code = {
         "uuid": codes.FIELD_HOLDS_UUID,
         "integer": codes.FIELD_HOLDS_INT,
-    }[settings.type]
+    }[identity_type]
     return [
         (
             code,
-            f"The held type changes from text to `{_TYPE_NAMES[settings.type]}`. Check each comparison of this field with text.",
+            f"The held type changes from text to `{_TYPE_NAMES[identity_type]}`. Check each comparison of this field with text.",
         )
     ]
+
+
+def linked_identity(
+    identifier: IdentifierField, settings: IdentitySettings | None
+) -> tuple[str, bool] | None:
+    """Return the identity type of a link to ``identifier``, and whether the old link held text.
+
+    ``settings`` are those of the domain that holds the identifier's class.
+    ``None`` means the source does not settle the type.
+    """
+    kind = identifier.kind
+    if kind in {"String", "Text"}:
+        return "string", True
+    if kind == "Integer":
+        return "integer", False
+    if kind in {"auto", "field"}:
+        annotated = _annotated_identity(identifier.annotation)
+        if annotated is None:
+            return None
+        return annotated, kind == "auto" or annotated == "uuid"
+    if kind not in {None, "Auto", "Identifier"}:
+        return None
+    increment = identifier.arguments.get("increment")
+    if increment is not None and not _is_unset(increment):
+        settled = isinstance(increment, ast.Constant) and increment.value is True
+        return ("integer", False) if settled else None
+    generated = _generated_type(identifier.arguments.get("identity_type"), settings)
+    if generated is None:
+        return None
+    return generated, kind is not None or generated == "uuid"
+
+
+def _generated_type(
+    own: ast.expr | None, settings: IdentitySettings | None
+) -> str | None:
+    """Return the type that ``identity_type=`` states, else the type of the domain."""
+    if own is None or _is_unset(own):
+        return settings.type if settings is not None else None
+    stated = own.value if isinstance(own, ast.Constant) else None
+    return stated if isinstance(stated, str) and stated in _TYPE_NAMES else None
+
+
+def _annotated_identity(annotation: ast.expr | None) -> str | None:
+    name = dotted(annotation)[-1:] if annotation is not None else []
+    return {"str": "string", "int": "integer", "UUID": "uuid"}.get("".join(name))
+
+
+def _is_unset(expression: ast.expr) -> bool:
+    return isinstance(expression, ast.Constant) and expression.value in (None, False)
 
 
 def _dropped_default(site: FieldSite, event_sourced: bool) -> list[str]:

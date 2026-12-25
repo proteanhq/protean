@@ -159,6 +159,11 @@ class Elements:
     def _key(self, cls: ast.ClassDef) -> tuple[Path, str]:
         return self.scope.source.path.resolve(), cls.name
 
+    def called_kind(self, cls: ast.ClassDef) -> str | None:
+        """Return the element kind that a call in another module gives ``cls``."""
+        kinds = (form.kind for form in self._declarations(cls))
+        return next((kind for kind in kinds if kind is not None), None)
+
     def event_sourced(
         self, cls: ast.ClassDef, seen: frozenset[tuple[Path, str]] = frozenset()
     ) -> bool:

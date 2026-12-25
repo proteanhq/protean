@@ -31,6 +31,7 @@ BEHAVIOUR_CODES = {
     "FIELD_MAY_HOLD_IDENTITY",
     "FIELD_TIME_FROM_EVENTS",
     "FIELD_TIME_NOW_FILLED",
+    "REFERENCE_ATTRIBUTE_REMOVED",
 }
 
 
@@ -252,7 +253,7 @@ def test_main_tree_emits_only_the_expected_empty_and_length_findings(model_check
     assert "FIELD_LENGTH_LIMIT_DROPPED" not in by_element[body]
 
 
-def test_value_object_alias_survives_merged_import_edits(tmp_path):
+def test_a_rewritten_value_object_field_needs_no_alias(tmp_path):
     tree = tmp_path / "imports"
     shutil.copytree(TREES / "imports", tree)
     (tree / "pyproject.toml").touch()
@@ -262,10 +263,11 @@ def test_value_object_alias_survives_merged_import_edits(tmp_path):
 
     assert result.exit_code == 0, result.stdout
     text = path.read_text()
-    assert "from protean.fields import ValueObject as ValueObjectField" in text
+    assert "ValueObjectField" not in text
+    assert "class Money(ValueObject):" in text
     assert "amount: float | None = None" in text
     assert "name: str | None = None" in text
-    assert "balance = ValueObjectField(Money)" in text
+    assert "balance: Money | None = None" in text
 
 
 def test_application_string_is_not_a_field(tmp_path):
@@ -1232,7 +1234,7 @@ def test_a_default_name_with_an_unknown_binding_is_left(tmp_path, name, line):
         (8, "too many positional arguments"),
         (9, "outside a class field statement"),
         (10, "outside a class field statement"),
-        (12, "item type needs the value-object"),
+        (12, "no form for a list of this field"),
     ],
 )
 def test_calls_the_pass_cannot_bind_are_left(tmp_path, line, reason):

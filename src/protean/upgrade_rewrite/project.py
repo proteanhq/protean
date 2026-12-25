@@ -18,6 +18,7 @@ from protean.upgrade_rewrite.source import SourceFile, read_source
 from protean.utils import folders
 
 if TYPE_CHECKING:
+    from protean.upgrade_rewrite.associations import Links
     from protean.upgrade_rewrite.forms import Form
 
 
@@ -72,6 +73,8 @@ class Project:
     # The calls on a class of another module, by the file and name of that class.
     # ``None`` until ``elements`` collects them.
     calls_elsewhere: dict[tuple[Path, str], list[Form]] | None = None
+    # The parent and child pairs of the project. ``None`` until ``associations`` reads them.
+    links: Links | None = None
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
     _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
 
