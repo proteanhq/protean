@@ -20,7 +20,12 @@ from protean.ir.generators.protobuf import generate_proto_schemas
 from protean.ir.generators.schema import generate_schemas
 from protean.ir.generators.schema_writer import write_all_schemas, write_schemas
 from protean.ir.shared_types import resolve_shared_types
-from tests.field.coupons import CouponCode, dump_coupon, make_coupon
+from tests.field.coupons import (
+    CouponCode,
+    dump_coupon,
+    dump_coupon_number,
+    make_coupon,
+)
 from tests.ir.support.shared_types import (
     Address,
     AddressMap,
@@ -604,7 +609,50 @@ class CouponBundle(Aggregate):
     codes: list[Coupon]
 
 
+type ConverterOnly = Annotated[CouponCode, field(converter=make_coupon)]
+type LayeredCoupon = Annotated[ConverterOnly, field(serializer=dump_coupon_number)]
+
+
+class ConverterOnlyOrder(Aggregate):
+    coupon: ConverterOnly = field(serializer=dump_coupon_number)
+
+
+class LayeredOrder(Aggregate):
+    coupon: LayeredCoupon
+
+
 class TestConvertedSharedType:
+    def test_each_entry_holds_the_options_of_its_own_field_call(self):
+        ir = build_ir(ConverterOnlyOrder, LayeredOrder)
+        inner = ir["shared_types"][fqn(ConverterOnly)]
+        assert inner == {
+            "name": "ConverterOnly",
+            "targets": [],
+            "type": "String",
+            "converter": "make_coupon",
+        }
+        layered = ir["shared_types"][fqn(LayeredCoupon)]
+        assert layered == {
+            "name": "LayeredCoupon",
+            "targets": [],
+            "type": "Integer",
+            "serializer": "dump_coupon_number",
+            "shared_type": fqn(ConverterOnly),
+        }
+        (declared,) = [
+            cluster["aggregate"]["fields"]["coupon"]
+            for name, cluster in ir["clusters"].items()
+            if name.endswith("ConverterOnlyOrder")
+        ]
+        assert declared == {
+            "kind": "standard",
+            "required": True,
+            "type": "Integer",
+            "serializer": "dump_coupon_number",
+            "shared_type": fqn(ConverterOnly),
+        }
+        validate(instance=ir, schema=load_schema())
+
     def test_the_entry_holds_the_type_and_both_names(self):
         ir = build_ir(CouponOrder, CouponBundle)
         entry = ir["shared_types"][fqn(Coupon)]

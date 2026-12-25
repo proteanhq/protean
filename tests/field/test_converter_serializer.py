@@ -4,9 +4,10 @@ import datetime
 import functools
 import inspect
 import typing
+from collections.abc import Iterator
 from decimal import Decimal
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol, TypedDict
 
 import pytest
 from pydantic import HttpUrl
@@ -59,6 +60,9 @@ type ParsedCoupon = Annotated[
 ]
 type DescribedCoupon = Annotated[Coupon, field(description="A discount code")]
 type CouponWithoutSerializer = Annotated[CouponCode, field(converter=make_coupon)]
+type LayeredCoupon = Annotated[
+    CouponWithoutSerializer, field(serializer=dump_coupon_number)
+]
 
 
 def declare(annotation: Any, value: Any = None, base: type = Aggregate) -> type:
@@ -121,6 +125,46 @@ def returning_typed_list(coupon: CouponCode) -> list[str]:
     return [coupon.code]
 
 
+def returning_optional_json(
+    coupon: CouponCode,
+) -> dict[str, Any] | list[Any] | None:
+    return None
+
+
+def returning_union(coupon: CouponCode) -> int | str:
+    return coupon.code
+
+
+async def awaited(value: Any) -> str:
+    return "SAVE10"
+
+
+def yielding(value: Any) -> Iterator[str]:
+    yield "SAVE10"
+
+
+class AwaitedDumper:
+    async def __call__(self, value: Any) -> str:
+        return "SAVE10"
+
+
+# Each function by its test id, with the name its message shows.
+DEFERRED = {
+    "awaited": (awaited, "awaited"),
+    "yielding": (yielding, "yielding"),
+    "AwaitedDumper()": (AwaitedDumper(), "AwaitedDumper"),
+    "partial": (functools.partial(awaited), "awaited"),
+}
+
+
+class CouponDict(TypedDict):
+    code: str
+
+
+class CouponLike(Protocol):
+    code: str
+
+
 class TestSignature:
     @pytest.mark.parametrize("option", ["converter", "serializer"])
     def test_field_and_each_overload_take_the_option(self, option):
@@ -138,16 +182,73 @@ class TestSignature:
 class TestRefusals:
     def test_missing_serializer_is_named(self):
         message = refusal(CouponCode, field(converter=make_coupon))
-        assert "`serializer`" in message or "serializer=" in message
+        assert "sets `converter` and no `serializer`. Set `serializer` too." in message
 
     def test_missing_converter_is_named(self):
         message = refusal(CouponCode, field(serializer=dump_coupon))
-        assert "converter" in message
+        assert "sets `serializer` and no `converter`. Set `converter` too." in message
 
-    def test_the_two_messages_differ(self):
-        assert refusal(CouponCode, field(converter=make_coupon)) != refusal(
-            CouponCode, field(serializer=dump_coupon)
+    @pytest.mark.parametrize(
+        ("options", "missing"),
+        [
+            ({"converter": make_coupon}, "serializer"),
+            ({"serializer": dump_coupon}, "converter"),
+        ],
+    )
+    def test_an_annotation_that_resolves_later_is_checked_at_init(
+        self, test_domain, monkeypatch, options, missing
+    ):
+        cls = declare("NamedLater | None", field(default=None, **options))
+        test_domain.register(cls)
+        monkeypatch.setitem(globals(), "NamedLater", LateCode)
+        with pytest.raises(IncorrectUsageError, match=f"Set `{missing}` too"):
+            test_domain.init(traverse=False)
+
+    def test_both_options_over_a_legal_type_that_resolves_later_are_refused(
+        self, test_domain, monkeypatch
+    ):
+        test_domain.register(
+            declare("NamedLater", field(converter=make_late, serializer=dump_late))
         )
+        monkeypatch.setitem(globals(), "NamedLater", str)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+        assert "`coupon` of `Basket` declares `converter`" in str(exc.value)
+
+    @pytest.mark.parametrize("option", ["converter", "serializer"])
+    @pytest.mark.parametrize("value", ["text", 5])
+    def test_an_option_that_is_not_callable_is_refused(self, option, value):
+        options = {"converter": make_coupon, "serializer": dump_coupon, option: value}
+        message = refusal(CouponCode, field(**options))
+        assert f"declares `{option}` as {value!r}, which is not callable" in message
+
+    @pytest.mark.parametrize("option", ["converter", "serializer"])
+    @pytest.mark.parametrize(
+        "function", ["awaited", "yielding", "AwaitedDumper()", "partial"]
+    )
+    def test_a_function_that_returns_no_value_is_refused(self, option, function):
+        value, name = DEFERRED[function]
+        options = {"converter": make_coupon, "serializer": dump_coupon, option: value}
+        message = refusal(CouponCode, field(**options))
+        assert f"declares `{option}` as `{name}`, which is an `async def`" in message
+
+    @pytest.mark.parametrize("annotation", [CouponDict, CouponLike])
+    def test_a_class_isinstance_cannot_test_is_refused(self, annotation):
+        message = refusal(
+            annotation, field(converter=make_coupon, serializer=dump_coupon)
+        )
+        assert "value object" in message
+
+    @pytest.mark.parametrize(
+        "bound", ["min_value", "max_value", "greater_than", "less_than"]
+    )
+    def test_a_bound_on_a_text_serializer_is_refused(self, bound):
+        message = refusal(
+            CouponCode,
+            field(converter=make_coupon, serializer=dump_coupon, **{bound: 1}),
+        )
+        assert f"declares `{bound}`, and its serializer `dump_coupon`" in message
+        assert "fits only `int`, `float`, `Decimal`" in message
 
     @pytest.mark.parametrize("annotation", [CouponCode, CouponCode | None])
     def test_neither_option_names_both_forms(self, annotation):
@@ -195,6 +296,8 @@ class TestRefusals:
             (returning_none, "None"),
             (returning_optional, "str | None"),
             (returning_typed_list, "list[str]"),
+            (returning_optional_json, "dict[str, Any] | list[Any] | None"),
+            (returning_union, "int | str"),
         ],
     )
     def test_a_return_annotation_no_store_holds_is_named(self, serializer, shown):
@@ -229,17 +332,18 @@ class TestRefusals:
 
     @pytest.mark.parametrize("option", ["max_length", "min_length"])
     def test_a_length_option_is_refused(self, option):
-        with pytest.raises((IncorrectUsageError, ValidationError)):
-            declare(
-                CouponCode,
-                field(converter=make_coupon, serializer=dump_coupon, **{option: 5}),
-            )
+        message = refusal(
+            CouponCode,
+            field(converter=make_coupon, serializer=dump_coupon, **{option: 5}),
+        )
+        assert f"declares `{option}`" in message
 
     def test_an_identifier_is_refused(self):
-        refusal(
+        message = refusal(
             CouponCode,
             field(converter=make_coupon, serializer=dump_coupon, identifier=True),
         )
+        assert "An identifier is annotated `str`, `int` or `uuid.UUID`" in message
 
     @pytest.mark.parametrize("annotation", ["list", "single"])
     def test_either_option_on_a_child_entity_names_the_field(self, annotation):
@@ -247,16 +351,9 @@ class TestRefusals:
             sku: str
 
         children = list[OrderItem] if annotation == "list" else OrderItem | None
-        with pytest.raises(IncorrectUsageError, match="items"):
-            type(
-                "Cart",
-                (Aggregate,),
-                {
-                    "__annotations__": {"items": children},
-                    "__module__": __name__,
-                    "items": field(converter=make_coupon, serializer=dump_coupon),
-                },
-            )
+        for option, value in (("converter", make_coupon), ("serializer", dump_coupon)):
+            message = refusal(children, field(**{option: value}))
+            assert f"holds a child entity and declares `{option}`" in message
 
     def test_a_mixin_annotation_with_neither_option_is_refused(self):
         class Discounted:
@@ -404,11 +501,13 @@ class TestConversion:
         assert cls().coupon == CouponCode("SAVE10")
 
     def test_a_default_the_converter_refuses_is_refused(self):
-        with pytest.raises((IncorrectUsageError, ValidationError), match="coupon"):
+        with pytest.raises(IncorrectUsageError) as exc:
             declare(
                 CouponCode,
                 field(default="bad", converter=make_coupon, serializer=dump_coupon),
             )
+        assert "`coupon` has the default `'bad'`" in str(exc.value)
+        assert "coupon codes are upper case" in str(exc.value)
 
     def test_a_subclass_of_str_keeps_its_own_text(self, held):
         class Tag(str):
@@ -540,6 +639,33 @@ class TestInheritance:
         assert rush(**values).to_dict()["coupon"] == "RUSH10"
         assert rush(**values, coupon="SAVE10").coupon == CouponCode("SAVE10")
 
+    def test_a_bare_annotation_over_a_mixin_field_is_refused(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            type(
+                "Basket",
+                (Tagged, Aggregate),
+                {"__module__": __name__, "__annotations__": {"coupon": CouponCode}},
+            )
+        assert "`coupon` of `Basket`" in str(exc.value)
+        assert "field(converter=..., serializer=...)" in str(exc.value)
+
+    def test_a_mixin_default_over_a_converted_field_is_refused(self):
+        class Defaults:
+            coupon = "SAVE10"
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            type("Rush", (Defaults, Voucher), {"__module__": __name__})
+        assert "`coupon` of `Rush` gets its default from `Defaults`" in str(exc.value)
+
+    def test_a_default_in_the_body_over_a_mixin_field_converts(self, held):
+        rush = held(
+            type(
+                "Rush", (Tagged, Aggregate), {"__module__": __name__, "coupon": "RUSH1"}
+            )
+        )
+        assert rush().coupon == CouponCode("RUSH1")
+        assert rush().to_dict()["coupon"] == "RUSH1"
+
     def test_a_quoted_annotation_converts(self, test_domain):
         class Basket(Aggregate):
             coupon: "LateCode | None" = field(
@@ -551,6 +677,14 @@ class TestInheritance:
         basket = Basket(coupon="x")
         assert basket.coupon == LateCode("x")
         assert basket.to_dict()["coupon"] == "x"
+
+    def test_an_annotation_that_resolves_later_converts(self, test_domain, monkeypatch):
+        cls = declare("NamedLater", field(converter=make_late, serializer=dump_late))
+        test_domain.register(cls)
+        monkeypatch.setitem(globals(), "NamedLater", LateCode)
+        test_domain.init(traverse=False)
+        assert cls(coupon="x").coupon == LateCode("x")
+        assert cls(coupon="x").to_dict()["coupon"] == "x"
 
 
 class LateCode:
@@ -598,7 +732,16 @@ class TestSharedTypes:
         held(Bundle)
         with pytest.raises(ValidationError) as exc:
             Bundle(codes=["bad"])
-        assert any(key.startswith("codes") for key in exc.value.messages)
+        assert exc.value.messages == {"codes": ["item 0: coupon codes are upper case"]}
+
+    def test_layered_shared_types_supply_one_option_each(self, held):
+        cls = held(declare(LayeredCoupon))
+        assert cls(coupon="SAVE10").coupon == CouponCode("SAVE10")
+        assert cls(coupon="SAVE10").to_dict()["coupon"] == 10
+
+    def test_a_field_supplies_the_option_its_shared_type_leaves_out(self, held):
+        cls = held(declare(CouponWithoutSerializer, field(serializer=dump_coupon)))
+        assert cls(coupon="SAVE10").to_dict()["coupon"] == "SAVE10"
 
     def test_collections_save_and_reload(self, test_domain):
         test_domain.register(Bundle)
@@ -675,9 +818,12 @@ class TestKeys:
         )
         repo = test_domain.repository_for(cls)
         repo.add(cls(coupon=10))
+        repo.add(cls(coupon=11))
+        # The serializer returns 10 for this code too.
         with pytest.raises(ValidationError) as exc:
-            repo.add(cls(coupon=10))
+            repo.add(cls(coupon=CouponCode("CODE10")))
         assert list(exc.value.messages) == ["coupon"]
+        assert len(repo.query.all().items) == 2
 
 
 type MaybeCoupon = Annotated[
@@ -793,6 +939,7 @@ class TestSerialization:
             ({"coupon": "SAVE10"}, ["1"]),
             ({"coupon__in": [CouponCode("SAVE10")]}, ["1"]),
             ({"coupon__in": {CouponCode("SAVE10")}}, ["1"]),
+            ({"coupon__in": (CouponCode("SAVE10"),)}, ["1"]),
             ({"coupon__in": ["SAVE10"]}, ["1"]),
             ({"coupon__isnull": True}, ["2"]),
             ({"coupon": CouponCode("SAVE20")}, []),
@@ -822,9 +969,12 @@ class TestSerialization:
     def test_an_update_takes_an_instance(self, orders):
         changed = orders.query.filter(number="2").update(coupon=CouponCode("SAVE40"))
         assert changed == 1
-        assert orders.query.filter(number="2").all().first.coupon == CouponCode(
+        updated = orders.query.filter(number="2")
+        assert updated.all().first.coupon == CouponCode("SAVE40")
+        # A record holds the stored form.
+        assert [record.coupon for record in updated.only("coupon").all().items] == [
             "SAVE40"
-        )
+        ]
 
     def test_the_serializer_receives_only_instances(self, test_domain):
         received: list[Any] = []
@@ -906,8 +1056,17 @@ class TestSerialization:
             assert getattr(found[0], name).coupon == CouponCode("SAVE10")
         assert found[0].to_dict()[name] == {"city": "x", "coupon": "SAVE10"}
 
-    def test_the_json_schema_describes_the_stored_type(self):
-        assert Voucher.model_json_schema()["properties"]["coupon"]["type"] == "string"
+    @pytest.mark.parametrize("mode", ["validation", "serialization"])
+    @pytest.mark.parametrize(
+        ("serializer", "expected"),
+        [(dump_coupon, "string"), (dump_coupon_number, "integer")],
+    )
+    def test_the_json_schema_describes_the_stored_type(
+        self, mode, serializer, expected
+    ):
+        cls = declare(CouponCode, field(converter=make_coupon, serializer=serializer))
+        schema = cls.model_json_schema(mode=mode)
+        assert schema["properties"]["coupon"]["type"] == expected
 
 
 class TestProjectedElements:

@@ -17,6 +17,8 @@ from pydantic import GetCoreSchemaHandler, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import CoreSchema, PydanticKnownError, core_schema
 
+from protean.exceptions import IncorrectUsageError
+
 
 # ``eq=False`` hashes by identity. A converter can be an object with no hash,
 # and ``typing`` hashes the metadata of ``Annotated[...]``.
@@ -29,6 +31,9 @@ class Conversion:
         converter: Takes a passed value and returns a ``python_type`` instance.
         serializer: Takes a ``python_type`` instance and returns its stored value.
         stored_type: The serializer's return annotation.
+        stored_rule: Takes the serializer's output, and returns the value a plain
+            field of ``stored_type`` holds. It raises ``ValueError`` for a value
+            such a field refuses.
         bounds: The field's ``min_value``, ``max_value``, ``greater_than`` and
             ``less_than``, by option name. The serializer's output must meet them.
     """
@@ -37,18 +42,21 @@ class Conversion:
     converter: Callable[[Any], Any]
     serializer: Callable[[Any], Any]
     stored_type: Any
+    stored_rule: Callable[[Any], Any]
     bounds: dict[str, Any] = field(default_factory=dict)
 
     def convert(self, value: Any) -> Any:
         """Return ``value`` as a ``python_type`` instance. An instance comes back unchanged.
 
-        ``| None`` in the annotation sits outside the conversion, so ``None``
-        arrives only where the annotation does not accept it.
+        Pydantic reads ``| None`` in the annotation first, so it passes ``None``
+        only where the annotation does not accept it.
 
         Raises:
-            ValueError: ``value`` is ``None``, or the converter raises it or
-                returns another type.
+            ValueError: ``value`` is ``None``, or the converter returns
+                another type.
             PydanticKnownError: The serialized value breaks a bound.
+            IncorrectUsageError: The field has a bound, and ``dump`` raises.
+            Exception: The converter or the serializer raises it.
         """
         if value is None:
             raise ValueError(f"Input should be a valid {self.python_type.__name__}")
@@ -63,14 +71,41 @@ class Conversion:
                 f"`{type(instance).__name__}`, not `{self.python_type.__name__}`"
             )
         if self.bounds:
-            self._check_bounds(self.serializer(instance))
+            self._check_bounds(self.dump(instance))
         return instance
 
     def dump(self, value: Any) -> Any:
-        """Return the serializer's output for a ``python_type`` instance, and any other value unchanged."""
-        if isinstance(value, self.python_type):
-            return self.serializer(value)
-        return value
+        """Return the serializer's output for a ``python_type`` instance, and any other value unchanged.
+
+        Raises:
+            IncorrectUsageError: The output is not of ``stored_type``, or a plain
+                field of that type refuses it.
+        """
+        if not isinstance(value, self.python_type):
+            return value
+        output = self.serializer(value)
+        try:
+            # Lax mode would accept text for a number, and a ``-> date``
+            # serializer could return a ``datetime``.
+            return self.stored_rule(
+                self._output_type.validate_python(output, strict=True)
+            )
+        except ValueError as exc:
+            reason = (
+                exc.errors()[0]["msg"]
+                if isinstance(exc, PydanticValidationError)
+                else str(exc)
+            )
+            raise IncorrectUsageError(
+                f"The serializer `{callable_name(self.serializer)}` of "
+                f"`{self.python_type.__name__}` returned a "
+                f"`{type(output).__name__}` that does not fit its return "
+                f"annotation: {reason}"
+            ) from exc
+
+    @functools.cached_property
+    def _output_type(self) -> TypeAdapter[Any]:
+        return TypeAdapter(self.stored_type)
 
     @functools.cached_property
     def _bound_check(self) -> TypeAdapter[Any]:
@@ -92,7 +127,7 @@ class Conversion:
         self, source: Any, handler: GetCoreSchemaHandler
     ) -> CoreSchema:
         # ``handler(source)`` raises for a plain class, and would check a dataclass
-        # by its own fields. The converter alone decides what the field accepts.
+        # by its own fields. The field accepts what ``convert`` accepts.
         stored = handler.generate_schema(self.stored_type)
         return core_schema.no_info_plain_validator_function(
             self.convert,
@@ -132,7 +167,7 @@ def return_annotation(function: Callable[..., Any]) -> Any:
     try:
         inspect.signature(function)
     except (TypeError, ValueError):
-        # A builtin such as ``str`` has no readable signature.
+        # A builtin class such as ``str`` has no readable signature.
         return None
     returned = inspect.signature(function, eval_str=True).return_annotation
     if returned is inspect.Signature.empty:
@@ -143,8 +178,8 @@ def return_annotation(function: Callable[..., Any]) -> Any:
 def find_conversion(annotation: Any, metadata: Any = ()) -> Conversion | None:
     """Return the conversion of a field's own value, or ``None``.
 
-    Pydantic keeps the metadata of a required field in ``metadata``, and that
-    of an optional field inside ``annotation``.
+    Pydantic keeps the metadata of an annotation that accepts ``None`` inside
+    ``annotation``, and that of any other annotation in ``metadata``.
     """
     for item in metadata:
         if isinstance(item, Conversion):

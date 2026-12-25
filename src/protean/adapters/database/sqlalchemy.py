@@ -92,6 +92,7 @@ from protean.fields.resolved import (
     ResolvedField,
     enum_value_type,
     generated_uuid_text_length,
+    holds_json_items,
     is_free_form_list,
     is_free_form_list_type,
     is_list_or_set_field,
@@ -2515,11 +2516,16 @@ def _is_json_list(field_obj: typing.Any) -> bool:
     """Return whether a list field takes a ``JSON`` column on PostgreSQL.
 
     A union whose column arm is a free-form list, such as
-    ``list[Any] | dict[str, Any]``, takes one too.
+    ``list[Any] | dict[str, Any]``, takes one too. So does a list or a set whose
+    serializer returns a dict or a list for each item.
     """
-    return is_free_form_list(field_obj) or (
-        isinstance(field_obj, ResolvedField)
-        and is_free_form_list_type(_union_column_arm(field_obj._stored_type))
+    return (
+        is_free_form_list(field_obj)
+        or holds_json_items(field_obj)
+        or (
+            isinstance(field_obj, ResolvedField)
+            and is_free_form_list_type(_union_column_arm(field_obj._stored_type))
+        )
     )
 
 
@@ -2533,8 +2539,10 @@ def _postgresql_column_type(
 
     A free-form list, such as ``List()`` or ``list[Any]``, maps to ``JSON``. A
     union maps to ``JSON`` when its first non-``None`` arm is a free-form list,
-    such as ``list[Any] | dict[str, Any]``. A JSON item, such as a string, a
-    number, a boolean, ``None``, a list or a dict, reads back as the same type.
+    such as ``list[Any] | dict[str, Any]``. A list or a set whose serializer
+    returns a dict or a list for each item maps to ``JSON``. A JSON item, such as
+    a string, a number, a boolean, ``None``, a list or a dict, reads back as the
+    same type.
 
     Returns the type class and its positional arguments.
     """

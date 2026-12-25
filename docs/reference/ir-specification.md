@@ -895,7 +895,7 @@ Each entry has these keys:
 | `targets` | Sorted FQNs of the aggregates whose identifier field names this shared type in `shared_type`. The list is empty when there are none. An abstract aggregate counts, and an entity adds no target |
 | `type`, `target`, `content_type`, `enum_type` and the other type keys | The keys that a field of the same base type records |
 | `max_length`, `description`, `validators` and the other options | The options that the shared type's own `field()` sets |
-| `converter`, `serializer` | The function names, on a shared type whose `field()` sets both. `type` is the IR type of the serializer's return annotation. A field annotated with the shared type leaves both keys out (added in v0.5.0) |
+| `converter`, `serializer` | The function names. Each key appears when this shared type's own `field()` sets the option. When the shared type has both options, `type` is the IR type of the serializer's return annotation. When it has one of them, `type` is `String`, and the entry of each field gives the field's stored `type`. A field leaves out each of the two keys that its shared type holds (added in v0.5.0) |
 | `shared_type` | FQN of the inner shared type, on a shared type built from another one. The entry then holds only the options of its own `field()` |
 | `content_shared_type` | FQN of the shared type of the items, on a collection |
 

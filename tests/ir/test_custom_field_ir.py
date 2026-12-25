@@ -5,10 +5,11 @@ the Python type it wraps. The IR schema discriminates fields on ``kind``, so an
 IR document with a custom field has to validate against the schema.
 """
 
+import copy
 import functools
 import json
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from jsonschema import ValidationError, validate
@@ -301,6 +302,11 @@ def dump_coupon_amount(coupon: CouponCode) -> Decimal:
     return Decimal(coupon.number)
 
 
+type NumberedCoupon = Annotated[
+    CouponCode | None, field(converter=make_coupon, serializer=dump_coupon_number)
+]
+
+
 class Checkout(Aggregate, fact_events=True):
     text: CouponCode = field(converter=make_coupon, serializer=dump_coupon)
     number: CouponCode | None = field(
@@ -323,6 +329,12 @@ class Checkout(Aggregate, fact_events=True):
         converter=functools.partial(make_coupon, prefix=""),
         serializer=CouponDumper(),
     )
+    built: CouponCode = field(
+        default=CouponCode("SAVE20"),
+        converter=CouponCode,
+        serializer=dump_coupon_number,
+    )
+    by_name: dict[str, NumberedCoupon] = field(default_factory=dict)
 
 
 @pytest.fixture(scope="module")
@@ -373,8 +385,16 @@ class TestConvertedFieldIR:
         assert checkout_fields["unnamed"]["converter"] == "make_coupon"
         assert checkout_fields["unnamed"]["serializer"] == "CouponDumper"
 
+    def test_a_class_gives_its_own_name(self, checkout_fields):
+        assert checkout_fields["built"]["converter"] == "CouponCode"
+
     def test_the_default_is_the_serialized_value(self, checkout_fields):
         assert checkout_fields["unnamed"]["default"] == "SAVE10"
+        assert checkout_fields["built"]["default"] == 20
+
+    def test_a_dict_value_records_the_stored_type(self, checkout_fields):
+        assert checkout_fields["by_name"]["content_type"] == "Integer"
+        assert checkout_fields["by_name"]["content_nullable"] is True
 
     def test_a_field_with_neither_option_has_neither_key(self, checkout_fields):
         assert checkout_fields["id"]["kind"] in ("auto", "identifier")
@@ -384,11 +404,35 @@ class TestConvertedFieldIR:
         json.dumps(checkout_ir)
         validate(instance=checkout_ir, schema=load_schema())
 
+    @pytest.mark.parametrize("key", ["converter", "serializer"])
+    @pytest.mark.parametrize("value", [5, None, "", ["make_coupon"]])
+    def test_the_schema_refuses_a_name_that_is_no_text(self, checkout_ir, key, value):
+        document = copy.deepcopy(checkout_ir)
+        (cluster,) = document["clusters"].values()
+        cluster["aggregate"]["fields"]["text"][key] = value
+        with pytest.raises(ValidationError) as exc:
+            validate(instance=document, schema=load_schema())
+        # The entry matches no field kind. ``context`` holds the error of each.
+        assert any(
+            error.instance == value for error in exc.value.context or [exc.value]
+        )
+
     def test_the_generators_describe_the_stored_type(self, checkout_ir):
         (schema,) = [
             schema
             for name, schema in generate_schemas(checkout_ir).items()
             if name.endswith(".Checkout")
         ]
-        assert schema["properties"]["text"]["type"] == "string"
-        assert '"number"' in json.dumps(generate_avro_schemas(checkout_ir))
+        assert schema["properties"]["text"] == {"type": "string"}
+        assert schema["properties"]["number"]["anyOf"] == [
+            {"type": "integer", "maximum": 99},
+            {"type": "null"},
+        ]
+        (record,) = [
+            record
+            for name, record in generate_avro_schemas(checkout_ir).items()
+            if name.endswith(".Checkout")
+        ]
+        types = {entry["name"]: entry["type"] for entry in record["fields"]}
+        assert types["text"] == "string"
+        assert types["number"] == ["null", "long"]

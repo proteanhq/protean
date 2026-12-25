@@ -15,6 +15,7 @@ from protean.fields.naive_time import (
     stored_update_value,
 )
 from protean.fields.resolved import (
+    holds_json_items,
     holds_one_str,
     holds_one_uuid,
     is_free_form_list,
@@ -60,8 +61,10 @@ def _refuse_element_lookup(
     """Refuse a lookup the field's stored form cannot run the same way on every adapter.
 
     Raises:
-        NotImplementedError: The lookup filters a free-form list by element, or
-            a ``uuid.UUID`` field that is not an identifier by text.
+        NotImplementedError: The lookup filters a free-form list, or a
+            collection whose serializer returns a dict or a list, by element.
+            Or it filters a ``uuid.UUID`` field that is not an identifier by
+            text.
         IncorrectUsageError: A ``contains``, ``exact`` or ``in`` value does not
             fit the field, as ``_check_contains_value`` and
             ``_check_whole_collection`` state.
@@ -69,6 +72,12 @@ def _refuse_element_lookup(
     if isinstance(field_obj, _ShadowField):
         # A value object's field reaches the query as the column that holds it.
         field_obj = field_obj.field_obj
+    if lookup_name in _ELEMENT_LOOKUPS and holds_json_items(field_obj):
+        raise NotImplementedError(
+            f"Lookup `{lookup_name}` on `{name}` is not supported: the serializer "
+            f"of `{name}` returns a dict or a list for each item. Return a "
+            f"scalar, such as `str`, to filter by element."
+        )
     if lookup_name in _ELEMENT_LOOKUPS and is_free_form_list(field_obj):
         raise NotImplementedError(
             f"Lookup `{lookup_name}` on `{name}` is not supported: `{name}` is a "
@@ -99,7 +108,9 @@ def _check_whole_collection(
     if value is None or isinstance(value, F):
         return
     hint = f"To match one item, use `{name}__any`."
-    if is_free_form_list(field_obj):
+    if holds_json_items(field_obj):
+        hint = "No lookup matches one item, because its serializer returns a dict or a list."
+    elif is_free_form_list(field_obj):
         hint = (
             f"To match one item, declare the item type, such as `list[str]`, and "
             f"use `{name}__any`."
@@ -432,8 +443,8 @@ class QuerySet:
         Raises:
             KeyError: A leaf's key or ``F`` target is no domain name of a
                 stored attribute.
-            NotImplementedError: A leaf filters a free-form list by element, or
-                a ``uuid.UUID`` field that is not an identifier by text.
+            NotImplementedError: ``_refuse_element_lookup`` refuses a leaf's
+                lookup.
             IncorrectUsageError: A leaf's value does not fit its field, as
                 ``_refuse_element_lookup`` states, or is a collection that
                 holds an ``F``.

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 from elasticsearch.dsl import Text
@@ -241,20 +241,25 @@ class TestConvertedFieldMapping:
         assert props["text"] == props["note"]
         assert props["number"]["type"] == "integer"
 
-    def test_the_document_holds_the_serialized_values(self, test_domain):
-        order = CouponOrder(note="x", text="SAVE10", number=10)
-        model_cls = test_domain.repository_for(CouponOrder)._database_model
-        document = model_cls.from_entity(order).to_dict()
-
-        assert document["text"] == "SAVE10"
-        assert document["number"] == 10
-
     @pytest.fixture
     def index(self, test_domain):
         provider = provider_adapter(test_domain, "default")
         provider.create_schema()
         yield
         provider.drop_schema()
+
+    @pytest.mark.usefixtures("index")
+    def test_the_saved_document_holds_the_serialized_values(self, test_domain):
+        order = CouponOrder(note="x", text="SAVE10", number=10)
+        test_domain.repository_for(CouponOrder).add(order)
+
+        provider = provider_adapter(test_domain, "default")
+        document = provider.get_connection().get(
+            index=provider.model_for(CouponOrder)._index._name, id=str(order.id)
+        )["_source"]
+
+        assert document["text"] == "SAVE10"
+        assert document["number"] == 10
 
     @pytest.mark.usefixtures("index")
     def test_a_filter_by_an_instance_finds_the_record(self, test_domain):
@@ -288,6 +293,41 @@ type SharedDeliveryDay = Annotated[
 
 class DeliveryWindow(ValueObject):
     opens: SharedDeliveryDay
+
+
+def dump_delivery_parts(day: DeliveryDay) -> list[Any]:
+    return [day.on.isoformat()]
+
+
+def make_delivery_day_from_parts(value: list[Any]) -> DeliveryDay:
+    return DeliveryDay(date.fromisoformat(value[0]))
+
+
+type ListedDeliveryDay = Annotated[
+    DeliveryDay,
+    field(converter=make_delivery_day_from_parts, serializer=dump_delivery_parts),
+]
+
+
+class DeliveryPlan(Aggregate):
+    days: list[ListedDeliveryDay]
+
+
+@pytest.mark.elasticsearch
+@pytest.mark.parametrize(
+    ("lookup", "reason"),
+    [
+        ("exact", "Compare the items in Python"),
+        ("any", "the serializer of"),
+    ],
+)
+def test_a_lookup_on_a_list_of_json_items_is_refused(test_domain, lookup, reason):
+    test_domain.register(DeliveryPlan)
+    test_domain.init(traverse=False)
+    query = test_domain.repository_for(DeliveryPlan).query
+
+    with pytest.raises(NotImplementedError, match=reason):
+        query.filter(**{f"days__{lookup}": [["2026-01-31"]]}).all()
 
 
 class Delivery(Aggregate):

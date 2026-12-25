@@ -328,7 +328,7 @@
         "converter": {
           "type": "string",
           "minLength": 1,
-          "description": "Name of the function that converts a passed value to the annotated class. Set only on a field declared with converter and serializer."
+          "description": "Name of the function that converts a passed value to the annotated class."
         },
         "serializer": {
           "type": "string",
@@ -410,7 +410,7 @@
         "converter": {
           "type": "string",
           "minLength": 1,
-          "description": "Name of the function that converts a passed value to the annotated class. Set only on a field declared with converter and serializer."
+          "description": "Name of the function that converts a passed value to the annotated class."
         },
         "serializer": {
           "type": "string",

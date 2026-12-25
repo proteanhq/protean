@@ -185,7 +185,8 @@ class ResolvedField:
     def _serialized(self, value: Any) -> Any:
         """Return ``value`` with each instance of a class that has a serializer replaced by its output.
 
-        A value that is already serialized comes back unchanged.
+        Any other item or value stays as it is. On a field that has a serializer,
+        a tuple, a set or a frozenset comes back as a list.
         """
         conversion = self._conversion or self._item_conversion
         if conversion is None:
@@ -210,7 +211,9 @@ class ResolvedField:
         """
         serialized = self._serialized(value)
         if self._item_conversion is not None and isinstance(value, (set, frozenset)):
-            return sorted((json_form(item) for item in serialized), key=canonical_json)
+            # The serializer can return equal values for different instances.
+            items = _distinct([json_form(item) for item in serialized])
+            return sorted(items, key=canonical_json)
         return json_form(serialized)
 
     def get_attribute_name(self) -> str:
@@ -368,6 +371,14 @@ def _is_free_form_item(item_type: Any) -> bool:
         str,
         Any,
     )
+
+
+def holds_json_items(field: Any) -> bool:
+    """Return ``True`` when ``field`` is a list or a set whose serializer returns a dict or a list for each item."""
+    if not is_list_or_set_field(field):
+        return False
+    item = field._item_conversion
+    return item is not None and typing.get_origin(item.stored_type) is not None
 
 
 def is_free_form_list(field: Any) -> bool:
@@ -927,7 +938,7 @@ def holds_one_uuid(field_obj: Any) -> bool:
     return (
         isinstance(field_obj, ResolvedField)
         and not field_obj.identifier
-        and _without_optional(field_obj._python_type) is uuid.UUID
+        and _without_optional(field_obj._stored_type) is uuid.UUID
     )
 
 

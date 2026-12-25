@@ -615,7 +615,8 @@ class Product(Aggregate):
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
 | `converter`, `serializer` | A [plain class](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
-| `default`, `default_factory`, `unique`, `identifier` | Any type except a child entity, which takes the narrower set below |
+| `identifier` | `str`, `int`, `UUID` |
+| `default`, `default_factory`, `unique` | Any type except a child entity, which takes the narrower set below |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer` |
 

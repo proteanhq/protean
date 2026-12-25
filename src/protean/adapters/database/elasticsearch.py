@@ -79,6 +79,7 @@ from protean.fields.resolved import (
     ResolvedField,
     _without_optional,
     enum_value_type,
+    holds_json_items,
     identity_value,
     is_free_form_list,
     is_list_or_set_field,
@@ -810,7 +811,7 @@ def _stored_field(model_cls: _Any, stored_name: str) -> _Any:
 
 
 def _holds_value_objects(field_obj: _Any) -> bool:
-    """Return whether the ``content_type`` of ``field_obj`` is a value object class."""
+    """Return whether each stored item of ``field_obj`` is a value object."""
     item_type = _without_optional(field_obj._stored_content_type)
     return isinstance(item_type, type) and issubclass(item_type, BaseValueObject)
 
@@ -833,7 +834,12 @@ def _refuse_whole_collection(
         f"Use `{name}__any` or `{name}__overlap` to match items, and "
         f"`{name}__isnull` to match a missing value."
     )
-    if is_free_form_list(field_obj):
+    if holds_json_items(field_obj):
+        hint = (
+            f"Compare the items in Python. Use `{name}__isnull` to match a missing "
+            f"value."
+        )
+    elif is_free_form_list(field_obj):
         hint = (
             f"Declare its item type, such as `list[str]`, and use `{name}__any` or "
             f"`{name}__overlap` to match items, and `{name}__isnull` to match a "

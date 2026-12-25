@@ -1420,6 +1420,12 @@ class IRBuilder:
         )
         for key in _FIELD_ONLY_KEYS:
             entry.pop(key, None)
+        # The spec holds the pair of the whole chain, and only when the chain
+        # sets both.
+        for key in ("converter", "serializer"):
+            entry.pop(key, None)
+            if key in parts.own_options:
+                entry[key] = callable_name(parts.own_options[key])
         if "min_length" not in parts.own_options:
             entry.pop("min_length", None)
         if parts.inner is not None:

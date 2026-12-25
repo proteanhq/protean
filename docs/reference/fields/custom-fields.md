@@ -35,12 +35,22 @@ holds the text `SPRING-10`, and so do `to_dict()`, events and other messages. Bo
 `filter(coupon=CouponCode("SPRING", 10))` and `filter(coupon="SPRING-10")` find
 the order.
 
-The class needs both options. Protean raises `IncorrectUsageError` when a field
-declares one of them alone, declares either one on a legal field type, or
-combines them with `choices` or `identifier=True`. A
-[Pydantic type](defining-fields.md#legal-field-types), such as `HttpUrl`, stays
-refused with both options. So does an Enum whose values are not all `str` or all
-`int`.
+The class needs both options. The field's own `field()` sets them, or its
+[shared type](defining-fields.md#shared-field-types) does, or each sets one of
+them. Protean raises `IncorrectUsageError` when it creates the class if:
+
+- only one of the two options is set,
+- either option is set on a legal field type,
+- either option is combined with `choices` or `identifier=True`,
+- either option is not callable, or is an `async def` or a generator function,
+- a mixin sets a plain default for a field whose converter comes from another
+  base class. Set that default in the class body.
+
+These classes stay refused with both options:
+
+- a [Pydantic type](defining-fields.md#legal-field-types), such as `HttpUrl`,
+- an Enum whose values are not all `str` or all `int`,
+- a `TypedDict`, or a `Protocol` without `@runtime_checkable`.
 
 ### Converter
 
@@ -54,13 +64,23 @@ An instance passes through unchanged. The converter never receives `None`: a
   when the converter returns an instance of another class.
 - **`TypeError`:** Protean does not catch a `TypeError` from the converter.
 - **Stored value:** Protean also calls the converter when it loads a record or
-  reads an event, so the converter accepts what the serializer returns. It gets
-  the stored type or its [JSON form](simple-fields.md#json-forms), and the
-  database decides which. For a serializer that returns a `date`, PostgreSQL
-  returns a `date` and Elasticsearch returns the text `"2026-01-31"`. The memory
-  database returns a `UUID` as text. An event always holds the JSON form. The
-  two forms differ for `Decimal`, `date`, `datetime`, `time`, `timedelta`,
-  `bytes` and `UUID`. A converter for one of these types accepts both forms.
+  reads an event. The converter must accept the stored type and its
+  [JSON form](simple-fields.md#json-forms). The two forms differ for `Decimal`,
+  `date`, `datetime`, `time`, `timedelta`, `bytes` and `UUID`.
+
+The database and the position of the value set the form the converter receives.
+For a serializer that returns a `date`:
+
+| Where the value is held | Form the converter receives |
+|---|---|
+| A field on PostgreSQL or SQLite | a `date` |
+| A field on Elasticsearch | the text `"2026-01-31"` |
+| A `dict` value on SQLite | the text `"2026-01-31"` |
+| A `list` or `set` item on SQLite | the text `"2026-01-31"` |
+| A field of a value object in a `list[ValueObject]` on SQLite | the text `"2026-01-31"` |
+| An event or another message | the text `"2026-01-31"` |
+
+The memory database returns a `UUID` as text.
 
 ### Serializer
 
@@ -79,6 +99,21 @@ the field's own annotation does not resolve at that point, Protean checks the
 serializer in `domain.init()`. Declare every type that the serializer's
 annotations name before the class that holds the field.
 
+Protean checks each value the serializer returns against the annotation, when it
+saves a record, writes an event or runs `to_dict()`. A value of another type
+raises `IncorrectUsageError`, which names the serializer. A `-> str` serializer
+that returns `None` raises it, and so does a `-> int` serializer that returns
+`"5"`. When the field sets `min_value`, `max_value`, `greater_than` or
+`less_than`, the check also runs when the field takes a value.
+
+The result follows the rules of a plain field of its type:
+
+- **`datetime`:** Protean reads a naive value as UTC and converts an aware value
+  to UTC.
+- **`time`:** Protean refuses a value with a UTC offset.
+- **`bytes`:** the memory database, SQLite and Elasticsearch save and load it. A
+  `bytes` field fails on PostgreSQL.
+
 ### Other options
 
 `min_value`, `max_value`, `greater_than` and `less_than` limit the value the
@@ -86,10 +121,10 @@ serializer returns, when it returns an `int`, a `float` or a `Decimal`. The fiel
 refuses `max_length`, `min_length`, `pattern`, `sanitize`, `precision` and
 `scale`. Check those rules in the converter.
 
-A `unique=True` field, or a field in an `Index`, needs a `max_length` when its
-column holds text. A field whose serializer returns `str` therefore raises
-`IncorrectUsageError` there. Hold the key in a separate `str` field with a
-`max_length`.
+On an aggregate, an entity or a projection, a `unique=True` field, or a field in
+an `Index`, needs a `max_length` when its column holds text. A field whose
+serializer returns `str` therefore raises `IncorrectUsageError` there. Hold the
+key in a separate `str` field with a `max_length`.
 
 ### Collections
 
@@ -105,12 +140,20 @@ options is legal alone, as the item of a `list` or `set`, and as the value of a
 `CouponCode` in each place. `list[CouponCode]` raises `IncorrectUsageError`,
 because the options of the collection's own `field()` do not reach its items.
 
+The class of a `set` item must be hashable, as a frozen dataclass is. When the
+serializer returns the same value for two items of a `set`, `to_dict()` lists
+that value once.
+
+When the serializer returns a `dict` or a `list`, PostgreSQL holds the
+collection in a `JSON` column. The `any`, `overlap` and `contains` lookups on
+that collection then raise `NotImplementedError` on every database. Return a
+scalar, such as `str`, to filter by item.
+
 ## `Custom`
 
 `Custom` builds a field from a class and the Pydantic objects that parse a raw
 value into it and render it back. Protean adds those objects to the field
-pipeline that every built-in field uses. The rest of this page describes
-`Custom`.
+pipeline that every built-in field uses.
 
 ## Signature
 

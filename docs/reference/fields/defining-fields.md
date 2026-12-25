@@ -416,12 +416,13 @@ A free-form JSON field holds any JSON value:
 
 The items of a collection follow these rules:
 
-- A `list` or a `set` holds a scalar type, an Enum or a value object.
-- An item is a plain class only through a shared type that sets `converter`
-  and `serializer`.
+- A `list` or a `set` holds a scalar type, an Enum, a value object or a
+  converted class.
+- A converted class is a plain class in a shared type that sets `converter` and
+  `serializer`. It is an item or a `dict` value only through that shared type.
 - A `list` also holds a child entity, as in `items: list[LineItem]`.
-- A `dict` has `str` keys. Its values are a scalar type, an Enum or a value
-  object.
+- A `dict` has `str` keys. Its values are a scalar type, an Enum, a value
+  object or a converted class.
 - A scalar, Enum or value object item may be `| None`, as in
   `list[str | None]`.
 - A child entity item is never `| None`.

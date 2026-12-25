@@ -87,6 +87,7 @@ from protean.fields.legal_types import (
     _is_json_list,
     _is_json_union,
     check_annotation,
+    check_conversion_callable,
     check_element_reference,
     is_custom_class,
     read_stored_type,
@@ -794,8 +795,7 @@ def _is_plain_str(python_type: Any) -> bool:
 def _holds_text(spec: FieldSpec) -> bool:
     """Return whether the length, pattern and sanitize rules of a string apply to the field.
 
-    A converted class can subclass ``str``, and its converter decides which
-    text is valid.
+    They do not apply to a class with a converter, even one that subclasses ``str``.
     """
     return spec.conversion is None and _is_plain_str(spec.python_type)
 
@@ -1607,10 +1607,12 @@ def field(
             or a malformed brace. ``identifier=True`` is set with a
             ``default``, or on an annotation that accepts ``None`` or is not
             exactly ``str``, ``int`` or ``uuid.UUID``. One of ``converter`` and
-            ``serializer`` is set without the other, either is set on a legal
-            field type or with ``choices``, or the serializer's return
-            annotation is missing, does not evaluate or names no type Protean
-            stores directly.
+            ``serializer`` is set and neither the field nor its shared type
+            sets the other. Either is set on a legal field type or with
+            ``choices``, is not callable, or is an ``async def`` or a
+            generator function. The serializer's return annotation is
+            missing, does not evaluate, or is neither a scalar type nor a
+            free-form JSON form.
         ValidationError: When the class is created, or in ``Domain.init()`` for
             an annotation that does not resolve before then: a value bound is
             NaN, infinite or too large for the IR to write.
@@ -1875,7 +1877,7 @@ def _check_conversion_fits(
     annotation: Any,
     python_type: Any,
 ) -> None:
-    """Raise when ``converter`` or ``serializer`` is set on a legal field type or with ``choices``."""
+    """Raise when ``converter`` or ``serializer`` is set on a legal field type or with ``choices``, or is no plain callable."""
     declared = [keyword for keyword in _CONVERSION_KEYWORDS if keyword in options]
     if not declared:
         return
@@ -1889,10 +1891,13 @@ def _check_conversion_fits(
         )
     if "choices" in options:
         raise IncorrectUsageError(
-            f"Field `{name}` of `{owner}` declares `choices` and {named}. The "
-            f"`converter` decides which values are valid. Remove `choices`, and "
-            f"raise `ValueError` in the converter for a value it refuses."
+            f"Field `{name}` of `{owner}` declares `choices` and {named}. "
+            f"The `converter` checks the value in place of `choices`. Remove "
+            f"`choices`, and raise `ValueError` in the converter for a value it "
+            f"refuses."
         )
+    for keyword in declared:
+        check_conversion_callable(owner, name, keyword, options[keyword])
 
 
 def _is_type_checked(keyword: str) -> bool:
@@ -1921,7 +1926,8 @@ def _check_keyword_types(
                 f"quotes, so `{keyword}` can be checked against it."
             )
         if keyword in _BOUND_NAMES and "serializer" in options:
-            # The serializer's return type decides, once it is read.
+            # ``_declared_conversion`` checks the bound against the
+            # serializer's return type.
             continue
         allowed = _keyword_misfit(keyword, python_type)
         if allowed is not None:
@@ -2913,8 +2919,8 @@ def _declared_conversion(
 
     Raises:
         IncorrectUsageError: The serializer's return annotation is missing,
-            does not evaluate or names no type Protean stores directly, or a
-            value bound does not fit it.
+            does not evaluate, or is neither a scalar type nor a free-form
+            JSON form. A value bound does not fit it.
     """
     if "converter" not in options or "serializer" not in options:
         return None
@@ -2932,8 +2938,27 @@ def _declared_conversion(
                 f"`{_type_name(stored_type)}`. `{keyword}` fits only {allowed}."
             )
     return Conversion(
-        python_type, options["converter"], serializer, stored_type, bounds
+        python_type,
+        options["converter"],
+        serializer,
+        stored_type,
+        _stored_rule(stored_type),
+        bounds,
     )
+
+
+def _stored_rule(stored_type: Any) -> Callable[[Any], Any]:
+    """Return the check a plain field annotated ``stored_type`` runs beside its type check."""
+    if stored_type is _dt.datetime:
+        return _utc_datetime
+    if stored_type is _dt.time:
+        return read_naive_time
+    json_check: Any = _free_form_json_validator(stored_type)
+    return _unchanged if json_check is None else json_check.func
+
+
+def _unchanged(value: Any) -> Any:
+    return value
 
 
 # An identifier holds one of these types, compared exactly, so ``bool`` and a
@@ -3695,13 +3720,13 @@ class SharedTypeParts(NamedTuple):
     """What one ``type`` statement declares.
 
     ``spec`` holds the base type and the options of the statement's own
-    ``field()``, which ``own_options`` names. ``inner`` is the shared type the
-    statement is built from. ``item`` is the shared type of each item, when the
-    statement itself names the collection.
+    ``field()``, and ``own_options`` holds those options alone. ``inner`` is the
+    shared type the statement is built from. ``item`` is the shared type of each
+    item, when the statement itself names the collection.
     """
 
     spec: FieldSpec
-    own_options: frozenset[str]
+    own_options: dict[str, Any]
     inner: TypeAliasType | None
     item: TypeAliasType | None
 
@@ -3747,7 +3772,7 @@ def read_shared_type(alias: TypeAliasType, resolved: Any = None) -> SharedTypePa
     )
     inner = use.levels[-2].alias if len(use.levels) > 1 else None
     item = use.item_levels[-1].alias if use.item_levels and inner is None else None
-    return SharedTypeParts(spec, frozenset(options), inner, item)
+    return SharedTypeParts(spec, options, inner, item)
 
 
 # ``TypeAdapter`` reads only a field's constraints. Given these model-field
@@ -4206,6 +4231,37 @@ def _reassigned_conversions(cls: type, own_annots: Mapping[str, Any]) -> dict[st
     }
 
 
+def _refuse_mixin_defaults_on_conversions(
+    cls: type, own_annots: Mapping[str, Any]
+) -> None:
+    """Raise when a mixin gives a plain value to a converted field that ``cls`` inherits.
+
+    Pydantic rebuilds the field from the mixin's value and the base's bare
+    annotation, which drops the conversion.
+
+    Raises:
+        IncorrectUsageError: A mixin of ``cls`` holds a value for the field.
+    """
+    inherited: Mapping[str, FieldInfo] = getattr(cls, "model_fields", {})
+    for name, info in inherited.items():
+        if name in own_annots or not find_conversion(info.annotation, info.metadata):
+            continue
+        holder = next((base for base in cls.__mro__ if name in vars(base)), None)
+        # Pydantic skips a deprecated method of ``BaseModel``, such as ``schema``.
+        if holder is None or holder in (cls, BaseModel):
+            continue
+        # A mixin value that a base replaced reads as no attribute.
+        if getattr(cls, name, _UNSET) is _UNSET:
+            continue
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{cls.__name__}` gets its default from "
+            f"`{holder.__name__}`, and an inherited `field()` declares its "
+            f"converter. Set the default in the body of `{cls.__name__}`, or "
+            f"declare the field there with "
+            f"`field(default=..., converter=..., serializer=...)`."
+        )
+
+
 def _mixin_defaults(
     cls: type, mixin: type, mixin_annots: Mapping[str, Any]
 ) -> Iterator[_DeclaredDefault]:
@@ -4460,10 +4516,19 @@ def _check_each_annotation(
                 _check_element_reference(cls, owner, name, annotation, reader)
             continue
         checked = _check_element_reference(cls, owner, name, annotation, reader)
-        options, item_options = _option_names(default, shared_uses.get(name))
+        # Pydantic gives the owner's bare annotation none of the options that a
+        # later class in the MRO declares.
+        declared = default if _holds_before(cls, owner, name) else _UNSET
+        options, item_options = _option_names(declared, shared_uses.get(name))
         check_annotation(owner.__name__, name, checked, options, item_options)
         if isinstance(default, FieldInfo):
             refuse_pydantic_default(owner.__name__, name, annotation)
+
+
+def _holds_before(cls: type, owner: type, name: str) -> bool:
+    """Return whether ``owner``, or a class before it in the MRO of ``cls``, holds a value for ``name``."""
+    up_to_owner = cls.__mro__[: cls.__mro__.index(owner) + 1]
+    return any(name in vars(held) for held in up_to_owner)
 
 
 def _option_names(
@@ -5111,12 +5176,15 @@ def resolve_fieldspecs(
             ``field(identifier=True)`` or ``auto(identifier=True)`` whose
             annotation accepts ``None`` or is not exactly ``str``, ``int`` or
             ``uuid.UUID``. A ``field(identifier=True)`` that has a
-            ``default``. A class outside the legal types with one of
-            ``converter`` and ``serializer``, either option on a legal type
-            or with ``choices``, or a serializer whose return annotation is
-            missing, does not evaluate or names no type Protean stores
-            directly. A refused
-            annotation raises before any check on its ``field()`` call.
+            ``default``. A class outside the legal types whose field and
+            shared type together set only one of ``converter`` and
+            ``serializer``. Either option on a legal type or with
+            ``choices``, or one that is not callable, or is an ``async def``
+            or a generator function. A serializer whose return annotation is
+            missing, does not evaluate, or is neither a scalar type nor a
+            free-form JSON form. An inherited field with a converter that
+            gets its default from a mixin. A refused annotation raises
+            before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -5168,6 +5236,7 @@ def resolve_fieldspecs(
     resolved_annots.update(floors)
     for name, json_check in _free_form_json_checks(evaluated, field_meta):
         resolved_annots[name] = Annotated[floors.get(name, evaluated[name]), json_check]
+    _refuse_mixin_defaults_on_conversions(cls, own_annots)
     resolved_annots.update(_reassigned_conversions(cls, own_annots))
 
     # Pydantic reads a class attribute as a field default. The spec carries the
