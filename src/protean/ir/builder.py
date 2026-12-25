@@ -4345,9 +4345,12 @@ class IRBuilder:
             # An operator lookup (``age__gte``, ``status__in``) filters its base
             # field, so the loop strips the ``__<lookup>`` suffix. The loop
             # checks each base once per call site, because ``age__gte`` and
-            # ``age__lte`` name the one field ``age``. A real field name never
-            # contains ``__``, so the split is unambiguous.
-            field_name = raw_name.split("__", 1)[0]
+            # ``age__lte`` name the one field ``age``. A query reads a whole key
+            # that names a field first, so a field called ``age__gte`` keeps its
+            # name.
+            field_name = (
+                raw_name if raw_name in fields else raw_name.rpartition("__")[0]
+            )
             if field_name in seen:
                 continue
             seen.add(field_name)

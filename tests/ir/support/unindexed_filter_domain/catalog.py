@@ -199,3 +199,22 @@ class OrderWithRawIndexModel(
 class OrderWithRawIndexRepository(Repository, part_of=OrderWithRawIndex):
     def filter_plain(self) -> None:
         self._dao.filter(name="widget")
+
+
+class Gauge(Aggregate, indexes=[Index("level")]):
+    gauge_id = Identifier(identifier=True)
+    level = String(max_length=20)
+    level__in = String(max_length=20)
+
+
+class GaugeRepository(Repository, part_of=Gauge):
+    def filter_field_named_as_a_lookup(self) -> None:
+        # The whole key names a field with no index, so the rule flags that
+        # field, although ``level`` is indexed.
+        self._dao.filter(level__in="high")
+
+    def filter_lookup_on_that_field(self) -> None:
+        self._dao.filter(level__in__contains="hi")
+
+    def filter_lookup_on_the_indexed_field(self) -> None:
+        self._dao.filter(level__contains="hi")
