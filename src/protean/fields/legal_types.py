@@ -4,8 +4,9 @@
 :func:`check_annotation` on each annotation an element class declares itself
 or takes from a mixin. A field holds a scalar type, an Enum, a value
 object, a ``list``, ``set`` or ``str``-keyed ``dict`` of these, or one of the
-free-form JSON forms, each also with ``| None``. A field also holds a child
-entity, with or without ``| None``, or a ``list`` of child entities. Every other
+free-form JSON forms, each also with ``| None``. A field with a converter and
+a serializer holds any other class. A field also holds a child entity, with
+or without ``| None``, or a ``list`` of child entities. Every other
 annotation raises with a message that names the form to write.
 """
 
@@ -16,7 +17,7 @@ import re
 import types
 import typing
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from enum import Enum
 from typing import (
     Annotated,
@@ -32,6 +33,7 @@ from typing import (
 
 from protean.exceptions import IncorrectUsageError
 from protean.fields.association import Association, Reference
+from protean.fields.conversion import callable_name, return_annotation
 from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import enum_value_type
 from protean.utils import DomainObjects
@@ -59,24 +61,121 @@ _FIELD_CALL = (
     "old-form field function such as `String(max_length=...)`."
 )
 _VALUE_OBJECT = "Declare a value object that holds the parts, and use it as the type."
+_VALUE_OBJECT_OR_CONVERSION = (
+    "Declare a value object that holds the parts, and use it as the type, or "
+    "keep the class and declare the field with "
+    "`field(converter=..., serializer=...)`."
+)
 _ENUM_VALUES = "Write an Enum whose values are all `str` or all `int`."
 
 
-def check_annotation(owner: str, name: str, annotation: Any) -> None:
+def check_annotation(
+    owner: str,
+    name: str,
+    annotation: Any,
+    options: Collection[str] = (),
+    item_options: Collection[str] = (),
+) -> None:
     """Raise when ``annotation`` is not a legal domain field type.
 
     ``owner`` is the name of the class that declares the field ``name``.
+    ``options`` names the ``field()`` options of the field, and
+    ``item_options`` those of the shared type of each item. ``converter`` and
+    ``serializer`` together make any class legal at their position.
 
     Raises:
         IncorrectUsageError: The annotation is outside the legal list. The
             message names the class, the field and the form to write.
     """
     advice = _top_level_advice(annotation)
+    if advice == _VALUE_OBJECT:
+        advice = _custom_class_advice(annotation, options, item_options)
     if advice is not None:
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner}` is annotated `{_shown(annotation)}`, "
             f"which is not a legal field type. {advice}"
         )
+
+
+_CONVERSION_OPTIONS = ("converter", "serializer")
+
+
+def _custom_class_advice(
+    annotation: Any, options: Collection[str], item_options: Collection[str]
+) -> str | None:
+    """Return the advice for a class outside the legal types, or ``None`` when its options convert it."""
+    member = _split_none(annotation)[0][0]
+    is_item = get_origin(member) in (list, set, dict)
+    held = _split_none(get_args(member)[-1])[0] if is_item else (member,)
+    if len(held) > 1 or not is_custom_class(held[0]):
+        return _VALUE_OBJECT
+    given = item_options if is_item else options
+    missing = [option for option in _CONVERSION_OPTIONS if option not in given]
+    if not missing:
+        return None
+    if len(missing) == 1:
+        (present,) = set(_CONVERSION_OPTIONS) - set(missing)
+        return (
+            f"Its `field()` sets `{present}` and no `{missing[0]}`. Set "
+            f"`{missing[0]}` too."
+        )
+    return _VALUE_OBJECT if is_item else _VALUE_OBJECT_OR_CONVERSION
+
+
+def is_custom_class(annotation: Any) -> bool:
+    """Return whether ``annotation`` is a class that is a field type only with a converter and a serializer."""
+    return (
+        isinstance(annotation, type)
+        and not get_args(annotation)
+        and _value_advice(annotation, allow_collection=True) == _VALUE_OBJECT
+    )
+
+
+def read_stored_type(owner: str, name: str, serializer: Callable[..., Any]) -> Any:
+    """Return the type a field's ``serializer`` returns, from its return annotation.
+
+    Raises:
+        IncorrectUsageError: The serializer has no return annotation, an
+            annotation of it does not evaluate, or it returns a type that no
+            field stores directly.
+    """
+    subject = (
+        f"Field `{name}` of `{owner}` declares the serializer "
+        f"`{callable_name(serializer)}`"
+    )
+    try:
+        returned = return_annotation(serializer)
+    except Exception as exc:  # An annotation is user code, which can raise any error.
+        raise IncorrectUsageError(
+            f"{subject}, and its annotations raise `{type(exc).__name__}`: {exc}. "
+            f"Import or declare each name before the class that holds the field."
+        ) from exc
+    if returned is None:
+        raise IncorrectUsageError(
+            f"{subject}, which has no return annotation. Pass a function with a "
+            f"return annotation that names the stored type, such as `-> str`."
+        )
+    if not _is_stored_type(returned):
+        raise IncorrectUsageError(
+            f"{subject}, whose return annotation is `{_shown(returned)}`. A "
+            f"serializer returns a scalar type such as `str`, `int` or "
+            f"`Decimal`, or `dict[str, Any]`, `list[Any]` or "
+            f"`dict[str, Any] | list[Any]` for free-form JSON."
+        )
+    return returned
+
+
+def _is_stored_type(annotation: Any) -> bool:
+    members, accepts_none = _split_none(annotation)
+    if accepts_none:
+        return False
+    if len(members) > 1:
+        return _is_json_union(members)
+    return (
+        any(annotation is scalar for scalar in _SCALARS)
+        or _is_json_dict(annotation)
+        or _is_json_list(annotation)
+    )
 
 
 # The kinds whose fields hold no entity or aggregate, with the phrase that

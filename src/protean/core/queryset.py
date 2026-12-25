@@ -19,6 +19,7 @@ from protean.fields.resolved import (
     holds_one_uuid,
     is_free_form_list,
     is_list_or_set_field,
+    serializer_output,
     whole_collection_value,
 )
 from protean.utils.globals import _find_uow
@@ -457,6 +458,8 @@ class QuerySet:
         name, lookup_name = self._names.parse(key)
         if isinstance(value, F):
             self._names.resolve(value.name)
+        # ``_refuse_element_lookup`` checks the value in its stored form.
+        value = serializer_output(name.field, value)
         _refuse_element_lookup(name.field, name.key, lookup_name, value)
         refuse_f_in_collection(key, value)
         return key, _filter_value(name.field, name.key, lookup_name, value)

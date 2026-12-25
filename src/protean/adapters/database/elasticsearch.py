@@ -174,7 +174,7 @@ def _held_annotation(field_obj: _Any) -> _Any:
         return None
     python_type = _resolve_python_type(field_obj)
     if python_type in (list, set, dict):
-        return _without_optional(field_obj.content_type)
+        return _without_optional(field_obj._stored_content_type)
     if python_type is typing.Literal:
         return _core_annotation(field_obj)
     return python_type
@@ -285,9 +285,9 @@ def _wildcard_field_class() -> type[elasticsearch_dsl.Field]:
 
 
 def _core_annotation(field_obj: ResolvedField) -> _Any:
-    """Return a field's annotation without its optional unions and ``Annotated`` wrappers."""
+    """Return a field's stored annotation without its optional unions and ``Annotated`` wrappers."""
     # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
-    python_type: _Any = field_obj._python_type
+    python_type: _Any = field_obj._stored_type
     origin = typing.get_origin(python_type)
     # Annotations and optional unions can nest at any depth, such as
     # ``Annotated[str | None, ...] | None``.
@@ -811,7 +811,7 @@ def _stored_field(model_cls: _Any, stored_name: str) -> _Any:
 
 def _holds_value_objects(field_obj: _Any) -> bool:
     """Return whether the ``content_type`` of ``field_obj`` is a value object class."""
-    item_type = _without_optional(field_obj.content_type)
+    item_type = _without_optional(field_obj._stored_content_type)
     return isinstance(item_type, type) and issubclass(item_type, BaseValueObject)
 
 

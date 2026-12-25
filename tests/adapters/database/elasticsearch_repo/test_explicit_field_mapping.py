@@ -14,8 +14,16 @@ from protean.fields import (
     List,
     String,
     ValueObjectList,
+    field,
 )
 from protean.fields import ValueObject as ValueObjectField
+from tests.field.coupons import (
+    CouponCode,
+    dump_coupon,
+    dump_coupon_number,
+    make_coupon,
+    make_coupon_from_number,
+)
 from tests.shared import provider_adapter
 
 
@@ -208,3 +216,51 @@ class TestCustomModelWithSettings:
         model_cls = test_domain.repository_for(MappedAggregate)._database_model
 
         assert model_cls._index._settings == {"number_of_shards": 3}
+
+
+class CouponOrder(Aggregate):
+    note: str
+    text: CouponCode = field(converter=make_coupon, serializer=dump_coupon)
+    number: CouponCode = field(
+        converter=make_coupon_from_number, serializer=dump_coupon_number
+    )
+
+
+@pytest.mark.elasticsearch
+class TestConvertedFieldMapping:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(CouponOrder)
+        test_domain.init(traverse=False)
+
+    def test_the_mapping_follows_the_serializer(self, test_domain):
+        props = _get_mapping_props(test_domain, CouponOrder)
+
+        assert props["text"] == props["note"]
+        assert props["number"]["type"] == "integer"
+
+    def test_the_document_holds_the_serialized_values(self, test_domain):
+        order = CouponOrder(note="x", text="SAVE10", number=10)
+        model_cls = test_domain.repository_for(CouponOrder)._database_model
+        document = model_cls.from_entity(order).to_dict()
+
+        assert document["text"] == "SAVE10"
+        assert document["number"] == 10
+
+    @pytest.fixture
+    def index(self, test_domain):
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+        yield
+        provider.drop_schema()
+
+    @pytest.mark.usefixtures("index")
+    def test_a_filter_by_an_instance_finds_the_record(self, test_domain):
+        repo = test_domain.repository_for(CouponOrder)
+        repo.add(CouponOrder(note="x", text="SAVE10", number=10))
+
+        for name in ("text", "number"):
+            found = repo.query.filter(**{name: CouponCode("SAVE10")}).all().items
+            assert [order.number for order in found] == [CouponCode("SAVE10")]
+            missed = repo.query.filter(**{name: CouponCode("SAVE11")}).all().items
+            assert missed == []

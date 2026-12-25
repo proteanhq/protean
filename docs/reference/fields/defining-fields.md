@@ -392,6 +392,8 @@ field's type is one of these:
 - an Enum whose member values are all `str` or all `int`,
 - a value object class,
 - an entity class,
+- any other class, with both `converter` and `serializer` in its `field()`. See
+  [Converter and serializer](custom-fields.md#converter-and-serializer),
 - `list[T]`, `set[T]` or `dict[str, T]`, with an item type that follows the
   item rules below,
 - a shared type, in the positions that
@@ -412,6 +414,8 @@ A free-form JSON field holds any JSON value:
 The items of a collection follow these rules:
 
 - A `list` or a `set` holds a scalar type, an Enum or a value object.
+- An item is any other class only through a shared type that sets `converter`
+  and `serializer`.
 - A `list` also holds a child entity, as in `items: list[LineItem]`.
 - A `dict` has `str` keys. Its values are a scalar type, an Enum or a value
   object.
@@ -435,7 +439,7 @@ names the class, the field and the form to write:
 | `Literal[...]` | the value type, with the values in `field(choices=[...])` |
 | a Pydantic type, such as `EmailStr` or `HttpUrl` | `str` |
 | `NewType("Sku", str)` | the base type, `str` |
-| a plain class | a value object |
+| a plain class | a value object, or the class with [`field(converter=..., serializer=...)`](custom-fields.md#converter-and-serializer) |
 | a generic `type` statement alias, such as `type Many[T] = list[T]` | the alias's value, written on the field |
 | a shared type in another position, such as <code>list[Email &#124; None]</code> | the shared type alone, with <code>&#124; None</code>, as a `list` or `set` item, or as a `dict` value |
 | `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |

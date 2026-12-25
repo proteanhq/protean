@@ -2,16 +2,106 @@
 
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
-`Custom` builds a field over a Python type that Protean has no built-in factory
-for. Use it when the type still needs Protean's field support: `required`, a
-default, constraints, or adapter mapping. You supply the type and the Pydantic
-objects that parse a raw value into it and render it back. Protean then adds
-those objects to the field pipeline that every built-in field uses.
+A field can hold a class that is not one of the
+[legal field types](defining-fields.md#legal-field-types). There are two ways to
+declare it:
 
-A plain annotation of a type outside the
-[legal field types](defining-fields.md#legal-field-types) raises
-`IncorrectUsageError`, so a field over such a type needs `Custom` or a value
-object.
+- **`field(converter=..., serializer=...)`**: you annotate the field with the
+  class and pass two functions. One builds an instance, and the other returns
+  the value Protean stores.
+- **`Custom`**: you pass the class with Pydantic validators and serializers.
+
+A plain annotation of such a class, with neither option, raises
+`IncorrectUsageError`. When the class only groups several values, declare a
+[value object](../../concepts/building-blocks/value-objects.md) in its place.
+
+## Converter and serializer
+
+`CouponCode` is a plain dataclass. `parse_coupon` builds one from text, and
+`format_coupon` returns its text:
+
+```python
+--8<-- "guides/domain-definition/fields/custom-fields/003/domain.py:type"
+```
+
+`field()` takes the two functions:
+
+```python
+--8<-- "guides/domain-definition/fields/custom-fields/003/domain.py:field"
+```
+
+`Order(coupon="SPRING-10")` holds `CouponCode("SPRING", 10)`. The database column
+holds the text `SPRING-10`, and so do `to_dict()`, events and other messages. Both
+`filter(coupon=CouponCode("SPRING", 10))` and `filter(coupon="SPRING-10")` find
+the order.
+
+A class outside the legal field types needs both options. Protean raises
+`IncorrectUsageError` when a field declares one of them alone, declares either
+one on a legal field type, or combines them with `choices` or `identifier=True`.
+
+### Converter
+
+Protean calls the converter with a value that is not an instance of the class.
+An instance passes through unchanged, and an optional field keeps `None`.
+
+- **Refused value:** raise `ValueError` in the converter. Protean raises
+  `ValidationError` with the message under the field's name. It does the same
+  when the converter returns an instance of another class.
+- **`TypeError`:** Protean does not catch a `TypeError` from the converter.
+- **Stored value:** Protean also calls the converter when it loads a record or
+  reads an event, so the converter accepts what the serializer returns. A
+  database returns the stored type, such as a `date`. An event holds the
+  [JSON form](simple-fields.md#json-forms), such as `"2026-01-31"`. When the two
+  forms differ, as they do for `date`, `datetime` and `Decimal`, the converter
+  accepts both.
+
+### Serializer
+
+The serializer takes an instance and returns the value to store. Its return
+annotation names the stored type, and Protean creates the column and the IR type
+from it. The annotation is one of these:
+
+- a scalar type: `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`,
+  `time`, `timedelta`, `bytes` or `UUID`,
+- `dict[str, Any]`, `list[Any]` or `dict[str, Any] | list[Any]` for free-form
+  JSON.
+
+Protean raises `IncorrectUsageError` when it creates the class if the serializer
+has no return annotation or names another type. Declare every type that the
+serializer's annotations name before the class that holds the field.
+
+### Other options
+
+`min_value`, `max_value`, `greater_than` and `less_than` limit the value the
+serializer returns, when it returns an `int`, a `float` or a `Decimal`. The field
+refuses `max_length`, `min_length`, `pattern`, `sanitize`, `precision` and
+`scale`. Check those rules in the converter.
+
+A `unique=True` field, or a field in an `Index`, needs a `max_length` when its
+column holds text. A field whose serializer returns `str` therefore raises
+`IncorrectUsageError` there. Hold the key in a separate `str` field with a
+`max_length`.
+
+### Collections
+
+A [shared field type](defining-fields.md#shared-field-types) that sets both
+options is legal alone, as the item of a `list` or `set`, and as the value of a
+`dict`:
+
+```python
+--8<-- "guides/domain-definition/fields/custom-fields/003/domain.py:shared"
+```
+
+`Customer(welcome_coupon="HELLO-5", unused_coupons=["SPRING-10"])` holds a
+`CouponCode` in each place. `list[CouponCode]` raises `IncorrectUsageError`,
+because the options of the collection's own `field()` do not reach its items.
+
+## `Custom`
+
+`Custom` builds a field from a class and the Pydantic objects that parse a raw
+value into it and render it back. Protean adds those objects to the field
+pipeline that every built-in field uses. The rest of this page describes
+`Custom`.
 
 ## Signature
 

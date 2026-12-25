@@ -33,6 +33,7 @@ from protean.fields import ir_mapping
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.child import child_rules
+from protean.fields.conversion import callable_name
 from protean.fields.embedded import ValueObject
 from protean.fields.resolved import (
     ResolvedField,
@@ -1472,7 +1473,7 @@ class IRBuilder:
     def _add_field_options(
         self, owner: str, field_obj: Any, spec: Any | None, entry: dict[str, Any]
     ) -> None:
-        """Add ``init``, ``frozen``, ``timestamp``, ``error_messages`` and ``validators``, each only when the field sets it.
+        """Add ``init``, ``frozen``, ``timestamp``, ``error_messages``, ``validators``, ``converter`` and ``serializer``, each only when the field sets it.
 
         ``owner`` names the field in an error message.
 
@@ -1492,6 +1493,10 @@ class IRBuilder:
             entry["validators"] = [
                 validator_entry(validator, owner) for validator in options["validators"]
             ]
+        conversion = options.get("conversion")
+        if conversion is not None:
+            entry["converter"] = callable_name(conversion.converter)
+            entry["serializer"] = callable_name(conversion.serializer)
 
     @staticmethod
     def _declared_options(field_obj: Any, spec: Any | None) -> dict[str, Any]:
@@ -1513,6 +1518,7 @@ class IRBuilder:
                 "timestamp": getattr(spec, "time_role", None),
                 "error_messages": field_obj._error_messages,
                 "validators": field_obj._validators,
+                "conversion": field_obj._conversion,
             }
         return {
             "error_messages": _authored_error_messages(field_obj),
@@ -1765,12 +1771,15 @@ class IRBuilder:
         # gives an authored ``Auto()`` field.
         if field.field_kind == "auto" or (field._auto_generated and field.identifier):
             return {"kind": "auto", "type": "Auto"}
-        origin = self._collection_origin(field._python_type)
+        stored = field._stored_type
+        # The class of a field with a serializer is no IR type, so the entry
+        # names the type the serializer returns.
+        origin = self._collection_origin(stored)
         if origin is not None:
-            return self._standard_collection_entry(origin, field.content_type)
+            return self._standard_collection_entry(origin, field._stored_content_type)
         return {
             "kind": "standard",
-            "type": ir_mapping.value_type_name(self._unwrap_type(field._python_type)),
+            "type": ir_mapping.value_type_name(self._unwrap_type(stored)),
         }
 
     @staticmethod

@@ -491,6 +491,7 @@ All possible keys (no single field has all of them):
 | `content_nullable` | `true` on a collection whose item or value annotation accepts `None`, such as <code>list[str &#124; None]</code> (added in v0.5.0) |
 | `content_choices`, `content_enum_type` | The sorted values and the FQN of an `Enum` item or value type, such as `list[Size]` or `dict[str, Size]` (added in v0.5.0) |
 | `content_shared_type` | FQN of the [shared type](#shared-types) of a collection's items or values, such as `CustomerId` in `list[CustomerId]`. The key sits beside `content_type` (added in v0.5.0) |
+| `converter`, `serializer` | The names of the two functions that `field(converter=..., serializer=...)` declares on a [custom class](fields/custom-fields.md#converter-and-serializer). A `functools.partial` gives the name of the function it wraps, and a callable object gives the name of its class. The field's `type` is the IR type of the serializer's return annotation (added in v0.5.0) |
 | `transitions` | Map of each value to the values it may change to, on a field declared with `Status(...)` and `transitions` |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
@@ -894,6 +895,7 @@ Each entry has these keys:
 | `targets` | Sorted FQNs of the aggregates whose identifier field names this shared type in `shared_type`. The list is empty when there are none. An abstract aggregate counts, and an entity adds no target |
 | `type`, `target`, `content_type`, `enum_type` and the other type keys | The keys that a field of the same base type records |
 | `max_length`, `description`, `validators` and the other options | The options that the shared type's own `field()` sets |
+| `converter`, `serializer` | The function names, on a shared type whose `field()` sets both. `type` is the IR type of the serializer's return annotation. A field annotated with the shared type leaves both keys out (added in v0.5.0) |
 | `shared_type` | FQN of the inner shared type, on a shared type built from another one. The entry then holds only the options of its own `field()` |
 | `content_shared_type` | FQN of the shared type of the items, on a collection |
 

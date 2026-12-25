@@ -611,9 +611,10 @@ class Product(Aggregate):
 |---|---|
 | `max_length`, `min_length` | `str`, `list`, `set`, `dict`, and a union of `list` and `dict` types, such as <code>dict[str, Any] &#124; list[Any]</code> |
 | `pattern`, `sanitize` | `str` |
-| `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
+| `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal`, and a class whose serializer returns one of them |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
+| `converter`, `serializer` | A class outside the [legal field types](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
 | `default`, `default_factory`, `unique`, `identifier` | Any type except a child entity, which takes the narrower set below |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |

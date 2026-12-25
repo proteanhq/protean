@@ -66,3 +66,47 @@ def test_the_conformance_example_passes():
     )
 
     example.test_color_field_conformance()
+
+
+CONVERTED = "guides/domain-definition/fields/custom-fields/003/domain.py"
+
+
+def test_a_converted_coupon_round_trips_and_filters():
+    example = load_example(CONVERTED)
+    code = example.CouponCode("SPRING", 10)
+
+    with example.domain.domain_context():
+        repo = example.domain.repository_for(example.Order)
+        order = example.Order(coupon="SPRING-10")
+        repo.add(order)
+        repo.add(example.Order())
+        reloaded = repo.get(order.id)
+        by_code = repo.query.filter(coupon=code).all().items
+        by_text = repo.query.filter(coupon="SPRING-10").all().items
+
+    assert order.coupon == code
+    assert order.to_dict()["coupon"] == "SPRING-10"
+    assert reloaded.coupon == code
+    assert [o.id for o in by_code] == [order.id]
+    assert [o.id for o in by_text] == [order.id]
+
+
+def test_a_converted_coupon_refuses_text_its_converter_refuses():
+    example = load_example(CONVERTED)
+
+    with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
+        example.Order(coupon="SPRING")
+
+    assert "'SPRING' is not a coupon code" in exc.value.messages["coupon"][0]
+
+
+def test_a_shared_coupon_type_converts_each_item():
+    example = load_example(CONVERTED)
+
+    with example.domain.domain_context():
+        customer = example.Customer(
+            welcome_coupon="HELLO-5", unused_coupons=["SPRING-10"]
+        )
+
+    assert customer.welcome_coupon == example.CouponCode("HELLO", 5)
+    assert customer.unused_coupons == [example.CouponCode("SPRING", 10)]

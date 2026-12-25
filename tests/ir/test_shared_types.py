@@ -4,12 +4,15 @@ import copy
 import json
 from decimal import Decimal
 from pathlib import Path
+from typing import Annotated
 
 import pytest
+from jsonschema import validate
 
 from protean import Aggregate, Event, Index, ProcessManager, Projection, handle
 from protean._deprecation import RemovedInProtean021Warning
 from protean.fields import auto, field
+from protean.ir import load_schema
 from protean.ir.generators.avro import generate_avro_schemas
 from protean.ir.generators.catalog import build_event_catalog, generate_catalog
 from protean.ir.generators.clusters import generate_cluster_diagram
@@ -17,6 +20,7 @@ from protean.ir.generators.protobuf import generate_proto_schemas
 from protean.ir.generators.schema import generate_schemas
 from protean.ir.generators.schema_writer import write_all_schemas, write_schemas
 from protean.ir.shared_types import resolve_shared_types
+from tests.field.coupons import CouponCode, dump_coupon, make_coupon
 from tests.ir.support.shared_types import (
     Address,
     AddressMap,
@@ -585,3 +589,44 @@ class TestReaders:
             "shared_type": fqn(CustomerId),
             "type": "String",
         }
+
+
+type Coupon = Annotated[
+    CouponCode, field(converter=make_coupon, serializer=dump_coupon)
+]
+
+
+class CouponOrder(Aggregate):
+    coupon: Coupon
+
+
+class CouponBundle(Aggregate):
+    codes: list[Coupon]
+
+
+class TestConvertedSharedType:
+    def test_the_entry_holds_the_type_and_both_names(self):
+        ir = build_ir(CouponOrder, CouponBundle)
+        entry = ir["shared_types"][fqn(Coupon)]
+        assert {
+            key: entry[key] for key in ("name", "type", "converter", "serializer")
+        } == {
+            "name": "Coupon",
+            "type": "String",
+            "converter": "make_coupon",
+            "serializer": "dump_coupon",
+        }
+        declared = {
+            name: described
+            for cluster in ir["clusters"].values()
+            for name, described in cluster["aggregate"]["fields"].items()
+        }
+        assert declared["coupon"] == {
+            "kind": "standard",
+            "required": True,
+            "shared_type": fqn(Coupon),
+        }
+        assert declared["codes"]["content_shared_type"] == fqn(Coupon)
+        assert declared["codes"]["content_type"] == "String"
+        assert not {"converter", "serializer"} & declared["codes"].keys()
+        validate(instance=ir, schema=load_schema())

@@ -786,7 +786,7 @@ def _is_container_field(field_obj: Any) -> bool:
     """Return ``True`` when ``field_obj`` holds a list or a dict."""
     if not isinstance(field_obj, ResolvedField):
         return False
-    python_type: Any = field_obj._python_type
+    python_type: Any = field_obj._stored_type
     members = (
         typing.get_args(python_type)
         if typing.get_origin(python_type) in (types.UnionType, typing.Union)

@@ -29,6 +29,7 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import (
     ResolvedField,
+    serialize_custom_value,
     validation_error_from_pydantic,
 )
 from protean.fields.spec import (
@@ -67,6 +68,7 @@ from protean.utils.from_dict import build_from_dict
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.mixins import HandlerMixin
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
+from protean.utils.reflection import fields as get_fields
 
 if TYPE_CHECKING:
     from protean.core.command import BaseCommand
@@ -702,8 +704,13 @@ class BaseProcessManager(
 
         # The transition event stores the state as JSON, and its checksum is
         # computed over it, so every field value must be JSON-safe.
+        fields = get_fields(cls)
         state: dict[str, Any] = {
-            fname: to_jsonable_python(getattr(pm_instance, fname, None))
+            fname: to_jsonable_python(
+                serialize_custom_value(
+                    fields.get(fname), getattr(pm_instance, fname, None)
+                )
+            )
             for fname in cls.model_fields
         }
 

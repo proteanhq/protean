@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from protean.exceptions import IncorrectUsageError
+from protean.fields.conversion import callable_name
 from protean.fields.embedded import (
     _ShadowField,
     embedded_value_object_cls,
@@ -233,11 +234,13 @@ def refuse_unbounded_key_strings(
                 option = f"identifier=True, {option}"
         else:
             continue
+        advice = _converted_key_advice(field_obj) or (
+            f"Add `max_length` to the declaration, as in `{name}: str = "
+            f"{_declaration(field_obj)}({option}, max_length=...)`."
+        )
         raise IncorrectUsageError(
             f"{_element_label(element_cls)} declares `{name}` as {role} `str` "
-            f"with no `max_length`. {_KEY_LENGTH_REASON} Add `max_length` to the "
-            f"declaration, as in `{name}: str = "
-            f"{_declaration(field_obj)}({option}, max_length=...)`."
+            f"with no `max_length`. {_KEY_LENGTH_REASON} {advice}"
         )
 
 
@@ -473,7 +476,22 @@ def _refuse_unbounded_index_keys(
         )
 
 
+def _converted_key_advice(field_obj: ResolvedField) -> str | None:
+    """Return the advice for a field stored through a serializer, which takes no ``max_length``."""
+    conversion = field_obj._conversion
+    if conversion is None:
+        return None
+    return (
+        f"`{callable_name(conversion.serializer)}` stores the field as a `str`, "
+        f"and a field with a `serializer` takes no `max_length`. Hold the key in "
+        f"a `str` field of its own, declared with `field(max_length=...)`."
+    )
+
+
 def _length_advice(field_obj: ResolvedField, owner: type) -> str:
+    converted = _converted_key_advice(field_obj)
+    if converted is not None:
+        return converted
     option = f"`{_declaration(field_obj)}(max_length=...)`"
     if is_mixin_field(field_obj, owner):
         # A ``field()`` on a mixin that a Pydantic base already holds has no

@@ -24,6 +24,11 @@ from protean.fields.base import (
     merge_field_messages,
 )
 from protean.fields.canonical_json import canonical_json
+from protean.fields.conversion import (
+    find_conversion,
+    find_item_conversion,
+    stored_annotation,
+)
 from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
 from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
 
@@ -67,6 +72,12 @@ class ResolvedField:
         self.attribute_name = self.field_name
         self._python_type: TypeForm[Any] | None = python_type
         self._field_info = field_info
+        # The converter and serializer of the field, and those of each item of
+        # a list or a set or of each dict value.
+        self._conversion = find_conversion(
+            python_type, field_info.metadata if field_info is not None else ()
+        )
+        self._item_conversion = find_item_conversion(python_type)
 
         self.description: str | None = (
             getattr(field_info, "description", None) if field_info is not None else None
@@ -125,6 +136,9 @@ class ResolvedField:
         self.less_than: Any = None
         if field_info is not None:
             _read_constraint_metadata(self, field_info.metadata)
+            if self._conversion is not None:
+                for name, bound in self._conversion.bounds.items():
+                    setattr(self, name, bound)
             _check_bounds(self, field_info.metadata)
 
     @property
@@ -144,30 +158,57 @@ class ResolvedField:
         ``ARRAY(Integer)`` for ``list[int]`` or ``set[int]``. The IR and schema
         output read the value type of a dict of value objects from it.
         """
-        python_type = _without_optional(self._python_type)
-        origin = typing.get_origin(python_type)
-        type_args = typing.get_args(python_type)
-        if origin in (list, set):
-            if not type_args:
-                return None
-            # A length bound on each item, as in ``list[str]``, leaves the item type.
-            item: type = type_args[0]
-            if typing.get_origin(item) is typing.Annotated:
-                item = typing.get_args(item)[0]
-            return item
-        if origin is dict:
-            if len(type_args) != 2:
-                return None
-            value: type = type_args[1]
-            # A shared item type's options sit on each value, as on a list item.
-            if typing.get_origin(value) is typing.Annotated:
-                value = typing.get_args(value)[0]
+        item: type | None = _item_type(self._python_type)
+        return item
+
+    @property
+    def _stored_type(self) -> TypeForm[Any] | None:
+        """Return the type a data store holds the field in.
+
+        It is the field's annotation, with a class that has a serializer
+        replaced by the type the serializer returns.
+        """
+        stored: TypeForm[Any] | None = stored_annotation(
+            self._python_type, self._conversion
+        )
+        return stored
+
+    @property
+    def _stored_content_type(self) -> type | None:
+        """Return ``content_type`` as a data store holds it, read from ``_stored_type``."""
+        item: type | None = _item_type(self._stored_type)
+        return item
+
+    def _serialized(self, value: Any) -> Any:
+        """Return ``value`` with each instance of a class that has a serializer replaced by its output.
+
+        A value that is already serialized comes back unchanged.
+        """
+        conversion = self._conversion or self._item_conversion
+        if conversion is None:
             return value
-        return None
+        dump = conversion.dump
+        # The class can subclass ``list`` or ``dict``, so it is checked first.
+        if isinstance(value, conversion.python_type):
+            return dump(value)
+        if isinstance(value, (list, tuple)):
+            return [dump(item) for item in value]
+        if isinstance(value, (set, frozenset)):
+            # A list, because a serializer can return a dict, which has no hash.
+            return [dump(item) for item in value]
+        if isinstance(value, dict):
+            return {key: dump(item) for key, item in value.items()}
+        return value
 
     def as_dict(self, value: Any) -> Any:
-        """Return ``value`` in its JSON form, as ``json_form`` gives it."""
-        return json_form(value)
+        """Return ``value`` in its JSON form, as ``json_form`` gives it.
+
+        A class that has a serializer takes the JSON form of its output.
+        """
+        serialized = self._serialized(value)
+        if self._item_conversion is not None and isinstance(value, (set, frozenset)):
+            return sorted((json_form(item) for item in serialized), key=canonical_json)
+        return json_form(serialized)
 
     def get_attribute_name(self) -> str:
         """Return the name the field takes in the data store."""
@@ -278,6 +319,25 @@ def _iso_duration(value: timedelta) -> str:
     return f"{sign}P{day_part}{'T' + time_part if time_part else ''}"
 
 
+def _item_type(python_type: Any) -> Any:
+    """Return the item type of a list or a set, or the value type of a dict, else ``None``."""
+    python_type = _without_optional(python_type)
+    origin = typing.get_origin(python_type)
+    type_args = typing.get_args(python_type)
+    if len(type_args) != (2 if origin is dict else 1) or origin not in (
+        list,
+        set,
+        dict,
+    ):
+        return None
+    item = type_args[-1]
+    # A length bound on each item, as in ``list[str]``, and a shared item
+    # type's options leave the item type.
+    if typing.get_origin(item) is typing.Annotated:
+        item = typing.get_args(item)[0]
+    return item
+
+
 def _without_optional(python_type: Any) -> Any:
     """Return the first non-``None`` member of a union, or ``python_type`` itself."""
     origin = typing.get_origin(python_type)
@@ -318,7 +378,7 @@ def is_free_form_list(field: Any) -> bool:
     """
     if not isinstance(field, ResolvedField):
         return False
-    return is_free_form_list_type(_sole_member(field._python_type))
+    return is_free_form_list_type(_sole_member(field._stored_type))
 
 
 def is_list_or_set_field(field: Any) -> bool:
@@ -330,7 +390,7 @@ def is_list_or_set_field(field: Any) -> bool:
     """
     if not isinstance(field, ResolvedField):
         return False
-    python_type = _sole_member(field._python_type)
+    python_type = _sole_member(field._stored_type)
     if python_type in (list, set, frozenset):
         return True
     return typing.get_origin(python_type) in (list, set, frozenset)
@@ -345,7 +405,7 @@ def holds_one_str(field: Any) -> bool:
     """Return ``True`` when ``field`` holds one ``str``, optional or not."""
     if not isinstance(field, ResolvedField):
         return False
-    python_type = _sole_member(field._python_type)
+    python_type = _sole_member(field._stored_type)
     if typing.get_origin(python_type) is typing.Annotated:
         python_type = typing.get_args(python_type)[0]
     return python_type is str
@@ -522,7 +582,7 @@ def _check_bounds(field: "ResolvedField", metadata: list[Any]) -> None:
         # A field without bounds can have a type that is not hashable, such
         # as ``list[Annotated[int, {...}]]``, which the type lookup rejects.
         return
-    python_type: Any = field._python_type
+    python_type: Any = field._stored_type
     ir_type = ir_mapping.resolve_type_name(
         ir_mapping.unwrap_type(python_type), field.field_kind
     )
@@ -734,6 +794,8 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
 
     * A ``Custom`` field gives the ``as_dict`` result of its value.
     * An identifier field gives ``value`` unchanged.
+    * A class that has a serializer gives the serializer's output, alone, as a
+      list or set item or as a dict value, converted further as below.
     * Any other field gives an Enum member's value and a ``UUID``'s RFC 4122
       text, and converts each item of a list or tuple and each value of a dict
       the same way. A set gives a sorted list of its converted items, with
@@ -751,7 +813,21 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
         return source.as_dict(value)
     if not isinstance(source, ResolvedField) or source.identifier:
         return value
-    return _stored_form(value, canonical_uuid_text=_holds_uuid(source))
+    if source._item_conversion is not None and isinstance(value, (set, frozenset)):
+        return _stored_set(source, value)
+    return _stored_form(
+        source._serialized(value), canonical_uuid_text=_holds_uuid(source)
+    )
+
+
+def serializer_output(field_obj: Any, value: Any) -> Any:
+    """Return ``value`` with each instance of a class that has a serializer replaced by the serializer's output.
+
+    A value of any other field comes back unchanged. For the shadow attribute
+    of an embedded value object's field, the real field decides.
+    """
+    source = getattr(field_obj, "field_obj", field_obj)
+    return source._serialized(value) if isinstance(source, ResolvedField) else value
 
 
 def whole_collection_value(field_obj: Any, value: Any) -> Any:
@@ -767,11 +843,18 @@ def whole_collection_value(field_obj: Any, value: Any) -> Any:
         if field_obj.field_kind == "custom":
             items = _distinct([field_obj.as_dict(item) for item in value])
             return sorted(items, key=canonical_json)
-        items = _stored_set_items(value, canonical_uuid_text=_holds_uuid(field_obj))
-        return _sorted_items(_distinct(items))
+        return _stored_set(field_obj, value)
     if isinstance(value, tuple):
         value = list(value)
     return serialize_custom_value(field_obj, value)
+
+
+def _stored_set(field_obj: ResolvedField, value: Any) -> list[Any]:
+    """Return the sorted distinct items of a collection, each in its stored form."""
+    items = _stored_set_items(
+        field_obj._serialized(value), canonical_uuid_text=_holds_uuid(field_obj)
+    )
+    return _sorted_items(_distinct(items))
 
 
 def _distinct(items: list[Any]) -> list[Any]:
@@ -847,9 +930,9 @@ def holds_one_uuid(field_obj: Any) -> bool:
 
 def _holds_uuid(field_obj: ResolvedField) -> bool:
     """Return whether the field holds a ``UUID``, alone, as a list item or as a dict value."""
-    if _without_optional(field_obj._python_type) is uuid.UUID:
+    if _without_optional(field_obj._stored_type) is uuid.UUID:
         return True
-    return _without_optional(field_obj.content_type) is uuid.UUID
+    return _without_optional(field_obj._stored_content_type) is uuid.UUID
 
 
 def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
