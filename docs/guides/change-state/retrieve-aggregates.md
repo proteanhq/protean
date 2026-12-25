@@ -770,23 +770,29 @@ Out[3]:
 
 ## Checks on load
 
-A load builds each aggregate from its stored values and runs every field check
-and every `post` invariant on it. When a stored value breaks a check, the load
-raises `ValidationError` keyed by the field:
+A load from the database builds each aggregate from its stored values, and runs
+the field checks and the `post` invariants on it. An event-sourced aggregate is
+replayed from its [snapshot](./snapshots.md) and events instead.
+
+When a stored value breaks a field check, the load raises `ValidationError`
+keyed by the field:
 
 ```shell
 In [1]: repository.get("1")
 ValidationError: {'name': ['String should have at most 50 characters']}
 ```
 
+A broken `post` invariant raises `ValidationError` with the key that the
+invariant uses. [Rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode)
+lists the two field checks that this load skips.
+
 Stored data can break a check after you tighten a rule, or after a script writes
 to the database directly. Correct the stored rows with a data migration.
 
-A load keeps the stored identifier, times, `init=False` values and version. It
+A database load keeps the stored identifier, times, `init=False` values and version. It
 runs no `pre` invariant.
 
-`to_dict()` writes the same values, and `from_dict` with `rebuild=True` reads
-them back into an equal aggregate:
+To copy an aggregate, pass its `to_dict()` to `from_dict` with `rebuild=True`:
 
 ```python
 # fragment
@@ -794,8 +800,10 @@ data = person.to_dict()
 copy = Person.from_dict(data, rebuild=True)
 ```
 
-See [rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode)
-for the keys it takes and what it does when one is absent.
+The copy raises `ValidationError` when `to_dict()` leaves out a required value,
+such as a child entity's `Reference` declared with `required=True`. The rebuild
+mode reference lists these cases, the keys it takes and the result of an absent
+key.
 
 ## Raw queries
 

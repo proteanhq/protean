@@ -160,7 +160,8 @@ invariant error keeps the key that the invariant raises.
 ### Rebuild mode
 
 `from_dict(data, rebuild=True)` is the inverse of `to_dict()`. Protean builds
-each aggregate, entity and projection that a repository loads in this mode:
+each aggregate, entity and projection that it loads from a database in this
+mode, and each aggregate that it loads from a snapshot:
 
 ```python
 # fragment
@@ -171,16 +172,30 @@ assert copy.to_dict() == data
 ```
 
 Rebuild mode takes every value as stored, `init=False` fields included. It
-builds each nested dict in rebuild mode too. Every field check runs, and the
-`post` invariants run as in create mode. No `pre` invariant runs.
+builds each nested dict in rebuild mode too. The `post` invariants run as in
+create mode. No `pre` invariant runs. The field checks run, with two
+exceptions:
 
-`to_dict()` leaves out the link from a child entity to its parent. When the
-child declares that link as a `Reference` with `required=True`, building the
-aggregate from its `to_dict()` raises `ValidationError` keyed by the
-`Reference` field. A repository load reads the link from the child's row.
+- **Required value object:** A field that an aggregate, entity or projection
+  declares with `ValueObject(Address, required=True)` accepts a stored `None`. A
+  repository load gives it `None` when every column of the value object is
+  empty.
+- **Length of a UUID identifier:** The
+  [36-character limit](../migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
+  on an identifier with no `max_length` does not apply.
 
-Rebuild mode generates no identity and reads no clock. The kind of field
-decides what an absent key does:
+`to_dict()` leaves out two values that rebuild mode requires, so building an
+object from its `to_dict()` raises `ValidationError` keyed by the field in these
+cases:
+
+- A child entity declares the link to its parent as a `Reference` with
+  `required=True`. A repository load reads the link from the child's row.
+- A field that an aggregate or entity declares with
+  `ValueObject(Address, required=True)` holds `None` after a load.
+
+Rebuild mode generates no identity, and it fills no time field from the clock.
+An event or command dict with no `_metadata` gets new metadata, stamped with the
+current time. The kind of field decides what an absent key does:
 
 | Absent key | Result |
 | --- | --- |
@@ -190,6 +205,7 @@ decides what an absent key does:
 | Field declared with `auto()` | `ValidationError` keyed by the field |
 | Field declared with `Auto()` | `None` |
 | Field with a default or a `default_factory` | The default |
+| Child entity field | An empty list, or `None` for a single child. An aggregate then runs the [checks of the field](../fields/association-fields.md#options), which raise for a required one |
 | Any other required field | `ValidationError` keyed by the field |
 
 ```python

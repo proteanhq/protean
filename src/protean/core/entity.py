@@ -934,7 +934,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         Rebuild mode keeps every stored value, ``init=False`` fields and the
         ``_version`` of an aggregate included. It generates no identity and
         reads no clock, so it raises when the identifier, a time field or a
-        required ``auto`` field is absent. An absent time field of an
+        required ``auto`` field is absent. It skips the length limit of a
+        generated UUID identifier, and a required ``ValueObject`` field accepts
+        ``None``. An absent time field of an
         event-sourced aggregate or its entity stays unset, because an event sets
         it. Any other absent field takes its default.
 

@@ -124,6 +124,20 @@ class Ticket(Aggregate):
     legacy = Auto()
 
 
+class Delivery(Aggregate):
+    weight: int
+    address = ValueObjectField(Address, required=True)
+
+
+class Label(Entity):
+    text: str
+
+
+class Crate(Aggregate):
+    weight: int
+    labels: list[Label]
+
+
 class AccountOpened(Event):
     account_id: Identifier(required=True)
     holder: str
@@ -219,6 +233,9 @@ def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(LineItem, part_of=Order)
     test_domain.register(Invoice)
+    test_domain.register(Delivery)
+    test_domain.register(Crate)
+    test_domain.register(Label, part_of=Crate)
     test_domain.register(Ticket)
     test_domain.register(Account)
     for message in (AccountOpened, AccountRenamed, OpenAccount):
@@ -475,6 +492,32 @@ class TestAbsentFields:
         account = Account.from_dict({"id": "acc-1", "holder": "Ann"}, rebuild=True)
 
         assert account.to_dict()["opened_at"] is None
+
+    def test_a_required_value_object_accepts_none_and_no_absent_key(self):
+        delivery = Delivery.from_dict(
+            {"id": "d-1", "weight": 1, "address": None}, rebuild=True
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            Delivery.from_dict(delivery.to_dict(), rebuild=True)
+
+        assert delivery.address is None
+        assert exc.value.messages == {"address": ["is required"]}
+
+    def test_a_required_child_list_is_required(self):
+        with pytest.raises(ValidationError) as exc:
+            Crate.from_dict({"id": "c-1", "weight": 1}, rebuild=True)
+
+        assert exc.value.messages == {"labels": ["is required"]}
+
+    def test_absent_metadata_is_built_with_the_current_time(self, test_domain):
+        test_domain.clock = FrozenClock(LATER)
+
+        event = AccountOpened.from_dict(
+            {"account_id": "acc-1", "holder": "Ann"}, rebuild=True
+        )
+
+        assert event._metadata.headers.time == LATER
 
     def test_a_required_auto_field_is_required_and_an_optional_one_is_none(self):
         data = Ticket(title="t").to_dict()
