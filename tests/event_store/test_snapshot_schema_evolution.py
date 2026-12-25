@@ -4,12 +4,14 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from pydantic import field_validator
 
-from protean import Aggregate, Event, invariant
+from protean import Aggregate, Event, ValueObject, invariant
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String
+from protean.fields import Identifier, String, field
+from protean.fields import ValueObject as ValueObjectField
 
 
 class UserStatus(Enum):
@@ -314,6 +316,89 @@ class TestSnapshotThatBreaksAnInvariant:
         records = _discard_records(caplog, identifier)
         assert len(records) == 1
         assert "is reserved" in records[0].reason
+
+
+class Phone(ValueObject):
+    digits: str = field(max_length=5)
+
+
+class ContactAdded(Event, part_of="Contact"):
+    contact_id: Identifier(required=True)
+
+
+class NamedContactAdded(Event, part_of="NamedContact"):
+    contact_id: Identifier(required=True)
+
+
+class Contact(Aggregate, event_sourced=True):
+    contact_id: Identifier(identifier=True)
+    phones: list[Phone] = field(default_factory=list)
+
+    @field_validator("phones", mode="before")
+    @classmethod
+    def drop_empty_phones(cls, value: list) -> list:
+        return [phone for phone in value if phone]
+
+    @apply
+    def added(self, event: ContactAdded):
+        self.contact_id = event.contact_id
+        self.phones = [Phone(digits="12345")]
+
+
+class NamedContact(Aggregate, event_sourced=True):
+    contact_id: Identifier(identifier=True)
+    phone = ValueObjectField(Phone)
+
+    def __init__(self, contact_id=None, phone=None, _version=-1):
+        super().__init__(contact_id=contact_id, phone=phone, _version=_version)
+
+    @apply
+    def added(self, event: NamedContactAdded):
+        self.contact_id = event.contact_id
+        self.phone = Phone(digits="12345")
+
+
+class TestSnapshotThatFailsInTheClassesOwnCode:
+    """A nested value fails a check, and code of the aggregate class cannot run without it."""
+
+    @pytest.mark.eventstore
+    @pytest.mark.parametrize("past_version", [False, True], ids=["latest", "past"])
+    @pytest.mark.parametrize(
+        ("aggregate_cls", "event_cls", "bad"),
+        [
+            (Contact, ContactAdded, {"phones": [{"digits": "123456"}]}),
+            (NamedContact, NamedContactAdded, {"phone": {"digits": "123456"}}),
+        ],
+        ids=["validator", "named-parameters"],
+    )
+    def test_it_is_discarded_and_every_event_is_replayed(
+        self, test_domain, caplog, aggregate_cls, event_cls, bad, past_version
+    ):
+        test_domain.register(Phone)
+        test_domain.register(aggregate_cls)
+        test_domain.register(event_cls)
+        test_domain.init(traverse=False)
+        identifier = str(uuid4())
+        contact = aggregate_cls(contact_id=identifier)
+        contact.raise_(event_cls(contact_id=identifier))
+        test_domain.repository_for(aggregate_cls).add(contact)
+        store = test_domain.event_store._adapter
+        store.write_message(
+            f"{aggregate_cls.meta_.stream_category}:snapshot-{identifier}",
+            "SNAPSHOT",
+            {"contact_id": identifier, "_version": 0, **bad},
+        )
+
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            loaded = test_domain.event_store.load_aggregate(
+                aggregate_cls, identifier, at_version=0 if past_version else None
+            )
+
+        phones = loaded.phones if aggregate_cls is Contact else [loaded.phone]
+        assert phones == [Phone(digits="12345")]
+        records = _discard_records(caplog, identifier)
+        assert len(records) == 1
+        assert "at most 5 characters" in records[0].reason
 
 
 class TestSnapshotState:

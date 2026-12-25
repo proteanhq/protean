@@ -586,13 +586,10 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   `@computed` key, which it accepts and ignores. A load by the repository uses
   rebuild mode.
 - A load by the repository or the event store, an event-sourced rebuild and
-  `from_dict` run the field checks and the `post` invariants, as the
+  `from_dict` run every field check and every `post` invariant, as the
   constructor does. A `pre` invariant guards a change, so it runs before each
   change and on none of these paths. Stored data that breaks a stricter rule is
   fixed in storage by a data migration.
-- A load skips two field checks. A required value object loads as `None` when all
-  of its stored columns are empty. An identifier that Protean sizes to 36
-  characters loads with a longer value, because an older column can hold one.
 - An event-sourced rebuild starts a blank object with each constant default and
   an empty list, set or dict where the factory is `list`, `set` or `dict`. It
   calls no other factory and no `auto`, applies the events, and then runs every

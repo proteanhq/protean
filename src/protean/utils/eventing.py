@@ -607,12 +607,12 @@ class BaseMessageType(
         dicts inside it stay unchanged.
 
         Rebuild mode keeps every stored field value, ``init=False`` fields
-        included. It generates no identity and fills no time field, so it raises
+        included. It calls no ``auto`` generator and fills no time field, so it raises
         when the identifier, a time field or a required ``auto`` field is absent.
-        Any other absent field takes its default. Stored ``_metadata`` keeps its
-        message ID, time, correlation ID, causation ID and store positions, and
-        takes the version of the class. Absent ``_metadata`` is built new, with
-        the current time.
+        Any other absent field takes its default or the value of its factory.
+        Stored ``_metadata`` keeps its message ID, time, correlation ID,
+        causation ID and store positions, and takes the version of the class.
+        Absent ``_metadata`` is built new, with the current time.
 
         Args:
             data: The field values, keyed by field name.

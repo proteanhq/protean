@@ -800,10 +800,18 @@ data = person.to_dict()
 copy = Person.from_dict(data, rebuild=True)
 ```
 
-The copy raises `ValidationError` when `to_dict()` leaves out a required value,
-such as a child entity's `Reference` declared with `required=True`. The rebuild
-mode reference lists these cases, the keys it takes and the result of an absent
-key.
+`to_dict()` leaves out the link of a `Reference` field. The copy holds `None` in
+an optional `Reference`, and `from_dict` raises `ValidationError` for one
+declared with `required=True`. Set the link on the copy, or add it to the dict:
+
+```python
+# fragment
+data = {**order.to_dict(), "customer_id": order.customer_id}
+copy = Order.from_dict(data, rebuild=True)
+```
+
+[Rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) also
+describes the keys that `from_dict` takes and the result of an absent key.
 
 ## Raw queries
 

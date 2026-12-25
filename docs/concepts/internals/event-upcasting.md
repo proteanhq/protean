@@ -415,9 +415,10 @@ adapters read raw messages and return `Message` objects. Upcasting happens when
 
 ### Snapshots
 
-Snapshot-based aggregate loading (`part_of(**snapshot_data)`) bypasses
-`Message.to_domain_object()` and constructs the aggregate directly, so upcasting
-does **not** apply to snapshots. See
+The event store builds an aggregate from a snapshot in the
+[rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) of
+`from_dict`. The build bypasses `Message.to_domain_object()`, so upcasting does
+**not** apply to snapshots. See
 [Snapshots and schema changes](../../guides/change-state/snapshots.md#snapshots-and-schema-changes).
 
 ## Testing Approach

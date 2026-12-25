@@ -40,6 +40,9 @@ if TYPE_CHECKING:
 # because only the class's own ``__dict__`` is read.
 FRAMEWORK_BUILT = "__protean_framework_built__"
 
+# Holds the source class on a class whose fields Protean copies from it.
+COPIED_FROM = "__protean_copied_from__"
+
 # The class keywords of a class statement, in the names the decorator takes,
 # without ``domain``. ``domain.register(cls)`` passes them to the factory.
 CLASS_KEYWORDS = "__protean_class_keywords__"

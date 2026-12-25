@@ -104,6 +104,7 @@ from protean.utils.class_form import (
     register_class_statement,
 )
 from protean.utils.container import Options
+from protean.utils.from_dict import build_from_dict
 from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
 from protean.utils.reflection import id_field, value_object_fields
@@ -804,7 +805,7 @@ class ElasticsearchModel(
             version_value = values.get("entity_version", -1)
             item_dict["_version"] = version_value
 
-        entity_obj = cls.meta_.part_of.from_dict(item_dict, rebuild=True)
+        entity_obj = build_from_dict(cls.meta_.part_of, item_dict, rebuild=True)
 
         return entity_obj
 

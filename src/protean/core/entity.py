@@ -932,13 +932,13 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``data`` and the dicts inside it stay unchanged.
 
         Rebuild mode keeps every stored value, ``init=False`` fields and the
-        ``_version`` of an aggregate included. It generates no identity and
-        reads no clock, so it raises when the identifier, a time field or a
+        ``_version`` of an aggregate included. It calls no ``auto`` generator and
+        fills no time field, so it raises when the identifier, a time field or a
         required ``auto`` field is absent. It skips the length limit of a
         generated UUID identifier, and a required ``ValueObject`` field accepts
-        ``None``. An absent time field of an
-        event-sourced aggregate or its entity stays unset, because an event sets
-        it. Any other absent field takes its default.
+        ``None``. An absent time field of an event-sourced aggregate or its
+        entity stays unset, because an event sets it. Any other absent field
+        takes its default or the value of its factory.
 
         Args:
             data: The field values, keyed by field name.
@@ -959,8 +959,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 of an aggregate and its entities run only when all of those pass. The
                 ``min_length``, ``max_length`` and ``validators`` rules of the
                 aggregate's child entity fields run with them, and the error
-                holds both failures. An omitted required child entity field is
-                reported with failed field checks too.
+                holds both failures. Create mode reports an omitted required
+                child entity field with failed field checks too.
         """
         return build_from_dict(cls, data, rebuild=rebuild)
 
@@ -1540,7 +1540,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         fill_generated_values(cls, data)
         # The value object carries the values of an entity, ``init=False``
         # fields included, so the entity is rebuilt from them.
-        return cls.from_dict(data, rebuild=True)
+        return build_from_dict(cls, data, rebuild=True)
 
     @property
     def state_(self) -> _EntityState:
@@ -2225,7 +2225,7 @@ def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any
     """
     token = _unchecked_cls.set(element_cls)
     try:
-        return cast(T, cast(Any, element_cls).from_dict(dict(values), rebuild=True))
+        return build_from_dict(element_cls, dict(values), rebuild=True)
     finally:
         _unchecked_cls.reset(token)
 

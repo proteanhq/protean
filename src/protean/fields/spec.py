@@ -5087,12 +5087,12 @@ _rebuild_flag: threading.local = threading.local()
 
 
 @contextlib.contextmanager
-def rebuilding(active: bool = True, *, only: type | None = None) -> Iterator[None]:
+def rebuilding(active: bool = True, *, only: object | None = None) -> Iterator[None]:
     """Let every constructor run inside the block take ``init=False`` fields.
 
     With ``active=False`` the constructors in the block refuse them again. With
-    ``only``, a value object class, the constructor of that class takes them,
-    and a value object it builds from a field's value refuses them. The block
+    ``only``, a value object that is not initialized yet, the constructor of
+    that one object takes them and any other constructor refuses them. The block
     nests, and on exit the flag returns to its earlier value, also when the
     block raises.
     """
@@ -5105,13 +5105,13 @@ def rebuilding(active: bool = True, *, only: type | None = None) -> Iterator[Non
 
 
 def is_rebuilding() -> bool:
-    """Return whether the current thread runs inside ``rebuilding()`` for every class."""
+    """Return whether the current thread runs inside ``rebuilding()`` for every constructor."""
     return getattr(_rebuild_flag, "active", False) is True
 
 
-def is_rebuilding_class(cls: type) -> bool:
-    """Return whether the current thread runs inside ``rebuilding()`` for ``cls``."""
-    return is_rebuilding() or getattr(_rebuild_flag, "active", False) is cls
+def is_rebuilding_instance(element: object) -> bool:
+    """Return whether the current thread runs inside ``rebuilding()`` for ``element``."""
+    return is_rebuilding() or getattr(_rebuild_flag, "active", False) is element
 
 
 def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:

@@ -54,7 +54,7 @@ from protean.fields.spec import (
     adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
-    is_rebuilding_class,
+    is_rebuilding_instance,
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
@@ -72,6 +72,7 @@ from protean.utils import (
     _register_invariants,
 )
 from protean.utils.class_form import (
+    COPIED_FROM,
     FRAMEWORK_BUILT,
     ElementModelMetaclass,
     check_held,
@@ -563,10 +564,8 @@ class BaseValueObject(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
-        if not is_rebuilding_class(type(self)):
+        if not is_rebuilding_instance(self):
             refuse_init_false(type(self), kwargs)
-            # A load keeps the stored values, so a value stored before the
-            # field existed leaves the field unset.
             fill_time_roles(type(self), kwargs)
         try:
             # ``replace()`` rebuilds this instance only. A value object built
@@ -586,9 +585,8 @@ class BaseValueObject(
         dicts inside it stay unchanged.
 
         Rebuild mode keeps every stored value, ``init=False`` fields included.
-        It generates no identity and reads no clock, so it raises when the
-        identifier, a time field or a required ``auto`` field is absent. Any other
-        absent field takes its default.
+        It fills no time field, so it raises when one is absent. Any other absent
+        field takes its default or the value of its factory.
 
         Args:
             data: The field values, keyed by field name.
@@ -1037,6 +1035,7 @@ def value_object_from_entity(
 
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     value_object_cls = type(vo_name, (BaseValueObject,), ns)
+    setattr(value_object_cls, COPIED_FROM, entity_cls)
 
     cf = getattr(value_object_cls, _FIELDS, {})
     cf.update(association_descriptors)

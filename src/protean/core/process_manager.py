@@ -347,8 +347,6 @@ class BaseProcessManager(
             )
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
-            # A load keeps the stored values, so a value stored before the
-            # field existed leaves the field unset.
             fill_time_roles(type(self), kwargs)
 
         try:
@@ -366,9 +364,9 @@ class BaseProcessManager(
         dicts inside it stay unchanged.
 
         Rebuild mode keeps every stored value, ``init=False`` fields included.
-        It generates no identity and reads no clock, so it raises when the
-        identifier, a time field or a required ``auto`` field is absent. Any other
-        absent field takes its default.
+        It calls no ``auto`` generator and fills no time field, so it raises when
+        the identifier, a time field or a required ``auto`` field is absent. Any
+        other absent field takes its default or the value of its factory.
 
         Args:
             data: The field values, keyed by field name.

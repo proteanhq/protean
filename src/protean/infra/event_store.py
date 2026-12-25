@@ -28,6 +28,7 @@ from protean.port.event_store import (
     RawMessage,
 )
 from protean.utils.eventing import Message
+from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import id_field
 from protean.utils.telemetry import set_span_error
 
@@ -148,7 +149,7 @@ def _rebuild_snapshot(
         raise ValidationError(
             {name: ["has no value in the snapshot"] for name in unset}
         )
-    return part_of.from_dict(dict(data), rebuild=True)
+    return build_from_dict(part_of, dict(data), rebuild=True)
 
 
 def _apply_after_snapshot(

@@ -136,8 +136,8 @@ the one error also holds their failures. When the input has no failed key,
 nested build or field check, an outer aggregate runs its `post` invariants and
 those of its nested entities. The `min_length`, `max_length` and `validators`
 rules of the aggregate's own child entity fields run with them, and one error
-holds both failures. An omitted required child entity field is reported with
-failed field checks too. An outer entity runs no invariants. A nested entity's
+holds both failures. In create mode, an omitted required child entity field is
+reported with failed field checks too. An outer entity runs no invariants. A nested entity's
 invariant error keeps the key that the invariant raises.
 
 ### Refused input
@@ -159,9 +159,10 @@ invariant error keeps the key that the invariant raises.
 
 ### Rebuild mode
 
-`from_dict(data, rebuild=True)` is the inverse of `to_dict()`. Protean builds
-each aggregate, entity and projection that it loads from a database in this
-mode, and each aggregate that it loads from a snapshot:
+`from_dict(data, rebuild=True)` builds an object from the output of its
+`to_dict()`. Protean builds each aggregate, entity and projection that it loads
+from a database in this mode, and each aggregate that it loads from a snapshot.
+A load calls no `from_dict` that a class defines for itself.
 
 ```python
 # fragment
@@ -184,16 +185,20 @@ exceptions:
   [36-character limit](../migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
   on an identifier with no `max_length` does not apply.
 
-`to_dict()` leaves out two values that rebuild mode requires, so building an
-object from its `to_dict()` raises `ValidationError` keyed by the field in these
-cases:
+The object differs from its source, or the build raises, in these cases:
 
-- A child entity declares the link to its parent as a `Reference` with
-  `required=True`. A repository load reads the link from the child's row.
-- A field that an aggregate or entity declares with
-  `ValueObject(Address, required=True)` holds `None` after a load.
+- **Optional `Reference`:** `to_dict()` leaves out the link, so the field of the
+  new object holds `None`. The build raises no error.
+- **Required `Reference`:** The build raises `ValidationError` keyed by the
+  field, on an aggregate and on a child entity.
+- **Required value object that holds `None` after a load:** `to_dict()` leaves
+  out the key, and the build raises `ValidationError` keyed by the field.
+
+Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to
+keep it. A repository load reads the link from the stored row.
 
 Rebuild mode generates no identity, and it fills no time field from the clock.
+An absent field with a `default_factory` still calls the factory.
 An event or command keeps the message ID, time, correlation ID, causation ID and
 store positions of its stored `_metadata`. The class sets the version in it. A
 dict with no `_metadata` gets new metadata, stamped with the current time.
@@ -204,11 +209,11 @@ The kind of field decides what an absent key does:
 | --- | --- |
 | Identifier | `ValidationError` keyed by the field |
 | Time field, declared with `timestamp()` | `ValidationError` keyed by the field |
-| Time field of an event-sourced aggregate or its entity | The field stays unset, because an event sets it |
+| Time field of an event-sourced aggregate or its entity | The field stays unset, because an event sets it. A stored `None` also leaves it unset |
 | Field declared with `auto()` | `ValidationError` keyed by the field |
 | Field declared with `Auto()` | `None` |
 | Field with a default or a `default_factory` | The default |
-| Child entity field | An empty list, or `None` for a single child. An aggregate then runs the [checks of the field](../fields/association-fields.md#options), which raise for a required one |
+| Child entity field | The children stored for the identifier in the dict. When none are stored, an empty list, or `None` for a single child. The [checks of the field](../fields/association-fields.md#options) then run, and raise for a required field with no child |
 | Any other required field | `ValidationError` keyed by the field |
 
 ```python

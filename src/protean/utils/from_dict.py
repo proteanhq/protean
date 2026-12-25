@@ -23,6 +23,7 @@ from protean.fields.spec import (
     time_role_fields,
 )
 from protean.utils import DomainObjects, _ensure_from_dict_input
+from protean.utils.class_form import COPIED_FROM
 from protean.utils.reflection import _FIELDS, _in_event_sourced_cluster
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
@@ -34,7 +35,7 @@ _PROBE_KEY = "from_dict probe"
 
 class _Buildable(Protocol):
     @classmethod
-    def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Any: ...
+    def from_dict(cls, data: dict[str, Any]) -> Any: ...
 
 
 class _Shape(Enum):
@@ -81,9 +82,11 @@ def build_from_dict[T](
             ``init=False`` field.
         ValidationError: A key is refused, a nested object fails to build, a
             value that rebuild mode does not generate is absent, or the
-            constructor raises. One error holds every refused key and
-            every failed field check. The outer class runs no ``post``
-            invariant once a key or a nested build has failed.
+            constructor raises. One error holds every refused key and every
+            failed field check. When code of the class, such as a validator,
+            raises another error because a key or a nested build has failed,
+            the outer field checks are left out. The outer class runs no
+            ``post`` invariant once a key or a nested build has failed.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
@@ -97,42 +100,54 @@ def build_from_dict[T](
     codes: list[str] = []
     _refuse_keys(cls, values, errors, rebuild)
     failed = _build_nested_values(cls, values, errors, codes, rebuild, new)
+    missing: set[str] = set()
     if rebuild:
         failed |= _refuse_stored_key_values(cls, values, errors)
-        failed |= _settle_absent_fields(cls, values, errors, failed)
+        missing = _settle_absent_fields(cls, values, errors, failed)
         if "_metadata" in _stored_keys(cls):
             # The message keeps the lineage and store positions of its metadata.
             values["_rebuild"] = True
-    only = cls if new_keys is not None else None
+    only_outer = new_keys is not None
     if not errors:
-        with rebuilding(rebuild, only=only):
-            return cls(**values)
+        return _construct(cls, values, rebuild, only_outer)
 
-    if rebuild:
-        # Pydantic calls the default factory of an absent field even when
-        # another field fails, and that factory can generate an identity.
-        fields = getattr(cls, _FIELDS, {})
-        values.update(
-            {
-                name: None
-                for name in failed
-                if isinstance(fields.get(name), ResolvedField)
-            }
-        )
+    # Pydantic calls the default factory of an absent field even when another
+    # field fails, and the factory of a missing field generates an identity.
+    values.update(dict.fromkeys(missing))
     # The probe key makes the constructor stop at the field checks, as it stops
     # on a bad value. It then reports the root errors and builds nothing.
     # An input key of the same name keeps its own error.
     probe = set() if _PROBE_KEY in values else {_PROBE_KEY}
     try:
-        with rebuilding(rebuild, only=only):
-            cls(**{**values, _PROBE_KEY: None})
+        _construct(cls, {**values, _PROBE_KEY: None}, rebuild, only_outer)
     except ValidationError as err:
-        _merge_root_error(errors, codes, err, failed | probe)
+        _merge_root_error(errors, codes, err, failed | missing | probe)
+    except Exception:  # noqa: BLE001, S110
+        # The class's own code, such as a validator or an ``__init__`` with
+        # named parameters, can fail on the incomplete values or the probe key.
+        # The errors found before this call are the ones to report.
+        pass
     # Items of one list that fail the same check give the same message once.
     raise ValidationError(
         {key: list(dict.fromkeys(texts)) for key, texts in errors.items()},
         codes=list(dict.fromkeys(codes)),
     )
+
+
+def _construct[T](
+    cls: type[T], values: dict[str, Any], rebuild: bool, only_outer: bool
+) -> T:
+    """Call the constructor of ``cls``, inside ``rebuilding()`` when ``rebuild`` is true.
+
+    With ``only_outer``, any other object the constructor builds is new input.
+    """
+    if not only_outer:
+        with rebuilding(rebuild):
+            return cls(**values)
+    instance = cls.__new__(cls)
+    with rebuilding(only=instance):
+        cls.__init__(instance, **values)
+    return instance
 
 
 def _copy_tree(value: Any, *, exact: bool) -> Any:
@@ -206,12 +221,13 @@ def _settle_absent_fields(
     other absent field from its default. Returns the names of the fields with an
     error.
     """
-    if _events_set_times(cls):
+    source = _declaring_class(cls)
+    if _events_set_times(source):
         # ``to_dict()`` writes ``None`` for a time field that no event has set yet.
-        drop_unset_time_roles(cls, values)
+        drop_unset_time_roles(source, values)
         time_fields = []
     else:
-        time_fields = time_role_fields(cls)
+        time_fields = time_role_fields(source)
     identity_fields = _generated_identity_fields(cls)
     missing: set[str] = set()
     for name in dict.fromkeys([*identity_fields, *time_fields]):
@@ -223,19 +239,33 @@ def _settle_absent_fields(
             continue
         missing.add(name)
         errors.setdefault(name, []).append(
-            field_text(cls, name, "required") or "is required"
+            field_text(source, name, "required") or "is required"
         )
     return missing
 
 
+def _declaring_class(cls: type) -> type:
+    """Return the class that declares the fields of ``cls``.
+
+    A fact event class, and a value object class made from an entity, copies the
+    fields of its source and holds no field specs of its own.
+    """
+    source: type = vars(cls).get(COPIED_FROM, cls)
+    return source
+
+
 def _generated_identity_fields(cls: type) -> dict[str, ResolvedField]:
     """Return the identifier of ``cls`` and its ``auto`` fields that have no default of their own."""
-    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    source = _declaring_class(cls)
+    specs: Mapping[str, FieldSpec] = getattr(source, "__protean_field_meta__", {})
+    declared = getattr(source, _FIELDS, {})
     return {
         name: field
         for name, field in getattr(cls, _FIELDS, {}).items()
         if isinstance(field, ResolvedField)
-        and (field.identifier or _is_auto_field(specs.get(name)))
+        and (declared[name].identifier or _is_auto_field(specs.get(name)))
+        # A value object made from an entity gives each identity field ``None``.
+        and (source is cls or field._field_info.default is PydanticUndefined)
     }
 
 
@@ -352,7 +382,10 @@ def _build_item(
     if not isinstance(value, dict):
         return value
     try:
-        return cast("type[_Buildable]", target).from_dict(value, rebuild=rebuild)
+        if rebuild:
+            # A class can define its own ``from_dict(cls, data)``.
+            return build_from_dict(target, value, rebuild=True)
+        return cast("type[_Buildable]", target).from_dict(value)
     except ValidationError as err:
         failures.append(err)
         return value
@@ -384,6 +417,9 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
         return _Nested(target, shape, isinstance(field, HasOne))
     if isinstance(field, ResolvedField):
         return _annotated_target(field)
+    if isinstance(field, ValueObjectList):
+        item = getattr(field.content_type, "value_object_cls", None)
+        return _Nested(item, _Shape.LIST, False) if isinstance(item, type) else None
     return None
 
 

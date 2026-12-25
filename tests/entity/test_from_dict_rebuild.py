@@ -6,7 +6,7 @@ import inspect
 from datetime import UTC, timedelta
 
 import pytest
-from pydantic import PlainValidator
+from pydantic import PlainValidator, field_validator, model_validator
 
 from protean import (
     Aggregate,
@@ -17,15 +17,19 @@ from protean import (
     EventHandler,
     ProcessManager,
     Projection,
+    Q,
     Query,
     ValueObject,
     apply,
     invariant,
 )
+from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Custom, HasMany, Identifier, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields.spec import rebuilding
 from protean.testing import given
+from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock, provider_adapter
@@ -149,6 +153,11 @@ class AccountRenamed(Event):
     holder: str
 
 
+class VisitLogged(Event, part_of="Account"):
+    place: str
+    logged_at: datetime.datetime = timestamp(on="create")
+
+
 class ParcelRequested(Event, part_of="Account"):
     label: str
 
@@ -218,16 +227,137 @@ class Parcel(Aggregate, fact_events=True):
     route: str = field(default="ROAD", init=False)
 
 
+# Each stored dict that ``ParcelHandler`` rebuilds while it handles an event.
+stored: list[tuple[type, dict]] = []
+rebuilt_in_handler: list = []
+
+
 class ParcelHandler(EventHandler, part_of=Account):
     @handle(ParcelRequested)
     def create(self, event: ParcelRequested) -> None:
         current_domain.repository_for(Parcel).add(Parcel(label=event.label))
+        rebuilt_in_handler.extend(
+            cls.from_dict(data, rebuild=True) for cls, data in stored
+        )
+
+
+class Stamp(Entity):
+    mark: str
+    serial: str = auto()
+    made_at: datetime.datetime = timestamp(on="create")
+
+
+class Machine(Aggregate, fact_events=True):
+    name: str
+    serial: str = auto()
+    made_at: datetime.datetime = timestamp(on="create")
+    stamps: list[Stamp] = field(default_factory=list)
+
+
+class Ledger(Aggregate, event_sourced=True, fact_events=True):
+    name: str
+    opened_at: datetime.datetime = timestamp(on="create")
+
+
+class Tag(ValueObject):
+    text: str = field(max_length=3)
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_the_old_key(cls, values: dict) -> dict:
+        values = dict(values)
+        if "old" in values:
+            values["text"] = values.pop("old")
+        return values
+
+
+class Tagged(Aggregate):
+    """A class whose validator iterates the field it checks."""
+
+    size: int = 1
+    tags: list[Tag] = field(default_factory=list)
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def drop_empty_tags(cls, value: list) -> list:
+        return [tag for tag in value if tag]
+
+
+class Named(Aggregate):
+    """A class whose ``__init__`` takes no other keyword."""
+
+    tag = ValueObjectField(Tag)
+
+    def __init__(self, id: str, tag: Tag | None = None, _version: int = -1) -> None:
+        super().__init__(id=id, tag=tag, _version=_version)
+
+
+class OwnTag(ValueObject):
+    text: str
+    source: str = field(default="typed", init=False)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "OwnTag":
+        raise AssertionError("a load calls no from_dict of the class")
+
+
+class OwnBuilder(Aggregate):
+    """A class with a ``from_dict`` of its own, as 0.18 allowed."""
+
+    name: str
+    tag = ValueObjectField(OwnTag)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "OwnBuilder":
+        raise AssertionError("a load calls no from_dict of the class")
+
+
+class OwnSummary(Projection, cache="default"):
+    summary_id: Identifier(identifier=True)
+    total: int = 0
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "OwnSummary":
+        raise AssertionError("a load calls no from_dict of the class")
+
+
+class Coin(ValueObject):
+    side: str
+    source: str = field(default="mint", init=False)
+    struck_at: datetime.datetime = timestamp(on="create")
+
+    def __init__(self, **kwargs) -> None:
+        if kwargs.get("side") == "copy-refused":
+            Coin(side="inner", source="FORGED")
+        if kwargs.get("side") == "copy-timed":
+            INNER_COINS.append(Coin(side="inner"))
+        super().__init__(**kwargs)
+
+
+INNER_COINS: list[Coin] = []
+
+
+class Pocket(ValueObject):
+    coin: Coin | None = None
+
+
+class PocketEmptied(Event, part_of="Order"):
+    pocket: Pocket | None = None
+
+
+class Receipt(Aggregate):
+    number: str = field(
+        identifier=True, max_length=20, error_messages={"required": "needs a number"}
+    )
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     RUNS.clear()
     received.clear()
+    stored.clear()
+    rebuilt_in_handler.clear()
+    INNER_COINS.clear()
     for value_object in (Geo, Address, Route, Visit, Branch, Product):
         test_domain.register(value_object)
     test_domain.register(Order)
@@ -247,6 +377,14 @@ def register_elements(test_domain):
     test_domain.register(Parcel)
     test_domain.register(ParcelRequested)
     test_domain.register(ParcelHandler)
+    for value_object in (Tag, OwnTag, Coin, Pocket):
+        test_domain.register(value_object)
+    for aggregate in (Machine, Ledger, Tagged, Named, OwnBuilder, Receipt):
+        test_domain.register(aggregate)
+    test_domain.register(Stamp, part_of=Machine)
+    test_domain.register(OwnSummary)
+    test_domain.register(PocketEmptied)
+    test_domain.register(VisitLogged)
     test_domain.config["event_processing"] = "sync"
     test_domain.config["command_processing"] = "sync"
     test_domain.init(traverse=False)
@@ -611,6 +749,10 @@ class TestInvariants:
 
         assert invoice.amount == -1
         assert RUNS == []
+        with pytest.raises(ValidationError) as exc:
+            invoice.amount = 5
+        assert exc.value.messages == {"amount": ["pre refused"]}
+        assert RUNS == ["pre"]
 
     def test_a_broken_post_invariant_raises(self):
         with pytest.raises(ValidationError) as exc:
@@ -708,3 +850,268 @@ class TestCustomContainers:
         assert copied.name == "B"
         assert type(copied.attributes) is Attributes
         assert copied.attributes == {"size": 1}
+
+
+class TestFactEventFields:
+    """A fact event class copies its fields from the aggregate, and holds the same rules."""
+
+    def test_absent_generated_values_are_required(self, id_calls):
+        fact_event = Machine._fact_event_cls
+
+        with pytest.raises(ValidationError) as exc:
+            fact_event.from_dict({"name": "M"}, rebuild=True)
+
+        assert exc.value.messages == {
+            "id": ["is required"],
+            "serial": ["is required"],
+            "made_at": ["is required"],
+        }
+        assert id_calls == []
+
+    def test_absent_generated_values_of_a_child_are_required(self, id_calls):
+        data = {
+            "id": "m-1",
+            "name": "M",
+            "serial": "S",
+            "made_at": T1,
+            "stamps": [{"id": "s-1", "mark": "A"}],
+        }
+
+        with pytest.raises(ValidationError) as exc:
+            Machine._fact_event_cls.from_dict(data, rebuild=True)
+
+        assert exc.value.messages == {
+            "serial": ["is required"],
+            "made_at": ["is required"],
+        }
+        assert id_calls == []
+
+    def test_a_time_field_of_an_event_sourced_aggregate_stays_unset(self):
+        event = Ledger._fact_event_cls.from_dict(
+            {"id": "l-1", "name": "L"}, rebuild=True
+        )
+
+        assert event.opened_at is None
+
+    def test_a_save_raises_a_fact_event_with_every_value(self, test_domain):
+        machine = Machine(name="M", stamps=[Stamp(mark="A")])
+
+        test_domain.repository_for(Machine).add(machine)
+
+        [fact] = [
+            message
+            for message in test_domain.event_store.read("$all")
+            if "MachineFactEvent" in message.metadata.headers.type
+        ]
+        assert fact.data["serial"] == machine.serial
+        assert fact.data["stamps"][0]["serial"] == machine.stamps[0].serial
+
+
+class TestStoredLineage:
+    def test_a_rebuild_inside_a_handler_keeps_the_stored_lineage(self, test_domain):
+        messages = [
+            AccountOpened(account_id="acc-9", holder="Zed"),
+            OpenAccount(account_id="acc-9", holder="Zed"),
+            Parcel._fact_event_cls(id="p-9", label="Old", route="RAIL"),
+        ]
+        for message in messages:
+            data = message.to_dict()
+            data["_metadata"]["domain"].update(
+                correlation_id="old-correlation",
+                causation_id="old-cause",
+                origin_stream="old::stream-1",
+            )
+            stored.append((type(message), data))
+        account = Account.open("Ann")
+        account.raise_(ParcelRequested(label="Box"))
+
+        test_domain.repository_for(Account).add(account)
+
+        assert [type(message) for message in rebuilt_in_handler] == [
+            cls for cls, _ in stored
+        ]
+        for message in rebuilt_in_handler:
+            lineage = message._metadata.domain
+            assert lineage.correlation_id == "old-correlation"
+            assert lineage.causation_id == "old-cause"
+            assert lineage.origin_stream == "old::stream-1"
+
+    @pytest.mark.parametrize("value", ["text", 3, ["a"]])
+    def test_metadata_of_the_wrong_type_is_refused(self, value):
+        with pytest.raises(ValidationError) as exc:
+            AccountOpened.from_dict(
+                {"account_id": "a", "holder": "Ann", "_metadata": value}, rebuild=True
+            )
+
+        assert exc.value.messages == {"_metadata": ["Input should be of type Metadata"]}
+
+    def test_metadata_of_none_counts_as_absent(self, test_domain):
+        event = AccountOpened.from_dict(
+            {"account_id": "a", "holder": "Ann", "_metadata": None}, rebuild=True
+        )
+
+        assert event._metadata.headers.time == T1
+
+
+class TestFailuresInTheClassesOwnCode:
+    """The error found first is raised when the class's own code fails on the rest."""
+
+    @pytest.mark.parametrize("rebuild", [True, False], ids=["rebuild", "create"])
+    def test_a_validator_that_iterates_its_input(self, rebuild):
+        data = {"tags": [{"text": "LONG"}]}
+        if rebuild:
+            data["id"] = "t-1"
+
+        with pytest.raises(ValidationError) as exc:
+            Tagged.from_dict(data, rebuild=rebuild)
+
+        assert exc.value.messages == {
+            "text": ["String should have at most 3 characters"]
+        }
+
+    def test_the_other_failures_are_still_collected(self):
+        with pytest.raises(ValidationError) as exc:
+            Tagged.from_dict(
+                {"id": "t-1", "size": "big", "tags": [{"text": "LONG"}]}, rebuild=True
+            )
+
+        assert set(exc.value.messages) == {"text", "size"}
+
+    @pytest.mark.parametrize("rebuild", [True, False], ids=["rebuild", "create"])
+    def test_an_initializer_with_named_parameters(self, rebuild):
+        with pytest.raises(ValidationError) as exc:
+            Named.from_dict({"id": "n-1", "tag": {"text": "LONG"}}, rebuild=rebuild)
+
+        assert exc.value.messages == {
+            "tag.text": ["String should have at most 3 characters"]
+        }
+
+    def test_an_initializer_with_named_parameters_loads_valid_data(self):
+        named = Named.from_dict(
+            {"id": "n-1", "tag": {"text": "ok"}, "_version": 2}, rebuild=True
+        )
+
+        assert named.tag == Tag(text="ok")
+        assert named._version == 2
+
+    def test_a_value_object_maps_an_old_key_in_its_own_validator(self):
+        tagged = Tagged.from_dict({"id": "t-1", "tags": [{"old": "ok"}]}, rebuild=True)
+
+        assert tagged.tags == [Tag(text="ok")]
+
+
+class TestClassesWithTheirOwnFromDict:
+    def test_a_repository_load_builds_the_element(self, test_domain):
+        repo = test_domain.repository_for(OwnBuilder)
+        repo.add(OwnBuilder(id="o-1", name="Ann", tag=OwnTag(text="t")))
+
+        loaded = repo.get("o-1")
+
+        assert loaded.name == "Ann"
+        assert loaded.tag == OwnTag(text="t")
+
+    def test_a_claim_builds_the_element(self, test_domain):
+        repo = test_domain.repository_for(OwnBuilder)
+        repo.add(OwnBuilder(id="o-1", name="Ann", tag=OwnTag(text="t")))
+
+        [claimed] = repo._dao.claim(Q(name="Ann"), {"name": "Bob"}, limit=1)
+
+        assert claimed.name == "Bob"
+        assert claimed.tag == OwnTag(text="t")
+
+    def test_a_cache_read_builds_the_projection(self, test_domain):
+        cache = test_domain.cache_for(OwnSummary)
+        cache.add(OwnSummary(summary_id="s-1", total=4))
+        key = cache.key_for(OwnSummary, "s-1")
+
+        assert cache.get(key).total == 4
+        assert [
+            item.total for item in cache._get_all(cache.pattern_for(OwnSummary))
+        ] == [4]
+
+
+class TestOneInstanceIsExempt:
+    def test_replace_refuses_the_field_on_another_object_of_the_class(self):
+        with pytest.raises(TypeError, match="Coin\\(\\) got field `source`"):
+            Coin(side="head").replace(side="copy-refused")
+
+    def test_replace_fills_the_time_of_another_object_of_the_class(self):
+        coin = Coin(side="head").replace(side="copy-timed")
+
+        assert coin.side == "copy-timed"
+        assert [inner.struck_at for inner in INNER_COINS] == [T1]
+
+    def test_a_stored_event_keeps_a_value_two_levels_deep(self, test_domain):
+        coin = Coin.from_dict(
+            {"side": "head", "source": "STORED", "struck_at": T2}, rebuild=True
+        )
+        order = _order()
+        order.raise_(PocketEmptied(pocket=Pocket(coin=coin)))
+        message = Message.from_domain_object(order._events[-1])
+
+        event = message.to_domain_object()
+
+        assert event.pocket.coin.source == "STORED"
+        assert event.pocket.coin.struck_at == T2
+
+
+class TestOtherStoredValues:
+    def test_a_none_time_of_an_event_sourced_aggregate_stays_unset(self):
+        account = Account.from_dict(
+            {"id": "acc-1", "holder": "Ann", "opened_at": None}, rebuild=True
+        )
+
+        assert account.to_dict()["opened_at"] is None
+
+    def test_an_absent_time_of_its_event_is_required(self):
+        with pytest.raises(ValidationError) as exc:
+            Visit.from_dict({"label": "a"}, rebuild=True)
+        with pytest.raises(ValidationError) as event_error:
+            VisitLogged.from_dict({"place": "a"}, rebuild=True)
+
+        assert exc.value.messages == {"seen_at": ["is required"]}
+        assert event_error.value.messages == {"logged_at": ["is required"]}
+
+    def test_a_version_of_none_counts_as_absent(self):
+        data = {**_order().to_dict(), "_version": None}
+
+        assert Order.from_dict(data, rebuild=True)._version == -1
+
+    def test_one_child_dict_on_a_list_field_is_built(self):
+        data = _order().to_dict()
+        [item] = data["items"]
+        data["items"] = item
+
+        order = Order.from_dict(data, rebuild=True)
+
+        assert [(child.id, child.checked) for child in order.items] == [
+            (item["id"], True)
+        ]
+
+    def test_create_mode_inside_a_rebuild_refuses_stored_values(self):
+        with rebuilding():
+            with pytest.raises(ValidationError) as exc:
+                Geo.from_dict({"source": "manual"})
+            visit = Visit.from_dict({"label": "a"})
+
+        assert list(exc.value.messages) == ["source"]
+        assert visit.seen_at == T1
+
+    def test_the_text_for_a_required_identifier_is_used(self):
+        with pytest.raises(ValidationError) as exc:
+            Receipt.from_dict({}, rebuild=True)
+
+        assert exc.value.messages == {"number": ["needs a number"]}
+
+
+class TestFromValueObject:
+    def test_a_supplied_identifier_is_kept(self, id_calls):
+        source = LineItem(id="i-1", sku="A")
+        id_calls.clear()
+
+        item = LineItem.from_value_object(
+            value_object_from_entity(LineItem)(**source.to_dict())
+        )
+
+        assert item.id == "i-1"
+        assert id_calls == []

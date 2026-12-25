@@ -26,6 +26,7 @@ from protean.utils.class_form import (
     STORED_NAME_RENAMES,
 )
 from protean.utils.container import Element, OptionsMixin
+from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (
     attributes,
     declared_fields,
@@ -230,7 +231,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
             item_dict[field_name] = value_object_from_columns(field_obj, read)
         return cast(
             "BaseEntity | BaseProjection",
-            cls.meta_.part_of.from_dict(item_dict, rebuild=True),
+            build_from_dict(cls.meta_.part_of, item_dict, rebuild=True),
         )
 
     @classmethod
