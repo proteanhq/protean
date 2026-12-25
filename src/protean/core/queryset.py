@@ -61,8 +61,8 @@ def _refuse_element_lookup(
     """Refuse a lookup the field's stored form cannot run the same way on every adapter.
 
     Raises:
-        NotImplementedError: The lookup filters a free-form list, or a
-            collection whose serializer returns a dict or a list, by element.
+        NotImplementedError: The lookup filters a free-form list, or a list
+            or a set whose serializer returns a dict or a list, by element.
             Or it filters a ``uuid.UUID`` field that is not an identifier by
             text.
         IncorrectUsageError: A ``contains``, ``exact`` or ``in`` value does not

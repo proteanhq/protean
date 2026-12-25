@@ -144,10 +144,10 @@ The class of a `set` item must be hashable, as a frozen dataclass is. When the
 serializer returns the same value for two items of a `set`, `to_dict()` lists
 that value once.
 
-When the serializer returns a `dict` or a `list`, PostgreSQL holds the
-collection in a `JSON` column. The `any`, `overlap` and `contains` lookups on
-that collection then raise `NotImplementedError` on every database. Return a
-scalar, such as `str`, to filter by item.
+When the serializer of a `list` or `set` item returns a `dict` or a `list`,
+PostgreSQL holds the field in a `JSON` column. The `any`, `overlap` and
+`contains` lookups on that field then raise `NotImplementedError` on every
+database. Return a scalar, such as `str`, to filter by item.
 
 ## `Custom`
 

@@ -25,6 +25,7 @@ The rule flags a field whose IR type is `String` or `Bytes` and that carries no
 - `String(max_length=None)`
 - `payload: bytes`, which the SQLAlchemy adapter stores as an unbounded string
   column
+- `field(converter=..., serializer=...)` when the serializer returns `bytes`
 
 On a concrete element, `Domain.init()` raises `IncorrectUsageError` for an index
 key field annotated `str` with no `max_length`, such as `name: str` or
