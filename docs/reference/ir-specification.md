@@ -99,7 +99,7 @@ baseline against the current schema to clear it.
 | `diagnostics` | Builder warnings and errors | Informational, IR is valid regardless |
 | `enrichers` | Registered aggregate, command and event enrichers | `Domain.register_*_enricher()` |
 | `upcasters` | Registered upcaster edges, by event class name | the `Upcaster` class statement |
-| `shared_types` | Field types that a `type` statement names, each listed once | The `type` statements that the fields of registered elements record |
+| `shared_types` | Field types that a `type` statement names, each listed once | The `type` statements that the fields in the IR record |
 | `value_objects` | Value objects that no cluster places | Registered value objects outside every cluster, except abstract and internal ones |
 
 ### Top-Level Metadata
@@ -867,8 +867,8 @@ set to `null`:
 
 A shared type is a field type that a `type` statement names, such as
 `type OrderId = Annotated[str, field(max_length=8)]`. The `shared_types` section
-lists each shared type that a field of a registered element names in `shared_type`
-or `content_shared_type`, and each shared type that a listed one is built from or
+lists each shared type that a field in the IR names in `shared_type` or
+`content_shared_type`, and each shared type that a listed one is built from or
 holds as its item type. The key is the FQN of the shared type: its module, then
 its name. The section was added in v0.5.0.
 
