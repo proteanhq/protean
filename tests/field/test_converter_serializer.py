@@ -1057,7 +1057,7 @@ class TestSerialization:
         repo.add(Customer(name="a", **{name: Address(city="x", coupon="SAVE10")}))
         repo.add(Customer(name="b"))
         for value in (CouponCode("SAVE10"), "SAVE10"):
-            found = repo.query.filter(**{f"{name}_coupon": value}).all().items
+            found = repo.query.filter(**{f"{name}__coupon": value}).all().items
             assert [customer.name for customer in found] == ["a"]
             assert getattr(found[0], name).coupon == CouponCode("SAVE10")
         assert found[0].to_dict()[name] == {"city": "x", "coupon": "SAVE10"}

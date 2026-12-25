@@ -403,7 +403,7 @@ class TestJsonItems:
         test_domain.register(Label)
         query = test_domain.repository_for(box(Label)).query
         with pytest.raises(NotImplementedError, match="the serializer of"):
-            query.filter(item_parts__any=[1]).all()
+            query.filter(item__parts__any=[1]).all()
 
 
 class TestPredicates:

@@ -267,7 +267,7 @@ class TestConvertedFieldAgainstSqlite:
         assert types["document"] == "JSON"
 
     @pytest.mark.parametrize(
-        "name", ["text", "number", "amount", "day", "document", "box_coupon"]
+        "name", ["text", "number", "amount", "day", "document", "box__coupon"]
     )
     def test_a_filter_by_an_instance_finds_the_record(
         self, coupon_repository, coupon_order, name
