@@ -843,10 +843,16 @@ call it without `redact`.
   `int`, `float`, `bool`, `bytes`, `dict`, `list` and `tuple` values, and turns
   an instance of a subclass into the base type. A value of any other type
   arrives as its `repr()`, and so does a `dict`, `list` or `tuple` nested 10
-  levels below the event dict. A `QueueHandler` with its own formatter queues
-  text and needs the filter on the `QueueHandler` itself. A `QueueHandler` whose
-  own `prepare()` queues text needs the filter there too. A filter on the root
-  logger also works when the `QueueHandler` is a root handler.
+  levels below the event dict. A `dict` key arrives as its `repr()` unless it is
+  `None`, a `str`, an `int`, a `float` or a `bool`. When the containers in a
+  field form a reference cycle, the copy holds each `dict`, `list` or `tuple` in
+  that field once. A repeat arrives as `{...}`, `[...]` or `(...)`, and so does a
+  non-empty container at the 10-level limit. A `QueueHandler` with its own
+  formatter queues text and needs the filter on the `QueueHandler` itself. A
+  `QueueHandler` whose own `prepare()` or `format()` produces the queued text
+  needs the filter there too. A filter that the `dict_config` declares on the
+  root logger also works when the `QueueHandler` is a root handler, because
+  `configure_logging()` copies the filter to each root handler.
 - **`log_method_call`:** inherits redaction transparently because it
   routes through the same pipeline.
 

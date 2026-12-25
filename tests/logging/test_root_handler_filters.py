@@ -911,6 +911,16 @@ class _PrefixingQueueHandler(logging.handlers.QueueHandler):
         return prepared
 
 
+class _MaskingFormatQueueHandler(logging.handlers.QueueHandler):
+    def format(self, record: logging.LogRecord) -> str:
+        return super().format(record).replace("SSN", "***")
+
+
+class _EnqueueOnlyQueueHandler(logging.handlers.QueueHandler):
+    def enqueue(self, record: logging.LogRecord) -> None:
+        super().enqueue(record)
+
+
 class TestRedactionBehindAQueueHandler:
     """A redaction filter behind a declared QueueHandler masks get_logger() events."""
 
@@ -970,18 +980,24 @@ class TestRedactionBehindAQueueHandler:
                 "order.placed", password="PW", ssn="SSN", order_id="o-1", **extra
             )
 
-    def _event_record(self) -> logging.LogRecord:
+    def _event_record(self, **extra: Any) -> logging.LogRecord:
         """Return the record that a get_logger() call hands to the root handlers."""
         records: list[logging.LogRecord] = []
         root = logging.getLogger()
         recorder = _Recorder(records)
         root.addHandler(recorder)
         try:
-            get_logger("app").info("order.placed", ssn="SSN")
+            get_logger("app").info("order.placed", ssn="SSN", **extra)
         finally:
             root.removeHandler(recorder)
         [record] = records
         return record
+
+    def _queued(self, value: Any) -> Any:
+        """Return *value* as the declared QueueHandler queues it in an event field."""
+        configure_logging(dict_config=self._config(io.StringIO()))
+        record = self._event_record(value=value)
+        return self._queue_handler().prepare(record).msg["value"]
 
     @pytest.mark.parametrize(
         "formatter", [_protean_json_formatter, _structlog_json_formatter]
@@ -1123,6 +1139,17 @@ class TestRedactionBehindAQueueHandler:
         assert json.loads(beside_line)["event"] == "order.placed"
         assert json.loads(beside_line)["ssn"] == "SSN"
 
+    def test_prepare_leaves_the_original_record_unchanged(self):
+        configure_logging(dict_config=self._config(io.StringIO()))
+        record = self._event_record()
+        before = dict(vars(record))
+
+        prepared = self._queue_handler().prepare(record)
+        prepared.msg["ssn"] = "changed"
+
+        assert vars(record) == before
+        assert record.msg["ssn"] == "SSN"
+
     def test_subclass_with_its_own_prepare_is_left_alone(self):
         config = self._config(io.StringIO())
         config["handlers"]["queue"]["class"] = f"{__name__}._PrefixingQueueHandler"
@@ -1178,3 +1205,201 @@ class TestRedactionBehindAQueueHandler:
         configure_logging(dict_config={"version": 1, "disable_existing_loggers": False})
 
         assert _count(logging.getLogger(), ProteanCorrelationFilter) == 1
+
+    def test_subclass_with_its_own_format_queues_its_text(self):
+        config = self._config(io.StringIO())
+        config["handlers"]["queue"]["class"] = f"{__name__}._MaskingFormatQueueHandler"
+        configure_logging(dict_config=config)
+
+        prepared = self._queue_handler().prepare(self._event_record())
+
+        assert "'ssn': '***'" in prepared.msg
+
+    def test_subclass_that_overrides_only_enqueue_masks(self, test_domain):
+        out = io.StringIO()
+        config = self._config(out)
+        config["handlers"]["queue"]["class"] = f"{__name__}._EnqueueOnlyQueueHandler"
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        assert json.loads(out.getvalue())["ssn"] == "[REDACTED]"
+
+    def test_every_declared_queue_handler_keeps_the_event_dict(self):
+        config = self._config(io.StringIO())
+        config["handlers"]["second"] = dict(config["handlers"]["queue"])
+        configure_logging(dict_config=config)
+        record = self._event_record()
+
+        for name in ("queue", "second"):
+            handler = logging.getHandlerByName(name)
+            assert isinstance(handler, logging.handlers.QueueHandler)
+            assert handler.prepare(record).msg["ssn"] == "SSN"
+
+    def test_handlers_section_given_as_a_cfg_reference_masks(self, test_domain):
+        out = io.StringIO()
+        config = self._config(out)
+        config["shared"] = config["handlers"]
+        config["handlers"] = "cfg://shared"
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        assert json.loads(out.getvalue())["ssn"] == "[REDACTED]"
+
+    def test_incremental_call_keeps_masking(self, test_domain):
+        out = io.StringIO()
+        configure_logging(dict_config=self._config(out))
+        configure_logging(
+            dict_config={
+                "version": 1,
+                "incremental": True,
+                "handlers": {"queue": {"level": "INFO"}},
+            }
+        )
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        [line] = out.getvalue().splitlines()
+        assert json.loads(line)["ssn"] == "[REDACTED]"
+
+    def test_filter_declared_on_the_root_logger_masks(self, test_domain):
+        out = io.StringIO()
+        config = self._config(out)
+        config["handlers"]["target"]["filters"] = []
+        config["root"]["filters"] = ["red"]
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        rendered = json.loads(out.getvalue())
+        assert [rendered[key] for key in self.IDS] == ["[REDACTED]"] * 3
+
+    def test_traceback_is_written_once_after_a_plain_formatter_ran(self):
+        out = io.StringIO()
+        config = self._config(out, _plain_formatter)
+        config["handlers"]["beside"] = {
+            "class": "logging.StreamHandler",
+            "stream": io.StringIO(),
+            "formatter": "target",
+        }
+        config["root"]["handlers"] = ["beside", "queue"]
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            try:
+                raise ValueError("boom")
+            except ValueError:
+                get_logger("app").exception("order.failed")
+
+        assert out.getvalue().count("ValueError: boom") == 1
+
+    def test_stdlib_record_with_a_logger_extra_keeps_its_arguments(self):
+        configure_logging(dict_config=self._config(io.StringIO()))
+        record = logging.LogRecord(
+            "app", logging.INFO, __file__, 1, {"a": "%s"}, ("ARG",), None
+        )
+        record._logger = "x"
+
+        prepared = self._queue_handler().prepare(record)
+
+        assert prepared.msg == "{'a': 'ARG'}"
+
+    def test_parent_and_children_that_link_back_are_each_written_once(self):
+        parent: dict[str, Any] = {"name": "p"}
+        parent["children"] = [{"id": i, "parent": parent} for i in range(40)]
+
+        assert self._queued(parent) == {
+            "name": "p",
+            "children": [{"id": i, "parent": "{...}"} for i in range(40)],
+        }
+
+    def test_dicts_that_all_link_to_each_other_are_each_written_once(self):
+        nodes: list[dict[str, Any]] = [{"name": f"n{i}"} for i in range(4)]
+        for node in nodes:
+            node["links"] = [other for other in nodes if other is not node]
+
+        queued = repr(self._queued(nodes[0]))
+
+        assert [queued.count(f"'n{i}'") for i in range(4)] == [1, 1, 1, 1]
+
+    def test_cycle_that_reaches_the_depth_limit_ends_in_a_marker(self):
+        nodes: list[dict[str, Any]] = [{} for _ in range(12)]
+        for node, following in zip(nodes, [*nodes[1:], nodes[0]], strict=True):
+            node["next"] = following
+
+        queued = self._queued(nodes[0])
+
+        depth = 1
+        while isinstance(queued, dict):
+            queued = queued["next"]
+            depth += 1
+        assert (depth, queued) == (10, "{...}")
+
+    def test_list_and_tuple_cycles_end_in_their_own_marker(self):
+        items: list[Any] = [1]
+        items.append(items)
+        holder: dict[str, Any] = {}
+        pair = (holder, 2)
+        holder["pair"] = pair
+
+        assert self._queued(items) == [1, "[...]"]
+        assert self._queued(pair) == ({"pair": "(...)"}, 2)
+
+    def test_value_shared_without_a_cycle_is_written_in_full(self):
+        address = {"city": "Pune"}
+
+        queued = self._queued({"billing": address, "shipping": address})
+
+        assert queued == {"billing": {"city": "Pune"}, "shipping": {"city": "Pune"}}
+
+    def test_builtin_values_keep_their_type(self):
+        value = {"flag": True, "pair": (1, 2.5), "raw": b"x", "none": None}
+
+        queued = self._queued(value)
+
+        assert queued == value
+        assert queued["flag"] is True
+        assert type(queued["pair"]) is tuple
+
+    def test_container_ten_levels_below_the_event_becomes_its_repr(self):
+        value: Any = "leaf"
+        for _ in range(10):
+            value = [value]
+
+        queued = self._queued(value)
+
+        for _ in range(9):
+            assert isinstance(queued, list)
+            [queued] = queued
+        assert queued == "['leaf']"
+
+    def test_key_that_json_cannot_hold_becomes_its_repr(self):
+        value = {("a", 1): 1, b"b": 2, "s": 3, 4: 4, 1.5: 5, None: 6, True: 7}
+
+        assert self._queued(value) == {
+            "('a', 1)": 1,
+            "b'b'": 2,
+            "s": 3,
+            4: 4,
+            1.5: 5,
+            None: 6,
+            True: 7,
+        }
+
+    def test_dict_that_grows_during_the_copy_is_queued(self):
+        class Grows:
+            def __repr__(self) -> str:
+                value[f"added-{len(value)}"] = 1
+                return "Grows()"
+
+        value: dict[str, Any] = {"first": Grows(), "last": 2}
+
+        queued = self._queued(value)
+
+        assert queued["first"] == "Grows()"
+        assert queued["last"] == 2
