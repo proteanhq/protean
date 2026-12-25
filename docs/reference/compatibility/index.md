@@ -189,7 +189,9 @@ When a repository loads a stored record, Protean runs the field checks and the
 `@invariant.post` methods again. When Protean reads a stored event, it runs the
 event's field checks again. A stored record or event that breaks one of these
 rules no longer loads. When a snapshot breaks one, Protean discards the snapshot
-and replays the aggregate's events.
+and replays the aggregate's events. When
+[`protean eventstore prune`](../cli/data/eventstore.md#protean-eventstore-prune)
+has deleted some of those events, the load raises `ObjectNotFoundError`.
 
 Two rules do not stop a load, and the check still reports a stricter one as
 breaking:
@@ -228,10 +230,11 @@ The check applies these rules:
 - The order of `choices` does not matter.
 - Each changed option gives its own entry.
 - When the field's type changes, the check reports the type change alone.
-- A `str` field with no `| None` and no `min_length` carries `min_length` 1 in
-  the IR. So a change from <code>note: str &#124; None</code> to `note: str`
-  reports a breaking `field_check_tightened` beside the breaking
-  `field_made_non_nullable`.
+- An annotated `str` field, such as `note: str`, with no `| None` and no
+  `min_length` carries `min_length` 1 in the IR. A field declared as
+  `note = String()` carries it only when the field is required. So a change from
+  <code>note: str &#124; None</code> to `note: str` reports a breaking
+  `field_check_tightened` beside the breaking `field_made_non_nullable`.
 - A renamed field is compared with the old field whose data it holds. The entry
   names the new field.
 
@@ -309,6 +312,10 @@ applies these rules:
   [refuses an empty value](../migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
+- Protean 0.18 recorded each value of a `choices` list as text, such as
+  `["1", "2"]` for `Integer(choices=[1, 2])`. The newer IR records `[1, 2]`. So an
+  unchanged `Integer`, `Float` or `DateTime` field with such a list reports a
+  breaking `field_check_tightened`. Regenerate the baseline to clear it.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 
