@@ -381,7 +381,7 @@ A database stores the set as a list, in the column a `list[T]` field takes:
 
 | Database | Column |
 |---|---|
-| PostgreSQL | `ARRAY` of the item type |
+| PostgreSQL | `ARRAY` of the item type, or `JSON` when the item's [serializer](custom-fields.md#collections) returns a `dict` or a `list` |
 | SQLite and MySQL | `JSON` |
 | MariaDB | `LONGTEXT` holding JSON |
 | SQL Server | `NVARCHAR` holding JSON |

@@ -409,8 +409,14 @@ array and keeps neither their order nor their duplicates, so the Elasticsearch
 adapter raises `NotImplementedError` for `exact` and `in` with any other value
 on a list or set field.
 
-On a list or set that declares its item type, such as `list[str]`, `contains`
-takes a non-empty list of single values. It matches a row whose field holds
+The query layer raises `NotImplementedError` for `any`, `overlap` and
+`contains` on a list or set field whose
+[serializer](../../reference/fields/custom-fields.md#collections) returns a
+`dict` or a `list` for each item. PostgreSQL stores that field in a `JSON`
+column.
+
+On any other list or set that declares its item type, such as `list[str]`,
+`contains` takes a non-empty list of single values. It matches a row whose field holds
 every item in the given list. The query layer also accepts a tuple or an `F`
 column reference. It raises `IncorrectUsageError` for any other value, and for
 a list, tuple or set on a `str` field. PostgreSQL runs `contains` as `@>`.

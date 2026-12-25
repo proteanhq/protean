@@ -258,9 +258,12 @@ Two databases refuse some of these filters with `NotImplementedError`:
   still raises `IncorrectUsageError`.
 
 On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap`
-and `contains` raise `NotImplementedError` on every adapter. On a list that
-declares its item type, such as `list[str]`, the memory, PostgreSQL and
-Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server
+and `contains` raise `NotImplementedError` on every adapter. They also raise it
+on a list or set whose
+[serializer](../../reference/fields/custom-fields.md#collections) returns a
+`dict` or a `list` for each item. On any other list that declares its item type,
+such as `list[str]`, the memory, PostgreSQL and Elasticsearch adapters compare
+the items. SQLite, MySQL, MariaDB and SQL Server
 store a list or set as JSON text. On these databases, `contains`, `any` and
 `overlap` on a list or set field raise `NotImplementedError`.
 

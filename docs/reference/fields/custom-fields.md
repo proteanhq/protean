@@ -37,7 +37,11 @@ the order.
 
 The class needs both options. The field's own `field()` sets them, or its
 [shared type](defining-fields.md#shared-field-types) does, or each sets one of
-them. Protean raises `IncorrectUsageError` when it creates the class if:
+them.
+
+Protean checks the two options when it creates the class. When the field's
+annotation does not resolve at that point, Protean checks them in
+`domain.init()`. It raises `IncorrectUsageError` if:
 
 - only one of the two options is set,
 - either option is set on a legal field type,
@@ -94,10 +98,8 @@ from it. The annotation is one of these:
   or `dict[str, Any] | list[Any]`.
 
 Protean raises `IncorrectUsageError` if the serializer has no return annotation
-or names another type. It checks the serializer when it creates the class. When
-the field's own annotation does not resolve at that point, Protean checks the
-serializer in `domain.init()`. Declare every type that the serializer's
-annotations name before the class that holds the field.
+or names another type. Declare every type that the serializer's annotations name
+before the class that holds the field.
 
 Protean checks each value the serializer returns against the annotation, when it
 saves a record, writes an event or runs `to_dict()`. A value of another type
@@ -121,10 +123,9 @@ serializer returns, when it returns an `int`, a `float` or a `Decimal`. The fiel
 refuses `max_length`, `min_length`, `pattern`, `sanitize`, `precision` and
 `scale`. Check those rules in the converter.
 
-On an aggregate, an entity or a projection, a `unique=True` field, or a field in
-an `Index`, needs a `max_length` when its column holds text. A field whose
-serializer returns `str` therefore raises `IncorrectUsageError` there. Hold the
-key in a separate `str` field with a `max_length`.
+On a concrete aggregate, entity or projection, a field whose serializer returns
+`str` raises `IncorrectUsageError` when it sets `unique=True` or is in an
+`Index`. Hold the key in a separate `str` field with a `max_length`.
 
 ### Collections
 

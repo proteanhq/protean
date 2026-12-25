@@ -405,8 +405,9 @@ Each of these types is also legal as `T | None`. `Optional[int]` reads as
 `int | None`, and `typing.List[int]` reads as `list[int]`. A scalar type
 matches exactly, so a subclass of `str` that is not an Enum is a plain class.
 A plain class is a class that is not in this list and has no row of its own in
-the table of refused annotations below. A Pydantic type has its own row, so it
-stays refused with both options.
+the table of refused annotations below. A Pydantic type, a `TypedDict` and a
+`Protocol` without `@runtime_checkable` have their own rows, so they stay
+refused with both options. An aggregate class has its own row too.
 
 A free-form JSON field holds any JSON value:
 
@@ -442,6 +443,8 @@ names the class, the field and the form to write:
 | a union of two types, such as <code>int &#124; str</code> | one type, or a value object |
 | `Literal[...]` | the value type, with the values in `field(choices=[...])` |
 | a Pydantic type, such as `EmailStr` or `HttpUrl` | `str` |
+| an aggregate class | a field that holds the aggregate's identifier, or a value object on a command, event, value object, projection or query |
+| a `TypedDict`, or a `Protocol` without `@runtime_checkable` | a value object |
 | `NewType("Sku", str)` | the base type, `str` |
 | a plain class | a value object, or the class with [`field(converter=..., serializer=...)`](custom-fields.md#converter-and-serializer) |
 | a generic `type` statement alias, such as `type Many[T] = list[T]` | the alias's value, written on the field |
