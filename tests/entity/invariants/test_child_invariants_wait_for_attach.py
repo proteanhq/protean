@@ -13,6 +13,8 @@ TOO_MANY = {"quantity": ["Over the order's maximum"]}
 PART_BROKEN = {"name": ["Part is broken"]}
 
 checked: list[str] = []
+# The most entries a ``Line`` accepts, which a test lowers to tighten the validator.
+entry_limit: list[int] = [5]
 
 
 class Stage(Enum):
@@ -24,8 +26,14 @@ class Stage(Enum):
 class Order(Aggregate):
     max_quantity: Integer(default=10)
     max_items: Integer(default=10)
+    first_quantity: Integer()
     items = HasMany("OrderItem")
     label = HasOne("Label")
+
+    def model_post_init(self, context):
+        super().model_post_init(context)
+        if self.first_quantity is not None:
+            self.items[0].quantity = self.first_quantity
 
     @invariant.post
     def maximum_must_be_positive(self):
@@ -101,11 +109,55 @@ class Vault(Aggregate):
 class Box(Entity, part_of=Vault):
     content: String(max_length=20)
     sealed: String(max_length=20)
+    coins = HasMany("Coin")
+    lock = HasOne("Lock")
 
     @invariant.pre
     def sealed_box_takes_no_change(self):
         if self.sealed == "yes":
             raise ValidationError({"_entity": ["The box is sealed"]})
+
+
+class Coin(Entity, part_of=Box):
+    metal: String(max_length=20)
+
+
+class Lock(Entity, part_of=Box):
+    metal: String(max_length=20)
+
+
+class Shelf(Aggregate):
+    books = HasMany("Book")
+
+
+class Book(Entity, part_of=Shelf):
+    pages: Integer(default=1)
+    trim_to: Integer()
+
+    @invariant.post
+    def pages_must_be_positive(self):
+        if self.pages <= 0:
+            raise ValidationError({"pages": ["Must be positive"]})
+
+    @invariant.post
+    def trim(self):
+        if self.trim_to is not None and self.pages != self.trim_to:
+            self.pages = self.trim_to
+
+
+class Counter(Aggregate):
+    value: Integer(default=1)
+    start_at: Integer()
+
+    def model_post_init(self, context):
+        super().model_post_init(context)
+        if self.start_at is not None:
+            self.value = self.start_at
+
+    @invariant.post
+    def value_must_be_positive(self):
+        if self.value <= 0:
+            raise ValidationError({"value": ["Must be positive"]})
 
 
 def _refuse_bent(valves):
@@ -147,6 +199,7 @@ class CartOpened(Event, part_of="Cart"):
 class LineAdded(Event, part_of="Cart"):
     cart_id: Identifier(required=True)
     name: String(required=True)
+    entries: Integer(default=0)
 
 
 class Cart(Aggregate, event_sourced=True):
@@ -159,16 +212,31 @@ class Cart(Aggregate, event_sourced=True):
 
     @apply
     def line_added(self, event: LineAdded):
-        self.add_lines(Line(name=event.name))
+        line = Line(name=event.name)
+        for _ in range(event.entries):
+            line.add_entries(Entry())
+        self.add_lines(line)
+
+
+def _refuse_over_limit(entries):
+    if len(entries) > entry_limit[0]:
+        raise ValueError("holds too many entries")
 
 
 class Line(Entity, part_of=Cart):
     name: String(max_length=50)
+    entries: list["Entry"] = field(
+        default_factory=list, validators=[_refuse_over_limit]
+    )
 
     @invariant.post
     def name_must_not_be_broken(self):
         if self.name == "broken":
             raise ValidationError({"name": ["Line is broken"]})
+
+
+class Entry(Entity, part_of=Line):
+    amount: Integer(default=1)
 
 
 @pytest.fixture(autouse=True)
@@ -182,6 +250,11 @@ def register_elements(test_domain):
         Stamp,
         Vault,
         Box,
+        Coin,
+        Lock,
+        Shelf,
+        Book,
+        Counter,
         Garage,
         Engine,
         Piston,
@@ -189,12 +262,22 @@ def register_elements(test_domain):
         Casing,
         Cart,
         Line,
+        Entry,
         CartOpened,
         LineAdded,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
     checked.clear()
+    entry_limit[0] = 5
+
+
+def _coin():
+    return Coin(metal="tin")
+
+
+def _add_coin_in_place(box):
+    box.coins += [_coin()]
 
 
 class TestUnattachedEntity:
@@ -210,6 +293,48 @@ class TestUnattachedEntity:
         box.content = "silver"
 
         assert box.content == "silver"
+
+    @pytest.mark.parametrize(
+        "change, metals",
+        [
+            pytest.param(lambda b: b.add_coins(_coin()), ["gold", "tin"], id="add"),
+            pytest.param(
+                lambda b: b.coins.append(_coin()), ["gold", "tin"], id="append"
+            ),
+            pytest.param(_add_coin_in_place, ["gold", "tin"], id="iadd"),
+            pytest.param(lambda b: setattr(b, "coins", [_coin()]), ["tin"], id="list"),
+            pytest.param(lambda b: b.remove_coins(b.coins[0]), [], id="remove"),
+            pytest.param(lambda b: b.coins.clear(), [], id="clear"),
+        ],
+    )
+    def test_a_child_list_change_passes_a_failing_pre_invariant(self, change, metals):
+        box = Box(sealed="yes", coins=[Coin(metal="gold")])
+
+        change(box)
+
+        assert [coin.metal for coin in box.coins] == metals
+
+    def test_a_has_one_assignment_passes_a_failing_pre_invariant(self):
+        box = Box(sealed="yes")
+        lock = Lock(metal="iron")
+
+        box.lock = lock
+
+        assert box.lock is lock
+
+    def test_its_own_repository_stores_a_value_the_aggregate_refuses(self, test_domain):
+        order = Order(items=[OrderItem(quantity=5)])
+        orders = test_domain.repository_for(Order)
+        orders.add(order)
+        items = test_domain.repository_for(OrderItem)
+        item = items.get(order.items[0].id)
+
+        item.quantity = 50
+        items.add(item)
+
+        with pytest.raises(ValidationError) as exc:
+            orders.get(order.id)
+        assert exc.value.messages == TOO_MANY
 
     def test_a_field_check_runs_on_build_and_on_write(self):
         with pytest.raises(ValidationError) as exc:
@@ -485,6 +610,41 @@ class TestAfterAttach:
         assert exc.value.location == "Order"
         assert part.name == "fine"
 
+    def test_a_failing_write_on_a_grandchild_under_a_has_one_raises(self):
+        stamp = Stamp(ink="wet")
+        Order(label=Label(text="fragile", stamp=stamp))
+
+        with pytest.raises(ValidationError) as exc:
+            stamp.ink = "dry"
+
+        assert exc.value.messages == {"ink": ["Ink is dry"]}
+        assert exc.value.location == "Order"
+        assert stamp.ink == "wet"
+
+    def test_a_removed_item_runs_the_checks_of_the_order_it_left(self):
+        item = OrderItem(quantity=5)
+        order = Order(items=[item, OrderItem(), OrderItem()])
+        order.remove_items(item)
+        checked.clear()
+
+        item.quantity = 50
+
+        # The two items the order still holds ran their check, and the removed one did not.
+        assert checked == ["item", "item"]
+        assert item.quantity == 50
+
+    def test_a_removed_item_joins_a_second_order_through_its_constructor(self):
+        item = OrderItem(quantity=5)
+        first = Order(items=[item])
+        first.remove_items(item)
+        # The item no longer fits the order it left.
+        first.max_quantity = 1
+
+        second = Order(items=[item])
+
+        assert second.items == [item]
+        assert item.order is second
+
     def test_a_failing_grandchild_added_to_a_held_item_raises(self):
         item = OrderItem()
         Order(items=[item])
@@ -520,6 +680,19 @@ class TestAfterAttach:
 
         assert checked == ["item"]
         assert order.items == [item]
+
+    def test_an_item_built_changed_and_added_in_one_block_is_checked_once(self):
+        order = Order()
+
+        with atomic_change(order):
+            item = OrderItem(quantity=50)
+            item.quantity = 9
+            order.add_items(item)
+            item.quantity = 8
+            assert checked == []
+
+        assert checked == ["item"]
+        assert [item.quantity for item in order.items] == [8]
 
     def test_an_atomic_change_that_ends_invalid_drops_the_item(self):
         order = Order()
@@ -559,6 +732,91 @@ class TestAggregateConstruction:
 
         assert exc.value.messages == {"max_quantity": ["Must be positive"]}
         assert exc.value.location == "Order"
+
+    def test_a_refused_value_a_child_invariant_writes_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Shelf(books=[Book(pages=3, trim_to=0)])
+
+        assert exc.value.messages == {"pages": ["Must be positive"]}
+
+    def test_a_refused_value_model_post_init_writes_to_a_child_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Order(first_quantity=50, items=[OrderItem()])
+
+        assert exc.value.messages == TOO_MANY
+
+    def test_a_refused_value_model_post_init_writes_to_the_aggregate_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Counter(start_at=0)
+
+        assert exc.value.messages == {"value": ["Must be positive"]}
+
+
+class TestAfterARefusedOrUnattachedConstructor:
+    def test_an_item_that_never_joined_an_order_stays_unattached(self):
+        item = OrderItem(quantity=5)
+        with pytest.raises(ValidationError):
+            Order(max_quantity=1, items=[item])
+        checked.clear()
+
+        item.quantity = 60
+        assert checked == []
+
+        order = Order(max_quantity=60, items=[item])
+        assert order.items == [item]
+        assert item.order is order
+
+    def test_a_held_book_still_runs_its_invariants(self):
+        book = Book(pages=3)
+        Shelf(books=[book])
+        with pytest.raises(ValidationError):
+            Shelf(books=[book, Book(pages=0)])
+
+        with pytest.raises(ValidationError) as exc:
+            book.pages = 0
+
+        assert exc.value.messages == {"pages": ["Must be positive"]}
+        assert exc.value.location == "Book"
+        assert book.pages == 3
+
+    @pytest.mark.parametrize(
+        "attach",
+        [
+            pytest.param(lambda item: Order(items=[item]), id="constructor"),
+            pytest.param(lambda item: Order().add_items(item), id="add"),
+        ],
+    )
+    def test_a_held_part_that_a_new_item_takes_still_runs_its_invariants(self, attach):
+        part = Part(name="fine")
+        attach(OrderItem(parts=[part]))
+        OrderItem(parts=[part])
+
+        with pytest.raises(ValidationError) as exc:
+            part.name = "broken"
+
+        assert exc.value.messages == PART_BROKEN
+        assert exc.value.location == "Part"
+        assert part.name == "fine"
+
+    def test_a_held_box_joins_a_second_vault_past_a_failing_pre_invariant(self):
+        box = Box(sealed="yes")
+        Vault(boxes=[box])
+
+        second = Vault(boxes=[box])
+
+        assert second.boxes == [box]
+        assert box.vault is second
+
+    def test_a_refused_add_leaves_the_item_unattached(self):
+        item = OrderItem(quantity=50)
+        with pytest.raises(ValidationError):
+            Order().add_items(item)
+        checked.clear()
+
+        item.quantity = 60
+
+        assert item.quantity == 60
+        assert checked == []
 
 
 class TestFromDict:
@@ -622,3 +880,18 @@ class TestEventSourced:
         assert exc.value.location == "Cart"
         assert [line.name for line in cart.lines] == ["first"]
         assert len(cart._events) == 2
+
+    def test_a_replay_runs_the_child_field_checks_of_a_new_line(self, test_domain):
+        cart = Cart._create_new(cart_id=str(uuid4()))
+        cart.raise_(CartOpened(cart_id=cart.cart_id))
+        cart.raise_(LineAdded(cart_id=cart.cart_id, name="first", entries=2))
+        carts = test_domain.repository_for(Cart)
+        carts.add(cart)
+        assert len(carts.get(cart.cart_id).lines[0].entries) == 2
+
+        entry_limit[0] = 1
+
+        with pytest.raises(ValidationError) as exc:
+            carts.get(cart.cart_id)
+        assert exc.value.messages == {"entries": ["holds too many entries"]}
+        assert exc.value.location == "Line"

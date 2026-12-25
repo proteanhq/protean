@@ -50,6 +50,7 @@ from protean.fields import (
 from protean.fields.association import (
     Association,
     _ReferenceField,
+    is_linked_now,
     is_linking_child,
 )
 from protean.fields.base import (
@@ -294,6 +295,7 @@ class _EntitySnapshot(NamedTuple):
     fields_set: set[str]
     root: Any
     owner: Any
+    has_joined: bool
     flags: tuple[bool, bool, bool]
     cache: dict[str, Any]
     cache_items: dict[str, list[Any]]
@@ -358,6 +360,7 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
         fields_set=set(entity.__pydantic_fields_set__),
         root=entity._root,
         owner=entity._owner,
+        has_joined=entity._has_joined,
         flags=(state._new, state._changed, state._destroyed),
         cache=dict(cache),
         cache_items={
@@ -369,13 +372,11 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
     )
 
 
-def _snapshot_entity_trees(entities: list[Any]) -> list[_EntitySnapshot]:
-    """Snapshot each entity in ``entities`` and every child loaded below it.
+def _loaded_trees(entities: list[Any]) -> list["BaseEntity"]:
+    """Return each entity in ``entities`` and every child loaded below it, each once.
 
-    The first snapshot is for ``entities[0]``. An association change touches
-    the owner, the children it adds or removes, and the children of a removed
-    child. Only values already in the fields cache are walked, so taking the
-    snapshot never loads from the database.
+    The first item is ``entities[0]``. The walk reads the fields cache, so it
+    never loads from the database.
     """
     seen: dict[int, Any] = {}
     pending = list(reversed(entities))
@@ -389,7 +390,17 @@ def _snapshot_entity_trees(entities: list[Any]) -> list[_EntitySnapshot]:
         for name in association_fields(entity):
             loaded = cache.get(name)
             pending.extend(loaded if isinstance(loaded, list) else [loaded])
-    return [_snapshot_entity(entity) for entity in seen.values()]
+    return list(seen.values())
+
+
+def _snapshot_entity_trees(entities: list[Any]) -> list[_EntitySnapshot]:
+    """Snapshot each entity in ``entities`` and every child loaded below it.
+
+    The first snapshot is for ``entities[0]``. An association change touches
+    the owner, the children it adds or removes, and the children of a removed
+    child.
+    """
+    return [_snapshot_entity(entity) for entity in _loaded_trees(entities)]
 
 
 def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
@@ -411,6 +422,7 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         object.__setattr__(entity, "__pydantic_fields_set__", set(snapshot.fields_set))
         entity._root = snapshot.root
         entity._owner = snapshot.owner
+        entity._has_joined = snapshot.has_joined
 
         state = entity._state
         state._new, state._changed, state._destroyed = snapshot.flags
@@ -649,6 +661,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     _state: _EntityState = PrivateAttr(default_factory=_EntityState)
     _root: Any = PrivateAttr(default=None)
     _owner: Any = PrivateAttr(default=None)
+    # Set True when an aggregate takes this entity. ``_root`` alone cannot tell:
+    # it is ``None`` while an aggregate that takes the entity is constructed.
+    _has_joined: bool = PrivateAttr(default=False)
     _temp_cache: AssociationCache = PrivateAttr(default_factory=AssociationCache)
     _events: list[Any] = PrivateAttr(default_factory=list)
     _disable_invariant_checks: bool = PrivateAttr(default=False)
@@ -905,11 +920,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def from_dict(cls, data: dict[str, Any]) -> Self:
         """Build an instance from ``data`` through the constructor, in create mode.
 
-        Every field check, ``post`` invariant and default fill runs as in the
-        constructor. Each dict on a value object, ``HasOne`` or ``HasMany``
-        field, or in a list, set or dict of value objects, is built through
-        its class's ``from_dict``. ``data`` and the dicts inside it stay
-        unchanged.
+        Every field check and default fill runs as in the constructor. The
+        ``post`` invariants of an aggregate or a value object run too. An
+        entity's invariants wait until an aggregate holds the entity. Each dict
+        on a value object, ``HasOne`` or ``HasMany`` field, or in a list, set or
+        dict of value objects, is built through its class's ``from_dict``.
+        ``data`` and the dicts inside it stay unchanged.
 
         Args:
             data: The field values, keyed by field name.
@@ -923,7 +939,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 ``init=False`` field, or a value fails a check. One error holds
                 every failed key, field check and nested value object
                 invariant of the whole tree. The invariants of an aggregate
-                and its entities run only when all of those pass.
+                and its entities run only when all of those pass. A
+                ``HasMany`` or ``HasOne`` rule of the aggregate, such as
+                ``required``, runs with them, and the error holds both failures.
         """
         return build_from_dict(cls, data)
 
@@ -1244,7 +1262,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``plan`` returns every child the change adds, moves or removes, and the
         function that makes the change. It raises when the list cannot take the change.
         The root runs its invariant checks once before and once after the change.
-        An entity with no root runs its child field checks once after it.
+        An entity that has not joined an aggregate runs its child field checks
+        once after it.
         The constructor runs its own checks and undoes nothing.
         """
         children, change = plan()
@@ -1367,6 +1386,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         """
         self._root = root
         self._owner = owner
+        if root is not None:
+            self._has_joined = True
 
         for field_name, field_obj in association_fields(self).items():
             if isinstance(field_obj, HasMany):
@@ -2101,6 +2122,29 @@ def _raise_child_rule_errors(entity: BaseEntity) -> None:
         raise ValidationError(errors, location=type(entity).__qualname__)
 
 
+@contextmanager
+def _children_joined(aggregate: BaseEntity) -> Iterator[None]:
+    """Mark every loaded child of ``aggregate`` as joined, and undo the mark when the block raises.
+
+    The aggregate becomes the root of its children only after its
+    construction ends. The mark makes a child that an invariant changes before
+    that point run its own invariants.
+    """
+    children = [
+        entity
+        for entity in _loaded_trees([aggregate])
+        if entity is not aggregate and not entity._has_joined
+    ]
+    for child in children:
+        child._has_joined = True
+    try:
+        yield
+    except BaseException:
+        for child in children:
+            child._has_joined = False
+        raise
+
+
 def _raise_post_init_invariants(entity: BaseEntity) -> None:
     """Run the checks that follow construction and raise their errors.
 
@@ -2111,22 +2155,28 @@ def _raise_post_init_invariants(entity: BaseEntity) -> None:
         _raise_child_rule_errors(entity)
         return
     fired_codes: list[str] = []
-    errors = (
-        entity._run_invariants("post", return_errors=True, fired_codes=fired_codes)
-        or {}
-    )
-    if errors:
-        raise ValidationError(
-            errors,
-            codes=fired_codes,
-            location=type(entity).__qualname__,
+    with _children_joined(entity):
+        errors = entity._run_invariants(
+            "post", return_errors=True, fired_codes=fired_codes
         )
+        if errors:
+            raise ValidationError(
+                errors,
+                codes=fired_codes,
+                location=type(entity).__qualname__,
+            )
 
 
 def _is_unattached(entity: BaseEntity) -> bool:
-    """Return whether ``entity`` is a child that no aggregate holds yet."""
+    """Return whether ``entity`` is a child that no aggregate has held yet.
+
+    A child whose link an association is writing counts as unattached while it
+    has no root, because the link can still name its previous parent.
+    """
     # An aggregate has no root until its construction ends.
-    return entity._root is None and entity.element_type != DomainObjects.AGGREGATE
+    if entity._root is not None or entity.element_type == DomainObjects.AGGREGATE:
+        return False
+    return not entity._has_joined or is_linked_now(entity)
 
 
 def check_before(target: BaseEntity) -> None:
@@ -2145,7 +2195,7 @@ def check_after(target: BaseEntity) -> None:
     """
     if not _is_unattached(target):
         target._postcheck()
-    elif not target._disable_invariant_checks:
+    else:
         _raise_child_rule_errors(target)
 
 

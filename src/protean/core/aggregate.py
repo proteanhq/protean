@@ -718,6 +718,7 @@ class BaseAggregate(BaseEntity):
             "_state": _EntityState(),
             "_root": None,
             "_owner": None,
+            "_has_joined": False,
             "_temp_cache": AssociationCache(),
             "_events": [],
             "_disable_invariant_checks": True,  # Replay runs without checks.

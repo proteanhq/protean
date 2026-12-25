@@ -64,17 +64,12 @@ def test_entity_invariant_raises_when_the_entity_joins_its_aggregate():
 
 class TestFieldValidationsBeforeInvariants:
     def test_field_validation_errors_prevent_invariant_checks(self):
-        # The negative price would fail the invariant, so its absence shows the invariant did not run.
-        with pytest.raises(ValidationError) as exc:
-            Inventory(
-                name="Store",
-                products=[
-                    Product(name="this_name_is_way_too_long", price=-10.0, quantity=5)
-                ],
-            )
+        product = Product(name="Widget", price=-10.0, quantity=5)
 
-        assert "name" in exc.value.messages
-        assert "price" not in exc.value.messages
+        with pytest.raises(ValidationError) as exc:
+            Inventory(name="n" * 51, products=[product])
+
+        assert list(exc.value.messages) == ["name"]
 
     def test_required_field_missing_prevents_invariant_checks(self):
         with pytest.raises(ValidationError) as exc:
