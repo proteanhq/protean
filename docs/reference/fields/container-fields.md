@@ -308,8 +308,8 @@ entity or a projection assigned the value shares the object.
 
 On an aggregate, an entity or a projection, when a field rule or an invariant
 refuses the change, the call raises `ValidationError` and the field keeps its
-value from before the call. An entity runs its invariants on such a change only
-once it has joined an aggregate:
+value from before the call. An entity that has never joined an aggregate
+skips its invariants on such a change:
 
 ```python
 # fragment

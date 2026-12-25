@@ -134,7 +134,7 @@ class Account(Aggregate):
 
 **When pre invariants run**:
 - Before attribute changes on an aggregate (NOT during initialization)
-- Before attribute changes on an entity, once it has joined an aggregate
+- Before attribute changes on an entity, while an aggregate holds the entity
 - At the start of a `with atomic_change(obj):` block, when you group several changes
 
 ### Best Practices for Invariants
