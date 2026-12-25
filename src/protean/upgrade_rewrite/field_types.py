@@ -45,6 +45,7 @@ class TypeNames:
         simple = {
             "String": "str",
             "Text": "str",
+            "Identifier": "str",
             "Integer": "int",
             "Float": "float",
             "Boolean": "bool",
@@ -58,6 +59,12 @@ class TypeNames:
         if kind == "DateTime":
             return self._standard("datetime", "datetime")
         raise ValueError(f"no scalar annotation for {kind}")
+
+    def identity(self, identity_type: str) -> str:
+        """Return the annotation for a domain's ``identity_type`` setting."""
+        if identity_type == "uuid":
+            return self._standard("uuid", "UUID")
+        return {"string": "str", "integer": "int"}[identity_type]
 
     def any(self) -> str:
         """Return the module's preferred spelling of ``typing.Any``."""
@@ -108,7 +115,7 @@ class TypeNames:
                 and imported_name == name
                 and local not in scope.conditional_imports
                 and local not in scope.module_names
-                and not class_binds(self.cls, local)
+                and not shadows(self.module, self.cls, local)
             ),
             None,
         )
@@ -124,7 +131,7 @@ class TypeNames:
                 and local not in scope.imported
                 and local not in scope.conditional_imports
                 and local not in scope.module_names
-                and not class_binds(self.cls, local)
+                and not shadows(self.module, self.cls, local)
             ),
             None,
         )
@@ -135,7 +142,7 @@ class TypeNames:
             name not in scope.imported
             and name not in scope.modules
             and name not in scope.module_names
-            and not class_binds(self.cls, name)
+            and not shadows(self.module, self.cls, name)
         )
 
     def _alias(self, name: str) -> str:
@@ -143,6 +150,11 @@ class TypeNames:
         while not self._free(alias):
             alias += "_"
         return alias
+
+
+def shadows(module: ModuleContext, cls: ast.ClassDef, name: str) -> bool:
+    """Return whether the class body or a function around it binds ``name``."""
+    return class_binds(cls, name) or module.scope.is_local(name, cls)
 
 
 def class_binds(cls: ast.ClassDef, name: str) -> bool:

@@ -77,6 +77,17 @@ class Scope:
             functions = functions[: functions.index(within) + inclusive]
         return any(name in self._bound_in(f) for f in functions)
 
+    def local_import(self, name: str, node: ast.AST) -> str | None:
+        """Return the dotted path that an import in a function around ``node`` binds to ``name``.
+
+        Only the innermost function that binds ``name`` counts. A relative import
+        gives ``None``, as does a name that no import binds.
+        """
+        functions = self.enclosing_functions(node)
+        binding = [f for f in functions if name in self._bound_in(f)][:1]
+        paths = (_imported_paths(s) for f in binding for s in _walk_scope(f))
+        return next((found[name] for found in paths if name in found), None)
+
     def _bound_in(self, function: ast.AST) -> set[str]:
         if function not in self._bindings:
             names = self._parameters(function)
@@ -186,7 +197,7 @@ class Scope:
         module. ``None`` means the source does not trace it, as for a fixture
         argument or ``self.domain``.
         """
-        parts = _dotted(receiver)
+        parts = dotted(receiver)
         if not parts or self.is_local(parts[0], at):
             return None
         if len(parts) == 1:
@@ -197,13 +208,13 @@ class Scope:
                 return None
             module, level, name = imported
             return self._find(module, level, name)
-        module_parts, level = self._module_of(parts[0])
+        module_parts, level = self.module_of(parts[0])
         if module_parts is None:
             return None
         module = ".".join([*module_parts, *parts[1:-1]]) or None
         return self._find(module, level, parts[-1])
 
-    def _module_of(self, name: str) -> tuple[list[str] | None, int]:
+    def module_of(self, name: str) -> tuple[list[str] | None, int]:
         """Return the module that the module-level ``name`` binds, and its import level."""
         if name in self.modules:
             return self.modules[name].split("."), 0
@@ -230,7 +241,7 @@ class Scope:
         """
         if self.trace(receiver, at) is not None:
             return True
-        parts = _dotted(receiver)
+        parts = dotted(receiver)
         text = ".".join(parts) if parts else self.source.segment(receiver)
         named_domain = "domain" in (word.lower() for word in _WORDS.findall(text))
         if len(parts) != 1:
@@ -310,7 +321,7 @@ class Scope:
         return self._classes[scope]
 
 
-def _dotted(node: ast.expr) -> list[str]:
+def dotted(node: ast.expr) -> list[str]:
     """Return the parts of a dotted name such as ``a.b.c``, or ``[]`` for any other expression."""
     parts: list[str] = []
     while isinstance(node, ast.Attribute):
@@ -330,6 +341,21 @@ def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
     if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) and node is not function:
         return {node.name}
     return set()
+
+
+def _imported_paths(node: ast.AST) -> dict[str, str]:
+    """Return each name that an absolute import binds, with the dotted path it names."""
+    if isinstance(node, ast.Import):
+        # ``import a.b`` binds ``a``, and ``import a.b as c`` binds ``c`` to ``a.b``.
+        return {
+            a.asname or a.name.split(".")[0]: a.name
+            if a.asname
+            else a.name.split(".")[0]
+            for a in node.names
+        }
+    if isinstance(node, ast.ImportFrom) and not node.level:
+        return {a.asname or a.name: f"{node.module}.{a.name}" for a in node.names}
+    return {}
 
 
 def _walk_scope(node: ast.AST, *, statements: bool = True) -> Iterator[ast.AST]:

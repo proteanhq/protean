@@ -1,12 +1,12 @@
 from protean import ProcessManager, Projection, Projector, Query, QueryHandler
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.utils.mixins import handle, read
 from shop.messages import OrderPlaced
 from shop.orders import Order
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     status: str | None = None
 
 
@@ -17,7 +17,7 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
 
 
 class GetSummary(Query, part_of=OrderSummary):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class SummaryQueryHandler(QueryHandler, part_of=OrderSummary):
@@ -27,7 +27,7 @@ class SummaryQueryHandler(QueryHandler, part_of=OrderSummary):
 
 
 class Fulfilment(ProcessManager, stream_categories=["shop::order"]):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def started(self, event):

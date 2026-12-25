@@ -10,7 +10,8 @@
 - a `register_database_model()` call
 - a `Base*` name, such as `BaseAggregate`
 - a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`,
-  `Boolean`, `Date`, `DateTime`, `Status`, `List` or `Dict`
+  `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto` or
+  `Identifier`
 
 The command reads the source and imports none of it, so it runs on code that
 no longer loads.
@@ -143,8 +144,9 @@ passed to `choices=` use the Enum as the annotation. `List()` becomes
 uses its item type. `List(content_type=dict)`, `List(content_type=Dict)`, and
 `List(content_type=Dict())` become `list[dict[str, Any]]`.
 
-A required field has no default. An optional scalar gets `| None` and a `None`
-default. An optional `List` or `Dict` gets a `list` or `dict` factory. A call
+A required field has no default. An optional scalar with no default gets
+`| None` and a `None` default, unless it is an identifier, an `auto()` field or a
+`timestamp()` field. An optional `List` or `Dict` gets a `list` or `dict` factory. A call
 with both `required=True` and a default keeps the default. A required text
 field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A
 literal stays a value default. A mutable display, a lambda, a builtin type, a function or class
@@ -165,13 +167,13 @@ to `type` and `invalid_choice` to `choices`. An optional text field with no
 `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`,
 or the `str` factory.
 
-The pass adds `field` from `protean.fields` only when a statement needs it. It
-reuses an existing import of the same function, including an alias. It removes
-each field-function import that has no use left and that `__all__` does not
-export. Standard types reuse
-the module's unconditional `datetime`, `decimal`, and `typing` bindings that no
-module-level or class-body name rebinds, or the pass adds the needed import. Comments and line endings outside a rewritten statement stay as
-they were.
+The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a
+statement needs it. It reuses an existing import of the same function, including
+an alias. It removes each field-function import that has no use left and that
+`__all__` does not export. Standard types reuse the module's unconditional
+`datetime`, `decimal`, `typing` and `uuid` bindings that no module-level or
+class-body name rebinds, or the pass adds the needed import. Comments and line
+endings outside a rewritten statement stay as they were.
 
 `OLD_FIELD_FUNCTION` shows the exact new statement. The pass leaves the call
 unchanged and explains the manual fix in these cases:
@@ -182,9 +184,12 @@ unchanged and explains the manual fix in these cases:
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both `default=` and a non-`None` `default_factory=`.
-- The call uses `identifier`, `auto_now`, `auto_now_add`, or `referenced_as`.
-- The call uses an option that `field()` does not declare, or its `required`
-  value is not one of the constants `True`, `False` and `None`.
+- The call uses `referenced_as`.
+- The call uses an option that `field()` does not declare. The rules in
+  [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and
+  `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and
+  `identity_function` on `Auto`.
+- The `required` value is not one of the constants `True`, `False` and `None`.
 - A `List` call declares `Status` as its item type. The call needs a shared
   field type.
 - Another item type has options or has no supported annotation. A value
@@ -193,17 +198,171 @@ unchanged and explains the manual fix in these cases:
 - A `Dict` call declares `value_type`. Choose `dict[str, Any]` or a shared
   value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
-- A required `String` or `Text` has the default `""`, which the old field
-  refuses. Remove `default=` or `required=True`.
+- A required `String`, `Text` or `Identifier` has the default `""`, which the old
+  field refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a
   key has no check on the rewritten field.
-- A `String` or `Text` without a maximum has `unique=True`, appears in an
-  `Index`, or has an `indexes` value the pass cannot read. Add
-  `field(max_length=..., unique=True)` after choosing the length.
-- Another class-body or module-level binding already owns the name the new
-  statement would need for `field()`.
-- The class or module rebinds a builtin name that the new statement needs, such
-  as `str` or `list`.
+- A `String`, a `Text`, or an `Identifier` without `identifier=True` has no
+  maximum, and it has `unique=True`, appears in an `Index`, or has an `indexes`
+  value the pass cannot read. Add `field(max_length=..., unique=True)` after
+  choosing the length. The same rule covers an `Auto` without `identifier=True`
+  on a `string` domain, which takes `auto(max_length=..., unique=True)`.
+- Another binding in the class body, a function around the class or the module
+  already owns the name the new statement would need for `field()`, `auto()` or
+  `timestamp()`.
+- The class, a function around it or the module rebinds a builtin name that the
+  new statement needs, such as `str` or `list`.
+
+## Identifiers and time roles
+
+The field pass rewrites `Auto` and `Identifier` by the element kind of the
+class. It reads the kind from a decorator, a call such as
+`domain.aggregate(Order)` in the same module, or a Protean base class. A class
+with none of these takes the kind of a base class in the same module.
+
+```python
+import datetime
+
+from protean import Aggregate, Command
+from protean.fields import auto, field, timestamp
+
+
+class Order(Aggregate):
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    placed_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id: str = field(identifier=True)
+```
+
+| Old field | Class | New value |
+|-----------|-------|-----------|
+| `Auto(identifier=True)` or `Identifier(identifier=True)` | Aggregate, entity, projection, process manager | `auto(identifier=True)` |
+| `Auto(identifier=True)` or `Identifier(identifier=True)` | Command, event, query | `field(identifier=True)` |
+| `Auto(identifier=True)` or `Identifier(identifier=True)` with its own function | Each of these kinds, except an aggregate, entity or projection on a `string` domain | `field(identifier=True, default_factory=...)` |
+| `Auto()` with no Enum in `choices` | Every class except a value object | `auto()` |
+| `Identifier()` | Every class | The same as `String()`, on `str` |
+| `String`, `Text` or `Integer` with `identifier=True` | Every class | `field(identifier=True)` with the other options of the call |
+| `DateTime(auto_now_add=True)` or `Date(auto_now_add=True)` | Every class | `timestamp(on="create")` |
+| `DateTime(auto_now=True)` or `Date(auto_now=True)` | Every class | `timestamp(on="save")` |
+
+An identifier's own function is a factory in `default=` or `default_factory=`.
+On a domain with the `function` strategy, `identity_function=` counts too. With
+another strategy, the pass drops `identity_function=`, because Protean never
+called it. An `Auto()` without `identifier=True` that sets `identity_function=`
+stays unchanged on a domain with the `function` strategy.
+
+The pass drops a false `identifier`, `increment`, `auto_now` or `auto_now_add`.
+It also drops a `default` or `default_factory` beside a time option.
+
+`timestamp()` accepts only `datetime.datetime`. A command, an event, a query and
+a value object refuse `on="save"`. The rewritten class raises on import in both
+cases, and the error names the form to write.
+
+On an aggregate or an entity that is not event-sourced, and on a projection
+without `cache`, an old time field with no default had no value until the first
+save. The new field takes its value at construction. The command reports no
+finding for this change.
+
+The command reads `event_sourced` and `cache` from the class statement, a
+decorator, or a call such as `domain.register(Order, event_sourced=True)` in any
+module it reads. A value that is not a constant counts as set. So does an
+option that `**options` can hold. A class does not take these options from its
+base class.
+
+### Identity settings
+
+The domain's `identity_type` gives the annotation of each rewritten `Auto`, and
+of each rewritten `Identifier` with `identifier=True`:
+
+| `identity_type` | Annotation |
+|-----------------|------------|
+| `string` | `str` |
+| `integer` | `int` |
+| `uuid` | `uuid.UUID` |
+
+The command reads `identity_type` and `identity_strategy` without importing the
+project. For a module in a domain's folder, it searches for the config file from
+that folder. For another module, it searches from the module's own folder. The
+search order is the one [`Domain` uses](../configuration/index.md). With no
+config file, the defaults apply.
+
+For a module in a domain's folder, a dictionary passed as `Domain(config=...)`
+replaces the config file, and the defaults fill its missing keys.
+
+A domain owns no folder when it passes `**options` or a `root_path` other than
+`None` or `__file__`, or when a module calls `init(traverse=False)` on it. Its
+modules take their settings from a config file, or from the domain whose folder
+holds them. When no domain's folder holds a module, the command compares the
+config file with the `config=` of each such domain at or above the module. It
+skips a domain when a folder that `domain.init()` does not read, or a folder with
+its own config file, lies between the domain file and the module. The command
+leaves the identifiers unchanged when the identity settings differ, or when
+`*args` or `**options` may hold the `config` of such a domain. A `config=` stated
+beside `**options` is the one the command compares.
+
+When `<path>` is one file and no `pyproject.toml` sits at or above it, the command
+reads a domain file only from the folder of `<path>` and the folders below. To use
+a `config=` in another domain file, pass the folder that holds that file.
+
+The section that `PROTEAN_ENV` names applies in a dictionary and in a config file.
+In a config file, the command replaces `${VAR}` in the two identity values only.
+When such a variable is unset and has no default, the run stops with an error
+before it writes a file.
+
+### Identifiers and time fields left unchanged
+
+- The module does not state the element kind of a class with
+  `Auto(identifier=True)` or `Identifier(identifier=True)`.
+- The command cannot read the identity settings. `config=` is not a dictionary
+  with literal identity values, the config file is not valid, a value is not one
+  Protean defines, or the domains of one folder disagree. A domain that owns no
+  folder passes a `config=` whose identity settings differ from the config file,
+  or unpacks `*args` or `**options` that may hold a `config`.
+- `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`,
+  or `field(identifier=True, default_factory=...)` for an identifier.
+- `identity_strategy` or `identity_type` on the call is not a string literal equal
+  to the domain's setting.
+- An identifier has a constant default, a `None` default, or a default the pass
+  cannot sort.
+- An identifier sets `init=False`, and the new form is a `field()` with no
+  factory. Nothing would set its value.
+- `Auto()` without `identifier=True` has a default.
+- `Auto()` without `identifier=True` sets `identity_function` on a domain with
+  the `function` strategy. Write `field(default_factory=...)` with the function.
+- A function makes the `str` value of an `Auto` or `Identifier` with
+  `identifier=True` on an aggregate, an entity or a projection. The function is
+  the identifier's own, or the domain's under the `function` strategy.
+- `identity_function` is a string on a domain with the `function` strategy.
+- A `String` or `Text` with `identifier=True` has no `max_length`, on an
+  aggregate, an entity, a projection or a class of unknown kind. On another
+  kind, the pass leaves the call only when it also has `unique=True`, appears in
+  an `Index`, or has an `indexes` value the pass cannot read.
+- An `Auto`, or an `Identifier` with `identifier=True`, sets an option that the
+  domain's identity type refuses. Every type refuses `precision`, `scale` and
+  `transitions`. `str` and `uuid.UUID` refuse `min_value`, `max_value`,
+  `greater_than` and `less_than`. `int` and `uuid.UUID` refuse `max_length`,
+  `min_length`, `pattern` and `sanitize`.
+- An `Auto`, or an `Identifier` with `identifier=True`, sets `choices` on an
+  `integer` or `uuid` domain.
+- An `Auto` or `Identifier` with `identifier=True` sets `choices` with no
+  `max_length`, on an aggregate, an entity or a projection. Add `max_length=`.
+- An identifier or an `Auto` sets `choices` to an Enum.
+- A `Date`, `DateTime`, `Float`, `Decimal` or `Boolean` sets `identifier=True`. An
+  identifier is `str`, `int` or `uuid.UUID`.
+- A call with `auto_now` or `auto_now_add` sets an option that `timestamp()`
+  refuses: `max_length`, `min_length`, `pattern`, `sanitize`, `min_value`,
+  `max_value`, `greater_than`, `less_than`, `precision`, `scale` or `transitions`.
+- A value object declares `Auto()`, or an `Auto` or `Identifier` with
+  `identifier=True`.
+- A call sets both `auto_now` and `auto_now_add`, or sets one on a field that
+  holds no time.
+- A `List`, `Dict` or `Status` sets `identifier=True`.
+- The value of `identifier`, `increment`, `auto_now` or `auto_now_add` is not one
+  of the constants `True`, `False` and `None`.
 
 ## Where each class gets its domain
 
@@ -333,6 +492,13 @@ findings, and the JSON list includes them with `level` set to `warning`.
 | `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it. |
 | `FIELD_REFUSES_EMPTY` | Field now refuses an empty value | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
 | `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member | Review the member default and each length or sanitize option that the rewrite drops. |
+| `FIELD_NO_LONGER_GENERATED` | Identifier no longer generates a value | Pass the identifier to each new command, event or query. |
+| `FIELD_HOLDS_UUID` | Field now holds a UUID object | Check each comparison of the field with text. |
+| `FIELD_HOLDS_INT` | Field now holds an int | Check each comparison of the field with text. |
+| `FIELD_GENERATOR_CHANGED` | Field now generates from the domain's identity settings | Review the code that expects a UUID in text form. |
+| `FIELD_MAY_HOLD_IDENTITY` | Field may hold another aggregate's identity | When it does, annotate the field with that aggregate's identity type. |
+| `FIELD_TIME_FROM_EVENTS` | Time field now set from events | Remove each time value that code passes to the constructor or assigns outside an `@apply` method. |
+| `FIELD_TIME_NOW_FILLED` | Time field now filled at construction | Review code that expects no time in the field. The finding names a default that the rewrite drops. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
@@ -352,6 +518,13 @@ fails to load.
 | `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters |
 | `FIELD_REFUSES_EMPTY` | Field now refuses an empty value |
 | `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member |
+| `FIELD_NO_LONGER_GENERATED` | Identifier no longer generates a value |
+| `FIELD_HOLDS_UUID` | Field now holds a UUID object |
+| `FIELD_HOLDS_INT` | Field now holds an int |
+| `FIELD_GENERATOR_CHANGED` | Field now generates from the domain's identity settings |
+| `FIELD_MAY_HOLD_IDENTITY` | Field may hold another aggregate's identity |
+| `FIELD_TIME_FROM_EVENTS` | Time field now set from events |
+| `FIELD_TIME_NOW_FILLED` | Time field now filled at construction |
 | `SYNTAX_ERROR` | File that Python cannot parse |
 | `UNREADABLE_PATH` | File or folder that the command cannot read |
 

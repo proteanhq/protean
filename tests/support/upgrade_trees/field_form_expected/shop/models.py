@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Any
 
 from protean import Aggregate
-from protean.fields import Identifier, field
+from protean.fields import field
 
 
 class Color(Enum):
@@ -25,7 +25,7 @@ def make_code():
 
 
 class Order(Aggregate):
-    order_id = Identifier()
+    order_id: str | None = None
     # The customer's name.
     name: str = field(max_length=50)  # Keep this comment.
     # The next field holds a generated code.

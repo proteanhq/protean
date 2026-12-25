@@ -24,6 +24,13 @@ BEHAVIOUR_CODES = {
     "FIELD_LENGTH_LIMIT_DROPPED",
     "FIELD_REFUSES_EMPTY",
     "FIELD_HOLDS_ENUM_MEMBER",
+    "FIELD_NO_LONGER_GENERATED",
+    "FIELD_HOLDS_UUID",
+    "FIELD_HOLDS_INT",
+    "FIELD_GENERATOR_CHANGED",
+    "FIELD_MAY_HOLD_IDENTITY",
+    "FIELD_TIME_FROM_EVENTS",
+    "FIELD_TIME_NOW_FILLED",
 }
 
 
@@ -83,6 +90,7 @@ FIELD_REWRITES = {
         "code: str = field(max_length=8, default_factory=make_code)"
     ),
     "title = String(required=True)": "title: str",
+    "order_id = Identifier()": "order_id: str | None = None",
     "body = Text(required=True)": "body: str",
     "amount = Integer(required=True)": "amount: int",
     "ratio = Float(required=True)": "ratio: float",
@@ -171,7 +179,8 @@ def test_json_entries_keep_source_fixes_and_behaviour_order(model_check, tmp_pat
         path.parent / "layout.py": {
             "name = String(max_length=50, required=True)": (
                 "name: str = field(max_length=50)  # After the field."
-            )
+            ),
+            "order_id = Identifier()": "order_id: str | None = None",
         },
     }
     assert result.exit_code == 1

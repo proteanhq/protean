@@ -1,23 +1,43 @@
-"""Rewrite type-named field functions as annotations and ``field()`` calls."""
+"""Rewrite type-named field functions as annotations.
+
+An annotation takes a ``field()``, ``auto()`` or ``timestamp()`` call where it needs one.
+"""
 
 from __future__ import annotations
 
 import ast
 import builtins
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.class_form import ModuleContext, _exported
+from protean.upgrade_rewrite.elements import Elements
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
+from protean.upgrade_rewrite.field_roles import (
+    STORED,
+    FieldSite,
+    Role,
+    identifier_default_reason,
+    identifier_role,
+    may_hold_identity,
+    surrogate_role,
+    time_role,
+    unreadable_reference_settings,
+    unset_identifier_reason,
+    unsorted_identifier_default_reason,
+)
 from protean.upgrade_rewrite.field_types import (
     EnumInfo,
     EnumResolver,
     TypeNames,
     class_binds,
+    shadows,
 )
 from protean.upgrade_rewrite.findings import OldForm, old_form
 from protean.upgrade_rewrite.forms import collect
+from protean.upgrade_rewrite.identity import identity_settings
 from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.scope import FUNCTIONS
 from protean.upgrade_rewrite.source import Edit
@@ -32,13 +52,17 @@ SCALARS = {
     "Date",
     "DateTime",
 }
-SUPPORTED = {*SCALARS, "Status", "List", "Dict"}
+IDENTITY_FIELDS = {"Auto", "Identifier"}
+# Scalars whose new type an identifier accepts.
+IDENTIFIER_SCALARS = {"String", "Text", "Integer"}
+SUPPORTED = {*SCALARS, *IDENTITY_FIELDS, "Status", "List", "Dict"}
+# Field functions that hold text. An ``Identifier`` with ``identifier=True`` takes its
+# type from the domain's settings instead.
+TEXT_FIELDS = {"String", "Text", "Identifier"}
 OTHER_FIELDS = {
-    "Auto",
     "Custom",
     "HasMany",
     "HasOne",
-    "Identifier",
     "Reference",
     "ValueObject",
     "ValueObjectFromEntity",
@@ -51,7 +75,15 @@ FIELD_MODULES = {
     "protean.fields.simple",
     "protean.fields.containers",
 }
+# The module that defines each function the pass writes.
+WRITTEN_FUNCTIONS = {
+    "auto": "protean.fields.simple",
+    "field": "protean.fields.spec",
+    "timestamp": "protean.fields.spec",
+}
 POSITIONAL = {
+    "Auto": ("increment",),
+    "Identifier": ("identifier",),
     "String": ("max_length", "min_length", "sanitize"),
     "Text": ("sanitize",),
     "Integer": ("min_value", "max_value"),
@@ -106,7 +138,10 @@ CHECK_OPTIONS = {
     "transitions",
     "unique",
 }
-LEAVE_OPTIONS = {"identifier", "auto_now", "auto_now_add", "referenced_as"}
+LEAVE_OPTIONS = {"referenced_as"}
+IDENTITY_OPTIONS = {"identity_function", "identity_strategy", "identity_type"}
+# Options that choose a role when true and have no effect when false.
+ROLE_FLAGS = {"auto_now", "auto_now_add", "identifier", "increment"}
 
 
 @dataclass
@@ -136,7 +171,8 @@ class _Result:
     changes: ImportChanges = field(default_factory=ImportChanges)
     text: str | None = None
     reason: str | None = None
-    uses_field: bool = False
+    # The function the new statement calls, if it calls one.
+    uses: str | None = None
     behaviours: list[tuple[str, str]] = field(default_factory=list)
 
 
@@ -158,21 +194,23 @@ class _Rewriter:
         self.edits: list[Edit] = []
         self.forms: list[OldForm] = []
         self.rewritten: list[_Call] = []
+        self.elements = Elements(module.scope)
+        self.needed: set[str] = set()
+        self.bindings = {name: self._binding(name) for name in WRITTEN_FUNCTIONS}
+        self.names = {
+            name: binding[0] if binding else name
+            for name, binding in self.bindings.items()
+        }
 
     def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
-        needs_field = False
         sites = self._calls()
         counts: dict[ast.stmt, int] = {}
         for site in sites:
             counts[site.statement] = counts.get(site.statement, 0) + 1
-        field_binding = self._field_binding()
         for site in sites:
-            rewritten = self._rewrite_site(
-                site, counts[site.statement] > 1, field_binding
-            )
-            needs_field = rewritten or needs_field
-        if needs_field:
-            self.changes.require("protean.fields", "field")
+            self._rewrite_site(site, counts[site.statement] > 1)
+        for name in sorted(self.needed):
+            self.changes.require("protean.fields", name)
         if self.rewritten:
             self._remove_imports()
         self.forms.sort(
@@ -180,36 +218,26 @@ class _Rewriter:
         )
         return self.edits, self.forms, self.changes
 
-    def _rewrite_site(
-        self,
-        site: _Call,
-        several: bool,
-        field_binding: tuple[str, bool] | None,
-    ) -> bool:
-        """Rewrite one call and return whether it needs a new ``field`` import."""
+    def _rewrite_site(self, site: _Call, several: bool) -> None:
+        """Rewrite one call, or list it as left unchanged."""
         if several:
             self._leave(site, _several_calls_reason())
-            return False
+            return
         if site.cls is None or site.target is None:
             self._leave(site, _shared_type_reason())
-            return False
+            return
         if self._conditional_import(site.call.func):
             self._leave(site, _conditional_import_reason())
-            return False
-        field_name = field_binding[0] if field_binding else "field"
-        result = _Statement(self.module, site, field_name).run()
-        if (
-            result.text is not None
-            and result.uses_field
-            and (field_binding is None or class_binds(site.cls, field_name))
-        ):
-            self._leave(site, _field_clash_reason(field_name))
-            return False
+            return
+        result = _Statement(self.module, site, self.elements, self.names).run()
         if result.text is None:
             self._leave(
                 site, result.reason or "Left unchanged: rewrite this field by hand."
             )
-            return False
+            return
+        if result.uses is not None and not self._bind(result.uses, site.cls):
+            self._leave(site, _function_clash_reason(result.uses, self.names))
+            return
         self.edits.append(
             Edit(
                 self.source.start(site.statement),
@@ -222,10 +250,15 @@ class _Rewriter:
         self.forms.append(self._form(site, codes.OLD_FIELD_FUNCTION, result.text))
         for code, fix in result.behaviours:
             self.forms.append(self._form(site, code, fix, behaviour=True))
-        if not result.uses_field:
+
+    def _bind(self, function: str, cls: ast.ClassDef) -> bool:
+        """Ask for the import of ``function``, or return ``False`` when its name is taken."""
+        binding = self.bindings[function]
+        if binding is None or shadows(self.module, cls, binding[0]):
             return False
-        assert field_binding is not None
-        return field_binding[1]
+        if binding[1]:
+            self.needed.add(function)
+        return True
 
     def _calls(self) -> list[_Call]:
         found: list[_Call] = []
@@ -269,12 +302,12 @@ class _Rewriter:
             target = None
         return _Call(kind, call, statement, cls, target)
 
-    def _field_binding(self) -> tuple[str, bool] | None:
-        """Return the usable ``field`` spelling and whether it needs an import."""
+    def _binding(self, function: str) -> tuple[str, bool] | None:
+        """Return the usable spelling of ``function`` and whether it needs an import."""
         scope = self.module.scope
         protean_imports = {
-            ("protean.fields", 0, "field"),
-            ("protean.fields.spec", 0, "field"),
+            ("protean.fields", 0, function),
+            (WRITTEN_FUNCTIONS[function], 0, function),
         }
         imported = next(
             (
@@ -289,17 +322,21 @@ class _Rewriter:
         if imported is not None:
             return imported, False
         if (
-            "field" in scope.imported
-            or "field" in scope.module_names
-            or "field" in scope.modules
+            function in scope.imported
+            or function in scope.module_names
+            or function in scope.modules
+        ):
+            return None
+        if function == "auto" and any(
+            module == "enum" and not level for module, level, _ in scope.star_imports
         ):
             return None
         if any(
             module == "protean.fields" and not level and not conditional
             for module, level, conditional in scope.star_imports
         ):
-            return "field", False
-        return "field", True
+            return function, False
+        return function, True
 
     def _conditional_import(self, expression: ast.expr) -> bool:
         parts = _dotted(expression)
@@ -366,10 +403,18 @@ class _Rewriter:
 
 
 class _Statement:
-    def __init__(self, module: ModuleContext, site: _Call, field_name: str) -> None:
+    def __init__(
+        self,
+        module: ModuleContext,
+        site: _Call,
+        elements: Elements,
+        names: dict[str, str],
+    ) -> None:
         self.module = module
         self.site = site
-        self.field_name = field_name
+        self.elements = elements
+        # The local name of each function the pass writes.
+        self.names = names
         self.source = module.source
         self.result = _Result()
         assert site.cls is not None
@@ -385,26 +430,29 @@ class _Statement:
         self.default_text: str | None = None
         self.default_factory = False
         self.annotation = ""
+        self.flags: set[str] = set()
+        self.role: Role | None = None
+        self.identity_findings: list[tuple[str, str]] = []
+
+    @property
+    def identifier(self) -> bool:
+        return "identifier" in self.flags
 
     def run(self) -> _Result:
         if self.site.kind not in SUPPORTED:
             self.result.reason = _other_field_reason(self.site.kind)
             return self.result
-        reason = self._arguments()
-        if reason:
-            return self._leave(reason)
-        reason = self._early_guard()
-        if reason:
-            return self._leave(reason)
-        reason = self._set_enum()
-        if reason:
-            return self._leave(reason)
-        reason = self._set_annotation()
-        if reason:
-            return self._leave(reason)
-        reason = self._set_default()
-        if reason:
-            return self._leave(reason)
+        for step in (
+            self._arguments,
+            self._set_role,
+            self._early_guard,
+            self._set_enum,
+            self._set_annotation,
+            self._set_default,
+        ):
+            reason = step()
+            if reason:
+                return self._leave(reason)
         return self._render()
 
     def _arguments(self) -> str | None:
@@ -430,6 +478,8 @@ class _Statement:
             name = min(forbidden)
             return f"Left unchanged: `{name}` needs its own rewrite. Write the new field statement by hand."
         unknown = present - ALLOWED_OPTIONS - {"enum_cls", "content_type", "value_type"}
+        if self.site.kind == "Auto":
+            unknown -= IDENTITY_OPTIONS | {"increment"}
         if unknown:
             name = min(unknown)
             return f"Left unchanged: `field()` does not declare `{name}`. Write the new field statement by hand."
@@ -440,6 +490,76 @@ class _Statement:
         ):
             return "Left unchanged: the pass cannot settle `required`. Write the annotation and its default by hand."
         self.required = bool(required and required.value is True)
+        return self._settle_flags()
+
+    def _settle_flags(self) -> str | None:
+        """Read each role option as true or false, and take it out of the arguments."""
+        for name in sorted(ROLE_FLAGS & set(self.by_name)):
+            value = self.by_name.pop(name)
+            if not isinstance(value, ast.Constant) or not (
+                value.value is None or isinstance(value.value, bool)
+            ):
+                return f"Left unchanged: the pass cannot settle `{name}`. Write `{name}=True` or remove the argument, then run the command again."
+            if value.value:
+                self.flags.add(name)
+        self.options = [
+            option for option in self.options if option.name not in ROLE_FLAGS
+        ]
+        return None
+
+    def _set_role(self) -> str | None:
+        """Choose the new form of an identifier, a surrogate key or a time field."""
+        if "increment" in self.flags:
+            form = (
+                "field(identifier=True, default_factory=...)"
+                if self.identifier
+                else "field(default_factory=..., unique=True)"
+            )
+            return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write `{form}` by hand, with a function that returns the next number."
+        if self.site.kind in IDENTITY_FIELDS:
+            return self._set_identity_role()
+        if self.identifier and self.site.kind in SCALARS - IDENTIFIER_SCALARS:
+            return f"Left unchanged: an identifier is `str`, `int` or `uuid.UUID`, and `{self.site.kind}` holds another type. Choose one of these types, then write `field(identifier=True)` on it by hand."
+        times = self.flags & {"auto_now", "auto_now_add"}
+        if times:
+            return self._set_time_role(times)
+        if self.identifier and self.site.kind not in SCALARS:
+            return f"Left unchanged: `{self.site.kind}` cannot be an identifier. Remove `identifier=True`, then write the new field statement by hand."
+        return None
+
+    def _set_identity_role(self) -> str | None:
+        if self.flags & {"auto_now", "auto_now_add"}:
+            return _not_a_time_reason(self.site.kind)
+        site = self._field_site()
+        settings = identity_settings(self.module.project, self.source.path)
+        if self.identifier:
+            return self._take(identifier_role(site, settings))
+        if self.site.kind == "Auto":
+            return self._take(surrogate_role(site, settings))
+        if settings is None:
+            return unreadable_reference_settings(site)
+        self.identity_findings = may_hold_identity(settings)
+        return None
+
+    def _set_time_role(self, times: set[str]) -> str | None:
+        if self.site.kind not in {"Date", "DateTime"}:
+            return _not_a_time_reason(self.site.kind)
+        if len(times) > 1:
+            return "Left unchanged: the call sets both `auto_now` and `auto_now_add`. Keep one, then run the command again."
+        on = "save" if "auto_now" in times else "create"
+        return self._take(time_role(self._field_site(), on))
+
+    def _field_site(self) -> FieldSite:
+        assert self.site.cls is not None and self.site.target is not None
+        return FieldSite(
+            self.site.target, self.site.cls, self.by_name, self.elements, self.defaults
+        )
+
+    def _take(self, role: Role | str) -> str | None:
+        """Keep a role, or return the reason that stands in its place."""
+        if isinstance(role, str):
+            return role
+        self.role = role
         return None
 
     def _bind_arguments(self) -> tuple[list[_Option], str | None]:
@@ -474,17 +594,49 @@ class _Statement:
         unbounded = maximum is None or (
             isinstance(maximum, ast.Constant) and maximum.value is None
         )
-        if self.site.kind in {"String", "Text"} and unbounded:
-            unique = self.by_name.get("unique")
-            indexed = self._indexed()
-            if (
-                isinstance(unique, ast.Constant) and unique.value is True
-            ) or indexed is not False:
-                fix = "Left unchanged: add `field(max_length=..., unique=True)` and choose the length."
-                if self.site.kind == "String":
-                    fix += " The stored column holds 255 characters on the old form."
-                return fix
+        if not unbounded:
+            return None
+        if self.role is not None:
+            return self._unbounded_generated_text()
+        return self._unbounded_text() if self.site.kind in TEXT_FIELDS else None
+
+    def _unbounded_generated_text(self) -> str | None:
+        """Return why generated text with no length must stay, if a stored key needs one."""
+        assert self.role is not None and self.site.cls is not None
+        if self.role.identity_type != "string":
+            return None
+        if not self.identifier:
+            if self._unique_or_indexed():
+                return "Left unchanged: add `auto(max_length=..., unique=True)` and choose the length."
+            return None
+        if self.elements.kind(self.site.cls) in STORED and isinstance(
+            self.by_name.get("choices"), (ast.List, ast.Tuple)
+        ):
+            return "Left unchanged: a stored identifier with `choices` needs a length. Add `max_length=` to the call, then run the command again."
         return None
+
+    def _unique_or_indexed(self) -> bool:
+        """Return whether the field is unique, or an index names it or may name it."""
+        unique = self.by_name.get("unique")
+        return (
+            isinstance(unique, ast.Constant) and unique.value is True
+        ) or self._indexed() is not False
+
+    def _unbounded_text(self) -> str | None:
+        """Return why a text field with no length must stay, if a stored key needs one."""
+        assert self.site.cls is not None
+        if self.identifier:
+            element = self.elements.kind(self.site.cls)
+            required = element is None or element in STORED
+            fix = "Left unchanged: add `field(identifier=True, max_length=...)` and choose the length."
+        else:
+            required = False
+            fix = "Left unchanged: add `field(max_length=..., unique=True)` and choose the length."
+        if not required and not self._unique_or_indexed():
+            return None
+        if self.site.kind == "String":
+            fix += " The stored column holds 255 characters on the old form."
+        return fix
 
     def _indexed(self) -> bool | None:
         cls = self.site.cls
@@ -527,6 +679,12 @@ class _Statement:
         return None
 
     def _set_annotation(self) -> str | None:
+        identity_type = self.role.identity_type if self.role is not None else None
+        if self.enum is not None and (self.identifier or identity_type is not None):
+            return "Left unchanged: an identifier or a generated value takes no Enum `choices`. Write `choices=` as a list of values or remove it, then run the command again."
+        if identity_type is not None:
+            self.annotation = self.types.identity(identity_type)
+            return None
         if self.enum is not None:
             self.annotation = self.enum.annotation
             return None
@@ -563,7 +721,7 @@ class _Statement:
         self, content: ast.expr, kind: str
     ) -> tuple[str | None, str | None, str | None]:
         """Return the annotation of a Protean field used as a list item."""
-        if kind in OTHER_FIELDS or kind == "List":
+        if kind in OTHER_FIELDS | IDENTITY_FIELDS or kind == "List":
             return (
                 None,
                 None,
@@ -616,6 +774,40 @@ class _Statement:
         )
 
     def _set_default(self) -> str | None:
+        if self.role is not None:
+            self.default_text = self.role.factory
+            self.has_default = self.default_factory = self.role.factory is not None
+            return self._unset_identifier()
+        reason = self._read_default()
+        if reason:
+            return reason
+        if self.identifier:
+            constant = self.has_default and not self.default_factory
+            return identifier_default_reason() if constant else self._unset_identifier()
+        if self.required and self._empty_text_default():
+            return 'Left unchanged: the old field is required and refuses its own default `""`. Remove `default=` to keep the field required, or remove `required=True` to allow an empty value.'
+        if self._optional(self.by_name.get("default")) and (
+            self.has_default or self.site.kind not in {"List", "Dict"}
+        ):
+            self.annotation += " | None"
+        return None
+
+    def _unset_identifier(self) -> str | None:
+        """Return why an ``init=False`` identifier must stay, if nothing would fill it."""
+        generated = self.role is not None and self.role.function == "auto"
+        init = self.by_name.get("init")
+        if (
+            self.identifier
+            and not generated
+            and not self.has_default
+            and isinstance(init, ast.Constant)
+            and init.value is False
+        ):
+            return unset_identifier_reason()
+        return None
+
+    def _read_default(self) -> str | None:
+        """Set the default of the new field, or return the reason to leave the call."""
         default = self.by_name.get("default")
         factory = self.by_name.get("default_factory")
         if isinstance(factory, ast.Constant) and factory.value is None:
@@ -624,19 +816,15 @@ class _Statement:
         if default is not None:
             sorted_default = self.defaults.sort(default, self.enum)
             if sorted_default is None:
+                if self.identifier:
+                    return unsorted_identifier_default_reason()
                 return "Left unchanged: the pass cannot sort this default. Choose `default=` for a value or `default_factory=` for a function."
             self.default_text, self.default_factory = sorted_default
         elif factory is not None:
             self.default_text = self.source.segment(factory)
             self.default_factory = True
-        else:
+        elif not self.identifier:
             self._implicit_default()
-        if self.required and self._empty_text_default():
-            return 'Left unchanged: the old field is required and refuses its own default `""`. Remove `default=` to keep the field required, or remove `required=True` to allow an empty value.'
-        if self._optional(default) and (
-            self.has_default or self.site.kind not in {"List", "Dict"}
-        ):
-            self.annotation += " | None"
         return None
 
     def _implicit_default(self) -> None:
@@ -664,30 +852,40 @@ class _Statement:
         )
         if reason:
             return self._leave(reason)
+        function = self.role.function if self.role is not None else "field"
         arguments = [
-            f"{option.name}={option.source(self.module)}" for option in options
+            *self._leading_arguments(),
+            *(f"{option.name}={option.source(self.module)}" for option in options),
         ]
         assignment = ""
-        if arguments or self.default_factory:
+        if arguments or self.default_factory or self.role is not None:
             if self.default_text is not None:
                 name = "default_factory" if self.default_factory else "default"
                 arguments.append(f"{name}={self.default_text}")
-            assignment = f" = {self.field_name}({', '.join(arguments)})"
-            self.result.uses_field = True
+            assignment = f" = {self.names[function]}({', '.join(arguments)})"
+            self.result.uses = function
         elif self.default_text is not None:
             assignment = f" = {self.default_text}"
         text = f"{self.site.target}: {self.annotation}{assignment}"
         shadowed = self._shadowed_builtin(text)
         if shadowed is not None:
             return self._leave(
-                f"Left unchanged: this class or module rebinds `{shadowed}`, which the new field statement needs as the builtin. Rename that binding, then write this field statement by hand."
+                f"Left unchanged: this class, a function around it or the module rebinds `{shadowed}`, which the new field statement needs as the builtin. Rename that binding, then write this field statement by hand."
             )
         self.result.text = text
         self.result.behaviours = self._behaviours()
         return self.result
 
+    def _leading_arguments(self) -> Iterable[str]:
+        """Yield the arguments that state the field's role."""
+        leading = self.role.leading if self.role is not None else None
+        if leading is not None:
+            yield leading
+        if self.identifier and leading != "identifier=True":
+            yield "identifier=True"
+
     def _shadowed_builtin(self, text: str) -> str | None:
-        """Return a builtin name that ``text`` loads and the class or module rebinds."""
+        """Return a builtin name that ``text`` loads and the class, a function around it or the module rebinds."""
         scope = self.module.scope
         assert self.site.cls is not None
         shadowed = {
@@ -700,7 +898,7 @@ class _Statement:
                 node.id in scope.imported
                 or node.id in scope.modules
                 or node.id in scope.module_names
-                or class_binds(self.site.cls, node.id)
+                or shadows(self.module, self.site.cls, node.id)
             )
         }
         return min(shadowed) if shadowed else None
@@ -736,6 +934,7 @@ class _Statement:
             "enum_cls",
             "content_type",
             "value_type",
+            *IDENTITY_OPTIONS,
         }:
             return None, [], None
         if self.enum is not None and name in {
@@ -768,7 +967,8 @@ class _Statement:
         """Return whether a string with no ``min_length`` defaults to ``""``."""
         if (
             self.enum is not None
-            or self.site.kind not in {"String", "Text"}
+            or self.role is not None
+            or self.site.kind not in TEXT_FIELDS
             or "min_length" in self.by_name
         ):
             return False
@@ -786,31 +986,28 @@ class _Statement:
         return (
             self.required
             and self.enum is None
-            and self.site.kind in {"String", "Text"}
+            and self.site.kind in TEXT_FIELDS
             and "min_length" not in self.by_name
             and self.annotation.endswith(" | None")
         )
 
     def _declared_error_checks(self, options: list[_Option]) -> set[str]:
         """Return the checks that the rewritten arguments actually enable."""
-        declared = set()
-        for option in options:
-            name = option.name
-            if name not in CHECK_OPTIONS:
-                continue
-            value = self.by_name.get(name)
-            if value is None:
-                if option.rendered is not None:
-                    declared.add(name)
-                continue
-            if isinstance(value, ast.Constant) and value.value is None:
-                continue
-            if name in {"unique", "frozen"} and not (
-                isinstance(value, ast.Constant) and value.value is True
-            ):
-                continue
-            declared.add(name)
+        declared = {"unique"} if self.identifier else set()
+        declared.update(
+            option.name
+            for option in options
+            if option.name in CHECK_OPTIONS and self._enables_check(option)
+        )
         return declared
+
+    def _enables_check(self, option: _Option) -> bool:
+        value = self.by_name.get(option.name)
+        if value is None:
+            return option.rendered is not None
+        if option.name in {"unique", "frozen"}:
+            return isinstance(value, ast.Constant) and value.value is True
+        return not (isinstance(value, ast.Constant) and value.value is None)
 
     def _validate_error_keys(self, keys: list[str], declared: set[str]) -> str | None:
         for key in keys:
@@ -822,6 +1019,10 @@ class _Statement:
         return None
 
     def _required_message_allowed(self) -> bool:
+        if self.role is not None:
+            return self.role.takes_required_message
+        if self.identifier:
+            return not self.has_default
         if self.required and not self.has_default:
             return True
         if self.site.kind == "List" and self.item_type == "str":
@@ -836,6 +1037,14 @@ class _Statement:
         return False
 
     def _behaviours(self) -> list[tuple[str, str]]:
+        if self.role is not None:
+            return self.role.behaviours
+        if self.identifier:
+            return []
+        return [*self.identity_findings, *self._value_behaviours()]
+
+    def _value_behaviours(self) -> list[tuple[str, str]]:
+        """Return the changes in the values that a field with no role holds."""
         found = []
         if (
             self.site.kind == "String"
@@ -885,7 +1094,7 @@ class _Statement:
         if self.site.kind == "List" and self.item_type == "str":
             values.append('an item `""`')
         if (
-            self.site.kind in {"String", "Text"}
+            self.site.kind in TEXT_FIELDS
             and self.enum is None
             and not self.required
             and self.has_default
@@ -1148,8 +1357,12 @@ def _other_field_reason(kind: str) -> str:
     return f"Left unchanged: `{kind}` needs the value-object, association or custom-field rewrite. Write its new field form by hand."
 
 
-def _field_clash_reason(name: str) -> str:
-    return f"Left unchanged: this class or module already binds `{name}` to another function. Rename that binding, import `protean.fields.field` under a free name, then write this field statement by hand."
+def _function_clash_reason(function: str, names: dict[str, str]) -> str:
+    return f"Left unchanged: this class, a function around it or the module already binds `{names[function]}` to another function. Rename that binding, import `protean.fields.{function}` under a free name, then write this field statement by hand."
+
+
+def _not_a_time_reason(kind: str) -> str:
+    return f"Left unchanged: `{kind}` holds no time, so `auto_now` and `auto_now_add` have no new form on it. Remove the option, then run the command again."
 
 
 def _several_calls_reason() -> str:

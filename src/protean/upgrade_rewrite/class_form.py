@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, field
-from functools import cached_property
 from pathlib import Path
 
 from protean.upgrade_rewrite import findings as codes
+from protean.upgrade_rewrite.elements import BaseNames
 from protean.upgrade_rewrite.findings import OldForm, old_form
 from protean.upgrade_rewrite.forms import (
     EQUIVALENT_BASES,
@@ -90,8 +90,7 @@ class _Rewriter:
         self.found: list[OldForm] = []
         self.needed: dict[Alias, None] = {}
         self.rename_nodes: dict[int, ast.Name] = {}
-        # Each local name a ``Base*`` import binds, with the name it stands for.
-        self.base_bindings: dict[str, str] = {}
+        self.bases = BaseNames(self.scope)
         # Each ``Base*`` import, its new text (``None`` when deleted) and the short names it moves.
         self.base_imports: list[tuple[ast.ImportFrom, str | None, list[Alias]]] = []
         self.alias_field = False
@@ -175,7 +174,7 @@ class _Rewriter:
         if not self._settled(cls, declaring):
             return None
         kind = next((f.kind for f in declaring if f.kind), None)
-        if kind is not None and self._foreign(kind):
+        if kind is not None and self.bases.foreign(kind):
             for form in declaring:
                 self._leave(form, _left_foreign(kind))
             return None
@@ -333,50 +332,16 @@ class _Rewriter:
 
     # --- names -----------------------------------------------------------
 
-    def _base_short(self, base: ast.expr) -> str | None:
-        """Return the Protean class that ``base`` names, or ``None`` for any other class."""
-        if isinstance(base, ast.Name):
-            if base.id in self.base_bindings:
-                return self.base_bindings[base.id]
-            binding = self._module_binding(base.id)
-            if binding is not None and _is_protean(binding[0]):
-                return BASE_NAMES.get(binding[1], binding[1])
-            return None if self._foreign(base.id) else base.id
-        if isinstance(base, ast.Attribute):
-            root = base.value
-            while isinstance(root, ast.Attribute):
-                root = root.value
-            if isinstance(root, ast.Name) and root.id in self._protean_module_names:
-                return BASE_NAMES.get(base.attr, base.attr)
-        return None
-
-    def _foreign(self, name: str) -> bool:
-        """Return whether the module binds ``name`` to something other than a Protean name."""
-        if name in self.base_bindings:
-            return False
-        imported = self.scope.imported.get(name)
-        if imported is not None:
-            module, level, _ = imported
-            return bool(level) or not _is_protean(module)
-        return name in self.scope.module_names or name in self.scope.modules
-
     def _has_kind(self, cls: ast.ClassDef, kind: str) -> bool:
         accepted = {kind, *EQUIVALENT_BASES.get(kind, ())}
-        return any(self._base_short(base) in accepted for base in cls.bases)
-
-    def _module_binding(self, name: str) -> tuple[str | None, str] | None:
-        """Return the module and name a module-level ``from`` import binds to ``name``."""
-        imported = self.scope.imported.get(name)
-        if imported is None or imported[1]:
-            return None
-        return imported[0], imported[2]
+        return any(self.bases.short(base) in accepted for base in cls.bases)
 
     def _need(self, name: str, asname: str | None = None) -> None:
         """Ask for ``name`` in the module's ``from protean import ...`` line."""
         local = asname or name
         if (name, asname) in self.needed:
             return
-        binding = self._module_binding(local)
+        binding = self.bases.from_import(local)
         if binding == ("protean", name):
             return
         if binding is None:
@@ -434,7 +399,7 @@ class _Rewriter:
             for alias in statement.names
             if alias.name in BASE_NAMES
             and alias.asname is None
-            and self._foreign(BASE_NAMES[alias.name])
+            and self.bases.foreign(BASE_NAMES[alias.name])
         ]
         for alias in clashes:
             short = BASE_NAMES[alias.name]
@@ -468,7 +433,7 @@ class _Rewriter:
     ) -> Alias:
         """Bind ``alias`` to its short name, rename its uses and return its new import."""
         short = BASE_NAMES[alias.name]
-        self.base_bindings[alias.asname or alias.name] = short
+        self.bases.bindings[alias.asname or alias.name] = short
         if alias.asname is None:
             # A use where a function binds the short name keeps the old name as an
             # alias, and so does each use when the scope of the import, or a class
@@ -771,7 +736,7 @@ class _Rewriter:
 
     def _attribute_findings(self, final: list[Edit]) -> None:
         """List each ``Base*`` name reached through an imported ``protean`` module, and leave it."""
-        modules = self._protean_module_names
+        modules = self.bases.module_names
         regions: dict[tuple[int, int], str] = {}
         for node in ast.walk(self.source.tree):
             if not (isinstance(node, ast.Attribute) and node.attr in BASE_NAMES):
@@ -789,23 +754,6 @@ class _Rewriter:
                 f"`from protean import {short}`."
             )
             self._add(codes.OLD_BASE_NAME, start, end, reason, left=True)
-
-    @cached_property
-    def _protean_module_names(self) -> set[str]:
-        """Return the names that an ``import protean...`` or ``from protean... import`` binds."""
-        names = set()
-        for node in ast.walk(self.source.tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if _is_protean(alias.name):
-                        names.add(alias.asname or alias.name.split(".")[0])
-            elif (
-                isinstance(node, ast.ImportFrom)
-                and not node.level
-                and _is_protean(node.module)
-            ):
-                names.update(alias.asname or alias.name for alias in node.names)
-        return names
 
     def _domain_imports(self, final: list[Edit]) -> list[Edit]:
         """Return the edits that drop each domain-object import the rewrite left unused."""
@@ -862,10 +810,6 @@ def _only_names(statement: ast.stmt, name: str) -> bool:
     else:
         return True
     return all(isinstance(t, ast.Name) and t.id == name for t in targets)
-
-
-def _is_protean(module: str | None) -> bool:
-    return module == "protean" or (module or "").startswith("protean.")
 
 
 def _abstract(plan: _Plan) -> bool | None:
