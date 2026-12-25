@@ -1239,10 +1239,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     ) -> None:
         """Run an ``add_<name>`` or ``remove_<name>`` call, undoing it on failure.
 
-        The association methods run the root's invariant checks themselves. An
-        entity that has not joined an aggregate runs its child field checks. When
-        one of them fails, the field's children and pending changes go back to what they
-        were before the call.
+        The association methods run the root's invariant checks themselves. A
+        shallow copy of an entity that has joined an aggregate runs its own
+        invariants. Any other entity that has never joined an aggregate runs its
+        child field checks. When one of them fails, the field's children and
+        pending changes go back to what they were before the call.
         """
         self._refuse_child_change(name)
         target = self._root if self._root is not None else self
@@ -1268,8 +1269,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``plan`` returns every child the change adds, moves or removes, and the
         function that makes the change. It raises when the list cannot take the change.
         The root runs its invariant checks once before and once after the change.
-        An entity that has not joined an aggregate runs its child field checks
-        once after it.
+        A shallow copy of an entity that has joined an aggregate runs its own
+        invariants at the same two points. Any other entity that has never joined
+        an aggregate runs its child field checks once after the change.
         The constructor runs its own checks and undoes nothing.
         """
         children, change = plan()
