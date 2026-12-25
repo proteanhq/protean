@@ -120,7 +120,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `Integer` | `integer` | |
 | `Float` | `float` | |
-| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros and no exponent, such as `1.1` for `1.10` |
+| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros after the point and no exponent, such as `1.1` for `1.10` |
 | `Boolean` | `boolean` | |
 | `DateTime` | `date` | |
 | `Date` | `date` | |
@@ -146,8 +146,9 @@ such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
 maps to `keyword`.
 
 A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
-loaded value has no trailing zeros, so `Decimal("1.10")` loads as
-`Decimal("1.1")`. The two are equal. `exact` and `in` on a field match equal
+loaded value has no trailing zeros after the point, so `Decimal("1.10")` loads as
+`Decimal("1.1")`. The two are equal. A field with `choices` loads the choice as
+you declared it, such as `Decimal("1.50")`. `exact` and `in` on a field match equal
 values, so `amount=Decimal("1.1")` finds a document saved with `1.10`. `any`,
 `overlap` and `contains` on a list or set do the same. These limits apply:
 

@@ -383,7 +383,9 @@ cross-adapter conformance suites exercise them under `tests/conformance/database
 whose array field shares an element with the given values. SQLAlchemy maps them
 to native array operators (`= ANY(...)` and `&&`), so they need a backend with
 array columns such as PostgreSQL. Elasticsearch renders both as a `terms`
-query, because its fields are natively multivalued. The in-memory store
+query, because its fields are natively multivalued. On a list or set of
+`Decimal`, it combines a `terms` query on the `.keyword` sub-field with one on
+the field itself, for an index that has no such sub-field. The in-memory store
 compares elements by equality without hashing them, so it supports unhashable
 items such as dicts. `F()` column references work on the memory and SQLAlchemy
 adapters but not on Elasticsearch. Full-text (`search`), geospatial, and
@@ -415,7 +417,8 @@ every item in the given list. The query layer also accepts a tuple or an `F`
 column reference. It raises `IncorrectUsageError` for any other value, and for
 a list, tuple or set on a `str` field. PostgreSQL runs `contains` as `@>`.
 Elasticsearch runs one `term` query per item on the `.keyword` sub-field of a
-string item. The in-memory store compares items by equality. Every SQL database
+string item. For a `Decimal` item, it runs the combined query that `any` uses.
+The in-memory store compares items by equality. Every SQL database
 except PostgreSQL stores a list or set as JSON text. On these databases the
 SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and
 `overlap` on a list or set field.

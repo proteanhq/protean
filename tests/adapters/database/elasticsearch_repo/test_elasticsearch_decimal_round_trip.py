@@ -4,8 +4,9 @@ from decimal import Decimal
 
 import pytest
 from elasticsearch.dsl import Double, Keyword
+from elasticsearch.helpers import scan
 
-from protean import Aggregate, DatabaseModel, Entity, ValueObject
+from protean import Aggregate, DatabaseModel, Entity, Projection, ValueObject
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Decimal as DecimalField
 from protean.fields import HasMany, List, String, field
@@ -17,6 +18,7 @@ pytestmark = pytest.mark.elasticsearch
 
 LONG = Decimal("1234567890123456789012345678901234567.891")
 LONG_NEIGHBOUR = Decimal("1234567890123456789012345678901234567.892")
+TIER_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
 
 
 class LedgerDiscount(ValueObject):
@@ -44,6 +46,11 @@ class LedgerTier(Entity):
     floor: Decimal
 
 
+class LedgerBalance(Projection):
+    account_number = String(identifier=True, max_length=50)
+    amount: Decimal
+
+
 class LedgerPrice(Aggregate):
     amount: Decimal
     history: list[Decimal] = field(default_factory=list)
@@ -60,6 +67,7 @@ def domain(test_domain):
     test_domain.register(LedgerInvoice)
     test_domain.register(LedgerRate)
     test_domain.register(LedgerTier, part_of=LedgerRate)
+    test_domain.register(LedgerBalance)
     test_domain.register(LedgerPrice)
     test_domain.register(LedgerPriceModel)
     test_domain.init(traverse=False)
@@ -272,19 +280,22 @@ def old_document(repo, client):
     return invoice.id
 
 
-def _save_again(repository) -> None:
+def _save_again(repository, identifier: str = "id") -> None:
     """Run the steps of the 0.19 migration guide."""
     last_id = ""
     while True:
         page = (
-            repository.query.filter(id__gt=last_id).order_by("id").limit(1000).all()
+            repository.query.filter(**{f"{identifier}__gt": last_id})
+            .order_by(identifier)
+            .limit(1000)
+            .all()
         ).items
         if not page:
             break
         for invoice in page:
             invoice.amount = invoice.amount
             repository.add(invoice)
-        last_id = page[-1].id
+        last_id = getattr(page[-1], identifier)
 
 
 class TestAnIndexWithJsonNumbers:
@@ -308,6 +319,24 @@ class TestAnIndexWithJsonNumbers:
         assert source["charges"] == ["-3.1", "2"]
         assert source["taxes"] == {"state": "1.1"}
         assert source["discount_rate"] == "1.5"
+
+    def test_a_projection_with_another_identifier_name_is_saved_again(
+        self, domain, client
+    ):
+        balances = domain.repository_for(LedgerBalance)
+        for number in ("A-1", "A-2"):
+            client.index(
+                index=_index(balances),
+                id=number,
+                document={"account_number": number, "amount": 2.0},
+                refresh=True,
+            )
+        assert balances.query.filter(amount=Decimal(2)).all().total == 0
+
+        _save_again(balances, "account_number")
+
+        found = balances.query.filter(amount=Decimal(2)).all().items
+        assert sorted(balance.account_number for balance in found) == ["A-1", "A-2"]
 
     def test_a_list_first_mapped_as_float_matches_old_and_new_items(
         self, repo, client, old_document
@@ -378,21 +407,66 @@ class TestADecimalIdentifier:
         assert source["floor"] == "10"
         assert source["ledger_rate_value"] == "2.5"
 
-    def test_an_old_document_id_moves_to_the_new_text(self, rates, client):
+    @pytest.mark.parametrize(
+        ("old_id", "number", "text"),
+        [
+            ("1.10", 1.1, "1.1"),
+            ("2", 2.0, "2"),
+            ("2.0", 2.0, "2"),
+            ("1E+25", 1e25, "10000000000000000000000000"),
+        ],
+    )
+    def test_an_old_document_moves_to_the_new_text(
+        self, rates, client, old_id, number, text
+    ):
+        tiers = rates._domain.repository_for(LedgerTier)
         client.index(
             index=_index(rates),
-            id="1.10",
-            document={"value": 1.1, "label": "old", "entity_version": 3},
+            id=old_id,
+            document={"value": number, "label": "old", "entity_version": 3},
+            refresh=True,
+        )
+        client.index(
+            index=_index(tiers),
+            id=TIER_ID,
+            document={"id": TIER_ID, "floor": 10.0, "ledger_rate_value": number},
+            refresh=True,
+        )
+        rates.add(LedgerRate(value=Decimal("7.5"), label="new"))
+
+        for document in scan(client, index=_index(rates)):
+            source = document["_source"]
+            if isinstance(source["value"], str):
+                continue
+            children = list(scan(client, index=_index(tiers)))
+            for child in children:
+                client.delete(index=_index(tiers), id=child["_id"], refresh=True)
+            # The new object loads its stored children, so they go first.
+            rate = LedgerRate(value=Decimal(document["_id"]), label=source["label"])
+            for child in children:
+                rate.add_tiers(
+                    LedgerTier(id=child["_id"], floor=child["_source"]["floor"])
+                )
+            client.delete(index=_index(rates), id=document["_id"], refresh=True)
+            rates.add(rate)
+
+        labels = sorted(rate.label for rate in rates.query.all().items)
+        assert labels == ["new", "old"]
+        moved = rates.get(Decimal(old_id))
+        assert moved.label == "old"
+        assert [str(tier.id) for tier in moved.tiers] == [TIER_ID]
+        assert _source(client, rates, text)["value"] == text
+
+    def test_an_old_whole_number_identifier_is_not_found(self, rates, client):
+        client.index(
+            index=_index(rates),
+            id="2",
+            document={"value": 2.0, "label": "old", "entity_version": 0},
             refresh=True,
         )
 
-        old = rates.get(Decimal("1.10"))
-        client.delete(index=_index(rates), id="1.10", refresh=True)
-        rates.add(LedgerRate(value=old.value, label=old.label))
-
-        assert [rate.label for rate in rates.query.all().items] == ["old"]
-        assert rates.get(Decimal("1.10")).label == "old"
-        assert _source(client, rates, "1.1")["value"] == "1.1"
+        with pytest.raises(ObjectNotFoundError):
+            rates.get(Decimal(2))
 
 
 class TestACustomModel:

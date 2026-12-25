@@ -1923,7 +1923,7 @@ class Any(In):
 
 @ESDatabase.register_lookup
 class Overlap(Any):
-    """A ``terms`` query for a field that shares a value with the given list."""
+    """The query :class:`Any` builds, for a field that shares a value with the given list."""
 
     lookup_name = "overlap"
 
@@ -1990,8 +1990,9 @@ class Contains(DefaultLookup):
     def as_expression(self) -> _Any:
         field_name = self._query_field()
         if is_list_or_set_field(self._source_field()):
-            # Only ``contains`` matches string items on the ``.keyword``
-            # sub-field. Other lookups and sorts read the field itself.
+            # Only ``contains`` matches ``str`` items on the ``.keyword``
+            # sub-field. On a list of ``str``, other lookups and sorts read the
+            # field itself.
             if field_name in getattr(self.database_model_cls, "_text_item_fields", ()):
                 field_name = f"{field_name}.keyword"
             items = self.process_target()
