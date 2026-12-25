@@ -5771,7 +5771,8 @@ methods with domain-meaningful names:</p>
 (<code>__</code>) to express comparison operators. When no suffix is used, <code>exact</code> match
 is assumed.</p>
 <ul>
-<li><strong><code>exact</code></strong>: Match exact value (default when no suffix is used)</li>
+<li><strong><code>exact</code></strong>: Match exact value (default when no suffix is used). On a list or
+  set field it takes a collection and compares the whole of it</li>
 <li><strong><code>iexact</code></strong>: Case-insensitive exact match</li>
 <li><strong><code>contains</code></strong>: Substring containment (case-sensitive). On a list or set
   field it takes a list and matches a row whose field holds every item in it</li>
@@ -5782,10 +5783,44 @@ is assumed.</p>
 <li><strong><code>gte</code></strong>: Greater than or equal to</li>
 <li><strong><code>lt</code></strong>: Less than</li>
 <li><strong><code>lte</code></strong>: Less than or equal to</li>
-<li><strong><code>in</code></strong>: Value is in a given list</li>
+<li><strong><code>in</code></strong>: Value is in a given list. On a list or set field it takes a list of
+  collections and matches a row equal to one of them</li>
 <li><strong><code>isnull</code></strong>: Field is null (<code>True</code>) or not null (<code>False</code>)</li>
 <li><strong><code>any</code></strong>: A list field contains any of the given values</li>
 <li><strong><code>overlap</code></strong>: A list field shares any element with the given list</li>
+</ul>
+<p><code>tags=["a", "b"]</code> matches a row whose <code>tags</code> is <code>["a", "b"]</code>.
+<code>tags__in=[["a", "b"], []]</code> matches that row and a row whose <code>tags</code> is empty.
+On a list field, the order of the items and repeated items count. On a set
+field, neither counts, and a filter takes a set, a list or a tuple. An empty
+collection matches an empty one and never matches <code>None</code>.</p>
+<p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a <code>Dict</code> as JSON.
+On these databases, <code>exact</code> and <code>in</code> find no row for some values that Python
+calls equal:</p>
+<ul>
+<li><strong>SQLite, MariaDB and SQL Server</strong>: These databases compare the JSON text. A
+  dict does not match a stored dict with the same keys in another order, in a
+  <code>Dict</code> field or inside a list. <code>[1, 2]</code> does not match a <code>list[float]</code> field
+  that holds <code>[1.0, 2.0]</code>.</li>
+<li><strong>SQLite, MySQL, MariaDB and SQL Server</strong>: <code>Decimal("10.5")</code> does not match a
+  stored <code>Decimal("10.50")</code>. Inside a dict, a <code>datetime</code> does not match the same
+  instant stored with another UTC offset.</li>
+</ul>
+<p><code>exact</code> and <code>in</code> on a list or set field raise <code>IncorrectUsageError</code> for a
+single item, such as <code>tags="a"</code> or <code>tags__in=["a", "b"]</code>. To match one item on
+the memory, PostgreSQL and Elasticsearch adapters, use <code>tags__any="a"</code>. The
+field must hold single values of a declared type, such as <code>list[str]</code>. <code>exact</code>
+also takes <code>None</code> or an <code>F</code> column reference on the databases that can compare
+them.</p>
+<p>Two databases refuse some of these filters with <code>NotImplementedError</code>:</p>
+<ul>
+<li><strong>Elasticsearch</strong>: It refuses <code>exact</code> and <code>in</code> on every list or set field, for
+  any value except a single item. That includes <code>None</code> and an <code>F</code> column
+  reference.</li>
+<li><strong>PostgreSQL</strong>: It refuses <code>in</code>, and <code>exact</code> with any value except <code>None</code>, on
+  a field it stores as <code>JSON</code>. Examples are a <code>Dict</code>, a list of dicts, a list of
+  value objects, and a list with no item type. A single item on a list field
+  still raises <code>IncorrectUsageError</code>.</li>
 </ul>
 <p>On a list with no item type, such as <code>List()</code> or <code>list[Any]</code>, <code>any</code>, <code>overlap</code>
 and <code>contains</code> raise <code>NotImplementedError</code> on every adapter. On a list that
@@ -5855,8 +5890,9 @@ query.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>These lookups have database-specific implementations, and a few (the array
-lookups <code>any</code> / <code>overlap</code>, and <code>F()</code>) are not supported on every adapter.
+<p>These lookups have database-specific implementations, and some are not
+supported on every adapter: <code>any</code>, <code>overlap</code>, <code>F()</code>, <code>contains</code> on a list or
+set field, and <code>exact</code> and <code>in</code> on a list, set or <code>Dict</code> field.
 See the <a href="../../../concepts/internals/query-system/#lookup-support-across-adapters">lookup support matrix</a>
 for which adapter supports what. An unsupported lookup raises
 <code>NotImplementedError</code>, so it never returns wrong results.</p>

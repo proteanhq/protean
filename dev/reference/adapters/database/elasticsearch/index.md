@@ -179,6 +179,7 @@ When a custom model written as a plain class defines a `Text` field, every looku
 
 - **No Real Transactions**: Elasticsearch does not support ACID transactions. The session object provides no-op `commit()` and `rollback()` methods. Data is indexed immediately on write.
 - **Eventual Consistency**: Newly indexed documents may not be immediately searchable. Elasticsearch refreshes indices periodically (default: 1 second).
+- **No Whole-Collection Filters**: On a list or set field, `exact` and `in` raise `IncorrectUsageError` for a single item and `NotImplementedError` for any other value, `None` included. Elasticsearch indexes the items of an array and keeps neither their order nor their duplicates. On a field that holds single values of a declared type, such as `list[str]`, use `any` or `overlap` to match items.
 - **No Raw Queries**: The `raw()` method is not supported. Use the Elasticsearch DSL directly if you need advanced query features.
 - **Requires Running Service**: Elasticsearch must be installed and running. Use `make up` to start Protean's Docker-based development services.
 

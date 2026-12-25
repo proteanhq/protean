@@ -254,19 +254,23 @@ Every adapter registers the same core set of lookups, `REQUIRED_LOOKUPS` in `pro
 
 | Lookup                      | Memory | SQLAlchemy        | Elasticsearch |
 | --------------------------- | ------ | ----------------- | ------------- |
-| `exact` / `iexact`          | ✅     | ✅                | ✅            |
+| `exact` / `iexact`          | ✅     | ✅ (partial)      | ✅ (partial)  |
 | `contains` / `icontains`    | ✅     | ✅                | ✅            |
 | `startswith` / `endswith`   | ✅     | ✅                | ✅            |
 | `gt` / `gte` / `lt` / `lte` | ✅     | ✅                | ✅            |
-| `in`                        | ✅     | ✅                | ✅            |
+| `in`                        | ✅     | ✅ (partial)      | ✅ (partial)  |
 | `isnull`                    | ✅     | ✅                | ✅            |
 | `any` (array)               | ✅     | ✅ (native array) | ✅            |
 | `overlap` (array)           | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref            | ✅     | ✅                | ❌            |
 
+*Partial* applies to `exact` and `in`. Elasticsearch raises `NotImplementedError` for both on a list or set field, and PostgreSQL raises it on a field stored as `JSON`. The paragraphs below state the exceptions.
+
 On a scalar field, the twelve lookups above `any` work on every adapter. The cross-adapter conformance suites exercise them under `tests/conformance/database/` and `tests/repository/`. The array lookups `any` and `overlap` match documents whose array field shares an element with the given values. SQLAlchemy maps them to native array operators (`= ANY(...)` and `&&`), so they need a backend with array columns such as PostgreSQL. Elasticsearch renders both as a `terms` query, because its fields are natively multivalued. The in-memory store compares elements by equality without hashing them, so it supports unhashable items such as dicts. `F()` column references work on the memory and SQLAlchemy adapters but not on Elasticsearch. Full-text (`search`), geospatial, and vector-similarity lookups are backend-specific and are not part of the portable contract.
 
-A free-form list is a list field that declares no item type, such as `List()` or `list[Any]`. On a free-form list, the query layer raises `NotImplementedError` for `any`, `overlap` and `contains` before any adapter runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column has no equality or ordering operator, so PostgreSQL raises an error for `exact`, `in`, the comparison lookups and `order_by` on such a field.
+A free-form list is a list field that declares no item type, such as `List()` or `list[Any]`. On a free-form list, the query layer raises `NotImplementedError` for `any`, `overlap` and `contains` before any adapter runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column has no equality or ordering operator. On such a field, and on any other field stored as `JSON`, the PostgreSQL lookups raise `NotImplementedError` for `in`, and for `exact` with any value except `None`. PostgreSQL raises a database error for the comparison lookups and `order_by`.
+
+On a list or set field, `exact` and `in` compare the whole collection. The query layer raises `IncorrectUsageError` when the value for `exact`, or a member of the `in` list, is a single item. It converts each collection to the form the database stores. For a set field, it sorts the items and removes the repeated ones. MySQL compares a `JSON` column with JSON text as unequal, so the MySQL lookups cast the value to `JSON`. Elasticsearch indexes the items of an array and keeps neither their order nor their duplicates, so the Elasticsearch adapter raises `NotImplementedError` for `exact` and `in` with any other value on a list or set field.
 
 On a list or set that declares its item type, such as `list[str]`, `contains` takes a non-empty list of single values. It matches a row whose field holds every item in the given list. The query layer also accepts a tuple or an `F` column reference. It raises `IncorrectUsageError` for any other value, and for a list, tuple or set on a `str` field. PostgreSQL runs `contains` as `@>`. Elasticsearch runs one `term` query per item on the `.keyword` sub-field of a string item. The in-memory store compares items by equality. Every SQL database except PostgreSQL stores a list or set as JSON text. On these databases the SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and `overlap` on a list or set field.
 

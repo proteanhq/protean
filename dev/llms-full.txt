@@ -5012,7 +5012,7 @@ class PersonRepository(Repository, part_of=Person):
 
 Queries use lookup suffixes appended to field names with double underscores (`__`) to express comparison operators. When no suffix is used, `exact` match is assumed.
 
-- **`exact`**: Match exact value (default when no suffix is used)
+- **`exact`**: Match exact value (default when no suffix is used). On a list or set field it takes a collection and compares the whole of it
 - **`iexact`**: Case-insensitive exact match
 - **`contains`**: Substring containment (case-sensitive). On a list or set field it takes a list and matches a row whose field holds every item in it
 - **`icontains`**: Substring containment (case-insensitive)
@@ -5022,10 +5022,24 @@ Queries use lookup suffixes appended to field names with double underscores (`__
 - **`gte`**: Greater than or equal to
 - **`lt`**: Less than
 - **`lte`**: Less than or equal to
-- **`in`**: Value is in a given list
+- **`in`**: Value is in a given list. On a list or set field it takes a list of collections and matches a row equal to one of them
 - **`isnull`**: Field is null (`True`) or not null (`False`)
 - **`any`**: A list field contains any of the given values
 - **`overlap`**: A list field shares any element with the given list
+
+`tags=["a", "b"]` matches a row whose `tags` is `["a", "b"]`. `tags__in=[["a", "b"], []]` matches that row and a row whose `tags` is empty. On a list field, the order of the items and repeated items count. On a set field, neither counts, and a filter takes a set, a list or a tuple. An empty collection matches an empty one and never matches `None`.
+
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a `Dict` as JSON. On these databases, `exact` and `in` find no row for some values that Python calls equal:
+
+- **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A dict does not match a stored dict with the same keys in another order, in a `Dict` field or inside a list. `[1, 2]` does not match a `list[float]` field that holds `[1.0, 2.0]`.
+- **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a stored `Decimal("10.50")`. Inside a dict, a `datetime` does not match the same instant stored with another UTC offset.
+
+`exact` and `in` on a list or set field raise `IncorrectUsageError` for a single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on the memory, PostgreSQL and Elasticsearch adapters, use `tags__any="a"`. The field must hold single values of a declared type, such as `list[str]`. `exact` also takes `None` or an `F` column reference on the databases that can compare them.
+
+Two databases refuse some of these filters with `NotImplementedError`:
+
+- **Elasticsearch**: It refuses `exact` and `in` on every list or set field, for any value except a single item. That includes `None` and an `F` column reference.
+- **PostgreSQL**: It refuses `in`, and `exact` with any value except `None`, on a field it stores as `JSON`. Examples are a `Dict`, a list of dicts, a list of value objects, and a list with no item type. A single item on a list field still raises `IncorrectUsageError`.
 
 On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap` and `contains` raise `NotImplementedError` on every adapter. On a list that declares its item type, such as `list[str]`, the memory, PostgreSQL and Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text. On these databases, `contains`, `any` and `overlap` on a list or set field raise `NotImplementedError`.
 
@@ -5089,7 +5103,7 @@ The in-memory and SQLAlchemy adapters resolve `F` to the referenced column. The 
 
 Note
 
-These lookups have database-specific implementations, and a few (the array lookups `any` / `overlap`, and `F()`) are not supported on every adapter. See the [lookup support matrix](https://docs.proteanhq.com/dev/concepts/internals/query-system/#lookup-support-across-adapters) for which adapter supports what. An unsupported lookup raises `NotImplementedError`, so it never returns wrong results.
+These lookups have database-specific implementations, and some are not supported on every adapter: `any`, `overlap`, `F()`, `contains` on a list or set field, and `exact` and `in` on a list, set or `Dict` field. See the [lookup support matrix](https://docs.proteanhq.com/dev/concepts/internals/query-system/#lookup-support-across-adapters) for which adapter supports what. An unsupported lookup raises `NotImplementedError`, so it never returns wrong results.
 
 ______________________________________________________________________
 
@@ -49229,19 +49243,23 @@ Every adapter registers the same core set of lookups, `REQUIRED_LOOKUPS` in `pro
 
 | Lookup                      | Memory | SQLAlchemy        | Elasticsearch |
 | --------------------------- | ------ | ----------------- | ------------- |
-| `exact` / `iexact`          | ✅     | ✅                | ✅            |
+| `exact` / `iexact`          | ✅     | ✅ (partial)      | ✅ (partial)  |
 | `contains` / `icontains`    | ✅     | ✅                | ✅            |
 | `startswith` / `endswith`   | ✅     | ✅                | ✅            |
 | `gt` / `gte` / `lt` / `lte` | ✅     | ✅                | ✅            |
-| `in`                        | ✅     | ✅                | ✅            |
+| `in`                        | ✅     | ✅ (partial)      | ✅ (partial)  |
 | `isnull`                    | ✅     | ✅                | ✅            |
 | `any` (array)               | ✅     | ✅ (native array) | ✅            |
 | `overlap` (array)           | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref            | ✅     | ✅                | ❌            |
 
+*Partial* applies to `exact` and `in`. Elasticsearch raises `NotImplementedError` for both on a list or set field, and PostgreSQL raises it on a field stored as `JSON`. The paragraphs below state the exceptions.
+
 On a scalar field, the twelve lookups above `any` work on every adapter. The cross-adapter conformance suites exercise them under `tests/conformance/database/` and `tests/repository/`. The array lookups `any` and `overlap` match documents whose array field shares an element with the given values. SQLAlchemy maps them to native array operators (`= ANY(...)` and `&&`), so they need a backend with array columns such as PostgreSQL. Elasticsearch renders both as a `terms` query, because its fields are natively multivalued. The in-memory store compares elements by equality without hashing them, so it supports unhashable items such as dicts. `F()` column references work on the memory and SQLAlchemy adapters but not on Elasticsearch. Full-text (`search`), geospatial, and vector-similarity lookups are backend-specific and are not part of the portable contract.
 
-A free-form list is a list field that declares no item type, such as `List()` or `list[Any]`. On a free-form list, the query layer raises `NotImplementedError` for `any`, `overlap` and `contains` before any adapter runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column has no equality or ordering operator, so PostgreSQL raises an error for `exact`, `in`, the comparison lookups and `order_by` on such a field.
+A free-form list is a list field that declares no item type, such as `List()` or `list[Any]`. On a free-form list, the query layer raises `NotImplementedError` for `any`, `overlap` and `contains` before any adapter runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column has no equality or ordering operator. On such a field, and on any other field stored as `JSON`, the PostgreSQL lookups raise `NotImplementedError` for `in`, and for `exact` with any value except `None`. PostgreSQL raises a database error for the comparison lookups and `order_by`.
+
+On a list or set field, `exact` and `in` compare the whole collection. The query layer raises `IncorrectUsageError` when the value for `exact`, or a member of the `in` list, is a single item. It converts each collection to the form the database stores. For a set field, it sorts the items and removes the repeated ones. MySQL compares a `JSON` column with JSON text as unequal, so the MySQL lookups cast the value to `JSON`. Elasticsearch indexes the items of an array and keeps neither their order nor their duplicates, so the Elasticsearch adapter raises `NotImplementedError` for `exact` and `in` with any other value on a list or set field.
 
 On a list or set that declares its item type, such as `list[str]`, `contains` takes a non-empty list of single values. It matches a row whose field holds every item in the given list. The query layer also accepts a tuple or an `F` column reference. It raises `IncorrectUsageError` for any other value, and for a list, tuple or set on a `str` field. PostgreSQL runs `contains` as `@>`. Elasticsearch runs one `term` query per item on the `.keyword` sub-field of a string item. The in-memory store compares items by equality. Every SQL database except PostgreSQL stores a list or set as JSON text. On these databases the SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and `overlap` on a list or set field.
 
@@ -77646,6 +77664,7 @@ When a custom model written as a plain class defines a `Text` field, every looku
 
 - **No Real Transactions**: Elasticsearch does not support ACID transactions. The session object provides no-op `commit()` and `rollback()` methods. Data is indexed immediately on write.
 - **Eventual Consistency**: Newly indexed documents may not be immediately searchable. Elasticsearch refreshes indices periodically (default: 1 second).
+- **No Whole-Collection Filters**: On a list or set field, `exact` and `in` raise `IncorrectUsageError` for a single item and `NotImplementedError` for any other value, `None` included. Elasticsearch indexes the items of an array and keeps neither their order nor their duplicates. On a field that holds single values of a declared type, such as `list[str]`, use `any` or `overlap` to match items.
 - **No Raw Queries**: The `raw()` method is not supported. Use the Elasticsearch DSL directly if you need advanced query features.
 - **Requires Running Service**: Elasticsearch must be installed and running. Use `make up` to start Protean's Docker-based development services.
 
@@ -86917,6 +86936,8 @@ A database stores the set as a list, in the column a `list[T]` field takes:
 
 The stored list holds the items in sorted order, whatever order the set was built in. Items that do not compare with each other are sorted by their `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field loads the list back as a `set`.
 
+An `exact` filter on the field takes a set, a list or a tuple. An `in` filter takes a list of them, such as `[{"a", "b"}, {"c"}]`. Both ignore the order of the items in each collection and repeated items. Elasticsearch [refuses both lookups](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#limitations) on a set field.
+
 A JSON column holds each item in its [JSON form](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms). A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite, MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
 
 ## `Dict`
@@ -92992,6 +93013,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [A free-form list is a `JSON` column on PostgreSQL](#a-free-form-list-is-a-json-column-on-postgresql)
    - [Enum and UUID fields store their values in typed columns](#enum-and-uuid-fields-store-their-values-in-typed-columns)
    - [`contains` on a list field takes a list](#contains-on-a-list-field-takes-a-list)
+   - [`exact` and `in` on a list or set field compare the whole collection](#exact-and-in-on-a-list-or-set-field-compare-the-whole-collection)
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
    - [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index)
@@ -94373,10 +94395,11 @@ its item type, the memory, PostgreSQL and Elasticsearch adapters keep these
 lookups.
 
 A `JSON` column on PostgreSQL has no equality or ordering operator. On a
-free-form list, `exact`, `in`, the comparison and text lookups, and
-`order_by` now raise a database error on PostgreSQL. A free-form list with
-`unique=True` or in an `Index` fails `setup_database()` on PostgreSQL, because
-PostgreSQL cannot index a `JSON` column.
+free-form list, `exact` with a collection and `in` with a list of collections
+now raise `NotImplementedError` on PostgreSQL. The comparison lookups, every
+text lookup except `contains`, and `order_by` raise a database error. A
+free-form list with `unique=True` or in an `Index` fails `setup_database()` on
+PostgreSQL, because PostgreSQL cannot index a `JSON` column.
 
 A list field with a default, such as `list[Any] | None = None`, set to `None`
 is now saved as SQL `NULL` wherever the adapter stores the list as JSON:
@@ -94393,8 +94416,9 @@ find it.
   save raises `TransactionError` caused by a `DatatypeMismatch` error.
 - **A filter with `any`, `overlap` or `contains` on a free-form list**: The
   filter raises `NotImplementedError` on every adapter.
-- **A filter or sort on a free-form list on PostgreSQL**: `exact`, `in`,
-  comparisons and `order_by` on the field raise a database error.
+- **A filter or sort on a free-form list on PostgreSQL**: `exact` with a
+  collection and `in` with a list of collections raise `NotImplementedError`.
+  Comparisons and `order_by` raise a database error.
 - **A free-form list with `unique=True` or in an `Index` on PostgreSQL**:
   Creating the table fails, and so does converting the column.
 - **An `isnull=True` filter on a list saved as `None` on SQLite, MySQL or
@@ -94682,6 +94706,96 @@ repository.query.filter(tags\_\_contains=["urgent"]) repository.query.filter(tag
 
 To filter a list or set field by item, use the memory, PostgreSQL or
 Elasticsearch adapter.
+
+---
+
+## `exact` and `in` on a list or set field compare the whole collection
+
+On a list or set field, such as `tags: list[str]`, `exact` and `in` now compare
+the whole collection. `exact` takes one collection, and `in` takes a list of
+collections. A list compares the order of its items and
+repeated items. A set compares neither. An empty collection matches an empty
+one, and never matches `None`.
+
+SQLite, MariaDB and SQL Server compare the stored JSON text. On these
+databases, a list of dicts does not match when the keys of a dict are in
+another order, and `[1, 2]` does not match a stored `[1.0, 2.0]`. On these
+databases and on MySQL, `Decimal("10.5")` does not match a stored
+`Decimal("10.50")`. The guide gives
+[more examples](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#filtering-criteria).
+
+The adapters used to read these filters in different ways:
+
+- MySQL found no row for `tags=["a", "b"]`, and none for a filter by a whole
+  `Dict` value.
+- Elasticsearch matched one item, so `tags="a"` matched `["a", "b"]`.
+- Each other adapter found no row for `tags="a"`, or raised a database error.
+- On some adapters, a list field filtered by an equal tuple found no row. A set
+  field filtered by the same items in another order found no row either.
+- SQL Server ignored case for `in` on a list, set or `Dict` field. It now
+  compares case.
+- On SQLite, MySQL and MariaDB, a negated `exact` or `in`, such as
+  `exclude(settings={"k": 1})`, returned the rows that hold `None` in a `Dict`
+  field or a required optional list field. It now leaves them out, as the memory
+  adapter does.
+
+On every adapter, `exact` and `in` on a list or set field now raise
+`IncorrectUsageError` for a single item, such as `tags="a"` or
+`tags__in=["a", "b"]`.
+
+Two databases cannot compare every collection, and now raise
+`NotImplementedError`:
+
+- Elasticsearch raises for `exact` and `in` on every list or set field, for any
+  value except a single item.
+- PostgreSQL raises for `in`, and for `exact` with any value except `None`, on a
+  field it stores as `JSON`. Examples are a `Dict`, a list of dicts, a list of
+  value objects, and a list with no item type. A filter by a collection or a
+  dict raised a database error before. A single item on a list field raises
+  `IncorrectUsageError`, as on every adapter.
+
+### Who is affected
+
+- **A filter that passes one item to `exact` or `in` on a list or set field**:
+  The filter raises `IncorrectUsageError`.
+- **A filter by a whole collection or `None` with `exact` or `in` on a list or
+  set field on Elasticsearch**: The filter raises `NotImplementedError`.
+- **An aggregate on Elasticsearch with a `unique=True` list or set field**:
+  Creating the aggregate raises `NotImplementedError` when the list holds items,
+  or when the set field holds any set, an empty one included. Updating such an
+  aggregate with the `update` method of a query or a DAO raises the same error.
+  The uniqueness check filters by the whole value.
+- **A filter with `in` on a list, set or `Dict` field on SQL Server**: The
+  filter no longer matches text that differs only in case.
+- **Code that catches a database error from `exact` or `in` on a `JSON` column
+  on PostgreSQL**: The filter raises `NotImplementedError`.
+
+### How to migrate
+
+On the memory, PostgreSQL and Elasticsearch adapters, use `any` to match one
+item and `overlap` to match at least one of several items. Both lookups need a
+field whose items are single values of a declared type, such as `list[str]`:
+
+```
+
+# fragment
+
+# Before
+
+repository.query.filter(tags="urgent") repository.query.filter(tags\_\_in=["urgent", "overdue"])
+
+# After
+
+repository.query.filter(tags\_\_any="urgent") repository.query.filter(tags\_\_overlap=["urgent", "overdue"])
+
+```
+
+SQLite, MySQL, MariaDB and SQL Server raise `NotImplementedError` for `any` and
+`overlap` on a list or set field. On these databases, load the aggregates and
+compare the items in Python.
+
+On Elasticsearch, use `isnull` to match a missing value. To compare the whole
+collection, load the matching aggregates and compare the field in Python.
 
 ---
 

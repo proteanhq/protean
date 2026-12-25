@@ -6688,6 +6688,12 @@ reads each field itself.</p>
   is indexed immediately on write.</li>
 <li><strong>Eventual Consistency</strong>: Newly indexed documents may not be immediately
   searchable. Elasticsearch refreshes indices periodically (default: 1 second).</li>
+<li><strong>No Whole-Collection Filters</strong>: On a list or set field, <code>exact</code> and <code>in</code> raise
+  <code>IncorrectUsageError</code> for a single item and <code>NotImplementedError</code> for any
+  other value, <code>None</code> included. Elasticsearch indexes the items of an array and
+  keeps neither their order nor their duplicates. On a field that holds single
+  values of a declared type, such as <code>list[str]</code>, use <code>any</code> or <code>overlap</code> to
+  match items.</li>
 <li><strong>No Raw Queries</strong>: The <code>raw()</code> method is not supported. Use the
   Elasticsearch DSL directly if you need advanced query features.</li>
 <li><strong>Requires Running Service</strong>: Elasticsearch must be installed and running.

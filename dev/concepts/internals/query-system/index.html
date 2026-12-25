@@ -4241,8 +4241,8 @@ unsupported lookup fails loudly and never silently returns wrong results.</p>
 <tr>
 <td><code>exact</code> / <code>iexact</code></td>
 <td style="text-align: center;">✅</td>
-<td style="text-align: center;">✅</td>
-<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅ (partial)</td>
+<td style="text-align: center;">✅ (partial)</td>
 </tr>
 <tr>
 <td><code>contains</code> / <code>icontains</code></td>
@@ -4265,8 +4265,8 @@ unsupported lookup fails loudly and never silently returns wrong results.</p>
 <tr>
 <td><code>in</code></td>
 <td style="text-align: center;">✅</td>
-<td style="text-align: center;">✅</td>
-<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅ (partial)</td>
+<td style="text-align: center;">✅ (partial)</td>
 </tr>
 <tr>
 <td><code>isnull</code></td>
@@ -4294,6 +4294,9 @@ unsupported lookup fails loudly and never silently returns wrong results.</p>
 </tr>
 </tbody>
 </table>
+<p><em>Partial</em> applies to <code>exact</code> and <code>in</code>. Elasticsearch raises
+<code>NotImplementedError</code> for both on a list or set field, and PostgreSQL raises it
+on a field stored as <code>JSON</code>. The paragraphs below state the exceptions.</p>
 <p>On a scalar field, the twelve lookups above <code>any</code> work on every adapter. The
 cross-adapter conformance suites exercise them under <code>tests/conformance/database/</code> and
 <code>tests/repository/</code>. The array lookups <code>any</code> and <code>overlap</code> match documents
@@ -4310,8 +4313,19 @@ portable contract.</p>
 or <code>list[Any]</code>. On a free-form list, the query layer raises
 <code>NotImplementedError</code> for <code>any</code>, <code>overlap</code> and <code>contains</code> before any adapter
 runs. PostgreSQL stores a free-form list in a <code>JSON</code> column. A <code>JSON</code> column
-has no equality or ordering operator, so PostgreSQL raises an error for
-<code>exact</code>, <code>in</code>, the comparison lookups and <code>order_by</code> on such a field.</p>
+has no equality or ordering operator. On such a field, and on any other field
+stored as <code>JSON</code>, the PostgreSQL lookups raise <code>NotImplementedError</code> for <code>in</code>,
+and for <code>exact</code> with any value except <code>None</code>. PostgreSQL raises a database
+error for the comparison lookups and <code>order_by</code>.</p>
+<p>On a list or set field, <code>exact</code> and <code>in</code> compare the whole collection. The
+query layer raises <code>IncorrectUsageError</code> when the value for <code>exact</code>, or a
+member of the <code>in</code> list, is a single item. It converts each collection to the
+form the database stores. For a set field, it sorts the items and removes the
+repeated ones. MySQL compares a <code>JSON</code> column with JSON text as unequal, so the
+MySQL lookups cast the value to <code>JSON</code>. Elasticsearch indexes the items of an
+array and keeps neither their order nor their duplicates, so the Elasticsearch
+adapter raises <code>NotImplementedError</code> for <code>exact</code> and <code>in</code> with any other value
+on a list or set field.</p>
 <p>On a list or set that declares its item type, such as <code>list[str]</code>, <code>contains</code>
 takes a non-empty list of single values. It matches a row whose field holds
 every item in the given list. The query layer also accepts a tuple or an <code>F</code>

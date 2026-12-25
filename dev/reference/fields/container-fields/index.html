@@ -6555,6 +6555,11 @@ field writes them unchanged.</p>
 built in. Items that do not compare with each other are sorted by their
 <code>repr</code>. A <code>-0.0</code> item is stored as <code>0.0</code>, because the two are equal. The field
 loads the list back as a <code>set</code>.</p>
+<p>An <code>exact</code> filter on the field takes a set, a list or a tuple. An <code>in</code> filter
+takes a list of them, such as <code>[{"a", "b"}, {"c"}]</code>. Both ignore the order of
+the items in each collection and repeated items. Elasticsearch
+<a href="../../adapters/database/elasticsearch/#limitations">refuses both lookups</a> on a
+set field.</p>
 <p>A JSON column holds each item in its <a href="../simple-fields/#json-forms">JSON form</a>.
 A <code>time</code> or <code>timedelta</code> item is therefore stored as ISO 8601 text on SQLite,
 MySQL, MariaDB and SQL Server, and loads back as a <code>time</code> or <code>timedelta</code>.</p>

@@ -225,7 +225,7 @@ class PersonRepository(Repository, part_of=Person):
 
 Queries use lookup suffixes appended to field names with double underscores (`__`) to express comparison operators. When no suffix is used, `exact` match is assumed.
 
-- **`exact`**: Match exact value (default when no suffix is used)
+- **`exact`**: Match exact value (default when no suffix is used). On a list or set field it takes a collection and compares the whole of it
 - **`iexact`**: Case-insensitive exact match
 - **`contains`**: Substring containment (case-sensitive). On a list or set field it takes a list and matches a row whose field holds every item in it
 - **`icontains`**: Substring containment (case-insensitive)
@@ -235,10 +235,24 @@ Queries use lookup suffixes appended to field names with double underscores (`__
 - **`gte`**: Greater than or equal to
 - **`lt`**: Less than
 - **`lte`**: Less than or equal to
-- **`in`**: Value is in a given list
+- **`in`**: Value is in a given list. On a list or set field it takes a list of collections and matches a row equal to one of them
 - **`isnull`**: Field is null (`True`) or not null (`False`)
 - **`any`**: A list field contains any of the given values
 - **`overlap`**: A list field shares any element with the given list
+
+`tags=["a", "b"]` matches a row whose `tags` is `["a", "b"]`. `tags__in=[["a", "b"], []]` matches that row and a row whose `tags` is empty. On a list field, the order of the items and repeated items count. On a set field, neither counts, and a filter takes a set, a list or a tuple. An empty collection matches an empty one and never matches `None`.
+
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a `Dict` as JSON. On these databases, `exact` and `in` find no row for some values that Python calls equal:
+
+- **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A dict does not match a stored dict with the same keys in another order, in a `Dict` field or inside a list. `[1, 2]` does not match a `list[float]` field that holds `[1.0, 2.0]`.
+- **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a stored `Decimal("10.50")`. Inside a dict, a `datetime` does not match the same instant stored with another UTC offset.
+
+`exact` and `in` on a list or set field raise `IncorrectUsageError` for a single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on the memory, PostgreSQL and Elasticsearch adapters, use `tags__any="a"`. The field must hold single values of a declared type, such as `list[str]`. `exact` also takes `None` or an `F` column reference on the databases that can compare them.
+
+Two databases refuse some of these filters with `NotImplementedError`:
+
+- **Elasticsearch**: It refuses `exact` and `in` on every list or set field, for any value except a single item. That includes `None` and an `F` column reference.
+- **PostgreSQL**: It refuses `in`, and `exact` with any value except `None`, on a field it stores as `JSON`. Examples are a `Dict`, a list of dicts, a list of value objects, and a list with no item type. A single item on a list field still raises `IncorrectUsageError`.
 
 On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap` and `contains` raise `NotImplementedError` on every adapter. On a list that declares its item type, such as `list[str]`, the memory, PostgreSQL and Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text. On these databases, `contains`, `any` and `overlap` on a list or set field raise `NotImplementedError`.
 
@@ -302,7 +316,7 @@ The in-memory and SQLAlchemy adapters resolve `F` to the referenced column. The 
 
 Note
 
-These lookups have database-specific implementations, and a few (the array lookups `any` / `overlap`, and `F()`) are not supported on every adapter. See the [lookup support matrix](https://docs.proteanhq.com/dev/concepts/internals/query-system/#lookup-support-across-adapters) for which adapter supports what. An unsupported lookup raises `NotImplementedError`, so it never returns wrong results.
+These lookups have database-specific implementations, and some are not supported on every adapter: `any`, `overlap`, `F()`, `contains` on a list or set field, and `exact` and `in` on a list, set or `Dict` field. See the [lookup support matrix](https://docs.proteanhq.com/dev/concepts/internals/query-system/#lookup-support-across-adapters) for which adapter supports what. An unsupported lookup raises `NotImplementedError`, so it never returns wrong results.
 
 ______________________________________________________________________
 
