@@ -5041,8 +5041,7 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
     """Return the before-validators that turn a choice's text or Enum value back into the choice.
 
     A ``choices`` field checks a ``Literal`` of its choices. The ``Literal``
-    refuses an Enum member's value and the text of a ``UUID``, ``date``,
-    ``timedelta`` or ``Decimal``.
+    refuses an Enum member's value, and the text of every type but ``str``.
     """
     # ``datetime``, ``bytes`` and ``time`` fields read text with or without
     # ``choices``, so ``_type_coercion_validators`` adds their readers.
@@ -5075,7 +5074,7 @@ def _literal_reader(annotation: Any) -> Callable[[Any], Any] | None:
 
 def _choice_reader(choice_type: type) -> Callable[[Any], Any] | None:
     if _is_enum_class(choice_type):
-        return functools.partial(_enum_member, choice_type)
+        return functools.partial(_enum_member, choice_type, TypeAdapter(choice_type))
     return _CHOICE_READERS.get(choice_type)
 
 
@@ -5089,14 +5088,17 @@ def _read_text(adapter: TypeAdapter[Any], v: Any) -> Any:
         return v
 
 
-def _enum_member(enum_cls: type[Enum], v: Any) -> Any:
-    """Return the member of ``enum_cls`` whose value is ``v``, or ``v`` when none is."""
+def _enum_member(enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any) -> Any:
+    """Return the member of ``enum_cls`` that ``v`` gives, or ``v`` when it gives none.
+
+    ``v`` is a member, a member's value, or for an ``IntEnum`` the text of a value.
+    """
     if isinstance(v, enum_cls):
         return v
     try:
         return enum_cls(v)
     except ValueError:
-        return v
+        return _read_text(adapter, v)
 
 
 def _uuid_from_text(v: Any) -> Any:
@@ -5186,6 +5188,9 @@ def _decode_base64(v: Any) -> Any:
 
 # A ``time`` field reads its text with ``read_naive_time``.
 _CHOICE_READERS: dict[type, Callable[[Any], Any]] = {
+    int: functools.partial(_read_text, TypeAdapter(int)),
+    float: functools.partial(_read_text, TypeAdapter(float)),
+    bool: functools.partial(_read_text, TypeAdapter(bool)),
     _dt.date: functools.partial(_read_text, TypeAdapter(_dt.date)),
     _dt.timedelta: functools.partial(_read_text, TypeAdapter(_dt.timedelta)),
     decimal.Decimal: functools.partial(_read_text, TypeAdapter(decimal.Decimal)),

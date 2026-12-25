@@ -307,6 +307,11 @@ text of a value outside the choices, raises `ValidationError`. A number for a
 `time`, `date` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
+The items of a `List()` do not follow this rule for every type. When
+`content_type` is an `Integer`, `Float`, `Boolean`, `Date` or `Decimal` field
+function with `choices`, such as `List(content_type=Date(choices=[...]))`, text
+for an item raises `ValidationError`.
+
 `field()` refuses three more forms of `choices` with `IncorrectUsageError`:
 
 - **An `Enum` class:** annotate the field with the Enum instead, as in

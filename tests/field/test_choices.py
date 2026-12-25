@@ -1,12 +1,13 @@
 import datetime
 import json
 from decimal import Decimal
-from enum import Enum, StrEnum
+from enum import Enum, IntEnum, StrEnum
 from typing import Any, Literal, NewType
 
 import pytest
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
+from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     Date,
@@ -549,3 +550,79 @@ class TestChoicesReadTheTextOfTheFieldType:
         with pytest.raises(ValidationError) as exc:
             Closure(day="2024-05-02")
         assert list(exc.value.messages) == ["day"]
+
+
+class Level(IntEnum):
+    LOW = 1
+    HIGH = 2
+
+
+class TestChoicesReadTheTextOfANumberFlagOrIntEnum:
+    @pytest.mark.parametrize(
+        ("annotation", "choices", "text", "expected"),
+        [
+            (int, [1, 2], "2", 2),
+            (int, [1, 2], "2.0", 2),
+            (int | None, [1, 2], "2", 2),
+            (float, [0.5, 1.5], "1.5", 1.5),
+            (float, [0.5, 2.0], "2", 2.0),
+            (bool, [True], "true", True),
+            (Level, [Level.LOW, Level.HIGH], "2", Level.HIGH),
+        ],
+    )
+    def test_the_source_and_its_projection_hold_the_declared_choice(
+        self, test_domain, annotation, choices, text, expected
+    ):
+        plain, limited = self._aggregates(test_domain, annotation, choices)
+        assert plain(value=text).value == expected
+
+        for element_cls in (limited, value_object_from_entity(limited, exclude={"id"})):
+            value = element_cls(value=text).value
+
+            assert value == expected
+            assert type(value) is type(expected)
+
+    @pytest.mark.parametrize(
+        ("annotation", "choices", "text"),
+        [
+            (int, [1, 2], "3"),
+            (int, [1, 2], "two"),
+            (float, [0.5, 1.5], "2.5"),
+            (float, [0.5, 1.5], "half"),
+            (bool, [True], "false"),
+            (bool, [True], "maybe"),
+            (Level, [Level.LOW], "2"),
+            (Level, [Level.LOW], "low"),
+        ],
+    )
+    def test_text_of_no_choice_raises_on_the_field(
+        self, test_domain, annotation, choices, text
+    ):
+        _, limited = self._aggregates(test_domain, annotation, choices)
+
+        for element_cls in (limited, value_object_from_entity(limited, exclude={"id"})):
+            with pytest.raises(ValidationError) as exc:
+                element_cls(value=text)
+            assert list(exc.value.messages) == ["value"]
+
+    def test_a_status_over_integers_still_refuses_text(self):
+        class Ticket(ValueObject):
+            level = Status(Level)
+
+        assert Ticket(level=2).level == 2
+        with pytest.raises(ValidationError) as exc:
+            Ticket(level="2")
+        assert list(exc.value.messages) == ["level"]
+
+    @staticmethod
+    def _aggregates(test_domain, annotation, choices):
+        class Plain(Aggregate):
+            value: annotation
+
+        class Limited(Aggregate):
+            value: annotation = field(choices=choices)
+
+        test_domain.register(Plain)
+        test_domain.register(Limited)
+        test_domain.init(traverse=False)
+        return Plain, Limited
