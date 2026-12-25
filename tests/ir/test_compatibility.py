@@ -3505,6 +3505,69 @@ class TestFieldChecksFollowStoredData:
         ]
         assert tightened == [("app.Order", f"address__{new_attribute}")]
 
+    @pytest.mark.parametrize(
+        "field_name, holder_name, lat_name",
+        [
+            ("home", "geo", "lat"),
+            ("address", "point", "lat"),
+            ("home", "point", "latitude"),
+        ],
+    )
+    def test_a_nested_attribute_is_named_by_its_new_path(
+        self, field_name, holder_name, lat_name
+    ):
+        def build(names: tuple[str, str, str], target: str, attributes: dict) -> dict:
+            def alias(new: str, old: str) -> dict:
+                return {} if new == old else {"renamed_from": [old]}
+
+            name, holder, lat = names
+            ir = _with_order(
+                {
+                    name: {
+                        "kind": "value_object",
+                        "target": "app.Address",
+                        **alias(name, "address"),
+                    }
+                },
+                ir_version="0.5.0",
+            )
+            nested = {"kind": "value_object", "target": target, **alias(holder, "geo")}
+            value_objects = {
+                "app.Address": {holder: nested},
+                target: {
+                    lat: _std(
+                        max_length=100 if target == "app.Geo" else 50,
+                        **alias(lat, "lat"),
+                    ),
+                    **attributes,
+                },
+            }
+            ir["value_objects"] = {
+                fqn: {"element_type": "VALUE_OBJECT", "fqn": fqn, "fields": fields}
+                for fqn, fields in value_objects.items()
+            }
+            return ir
+
+        report = _run(
+            build(("address", "geo", "lat"), "app.Geo", {"gone": _std()}),
+            build(
+                (field_name, holder_name, lat_name),
+                "app.Point",
+                {"need": _std(required=True)},
+            ),
+        )
+        found = {
+            c.change_type: c
+            for c in report.breaking_changes
+            if c.element_fqn == "app.Order"
+        }
+        new_holder = f"{field_name}__{holder_name}"
+        tightened = found["field_check_tightened"]
+        assert tightened.field_name == f"{new_holder}__{lat_name}"
+        assert "(renamed from 'address__geo__lat')" in tightened.message
+        assert found["required_field_added"].field_name == f"{new_holder}__need"
+        assert found["field_removed"].field_name == "address__geo__gone"
+
 
 def _with_validators(
     *validators: dict, element_type: str = "AGGREGATE", version: str = "0.5.0"

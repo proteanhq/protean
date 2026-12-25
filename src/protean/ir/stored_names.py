@@ -157,6 +157,9 @@ class _ModelPair:
 
 type _ColumnPair = tuple[_Column, _Column]
 
+# The old and the new path of one field.
+type _PathPair = tuple[str, str]
+
 
 def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNameDiff:
     """Return the renames, stored-name changes and table-name changes of one element.
@@ -183,7 +186,7 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
             found,
         )
         holders = left.fields[old_name], right.fields[new_name]
-        _compare_documents(left, right, holders, old_name, found)
+        _compare_documents(left, right, holders, (old_name, new_name), found)
         diff.changes.extend(replace(c, rename=old_name) for c in found.changes)
         diff.attribute_changes.extend(
             replace(a, rename=old_name) for a in found.attribute_changes
@@ -195,7 +198,7 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
             diff.attribute_changes.append(
                 AttributeChange(old_name, *holders, new_name, taken_over_by=new_name)
             )
-        _compare_documents(left, right, holders, old_name, diff)
+        _compare_documents(left, right, holders, (old_name, new_name), diff)
     _compare_unmatched_keys(old_fields, new_fields, models, diff)
     _compare_table_names(left, right, models, diff)
     return diff
@@ -516,7 +519,7 @@ def _compare_documents(
     left: StoredElement,
     right: StoredElement,
     holders: tuple[Mapping[str, Any], Mapping[str, Any]],
-    name: str,
+    paths: _PathPair,
     diff: StoredNameDiff,
 ) -> None:
     """Record what changed in the keys of the documents one of the element's fields stores.
@@ -526,48 +529,52 @@ def _compare_documents(
     """
     old, new = holders
     if old.get("kind") in _VALUE_OBJECT_COLLECTION_KINDS:
-        documents: Iterator[tuple[str, Mapping[str, Any], Mapping[str, Any]]] = iter(
-            [(name, old, new)]
+        documents: Iterator[tuple[_PathPair, Mapping[str, Any], Mapping[str, Any]]] = (
+            iter([(paths, old, new)])
         )
     elif old.get("kind") == "value_object":
-        documents = _nested_holders(left, right, name, old, new)
+        documents = _nested_holders(left, right, paths, old, new)
     else:
         return
-    for path, old_holder, new_holder in documents:
+    for document_paths, old_holder, new_holder in documents:
         _compare_document(
-            left, right, path, (old_holder, new_holder), frozenset(), diff
+            left, right, document_paths, (old_holder, new_holder), frozenset(), diff
         )
 
 
 def _nested_holders(
     left: StoredElement,
     right: StoredElement,
-    path: str,
+    paths: _PathPair,
     old: Mapping[str, Any],
     new: Mapping[str, Any],
-) -> Iterator[tuple[str, Mapping[str, Any], Mapping[str, Any]]]:
-    """Yield the path and both entries of each attribute that holds a value object on both sides."""
+) -> Iterator[tuple[_PathPair, Mapping[str, Any], Mapping[str, Any]]]:
+    """Yield both paths and both entries of each attribute that holds a value object on both sides."""
+    old_path, new_path = paths
     old_attributes, new_attributes = left.attributes_of(old), right.attributes_of(new)
     renames = _declared_renames(old_attributes, new_attributes)
     for attribute, old_entry in old_attributes.items():
-        new_entry = new_attributes.get(renames.get(attribute, attribute))
+        new_attribute = renames.get(attribute, attribute)
+        new_entry = new_attributes.get(new_attribute)
         if (
             new_entry is not None
             and old_entry.get("kind") in _VALUE_OBJECT_KINDS
             and new_entry.get("kind") in _VALUE_OBJECT_KINDS
         ):
-            yield f"{path}__{attribute}", old_entry, new_entry
+            nested_paths = f"{old_path}__{attribute}", f"{new_path}__{new_attribute}"
+            yield nested_paths, old_entry, new_entry
 
 
 def _compare_document(
     left: StoredElement,
     right: StoredElement,
-    path: str,
+    paths: _PathPair,
     holders: tuple[Mapping[str, Any], Mapping[str, Any]],
     seen: frozenset[tuple[Any, Any]],
     diff: StoredNameDiff,
 ) -> None:
     old, new = holders
+    old_path, new_path = paths
     targets = (old.get("target"), new.get("target"))
     # A value object can hold itself, which would never end.
     if targets in seen:
@@ -577,9 +584,9 @@ def _compare_document(
     for old_name, new_name in renames.items():
         diff.changes.append(
             StoredNameChange(
-                f"Field '{path}' stores documents whose key '{old_name}' "
+                f"Field '{old_path}' stores documents whose key '{old_name}' "
                 f"changes to '{new_name}'",
-                field_name=f"{path}__{old_name}",
+                field_name=f"{old_path}__{old_name}",
             )
         )
     # The report gives a collection's new item class as a changed value type, when
@@ -588,19 +595,19 @@ def _compare_document(
         same = {name: name for name in old_attributes if name in new_attributes}
         diff.attribute_changes.extend(
             _compare_attributes(
-                {f"{path}__{n}": entry for n, entry in old_attributes.items()},
-                {f"{path}__{n}": entry for n, entry in new_attributes.items()},
+                {f"{old_path}__{n}": entry for n, entry in old_attributes.items()},
+                {f"{new_path}__{n}": entry for n, entry in new_attributes.items()},
                 {
-                    f"{path}__{o}": f"{path}__{n}"
+                    f"{old_path}__{o}": f"{new_path}__{n}"
                     for o, n in {**same, **renames}.items()
                 },
             )
         )
-    for nested_path, old_entry, new_entry in _nested_holders(
-        left, right, path, old, new
+    for nested_paths, old_entry, new_entry in _nested_holders(
+        left, right, paths, old, new
     ):
         _compare_document(
-            left, right, nested_path, (old_entry, new_entry), seen | {targets}, diff
+            left, right, nested_paths, (old_entry, new_entry), seen | {targets}, diff
         )
 
 
