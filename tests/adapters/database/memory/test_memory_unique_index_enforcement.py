@@ -65,6 +65,10 @@ class AccountWithUniqueCurrency(
     balance: ValueObjectField(Balance)
 
 
+class AccountWithUniqueLevel(Aggregate, indexes=[Index("level__in", unique=True)]):
+    level__in: Integer()
+
+
 class AccountWithRawIndex(Aggregate, indexes=[Index("email", unique=True)]):
     email = String(max_length=100)
 
@@ -250,6 +254,20 @@ def test_a_unique_index_over_one_path_names_the_path_in_its_message(test_domain)
             )
         ]
     }
+
+
+def test_a_unique_index_over_a_field_with_two_underscores_keys_the_error_by_its_name(
+    test_domain,
+):
+    test_domain.register(AccountWithUniqueLevel)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(AccountWithUniqueLevel)
+
+    repo.add(AccountWithUniqueLevel(level__in=1))
+    with pytest.raises(ValidationError) as err:
+        repo.add(AccountWithUniqueLevel(level__in=1))
+
+    assert list(err.value.messages) == ["level__in"]
 
 
 def test_raw_index_is_skipped(test_domain):

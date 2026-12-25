@@ -994,17 +994,18 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
         Raises:
             ValidationError: Keyed by the index's field names joined with ``_``,
-                where a path such as ``ship__city`` reads ``ship_city``.
+                where each name reads as in the index's derived name.
         """
         collision = self._unique_index_collision(model_obj, records, identifier)
         if collision is None:
             return
         index, values = collision
+        names = query_names(self.database_model_cls)
         fields_desc = ", ".join(index.fields)
         values_desc = ", ".join(repr(v) for v in values)
         raise ValidationError(
             {
-                "_".join(index.fields).replace("__", "_"): [
+                "_".join(names.index_name_part(f) for f in index.fields): [
                     (
                         f"{self.entity_cls.__name__} with "
                         f"({fields_desc}) ({values_desc}) is already present."

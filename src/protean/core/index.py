@@ -153,8 +153,9 @@ class Index:
 
         A unique index takes the ``uq_`` prefix in place of ``ix_``. With
         ``names``, the names of the indexed element, a path such as
-        ``ship__city`` reads ``ship_city`` in the derived name. Without it,
-        each name in ``fields`` reads as declared.
+        ``ship__city`` reads ``ship_city`` in the derived name, unless another
+        attribute has the default stored name ``ship_city``. Without it, each
+        name in ``fields`` reads as declared.
         """
         if self.name:
             return self.name
