@@ -20,7 +20,11 @@ class BaseNames:
         self.bindings: dict[str, str] = {}
 
     def short(self, base: ast.expr) -> str | None:
-        """Return the Protean class that ``base`` names, or ``None`` for any other class."""
+        """Return the Protean class that ``base`` names.
+
+        A bare name that the module does not bind comes back as written, such as a
+        builtin. Any other base gives ``None``.
+        """
         if isinstance(base, ast.Name):
             if base.id in self.bindings:
                 return self.bindings[base.id]

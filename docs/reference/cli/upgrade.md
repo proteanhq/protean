@@ -144,8 +144,9 @@ passed to `choices=` use the Enum as the annotation. `List()` becomes
 uses its item type. `List(content_type=dict)`, `List(content_type=Dict)`, and
 `List(content_type=Dict())` become `list[dict[str, Any]]`.
 
-A required field has no default. An optional scalar gets `| None` and a `None`
-default. An optional `List` or `Dict` gets a `list` or `dict` factory. A call
+A required field has no default. An optional scalar with no default gets
+`| None` and a `None` default, unless it is an identifier, an `auto()` field or a
+`timestamp()` field. An optional `List` or `Dict` gets a `list` or `dict` factory. A call
 with both `required=True` and a default keeps the default. A required text
 field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A
 literal stays a value default. A mutable display, a lambda, a builtin type, a function or class
