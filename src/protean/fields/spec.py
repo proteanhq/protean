@@ -52,6 +52,7 @@ from pydantic import (
     PydanticUndefinedAnnotation,
     PydanticUserError,
     TypeAdapter,
+    ValidationInfo,
 )
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
@@ -5126,42 +5127,88 @@ def _is_numeric_literal(tp: Any) -> bool:
 
 
 def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
-    """Return the before-validators that turn a stored value back into a choice.
+    """Return the before-validators that turn a choice's text or Enum value back into the choice.
 
-    A ``choices`` field on an Enum or ``UUID`` annotation checks a ``Literal``
-    of members or UUID objects, which refuses the member's value or the text a
-    store hands back on load.
+    A ``choices`` field checks a ``Literal`` of its choices. The ``Literal``
+    refuses the text of every type but ``str``, and the value of a member whose
+    Enum subclasses neither ``int`` nor ``str``.
     """
-    if spec.choices is None:
+    # ``datetime`` and ``bytes`` fields read text with or without ``choices``, so
+    # ``_type_coercion_validators`` adds their readers.
+    if spec.choices is None or spec.python_type in (_dt.datetime, bytes):
         return []
-    if isinstance(spec.python_type, type) and issubclass(spec.python_type, Enum):
-        return [BeforeValidator(functools.partial(_enum_member, spec.python_type))]
-    if spec.python_type is UUID and all(
-        isinstance(choice, UUID)
-        for choice in _choice_values(spec.choices, spec.python_type)
-    ):
-        return [BeforeValidator(_uuid_from_text)]
-    return []
+    # A spec resolved outside a class can hold choices of a type other than
+    # ``python_type``. A reader for ``python_type`` would turn a valid value into
+    # one that matches no choice.
+    choices = _choice_values(spec.choices, spec.python_type)
+    if any(type(choice) is not spec.python_type for choice in choices):
+        return []
+    reader = _choice_reader(spec.python_type)
+    return [BeforeValidator(reader)] if reader else []
 
 
-def _enum_member(enum_cls: type[Enum], v: Any) -> Any:
-    """Return the member of ``enum_cls`` whose value is ``v``, or ``v`` when none is."""
-    if isinstance(v, enum_cls):
+def _literal_reader(annotation: Any) -> Callable[..., Any] | None:
+    """Return the reader that turns text or an Enum value into a choice of a ``Literal``.
+
+    ``annotation`` is the resolved type of a ``choices`` field, with or without
+    ``| None``. Returns ``None`` for any other annotation, for choices of mixed
+    types, and for a type that needs no reader here, such as ``str`` or ``time``.
+    """
+    tp = _split_optional(annotation)[0]
+    if get_origin(tp) is not Literal:
+        return None
+    # The exact type, because a ``datetime`` is also a ``date``.
+    choice_types = {type(choice) for choice in get_args(tp)}
+    return _choice_reader(choice_types.pop()) if len(choice_types) == 1 else None
+
+
+def _choice_reader(choice_type: type) -> Callable[..., Any] | None:
+    if _is_enum_class(choice_type):
+        return functools.partial(_enum_member, choice_type, TypeAdapter(choice_type))
+    return _CHOICE_READERS.get(choice_type)
+
+
+def _read_text(adapter: TypeAdapter[Any], v: Any) -> Any:
+    """Return the value that the text ``v`` spells, or ``v`` when it is no such text."""
+    if not isinstance(v, str):
         return v
+    try:
+        return adapter.validate_python(v)
+    except PydanticValidationError:
+        return v
+
+
+def _read_text_unless_strict(
+    adapter: TypeAdapter[Any], v: Any, info: ValidationInfo
+) -> Any:
+    """Return what :func:`_read_text` returns, or ``v`` when the model is strict."""
+    return v if _is_strict(info) else _read_text(adapter, v)
+
+
+def _is_strict(info: ValidationInfo) -> bool:
+    return bool(info.config and info.config.get("strict"))
+
+
+def _enum_member(
+    enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any, info: ValidationInfo
+) -> Any:
+    """Return the member of ``enum_cls`` that ``v`` gives, or ``v`` when it gives none.
+
+    ``v`` is a member, a member's value, or, unless the model is strict, the text
+    of a value when ``enum_cls`` subclasses ``int``. ``None`` gives no member.
+    """
+    # An optional field holds ``None``. ``enum_cls(None)`` would call the Enum's
+    # ``_missing_``, which can return a member in its place.
+    if v is None or isinstance(v, enum_cls):
+        return v
+    # ``enum_cls("1")`` would call ``_missing_`` before anything parses the text.
+    if isinstance(v, str) and not _is_strict(info):
+        return _read_text(adapter, v)
+    # A strict model also reads a member's value, because a store returns the value.
     try:
         return enum_cls(v)
     except ValueError:
         return v
-
-
-def _uuid_from_text(v: Any) -> Any:
-    """Return the ``UUID`` that ``v`` spells, or ``v`` when it is no UUID text."""
-    if isinstance(v, str):
-        try:
-            return UUID(v)
-        except ValueError:
-            return v
-    return v
 
 
 def _base64_reader(python_type: Any) -> Callable[[Any], Any] | None:
@@ -5237,6 +5284,25 @@ def _decode_base64(v: Any) -> Any:
         raise PydanticCustomError(
             "base64_decode", "Base64 decoding error: '{error}'", {"error": str(exc)}
         ) from exc
+
+
+# A ``time`` field reads its text with ``read_naive_time``.
+_CHOICE_READERS: dict[type, Callable[..., Any]] = {
+    int: functools.partial(_read_text_unless_strict, TypeAdapter(int)),
+    float: functools.partial(_read_text_unless_strict, TypeAdapter(float)),
+    bool: functools.partial(_read_text_unless_strict, TypeAdapter(bool)),
+    _dt.date: functools.partial(_read_text_unless_strict, TypeAdapter(_dt.date)),
+    _dt.timedelta: functools.partial(
+        _read_text_unless_strict, TypeAdapter(_dt.timedelta)
+    ),
+    decimal.Decimal: functools.partial(
+        _read_text_unless_strict, TypeAdapter(decimal.Decimal)
+    ),
+    _dt.datetime: _parse_utc_datetime,
+    # A strict model also reads UUID text, because a store returns the text.
+    UUID: functools.partial(_read_text, TypeAdapter(UUID)),
+    bytes: _decode_base64,
+}
 
 
 def _read_isoformat(v: Any) -> Any:

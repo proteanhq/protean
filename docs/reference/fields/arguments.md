@@ -293,6 +293,25 @@ The check also runs on the field functions and on a field function passed as
 [`Status`](./simple-fields.md#status), which takes the values of its Enum of any
 type.
 
+A field with `choices` reads the same text as the field without them, except in
+the items of a `List()`. The field compares the parsed value with each choice
+and holds the choice that is equal:
+
+```python
+# fragment
+class Ticket(Aggregate):
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+```
+
+`Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and
+text of a value outside the choices, raises `ValidationError`. A number for a
+`time`, `date`, `datetime` or `timedelta` field with `choices` also raises
+`ValidationError`.
+
+A `List()` field raises `ValidationError` for the text of an item when its
+`content_type` is an `Integer`, `Float`, `Boolean`, `Date` or `Decimal` field
+function with `choices`, such as `List(content_type=Date(choices=[...]))`.
+
 `field()` refuses three more forms of `choices` with `IncorrectUsageError`:
 
 - **An `Enum` class:** annotate the field with the Enum instead, as in

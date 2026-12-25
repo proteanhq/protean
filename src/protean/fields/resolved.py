@@ -809,7 +809,7 @@ def identity_value(id_field_obj: Any, value: Any) -> Any:
         if getattr(id_field_obj, "_auto_generated", False):
             return _to_identity_form(value)
         python_type = _without_optional(getattr(id_field_obj, "_python_type", None))
-        if python_type is uuid.UUID:
+        if python_type is uuid.UUID or _is_uuid_literal(python_type):
             if isinstance(value, uuid.UUID):
                 return value
             if not isinstance(value, str):
@@ -827,6 +827,13 @@ def identity_value(id_field_obj: Any, value: Any) -> Any:
     ):
         return str(value)
     return value
+
+
+def _is_uuid_literal(python_type: Any) -> bool:
+    """Return whether ``python_type`` is the ``Literal`` of a ``uuid.UUID`` field with ``choices``."""
+    return typing.get_origin(python_type) is typing.Literal and all(
+        isinstance(choice, uuid.UUID) for choice in typing.get_args(python_type)
+    )
 
 
 def holds_one_uuid(field_obj: Any) -> bool:

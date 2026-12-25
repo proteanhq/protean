@@ -48,6 +48,7 @@ from protean.fields.spec import (
     _FieldDeclaration,
     _isoformat_reader,
     _item_floor,
+    _literal_reader,
     adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
@@ -914,10 +915,11 @@ def _project_resolved_field(
     # The copy class builds no field spec, so it takes the source's
     # ``min_length``, the item floor of a mixin field and the text and time
     # readers here. Without the text readers, the base64 text of the source's
-    # ``to_dict()`` reads as UTF-8 bytes, and Pydantic refuses datetime text with
-    # seconds in the offset. The copy takes the time reader only from a source
-    # that has it, because a bare annotation on a plain mixin accepts an aware
-    # ``time``.
+    # ``to_dict()`` reads as UTF-8 bytes, Pydantic refuses datetime text with
+    # seconds in the offset, and the ``Literal`` of a ``choices`` field refuses
+    # the text of a choice, and the value of a member whose Enum subclasses neither
+    # ``int`` nor ``str``. The copy takes the time reader only from a source that
+    # has it, because a bare annotation on a plain mixin accepts an aware ``time``.
     metadata: list[Any] = []
     if item_floor := _item_floor(finfo):
         metadata.append(item_floor)
@@ -927,6 +929,12 @@ def _project_resolved_field(
         metadata.append(BeforeValidator(base64_reader))
     if isoformat_reader := _isoformat_reader(finfo.annotation):
         metadata.append(BeforeValidator(isoformat_reader))
+    # The source's ``Status`` field has no such reader. The ``datetime`` reader
+    # would make a naive value UTC-aware, and it would match no naive choice.
+    if value.field_kind != "status" and (
+        literal_reader := _literal_reader(finfo.annotation)
+    ):
+        metadata.append(BeforeValidator(literal_reader))
     if time_validator := naive_time_validator(finfo):
         metadata.append(time_validator)
     annotations[key] = (

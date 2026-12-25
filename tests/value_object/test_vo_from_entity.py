@@ -1,9 +1,13 @@
-from datetime import UTC, datetime
+import json
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from enum import Enum
+from uuid import UUID
 
 import pytest
 
 from protean import Aggregate, Command, Entity, ValueObject, value_object_from_entity
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     DateTime,
     Float,
@@ -12,8 +16,10 @@ from protean.fields import (
     Identifier,
     Integer,
     List,
+    Status,
     String,
     ValueObjectFromEntity,
+    field,
 )
 from protean.fields import ValueObject as ValueObjectField
 
@@ -489,3 +495,114 @@ class TestFactEventRefactoring:
 
         finfo = fact_cls.model_fields["ordered_at"]
         assert finfo.default_factory is not None
+
+
+class Color(Enum):
+    RED = "red"
+    GREEN = "green"
+    BLUE = "blue"
+
+
+class Season(Enum):
+    SPRING = datetime(2024, 3, 1)
+    AUTUMN = datetime(2024, 9, 1)
+
+
+class Room(Entity):
+    opens: time = field(choices=[time(9), time(11)])
+    day: date = field(choices=[date(2024, 5, 1), date(2024, 6, 1)])
+    length: timedelta = field(choices=[timedelta(hours=1), timedelta(hours=2)])
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+    starts_at: datetime = field(
+        choices=[datetime(2024, 6, 1, 9, tzinfo=UTC), datetime(2024, 6, 1, tzinfo=UTC)]
+    )
+    code: UUID = field(choices=[UUID(int=1), UUID(int=2)])
+    seal: bytes = field(choices=[b"\x00\xff", b"wax"])
+    color: Color = field(choices=[Color.RED, Color.BLUE])
+    badge: UUID | None = field(choices=[UUID(int=3), UUID(int=4)], unique=True)
+
+
+ROOM = {
+    "opens": time(11),
+    "day": date(2024, 6, 1),
+    "length": timedelta(hours=2),
+    "price": Decimal("2.00"),
+    "starts_at": datetime(2024, 6, 1, 9, tzinfo=UTC),
+    "code": UUID(int=2),
+    "seal": b"\x00\xff",
+    "color": Color.BLUE,
+    "badge": UUID(int=4),
+}
+
+
+class TestFieldsWithChoices:
+    @pytest.fixture(autouse=True)
+    def room(self, test_domain):
+        class Building(Aggregate):
+            name: String()
+
+        test_domain.register(Building)
+        test_domain.register(Room, part_of=Building)
+        test_domain.init(traverse=False)
+        return Room(**ROOM)
+
+    @pytest.mark.parametrize("name", ROOM)
+    def test_each_field_reads_the_text_of_the_entity(self, room, name):
+        room_vo = value_object_from_entity(Room, exclude={"id"})
+        payload = json.loads(json.dumps(room.to_dict()))
+
+        # Only the field under test carries text, so each type fails alone.
+        vo = room_vo(**{**ROOM, name: payload[name]})
+
+        assert getattr(vo, name) == ROOM[name]
+        assert type(getattr(vo, name)) is type(ROOM[name])
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [
+            ("opens", "10:00:00"),
+            ("day", "2024-07-01"),
+            ("length", "PT3H"),
+            ("price", "3.00"),
+            ("starts_at", "2024-06-02T00:00:00+00:00"),
+            ("code", "00000000-0000-0000-0000-000000000009"),
+            ("seal", "aW5r"),
+            ("color", "green"),
+            ("badge", "00000000-0000-0000-0000-000000000009"),
+        ],
+    )
+    def test_text_outside_the_choices_raises_on_the_field(self, name, text):
+        room_vo = value_object_from_entity(Room, exclude={"id"})
+
+        with pytest.raises(ValidationError) as exc:
+            room_vo(**{**ROOM, name: text})
+
+        assert list(exc.value.messages) == [name]
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("2024-06-01T09:00:00", datetime(2024, 6, 1, 9, tzinfo=UTC)),
+            ("2024-06-01T14:53:28+05:53:28", datetime(2024, 6, 1, 9, tzinfo=UTC)),
+        ],
+        ids=["no-offset", "seconds-in-the-offset"],
+    )
+    def test_a_datetime_reads_the_same_text_as_on_the_entity(self, text, expected):
+        room_vo = value_object_from_entity(Room, exclude={"id"})
+
+        for element_cls in (Room, room_vo):
+            starts_at = element_cls(**{**ROOM, "starts_at": text}).starts_at
+
+            assert starts_at == expected
+            assert starts_at.utcoffset() == timedelta(0)
+
+    def test_a_status_over_naive_datetimes_keeps_its_value(self, test_domain):
+        class Planting(Aggregate):
+            season = Status(Season)
+
+        test_domain.register(Planting)
+        test_domain.init(traverse=False)
+        planting_vo = value_object_from_entity(Planting, exclude={"id"})
+
+        assert Planting(season=Season.SPRING.value).season == datetime(2024, 3, 1)
+        assert planting_vo(season=Season.SPRING.value).season == datetime(2024, 3, 1)

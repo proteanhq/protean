@@ -1,8 +1,13 @@
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from enum import Enum
+from uuid import UUID
+
 import pytest
 
-from protean import Aggregate, Event
+from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
+from protean.fields import HasMany, Identifier, String, field
 
 
 class User(Aggregate, fact_events=True):
@@ -146,3 +151,66 @@ def test_an_instance_with_fact_events_saves_twice_in_one_unit_of_work(test_domai
         repo.add(loaded)
 
     assert _joined_positions(test_domain, member) == [0, 1]
+
+
+class Color(Enum):
+    RED = "red"
+    GREEN = "green"
+    BLUE = "blue"
+
+
+class Closure(Entity):
+    day: date = field(choices=[date(2024, 5, 1), date(2024, 6, 1)])
+
+
+class Venue(Aggregate, fact_events=True):
+    opens: time = field(choices=[time(9), time(11)])
+    day: date = field(choices=[date(2024, 5, 1), date(2024, 6, 1)])
+    length: timedelta = field(choices=[timedelta(hours=1), timedelta(hours=2)])
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+    starts_at: datetime = field(
+        choices=[datetime(2024, 6, 1, 9, tzinfo=UTC), datetime(2024, 6, 1, tzinfo=UTC)]
+    )
+    code: UUID = field(choices=[UUID(int=1), UUID(int=2)])
+    seal: bytes = field(choices=[b"\x00\xff", b"wax"])
+    color: Color = field(choices=[Color.RED, Color.BLUE])
+    closures = HasMany(Closure)
+
+
+VENUE = {
+    "opens": time(11),
+    "day": date(2024, 6, 1),
+    "length": timedelta(hours=2),
+    "price": Decimal("2.00"),
+    "starts_at": datetime(2024, 6, 1, 9, tzinfo=UTC),
+    "code": UUID(int=2),
+    "seal": b"\x00\xff",
+    "color": Color.BLUE,
+}
+
+
+@pytest.fixture
+def venue_fact(test_domain):
+    test_domain.register(Venue)
+    test_domain.register(Closure, part_of=Venue)
+    test_domain.init(traverse=False)
+
+    venue = Venue(**VENUE)
+    venue.add_closures(Closure(day=date(2024, 6, 1)))
+    test_domain.repository_for(Venue).add(venue)
+
+    [message] = test_domain.event_store.read(f"test::venue-fact-{venue.id}")
+    return message.to_domain_object()
+
+
+def test_a_fact_event_holds_the_choices_of_the_saved_aggregate(venue_fact):
+    held = {name: getattr(venue_fact, name) for name in VENUE}
+
+    assert held == VENUE
+    assert str(held["price"]) == "2.00"
+
+
+def test_a_fact_event_holds_the_choices_of_a_child_entity(venue_fact):
+    [closure] = venue_fact.closures
+
+    assert closure.day == date(2024, 6, 1)
