@@ -281,12 +281,16 @@ def initialized(domain: Domain) -> Generator[Domain, None, None]:
             "brokers": {broker["provider"] for broker in config["brokers"].values()},
             "event_store": {config["event_store"]["provider"]},
         }
-        assert providers == {
+        # An explicit raise keeps the guard under `python -O`, which strips asserts.
+        if providers != {
             "databases": {"memory"},
             "caches": {"memory"},
             "brokers": {"inline"},
             "event_store": {"memory"},
-        }, f"the config names a provider that is not in memory: {providers}"
+        }:
+            raise AssertionError(
+                f"the config names a provider that is not in memory: {providers}"
+            )
         domain.init(traverse=False)
         with domain.domain_context():
             yield domain
