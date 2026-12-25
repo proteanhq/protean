@@ -163,8 +163,21 @@ class TestDomainCall:
 
     def test_unsettled_root_path_takes_the_file(self, tmp_path):
         """A domain with an unsettled ``root_path`` owns no folder."""
-        root = project(tmp_path, "order.py", "domain_options.py", config=UUID)
+        root = project(tmp_path, "order.py", "domain_root_path.py", config=UUID)
         assert _annotation(outcome(root / "order.py", root)) == "uuid.UUID"
+
+    @pytest.mark.parametrize("module", ["domain_options.py", "domain_all_arguments.py"])
+    def test_unpacked_arguments_may_hold_the_config(self, tmp_path, module):
+        root = project(tmp_path, "order.py", module, config=UUID)
+        _assert_unreadable(outcome(root / "order.py", root))
+
+    @pytest.mark.parametrize(
+        "module", ["domain_none_options.py", "domain_positional_options.py"]
+    )
+    def test_stated_config_beside_options(self, tmp_path, module):
+        """``**options`` cannot hold a second ``config``."""
+        root = project(tmp_path, "order.py", module, config=INTEGER)
+        assert _annotation(outcome(root / "order.py", root)) == "int"
 
     def test_strategy_from_the_dict(self, tmp_path):
         root = project(tmp_path, "order.py", "domain_strategy.py", config=UUID)

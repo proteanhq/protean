@@ -300,8 +300,9 @@ holds them. When no domain's folder holds a module, the command compares the
 config file with the `config=` of each such domain at or above the module. It
 skips a domain when a folder that `domain.init()` does not read, or a folder with
 its own config file, lies between the domain file and the module. The command
-leaves the identifiers unchanged when the identity settings differ. It does not
-see a `config` that `**options` holds.
+leaves the identifiers unchanged when the identity settings differ, or when
+`*args` or `**options` may hold the `config` of such a domain. A `config=` stated
+beside `**options` is the one the command compares.
 
 When `<path>` is one file and no `pyproject.toml` sits at or above it, the command
 reads a domain file only from the folder of `<path>` and the folders below. To use
@@ -319,7 +320,8 @@ before it writes a file.
 - The command cannot read the identity settings. `config=` is not a dictionary
   with literal identity values, the config file is not valid, a value is not one
   Protean defines, or the domains of one folder disagree. A domain that owns no
-  folder passes a `config=` whose identity settings differ from the config file.
+  folder passes a `config=` whose identity settings differ from the config file,
+  or unpacks `*args` or `**options` that may hold a `config`.
 - `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`,
   or `field(identifier=True, default_factory=...)` for an identifier.
 - `identity_strategy` or `identity_type` on the call is not a string literal equal

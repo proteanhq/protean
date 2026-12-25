@@ -34,7 +34,7 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
     cannot read, a value Protean does not define, or domains that share a folder
     and disagree. A file outside every domain folder also gets ``None`` when one of
     its ``unowned_domains`` passes a ``config=`` whose identity settings differ from
-    the config file.
+    the config file, or unpacks arguments that may hold a ``config``.
 
     Raises:
         ConfigurationError: An identity value names an unset environment
@@ -46,7 +46,7 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
         passed = {
             _domain_settings(project, info)
             for info in project.unowned_domains(file)
-            if _config_argument(info.call) is not None
+            if _config_unsettled(info.call) or _config_argument(info.call) is not None
         }
         return settings if passed <= {settings} else None
     found = {_domain_settings(project, info) for info in domains}
@@ -55,13 +55,24 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
 
 def _domain_settings(project: Project, info: DomainInfo) -> IdentitySettings | None:
     call = info.call
-    if any(isinstance(argument, ast.Starred) for argument in call.args):
+    if _config_unsettled(call):
         return None
     config = _config_argument(call)
     if config is None:
         return _from_file(project, info.folder)
     values = _literal_config(config, os.environ.get("PROTEAN_ENV") or None)
     return _settings(Config2._normalize_config(values)) if values is not None else None
+
+
+def _config_unsettled(call: ast.Call) -> bool:
+    """Return whether ``call`` unpacks arguments that may hold ``config``."""
+    if any(isinstance(argument, ast.Starred) for argument in call.args):
+        return True
+    # Python refuses a second ``config``, so ``**options`` cannot replace a stated one.
+    stated = len(call.args) > _CONFIG_POSITION or any(
+        keyword.arg == "config" for keyword in call.keywords
+    )
+    return not stated and any(keyword.arg is None for keyword in call.keywords)
 
 
 def _config_argument(call: ast.Call) -> ast.expr | None:
