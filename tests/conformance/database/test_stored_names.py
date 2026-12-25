@@ -6,7 +6,15 @@ import warnings
 import pytest
 import sqlalchemy as sa
 
-from protean import Aggregate, DatabaseModel, Entity, F, Index, ValueObject
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Entity,
+    F,
+    Index,
+    ValueObject,
+    invariant,
+)
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, Integer, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
@@ -36,6 +44,34 @@ SHIPMENT_RENAMES = {
     "cap": "max_retries",
     "ship_city": "town",
 }
+
+
+class Zone(ValueObject):
+    street: String(max_length=50, required=True)
+    kind: String(max_length=20, default="home")
+
+
+class Spare(ValueObject):
+    city: String(max_length=50)
+    kind: String(max_length=20)
+
+
+class Kiosk(Aggregate):
+    status: String(max_length=20, default="ready")
+    tax: Integer(default=0)
+    zone: ValueObjectField(Zone)
+    spare: ValueObjectField(Spare)
+
+    @invariant.post
+    def closed_kiosk_pays_no_tax(self):
+        if self.status == "closed" and self.tax:
+            raise ValidationError({"tax": ["is not zero"]})
+
+
+class Locker(Aggregate, indexes=[Index("rank", unique=True)]):
+    code: String(identifier=True, max_length=20)
+    status: String(max_length=20, default="ready")
+    rank: Integer(default=0)
 
 
 class Order(Aggregate):
@@ -77,6 +113,11 @@ class Basket(Aggregate):
 
 class BasketLine(Entity, part_of=Basket):
     sku: String(max_length=50)
+
+
+class Note(Aggregate):
+    text: String(max_length=50)
+    basket = Reference(Basket)
 
 
 class Employer(Aggregate):
@@ -256,6 +297,28 @@ class TestRenamedFields:
         assert dao.get("ann").name == "Ann"
         assert dao.count(Q()) == 3
 
+    @pytest.mark.parametrize(
+        ("order_by", "left"),
+        [("-name", ["Ann", "Bob"]), ("ship__city", ["Ann", "Cid"])],
+    )
+    def test_delete_top_sorts_by_a_renamed_field_and_by_a_path(
+        self, dao, order_by, left
+    ):
+        # A row with no city sorts first on some databases, so it is left out.
+        criteria = Q(name__in=["Ann", "Bob"]) if order_by == "ship__city" else Q()
+
+        assert dao.delete_top(criteria, limit=1, order_by=order_by) == 1
+
+        assert _names(dao.query.order_by("name").all()) == left
+
+    @pytest.mark.parametrize("limit", [0, 10])
+    def test_delete_top_refuses_a_stored_name_at_any_limit(self, dao, limit):
+        for criteria, order_by in ((Q(full_name="Ann"), None), (Q(), "full_name")):
+            with pytest.raises(KeyError, match="takes the domain name: `name`"):
+                dao.delete_top(criteria, limit=limit, order_by=order_by)
+
+        assert dao.count(Q()) == 3
+
     def test_f_compares_with_a_renamed_field(self, test_domain, dao):
         database_type = provider_adapter(test_domain, "default").database_type
         query = dao.query.filter(retries__lt=F("cap")).order_by("name")
@@ -326,8 +389,72 @@ class TestClaim:
         # The row "dan" is earlier in the group "Ann", and this claim leaves it out.
         assert [row.id for row in claimed] == ["bob"]
 
+    def test_a_claim_of_two_paths_into_one_value_object_sets_both(self, dao):
+        claimed = dao.claim(
+            Q(name="Ann"), {"ship__city": "Delhi", "ship__street": "9 New St"}, limit=1
+        )
+
+        moved = Address(street="9 New St", city="Delhi")
+        assert [row.ship for row in claimed] == [moved]
+        assert dao.get("ann").ship == moved
+
+    def test_a_hold_back_groups_by_a_path(self, dao):
+        dao.create(id="dan", name="Dan", retries=0, cap=3, ship=Address(city="Pune"))
+        hold_back = HoldBack(
+            group_by=("ship__city",),
+            applies=Q(ship__city__isnull=False),
+            holds=Q(status__in=["ready", "claimed"]),
+            order=("retries", "id"),
+            lane_of=lambda row: 0,
+        )
+
+        claimed = dao.claim(
+            Q(status="ready", id__in=["ann", "bob"]),
+            {"status": "claimed"},
+            limit=10,
+            order_by="name",
+            hold_back=hold_back,
+        )
+
+        # The row "dan" is earlier in the group "Pune", and this claim leaves it out.
+        assert [row.id for row in claimed] == ["bob"]
+
     @pytest.mark.parametrize("status", ["ready", "absent"])
-    def test_a_stored_name_raises_with_and_without_a_matching_row(self, dao, status):
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"group_by": ("state_col",)},
+            {"applies": Q(state_col="ready")},
+            {"holds": Q(state_col="ready")},
+            {"order": ("state_col",)},
+            {"lanes": (Q(state_col="ready"),)},
+        ],
+        ids=lambda changes: next(iter(changes)),
+    )
+    def test_a_stored_name_in_a_hold_back_raises(self, dao, status, changes):
+        parts = {
+            "group_by": ("name",),
+            "applies": Q(name__isnull=False),
+            "holds": Q(status="ready"),
+            "order": ("retries",),
+            "lane_of": lambda row: 0,
+        }
+
+        with pytest.raises(KeyError, match="takes the domain name: `status`"):
+            dao.claim(
+                Q(status=status),
+                {"status": "claimed"},
+                limit=10,
+                hold_back=HoldBack(**{**parts, **changes}),
+            )
+
+        assert dao.count(Q(status="ready")) == 3
+
+    @pytest.mark.parametrize("limit", [0, 10])
+    @pytest.mark.parametrize("status", ["ready", "absent"])
+    def test_a_stored_name_raises_with_and_without_a_matching_row(
+        self, dao, status, limit
+    ):
         ready = Q(status=status)
         for criteria, values, order_by in (
             (Q(state_col=status), {"status": "claimed"}, "status"),
@@ -335,9 +462,132 @@ class TestClaim:
             (ready, {"status": "claimed"}, "state_col"),
         ):
             with pytest.raises(KeyError, match="takes the domain name: `status`"):
-                dao.claim(criteria, values, limit=10, order_by=order_by)
+                dao.claim(criteria, values, limit=limit, order_by=order_by)
 
         assert dao.count(Q(status="ready")) == 3
+
+
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.ORDERING,
+)
+class TestClaimedState:
+    """A claim returns what a later load gives, and a refused claim changes no row."""
+
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        for element in (Kiosk, Zone, Spare):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    @pytest.fixture
+    def kiosks(self, test_domain, db):
+        dao = test_domain.repository_for(Kiosk)._dao
+        dao.create(id="k1", tax=5)
+        return dao
+
+    def test_an_attribute_the_claim_leaves_out_of_an_unset_value_object_is_none(
+        self, kiosks
+    ):
+        (claimed,) = kiosks.claim(Q(id="k1"), {"spare__city": "Pune"}, limit=1)
+
+        assert claimed.spare == Spare(city="Pune", kind=None)
+        assert kiosks.get("k1").spare == claimed.spare
+
+    @pytest.mark.parametrize(
+        ("values", "errors"),
+        [
+            (
+                {"zone__kind": "work"},
+                {"zone.street": ["Input should be a valid string"]},
+            ),
+            # A load refuses ``None`` for an attribute with a default too.
+            (
+                {"zone__street": "1 Main St"},
+                {"zone.kind": ["Input should be a valid string"]},
+            ),
+            ({"status": "closed"}, {"tax": ["is not zero"]}),
+        ],
+        ids=["required attribute", "attribute with a default", "invariant"],
+    )
+    def test_a_refused_claim_raises_and_leaves_the_row(self, kiosks, values, errors):
+        with pytest.raises(ValidationError) as err:
+            kiosks.claim(Q(id="k1"), values, limit=1)
+
+        assert err.value.messages == errors
+        stored = kiosks.get("k1")
+        assert (stored.status, stored.zone, stored._version) == ("ready", None, -1)
+
+    def test_a_claim_of_two_fields_checks_the_invariant_once_both_are_set(self, kiosks):
+        (claimed,) = kiosks.claim(Q(id="k1"), {"status": "closed", "tax": 0}, limit=1)
+
+        assert (claimed.status, claimed.tax) == ("closed", 0)
+        assert kiosks.get("k1").status == "closed"
+
+    def test_a_claimed_entity_saves(self, test_domain, kiosks):
+        (claimed,) = kiosks.claim(Q(id="k1"), {"tax": 7}, limit=1)
+        claimed.tax = 8
+        test_domain.repository_for(Kiosk).add(claimed)
+
+        assert kiosks.get("k1").tax == 8
+
+
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.ORDERING,
+)
+class TestRenamedIdentifier:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        _register_renamed(test_domain, Locker, {"code": "locker_ref"})
+
+    @pytest.fixture
+    def lockers(self, test_domain, db):
+        dao = test_domain.repository_for(Locker)._dao
+        for rank, code in enumerate(("a1", "b2", "c3")):
+            dao.create(code=code, rank=rank)
+        return dao
+
+    @staticmethod
+    def _codes(lockers):
+        return [row.code for row in lockers.query.order_by("rank").all().items]
+
+    def test_the_model_stores_the_identifier_under_its_new_name(self, lockers):
+        assert lockers.database_model_cls.stored_names()["code"] == "locker_ref"
+        assert self._codes(lockers) == ["a1", "b2", "c3"]
+
+    def test_get_and_update(self, test_domain, lockers):
+        locker = lockers.get("b2")
+        locker.status = "broken"
+        test_domain.repository_for(Locker).add(locker)
+
+        assert lockers.get("b2").status == "broken"
+        assert lockers.get("a1").status == "ready"
+
+    def test_delete_top(self, lockers):
+        assert lockers.delete_top(Q(status="ready"), limit=2, order_by="rank") == 2
+
+        assert self._codes(lockers) == ["c3"]
+
+    def test_claim(self, lockers):
+        claimed = lockers.claim(
+            Q(status="ready"), {"status": "claimed"}, limit=2, order_by="rank"
+        )
+
+        assert [(row.code, row.status) for row in claimed] == [
+            ("a1", "claimed"),
+            ("b2", "claimed"),
+        ]
+        assert lockers.get("a1").status == "claimed"
+        assert lockers.get("c3").status == "ready"
+
+    def test_save_if_absent(self, lockers):
+        assert lockers.save_if_absent(Locker(code="d4", rank=0)) is None
+        assert lockers.save_if_absent(Locker(code="d4", rank=9)).code == "d4"
+
+        assert self._codes(lockers) == ["a1", "b2", "c3", "d4"]
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -347,7 +597,15 @@ class TestLinks:
         _register_renamed(test_domain, Order, {"label": "title"})
         _register_renamed(test_domain, OrderItem, {"order_id": "order_ref"})
         test_domain.register(Invoice)
-        for element in (InvoiceLine, Basket, BasketLine, Employer, Person, Job):
+        for element in (
+            InvoiceLine,
+            Basket,
+            BasketLine,
+            Note,
+            Employer,
+            Person,
+            Job,
+        ):
             test_domain.register(element)
         test_domain.init(traverse=False)
 
@@ -394,6 +652,18 @@ class TestLinks:
         lines = test_domain.repository_for(BasketLine)._dao
         (line,) = lines.query.filter(basket_ref="b2").all().items
         assert line.sku == "b"
+
+    def test_a_reference_reads_an_identifier_with_referenced_as(self, test_domain):
+        basket = Basket(code="b1")
+        test_domain.repository_for(Basket).add(basket)
+        repo = test_domain.repository_for(Note)
+        repo.add(Note(id="n1", text="fragile", basket=basket))
+
+        note = repo.get("n1")
+        assert note.basket_ref == "b1"
+        assert note.basket.code == "b1"
+        (found,) = repo.query.filter(basket_ref="b1").all().items
+        assert found.text == "fragile"
 
     def test_a_child_with_a_reference_to_another_class_keeps_its_parent_link(
         self, test_domain

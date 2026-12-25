@@ -30,6 +30,7 @@ from protean.utils.reflection import (
     attributes,
     declared_fields,
     id_field,
+    reference_fields,
     value_object_fields,
 )
 
@@ -468,6 +469,15 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
 
     ``_version`` has no entry.
     """
+    return dict(stored_name_pairs(part_of))
+
+
+def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
+    """Return the domain name and the stored names of each attribute ``part_of`` stores.
+
+    ``domain.init()`` refuses an element that gives two attributes one domain
+    name. ``_version`` has no pair.
+    """
     columns = {
         column.attribute_name: (
             f"{field_name}__{inner}",
@@ -478,7 +488,7 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
         for inner, column in stored_columns(field_obj).items()
         if column.attribute_name is not None
     }
-    entries: dict[str, _StoredName] = {}
+    pairs: list[tuple[str, _StoredName]] = []
     for attr_name, attr_obj in attributes(part_of).items():
         if attr_name == "_version":
             continue
@@ -488,7 +498,9 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
         elif isinstance(attr_obj, _ReferenceField):
             reference = attr_obj.reference
             field = reference.field_name or attr_name
-            if attr_obj.is_extra_link:
+            # With two links, the order of the parent's fields decides which
+            # one is the reference's own, so each goes by its own name.
+            if reference.extra_links:
                 key = default = attr_name
             else:
                 key = default = f"{field}_{reference.linked_attribute}"
@@ -496,8 +508,9 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
             key = default = field
         else:
             key = default = attr_name
-        entries[key] = _StoredName(attribute=attr_name, default=default, field=field)
-    return entries
+        names = _StoredName(attribute=attr_name, default=default, field=field)
+        pairs.append((key, names))
+    return pairs
 
 
 def renamed_stored_names(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
@@ -581,7 +594,7 @@ def _renames_by_key(
     Raises:
         IncorrectUsageError: A declared name matches neither, such as the name
             of a ``HasMany``, ``ValueObject`` or ``Reference`` field, or a
-            stored name is empty.
+            stored name is empty or starts with ``-``.
     """
     entries = _stored_name_entries(model_cls.meta_.part_of)
     aliases: dict[str, str] = {}
@@ -610,6 +623,14 @@ def _renames_by_key(
             f"Database Model `{model_cls.__name__}` renames `{empty[0]}` to an "
             f"empty name. Give `{empty[0]}` a stored name of at least one "
             f"character."
+        )
+    dashed = sorted(name for name, stored in declared.items() if stored[0] == "-")
+    if dashed:
+        raise IncorrectUsageError(
+            f"Database Model `{model_cls.__name__}` renames `{dashed[0]}` to "
+            f"`{declared[dashed[0]]}`. A leading `-` in a sort key means "
+            f"descending order, so give `{dashed[0]}` a stored name that starts "
+            f"with another character."
         )
     return {aliases[name]: stored for name, stored in declared.items()}
 
@@ -746,6 +767,35 @@ def _refuse_renames_without_database_type(model_cls: type[BaseDatabaseModel]) ->
             )
 
 
+def _refuse_replaced_link_renames(
+    model_cls: type[BaseDatabaseModel], renames: Mapping[str, str]
+) -> None:
+    """Refuse a rename of a link that ``domain.init()`` gave another domain name.
+
+    A child held by two fields of its parent has one link per field, and each
+    goes by its own name.
+
+    Raises:
+        IncorrectUsageError: A key of ``renames`` is no domain name any more.
+    """
+    part_of = model_cls.meta_.part_of
+    entries = _stored_name_entries(part_of)
+    for key, stored in sorted(renames.items()):
+        if key in entries:
+            continue
+        links = ", ".join(
+            f"`{link}`"
+            for reference in reference_fields(part_of).values()
+            for link, _ in cast(Any, reference).link_fields()
+        )
+        raise IncorrectUsageError(
+            f"Database Model `{model_cls.__name__}` renames `{key}` to "
+            f"`{stored}`, and `domain.init()` gave the links of "
+            f"`{part_of.__name__}` other names: {links}. Remove the rename, or "
+            f"name the link with `via` on the parent's field."
+        )
+
+
 def _check_rename_conflicts(
     model_cls: type[BaseDatabaseModel], renames: Mapping[str, str], version_name: str
 ) -> None:
@@ -758,6 +808,7 @@ def _check_rename_conflicts(
             field, already names a renamed attribute, or a stored name holds a
             second attribute or the version.
     """
+    _refuse_replaced_link_renames(model_cls, renames)
     part_of = model_cls.meta_.part_of
     entries = _stored_name_entries(part_of)
     stores_version = "_version" in attributes(part_of)

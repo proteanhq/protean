@@ -1,6 +1,7 @@
 import pytest
 
-from protean import Aggregate, DatabaseModel, Entity, F, ValueObject
+from protean import Aggregate, DatabaseModel, Entity, F, UnitOfWork, ValueObject
+from protean.exceptions import IncorrectUsageError
 from protean.fields import HasMany, Integer, Reference, String
 from protean.fields import ValueObject as ValueObjectField
 from protean.infra.name_translation import query_names
@@ -177,6 +178,48 @@ class TestParse:
 
         assert err.value.args[0] == message
 
+    @pytest.mark.parametrize(
+        ("key", "message"),
+        [
+            (
+                "name__in",
+                (
+                    "`name__in` on `Shipment` adds a lookup to `name`, and only a "
+                    "filter key takes a lookup. Use `name`"
+                ),
+            ),
+            (
+                "ship__city__in",
+                (
+                    "`ship__city__in` on `Shipment` adds a lookup to `ship__city`, and "
+                    "only a filter key takes a lookup. Use `ship__city`"
+                ),
+            ),
+            (
+                "ship__country",
+                (
+                    "`ship__country` names no attribute of the value object `ship` on "
+                    "`Shipment`. A query names an attribute by one of these paths: "
+                    "`ship__street`, `ship__city`, `ship__contains`"
+                ),
+            ),
+        ],
+    )
+    def test_a_name_outside_a_filter_key_takes_no_lookup(self, names, key, message):
+        for resolve in (names.resolve, names.parse_sort_key):
+            with pytest.raises(KeyError) as err:
+                resolve(key)
+            assert err.value.args[0] == message
+
+    def test_a_name_a_model_replaced_is_no_domain_name(self, names):
+        with pytest.raises(KeyError) as err:
+            names.parse("ship_city")
+
+        assert err.value.args[0] == (
+            "`ship_city` on `Shipment` is no domain name, and a query takes the "
+            "domain name: `ship__city`"
+        )
+
     def test_a_reference_names_its_link(self, names_of):
         names = names_of(Box)
 
@@ -212,6 +255,23 @@ class TestStoredCriteria:
     def test_an_f_target_refuses_a_stored_name(self, names):
         with pytest.raises(KeyError, match="takes the domain name: `cap`"):
             names.stored_criteria(Q(retries__lt=F("max_retries")))
+
+    @pytest.mark.parametrize("collection", [list, tuple, set, frozenset])
+    def test_an_f_inside_a_collection_is_refused(self, test_domain, names, collection):
+        criteria = Q(retries__in=collection([F("cap")]))
+        message = (
+            "The value of `retries__in` is a collection that holds `F('cap')`. An "
+            "`F` compares one field with another, so pass it as the whole value of "
+            "a lookup such as `gt`."
+        )
+
+        with pytest.raises(IncorrectUsageError) as err:
+            names.stored_criteria(criteria)
+        assert str(err.value) == message
+
+        with pytest.raises(IncorrectUsageError) as err:
+            test_domain.repository_for(Shipment).query.filter(criteria).all()
+        assert str(err.value) == message
 
     def test_a_name_is_translated_once(self, names_of):
         names = names_of(Swapped)
@@ -293,3 +353,16 @@ def test_update_all_sets_a_whole_value_object_only_through_its_paths(test_domain
 
     dao.update_all(Q(id="s1"), {"ship__city": "Delhi", "ship__street": None})
     assert dao.get("s1").ship == Address(city="Delhi")
+
+
+def test_a_portable_claim_changes_the_aggregate_the_unit_of_work_holds(test_domain):
+    repo = test_domain.repository_for(Shipment)
+    repo.add(Shipment(id="s1", name="Ann", ship=Address(street="1 Main", city="Pune")))
+
+    with UnitOfWork():
+        loaded = repo.get("s1")
+        repo._dao.claim(Q(id="s1"), {"name": "Bob", "ship__city": "Delhi"}, limit=1)
+
+        assert repo.get("s1") is loaded
+        assert loaded.name == "Bob"
+        assert loaded.ship == Address(street="1 Main", city="Delhi")

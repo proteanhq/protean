@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from uuid import UUID
 
 from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
+from protean.core.database_model import stored_name_pairs
 from protean.core.index import (
     refuse_unbounded_key_strings,
     refuse_unique_indexes_under_event_sourcing,
@@ -778,11 +779,12 @@ class DomainValidator:
             validate_order_by(record.cls)
 
     def _validate_stored_column_names(self) -> None:
-        """Reject a value object field that stores a column another field stores.
+        """Reject a stored column or a query name that two attributes share.
 
-        A value object field stores one column per field of the value object,
-        so its columns can take the name of another field's column. A
-        ``Reference`` and a declared field may share a column.
+        A stored name that starts with ``-`` is rejected too. A value object
+        field stores one column per field of the value object, so its columns
+        can take the name of another field's column. A ``Reference`` and a
+        declared field may share a column, which is then one attribute.
         """
         registry = self._domain.registry
         for element_type in (
@@ -792,6 +794,8 @@ class DomainValidator:
         ):
             for record in registry._elements[element_type].values():
                 _refuse_stored_column_clash(record.cls)
+                _refuse_query_name_clash(record.cls)
+                _refuse_dashed_stored_name(record.cls)
 
     def _validate_unique_type_names(self) -> None:
         self._domain._type_manager.validate_unique_type_names()
@@ -1136,3 +1140,36 @@ def _refuse_shared_column(
             f"`{column}`. Rename one of the fields, or change the "
             f"column name with `referenced_as`."
         )
+
+
+def _refuse_query_name_clash(element_cls: type) -> None:
+    """Raise when a query on ``element_cls`` would name two attributes by one name.
+
+    Raises:
+        IncorrectUsageError: Naming the query name and both fields.
+    """
+    owners: dict[str, str] = {}
+    for query_name, names in stored_name_pairs(element_cls):
+        other = owners.setdefault(query_name, names.field)
+        if other != names.field:
+            raise IncorrectUsageError(
+                f"Fields `{other}` and `{names.field}` of "
+                f"`{element_cls.__name__}` both take the query name "
+                f"`{query_name}`. Rename one of the fields."
+            )
+
+
+def _refuse_dashed_stored_name(element_cls: type) -> None:
+    """Raise when a stored name of ``element_cls`` starts with ``-``.
+
+    Raises:
+        IncorrectUsageError: Naming the stored name and the attribute.
+    """
+    for query_name, names in stored_name_pairs(element_cls):
+        if names.attribute.startswith("-"):
+            raise IncorrectUsageError(
+                f"`{query_name}` of `{element_cls.__name__}` stores under "
+                f"`{names.attribute}`. A leading `-` in a sort key means "
+                f"descending order, so give it a stored name that starts with "
+                f"another character."
+            )

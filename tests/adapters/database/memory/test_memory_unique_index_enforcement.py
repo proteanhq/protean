@@ -59,6 +59,12 @@ class AccountWithUniqueBalance(
     balance = ValueObjectField(Balance)
 
 
+class AccountWithUniqueCurrency(
+    Aggregate, indexes=[Index("balance__currency", unique=True)]
+):
+    balance: ValueObjectField(Balance)
+
+
 class AccountWithRawIndex(Aggregate, indexes=[Index("email", unique=True)]):
     email = String(max_length=100)
 
@@ -224,6 +230,26 @@ def test_composite_unique_index_over_value_object_attributes(test_domain):
 
     with pytest.raises(ValidationError):
         dao.save(AccountWithUniqueBalance(balance=Balance(currency="USD", amount=100)))
+
+
+def test_a_unique_index_over_one_path_names_the_path_in_its_message(test_domain):
+    test_domain.register(AccountWithUniqueCurrency)
+
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(AccountWithUniqueCurrency)
+
+    repo.add(AccountWithUniqueCurrency(balance=Balance(currency="USD", amount=1)))
+    with pytest.raises(ValidationError) as err:
+        repo.add(AccountWithUniqueCurrency(balance=Balance(currency="USD", amount=2)))
+
+    assert err.value.messages == {
+        "balance_currency": [
+            (
+                "AccountWithUniqueCurrency with (balance__currency) ('USD') is "
+                "already present."
+            )
+        ]
+    }
 
 
 def test_raw_index_is_skipped(test_domain):

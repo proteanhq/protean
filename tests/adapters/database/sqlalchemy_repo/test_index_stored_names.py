@@ -3,10 +3,19 @@
 import pytest
 import sqlalchemy as sa
 
-from protean import Aggregate, DatabaseModel, Domain, Entity, Index, Q, ValueObject
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Domain,
+    Entity,
+    F,
+    Index,
+    Q,
+    ValueObject,
+)
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, Reference, String, field
+from protean.fields import HasMany, Integer, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
 
 pytestmark = pytest.mark.no_test_domain
@@ -95,6 +104,25 @@ def test_include_and_where_name_the_column(shipping, renamed, column):
     assert f"WHERE {column} = 'Pune'" in where
 
 
+def test_an_f_in_where_names_its_column(shipping):
+    class Retry(
+        Aggregate, indexes=[Index("tries", where=Q(tries__lt=F("cap")), name="ix_due")]
+    ):
+        tries: Integer(default=0)
+        cap: Integer(default=0)
+
+    class RetryModel(DatabaseModel, part_of=Retry, database_type="postgresql"):
+        cap = sa.Column("max_tries")
+
+    shipping.register(Retry)
+    shipping.register(RetryModel)
+    shipping.init(traverse=False)
+
+    with shipping.domain_context():
+        (ddl,) = render_index_ddl(Retry, "postgresql")
+    assert ddl.endswith("WHERE tries < max_tries")
+
+
 class TestRefusedNames:
     @pytest.mark.parametrize(
         ("index", "message"),
@@ -104,6 +132,10 @@ class TestRefusedNames:
             (Index("ref"), "takes the domain name: `code`"),
             (
                 Index("code", include=("ship_city",)),
+                "takes the domain name: `ship__city`",
+            ),
+            (
+                Index("code", where=Q(code=F("ship_city"))),
                 "takes the domain name: `ship__city`",
             ),
             (

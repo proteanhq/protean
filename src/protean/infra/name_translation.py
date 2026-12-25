@@ -2,8 +2,8 @@
 
 A query names a field by its name, a link by ``<field>_<linked attribute>``,
 such as ``order_id``, and a value object's attribute by a path, such as
-``ship__city``. A second link to the same parent goes by its own name. A DAO
-class receives stored names only.
+``ship__city``. When a child holds two links to one parent, each goes by its own
+name. A DAO class receives stored names only.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from weakref import WeakKeyDictionary
 from protean.core.database_model import _stored_name_entries
 from protean.fields.association import _ReferenceField
 from protean.fields.embedded import _ShadowField
-from protean.utils.query import F, Q
+from protean.utils.query import F, Q, refuse_f_in_collection
 from protean.utils.reflection import (
     association_fields,
     attributes,
@@ -144,7 +144,7 @@ class QueryNames:
         """
         found = self.names.get(name)
         if found is None:
-            raise KeyError(self._refusal(name))
+            raise KeyError(self._refusal(name, takes_lookup=False))
         return found
 
     def parse(self, key: str) -> tuple[QueryName, str]:
@@ -211,6 +211,7 @@ class QueryNames:
 
         Raises:
             KeyError: A key or an ``F`` target names no stored attribute.
+            IncorrectUsageError: A value is a collection that holds an ``F``.
         """
         return map_leaves(criteria, self._stored_leaf)
 
@@ -231,6 +232,7 @@ class QueryNames:
 
     def _stored_leaf(self, key: str, value: Any) -> tuple[str, Any]:
         name, lookup_name = self.parse(key)
+        refuse_f_in_collection(key, value)
         if isinstance(value, F):
             value = F(self.stored_name(value.name))
         # An adapter splits the lookup off at the last ``__``, so a stored name
@@ -239,22 +241,22 @@ class QueryNames:
             return name.stored, value
         return f"{name.stored}__{lookup_name}", value
 
-    def _refusal(self, key: str) -> str:
-        """Return the message for a key that names no stored attribute."""
+    def _refusal(self, key: str, takes_lookup: bool = True) -> str:
+        """Return the message for a key that names no stored attribute.
+
+        ``takes_lookup`` is ``False`` for a name outside a filter key, such as
+        a sort key.
+        """
         on = f"on `{self.element_name}`"
         head = key.split("__")[0]
-        if head in self._paths:
-            paths = ", ".join(f"`{path}`" for path in self._paths[head])
-            if key == head:
-                return (
-                    f"`{head}` {on} is a value object, and a query names one of "
-                    f"its attributes: {paths}"
-                )
+        prefix = key.rpartition("__")[0]
+        if not takes_lookup and prefix in self.names:
             return (
-                f"`{key}` names no attribute of the value object `{head}` {on}. "
-                f"A query names an attribute by one of these paths, with at "
-                f"most one lookup after it: {paths}"
+                f"`{key}` {on} adds a lookup to `{prefix}`, and only a filter key "
+                f"takes a lookup. Use `{prefix}`"
             )
+        if head in self._paths:
+            return self._path_refusal(key, head, takes_lookup)
         if head in self._links:
             links = ", ".join(f"`{link}`" for link in self._links[head])
             return f"`{head}` {on} is a reference, and a query names its link: {links}"
@@ -263,16 +265,32 @@ class QueryNames:
                 f"`{head}` {on} is an association, and `{self.element_name}` stores "
                 f"no value for it. Query the associated entity by its link"
             )
-        for name in (key, key.rpartition("__")[0], head):
+        for name in (key, prefix, head):
             if name in self._replaced:
+                kind = "a stored name" if name in self.by_stored else "no domain name"
                 return (
-                    f"`{name}` {on} is a stored name, and a query takes the "
+                    f"`{name}` {on} is {kind}, and a query takes the "
                     f"domain name: `{self._replaced[name]}`"
                 )
         if head in self.names:
             return f"`{key}` {on} has more than one lookup after `{head}`"
         known = ", ".join(f"`{name}`" for name in sorted(self.names))
         return f"`{head}` is not a field {on}. A query can name: {known}"
+
+    def _path_refusal(self, key: str, field_name: str, takes_lookup: bool) -> str:
+        """Return the message for a key that starts with a value object field."""
+        on = f"on `{self.element_name}`"
+        paths = ", ".join(f"`{path}`" for path in self._paths[field_name])
+        if key == field_name:
+            return (
+                f"`{field_name}` {on} is a value object, and a query names one of "
+                f"its attributes: {paths}"
+            )
+        lookup = ", with at most one lookup after it" if takes_lookup else ""
+        return (
+            f"`{key}` names no attribute of the value object `{field_name}` {on}. "
+            f"A query names an attribute by one of these paths{lookup}: {paths}"
+        )
 
 
 def map_leaves(criteria: Q, change: Callable[[str, Any], tuple[str, Any]]) -> Q:

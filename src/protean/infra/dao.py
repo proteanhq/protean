@@ -10,11 +10,13 @@ from typing import TYPE_CHECKING, Any, cast, override
 
 from protean._deprecation import deprecated_from_registry
 from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean.core.database_model import value_object_from_columns
+from protean.core.entity import BaseEntity, _drop_stale_links
 from protean.core.projection import BaseProjection
 from protean.core.queryset import QuerySet, ResultSet
 from protean.exceptions import ConfigurationError
 from protean.fields.embedded import _ShadowField
+from protean.fields.tracked import bind
 from protean.infra import dao_read, dao_tracking, dao_write
 from protean.infra.name_translation import QueryName, QueryNames, query_names
 from protean.port.dao import (
@@ -29,7 +31,7 @@ from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects
 from protean.utils.globals import current_uow
 from protean.utils.query import Q
-from protean.utils.reflection import id_field
+from protean.utils.reflection import id_field, value_object_fields
 
 if TYPE_CHECKING:
     from protean.domain import Domain
@@ -104,34 +106,56 @@ def _earlier_than(
     return earlier
 
 
-def _apply_values(names: QueryNames, entity: Any, values: Mapping[str, Any]) -> None:
-    """Set each of ``values``, keyed by domain name, on ``entity``.
+def _claimed_copy(names: QueryNames, entity: Any, values: Mapping[str, Any]) -> Any:
+    """Return a new entity that holds what a load of ``entity``'s row gives after ``values`` is written.
 
-    The paths into one value object are set in one replacement of it, because
-    its invariants check each copy. An unset value object is built from the
-    paths.
+    ``values`` is keyed by domain name. ``entity`` stays unchanged.
+
+    Raises:
+        ValidationError: A field, a value object or an invariant refuses the
+            new state.
     """
-    paths: dict[str, dict[str, Any]] = {}
-    for key, value in values.items():
-        name = names.resolve(key)
-        if name.is_path:
-            field_name, inner_name = _path_parts(name)
-            paths.setdefault(field_name, {})[inner_name] = value
+
+    def value_of(name: QueryName) -> Any:
+        return values[name.key] if name.key in values else name.value_of(entity)
+
+    def read(path: str) -> Any:
+        return value_of(names.resolve(path))
+
+    loaded = {
+        name.python_name: value_of(name)
+        for name in names.names.values()
+        if not name.is_path
+    }
+    for field_name, field_obj in value_object_fields(type(entity)).items():
+        loaded[field_name] = value_object_from_columns(field_obj, read)
+    return type(entity)._rebuild_from_values(**loaded)
+
+
+def _apply_values(
+    names: QueryNames, entity: Any, copy: Any, values: Mapping[str, Any]
+) -> None:
+    """Give ``entity`` the fields of ``copy`` that ``values``, keyed by domain name, changes.
+
+    ``copy`` already passed every check, so this writes past the checks of an
+    assignment. PostgreSQL's native claim runs none of those checks either.
+    """
+    changed = dict.fromkeys(
+        cast(_ShadowField, name.field).owner.field_name
+        if name.is_path
+        else name.python_name
+        for name in map(names.resolve, values)
+    )
+    for field_name in changed:
+        before = entity.__dict__.get(field_name)
+        if field_name in copy.__dict__:
+            entity.__dict__[field_name] = bind(
+                copy.__dict__[field_name], entity, field_name
+            )
         else:
-            setattr(entity, name.python_name, value)
-    for field_name, changes in paths.items():
-        current = getattr(entity, field_name, None)
-        # The field builds the value object from a dict.
-        setattr(
-            entity,
-            field_name,
-            changes if current is None else current.replace(**changes),
-        )
-
-
-def _path_parts(name: QueryName) -> tuple[str, str]:
-    column = cast(_ShadowField, name.field)
-    return column.owner.field_name, cast(str, column.field_name)
+            entity.__dict__.pop(field_name, None)
+        _drop_stale_links(entity, field_name, before, entity.__dict__.get(field_name))
+    entity.state_.mark_changed()
 
 
 def _try_claim(
@@ -146,6 +170,10 @@ def _try_claim(
     On success, ``entity`` takes ``claim_fields``. On an aggregate, the claim
     also advances the row's ``_version`` by one, and ``entity`` carries the new
     version.
+
+    Raises:
+        ValidationError: The entity refuses the claimed state. The row and
+            ``entity`` stay unchanged.
     """
     # Re-assert the eligibility criteria in the update so a row claimed
     # by another worker between the read and this write is skipped.
@@ -155,10 +183,13 @@ def _try_claim(
     if versioned:
         guard &= Q(_version=entity._version)
         values = {**claim_fields, "_version": entity._version + 1}
+    # A refusal after the write would leave a row that no longer loads. The copy
+    # takes the stored form, which is what a load reads.
+    copy = _claimed_copy(dao.query_names, entity, dao.query._stored_form_values(values))
     # The portable claim already holds ``claim_lock()``, so the write must
     # not take it again: a custom adapter's lock need not be reentrant.
     if dao._update_all_unlocked(guard, values) > 0:
-        _apply_values(dao.query_names, entity, claim_fields)
+        _apply_values(dao.query_names, entity, copy, claim_fields)
         if versioned:
             # The next save of ``entity`` expects the claimed version.
             entity._version += 1
@@ -320,6 +351,10 @@ def portable_claim(
     trips. A claim with ``hold_back`` also counts the earlier rows of each
     grouped candidate. It may read more than one page of candidates. The claim
     runs inside the adapter's ``claim_lock()``.
+
+    Raises:
+        ValidationError: A row's entity refuses ``claim_fields``. That row is
+            unchanged, and the rows claimed before it stay claimed.
     """
     if limit <= 0:
         return []
@@ -688,10 +723,11 @@ class DAO:
         Raises:
             KeyError: A name in ``criteria``, ``claim_fields``, ``order_by`` or
                 ``hold_back`` is no domain name of a stored attribute.
+            ValidationError: A row's entity refuses ``claim_fields``, such as
+                a value object that misses a required attribute. That row is
+                unchanged. With the native claim no row is claimed. The
+                portable claim keeps the rows it claimed before.
         """
-        if limit <= 0:
-            return []
-
         names = self.query_names
         order = _order_keys(order_by)
         # Every name is checked before the claim reads a row, so a bad name
@@ -701,6 +737,9 @@ class DAO:
         for name in claim_fields:
             names.resolve(name)
         stored_hold_back = names.stored_hold_back(hold_back) if hold_back else None
+        if limit <= 0:
+            return []
+
         if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
             adapter = cast(NativeClaimPort, self._adapter)
             values = names.stored_values(self.query._stored_form_values(claim_fields))
@@ -715,7 +754,7 @@ class DAO:
                 )
         # The portable claim queries through this DAO, which translates again, so
         # it takes the domain names. It converts ``claim_fields`` when it
-        # writes them, and sets the unconverted values on the entities it returns.
+        # writes them.
         return portable_claim(self, criteria, claim_fields, limit, order, hold_back)
 
     def delete_top(
@@ -743,17 +782,23 @@ class DAO:
 
         Returns:
             The number of rows deleted, at most ``limit``.
+
+        Raises:
+            KeyError: A name in ``criteria`` or ``order_by`` is no domain name
+                of a stored attribute.
         """
+        # As in ``claim()``, a bad name raises when no row can be deleted too.
+        stored_criteria = self._stored_criteria(criteria)
+        stored_order = None
+        if order_by:
+            [stored_order] = self.query_names.stored_sort_keys([order_by])
         if limit <= 0:
             return 0
 
         if _uses_adapter_operation(self, DatabaseCapabilities.BOUNDED_DELETE):
             adapter = cast(BoundedDeletePort, self._adapter)
-            criteria = self._stored_criteria(criteria)
-            if order_by:
-                [order_by] = self.query_names.stored_sort_keys([order_by])
             with self._write_scope() as session:
-                return adapter.delete_top(session, criteria, limit, order_by)
+                return adapter.delete_top(session, stored_criteria, limit, stored_order)
         return portable_delete_top(self, criteria, limit, order_by)
 
     def get(self, identifier: Any) -> BaseEntity:

@@ -298,7 +298,7 @@ class Reference(FieldCacheMixin, Field):
                 owner
                 for owner in reversed(_loading_owners.get())
                 if isinstance(owner, self.to_cls)
-                and str(getattr(owner, self.linked_attribute, None)) == wanted
+                and str(getattr(owner, _id_field_name(owner), None)) == wanted
             ),
             None,
         )
@@ -334,16 +334,15 @@ class Reference(FieldCacheMixin, Field):
             id_fld = id_field(value)
             assert id_fld is not None
             assert id_fld.field_name is not None
-            if getattr(value, id_fld.field_name) is None:
+            id_value = getattr(value, id_fld.field_name)
+            if id_value is None:
                 raise ValueError(
                     "Target Object must be saved before being referenced",
                     self.field_name,
                 )
             else:
                 self._set_own_value(instance, value)
-                self._set_relation_value(
-                    instance, getattr(value, self.linked_attribute)
-                )
+                self._set_relation_value(instance, id_value)
         else:
             self._reset_values(instance)
 

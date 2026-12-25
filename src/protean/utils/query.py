@@ -7,6 +7,8 @@ import logging
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, override
 
+from protean.exceptions import IncorrectUsageError
+
 if TYPE_CHECKING:
     from protean.port.dao import LookupPort
 
@@ -174,6 +176,23 @@ class F:
     @override
     def __hash__(self) -> int:
         return hash(("F", self.name))
+
+
+def refuse_f_in_collection(key: str, value: Any) -> None:
+    """Raise when the value of the criterion ``key`` is a collection that holds an ``F``.
+
+    Raises:
+        IncorrectUsageError: Naming ``key`` and the field the ``F`` names.
+    """
+    if not isinstance(value, list | tuple | set | frozenset):
+        return
+    for item in value:
+        if isinstance(item, F):
+            raise IncorrectUsageError(
+                f"The value of `{key}` is a collection that holds `{item!r}`. "
+                "An `F` compares one field with another, so pass it as the "
+                "whole value of a lookup such as `gt`."
+            )
 
 
 class Node:

@@ -410,6 +410,7 @@ or `requires_any` marker. The main modules:
 | `test_bulk_operations.py` | `CRUD`, `FILTER`, `BULK_OPERATIONS`, `ORDERING`, `BOUNDED_DELETE`; `TRANSACTIONS` or `SIMULATED_TRANSACTIONS` for `update_all()` in a Unit of Work | `update_all()`, `delete_all()`, `delete_top()` |
 | `test_claim.py` | `TRANSACTIONS` or `SIMULATED_TRANSACTIONS`; `CRUD` for every test class; `FILTER` for the core claim tests; `TRANSACTIONS` for no-double-claim; `FILTERED_CLAIM_CANDIDATES` for paged hold-back reads; `NATIVE_CLAIM` for the dispatch to the DAO; `TRANSACTIONS` and `NATIVE_CLAIM` for hold-back under contention | `claim()` find-and-claim correctness and no-double-claim |
 | `test_persistence.py` | `CRUD`; `FILTER` for persistence through a repository; `OPTIMISTIC_LOCKING` for concurrent updates | End-to-end aggregate persistence |
+| `test_stored_names.py` | `CRUD`, `FILTER`; `ORDERING` for the query and claim tests | Queries, sorts, writes and claims on renamed fields, links and value object paths |
 | `test_value_objects.py` | `CRUD` | Value object embedding and retrieval |
 | `test_associations.py` | `CRUD` | HasOne, HasMany, Reference associations |
 | `test_complex_fields.py` | `CRUD` | List, Dict, and nested field types |

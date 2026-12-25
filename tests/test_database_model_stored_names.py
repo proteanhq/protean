@@ -172,7 +172,7 @@ class TestTheDefaultMap:
         assert WorkerModel.stored_names() == {
             "id": "id",
             "name": "name",
-            "person_id": "employer_id",
+            "employer_id": "employer_id",
             "lead_id": "lead_id",
             "backup_id": "backup_id",
         }
@@ -721,6 +721,35 @@ class TestRenameConflicts:
             "Give `name` a stored name of at least one character."
         )
 
+    @pytest.mark.parametrize(
+        "database_type, declared",
+        [
+            ("memory", "-full"),
+            ("elasticsearch", "-full"),
+            ("sqlite", sa.Column("-full")),
+        ],
+        ids=["memory", "search", "column"],
+    )
+    def test_a_stored_name_with_a_leading_dash_is_refused(
+        self, test_domain, database_type, declared
+    ):
+        CustomerModel = type(
+            "CustomerModel",
+            (DatabaseModel,),
+            {"name": declared},
+            part_of=Customer,
+            database_type=database_type,
+        )
+        test_domain.register(Customer)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(CustomerModel)
+        assert str(exc.value) == (
+            "Database Model `CustomerModel` renames `name` to `-full`. A leading "
+            "`-` in a sort key means descending order, so give `name` a stored name "
+            "that starts with another character."
+        )
+
 
 @pytest.mark.no_test_domain
 @pytest.mark.parametrize(
@@ -771,10 +800,12 @@ class TestRenamesOfAChildAreCheckedOnceItsLinksAreWired:
 
         with pytest.raises(IncorrectUsageError) as exc:
             fresh_domain.init(traverse=False)
-        message = str(exc.value)
-        assert "`person_id`" in message
-        assert "`person_ref`" in message
-        assert "`lead_id`" in message
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` renames `person_id` to `person_ref`, and "
+            "`domain.init()` gave the links of `Worker` other names: `lead_id`, "
+            "`backup_id`. Remove the rename, or name the link with `via` on the "
+            "parent's field."
+        )
 
     def test_a_rename_with_no_conflict_is_kept(
         self, fresh_domain, database_type, rename
@@ -786,7 +817,7 @@ class TestRenamesOfAChildAreCheckedOnceItsLinksAreWired:
         assert model.stored_names() == {
             "id": "id",
             "name": "full_name",
-            "person_id": "lead_id",
+            "lead_id": "lead_id",
             "backup_id": "backup_id",
         }
 

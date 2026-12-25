@@ -307,11 +307,11 @@ underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`,
 A query names a `Reference` field by its link, such as `order_id` for
 `order = Reference(Order)`.
 
-A query names the attributes of the domain. The names the database stores stay
-in the [database model](database-models.md#renaming-a-stored-column). A stored
-name, such as `destination_city` or a renamed column, raises `KeyError`, and
-the message gives the name to use. An unknown name and a whole value object
-raise `KeyError` too.
+A query names the attributes of the domain. A field's `referenced_as` option or
+the [database model](database-models.md#renaming-a-stored-column) sets a
+different name for the database. A stored name, such as `destination_city` or a
+renamed column, raises `KeyError`, and the message gives the name to use. An
+unknown name and a whole value object raise `KeyError` too.
 
 ### Comparing two fields with `F`
 

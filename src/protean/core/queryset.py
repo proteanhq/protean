@@ -22,7 +22,7 @@ from protean.fields.resolved import (
     whole_collection_value,
 )
 from protean.utils.globals import _find_uow
-from protean.utils.query import F, Q
+from protean.utils.query import F, Q, refuse_f_in_collection
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
@@ -434,7 +434,8 @@ class QuerySet:
             NotImplementedError: A leaf filters a free-form list by element, or
                 a ``uuid.UUID`` field that is not an identifier by text.
             IncorrectUsageError: A leaf's value does not fit its field, as
-                ``_refuse_element_lookup`` states.
+                ``_refuse_element_lookup`` states, or is a collection that
+                holds an ``F``.
             ValidationError: A leaf's field refuses an aware ``time``, and its
                 value is or holds one.
         """
@@ -457,6 +458,7 @@ class QuerySet:
         if isinstance(value, F):
             self._names.resolve(value.name)
         _refuse_element_lookup(name.field, name.key, lookup_name, value)
+        refuse_f_in_collection(key, value)
         return key, _filter_value(name.field, name.key, lookup_name, value)
 
     def _stored_form_values(self, values: Mapping[str, Any]) -> dict[str, Any]:

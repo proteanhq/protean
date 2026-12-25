@@ -6,8 +6,9 @@ that field.
 
 A `Reference` keeps its link value on the instance, and you can read and write it. A value object
 field keeps only the value object on the instance. Its column names appear in
-`attributes()`, in repository filters and in the stored record, and the instance
-holds no attribute under a column name.
+`attributes()` and in the stored record, and the instance holds no attribute
+under a column name. A repository filter takes a path, such as
+`billing_address__city`, and refuses the column name.
 
 ---
 
@@ -44,7 +45,8 @@ A child entity that more than one annotated field of its parent holds stores
 one link per annotated field. A field with no `via` keeps the default link,
 such as `order_id`, and each other field names its link with `via`. The parent
 `Reference` holds each link. Two `HasMany` or `HasOne` fields that hold one
-child type share one link.
+child type share one link. When a child stores two links to one parent, a query
+names each link by its own name, such as `lead_id` and `backup_id`.
 
 If the target aggregate uses a custom identifier (e.g., `email` with
 `identifier=True`), the shadow field name of a `Reference`, `HasMany` or

@@ -172,7 +172,9 @@ declarations after reference resolution, and raises `IncorrectUsageError` on:
 
 - a name in `fields`, `include` or `where` that no query on the element can use.
   A stored name such as `address_city`, a whole value object field and a
-  `Reference` field are such names, and the message gives the name to use;
+  `Reference` field are such names, and the message gives the name to use.
+  For a column name that only a database model sets, the message lists the names
+  a query can use;
 - on a concrete element, a key field in `fields` annotated `str` with no
   `max_length`, including an attribute that a path names.
   An `auto()` identifier on the `uuid` strategy is exempt, because its column
