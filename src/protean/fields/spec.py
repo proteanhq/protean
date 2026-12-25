@@ -235,6 +235,10 @@ class FieldSpec:
     # The ``auto`` factory sets this marker through its declaration. It keeps
     # the annotation-driven factory distinct from ``Auto``, which shares its kind.
     _annotated_auto: bool
+    # Set on a field its annotation declares, with or without ``field()``. It
+    # keeps ``name: str`` distinct from ``String(max_length=None)``, which builds
+    # the same spec.
+    _from_annotation: bool
     # The ``Custom`` factory sets it. ``resolve_type`` attaches these to the
     # annotation. Off ``python_type``, they leave the base type visible to the
     # type-specific constraints.
@@ -338,6 +342,7 @@ class FieldSpec:
         self._declared_transitions = transitions
         self._auto_generated = False
         self._annotated_auto = False
+        self._from_annotation = False
         self._default_is_value = False
         self._accepts_none = None
         self._none_default = False
@@ -879,10 +884,13 @@ def _add_identifier_default(
     # The SQL adapter types the identifier column from it.
     if getattr(spec, "_identity_type", None):
         json_extra["_identity_type"] = spec._identity_type
+    if getattr(spec, "_identity_strategy", None):
+        json_extra["_identity_strategy"] = spec._identity_strategy
     if spec.default is not _UNSET or spec.default_factory is not None:
         return
     if spec.field_kind in ("identifier", "auto"):
         _set_identity_default(spec, kwargs)
+        json_extra["_generated_identity"] = True
 
 
 def _add_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
@@ -930,6 +938,8 @@ def _add_protean_flags(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
         json_extra["_auto_generated"] = True
     if spec._annotated_auto:
         json_extra["_annotated_auto"] = True
+    if spec._from_annotation:
+        json_extra["_from_annotation"] = True
     if spec.frozen:
         json_extra["_frozen"] = True
 
@@ -2677,6 +2687,7 @@ def _spec_from_annotation(
     spec._accepts_none = accepts_none
     spec._none_default = none_default
     spec._annotated_auto = annotated_auto
+    spec._from_annotation = True
     return spec
 
 

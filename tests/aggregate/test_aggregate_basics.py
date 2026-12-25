@@ -9,19 +9,25 @@ from protean.fields import field
 
 
 class Person(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     first_name: str
     last_name: str
     age: int = 21
 
 
 class Role(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(max_length=15)
 
 
 class Account(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(max_length=50)
     balance: float = 0.0
 
@@ -37,7 +43,9 @@ class Account(Aggregate):
 
 
 class Item(Entity, part_of=Account):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(max_length=50)
     price: float = field(min_value=0)
 

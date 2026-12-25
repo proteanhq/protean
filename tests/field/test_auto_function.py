@@ -40,7 +40,7 @@ class AutoEvent(Event, part_of=AutoAggregate):
 
 
 class AutoProjection(Projection):
-    name: str = field(identifier=True)
+    name: str = field(identifier=True, max_length=50)
     key: str = auto()
 
 
@@ -74,7 +74,7 @@ def test_auto_keeps_a_caller_supplied_identifier(test_domain):
 
 def test_auto_reads_the_domain_function_on_and_off_the_identifier(test_domain):
     class Customer(Aggregate):
-        customer_id: str = auto(identifier=True)
+        customer_id: str = auto(identifier=True, max_length=20)
         account_key: str = auto()
 
     test_domain.config["identity_strategy"] = "function"
@@ -290,7 +290,7 @@ def test_auto_pydantic_guard_names_the_factory(test_domain):
 
 def test_auto_validates_a_generated_value_against_its_annotation(test_domain):
     class Customer(Aggregate):
-        key: str = auto(identifier=True)
+        key: str = auto(identifier=True, max_length=20)
 
     test_domain.config["identity_strategy"] = "function"
     test_domain._identity_function = lambda: 42

@@ -349,7 +349,7 @@ class TestAssociationColumnWidth:
     """MySQL maps an association column with no length to TEXT.
 
     For a string identity, a foreign key on that TEXT column cannot be indexed
-    and does not match the VARCHAR(255) identity it points at.
+    and does not match the VARCHAR(36) identity it points at.
     """
 
     @pytest.mark.parametrize("uri", SERVERS)
@@ -394,7 +394,7 @@ class TestAssociationColumnWidth:
                             .all()
                         )
 
-                assert columns["post_id"] == columns["id"] == "varchar(255)"
+                assert columns["post_id"] == columns["id"] == "varchar(36)"
                 assert indexed == ["post_id"]
             finally:
                 provider._metadata.drop_all(provider._engine)

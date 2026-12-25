@@ -130,6 +130,13 @@ Supported options are `uuid` and `function`.
 If you set `identity_strategy` to `function`, you must specify
 `identity_function` when you initialize the domain object.
 
+On the `function` strategy with the `string` identity type, `Domain.init()`
+raises `ConfigurationError` for a concrete aggregate, entity or database-backed
+projection that relies on the added `id`. Declare its identifier with a
+length: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
+An `auto()` identifier annotated `str` on a concrete aggregate, entity or
+database-backed projection needs a `max_length` on this strategy.
+
 Default: `uuid`
 
 ### `identity_type`
@@ -165,8 +172,10 @@ Default: `string`
     loads back as a string. The rule does not apply to either provider.
 
     On an `integer` domain, an `Auto` identifier that sets
-    `identity_type="string"` or `"uuid"` itself gets a `VARCHAR(255)` or UUID
-    column.
+    `identity_type="uuid"` itself gets a UUID column. One that sets
+    `identity_type="string"` and has a `max_length=n` gets `VARCHAR(n)`. With
+    no `max_length`, `default` or `default_factory`, it gets `VARCHAR(36)` on
+    the `uuid` strategy. Any other gets `VARCHAR(255)`.
 
 ### `command_processing`
 

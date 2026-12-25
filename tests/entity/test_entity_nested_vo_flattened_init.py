@@ -25,7 +25,9 @@ class Shop(Entity, part_of="Mall"):
 
 
 class Mall(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(default="", min_length=0)
     shops = HasMany(Shop)
 

@@ -1,13 +1,33 @@
-"""Index declarations for domain elements and database models, and their validation."""
+"""Index declarations for domain elements and database models, and their validation.
+
+The module also holds the length rule for key columns: a ``str`` field that is
+unique, an identifier or an index key needs a ``max_length``.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from protean.exceptions import IncorrectUsageError
-from protean.fields.embedded import stored_columns
-from protean.utils.reflection import attributes, fields, value_object_fields
+from protean.fields.embedded import (
+    _ShadowField,
+    embedded_value_object_cls,
+    stored_columns,
+)
+from protean.fields.resolved import (
+    ResolvedField,
+    generated_uuid_text_length,
+    is_mixin_field,
+    is_unbounded_annotated_str,
+)
+from protean.utils.reflection import (
+    attributes,
+    declared_fields,
+    fields,
+    value_object_fields,
+)
 
 if TYPE_CHECKING:
     from protean.utils.query import Q
@@ -177,6 +197,62 @@ def reject_raw_indexes(element_cls: type) -> None:
         )
 
 
+def refuse_unbounded_key_strings(
+    element_cls: type, domain: Any, *, check_identifier: bool = True
+) -> None:
+    """Raise when a unique or identifier ``str`` field of ``element_cls`` has no ``max_length``.
+
+    The rule covers a field declared by its annotation, with or without
+    ``field()`` or ``auto()``. ``domain`` is the registering domain. An
+    ``auto`` identifier annotated ``str`` on the ``uuid`` identity strategy
+    holds UUID text and needs no ``max_length``. ``check_identifier=False``
+    leaves out an identifier that does not also set ``unique=True``, as for a
+    projection stored in a cache.
+
+    Raises:
+        IncorrectUsageError: A unique or identifier ``str`` field has no
+            ``max_length``. The message names the element, the field and
+            ``max_length``.
+    """
+    for name, field_obj in declared_fields(element_cls).items():
+        if not is_unbounded_annotated_str(field_obj, element_cls):
+            continue
+        if generated_uuid_text_length(field_obj, domain.config) is not None:
+            continue
+        if field_obj.identifier and check_identifier:
+            role, option = "an identifier", "identifier=True"
+        elif field_obj._declared_unique:
+            role, option = "unique", "unique=True"
+            if field_obj.identifier:
+                option = f"identifier=True, {option}"
+        else:
+            continue
+        raise IncorrectUsageError(
+            f"{_element_label(element_cls)} declares `{name}` as {role} `str` "
+            f"with no `max_length`. {_KEY_LENGTH_REASON} Add `max_length` to the "
+            f"declaration, as in `{name}: str = "
+            f"{_declaration(field_obj)}({option}, max_length=...)`."
+        )
+
+
+# ADR-0050 asks for the length on every database so a model ports to MySQL
+# and SQL Server, which refuse an unlengthed key column.
+_KEY_LENGTH_REASON = (
+    "A unique, identifier or index key string needs a length, because MySQL "
+    "and SQL Server refuse a key over a whole string column that has none."
+)
+
+
+def _declaration(field_obj: Any) -> str:
+    return "auto" if field_obj._annotated_auto else "field"
+
+
+def _element_label(element_cls: type) -> str:
+    element_type = getattr(element_cls, "element_type", None)
+    kind = element_type.value.title() if element_type else "Element"
+    return f"{kind} `{element_cls.__name__}`"
+
+
 def validate_model_indexes(model_cls: type) -> None:
     """Validate the ``indexes`` declared on a database model.
 
@@ -216,12 +292,13 @@ def validate_model_indexes(model_cls: type) -> None:
         _validate_raw_index(model_cls, index)
 
 
-def validate_indexes(element_cls: type) -> None:
+def validate_indexes(element_cls: type, config: Mapping[str, Any]) -> None:
     """Validate the portable ``indexes`` declared on an element.
 
     Call it after the element's string references are resolved, as
     ``Domain.init()`` does. Before then, some fields and attributes are
-    unknown.
+    unknown. ``config`` is the domain's configuration, which gives the
+    identity strategy and type of an ``auto`` key field.
 
     Raises:
         IncorrectUsageError: On the first of these problems:
@@ -232,6 +309,10 @@ def validate_indexes(element_cls: type) -> None:
             - An :class:`Index` names a value object field in ``fields`` or
               ``include``. The field has no column of its own.
             - A ``desc`` entry is not also in ``fields``.
+            - A key field in ``fields`` of a concrete element is a ``str``
+              declared by its annotation with no ``max_length``, other than
+              an ``auto`` identifier that holds generated UUID text. A value
+              object attribute is checked against the value object's field.
     """
     meta = getattr(element_cls, "meta_", None)
     indexes = getattr(meta, "indexes", ())
@@ -261,6 +342,8 @@ def validate_indexes(element_cls: type) -> None:
                 f"instances, got {type(index).__name__}."
             )
         _validate_index_fields(element_cls, index, known)
+        if not getattr(meta, "abstract", False):
+            _refuse_unbounded_index_keys(element_cls, index, config)
 
 
 def refuse_unique_indexes_under_event_sourcing(
@@ -361,3 +444,57 @@ def _validate_index_fields(element_cls: type, index: Index, known: set[str]) -> 
             f"Index on '{element_cls.__name__}' references unknown "
             f"include field(s) {unknown_include}."
         )
+
+
+def _refuse_unbounded_index_keys(
+    element_cls: type, index: Index, config: Mapping[str, Any]
+) -> None:
+    """Raise when a key field of ``index`` is a ``str`` with no ``max_length``.
+
+    An ``include`` column is no part of the key, and an ``auto`` identifier
+    that holds generated UUID text has the length 36, so neither is checked.
+    A link attribute is never a resolved field, so it is skipped too. MySQL
+    gives a link column the width of the identifier it holds, and SQL Server
+    refuses an index over an unlengthed link column when it builds the model.
+    """
+    element_fields = fields(element_cls)
+    element_attributes = attributes(element_cls)
+    for name in index.fields:
+        field_obj = element_fields.get(name) or element_attributes.get(name)
+        shown = f"`{name}`"
+        owner = element_cls
+        if isinstance(field_obj, _ShadowField):
+            # A stored column exists only once the value object class resolves.
+            owner = cast(type, embedded_value_object_cls(field_obj.owner))
+            shown += (
+                f", which stores the value object field "
+                f"`{owner.__name__}.{field_obj.field_name}`"
+            )
+            field_obj = field_obj.field_obj
+        if not is_unbounded_annotated_str(field_obj, owner):
+            continue
+        if generated_uuid_text_length(field_obj, config) is not None:
+            continue
+        raise IncorrectUsageError(
+            f"Index {_index_label(index)} on {_element_label(element_cls)} "
+            f"names {shown}, a `str` with no `max_length`. {_KEY_LENGTH_REASON} "
+            f"{_length_advice(field_obj, owner)}"
+        )
+
+
+def _length_advice(field_obj: ResolvedField, owner: type) -> str:
+    option = f"`{_declaration(field_obj)}(max_length=...)`"
+    if is_mixin_field(field_obj, owner):
+        # A ``field()`` on a mixin that a Pydantic base already holds has no
+        # effect, so the advice names the element.
+        return (
+            f"A plain mixin declares the field. Declare it on "
+            f"`{owner.__name__}` with {option}."
+        )
+    return f"Declare the field with {option}."
+
+
+def _index_label(index: Index) -> str:
+    if index.name:
+        return f"`{index.name}`"
+    return f"`Index({', '.join(repr(f) for f in index.fields)})`"

@@ -30,7 +30,7 @@ from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
 
 IDENTITY_TYPES = ["string", "integer", "uuid"]
-DOMAIN_COLUMNS = {"string": "VARCHAR(255)", "integer": "INTEGER", "uuid": "CHAR(32)"}
+DOMAIN_COLUMNS = {"string": "VARCHAR(36)", "integer": "INTEGER", "uuid": "CHAR(32)"}
 
 _counter = itertools.count(1)
 

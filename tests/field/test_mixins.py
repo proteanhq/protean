@@ -816,7 +816,7 @@ class TestRefusedMixinDeclarations:
 class TestIdentifierOnAPlainMixin:
     def test_it_is_the_only_identifier(self, register):
         class CodeMixin:
-            code: str = field(identifier=True)
+            code: str = field(identifier=True, max_length=20)
 
         class Coded(CodeMixin, Aggregate):
             pass

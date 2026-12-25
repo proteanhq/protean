@@ -23,7 +23,11 @@ from protean.fields.base import (
     merge_field_messages,
 )
 from protean.fields.canonical_json import canonical_json
-from protean.utils import _to_identity_form
+from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
+from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
+
+# The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
+GENERATED_UUID_TEXT_LENGTH = 36
 
 _ERROR_MESSAGES: dict[str, str] = {
     "unique": "{entity_name} with {field_name} '{value}' is already present.",
@@ -83,8 +87,13 @@ class ResolvedField:
         self._error_messages = extra.get("_error_messages", {})
         self._auto_generated = extra.get("_auto_generated", False)
         self._annotated_auto = extra.get("_annotated_auto", False)
+        self._from_annotation: bool = extra.get("_from_annotation", False)
         # The ``identity_type`` an ``Auto`` field sets in place of the domain's.
         self._identity_type: str | None = extra.get("_identity_type")
+        # The ``identity_strategy`` an ``Auto`` field sets in place of the domain's.
+        self._identity_strategy: str | None = extra.get("_identity_strategy")
+        # An identifier with no default of its own, whose value Protean generates.
+        self._generated_identity: bool = extra.get("_generated_identity", False)
         self.transitions: dict[Any, list[Any]] | None = extra.get("transitions", None)
         self.frozen: bool = extra.get("_frozen", False)
         # Unlike ``deprecated``, ``renamed_from`` stays on the resolved field,
@@ -94,6 +103,8 @@ class ResolvedField:
         # layout does not change with the value object's fields.
         self._stored_whole: bool = extra.get("_stored_whole", False)
 
+        # Whether the author wrote ``unique=True``, which an identifier implies.
+        self._declared_unique: bool = self.unique
         # An identifier is unique, as in ``Field``.
         if self.identifier:
             self.unique = True
@@ -332,6 +343,112 @@ def holds_one_str(field: Any) -> bool:
     if typing.get_origin(python_type) is typing.Annotated:
         python_type = typing.get_args(python_type)[0]
     return python_type is str
+
+
+def is_unbounded_annotated_str(
+    field: Any, owner: type
+) -> typing.TypeGuard[ResolvedField]:
+    """Return ``True`` for a ``str`` field of ``owner`` declared by its annotation with no ``max_length``.
+
+    The annotation can carry ``field()`` or ``auto()``, or stand on a plain
+    mixin of ``owner``. A ``str`` field with ``choices`` resolves to a
+    ``Literal`` of strings and counts as a ``str``. ``String()``, ``Text()``,
+    ``Identifier()``, ``Auto()``, the added ``id`` and a field of a class that
+    ``value_object_from_entity`` builds return ``False``.
+    """
+    if not isinstance(field, ResolvedField) or field.max_length is not None:
+        return False
+    if not field._from_annotation and not is_mixin_field(field, owner):
+        return False
+    return holds_one_str(field) or _holds_str_literal(field)
+
+
+def is_mixin_field(field: ResolvedField, owner: type) -> bool:
+    """Return whether ``field`` of ``owner`` comes from an annotation on a plain mixin."""
+    # A mixin annotation goes to Pydantic with no field spec. The added ``id``
+    # and a framework-built copy have none either.
+    if field.identifier or vars(owner).get(FRAMEWORK_BUILT):
+        return False
+    return field.field_name not in getattr(owner, "__protean_field_meta__", {})
+
+
+def _holds_str_literal(field: ResolvedField) -> bool:
+    python_type = _sole_member(field._python_type)
+    if typing.get_origin(python_type) is not typing.Literal:
+        return False
+    return all(isinstance(value, str) for value in typing.get_args(python_type))
+
+
+def generated_uuid_text_length(
+    field: Any, config: typing.Mapping[str, Any]
+) -> int | None:
+    """Return 36 when Protean generates ``field``'s value as UUID text, else ``None``.
+
+    The field is an identifier with no ``max_length`` of its own: the added
+    ``id``, an ``auto`` identifier annotated ``str``, or an ``Auto`` or
+    ``Identifier`` identifier with no default. The identity strategy and type
+    are the field's own when it sets them, and ``config``'s otherwise. An
+    ``auto`` field annotated ``str`` holds text on every identity type.
+    """
+    if (
+        not isinstance(field, ResolvedField)
+        or not field.identifier
+        or field.max_length is not None
+    ):
+        return None
+    if field._auto_generated:
+        strategy, identity_type = None, None
+    elif field._annotated_auto:
+        if not holds_one_str(field):
+            return None
+        strategy, identity_type = None, IdentityType.STRING.value
+    elif field._generated_identity:
+        strategy, identity_type = field._identity_strategy, field._identity_type
+    else:
+        return None
+    strategy = strategy or config["identity_strategy"]
+    identity_type = identity_type or config["identity_type"]
+    if (
+        strategy == IdentityStrategy.UUID.value
+        and identity_type == IdentityType.STRING.value
+    ):
+        return GENERATED_UUID_TEXT_LENGTH
+    return None
+
+
+def generated_identity_overflow(
+    element_cls: type, values: typing.Mapping[str, Any]
+) -> tuple[str, ValidationError] | None:
+    """Return the identifier's name and error when its UUID text runs past 36 characters.
+
+    ``values`` holds the field values by name: an instance's ``__dict__``, or
+    the constructor's arguments when Pydantic refuses them. An integer value
+    counts by the length of its text, which the column stores. The identity
+    settings come from the domain that holds the element's class, whichever
+    domain is active. Returns ``None`` inside ``rebuilding()``, when no domain
+    holds the class, or when the identifier has no generated UUID text length.
+    """
+    # Imported here because these modules import this one.
+    from protean.fields.spec import is_rebuilding  # noqa: PLC0415
+    from protean.utils.reflection import id_field  # noqa: PLC0415
+
+    domain = element_cls.__dict__.get(HELD_BY)
+    if domain is None or is_rebuilding():
+        return None
+    field = id_field(element_cls)
+    if field is None:
+        return None
+    name = field.field_name
+    limit = generated_uuid_text_length(field, domain.config)
+    if name is None or limit is None:
+        return None
+    value = values.get(name)
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str) or len(value) <= limit:
+        return None
+    message = f"String should have at most {limit} characters"
+    return name, ValidationError({name: [message]}, codes=["string_too_long"])
 
 
 def is_free_form_list_type(python_type: Any) -> bool:

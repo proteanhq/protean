@@ -15,6 +15,7 @@ from pydantic import ValidationError as PydanticValidationError
 from protean.core.entity import (
     _add_missing_required_errors,
     _assign_descriptor_values,
+    _collect_identity_overflow,
     _EntityState,
     _merge_validation_error,
     _pop_flattened_value_object_keys,
@@ -26,7 +27,7 @@ from protean.core.entity import (
     inject_id_when_undeclared,
     refuse_frozen_assignment,
 )
-from protean.core.index import reject_raw_indexes
+from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
 from protean.exceptions import (
     IncorrectUsageError,
     InvalidOperationError,
@@ -41,6 +42,7 @@ from protean.fields.legal_types import (
 )
 from protean.fields.resolved import (
     ResolvedField,
+    generated_identity_overflow,
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
@@ -365,6 +367,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             super().__init__(**values.kwargs)
         except PydanticValidationError as e:
             collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+            _collect_identity_overflow(
+                projection_cls, values.kwargs, collected_errors, collected_codes
+            )
             for name, err in flattened:
                 _merge_validation_error(collected_errors, collected_codes, name, err)
         finally:
@@ -425,6 +430,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
 
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
+        overflow = generated_identity_overflow(type(self), self.__dict__)
+        if overflow is not None:
+            failures.append(overflow)
         _assign_descriptor_values(self, descriptor_kwargs, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
@@ -675,6 +683,10 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
         IncorrectUsageError: The projection has a field named ``id`` that is
             not its identifier, or does not declare the identifier that a
             plain base class marks.
+            A concrete projection also raises it for a unique ``str`` field
+            with no ``max_length``, and for such an identifier when a database
+            stores the projection. An ``auto()`` identifier on the ``uuid``
+            identity strategy needs none.
         NotSupportedError: The projection marks more than one identifier
             field, or names neither a database nor a cache.
     """
@@ -704,6 +716,14 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
 
     if projection_cls.meta_.cache:
         projection_cls.meta_.database = None
+
+    if not projection_cls.meta_.abstract:
+        # A cache has no column, so its identifier needs no length unless it
+        # sets `unique=True` or an `Index` names it. `validate_indexes` checks
+        # the `Index` at `Domain.init()`.
+        refuse_unbounded_key_strings(
+            projection_cls, domain, check_identifier=not projection_cls.meta_.cache
+        )
 
     return element_cls
 

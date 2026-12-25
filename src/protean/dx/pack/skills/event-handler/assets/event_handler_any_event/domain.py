@@ -57,7 +57,7 @@ class Task(Aggregate):
 class AuditLog(Aggregate):
     """The audit entry for one event."""
 
-    entry_id: Identifier(identifier=True)
+    entry_id: Identifier(identifier=True, max_length=255)
     event_type: String(required=True)
     details: Text(required=True)
 

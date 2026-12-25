@@ -77,7 +77,7 @@ def postgres_domain(aggregate_cls, **config) -> Domain:
         (FieldFunction, {}, {}, "INTEGER"),
         (IdentifierDefault, {}, {}, "INTEGER"),
         # A ``String`` identifier takes a column of its own type.
-        (CallerFilled, {}, {"code": "42"}, "VARCHAR(255)"),
+        (CallerFilled, {}, {"code": "42"}, "VARCHAR(20)"),
     ],
 )
 def test_an_integer_identity_saves_and_loads_back(

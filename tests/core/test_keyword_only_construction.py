@@ -42,7 +42,7 @@ class Register(Command, part_of=Customer):
 
 
 class CustomerSummary(Projection):
-    customer_id: str = field(identifier=True)
+    customer_id: str = field(identifier=True, max_length=50)
     name: str | None = None
 
 
@@ -59,7 +59,7 @@ class Onboarding(ProcessManager, aggregates=[Customer]):
 
 
 class CachedCustomer(Projection, cache="default"):
-    customer_id: str = field(identifier=True)
+    customer_id: str = field(identifier=True, max_length=50)
     name: str | None = None
 
 

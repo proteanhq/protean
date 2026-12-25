@@ -117,13 +117,13 @@ def _event_handler_cross_aggregate(ns: Namespace, domain: Domain) -> None:
 
 
 def _event_handler_error_handling(ns: Namespace, domain: Domain) -> None:
-    domain.repository_for(ns["Shipment"]).add(
-        ns["Shipment"](shipment_id="SHP-001", order_id="ORD-001", carrier="FedEx")
-    )
-    domain.process(ns["DispatchShipment"](shipment_id="SHP-001"))
+    # A generated id makes the longest log id the handler builds.
+    shipment = ns["Shipment"](order_id="ORD-001", carrier="FedEx")
+    domain.repository_for(ns["Shipment"]).add(shipment)
+    domain.process(ns["DispatchShipment"](shipment_id=shipment.shipment_id))
 
     assert [log.log_id for log in _all(ns, domain, "ShipmentLog")] == [
-        "SHP-001:dispatched"
+        f"{shipment.shipment_id}:dispatched"
     ]
 
 

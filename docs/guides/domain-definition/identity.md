@@ -127,6 +127,12 @@ Out[2]: {'name': 'launch', 'id': 1718139167980, '_version': -1}
 Make the function return the type you configured: a function that returns a
 string while `identity_type="integer"` gives the aggregate a string `id`.
 
+With `identity_strategy="function"` and `identity_type="string"`,
+`Domain.init()` raises `ConfigurationError` for a concrete aggregate, entity or
+database-backed projection that relies on the added `id`. Declare the
+identifier with the longest length your function returns:
+`id: str = field(identifier=True, max_length=N, default_factory=...)`.
+
 ### Per aggregate
 
 To override the default for one aggregate (for example, to create a prefixed
@@ -180,9 +186,10 @@ must refuse a missing value as well.
 ### Declare the identifier with `field()`
 
 The annotation form declares the identifier with `field(identifier=True)`.
-Annotate the field `str`, `int` or `uuid.UUID`. With no `default_factory`, the
-caller gives the value. With a `default_factory`, Protean calls the function
-for each new object that gets no value:
+Annotate the field `str`, `int` or `uuid.UUID`. A `str` identifier needs a
+`max_length` on a concrete aggregate, entity or database-backed projection. With no `default_factory`, the caller gives the value. With a
+`default_factory`, Protean calls the function for each new object that gets no
+value:
 
 ```python
 --8<-- "guides/domain-definition/identity/008/domain.py:aggregate"

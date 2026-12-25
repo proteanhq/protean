@@ -40,7 +40,7 @@ class OrderConfirmed(Event, part_of=Order):
 
 
 class Shipment(Aggregate):
-    shipment_id = Identifier(identifier=True)
+    shipment_id = Identifier(identifier=True, max_length=50)
     order_id = Identifier()
 
 

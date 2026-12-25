@@ -14,7 +14,9 @@ from .child_entities import Comment, Post, PostMeta
 
 
 class Person(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str
 
 

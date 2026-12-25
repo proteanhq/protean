@@ -394,7 +394,7 @@ class TestAMixinFieldNamedId:
 
     def test_an_aggregate_with_another_identifier_builds(self, register):
         class Note(self.IdMixin, Aggregate, auto_add_id_field=False):
-            code: str = field(identifier=True)
+            code: str = field(identifier=True, max_length=20)
 
         note = register(Note)(id="a", code="c")
 

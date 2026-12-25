@@ -945,17 +945,23 @@ class TestEmitter:
         assert "    field order_id: string(key)" in text.splitlines()
 
     def test_bounded_string_key_emits_max_length_then_key(self):
-        read_side = _order_read_side(key_extra={"max_length": 36})
+        read_side = _order_read_side(key_extra={"max_length": 40})
         text = emit_model(_synthetic_ir(projections=read_side), "m.Order")
 
-        assert "    field order_id: string(max_length=36, key)" in text.splitlines()
+        assert "    field order_id: string(max_length=40, key)" in text.splitlines()
         key = parse_model(text)["projection"]["fields"]["order_id"]
         assert key == {
             "kind": "standard",
             "type": "String",
             "identifier": True,
-            "max_length": 36,
+            "max_length": 40,
         }
+
+    def test_the_implied_uuid_length_of_a_key_is_left_out(self):
+        read_side = _order_read_side(key_extra={"max_length": 36})
+        text = emit_model(_synthetic_ir(projections=read_side), "m.Order")
+
+        assert "    field order_id: string(key)" in text.splitlines()
 
     @pytest.mark.parametrize(
         "entry",
@@ -1988,13 +1994,16 @@ _GRAMMAR_KEYS = {"kind", "type", "max_length", "identifier", "required"}
 
 
 def _grammar_visible(entry: dict) -> dict:
-    """Reduce an IR field entry to the keys the grammar carries, with no ``required`` on a key.
+    """Reduce an IR field entry to the keys the grammar carries.
 
-    The parser writes a projection key as ``identifier`` with no ``required``.
+    The parser writes a projection key as ``identifier`` with no ``required`` and
+    without the length a UUID text identifier implies.
     """
     visible = {k: v for k, v in entry.items() if k in _GRAMMAR_KEYS}
     if visible.get("identifier"):
         visible.pop("required", None)
+        if visible.get("max_length") == 36:
+            del visible["max_length"]
     return visible
 
 
@@ -2045,6 +2054,14 @@ class TestConformance:
         assert fragment["projector"]["name"] == source_projector["name"]
         assert fragment["projector"]["for"] == projection["name"]
         assert fragment["projector"]["consumes"] == event["name"]
+
+    def test_the_source_ir_records_the_length_the_key_text_leaves_out(self):
+        ir = order_slice_ir()
+        group = next(iter(ir["projections"].values()))
+
+        assert group["projection"]["fields"]["order_id"]["max_length"] == 36
+        text = emit_model(ir, _cluster_fqn(ir))
+        assert "    field order_id: string(key)" in text.splitlines()
 
     def test_implicit_min_length_reaches_the_ir_and_is_dropped(self):
         # The implicit non-empty bound a required string field carries (ADR-0026)

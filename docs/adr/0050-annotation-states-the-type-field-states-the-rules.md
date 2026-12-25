@@ -148,7 +148,8 @@ class Note(Aggregate):
 - `str` has no implicit maximum length. A `str` that is indexed, unique or a
   stored identifier needs a `max_length` from the author, on every provider.
   A stored identifier is the identifier of an aggregate, an entity or a
-  database-backed projection. Indexed means named in a portable `Index(...)`.
+  database-backed projection. Indexed means named as a key field of a portable
+  `Index(...)`. A column in `include=` is not a key field.
   A command's and an event's identifier have no column and no length rule.
   An identifier Protean makes on the UUID strategy and stores as text has the
   length 36 with no `max_length` from the author. No domain-level setting

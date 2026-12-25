@@ -466,8 +466,8 @@ refuses an integer, while a `uuid.UUID` field parses UUID text into a `UUID`.
 `auto()` takes no per-field identity settings.
 
 An off-identifier `auto()` field adds no uniqueness. Pass `unique=True` when the
-surrogate key must be unique. Value objects reject `auto()` because they have no
-identity of their own.
+surrogate key must be unique, with a `max_length` when the field is a `str`.
+Value objects reject `auto()` because they have no identity of their own.
 
 `Domain.init()` checks the annotation against the domain's `identity_type`.
 A `string` domain takes `str`, an `integer` domain takes `int`, and a `uuid`

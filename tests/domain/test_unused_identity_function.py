@@ -172,6 +172,7 @@ class TestUsedIdentityFunctionPasses:
         domain = Domain(name="Shop", identity_function=_counter_function())
         try:
             domain.config["identity_strategy"] = "function"
+            domain.config["identity_type"] = "integer"
 
             domain.register(Thing)
 

@@ -18,7 +18,7 @@ class Address(ValueObject):
 
 
 class CustomerView(Projection):
-    customer_id: str = field(identifier=True)
+    customer_id: str = field(identifier=True, max_length=50)
     name: str = field(default="", min_length=0)
     billing_address = ValueObjectField(Address)
 
@@ -30,7 +30,7 @@ class CustomerViewAnnotation(Projection):
 
 
 class CustomerViewMultiVO(Projection):
-    customer_id: str = field(identifier=True)
+    customer_id: str = field(identifier=True, max_length=50)
     name: str = field(default="", min_length=0)
     billing_address = ValueObjectField(Address)
     shipping_address = ValueObjectField(Address)

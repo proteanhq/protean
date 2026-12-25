@@ -972,7 +972,7 @@ class TestElementKinds:
             email: Email
 
         class HolderView(Projection):
-            holder_id: str = field(identifier=True)
+            holder_id: str = field(identifier=True, max_length=50)
             email: Email
 
         for cls in (Holder, Part, Address, Register, Registered, HolderView):

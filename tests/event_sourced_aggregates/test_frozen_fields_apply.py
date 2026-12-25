@@ -59,7 +59,7 @@ class Ledger(Aggregate):
 
 
 class AccountView(Projection):
-    account_id: str = field(identifier=True)
+    account_id: str = field(identifier=True, max_length=50)
     label: str = field(frozen=True)
 
 

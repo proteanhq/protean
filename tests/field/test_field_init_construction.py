@@ -66,7 +66,7 @@ class SpecialBasket(Basket):
 
 
 class OrderSummary(Projection):
-    order_id: str = field(identifier=True)
+    order_id: str = field(identifier=True, max_length=50)
     status: str = field(default="DRAFT", init=False)
 
 

@@ -75,7 +75,7 @@ class Shipment(Aggregate):
 class ShipmentLog(Aggregate):
     """A shipment's notification log, one entry per event that caused it."""
 
-    log_id: Identifier(identifier=True)
+    log_id: Identifier(identifier=True, max_length=255)
     shipment_id: Identifier(required=True)
     message: Text(required=True)
 

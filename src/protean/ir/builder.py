@@ -33,7 +33,11 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.child import child_rules
 from protean.fields.embedded import ValueObject
-from protean.fields.resolved import ResolvedField, json_form
+from protean.fields.resolved import (
+    ResolvedField,
+    generated_uuid_text_length,
+    json_form,
+)
 from protean.fields.spec import _UNSET, _choice_values
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
@@ -551,6 +555,15 @@ class _FieldNames(NamedTuple):
     containers: set[str]
     helpers: dict[str, str]
 
+
+# The elements whose generated UUID text identifier is capped at 36 characters.
+_STORED_IDENTITY_ELEMENTS = frozenset(
+    {
+        DomainObjects.AGGREGATE,
+        DomainObjects.ENTITY,
+        DomainObjects.PROJECTION,
+    }
+)
 
 # The list and dict methods that change the value they are called on.
 _CONTAINER_CHANGES = frozenset(
@@ -1474,6 +1487,10 @@ class IRBuilder:
     ) -> dict[str, Any]:
         """Return the IR entry of a ``ResolvedField`` declared on ``cls``."""
         entry = self._extract_resolved_field(field, spec)
+        if getattr(cls, "element_type", None) in _STORED_IDENTITY_ELEMENTS:
+            generated_length = generated_uuid_text_length(field, self._domain.config)
+            if generated_length is not None:
+                entry["max_length"] = generated_length
         held = self._held_value_object(cls, field)
         if held is not None:
             # Keep the field's own metadata (default, description, deprecated)
@@ -4004,11 +4021,11 @@ class IRBuilder:
 
         The rule checks the aggregate fields a declared index includes. A
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
-        unbounded. ``String(max_length=None)``, ``Text()``, ``Identifier()``
-        and ``bytes`` declare such a field. A plain ``String()`` has
-        ``max_length=255`` by default. An index on an unbounded field produces
-        DDL that fails on SQL Server, needs a prefix length on MySQL, and is
-        inefficient on PostgreSQL.
+        unbounded. ``String(max_length=None)``, ``Text()``, ``bytes`` and an
+        ``Identifier()`` that holds no generated UUID text declare such a
+        field. A plain ``String()`` has ``max_length=255`` by default. An index
+        on an unbounded field produces DDL that fails on SQL Server, needs a
+        prefix length on MySQL, and is inefficient on PostgreSQL.
 
         The rule emits one finding per flagged field per index. A field in two
         indexes yields two findings. A composite index over one bounded and one

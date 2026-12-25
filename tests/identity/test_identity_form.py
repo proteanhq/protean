@@ -57,7 +57,7 @@ class Tag(Aggregate):
 
 
 class Journal(Aggregate):
-    ref: str = field(identifier=True)
+    ref: str = field(identifier=True, max_length=50)
 
 
 def next_invoice_ref() -> str:
@@ -65,7 +65,7 @@ def next_invoice_ref() -> str:
 
 
 class Invoice(Aggregate):
-    ref: str = field(identifier=True, default_factory=next_invoice_ref)
+    ref: str = field(identifier=True, default_factory=next_invoice_ref, max_length=50)
 
 
 class Made(Event):

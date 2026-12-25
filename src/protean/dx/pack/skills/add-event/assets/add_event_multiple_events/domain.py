@@ -107,7 +107,7 @@ class ShipmentEventHandler(EventHandler, part_of=Shipment):
 class Notification(Aggregate):
     """An alert shown to a user."""
 
-    notification_id: Identifier(identifier=True)
+    notification_id: Identifier(identifier=True, max_length=255)
     recipient: String(required=True)
     message: String(required=True)
     notification_type: String(required=True)

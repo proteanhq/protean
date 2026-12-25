@@ -4,6 +4,8 @@ from protean import Aggregate, Entity
 from protean.adapters.database.sqlalchemy import (
     _IDENTITY_STRING_LENGTH,
     _MYSQL_BYTES_PER_CHAR,
+    _identifier_string_length,
+    _link_target_id_field,
     _mysql_field_key_width,
 )
 from protean.domain import Domain
@@ -121,3 +123,55 @@ def test_a_link_to_an_unresolved_class_takes_the_domain_identity_width(domain):
         "uuid": 32 * _MYSQL_BYTES_PER_CHAR,
     }
     assert _key_width(link) == expected[domain.config["identity_type"]]
+
+
+def test_a_link_to_an_unresolved_class_takes_a_255_character_column():
+    link = attributes(Loan)["borrower_id"]
+    assert isinstance(link.reference.to_cls, str)
+
+    assert _identifier_string_length(_link_target_id_field(link)) == 255
+
+
+class Product(Aggregate):
+    sku: str = field(identifier=True, max_length=13)
+    variants: HasMany("Variant")
+
+
+class Variant(Entity, part_of=Product):
+    colour: String(max_length=20)
+
+
+class Customer(Aggregate):
+    name: String(max_length=50)
+
+
+@pytest.fixture
+def string_domain():
+    domain = Domain(name="SizedKeys", config={"identity_type": "string"})
+    try:
+        for element in (Product, Variant, Customer):
+            domain.register(element)
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
+
+
+def test_a_str_identifier_takes_four_bytes_per_character(string_domain):
+    sku = fields(_element(string_domain, "Product"))["sku"]
+
+    assert _key_width(sku) == 52
+
+
+def test_a_link_to_a_str_identifier_takes_its_width(string_domain):
+    link = attributes(_element(string_domain, "Variant"))["product_sku"]
+
+    assert _key_width(link) == 52
+
+
+def test_the_added_id_takes_a_varchar_36_key(string_domain):
+    added_id = fields(_element(string_domain, "Customer"))["id"]
+
+    assert _key_width(added_id) == 144

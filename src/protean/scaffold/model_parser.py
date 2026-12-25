@@ -13,6 +13,7 @@ from keyword import iskeyword
 from typing import Any
 
 from protean import Aggregate, Command, Event, Projection
+from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.scaffold.slice_generator import split_words
 from protean.utils.inflection import underscore
 
@@ -1161,6 +1162,16 @@ def _emit_block(
     return header + "\n" + "\n".join(lines)
 
 
+def _authored_max_length(entry: dict[str, Any]) -> int | None:
+    """Return the ``max_length`` the grammar text states for an IR field entry."""
+    max_length = entry.get("max_length")
+    # The IR records the implied length of a UUID text identifier, and
+    # ``string(key)`` generates an identifier with that length.
+    if entry.get("identifier") and max_length == GENERATED_UUID_TEXT_LENGTH:
+        return None
+    return max_length
+
+
 def _emit_field(name: str, entry: dict[str, Any], in_projection: bool) -> str:
     kind = entry.get("kind")
     type_name = entry.get("type")
@@ -1201,7 +1212,7 @@ def _emit_field(name: str, entry: dict[str, Any], in_projection: bool) -> str:
         )
 
     constraints: list[str] = []
-    max_length = entry.get("max_length")
+    max_length = _authored_max_length(entry)
     if max_length is not None:
         if grammar_type != "string":
             raise ModelEmitError(

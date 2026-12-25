@@ -12,21 +12,27 @@ from protean.utils.reflection import (
 
 
 class Order(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     order_number: str = field(default="", min_length=0)
     items = HasMany("tests.entity.test_entity_associations.OrderItem")
     shipping = HasOne("tests.entity.test_entity_associations.ShippingInfo")
 
 
 class OrderItem(Entity, part_of=Order):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     product_name: str = field(default="", min_length=0)
     quantity: int = 1
     order = Reference("tests.entity.test_entity_associations.Order")
 
 
 class ShippingInfo(Entity, part_of=Order):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     address: str = field(default="", min_length=0)
     order = Reference("tests.entity.test_entity_associations.Order")
 

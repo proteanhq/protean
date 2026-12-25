@@ -510,7 +510,7 @@ class ActivityFeed(Projection):
     """A cross-aggregate projection that tracks all account activity,
     including deposits, withdrawals, and completed transfers."""
 
-    entry_id: Identifier(identifier=True, required=True)
+    entry_id: Identifier(identifier=True, required=True, max_length=255)
     account_id: String(max_length=50, required=True)
     entry_type: String(max_length=30, required=True)
     amount: Float(default=0.0)

@@ -387,6 +387,22 @@ class TestSeatReservationApi:
             )
         )
 
+    def test_a_uuid_event_id_fits_in_the_reservation_id(self, seats):
+        event_id = "0b1e7c52-3f0e-4c55-9d0a-6a1f7b8c9d10"
+        repo = seats.domain.repository_for(seats.SeatReservation)
+        repo.add(
+            seats.SeatReservation(
+                reservation_id=f"{event_id}-A1", event_id=event_id, seat_number="A1"
+            )
+        )
+
+        response = TestClient(seats.app).post(
+            f"/events/{event_id}/seats/A1/reserve", params={"customer_id": "alice"}
+        )
+
+        assert response.json() == {"status": "reserved"}
+        assert repo.get(f"{event_id}-A1").reserved_by == "alice"
+
     def test_reserving_a_free_seat_returns_reserved(self, seats):
         self._seat(seats)
         client = TestClient(seats.app)

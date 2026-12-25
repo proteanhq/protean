@@ -33,7 +33,7 @@ from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 
-from protean.core.index import reject_raw_indexes
+from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -71,6 +71,7 @@ from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
 from protean.fields.legal_types import check_annotations_beside
 from protean.fields.resolved import (
     ResolvedField,
+    generated_identity_overflow,
     identity_value,
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
@@ -858,6 +859,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _collect_descriptor_errors(
                 entity_cls, descriptor_kwargs, collected_errors, collected_codes
             )
+            if not _applying_to(self, root):
+                _collect_identity_overflow(
+                    entity_cls, values.kwargs, collected_errors, collected_codes
+                )
             for name, err in flattened:
                 _merge_validation_error(collected_errors, collected_codes, name, err)
         finally:
@@ -930,6 +935,15 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         _write_shadow_values(self, shadow_kwargs)
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
+        # A stored event replays as it was written, so the 36-character cap
+        # leaves an ``@apply`` handler's identifiers alone.
+        overflow = (
+            None
+            if _applying_to(self)
+            else generated_identity_overflow(type(self), self.__dict__)
+        )
+        if overflow is not None:
+            failures.append(overflow)
         field_values, association_values = _split_association_values(
             type(self), descriptor_kwargs
         )
@@ -1853,6 +1867,21 @@ def _collect_descriptor_errors(
             _merge_validation_error(collected_errors, collected_codes, name, err)
 
 
+def _collect_identity_overflow(
+    element_cls: type[Any],
+    values: dict[str, Any],
+    collected_errors: dict[str, list[str]],
+    collected_codes: list[str],
+) -> None:
+    """Add the error and code of an identifier in ``values`` over the 36-character cap.
+
+    An identifier that already has an error keeps only that one.
+    """
+    overflow = generated_identity_overflow(element_cls, values)
+    if overflow is not None and overflow[0] not in collected_errors:
+        _merge_validation_error(collected_errors, collected_codes, *overflow)
+
+
 def _assign_descriptor_values(
     entity: Any,
     descriptor_kwargs: dict[str, Any],
@@ -2194,6 +2223,11 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
     concrete entity gets a ``Reference`` to its ``part_of`` element unless it
     declares a ``Reference`` to that element or a field under the generated
     ``Reference``'s name. The returned class records its ``@invariant`` methods.
+
+    Raises:
+        IncorrectUsageError: A concrete entity declares a unique or identifier
+            ``str`` field with no ``max_length``. An ``auto()`` identifier on
+            the ``uuid`` identity strategy needs none.
     """
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
@@ -2218,6 +2252,7 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
         _check_part_of_kind(entity_cls)
         _ensure_part_of_reference(entity_cls)
         _bind_reference_shadows(entity_cls)
+        refuse_unbounded_key_strings(entity_cls, domain)
 
     _register_invariants(entity_cls, entity_cls._invariants)
 
@@ -2484,14 +2519,19 @@ def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
     )
 
 
-def _applying_to(element: Any) -> bool:
-    """Return whether an ``@apply`` handler of the aggregate holding ``element`` runs."""
+def _applying_to(element: Any, root: Any = None) -> bool:
+    """Return whether an ``@apply`` handler of the aggregate holding ``element`` runs.
+
+    ``root`` is the root given to a constructor that failed before ``element``
+    could store it.
+    """
     aggregate = applying_aggregate.get()
     if aggregate is None:
         return False
     if element is aggregate:
         return True
-    root = getattr(element, "_root", None)
+    if root is None:
+        root = getattr(element, "_root", None)
     if root is not None:
         return root is aggregate
     cluster = getattr(getattr(type(element), "meta_", None), "aggregate_cluster", None)

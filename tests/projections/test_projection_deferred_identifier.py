@@ -9,12 +9,12 @@ from protean.utils.reflection import _FIELDS, id_field
 
 
 class Ledger(Projection):
-    code: "LedgerCode" = field(identifier=True)
+    code: "LedgerCode" = field(identifier=True, max_length=20)
     name: str = field()
 
 
 class Account(Aggregate):
-    code: "LedgerCode" = field(identifier=True)
+    code: "LedgerCode" = field(identifier=True, max_length=20)
     name: str = field()
 
 
@@ -23,7 +23,7 @@ class Base(Projection):
 
 
 class Pair(Base):
-    pair_id: "LedgerCode" = field(identifier=True)
+    pair_id: "LedgerCode" = field(identifier=True, max_length=20)
 
 
 LedgerCode = str
@@ -42,7 +42,7 @@ def test_a_decorated_projection_gets_no_added_id(test_domain):
     @test_domain.projection
     class Summary:
         # ``SummaryCode`` is bound only during ``init()``, so the field is deferred.
-        code: "SummaryCode" = field(identifier=True)  # noqa: F821
+        code: "SummaryCode" = field(identifier=True, max_length=20)  # noqa: F821
         name: str = field()
 
     globals()["SummaryCode"] = str
@@ -71,7 +71,7 @@ def test_a_deferred_identifier_under_a_base_with_the_added_id_raises(test_domain
 def test_a_deferred_identifier_named_id_builds(test_domain, base):
     class Keyed(base):
         # ``KeyedCode`` is bound only during ``init()``, so the field is deferred.
-        id: "KeyedCode" = field(identifier=True)  # noqa: F821
+        id: "KeyedCode" = field(identifier=True, max_length=20)  # noqa: F821
         name: str = field()
 
     test_domain.register(Keyed)

@@ -7,7 +7,7 @@ from protean.fields import field
 
 
 class PersonProjection(Projection):
-    person_id: str = field(identifier=True)
+    person_id: str = field(identifier=True, max_length=50)
     first_name: str
     last_name: str | None = None
     age: int = 21
