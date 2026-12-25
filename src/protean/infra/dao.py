@@ -362,12 +362,13 @@ def _read_filtered_claim_candidates(
 ) -> list[Any]:
     """Return one page of claim candidates from the adapter.
 
-    The adapter omits the rows that ``hold_back`` holds.
+    The adapter omits the rows that ``hold_back`` holds. Inside a Unit of Work,
+    each aggregate is the instance the Unit of Work tracks.
     """
     adapter = cast(ClaimCandidatesPort, dao._adapter)
     names = dao.query_names
     with dao.session_scope() as session:
-        return adapter.claim_candidates(
+        candidates = adapter.claim_candidates(
             session,
             dao._stored_criteria(criteria),
             limit,
@@ -375,6 +376,11 @@ def _read_filtered_claim_candidates(
             names.stored_sort_keys(order_by),
             names.stored_hold_back(hold_back),
         )
+    # Tracking reads each aggregate's event position from the event store. The
+    # outbox claims outside a Unit of Work on every poll, so it skips that read.
+    if dao.is_standalone:
+        return candidates
+    return [dao.track(candidate) for candidate in candidates]
 
 
 def _entity_id_name(dao: DAO) -> str:

@@ -341,9 +341,15 @@ class MemorySession:
         The method skips a record this session inserted. The live store holds
         no earlier version of it.
         """
-        if (schema, identifier) in self._db["created"]:
+        key = (schema, identifier)
+        if key in self._db["created"]:
             return
-        self._db["version_checks"].setdefault((schema, identifier), expected_version)
+        # An earlier ``update_all`` in this session, such as a claim, can have
+        # advanced ``_version``, and the live store does not hold that version.
+        original = self._db["originals"].get(key, {})
+        self._db["version_checks"].setdefault(
+            key, original.get("_version", expected_version)
+        )
 
     def record_row_check(self, schema: str, identifier: typing.Any) -> None:
         """Make the commit apply only while the live store holds the original row.

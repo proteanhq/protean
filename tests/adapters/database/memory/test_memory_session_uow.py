@@ -440,3 +440,36 @@ class TestUpdateAllInAUnitOfWork:
         stored = test_domain.repository_for(Product).get(product_id)
         assert stored.name == "Laptop"
         assert stored.price == 1200
+
+
+class TestSaveAfterAClaim:
+    """A save checks the version the row had before the Unit of Work claimed it."""
+
+    @staticmethod
+    def _claim_and_save(test_domain, product_id: str) -> None:
+        repo = test_domain.repository_for(Product)
+        (product,) = repo._dao.claim(Q(id=product_id), {"name": "Claimed"}, limit=1)
+        product.price = 1500
+        repo.add(product)
+
+    def test_the_exit_commits_the_claim_and_the_save(self, test_domain):
+        product_id = _stored_product(test_domain)
+        repo = test_domain.repository_for(Product)
+        version = repo.get(product_id)._version
+
+        with UnitOfWork():
+            self._claim_and_save(test_domain, product_id)
+
+        stored = repo.get(product_id)
+        assert (stored.name, stored.price) == ("Claimed", 1500)
+        assert stored._version == version + 2
+
+    def test_the_exit_refuses_a_row_another_session_changed(self, test_domain):
+        product_id = _stored_product(test_domain)
+
+        with pytest.raises(ExpectedVersionError), UnitOfWork():
+            self._claim_and_save(test_domain, product_id)
+            _change_price(test_domain, product_id, 1200)
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert (stored.name, stored.price) == ("Laptop", 1200)
