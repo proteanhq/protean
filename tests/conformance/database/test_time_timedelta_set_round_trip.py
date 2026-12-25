@@ -345,11 +345,8 @@ class TestMicrosecondFilters:
 
 
 def skip_without_whole_set_filter(test_domain):
-    config = test_domain.config["databases"]["default"]
-    if config["provider"] == "elasticsearch":
-        pytest.skip("Elasticsearch's term query takes no list of values")
-    if str(config.get("database_uri", "")).startswith("mysql"):
-        pytest.skip("MySQL compares a JSON column with a bound list as unequal")
+    if test_domain.config["databases"]["default"]["provider"] == "elasticsearch":
+        pytest.skip("Elasticsearch refuses `exact` on a list or set field")
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -427,7 +424,6 @@ def test_update_all_writes_a_set_of_timedeltas(test_domain, db):
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
 def test_a_set_filter_matches_an_equal_set_built_in_another_order(test_domain, db):
-    skip_without_whole_set_filter(test_domain)
     repo = test_domain.repository_for(Slot)
     # 1 and 9 share a hash slot in a small set, so the set iterates them in
     # the order they were added.
@@ -440,6 +436,10 @@ def test_a_set_filter_matches_an_equal_set_built_in_another_order(test_domain, d
     slot = make_slot(counts=saved_counts)
     repo.add(slot)
 
-    items = repo._dao.query.filter(counts=filter_counts).all().items
+    query = repo._dao.query.filter(counts=filter_counts)
 
-    assert [item.id for item in items] == [slot.id]
+    if test_domain.config["databases"]["default"]["provider"] == "elasticsearch":
+        with pytest.raises(NotImplementedError, match="`exact` on `counts`"):
+            query.all()
+        return
+    assert [item.id for item in query.all().items] == [slot.id]

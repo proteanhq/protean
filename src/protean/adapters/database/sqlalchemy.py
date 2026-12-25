@@ -38,6 +38,7 @@ from sqlalchemy import (
     event,
     func,
     inspect,
+    literal,
     literal_column,
     or_,
     orm,
@@ -56,11 +57,14 @@ from sqlalchemy.dialects.mysql import mariadb as mariadb_dialect
 from sqlalchemy.engine import CursorResult, Engine
 from sqlalchemy.engine.url import URL, make_url
 from sqlalchemy.exc import ArgumentError, CompileError, DatabaseError, IntegrityError
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
 from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
-from sqlalchemy.sql.elements import Grouping
+from sqlalchemy.sql.compiler import SQLCompiler
+from sqlalchemy.sql.elements import ClauseElement, Grouping
+from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
 
@@ -865,6 +869,40 @@ def _q_field_names(criteria: Q) -> set[str]:
     return names
 
 
+def _dialect_of(model: typing.Any) -> typing.Any:
+    """Return the dialect of the database ``model`` maps to, or ``None`` without an engine.
+
+    ``model`` is a mapped class or an ``orm.aliased`` copy of one.
+    """
+    model_cls = inspect(model).mapper.class_
+    return getattr(model_cls.__dict__.get("engine"), "dialect", None)
+
+
+def _database_type(column_type: typing.Any, dialect: typing.Any) -> typing.Any:
+    """Return the type that ``column_type`` becomes on the database of ``dialect``.
+
+    The result is the variant for that database, or the type a ``TypeDecorator``
+    wraps. ``MSSQLJSON`` is itself a ``TypeDecorator`` and stays. Without a
+    dialect, ``column_type`` comes back unchanged.
+    """
+    if column_type is None or dialect is None:
+        return column_type
+    database_type = column_type.dialect_impl(dialect)
+    while isinstance(database_type, TypeDecorator) and not isinstance(
+        database_type, MSSQLJSON
+    ):
+        database_type = database_type.type_engine(dialect).dialect_impl(dialect)
+    return database_type
+
+
+def _holds_collection(column: typing.Any, dialect: typing.Any = None) -> bool:
+    """Return whether ``column`` is an array or JSON column on the database of ``dialect``."""
+    return isinstance(
+        _database_type(getattr(column, "type", None), dialect),
+        (sa_types.ARRAY, sa_types.JSON, MSSQLJSON),
+    )
+
+
 def _uuid_as_str(value: typing.Any) -> typing.Any:
     return str(value) if isinstance(value, uuid.UUID) else value
 
@@ -890,11 +928,9 @@ def _is_native_array(column: typing.Any) -> bool:
     )
 
 
-def _stores_json_form(column: typing.Any) -> bool:
-    """Return whether ``column`` holds list items in JSON form, as JSON or as an array."""
-    return isinstance(
-        getattr(column, "type", None), (sa_types.ARRAY, sa_types.JSON, MSSQLJSON)
-    ) and not _is_native_array(column)
+def _stores_json_form(column: typing.Any, dialect: typing.Any = None) -> bool:
+    """Return whether ``column`` holds its value in JSON form, as JSON or as an array."""
+    return _holds_collection(column, dialect) and not _is_native_array(column)
 
 
 def _utc_items(value: typing.Any) -> typing.Any:
@@ -911,16 +947,19 @@ def _utc_items(value: typing.Any) -> typing.Any:
     return value
 
 
-def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
+def _bind_value_for(
+    column: typing.Any, value: typing.Any, dialect: typing.Any = None
+) -> typing.Any:
     """Return ``value`` in the form ``column`` stores, for a filter or a single value.
 
     For a string column, a ``UUID`` alone or inside a list or tuple becomes its
-    hyphenated string. For a column that stores the JSON form of list items, a
-    list, a tuple or one ``bytes`` item becomes its JSON form. Any other
-    ``value`` comes back unchanged.
+    hyphenated string. For a column that stores a JSON form, a list, a tuple, a
+    dict or one ``bytes`` item becomes its JSON form. Any other ``value`` comes
+    back unchanged. ``dialect`` picks the column's type when the type differs
+    between databases.
     """
-    if _stores_json_form(column):
-        if not isinstance(value, (list, tuple, bytes)):
+    if _stores_json_form(column, dialect):
+        if not isinstance(value, (list, tuple, dict, bytes)):
             return value
         return json_form(_utc_items(value))
     # SQLAlchemy infers a ``Uuid`` bind type for a bare ``UUID``. That type
@@ -5040,8 +5079,38 @@ class DefaultLookup(LookupPort):
         if isinstance(self.target, F):
             return getattr(self.database_model_cls, self.target.name)
         return _bind_value_for(
-            getattr(self.database_model_cls, self.source), self.target
+            getattr(self.database_model_cls, self.source),
+            self.target,
+            _dialect_of(self.database_model_cls),
         )
+
+    def _source_type(self) -> typing.Any:
+        """Return the type the source column has on the model's database."""
+        return _database_type(
+            getattr(self.database_model_cls, self.source).type,
+            _dialect_of(self.database_model_cls),
+        )
+
+    def _source_holds_collection(self) -> bool:
+        """Return whether the source column is an array or JSON column."""
+        return _holds_collection(
+            getattr(self.database_model_cls, self.source),
+            _dialect_of(self.database_model_cls),
+        )
+
+    def _leave_out_json_null(self, condition: typing.Any) -> typing.Any:
+        """Return ``condition``, made unknown for a row that holds JSON ``null``.
+
+        The row then matches neither the filter nor its negation, as a row that
+        holds SQL ``NULL`` does. A column that stores ``None`` as SQL ``NULL``
+        gets ``condition`` back unchanged.
+        """
+        source_type = self._source_type()
+        if not isinstance(source_type, sa_types.JSON) or source_type.none_as_null:
+            return condition
+        column = getattr(self.database_model_cls, self.source)
+        holds_json_null = column == _ServerJSON(None, column)
+        return or_(condition, and_(holds_json_null, _unknown()))
 
     def as_expression(self) -> typing.Any:
         """Return the SQLAlchemy expression for this comparison."""
@@ -5076,6 +5145,21 @@ class Exact(DefaultLookup):
     """An exact match."""
 
     lookup_name = "exact"
+
+    @override
+    def as_expression(self) -> typing.Any:
+        condition = super().as_expression()
+        return (
+            self._leave_out_json_null(condition) if self._binds_value() else condition
+        )
+
+    def _binds_value(self) -> bool:
+        """Return whether the target is a value, in place of ``None`` or SQL."""
+        return (
+            self.target is not None
+            and not isinstance(self.target, F)
+            and not _is_sql_expression(self.target)
+        )
 
 
 @SADatabase.register_lookup
@@ -5161,8 +5245,112 @@ class In(DefaultLookup):
 
     @override
     def process_target(self) -> typing.Any:
+        """Return the values to match.
+
+        On a JSON or array column the list leaves out ``None``, because ``None``
+        there matches no row.
+        """
         assert isinstance(self.target, (list, tuple))
-        return super().process_target()
+        target = super().process_target()
+        if self._source_holds_collection():
+            return [item for item in target if item is not None]
+        return target
+
+    @override
+    def as_expression(self) -> typing.Any:
+        if not self._source_holds_collection():
+            return super().as_expression()
+        column = getattr(self.database_model_cls, self.source)
+        values = self.process_target()
+        condition = (
+            self._matches_a_value(values) if values else _matches_no_value(column)
+        )
+        return self._leave_out_json_null(condition)
+
+    def _matches_a_value(self, values: list[typing.Any]) -> typing.Any:
+        """Compare a JSON or array column with a non-empty list of collections."""
+        return self.process_source().in_(values)
+
+
+def _unknown() -> typing.Any:
+    # A bare ``NULL`` is no valid condition on SQL Server.
+    return literal_column("1") == literal_column("NULL")
+
+
+def _matches_no_value(column: typing.Any) -> typing.Any:
+    """Return a condition that is unknown for a NULL row and false for any other.
+
+    The condition matches no row. Its negation matches every row except a NULL
+    one, as the negation of any other comparison does.
+    """
+    return and_(column.is_(None), _unknown())
+
+
+def _is_sql_expression(value: typing.Any) -> bool:
+    """Return whether ``value`` is SQL, such as a model attribute or a subquery."""
+    return isinstance(value, ClauseElement) or hasattr(value, "__clause_element__")
+
+
+def _has_json_text(value: typing.Any) -> bool:
+    """Return whether JSON can write ``value``, which ``nan`` and an infinity prevent."""
+    try:
+        json.dumps(value, default=_default, allow_nan=False)
+    except ValueError:
+        return False
+    return True
+
+
+class _ServerJSON(FunctionElement[typing.Any]):
+    """A bound JSON value, cast to ``JSON`` on MySQL and bound as is on any other database.
+
+    MySQL never finds a ``JSON`` column equal to JSON text. MariaDB stores the
+    column as text and has no ``JSON`` type to cast to.
+    """
+
+    inherit_cache = True
+
+    def __init__(self, value: typing.Any, column: typing.Any) -> None:
+        self.type = column.type
+        super().__init__(literal(value, column.type))
+
+
+class _JSONMembership(FunctionElement[bool]):
+    """A match against any of several JSON values, as MySQL and MariaDB each write it.
+
+    MySQL does not support ``IN`` on JSON values, so it takes ``comparisons``,
+    the comparisons joined with ``OR``. MariaDB takes ``membership``, the
+    ``IN`` condition.
+    """
+
+    inherit_cache = True
+    type = sa_types.Boolean()
+
+    def __init__(self, comparisons: typing.Any, membership: typing.Any) -> None:
+        super().__init__(comparisons, membership)
+
+
+def _runs_mariadb(compiler: SQLCompiler) -> bool:
+    # A ``mysql://`` URI that points at a MariaDB server keeps the name ``mysql``.
+    dialect = compiler.dialect
+    return dialect.name != "mysql" or getattr(dialect, "is_mariadb", False)
+
+
+@compiles(_JSONMembership)
+def _compile_json_membership(
+    element: _JSONMembership, compiler: SQLCompiler, **kw: typing.Any
+) -> str:
+    comparisons, membership = element.clauses
+    condition = membership if _runs_mariadb(compiler) else comparisons
+    # A negation applies to the whole condition, so it needs its parentheses.
+    return f"({compiler.process(condition, **kw)})"
+
+
+@compiles(_ServerJSON)
+def _compile_json_value(
+    element: _ServerJSON, compiler: SQLCompiler, **kw: typing.Any
+) -> str:
+    value = compiler.process(element.clauses, **kw)
+    return value if _runs_mariadb(compiler) else f"CAST({value} AS JSON)"
 
 
 @SADatabase.register_lookup
@@ -5205,6 +5393,100 @@ class IsNull(DefaultLookup):
         return source_col.is_(None) if self.target else source_col.isnot(None)
 
 
+@MysqlDatabase.register_lookup
+class MySQLExact(Exact):
+    """An exact match that compares a JSON column as JSON on MySQL."""
+
+    lookup_name = "exact"
+
+    @override
+    def as_expression(self) -> typing.Any:
+        if self._binds_json() and not _has_json_text(super().process_target()):
+            return self._leave_out_json_null(_matches_no_value(self.process_source()))
+        return super().as_expression()
+
+    @override
+    def process_target(self) -> typing.Any:
+        """Return the right side of the comparison, with a JSON value cast."""
+        target = super().process_target()
+        if not self._binds_json():
+            return target
+        return _ServerJSON(target, self.process_source())
+
+    def _binds_json(self) -> bool:
+        """Return whether the comparison is between a JSON column and a bound value."""
+        return self._binds_value() and isinstance(self._source_type(), sa_types.JSON)
+
+
+@MysqlDatabase.register_lookup
+class MySQLIn(In):
+    """A match against any value in a list, compared as JSON on a MySQL JSON column."""
+
+    lookup_name = "in"
+
+    @override
+    def process_target(self) -> typing.Any:
+        """Return the values to match, without those a JSON column cannot store."""
+        target = super().process_target()
+        if self._source_holds_collection():
+            return [item for item in target if _has_json_text(item)]
+        return target
+
+    @override
+    def _matches_a_value(self, values: list[typing.Any]) -> typing.Any:
+        column = self.process_source()
+        return _JSONMembership(
+            or_(*(column == _ServerJSON(value, column) for value in values)),
+            column.in_(values),
+        )
+
+
+def _refuse_json_equality(lookup: DefaultLookup) -> None:
+    """Raise ``NotImplementedError`` when ``lookup`` compares a PostgreSQL ``JSON`` column.
+
+    PostgreSQL has an equality operator for ``JSONB`` and none for ``JSON``, alone
+    or as the item type of an array.
+    """
+    column_type = lookup._source_type()
+    if isinstance(column_type, sa_types.ARRAY):
+        column_type = _database_type(
+            column_type.item_type, _dialect_of(lookup.database_model_cls)
+        )
+    if isinstance(column_type, sa_types.JSON) and not isinstance(
+        column_type, psql.JSONB
+    ):
+        raise NotImplementedError(
+            f"Lookup `{lookup.lookup_name}` on `{lookup.source}` is not supported: "
+            f"PostgreSQL stores `{lookup.source}` as `JSON`, which has no equality "
+            f"operator."
+        )
+
+
+@PostgresqlDatabase.register_lookup
+class PostgresqlExact(Exact):
+    """An exact match that refuses any value but ``None`` on a PostgreSQL ``JSON`` column."""
+
+    lookup_name = "exact"
+
+    @override
+    def as_expression(self) -> typing.Any:
+        if self.target is not None:
+            _refuse_json_equality(self)
+        return super().as_expression()
+
+
+@PostgresqlDatabase.register_lookup
+class PostgresqlIn(In):
+    """A match against any value in a list that refuses a ``JSON`` column on PostgreSQL."""
+
+    lookup_name = "in"
+
+    @override
+    def as_expression(self) -> typing.Any:
+        _refuse_json_equality(self)
+        return super().as_expression()
+
+
 class MSSQLStringLookupMixin:
     """A mixin that makes MSSQL string lookups case-sensitive."""
 
@@ -5236,7 +5518,8 @@ class MSSQLStringLookupMixin:
         )
 
         # MSSQLJSON stores text, so the collation applies to it.
-        if isinstance(column_type, MSSQLJSON):
+        dialect = _dialect_of(self.database_model_cls)
+        if isinstance(_database_type(column_type, dialect), MSSQLJSON):
             return True
 
         return isinstance(column_type, string_types)
@@ -5260,6 +5543,21 @@ class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
     @override
     def as_expression(self) -> typing.Any:
         return self.process_source() == self.process_target()
+
+
+@MssqlDatabase.register_lookup
+class MSSQLIn(MSSQLStringLookupMixin, In):
+    """A match against any value in a list, case-sensitive on a JSON column on MSSQL."""
+
+    lookup_name = "in"
+
+    @override
+    def process_source(self) -> typing.Any:
+        """Return the source column, with a case-sensitive collation on JSON text."""
+        source_col = getattr(self.database_model_cls, self.source)
+        if isinstance(self._source_type(), MSSQLJSON):
+            return super().process_source()
+        return source_col
 
 
 @MssqlDatabase.register_lookup

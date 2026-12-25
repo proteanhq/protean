@@ -389,6 +389,12 @@ built in. Items that do not compare with each other are sorted by their
 `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field
 loads the list back as a `set`.
 
+An `exact` filter on the field takes a set, a list or a tuple. An `in` filter
+takes a list of them, such as `[{"a", "b"}, {"c"}]`. Both ignore the order of
+the items in each collection and repeated items. Elasticsearch
+[refuses both lookups](../adapters/database/elasticsearch.md#limitations) on a
+set field.
+
 A JSON column holds each item in its [JSON form](simple-fields.md#json-forms).
 A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite,
 MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.

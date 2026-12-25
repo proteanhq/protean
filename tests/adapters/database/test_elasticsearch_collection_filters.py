@@ -1,0 +1,135 @@
+"""Elasticsearch refuses ``exact`` and ``in`` on a list or set field, tested with no server."""
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+
+from protean import Aggregate, Domain, ValueObject
+from protean.adapters.database.elasticsearch import ElasticsearchDAO, ESDatabase
+from protean.fields import List, String, field
+from protean.fields import ValueObject as ValueObjectField
+from protean.utils.query import Q
+
+pytestmark = pytest.mark.no_test_domain
+
+
+class Palette(ValueObject):
+    colors: list[str]
+
+
+class Point(ValueObject):
+    x: int
+
+
+class Article(Aggregate):
+    title: str
+    tags: list[str] = field(default_factory=list)
+    marks: set[str] = field(default_factory=set)
+    labels = List(str, referenced_as="label_list")
+    history: list[Any] | None = None
+    palette = ValueObjectField(Palette)
+    points: list[Point] | None = None
+    corners = List(content_type=ValueObjectField(Point))
+
+
+class Swapped(Aggregate):
+    """An aggregate where one field's stored name is another field's name."""
+
+    tags = List(str, referenced_as="tag_list")
+    label = String(referenced_as="tags")
+
+
+@pytest.fixture
+def dao() -> Iterator[ElasticsearchDAO]:
+    """Yield the DAO of ``Article``.
+
+    Building the provider creates the client and opens no connection.
+    """
+    domain = Domain(name="Elasticsearch collection filters")
+    domain.register(Article)
+    domain.register(Palette)
+    domain.register(Point)
+    domain.init(traverse=False)
+    config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
+    provider = ESDatabase("default", domain, config)
+    with domain.domain_context():
+        yield provider.dao_for(Article, provider.model_for(Article, None))
+    domain.close()
+
+
+@pytest.fixture
+def swapped_dao() -> Iterator[ElasticsearchDAO]:
+    """Yield the DAO of ``Swapped``."""
+    domain = Domain(name="Elasticsearch swapped names")
+    domain.register(Swapped)
+    domain.init(traverse=False)
+    config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
+    provider = ESDatabase("default", domain, config)
+    with domain.domain_context():
+        yield provider.dao_for(Swapped, provider.model_for(Swapped, None))
+    domain.close()
+
+
+@pytest.mark.parametrize(
+    "name", ["tags", "marks", "labels", "label_list", "history", "palette_colors"]
+)
+@pytest.mark.parametrize(
+    ("lookup", "value"),
+    [("exact", ["a"]), ("exact", None), ("in", [["a"]]), ("in", [])],
+)
+@pytest.mark.parametrize("negated", [False, True])
+def test_a_whole_collection_lookup_raises(dao, name, lookup, value, negated):
+    criteria = Q(**{f"{name}__{lookup}": value})
+
+    with pytest.raises(NotImplementedError) as raised:
+        dao._build_filters(~criteria if negated else criteria)
+
+    assert str(raised.value).startswith(
+        f"Lookup `{lookup}` on `{name}` is not supported"
+    )
+    assert f"`{name}__any` or `{name}__overlap`" in str(raised.value)
+    assert f"`{name}__isnull`" in str(raised.value)
+    assert ("Declare its item type" in str(raised.value)) == (name == "history")
+
+
+@pytest.mark.parametrize(
+    ("criteria", "expected"),
+    [
+        (Q(title="Kit"), {"term": {"title.keyword": "Kit"}}),
+        (Q(title__in=["Kit", "Box"]), {"terms": {"title.keyword": ["Kit", "Box"]}}),
+        (Q(tags__any=["a"]), {"terms": {"tags": ["a"]}}),
+        (Q(tags__overlap=["a"]), {"terms": {"tags": ["a"]}}),
+        (
+            Q(tags__isnull=True),
+            {"bool": {"must_not": [{"exists": {"field": "tags"}}]}},
+        ),
+    ],
+)
+def test_the_other_lookups_build_a_query(dao, criteria, expected):
+    assert dao._build_filters(criteria).to_dict() == expected
+
+
+@pytest.mark.parametrize("name", ["points", "corners"])
+@pytest.mark.parametrize("lookup", ["exact", "in"])
+def test_a_list_of_value_objects_raises(dao, name, lookup):
+    value = [Point(x=1)]
+    criteria = Q(**{f"{name}__{lookup}": [value] if lookup == "in" else value})
+
+    with pytest.raises(NotImplementedError) as raised:
+        dao._build_filters(criteria)
+
+    assert str(raised.value) == (
+        f"Lookup `{lookup}` on `{name}` is not supported: Elasticsearch cannot "
+        f"compare a whole list or set. `{name}__any` and `{name}__overlap` match "
+        f"single values only, so compare the value objects in Python. Use "
+        f"`{name}__isnull` to match a missing value."
+    )
+
+
+def test_a_criterion_names_the_stored_field(swapped_dao):
+    text = swapped_dao._build_filters(Q(tags="a")).to_dict()
+    with pytest.raises(NotImplementedError, match="`exact` on `tag_list`"):
+        swapped_dao._build_filters(Q(tag_list=["a"]))
+
+    assert text == {"term": {"tags": "a"}}

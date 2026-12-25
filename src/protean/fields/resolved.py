@@ -5,6 +5,7 @@ import decimal
 import types as _types
 import typing
 import uuid
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import Any
@@ -333,6 +334,11 @@ def is_list_or_set_field(field: Any) -> bool:
     if python_type in (list, set, frozenset):
         return True
     return typing.get_origin(python_type) in (list, set, frozenset)
+
+
+def _is_set_field(field: ResolvedField) -> bool:
+    python_type = _sole_member(field._python_type)
+    return (typing.get_origin(python_type) or python_type) in (set, frozenset)
 
 
 def holds_one_str(field: Any) -> bool:
@@ -748,6 +754,39 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     return _stored_form(value, canonical_uuid_text=_holds_uuid(source))
 
 
+def whole_collection_value(field_obj: Any, value: Any) -> Any:
+    """Return a collection to compare with a list or set field, in the field's stored form.
+
+    A list field gives a list in the order of ``value``. A set field reads a
+    list or a tuple as a set, so the result is sorted and holds no duplicate.
+    ``None`` and an ``F`` reference come back unchanged.
+    """
+    if not isinstance(value, (list, tuple, set, frozenset)):
+        return value
+    if _is_set_field(field_obj):
+        if field_obj.field_kind == "custom":
+            items = _distinct([field_obj.as_dict(item) for item in value])
+            return sorted(items, key=canonical_json)
+        items = _stored_set_items(value, canonical_uuid_text=_holds_uuid(field_obj))
+        return _sorted_items(_distinct(items))
+    if isinstance(value, tuple):
+        value = list(value)
+    return serialize_custom_value(field_obj, value)
+
+
+def _distinct(items: list[Any]) -> list[Any]:
+    """Return ``items`` with each equal item once."""
+    try:
+        return list(dict.fromkeys(items))
+    except TypeError:
+        # An item such as a dict has no hash.
+        distinct: list[Any] = []
+        for item in items:
+            if item not in distinct:
+                distinct.append(item)
+        return distinct
+
+
 def identity_value(id_field_obj: Any, value: Any) -> Any:
     """Return *value* in the form the identifier field *id_field_obj* holds.
 
@@ -826,14 +865,7 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
         ]
     if isinstance(value, (set, frozenset)):
         return _sorted_items(
-            [
-                # ``-0.0`` equals ``0.0`` and has another JSON text. Adding
-                # ``0.0`` drops the sign.
-                item + 0.0
-                if isinstance(item, float)
-                else _stored_form(item, canonical_uuid_text=canonical_uuid_text)
-                for item in value
-            ]
+            _stored_set_items(value, canonical_uuid_text=canonical_uuid_text)
         )
     if isinstance(value, tuple):
         return tuple(
@@ -846,6 +878,17 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
             for key, item in value.items()
         }
     return value
+
+
+def _stored_set_items(items: Iterable[Any], *, canonical_uuid_text: bool) -> list[Any]:
+    return [
+        # ``-0.0`` equals ``0.0`` and has another JSON text. Adding ``0.0``
+        # drops the sign.
+        item + 0.0
+        if isinstance(item, float)
+        else _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+        for item in items
+    ]
 
 
 def _sorted_items(items: list[Any]) -> list[Any]:

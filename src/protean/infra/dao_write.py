@@ -699,11 +699,11 @@ def _value_object_is_stored(
     excludes: dict[str, Any],
 ) -> bool:
     """Return whether a row outside ``excludes`` loads ``value`` under ``field_name``."""
-    # A database compares a column that holds a dict, a list or a nested value
-    # object by its stored bytes or refuses to compare it, and a JSON ``null``
-    # is not SQL ``NULL``. Only plain values filter in the database, and the
-    # loaded value object's JSON form decides the match. Value object equality
-    # would reject a subclass of the declared class, which loads as that class.
+    # Databases differ on when two dicts, lists or nested value objects are
+    # equal, and some refuse to compare them. A JSON ``null`` is also not SQL
+    # ``NULL``. Only plain values filter in the database, and the loaded value
+    # object's JSON form decides the match. Value object equality would reject a
+    # subclass of the declared class, which loads as that class.
     filters = {
         column: column_value
         for column, column_value in columns.items()

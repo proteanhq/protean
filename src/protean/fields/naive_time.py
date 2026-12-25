@@ -91,6 +91,15 @@ def _validator_of(field_obj: Any) -> BeforeValidator | None:
     return naive_time_validator(source._field_info)
 
 
+def refuse_aware_time(field_obj: Any, name: str, value: Any) -> None:
+    """Raise ``ValidationError`` when the field refuses an aware ``time`` and ``value`` is or holds one.
+
+    The error names ``name``.
+    """
+    if _validator_of(field_obj) is not None and _has_aware_time(value):
+        raise ValidationError({name: [AWARE_TIME_MESSAGE]})
+
+
 def stored_filter_value(field_obj: Any, name: str, value: Any) -> Any:
     """Return the stored form of a filter value.
 
@@ -99,8 +108,7 @@ def stored_filter_value(field_obj: Any, name: str, value: Any) -> Any:
             or holds one. The error names ``name``.
     """
     stored = serialize_custom_value(field_obj, value)
-    if _validator_of(field_obj) is not None and _has_aware_time(stored):
-        raise ValidationError({name: [AWARE_TIME_MESSAGE]})
+    refuse_aware_time(field_obj, name, stored)
     return stored
 
 

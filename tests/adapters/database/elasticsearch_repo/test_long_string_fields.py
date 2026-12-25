@@ -464,7 +464,7 @@ class TestCustomKeywordSubfieldEmptyString:
             tagged_repo.add(item)
         return saved
 
-    @pytest.mark.parametrize("lookup", ["any", "overlap", "in"])
+    @pytest.mark.parametrize("lookup", ["any", "overlap"])
     def test_an_empty_element_matches_in_a_mixed_array(
         self, tagged_repo, tagged, lookup
     ):
