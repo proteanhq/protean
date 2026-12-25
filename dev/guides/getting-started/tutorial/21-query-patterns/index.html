@@ -2884,13 +2884,12 @@ in <code>bookshelf/events.py</code> names the price field <code>price_amount</co
     <span class="nd">@on</span><span class="p">(</span><span class="n">InventoryStocked</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_inventory_stocked</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">InventoryStocked</span><span class="p">):</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">StorefrontView</span><span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">entry</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
-            <span class="n">entry</span><span class="o">.</span><span class="n">quantity</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span>
-            <span class="n">entry</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;</span> <span class="mi">0</span>
-            <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-            <span class="k">pass</span>  <span class="c1"># Book not yet in storefront</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>  <span class="c1"># Book not yet in storefront</span>
+        <span class="n">entry</span><span class="o">.</span><span class="n">quantity</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span>
+        <span class="n">entry</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;</span> <span class="mi">0</span>
+        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
 </code></pre></div>
 <p>The projector subscribes to events from <em>both</em> Book and Inventory
 aggregates. It maintains a single denormalized view that the storefront
@@ -3033,13 +3032,12 @@ architecture.</p>
     <span class="nd">@on</span><span class="p">(</span><span class="n">InventoryStocked</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_inventory_stocked</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">InventoryStocked</span><span class="p">):</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">StorefrontView</span><span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">entry</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
-            <span class="n">entry</span><span class="o">.</span><span class="n">quantity</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span>
-            <span class="n">entry</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;</span> <span class="mi">0</span>
-            <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-            <span class="k">pass</span>  <span class="c1"># Book not yet in storefront</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>  <span class="c1"># Book not yet in storefront</span>
+        <span class="n">entry</span><span class="o">.</span><span class="n">quantity</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span>
+        <span class="n">entry</span><span class="o">.</span><span class="n">in_stock</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;</span> <span class="mi">0</span>
+        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
 
 
 

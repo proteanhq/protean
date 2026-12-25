@@ -72,13 +72,8 @@ class AccountReportHandler(
     def on_account_fact_event(self, event):
         repo = current_domain.repository_for(AccountReport)
 
-        try:
-            report = repo.get(event.id)
-            report.account_number = event.account_number
-            report.holder_name = event.holder_name
-            report.balance = event.balance
-            report.status = event.status
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = AccountReport(
                 account_id=event.id,
                 account_number=event.account_number,
@@ -86,6 +81,11 @@ class AccountReportHandler(
                 balance=event.balance,
                 status=event.status,
             )
+        else:
+            report.account_number = event.account_number
+            report.holder_name = event.holder_name
+            report.balance = event.balance
+            report.status = event.status
 
         repo.add(report)
 ```
@@ -310,13 +310,8 @@ class AccountReportHandler(
     def on_account_fact_event(self, event):
         repo = current_domain.repository_for(AccountReport)
 
-        try:
-            report = repo.get(event.id)
-            report.account_number = event.account_number
-            report.holder_name = event.holder_name
-            report.balance = event.balance
-            report.status = event.status
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = AccountReport(
                 account_id=event.id,
                 account_number=event.account_number,
@@ -324,6 +319,11 @@ class AccountReportHandler(
                 balance=event.balance,
                 status=event.status,
             )
+        else:
+            report.account_number = event.account_number
+            report.holder_name = event.holder_name
+            report.balance = event.balance
+            report.status = event.status
 
         repo.add(report)
 

@@ -3339,6 +3339,11 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="k">class</span><span class="w"> </span><span class="nc">TransferCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Transfer</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">InitiateTransfer</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_initiate_transfer</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">InitiateTransfer</span><span class="p">):</span>
+        <span class="c1"># A missing account raises ObjectNotFoundError before any account changes</span>
+        <span class="n">accounts</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+        <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">)</span>
+        <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">destination_account_id</span><span class="p">)</span>
+
         <span class="n">transfer</span> <span class="o">=</span> <span class="n">Transfer</span><span class="o">.</span><span class="n">initiate</span><span class="p">(</span>
             <span class="n">source_account_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
             <span class="n">destination_account_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">destination_account_id</span><span class="p">,</span>
@@ -3474,13 +3479,8 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_fact_event</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">AccountReport</span><span class="p">)</span>
 
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">balance</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">status</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+        <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">report</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">AccountReport</span><span class="p">(</span>
                 <span class="n">account_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">account_number</span><span class="p">,</span>
@@ -3488,6 +3488,11 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
                 <span class="n">balance</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">balance</span><span class="p">,</span>
                 <span class="n">status</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">status</span><span class="p">,</span>
             <span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">balance</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">status</span>
 
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 
@@ -3634,13 +3639,14 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"failed"</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="c1"># The demo runs its handlers inline, so it needs no server.</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="c1"># Open two accounts</span>
         <span class="n">alice_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>

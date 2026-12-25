@@ -2779,8 +2779,10 @@ it still raises <code>ValidationError</code>. The full source below defines the
 two new events and an <code>@apply</code> handler for each, which leaves the balance
 unchanged. It also brings back <code>close()</code>, <code>CloseAccount</code> and the
 <code>closed_account_must_have_zero_balance</code> invariant from
-<a href="../04-business-rules/">Chapter 4</a>. <code>Transfer.initiate()</code> rejects an amount
-that is not positive, before any account changes.</p>
+<a href="../04-business-rules/">Chapter 4</a>. The transfer handler loads the source and
+the destination account first, so an ID that names no account raises
+<code>ObjectNotFoundError</code>. <code>Transfer.initiate()</code> then rejects an amount that is
+not positive. Both checks run before any account changes.</p>
 <p>The <code>transfer_id</code> on the account events also tells the process manager
 which transfer the event belongs to.</p>
 <h2 id="the-transfer-aggregate">The Transfer Aggregate</h2>
@@ -3409,6 +3411,11 @@ locks.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">TransferCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Transfer</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">InitiateTransfer</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_initiate_transfer</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">InitiateTransfer</span><span class="p">):</span>
+        <span class="c1"># A missing account raises ObjectNotFoundError before any account changes</span>
+        <span class="n">accounts</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+        <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">)</span>
+        <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">destination_account_id</span><span class="p">)</span>
+
         <span class="n">transfer</span> <span class="o">=</span> <span class="n">Transfer</span><span class="o">.</span><span class="n">initiate</span><span class="p">(</span>
             <span class="n">source_account_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
             <span class="n">destination_account_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">destination_account_id</span><span class="p">,</span>

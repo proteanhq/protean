@@ -22298,7 +22298,7 @@ So the account records a refusal as an event. Each transfer command carries a `t
         )
 ```
 
-When the account refuses a deposit or withdrawal that has no `transfer_id`, it still raises `ValidationError`. The full source below defines the two new events and an `@apply` handler for each, which leaves the balance unchanged. It also brings back `close()`, `CloseAccount` and the `closed_account_must_have_zero_balance` invariant from [Chapter 4](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/04-business-rules/index.md). `Transfer.initiate()` rejects an amount that is not positive, before any account changes.
+When the account refuses a deposit or withdrawal that has no `transfer_id`, it still raises `ValidationError`. The full source below defines the two new events and an `@apply` handler for each, which leaves the balance unchanged. It also brings back `close()`, `CloseAccount` and the `closed_account_must_have_zero_balance` invariant from [Chapter 4](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/04-business-rules/index.md). The transfer handler loads the source and the destination account first, so an ID that names no account raises `ObjectNotFoundError`. `Transfer.initiate()` then rejects an amount that is not positive. Both checks run before any account changes.
 
 The `transfer_id` on the account events also tells the process manager which transfer the event belongs to.
 
@@ -22940,6 +22940,11 @@ class FailTransfer(Command, part_of=Transfer):
 class TransferCommandHandler(CommandHandler, part_of=Transfer):
     @handle(InitiateTransfer)
     def handle_initiate_transfer(self, command: InitiateTransfer):
+        # A missing account raises ObjectNotFoundError before any account changes
+        accounts = current_domain.repository_for(Account)
+        accounts.get(command.source_account_id)
+        accounts.get(command.destination_account_id)
+
         transfer = Transfer.initiate(
             source_account_id=command.source_account_id,
             destination_account_id=command.destination_account_id,
@@ -25324,13 +25329,8 @@ class AccountReportHandler(
     def on_account_fact_event(self, event):
         repo = current_domain.repository_for(AccountReport)
 
-        try:
-            report = repo.get(event.id)
-            report.account_number = event.account_number
-            report.holder_name = event.holder_name
-            report.balance = event.balance
-            report.status = event.status
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = AccountReport(
                 account_id=event.id,
                 account_number=event.account_number,
@@ -25338,6 +25338,11 @@ class AccountReportHandler(
                 balance=event.balance,
                 status=event.status,
             )
+        else:
+            report.account_number = event.account_number
+            report.holder_name = event.holder_name
+            report.balance = event.balance
+            report.status = event.status
 
         repo.add(report)
 ```
@@ -25562,13 +25567,8 @@ class AccountReportHandler(
     def on_account_fact_event(self, event):
         repo = current_domain.repository_for(AccountReport)
 
-        try:
-            report = repo.get(event.id)
-            report.account_number = event.account_number
-            report.holder_name = event.holder_name
-            report.balance = event.balance
-            report.status = event.status
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = AccountReport(
                 account_id=event.id,
                 account_number=event.account_number,
@@ -25576,6 +25576,11 @@ class AccountReportHandler(
                 balance=event.balance,
                 status=event.status,
             )
+        else:
+            report.account_number = event.account_number
+            report.holder_name = event.holder_name
+            report.balance = event.balance
+            report.status = event.status
 
         repo.add(report)
 
@@ -28818,6 +28823,11 @@ class FailTransfer(Command, part_of=Transfer):
 class TransferCommandHandler(CommandHandler, part_of=Transfer):
     @handle(InitiateTransfer)
     def handle_initiate_transfer(self, command: InitiateTransfer):
+        # A missing account raises ObjectNotFoundError before any account changes
+        accounts = current_domain.repository_for(Account)
+        accounts.get(command.source_account_id)
+        accounts.get(command.destination_account_id)
+
         transfer = Transfer.initiate(
             source_account_id=command.source_account_id,
             destination_account_id=command.destination_account_id,
@@ -28953,13 +28963,8 @@ class AccountReportHandler(
     def on_account_fact_event(self, event):
         repo = current_domain.repository_for(AccountReport)
 
-        try:
-            report = repo.get(event.id)
-            report.account_number = event.account_number
-            report.holder_name = event.holder_name
-            report.balance = event.balance
-            report.status = event.status
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = AccountReport(
                 account_id=event.id,
                 account_number=event.account_number,
@@ -28967,6 +28972,11 @@ class AccountReportHandler(
                 balance=event.balance,
                 status=event.status,
             )
+        else:
+            report.account_number = event.account_number
+            report.holder_name = event.holder_name
+            report.balance = event.balance
+            report.status = event.status
 
         repo.add(report)
 
@@ -29113,13 +29123,14 @@ class FundsTransferPM(
         self.status = "failed"
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Open two accounts
         alice_id = domain.process(
@@ -34112,13 +34123,8 @@ class BookReportHandler(EventHandler, part_of=Book):
         repo = current_domain.repository_for(BookReport)
         price = event.price.amount if event.price is not None else None
 
-        try:
-            report = repo.get(event.id)
-            report.title = event.title
-            report.author = event.author
-            report.price = price
-            report.isbn = event.isbn or ""  # isbn is optional
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = BookReport(
                 book_id=event.id,
                 title=event.title,
@@ -34126,6 +34132,11 @@ class BookReportHandler(EventHandler, part_of=Book):
                 price=price,
                 isbn=event.isbn or "",  # isbn is optional
             )
+        else:
+            report.title = event.title
+            report.author = event.author
+            report.price = price
+            report.isbn = event.isbn or ""  # isbn is optional
 
         repo.add(report)
 ```
@@ -34303,13 +34314,8 @@ class BookReportHandler(EventHandler, part_of=Book):
         repo = current_domain.repository_for(BookReport)
         price = event.price.amount if event.price is not None else None
 
-        try:
-            report = repo.get(event.id)
-            report.title = event.title
-            report.author = event.author
-            report.price = price
-            report.isbn = event.isbn or ""  # isbn is optional
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = BookReport(
                 book_id=event.id,
                 title=event.title,
@@ -34317,6 +34323,11 @@ class BookReportHandler(EventHandler, part_of=Book):
                 price=price,
                 isbn=event.isbn or "",  # isbn is optional
             )
+        else:
+            report.title = event.title
+            report.author = event.author
+            report.price = price
+            report.isbn = event.isbn or ""  # isbn is optional
 
         repo.add(report)
 
@@ -34580,13 +34591,8 @@ The payload shows the cause: the fact event carries `"isbn": null`.
            repo = current_domain.repository_for(BookReport)
            price = event.price.amount if event.price is not None else None
 
-           try:
-               report = repo.get(event.id)
-               report.title = event.title
-               report.author = event.author
-               report.price = price
-               report.isbn = (event.isbn or "").upper()  # isbn is optional
-           except Exception:
+           report = repo.get_or_none(event.id)
+           if report is None:
                report = BookReport(
                    book_id=event.id,
                    title=event.title,
@@ -34594,6 +34600,11 @@ The payload shows the cause: the fact event carries `"isbn": null`.
                    price=price,
                    isbn=(event.isbn or "").upper(),  # isbn is optional
                )
+           else:
+               report.title = event.title
+               report.author = event.author
+               report.price = price
+               report.isbn = (event.isbn or "").upper()  # isbn is optional
 
            repo.add(report)
    ```
@@ -35713,13 +35724,12 @@ class StorefrontProjector(
     @on(InventoryStocked)
     def on_inventory_stocked(self, event: InventoryStocked):
         repo = current_domain.repository_for(StorefrontView)
-        try:
-            entry = repo.get(event.book_id)
-            entry.quantity = event.quantity
-            entry.in_stock = event.quantity > 0
-            repo.add(entry)
-        except Exception:
-            pass  # Book not yet in storefront
+        entry = repo.get_or_none(event.book_id)
+        if entry is None:
+            return  # Book not yet in storefront
+        entry.quantity = event.quantity
+        entry.in_stock = event.quantity > 0
+        repo.add(entry)
 ```
 
 The projector subscribes to events from *both* Book and Inventory aggregates. It maintains a single denormalized view that the storefront can query directly.
@@ -35867,13 +35877,12 @@ class StorefrontProjector(
     @on(InventoryStocked)
     def on_inventory_stocked(self, event: InventoryStocked):
         repo = current_domain.repository_for(StorefrontView)
-        try:
-            entry = repo.get(event.book_id)
-            entry.quantity = event.quantity
-            entry.in_stock = event.quantity > 0
-            repo.add(entry)
-        except Exception:
-            pass  # Book not yet in storefront
+        entry = repo.get_or_none(event.book_id)
+        if entry is None:
+            return  # Book not yet in storefront
+        entry.quantity = event.quantity
+        entry.in_stock = event.quantity > 0
+        repo.add(entry)
 
 
 

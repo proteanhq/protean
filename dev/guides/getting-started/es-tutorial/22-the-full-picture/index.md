@@ -601,6 +601,11 @@ class FailTransfer(Command, part_of=Transfer):
 class TransferCommandHandler(CommandHandler, part_of=Transfer):
     @handle(InitiateTransfer)
     def handle_initiate_transfer(self, command: InitiateTransfer):
+        # A missing account raises ObjectNotFoundError before any account changes
+        accounts = current_domain.repository_for(Account)
+        accounts.get(command.source_account_id)
+        accounts.get(command.destination_account_id)
+
         transfer = Transfer.initiate(
             source_account_id=command.source_account_id,
             destination_account_id=command.destination_account_id,
@@ -736,13 +741,8 @@ class AccountReportHandler(
     def on_account_fact_event(self, event):
         repo = current_domain.repository_for(AccountReport)
 
-        try:
-            report = repo.get(event.id)
-            report.account_number = event.account_number
-            report.holder_name = event.holder_name
-            report.balance = event.balance
-            report.status = event.status
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = AccountReport(
                 account_id=event.id,
                 account_number=event.account_number,
@@ -750,6 +750,11 @@ class AccountReportHandler(
                 balance=event.balance,
                 status=event.status,
             )
+        else:
+            report.account_number = event.account_number
+            report.holder_name = event.holder_name
+            report.balance = event.balance
+            report.status = event.status
 
         repo.add(report)
 
@@ -896,13 +901,14 @@ class FundsTransferPM(
         self.status = "failed"
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Open two accounts
         alice_id = domain.process(

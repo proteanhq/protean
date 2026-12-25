@@ -79,7 +79,7 @@ So the account records a refusal as an event. Each transfer command carries a `t
         )
 ```
 
-When the account refuses a deposit or withdrawal that has no `transfer_id`, it still raises `ValidationError`. The full source below defines the two new events and an `@apply` handler for each, which leaves the balance unchanged. It also brings back `close()`, `CloseAccount` and the `closed_account_must_have_zero_balance` invariant from [Chapter 4](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/04-business-rules/index.md). `Transfer.initiate()` rejects an amount that is not positive, before any account changes.
+When the account refuses a deposit or withdrawal that has no `transfer_id`, it still raises `ValidationError`. The full source below defines the two new events and an `@apply` handler for each, which leaves the balance unchanged. It also brings back `close()`, `CloseAccount` and the `closed_account_must_have_zero_balance` invariant from [Chapter 4](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/04-business-rules/index.md). The transfer handler loads the source and the destination account first, so an ID that names no account raises `ObjectNotFoundError`. `Transfer.initiate()` then rejects an amount that is not positive. Both checks run before any account changes.
 
 The `transfer_id` on the account events also tells the process manager which transfer the event belongs to.
 
@@ -721,6 +721,11 @@ class FailTransfer(Command, part_of=Transfer):
 class TransferCommandHandler(CommandHandler, part_of=Transfer):
     @handle(InitiateTransfer)
     def handle_initiate_transfer(self, command: InitiateTransfer):
+        # A missing account raises ObjectNotFoundError before any account changes
+        accounts = current_domain.repository_for(Account)
+        accounts.get(command.source_account_id)
+        accounts.get(command.destination_account_id)
+
         transfer = Transfer.initiate(
             source_account_id=command.source_account_id,
             destination_account_id=command.destination_account_id,

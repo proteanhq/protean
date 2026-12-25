@@ -2749,13 +2749,8 @@ events and fact events. The handler below skips the delta events.</p>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">BookReport</span><span class="p">)</span>
         <span class="n">price</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
 
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">title</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">author</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">author</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">price</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># isbn is optional</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+        <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">report</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">BookReport</span><span class="p">(</span>
                 <span class="n">book_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
                 <span class="n">title</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
@@ -2763,6 +2758,11 @@ events and fact events. The handler below skips the delta events.</p>
                 <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
                 <span class="n">isbn</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>  <span class="c1"># isbn is optional</span>
             <span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">title</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">author</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">author</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">price</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># isbn is optional</span>
 
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 </code></pre></div>
@@ -2939,13 +2939,8 @@ production operations, starting with message tracing.</p>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">BookReport</span><span class="p">)</span>
         <span class="n">price</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
 
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">title</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">author</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">author</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">price</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># isbn is optional</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+        <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">report</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">BookReport</span><span class="p">(</span>
                 <span class="n">book_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
                 <span class="n">title</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
@@ -2953,6 +2948,11 @@ production operations, starting with message tracing.</p>
                 <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
                 <span class="n">isbn</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>  <span class="c1"># isbn is optional</span>
             <span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">title</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">author</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">author</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">price</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># isbn is optional</span>
 
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 
