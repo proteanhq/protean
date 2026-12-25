@@ -313,7 +313,9 @@ refuse without `choices`:
 
 - **`UUID`:** the field reads the text of a choice.
 - **An Enum with `str` values:** the field reads the value of a member.
-- **`datetime` as a set item or a dict value:** the item reads ISO 8601 text.
+- **`datetime` as a set item or a dict value:** the item reads ISO 8601 text
+  that ends in `Z`, such as `"2025-01-01T09:00:00Z"`. With or without `choices`,
+  it reads the text that `isoformat()` writes.
 
 A list item, a set item and a dict value follow the same rules. See
 [Items with `choices`](./container-fields.md#items-with-choices).
