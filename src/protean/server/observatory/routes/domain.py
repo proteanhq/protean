@@ -14,6 +14,7 @@ from protean.ir.generators.base import (
     build_evt_type_to_fqn,
     short_name,
 )
+from protean.ir.shared_types import resolve_shared_types
 from protean.utils.inflection import titleize
 
 if TYPE_CHECKING:
@@ -681,7 +682,7 @@ def create_domain_router(domains: list[Domain]) -> APIRouter:
             domain = domains[0]
             with domain.domain_context():
                 ir = IRBuilder(domain).build()
-            _cached_graph = _build_graph(ir)
+            _cached_graph = _build_graph(resolve_shared_types(ir))
         # The endpoint answers 503 when the IR fails to build, as it does for
         # mock domains in tests.
         except Exception:

@@ -57,6 +57,14 @@
     "upcasters": {
       "$ref": "#/$defs/upcasters"
     },
+    "shared_types": {
+      "type": "object",
+      "description": "Shared types that fields name in shared_type or content_shared_type, and the shared types those are built from or hold as items, keyed by the fully qualified name of the `type` statement (omitted when no field names one)",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/shared_type"
+      }
+    },
     "value_objects": {
       "type": "object",
       "description": "Value objects that no cluster places, keyed by value object FQN (omitted when every value object has a cluster)",
@@ -285,10 +293,69 @@
       ]
     },
 
+    "shared_type": {
+      "type": "object",
+      "description": "A shared type: its base type, the options of its field(), and the aggregates it identifies",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Short name of the shared type." },
+        "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type this one is built from. The entry then holds only its own options." },
+        "content_shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the items or dict values are annotated with." },
+        "type": {
+          "enum": [
+            "String", "Integer", "Float", "Decimal", "Boolean", "Date", "DateTime",
+            "Time", "Duration", "UUID", "Bytes", "List", "Set", "Dict"
+          ]
+        },
+        "target": { "type": "string", "minLength": 1, "description": "Fully qualified name of the value object the shared type holds, alone or as an item." },
+        "content_type": { "type": "string", "description": "IR type of the items of a List or Set field, or of the values of a Dict field, with None removed. Set only when the field declares an item type." },
+        "content_nullable": { "const": true, "description": "Set only when the item annotation accepts None. content_type names the item type with None removed." },
+        "content_choices": { "type": "array", "items": { "type": ["string", "integer", "number", "boolean"] }, "description": "The sorted member values of an Enum item type." },
+        "content_enum_type": { "type": "string", "description": "Fully qualified name of an Enum item type." },
+        "max_length": { "type": "integer", "description": "The most characters a String field holds, or the most items or keys a List, Set or Dict field holds." },
+        "min_length": { "type": "integer", "description": "The fewest characters a String field holds, or the fewest items or keys a List, Set or Dict field holds." },
+        "max_value": { "type": ["number", "string"], "description": "Upper bound. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "min_value": { "type": ["number", "string"], "description": "Lower bound. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "greater_than": { "type": ["number", "string"], "description": "Exclusive lower bound: the bound itself fails. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "less_than": { "type": ["number", "string"], "description": "Exclusive upper bound: the bound itself fails. A decimal.Decimal bound on a Decimal field is written as a decimal string. On any other field it must be a number." },
+        "pattern": { "type": "string", "description": "A regular expression, as declared, that the whole value must match." },
+        "precision": { "type": "integer", "description": "Total number of significant digits. Set only on a Decimal field that declares it." },
+        "scale": { "type": "integer", "description": "Number of digits after the decimal point. Set only on a Decimal field that declares it." },
+        "choices": { "type": "array", "items": { "type": ["string", "integer", "number", "boolean"] } },
+        "enum_type": { "type": "string", "description": "Fully qualified name of the Enum class the field is annotated with or takes as choices. choices then lists its member values sorted." },
+        "sanitize": { "type": "boolean" },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" },
+        "targets": {
+          "type": "array",
+          "description": "Fully qualified names, sorted, of the aggregates whose identifier names this shared type in shared_type (may be empty)",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "required": ["name", "targets"],
+      "anyOf": [
+        { "required": ["type"] },
+        { "required": ["target"] },
+        { "required": ["shared_type"] }
+      ],
+      "if": { "properties": { "type": { "not": { "const": "Decimal" } } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "max_value": { "type": "number" },
+          "min_value": { "type": "number" },
+          "greater_than": { "type": "number" },
+          "less_than": { "type": "number" }
+        }
+      },
+      "additionalProperties": true
+    },
+
     "field_standard": {
       "type": "object",
       "properties": {
         "kind": { "const": "standard" },
+        "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the field is annotated with, a key of shared_types. The type keys and options of that entry apply to the field, and the field does not repeat them." },
+        "content_shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the items or dict values are annotated with, a key of shared_types." },
         "type": {
           "enum": [
             "String", "Integer", "Float", "Decimal", "Boolean", "Date", "DateTime",
@@ -333,8 +400,12 @@
         "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
-      "required": ["kind", "type"],
-      "if": { "properties": { "type": { "not": { "const": "Decimal" } } } },
+      "required": ["kind"],
+      "anyOf": [
+        { "required": ["type"] },
+        { "required": ["shared_type"] }
+      ],
+      "if": { "properties": { "type": { "not": { "const": "Decimal" } } }, "required": ["type"] },
       "then": {
         "properties": {
           "max_value": { "type": "number" },
@@ -350,6 +421,7 @@
       "type": "object",
       "properties": {
         "kind": { "const": "auto" },
+        "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the field is annotated with, a key of shared_types. The type keys and options of that entry apply to the field, and the field does not repeat them." },
         "type": { "const": "Auto" },
         "required": { "type": "boolean" },
         "identifier": { "type": "boolean" },
@@ -362,7 +434,11 @@
         "validators": { "$ref": "#/$defs/validators" },
         "description": { "type": "string" }
       },
-      "required": ["kind", "type"],
+      "required": ["kind"],
+      "anyOf": [
+        { "required": ["type"] },
+        { "required": ["shared_type"] }
+      ],
       "additionalProperties": true
     },
 
@@ -370,6 +446,7 @@
       "type": "object",
       "properties": {
         "kind": { "const": "value_object" },
+        "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the field is annotated with, a key of shared_types. The type keys and options of that entry apply to the field, and the field does not repeat them." },
         "target": { "type": "string", "minLength": 1 },
         "required": { "type": "boolean" },
         "init": { "const": false, "description": "Set only when the field is declared with init=False." },
@@ -379,7 +456,11 @@
         "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
-      "required": ["kind", "target"],
+      "required": ["kind"],
+      "anyOf": [
+        { "required": ["target"] },
+        { "required": ["shared_type"] }
+      ],
       "additionalProperties": true
     },
 
@@ -387,6 +468,8 @@
       "type": "object",
       "properties": {
         "kind": { "const": "value_object_list" },
+        "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the field is annotated with, a key of shared_types. The type keys and options of that entry apply to the field, and the field does not repeat them." },
+        "content_shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the items or dict values are annotated with, a key of shared_types." },
         "target": { "type": "string", "minLength": 1, "description": "Fully qualified name of the value object each item holds." },
         "content_type": { "type": "string", "description": "Short name of the value object each item holds." },
         "max_length": { "type": "integer", "description": "The most items the list holds." },
@@ -399,7 +482,11 @@
         "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
-      "required": ["kind", "target"],
+      "required": ["kind"],
+      "anyOf": [
+        { "required": ["target"] },
+        { "required": ["shared_type"] }
+      ],
       "additionalProperties": true
     },
 
@@ -407,6 +494,8 @@
       "type": "object",
       "properties": {
         "kind": { "const": "value_object_set" },
+        "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the field is annotated with, a key of shared_types. The type keys and options of that entry apply to the field, and the field does not repeat them." },
+        "content_shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the items or dict values are annotated with, a key of shared_types." },
         "target": { "type": "string", "minLength": 1, "description": "Fully qualified name of the value object each item holds." },
         "content_type": { "type": "string", "description": "Short name of the value object each item holds." },
         "max_length": { "type": "integer", "description": "The most items the set holds." },
@@ -419,7 +508,11 @@
         "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
-      "required": ["kind", "target"],
+      "required": ["kind"],
+      "anyOf": [
+        { "required": ["target"] },
+        { "required": ["shared_type"] }
+      ],
       "additionalProperties": true
     },
 
@@ -427,6 +520,8 @@
       "type": "object",
       "properties": {
         "kind": { "const": "value_object_dict" },
+        "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the field is annotated with, a key of shared_types. The type keys and options of that entry apply to the field, and the field does not repeat them." },
+        "content_shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the items or dict values are annotated with, a key of shared_types." },
         "target": { "type": "string", "minLength": 1, "description": "Fully qualified name of the value object each value holds." },
         "content_type": { "type": "string", "description": "Short name of the value object each value holds." },
         "max_length": { "type": "integer", "description": "The most keys the dict holds." },
@@ -439,7 +534,11 @@
         "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
-      "required": ["kind", "target"],
+      "required": ["kind"],
+      "anyOf": [
+        { "required": ["target"] },
+        { "required": ["shared_type"] }
+      ],
       "additionalProperties": true
     },
 

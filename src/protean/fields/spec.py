@@ -18,7 +18,7 @@ import sys
 import threading
 import types
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import (
@@ -351,6 +351,11 @@ class FieldSpec:
         self.shared_type: str | None = None
         self.content_shared_type: str | None = None
         self._item_spec: FieldSpec | None = None
+        # The IR names a shared type by its module and lists the field's own
+        # options apart from the shared type's.
+        self._shared_alias: TypeAliasType | None = None
+        self._content_shared_alias: TypeAliasType | None = None
+        self._own_options: Mapping[str, Any] = {}
         self.deprecated = _normalize_deprecated(deprecated)
         self.renamed_from = normalize_field_renamed_from(renamed_from)
 
@@ -3137,10 +3142,17 @@ _COMBINED_OPTIONS = ("validators", "error_messages")
 
 
 class _SharedLevel(NamedTuple):
-    """One shared type in a chain: its name and its ``field()``, if any."""
+    """One shared type in a chain: its ``type`` statement and its ``field()``, if any."""
 
-    name: str
+    alias: TypeAliasType
     declaration: _FieldDeclaration | None
+
+    @property
+    def name(self) -> str:
+        return self.alias.__name__
+
+    def own_options(self) -> dict[str, Any]:
+        return {} if self.declaration is None else self.declaration.options
 
 
 class _SharedUse(NamedTuple):
@@ -3270,7 +3282,7 @@ def _expand_alias(
             # Other metadata stays, so the legal-type check refuses it.
             value = Annotated[(base, *rest)] if rest else base
     value, inner = _expand_position(owner, name, value, (*seen, alias))
-    return value, (*inner, _SharedLevel(alias.__name__, declaration))
+    return value, (*inner, _SharedLevel(alias, declaration))
 
 
 def _refuse_misplaced_field(owner: str, name: str, annotation: Any) -> None:
@@ -3496,16 +3508,91 @@ def _spec_from_shared_use(
 def _name_shared_types(
     cls: type, field_meta: Mapping[str, FieldSpec], uses: Mapping[str, _SharedUse]
 ) -> None:
-    """Record on each field's spec the shared type it uses and its item's shared type."""
+    """Record on each field's spec the shared type it uses, its item's shared type and the options of its own ``field()``."""
     namespace = vars(cls)
     for name, use in uses.items():
         spec = field_meta.get(name)
-        if spec is None or isinstance(namespace.get(name), FieldSpec):
+        value = namespace.get(name)
+        if spec is None or isinstance(value, FieldSpec):
             continue
+        if isinstance(value, _FieldDeclaration):
+            spec._own_options = value.options
         if use.levels:
             spec.shared_type = use.levels[-1].name
+            spec._shared_alias = use.levels[-1].alias
         if use.item_levels:
             spec.content_shared_type = use.item_levels[-1].name
+            spec._content_shared_alias = use.item_levels[-1].alias
+
+
+def _drop_reassigned_shared_types(
+    cls: type, own_annots: Mapping[str, Any], own_specs: Collection[str]
+) -> None:
+    """Clear the shared type of each inherited field that the class body assigns a plain value.
+
+    Pydantic rebuilds such a field. From Pydantic 2.13 the field keeps only its
+    Python type and the value. Earlier versions also keep the shared type's
+    options. With no shared type named, the IR lists the options the field has.
+    """
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    cleared: dict[str, FieldSpec] = {}
+    for declared in _reassigned_defaults(cls, own_annots):
+        spec = specs.get(declared.name)
+        if declared.name in own_specs or spec is None or spec._shared_alias is None:
+            continue
+        spec = copy.copy(spec)
+        spec.shared_type = spec._shared_alias = None
+        cleared[declared.name] = spec
+    if cleared:
+        setattr(cls, "__protean_field_meta__", {**specs, **cleared})
+
+
+class SharedTypeParts(NamedTuple):
+    """What one ``type`` statement declares.
+
+    ``spec`` holds the base type and the options of the statement's own
+    ``field()``, which ``own_options`` names. ``inner`` is the shared type the
+    statement is built from. ``item`` is the shared type of each item, when the
+    statement itself names the collection.
+    """
+
+    spec: FieldSpec
+    own_options: frozenset[str]
+    inner: TypeAliasType | None
+    item: TypeAliasType | None
+
+
+def _shared_base(alias: TypeAliasType) -> tuple[Any, _SharedUse]:
+    """Return the base type of a shared type a field uses, and the shared types it is built from."""
+    # A shared type's name can start with an underscore, which a field name
+    # cannot, so the spec's checks see a fixed field name.
+    owner, name = alias.__name__, "value"
+    base, use = _expand_field_type(owner, name, alias)
+    assert use is not None, f"`{owner}` is not a shared type a field can use"
+    return base, use
+
+
+def holds_quoted_type(alias: TypeAliasType) -> bool:
+    """Return whether the base type of a shared type a field uses holds a quoted type, such as ``list["Address"]``."""
+    return _holds_string(_shared_base(alias)[0])
+
+
+def read_shared_type(alias: TypeAliasType, resolved: Any = None) -> SharedTypeParts:
+    """Return the base type, the options and the inner shared types of a ``type`` statement a field uses.
+
+    ``resolved`` is the type the using field resolved for the statement. It
+    replaces a base type that holds a quoted type.
+    """
+    base, use = _shared_base(alias)
+    if resolved is not None and _holds_string(base):
+        base = resolved
+    options = use.levels[-1].own_options()
+    spec = _spec_from_declaration(
+        alias.__name__, "value", _FieldDeclaration(_UNSET, None, options), base
+    )
+    inner = use.levels[-2].alias if len(use.levels) > 1 else None
+    item = use.item_levels[-1].alias if use.item_levels and inner is None else None
+    return SharedTypeParts(spec, frozenset(options), inner, item)
 
 
 # ``TypeAdapter`` reads only a field's constraints. Given these model-field
@@ -4926,6 +5013,7 @@ def resolve_fieldspecs(
     if field_meta or overridden & existing.keys():
         inherited = {k: v for k, v in existing.items() if k not in overridden}
         setattr(cls, "__protean_field_meta__", {**inherited, **field_meta})
+    _drop_reassigned_shared_types(cls, own_annots, {*field_meta, *deferred})
 
 
 def _free_form_json_checks(

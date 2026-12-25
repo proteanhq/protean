@@ -3316,3 +3316,39 @@ class TestDiffResultCodesAcrossFormats:
         )
         assert result.exit_code == expected, result.output
         assert result.stderr == ""
+
+
+class TestSharedTypesOutput:
+    def _output(self, tmp_path, left_ir, right_ir):
+        left = _write_ir(tmp_path, "left.json", left_ir)
+        right = _write_ir(tmp_path, "right.json", right_ir)
+        return runner.invoke(app, ["ir", "diff", "-l", left, "-r", right]).output
+
+    def test_an_added_type_prints_under_its_heading(self, tmp_path):
+        entry = {"name": "OrderId", "targets": [], "type": "String"}
+        output = self._output(
+            tmp_path, _minimal_ir(), _minimal_ir(shared_types={"app.OrderId": entry})
+        )
+        _, heading, rest = output.partition("Shared Types")
+        assert heading
+        assert "OrderId" in rest
+
+    def test_a_changed_type_prints_each_changed_option(self, tmp_path):
+        def ir(max_length):
+            entry = {"max_length": max_length, "name": "OrderId", "type": "String"}
+            return _minimal_ir(shared_types={"app.OrderId": entry})
+
+        output = self._output(tmp_path, ir(8), ir(10))
+        assert "~ max_length: 8 → 10" in output.partition("Shared Types")[2]
+
+    def test_a_changed_option_with_brackets_prints_as_written(self, tmp_path):
+        def ir(pattern):
+            entry = {"name": "Slug", "pattern": pattern, "type": "String"}
+            return _minimal_ir(shared_types={"app.Slug": entry})
+
+        output = self._output(tmp_path, ir("[a-z]+"), ir("[a-f]+"))
+        assert "~ pattern: [a-z]+ → [a-f]+" in output.partition("Shared Types")[2]
+
+    def test_no_shared_type_prints_no_heading(self, tmp_path):
+        output = self._output(tmp_path, _minimal_ir(), _minimal_ir(ir_version="0.2.0"))
+        assert "Shared Types" not in output

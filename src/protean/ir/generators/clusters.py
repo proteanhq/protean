@@ -10,6 +10,7 @@ from protean.ir.generators.base import (
     sanitize_mermaid_id,
     short_name,
 )
+from protean.ir.shared_types import resolve_shared_types
 
 
 def _render_class(
@@ -158,6 +159,7 @@ def generate_cluster_diagram(
     point to another aggregate. A non-empty ``cluster_fqn`` draws only that
     aggregate's cluster, and an unknown one gives an empty diagram.
     """
+    ir = resolve_shared_types(ir)
     clusters = ir.get("clusters", {})
     if not clusters:
         return "classDiagram"

@@ -219,6 +219,38 @@ object the same identity.
 
 ---
 
+## Refer to another aggregate by its identity
+
+A field often holds the identity of another aggregate, such as the customer who
+placed an order. Give that identity a name with a `type` statement, and use the
+name on both sides:
+
+```python
+--8<-- "guides/domain-definition/identity/009/domain.py:aggregates"
+```
+
+`CustomerId` is a [shared field type](fields.md#sharing-a-field-type). It states the
+length once, and `Order.customer_id` shows which aggregate it points to. The
+field holds only the identity. To read the customer, load it through its
+repository:
+
+```python
+--8<-- "guides/domain-definition/identity/009/domain.py:load"
+```
+
+```shell
+In [1]: customer_of(order).name
+Out[1]: 'Jane Doe'
+```
+
+`repository.get()` raises `ObjectNotFoundError` when no customer has that
+identity. Protean does not check the identity when you create the order.
+
+The [IR](../../reference/ir-specification.md#shared-types) lists `CustomerId`
+once, with `Customer` as its target. A plain `str` field records no target.
+
+---
+
 ## Add a sequence number
 
 A team can want a running number, such as an entry number or an invoice

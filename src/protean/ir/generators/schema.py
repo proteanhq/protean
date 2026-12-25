@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterator
 from typing import Any
 from urllib.parse import quote
 
+from protean.ir.shared_types import resolve_shared_types
+
 # A Decimal value travels in a JSON payload as str(Decimal), which switches
 # to exponent notation (1E+2, 0E-8) for some values, so the pattern
 # accepts an optional exponent.
@@ -402,9 +404,12 @@ def generate_element_schema(
 
     Args:
         element: The IR of an aggregate, entity, value object, command, event
-            or projection, with at least a ``fields`` key.
+            or projection, with at least a ``fields`` key. Take it from an IR
+            that ``resolve_shared_types`` returned, because a field with a
+            shared type can leave out its type.
         all_elements: An index from FQN to element, used to build the
-            ``$defs`` of referenced value objects and entities. Without it,
+            ``$defs`` of referenced value objects and entities. Take these
+            from the same resolved IR. Without it,
             each referenced element gets the placeholder
             ``{"type": "object"}``.
         ref_path: A lookup from a target FQN to the ``$ref`` URI of the file
@@ -450,7 +455,7 @@ def generate_schemas(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     Args:
         ir: The full IR, as ``IRBuilder.build()`` returns it.
     """
-    flat = _build_flat_elements(ir)
+    flat = _build_flat_elements(resolve_shared_types(ir))
     schemas = {
         fqn: generate_element_schema(element, all_elements=flat)
         for fqn, element in iter_data_elements(flat)

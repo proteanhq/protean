@@ -9,6 +9,7 @@ import pytest
 from protean import Aggregate, Domain, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import ValueObject as VOField
+from protean.fields import auto, field
 from protean.fields.basic import ValueObjectList
 from protean.fields.simple import (
     Auto,
@@ -23,6 +24,9 @@ from protean.fields.simple import (
 )
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
+from protean.ir.shared_types import resolve_shared_types
+from tests.field import shared_types_deferred
+from tests.ir.support import shared_types as shared
 
 from .elements import (
     build_database_model_domain,
@@ -725,3 +729,345 @@ def test_the_schema_defines_no_increment_property(version):
 
     assert definitions
     assert [d for d in definitions if "increment" in d["properties"]] == []
+
+
+def _shared_ir_and_field(annotation, declare=None):
+    ir = shared.order_ir(annotation, declare)
+    return ir, shared.value_field(ir)
+
+
+@pytest.mark.no_test_domain
+class TestSharedTypeFields:
+    def test_a_field_names_its_shared_type_and_repeats_nothing_from_it(self):
+        class Order(Aggregate):
+            order_id: shared.OrderId = field(identifier=True)
+
+        (cluster,) = shared.build_ir(Order)["clusters"].values()
+        assert cluster["aggregate"]["fields"]["order_id"] == {
+            "identifier": True,
+            "kind": "standard",
+            "min_length": 1,
+            "required": True,
+            "shared_type": shared.fqn(shared.OrderId),
+        }
+
+    def test_an_option_of_the_field_is_the_only_option_recorded(self):
+        _, entry = _shared_ir_and_field(shared.Email, lambda: field(min_length=5))
+        assert entry == {
+            "kind": "standard",
+            "min_length": 5,
+            "required": True,
+            "shared_type": shared.fqn(shared.Email),
+        }
+
+    def test_an_option_the_field_writes_with_the_derived_value_is_recorded(self):
+        ir, entry = _shared_ir_and_field(shared.Email, lambda: field(min_length=1))
+        assert entry["min_length"] == 1
+        assert "min_length" not in ir["shared_types"][shared.fqn(shared.Email)]
+
+    def test_a_required_field_and_an_optional_field_derive_their_own_keys(self):
+        class Order(Aggregate):
+            email: shared.Email
+            backup: shared.Email | None = None
+
+        ir = shared.build_ir(Order)
+        (cluster,) = ir["clusters"].values()
+        email, backup = (
+            cluster["aggregate"]["fields"][name] for name in ("email", "backup")
+        )
+        name = shared.fqn(shared.Email)
+        assert email == {
+            "kind": "standard",
+            "min_length": 1,
+            "required": True,
+            "shared_type": name,
+        }
+        # A bare field with the default ``None`` records only ``nullable`` too.
+        assert backup == {
+            "kind": "standard",
+            "nullable": True,
+            "shared_type": name,
+        }
+        assert {"required", "min_length"}.isdisjoint(ir["shared_types"][name])
+
+        (resolved,) = resolve_shared_types(ir)["clusters"].values()
+        assert resolved["aggregate"]["fields"]["email"]["min_length"] == 1
+        assert "min_length" not in resolved["aggregate"]["fields"]["backup"]
+
+    def test_none_inside_the_shared_type_marks_the_field_nullable(self):
+        ir, entry = _shared_ir_and_field(shared.MaybeText)
+        assert entry["nullable"] is True
+        assert ir["shared_types"][shared.fqn(shared.MaybeText)] == {
+            "name": "MaybeText",
+            "targets": [],
+            "type": "String",
+        }
+
+    def test_a_list_names_the_shared_type_of_its_items(self):
+        ir, entry = _shared_ir_and_field(list[shared.BareId])
+        assert entry == {
+            "content_shared_type": shared.fqn(shared.BareId),
+            "content_type": "String",
+            "kind": "standard",
+            "min_length": 1,
+            "required": True,
+            "type": "List",
+        }
+        assert list(ir["shared_types"]) == [shared.fqn(shared.BareId)]
+
+    def test_a_list_type_derives_the_minimum_length_on_each_field(self):
+        class Order(Aggregate):
+            tags: shared.Tags
+            labels: shared.Tags = field(default_factory=list)
+
+        ir = shared.build_ir(Order)
+        (cluster,) = ir["clusters"].values()
+        tags, labels = (
+            cluster["aggregate"]["fields"][name] for name in ("tags", "labels")
+        )
+        assert tags["required"] is True
+        assert tags["min_length"] == 1
+        assert "default" in labels
+        assert "min_length" not in labels
+        assert ir["shared_types"][shared.fqn(shared.Tags)] == {
+            "content_type": "String",
+            "name": "Tags",
+            "targets": [],
+            "type": "List",
+        }
+
+    @pytest.mark.parametrize("annotation", [str, shared.PlainId])
+    def test_a_type_with_no_name_of_its_own_records_none(self, annotation):
+        ir, entry = _shared_ir_and_field(annotation)
+        assert "shared_type" not in entry
+        assert entry["type"] == "String"
+        assert "shared_types" not in ir
+
+    def test_an_enum_shared_type_holds_the_choices(self):
+        ir, entry = _shared_ir_and_field(shared.Status)
+        assert "enum_type" not in entry
+        assert "choices" not in entry
+        section_entry = ir["shared_types"][entry["shared_type"]]
+        assert section_entry["enum_type"].endswith("OrderStatus")
+        assert sorted(section_entry["choices"]) == ["closed", "open"]
+
+    def test_the_fields_own_choices_are_recorded(self):
+        ir, entry = _shared_ir_and_field(
+            shared.Status, lambda: field(choices=[shared.OrderStatus.OPEN])
+        )
+        assert entry["choices"] == ["open"]
+        assert len(ir["shared_types"][entry["shared_type"]]["choices"]) == 2
+
+    def test_a_value_object_shared_type_holds_the_target(self):
+        ir, entry = _shared_ir_and_field(shared.ShipTo)
+        assert entry == {
+            "kind": "value_object",
+            "required": True,
+            "shared_type": shared.fqn(shared.ShipTo),
+        }
+        assert ir["shared_types"][entry["shared_type"]] == {
+            "name": "ShipTo",
+            "target": shared.fqn(shared.Address),
+            "targets": [],
+        }
+
+    def test_a_field_records_only_its_own_message(self):
+        ir, entry = _shared_ir_and_field(
+            shared.CheckedEmail,
+            lambda: field(error_messages={"max_length": "Address too long"}),
+        )
+        assert entry["error_messages"] == {"max_length": "Address too long"}
+        assert ir["shared_types"][entry["shared_type"]]["error_messages"] == {
+            "max_length": "Too long",
+            "required": "Missing",
+        }
+
+    def test_decimal_bounds_are_recorded_as_exact_text(self):
+        bare = shared.value_field(
+            shared.order_ir(PyDecimal, lambda: field(min_value=PyDecimal("0.01")))
+        )
+        ir, entry = _shared_ir_and_field(
+            shared.Amount, lambda: field(min_value=PyDecimal("0.01"))
+        )
+        assert entry["min_value"] == "0.01"
+        resolved = shared.value_field(resolve_shared_types(ir))
+        assert resolved["type"] == bare["type"]
+        assert resolved["min_value"] == bare["min_value"]
+
+        priced, priced_entry = _shared_ir_and_field(shared.Price)
+        assert "min_value" not in priced_entry
+        assert priced["shared_types"][shared.fqn(shared.Price)]["min_value"] == "0.01"
+
+    def test_an_auto_identifier_records_its_type_and_generated_length(self):
+        ir, entry = _shared_ir_and_field(shared.BareId, lambda: auto(identifier=True))
+        assert entry["type"] == "Auto"
+        assert entry["max_length"] == 36
+        assert "max_length" not in ir["shared_types"][entry["shared_type"]]
+
+    def test_a_minimum_length_of_the_shared_type_is_recorded_on_its_entry(self):
+        ir, entry = _shared_ir_and_field(shared.Nickname)
+        assert "min_length" not in entry
+        assert ir["shared_types"][entry["shared_type"]]["min_length"] == 3
+
+    def test_an_option_equal_to_the_shared_types_stays_on_the_field(self):
+        _, entry = _shared_ir_and_field(
+            shared.Status, lambda: field(choices=list(shared.OrderStatus))
+        )
+        assert entry["choices"] == ["closed", "open"]
+
+    def test_the_entry_holds_each_option_of_the_shared_type(self):
+        ir, _ = _shared_ir_and_field(shared.Slug)
+        assert ir["shared_types"][shared.fqn(shared.Slug)] == {
+            "name": "Slug",
+            "pattern": "[a-z]+",
+            "sanitize": True,
+            "targets": [],
+            "type": "String",
+        }
+        ir, _ = _shared_ir_and_field(shared.Rate)
+        assert ir["shared_types"][shared.fqn(shared.Rate)] == {
+            "max_value": "1.5",
+            "name": "Rate",
+            "precision": 5,
+            "scale": 2,
+            "targets": [],
+            "type": "Decimal",
+        }
+
+    def test_the_entry_of_a_list_holds_what_its_items_accept(self):
+        ir, _ = _shared_ir_and_field(shared.MaybeTexts)
+        assert ir["shared_types"][shared.fqn(shared.MaybeTexts)] == {
+            "content_nullable": True,
+            "content_type": "String",
+            "name": "MaybeTexts",
+            "targets": [],
+            "type": "List",
+        }
+        ir, _ = _shared_ir_and_field(shared.Statuses)
+        assert ir["shared_types"][shared.fqn(shared.Statuses)] == {
+            "content_choices": ["closed", "open"],
+            "content_enum_type": shared.fqn(shared.OrderStatus),
+            "content_type": "String",
+            "name": "Statuses",
+            "targets": [],
+            "type": "List",
+        }
+
+    def test_each_type_of_a_chain_names_the_next_one(self):
+        ir, entry = _shared_ir_and_field(shared.RushOrderId)
+        section = ir["shared_types"]
+        rush, work, bare = (
+            shared.fqn(alias)
+            for alias in (shared.RushOrderId, shared.WorkOrderId, shared.BareId)
+        )
+        assert entry["shared_type"] == rush
+        assert {name: item.get("shared_type") for name, item in section.items()} == {
+            rush: work,
+            work: bare,
+            bare: None,
+        }
+        assert section[rush]["description"] == "Rush"
+        assert "max_length" not in section[rush]
+
+    @pytest.mark.parametrize("in_a_type", [False, True])
+    def test_a_list_names_the_outermost_type_of_its_items(self, in_a_type):
+        annotation = shared.RushOrderIds if in_a_type else list[shared.RushOrderId]
+        ir, entry = _shared_ir_and_field(annotation)
+        if in_a_type:
+            entry = ir["shared_types"][entry["shared_type"]]
+        assert entry["content_shared_type"] == shared.fqn(shared.RushOrderId)
+
+    @pytest.mark.parametrize(
+        "annotation, supplied",
+        [
+            (list[shared.QuotedAddress], {"target": shared.fqn(shared.Address)}),
+            (dict[str, shared.QuotedCount], {"type": "Integer"}),
+            (shared.QuotedItemStops, {"target": shared.fqn(shared.Address)}),
+        ],
+    )
+    def test_an_item_type_with_a_quoted_type_records_the_class_it_names(
+        self, annotation, supplied
+    ):
+        ir, entry = _shared_ir_and_field(annotation)
+        if "shared_type" in entry:
+            entry = ir["shared_types"][entry["shared_type"]]
+        item = ir["shared_types"][entry["content_shared_type"]]
+        assert item == {
+            "name": entry["content_shared_type"].rpartition(".")[2],
+            "targets": [],
+            **supplied,
+        }
+
+    def test_a_plain_reassignment_in_a_subclass_drops_the_shared_type(self):
+        class Base(Aggregate):
+            email: shared.CheckedEmail = field()
+
+        class Child(Base):
+            email = "none"
+
+        class Grandchild(Child):
+            code: shared.Code
+
+        ir = shared.build_ir(Base, Child, Grandchild)
+        emails = {
+            cluster["aggregate"]["name"]: cluster["aggregate"]["fields"]["email"]
+            for cluster in ir["clusters"].values()
+        }
+        assert emails["Base"]["shared_type"] == shared.fqn(shared.CheckedEmail)
+        assert "shared_type" not in emails["Child"]
+        assert emails["Child"]["type"] == "String"
+        assert emails["Grandchild"] == emails["Child"]
+
+        # Pydantic before 2.13 keeps the shared type's options on the field.
+        if Child.model_fields["email"].metadata:
+            supplied = {"max_length", "min_length", "error_messages", "validators"}
+            assert supplied <= emails["Child"].keys()
+        else:
+            assert emails["Child"] == {"kind": "standard", "type": "String"}
+
+    def test_a_field_function_records_no_shared_type(self):
+        ir, entry = _shared_ir_and_field(shared.BareId, lambda: String(max_length=5))
+        assert "shared_type" not in entry
+        assert entry["type"] == "String"
+        assert "shared_types" not in ir
+
+    def test_a_subclass_inherits_the_shared_type_until_it_overrides_the_field(self):
+        class Base(Aggregate):
+            code: shared.Code
+
+        class Inheriting(Base):
+            note: str = field(max_length=5)
+
+        class Overriding(Base):
+            code: str = field(max_length=5)
+
+        ir = shared.build_ir(Inheriting, Overriding)
+        fields = {
+            cluster["aggregate"]["name"]: cluster["aggregate"]["fields"]["code"]
+            for cluster in ir["clusters"].values()
+        }
+        assert fields["Inheriting"]["shared_type"] == shared.fqn(shared.Code)
+        assert "type" not in fields["Inheriting"]
+        assert "shared_type" not in fields["Overriding"]
+        assert fields["Overriding"]["max_length"] == 5
+
+    def test_deferred_annotations_record_both_keys(self):
+        ir = shared.build_ir(shared_types_deferred.Contact)
+        (cluster,) = ir["clusters"].values()
+        fields = cluster["aggregate"]["fields"]
+        name = shared.fqn(shared_types_deferred.Email)
+        assert fields["email"]["shared_type"] == name
+        assert fields["backup"]["shared_type"] == name
+        assert fields["tags"]["content_shared_type"] == name
+        assert list(ir["shared_types"]) == [name]
+
+    def test_a_fact_event_records_no_shared_type(self):
+        class Contact(Aggregate):
+            email: shared.Email
+
+        ir = shared.build_ir((Contact, {"fact_events": True}))
+        (cluster,) = ir["clusters"].values()
+        (fact_event,) = cluster["events"].values()
+        assert fact_event["is_fact_event"] is True
+        assert "shared_type" not in fact_event["fields"]["email"]
+        assert fact_event["fields"]["email"]["type"] == "String"

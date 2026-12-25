@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json",
-  "checksum": "sha256:b742cb6c6efd4c8b419726be64135bca471d847a2367bacb807962493704e925",
+  "checksum": "sha256:33f28dd4bcce0b45af95677787f0009df6d7dc468241199aaec24d4de49cab72",
   "clusters": {
     "ecommerce.ordering.Order": {
       "aggregate": {
@@ -18,6 +18,8 @@
             "auto_generated": true,
             "identifier": true,
             "kind": "auto",
+            "max_length": 36,
+            "shared_type": "ecommerce.ordering.OrderId",
             "type": "Auto",
             "unique": true
           },
@@ -367,8 +369,9 @@
           },
           "order_id": {
             "kind": "standard",
+            "min_length": 1,
             "required": true,
-            "type": "String"
+            "shared_type": "ecommerce.ordering.OrderId"
           },
           "status": {
             "choices": [
@@ -820,6 +823,16 @@
           "part_of": "ecommerce.reporting.OrderDashboard"
         }
       }
+    }
+  },
+  "shared_types": {
+    "ecommerce.ordering.OrderId": {
+      "description": "Identifies an order",
+      "name": "OrderId",
+      "targets": [
+        "ecommerce.ordering.Order"
+      ],
+      "type": "String"
     }
   }
 }

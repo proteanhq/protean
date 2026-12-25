@@ -978,6 +978,32 @@ class TestEmitter:
         assert "field 'note'" in str(exc.value)
         assert "which the grammar cannot express" in str(exc.value)
 
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            {"kind": "standard", "required": True, "shared_type": "m.Email"},
+            {
+                "content_shared_type": "m.Email",
+                "content_type": "String",
+                "kind": "standard",
+                "required": True,
+                "type": "List",
+            },
+            {
+                "content_shared_type": "m.Email",
+                "kind": "standard",
+                "required": True,
+                "type": "String",
+            },
+        ],
+        ids=["the field", "the items", "the items key alone"],
+    )
+    def test_a_shared_type_raises_naming_the_field(self, entry):
+        ir = _synthetic_ir(event_fields={"contact": entry})
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(ir, "m.Order")
+        assert "field 'contact'" in str(exc.value)
+
     def test_a_removed_kind_on_the_projection_key_raises(self):
         read_side = _order_read_side(
             key_extra={"kind": "identifier", "type": "Identifier"}

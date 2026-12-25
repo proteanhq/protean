@@ -1,8 +1,12 @@
 import json
+from decimal import Decimal
 
 import pytest
+from jsonschema import ValidationError, validate
 
+from protean.fields import auto, field
 from protean.ir import SCHEMA_PATH, load_schema
+from tests.ir.support import shared_types as shared
 
 
 @pytest.mark.no_test_domain
@@ -121,3 +125,72 @@ class TestSchemaCompleteness:
         schema = load_schema()
         assert "generated_at" in schema["properties"]
         assert "generated_at" not in schema["required"]
+
+
+@pytest.mark.no_test_domain
+class TestSharedTypeEntries:
+    @pytest.mark.parametrize(
+        "annotation, declare",
+        [
+            (shared.OrderId, None),
+            (shared.OrderId | None, lambda: None),
+            (shared.WorkEmail, None),
+            (shared.BareId, lambda: auto(identifier=True)),
+            (list[shared.CustomerId], None),
+            (shared.Emails, None),
+            (shared.Status, None),
+            (shared.ShipTo, None),
+            (shared.Stops, None),
+            (shared.ShortStops, None),
+            (shared.Amount, lambda: field(min_value=Decimal("0.01"))),
+            (shared.Price, None),
+        ],
+    )
+    def test_the_built_ir_passes(self, annotation, declare):
+        ir = shared.order_ir(annotation, declare)
+        assert ir["shared_types"]
+        validate(instance=ir, schema=load_schema())
+
+    @pytest.mark.parametrize(
+        "annotation, kind",
+        [
+            (shared.OrderId, "standard"),
+            (shared.ShipTo, "value_object"),
+            (shared.Stops, "value_object_list"),
+            (shared.AddressSet, "value_object_set"),
+            (shared.AddressMap, "value_object_dict"),
+        ],
+    )
+    def test_a_field_with_no_type_key_and_no_shared_type_fails(self, annotation, kind):
+        ir = shared.order_ir(annotation)
+        entry = shared.value_field(ir)
+        assert entry["kind"] == kind
+        del entry["shared_type"]
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())
+
+    def test_an_auto_field_with_no_type_and_no_shared_type_fails(self):
+        ir = shared.order_ir(shared.BareId, lambda: auto(identifier=True))
+        entry = shared.value_field(ir)
+        assert entry["kind"] == "auto"
+        del entry["type"]
+        validate(instance=ir, schema=load_schema())
+        del entry["shared_type"]
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())
+
+    def test_only_a_decimal_entry_holds_a_bound_as_text(self):
+        ir = shared.order_ir(shared.Price)
+        entry = ir["shared_types"][shared.fqn(shared.Price)]
+        assert entry["min_value"] == "0.01"
+        validate(instance=ir, schema=load_schema())
+        entry["type"] = "Float"
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())
+
+    @pytest.mark.parametrize("missing", ["type", "name", "targets"])
+    def test_an_entry_that_lacks_a_required_key_fails(self, missing):
+        ir = shared.order_ir(shared.OrderId)
+        del ir["shared_types"][shared.fqn(shared.OrderId)][missing]
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())

@@ -24,6 +24,7 @@ from typing import Any
 
 from protean.ir.generators.base import module_path, short_name
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
+from protean.ir.shared_types import resolve_shared_types
 
 # ``Integer`` maps to ``long`` (64-bit) because a Python int is unbounded and a
 # 32-bit ``int`` would truncate it without an error. ``Float`` maps to ``double``
@@ -278,9 +279,12 @@ def generate_avro_schema(
     """Generate an Avro record schema dict for a single IR element.
 
     Args:
-        element: The IR element to emit as the schema's main record.
+        element: The IR element to emit as the schema's main record. Take it
+            from an IR that ``resolve_shared_types`` returned, because a field
+            with a shared type can leave out its type.
         all_elements: An index from FQN to IR element, used to look up the
-            fields of referenced value objects and entities.
+            fields of referenced value objects and entities. Take these from
+            the same resolved IR.
         import_path: A lookup from a target FQN to the path of the ``.avsc``
             file that defines it, relative to the ``schemas/`` root. When the
             lookup returns a path, the schema names the target by its fullname
@@ -310,7 +314,7 @@ def generate_avro_schema(
 
 def generate_avro_schemas(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Generate Avro schema dicts for every data-carrying element in the IR."""
-    flat = _build_flat_elements(ir)
+    flat = _build_flat_elements(resolve_shared_types(ir))
     return {
         fqn: generate_avro_schema(element, all_elements=flat)
         for fqn, element in iter_data_elements(flat)

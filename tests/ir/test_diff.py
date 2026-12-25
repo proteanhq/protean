@@ -4,7 +4,9 @@ import copy
 
 import pytest
 
+from protean.fields import field
 from protean.ir.diff import diff_ir
+from tests.ir.support import shared_types as shared
 
 
 def _minimal_ir(**overrides: object) -> dict:
@@ -1049,3 +1051,59 @@ class TestDiffMethodEdges:
             "method": "adjust",
         }
         assert "attributes" not in handler_delta
+
+
+@pytest.mark.no_test_domain
+class TestDiffSharedTypes:
+    def test_a_changed_option_shows_on_the_type_and_on_each_field(self):
+        left = shared.order_ir(shared.OrderId)
+        name = shared.fqn(shared.OrderId)
+        right = copy.deepcopy(left)
+        right["shared_types"][name]["max_length"] = 10
+
+        result = diff_ir(left, right)
+
+        moved = {"max_length": {"left": 8, "right": 10}}
+        assert result["shared_types"] == {"changed": {name: {"changed": moved}}}
+        (cluster,) = result["clusters"]["changed"].values()
+        assert cluster["aggregate"]["fields"]["changed"]["value"] == moved
+        assert result["summary"]["counts"]["changed"] == 2
+
+    def test_an_added_and_a_removed_type_are_listed_and_counted(self):
+        entry = {"name": "Email", "targets": [], "type": "String"}
+        without = _minimal_ir()
+        with_type = _minimal_ir(shared_types={"app.Email": entry})
+
+        added = diff_ir(without, with_type)
+        assert added["shared_types"] == {"added": {"app.Email": {"name": "Email"}}}
+        assert added["summary"]["counts"]["added"] == 1
+
+        removed = diff_ir(with_type, without)
+        assert removed["shared_types"] == {"removed": {"app.Email": {"name": "Email"}}}
+        assert removed["summary"]["counts"]["removed"] == 1
+
+    def test_equal_sections_report_no_change(self):
+        ir = shared.order_ir(shared.OrderId)
+        result = diff_ir(ir, copy.deepcopy(ir))
+        assert result["shared_types"] == {}
+        assert result["summary"]["has_changes"] is False
+
+    def test_a_field_that_moves_to_an_equal_shared_type_changes_one_key(self):
+        left = shared.order_ir(str, lambda: field(max_length=8))
+        right = shared.order_ir(shared.OrderId)
+        (cluster,) = diff_ir(left, right)["clusters"]["changed"].values()
+        assert cluster["aggregate"]["fields"]["changed"]["value"] == {
+            "shared_type": {"left": None, "right": shared.fqn(shared.OrderId)}
+        }
+
+    def test_a_validator_of_the_shared_type_is_compared_once(self):
+        left = shared.order_ir(shared.CheckedEmail)
+        right = copy.deepcopy(left)
+        shared.value_field(right)["validators"] = [{"name": "app.extra"}]
+        (cluster,) = diff_ir(left, right)["clusters"]["changed"].values()
+        change = cluster["aggregate"]["fields"]["changed"]["value"]["validators"]
+        assert len(change["left"]) == 1
+        assert [item["name"] for item in change["right"]] == [
+            f"{shared.__name__}.has_no_spaces",
+            "app.extra",
+        ]

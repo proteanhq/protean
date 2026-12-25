@@ -15,19 +15,20 @@ import sys
 import types as _types
 import typing
 from collections import Counter, deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from datetime import datetime
 from enum import Enum
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, cast
 
 from pydantic import BaseModel
+from pydantic.fields import FieldInfo
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import BaseDatabaseModel, renamed_stored_names
 from protean.core.index import Index, RawIndex
 from protean.core.value_object import BaseValueObject
-from protean.exceptions import ConfigurationError
+from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import ir_mapping
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
@@ -38,7 +39,12 @@ from protean.fields.resolved import (
     generated_uuid_text_length,
     json_form,
 )
-from protean.fields.spec import _UNSET, _choice_values
+from protean.fields.spec import (
+    _UNSET,
+    _choice_values,
+    holds_quoted_type,
+    read_shared_type,
+)
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
     RAISE_METHOD,
@@ -62,6 +68,7 @@ from protean.ir.analysis.symbols import (
 )
 from protean.ir.constants import VOLATILE_IR_KEYS
 from protean.ir.diagnostics import Diagnostic, DiagnosticCode, build_diagnostic
+from protean.ir.shared_types import resolve_shared_types, shared_type_keys
 from protean.ir.source_hash import source_hash, validator_entry
 from protean.port.database import element_database
 from protean.utils import (
@@ -555,6 +562,9 @@ class _FieldNames(NamedTuple):
     containers: set[str]
     helpers: dict[str, str]
 
+
+# These keys describe one field, so a shared type's entry never holds them.
+_FIELD_ONLY_KEYS = ("kind", "nullable", "required", "default", "auto_generated")
 
 # The elements whose generated UUID text identifier is capped at 36 characters.
 _STORED_IDENTITY_ELEMENTS = frozenset(
@@ -1147,6 +1157,10 @@ class IRBuilder:
         self._index: ElementIndex | None = None
         self._view: BehavioralView | None = None
         self._helper_tables: dict[str, dict[str, _HelperNode]] = {}
+        # Each shared type a field's entry names, directly or through another
+        # shared type, by qualified name.
+        self._shared_aliases: dict[str, typing.TypeAliasType] = {}
+        self._shared_types: dict[str, dict[str, Any]] = {}
 
     @property
     def source(self) -> SourceProvider:
@@ -1223,13 +1237,20 @@ class IRBuilder:
         if value_objects:
             ir["value_objects"] = value_objects
 
+        # The IR holds ``shared_types`` only when a field's entry names one, so
+        # a domain with no such field keeps a byte-identical IR and checksum.
+        shared_types = self._build_shared_types(ir["clusters"])
+        if shared_types:
+            ir["shared_types"] = shared_types
+
         # Raise and invoke edges run as a pass over the assembled clusters,
         # flows and projections, because ``invokes`` needs a cluster's whole
         # element set and a per-element extractor does not hold it.
         self._materialize_method_edges(ir)
 
-        # Diagnostics read the built clusters, so they run after them.
-        self._collect_diagnostics(ir)
+        # Diagnostics read the built clusters, so they run after them. A rule
+        # reads each field's type and options, which a shared type can hold.
+        self._collect_diagnostics(resolve_shared_types(ir))
 
         ir["diagnostics"] = sorted(self._diagnostics, key=lambda d: d.get("code", ""))
         # The checksum hashes the finished IR, so it runs last.
@@ -1281,9 +1302,8 @@ class IRBuilder:
             entry = self._field_entry(cls, field_obj, spec)
             if entry is None:
                 continue
-            self._add_field_options(
-                f"field `{cls.__name__}.{name}`", field_obj, spec, entry
-            )
+            owner = f"field `{cls.__name__}.{name}`"
+            self._add_field_options(owner, field_obj, spec, entry)
 
             # A ``ResolvedField`` gets ``deprecated`` from its FieldSpec in
             # ``_extract_resolved_field``.
@@ -1298,9 +1318,140 @@ class IRBuilder:
             if renamed_from:
                 entry["renamed_from"] = renamed_from
 
+            self._name_shared_type(owner, field_obj, spec, entry)
             result[name] = dict(sorted(entry.items()))
 
         return result
+
+    def _name_shared_type(
+        self, owner: str, field_obj: Any, spec: Any | None, entry: dict[str, Any]
+    ) -> None:
+        """Replace what a field's shared type declares with ``shared_type``, and name its item's shared type.
+
+        The entry keeps the keys its own declaration gives. A key whose value
+        differs from the shared type's stays too, such as the type ``Auto``.
+        """
+        alias = getattr(spec, "_shared_alias", None)
+        item = getattr(spec, "_content_shared_alias", None)
+        if alias is None:
+            if item is not None:
+                entry["content_shared_type"] = self._collect_shared_type(
+                    item, getattr(field_obj, "content_type", None)
+                )
+            return
+        name = self._collect_shared_type(
+            alias, getattr(field_obj, "_python_type", None)
+        )
+        own = typing.cast(Any, spec)._own_options
+        self._drop_supplied_keys(entry, name, own)
+        entry["shared_type"] = name
+        # The merged entry adds the shared type's own of these two.
+        entry.pop("validators", None)
+        entry.pop("error_messages", None)
+        if own.get("validators"):
+            entry["validators"] = [
+                validator_entry(validator, owner) for validator in own["validators"]
+            ]
+        if own.get("error_messages"):
+            entry["error_messages"] = dict(own["error_messages"])
+
+    def _drop_supplied_keys(
+        self, entry: dict[str, Any], shared_name: str, own: Collection[str]
+    ) -> None:
+        """Remove each key of ``entry`` whose value equals the shared type's, except an option in ``own``."""
+        supplied = shared_type_keys(shared_name, self._shared_types)
+        for key, value in supplied.items():
+            if key not in own and key in entry and entry[key] == value:
+                del entry[key]
+
+    def _collect_shared_type(self, alias: typing.TypeAliasType, resolved: Any) -> str:
+        """Return the qualified name of ``alias``, and add its entry and that of each shared type inside it.
+
+        ``resolved`` is the type the using field resolved for ``alias``.
+
+        Raises:
+            IncorrectUsageError: Another ``type`` statement has the same
+                qualified name and a different entry, or a quoted type inside
+                ``alias`` names different types in two classes.
+        """
+        name = f"{alias.__module__}.{alias.__name__}"
+        is_known = self._shared_aliases.get(name) is alias
+        if is_known and not holds_quoted_type(alias):
+            return name
+        entry = self._shared_type_entry(alias, resolved)
+        if is_known and self._shared_types[name] != entry:
+            raise IncorrectUsageError(
+                f"The quoted type in the shared type `{alias.__name__}` of the "
+                f"module `{alias.__module__}` names different types in two of "
+                f"the classes that use it. Write the type without quotes."
+            )
+        if self._shared_types.setdefault(name, entry) != entry:
+            raise IncorrectUsageError(
+                f"Two `type` statements named `{alias.__name__}` in the module "
+                f"`{alias.__module__}` declare different shared types. The IR "
+                f"lists each shared type by its module and name, so rename one."
+            )
+        self._shared_aliases[name] = alias
+        return name
+
+    def _shared_type_entry(
+        self, alias: typing.TypeAliasType, resolved: Any
+    ) -> dict[str, Any]:
+        """Return the ``shared_types`` entry of ``alias``, with no ``targets`` yet.
+
+        The steps that build a field's entry build this one, and the keys that
+        describe one field are then removed. A shared type built from another
+        one names it, and holds only the options of its own ``field()``.
+        """
+        parts = read_shared_type(alias, resolved)
+        info = FieldInfo.from_annotation(parts.spec.resolve_annotated())
+        field = ResolvedField(alias.__name__, info, info.annotation)
+        entry = self._extract_resolved_field(field, parts.spec)
+        single = self._single_value_object(field._python_type)
+        held = (
+            ("value_object", single)
+            if single is not None
+            else self._collected_value_object(field)
+        )
+        if held is not None:
+            self._set_value_object_keys(entry, *held)
+        self._add_field_options(
+            f"shared type `{alias.__name__}`", field, parts.spec, entry
+        )
+        for key in _FIELD_ONLY_KEYS:
+            entry.pop(key, None)
+        if "min_length" not in parts.own_options:
+            entry.pop("min_length", None)
+        if parts.inner is not None:
+            # An Enum base gives every member here, and the inner shared type
+            # can allow fewer.
+            if "choices" not in parts.own_options:
+                entry.pop("choices", None)
+            inner = self._collect_shared_type(parts.inner, resolved)
+            self._drop_supplied_keys(entry, inner, parts.own_options)
+            entry["shared_type"] = inner
+        if parts.item is not None:
+            entry["content_shared_type"] = self._collect_shared_type(
+                parts.item, field.content_type
+            )
+        entry["name"] = alias.__name__
+        return entry
+
+    def _build_shared_types(self, clusters: dict[str, Any]) -> dict[str, Any]:
+        """Return the shared types the built fields record, by qualified name.
+
+        ``targets`` lists the aggregates whose identifier names the shared type
+        in ``shared_type``.
+        """
+        targets: dict[str, list[str]] = {name: [] for name in self._shared_types}
+        for agg_fqn, cluster in clusters.items():
+            for field in cluster["aggregate"]["fields"].values():
+                if field.get("identifier") and "shared_type" in field:
+                    targets[field["shared_type"]].append(agg_fqn)
+        return {
+            name: dict(sorted({**entry, "targets": sorted(targets[name])}.items()))
+            for name, entry in sorted(self._shared_types.items())
+        }
 
     def _field_entry(
         self, cls: type[_ElementCls], field_obj: Any, spec: Any | None
@@ -1493,12 +1644,19 @@ class IRBuilder:
                 entry["max_length"] = generated_length
         held = self._held_value_object(cls, field)
         if held is not None:
-            # Keep the field's own metadata (default, description, deprecated)
-            # and replace only what it says about the field's type.
-            entry.pop("type", None)
-            entry.pop("content_type", None)
-            entry.update(self._value_object_entry(*held))
+            self._set_value_object_keys(entry, *held)
         return entry
+
+    def _set_value_object_keys(
+        self, entry: dict[str, Any], kind: str, vo_cls: type
+    ) -> None:
+        """Replace what ``entry`` says about the field's type with the keys of a value-object kind.
+
+        The field's own metadata (default, description, deprecated) stays.
+        """
+        entry.pop("type", None)
+        entry.pop("content_type", None)
+        entry.update(self._value_object_entry(kind, vo_cls))
 
     def _held_value_object(self, cls: Any, field_obj: Any) -> tuple[str, type] | None:
         """Return the value-object kind of a field on ``cls`` and the value object it holds.
@@ -1524,6 +1682,12 @@ class IRBuilder:
         single = self._field_value_object(cls, field_obj)
         if single is not None:
             return "value_object", single
+        return self._collected_value_object(field_obj)
+
+    def _collected_value_object(
+        self, field_obj: ResolvedField
+    ) -> tuple[str, type] | None:
+        """Return the kind and the item class of a list, set or dict of value objects, or ``None``."""
         origin = self._collection_origin(field_obj._python_type)
         if origin is None:
             return None
@@ -5411,10 +5575,12 @@ class IRBuilder:
         """Run the user-defined lint rules that ``[lint] rules`` names.
 
         Each entry is a dotted import path to a callable with the signature
-        ``(ir: dict) -> list[dict]``. Each returned dict must hold the keys
-        ``code``, ``element``, ``level`` and ``message``. The builder logs and
-        skips an invalid result. The builder catches a rule's exceptions, so a rule
-        never crashes ``protean check``.
+        ``(ir: dict) -> list[dict]``. Each field of ``ir`` already carries its
+        shared type's keys, so a rule must not call ``resolve_shared_types``.
+        Each returned dict must hold the keys ``code``, ``element``, ``level``
+        and ``message``. The builder logs and skips an invalid result. The
+        builder catches a rule's exceptions, so a rule never crashes ``protean
+        check``.
         """
         logger = logging.getLogger(__name__)
 

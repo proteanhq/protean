@@ -60,8 +60,9 @@ timestamp.
 The full IR document, pretty-printed with 2-space indentation. Contains the
 sections `domain`, `contracts`, `clusters`, `projections`, `flows`, `elements`,
 and `diagnostics`, plus `upcasters` and `enrichers` when the domain registers
-any, and `value_objects` when a value object that is neither abstract nor
-internal to the framework belongs to no cluster. See the
+any, `shared_types` when a field records a `shared_type` or a
+`content_shared_type`, and `value_objects` when a value object that is neither
+abstract nor internal to the framework belongs to no cluster. See the
 [IR specification](../ir-specification.md) for the
 complete structure reference.
 
@@ -155,6 +156,14 @@ is empty.
 ```bash
 protean ir diff --left baseline.json --right current.json --format=event-model
 ```
+
+**Shared types.** The text output lists each added, removed and changed
+[shared type](../ir-specification.md#shared-types) under `Shared Types`. The JSON
+output holds them in `shared_types`. A changed option of a shared type also shows
+on each field that names that type in `shared_type`, unless the field sets that
+option itself. The shared type's `validators` and `error_messages` add to the field's own,
+so a changed validator also shows on a field that sets `validators`. A changed
+message shows on each field that does not set a message for the same key.
 
 **Options**
 

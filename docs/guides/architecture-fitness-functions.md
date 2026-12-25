@@ -260,7 +260,10 @@ rules = ["my_app.lint.check_naming"]
 ```
 
 The `ir` argument is the full IR document, see the [IR
-specification](../reference/ir-specification.md) for its structure. A
+specification](../reference/ir-specification.md) for its structure. Protean
+[resolves the shared types](../reference/ir-specification.md#resolving-a-field)
+before it calls the rule, so each field carries its full type and options. Do not
+call `resolve_shared_types()` in a rule. A
 custom finding requires `code`, `element`, `level` (`warning` or `info`), and `message`; `category` defaults to
 `custom`, and `rule`/`suggestion` are optional. A rule that raises, returns a non-list, or
 returns a finding missing a required key is logged and skipped. It never

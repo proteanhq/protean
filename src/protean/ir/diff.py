@@ -20,6 +20,7 @@ from typing import Any, Literal, Self
 from protean.exceptions import ConfigurationError
 from protean.ir.generators.avro import has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
+from protean.ir.shared_types import resolve_shared_types
 from protean.ir.stored_names import (
     AttributeChange,
     StoredElement,
@@ -149,9 +150,14 @@ def diff_ir(
     """Compare two IR dicts and return a structured diff.
 
     The result holds one diff per section and a summary. The sections are
-    clusters, projections, flows, contracts, diagnostics, domain, enrichers and
-    ``value_objects``. ``value_objects`` holds the value objects that no cluster
-    places. The summary holds counts and breaking-change flags. A value object
+    clusters, projections, flows, contracts, diagnostics, domain, enrichers,
+    ``value_objects`` and ``shared_types``. ``value_objects`` holds the value
+    objects that no cluster places. ``shared_types`` compares each entry as
+    written. The other sections compare each field with the type and options of
+    its shared type, so a changed type or option also appears on each field that
+    takes it from the shared type. A field that holds the shared type as a
+    collection item takes none of them.
+    The summary holds counts and breaking-change flags. A value object
     that moves between that section and a cluster appears as removed from one and
     added to the other. An enricher kind whose list changed, including a change of
     order, appears under ``enrichers["changed"]`` with its left and right lists.
@@ -169,10 +175,13 @@ def diff_ir(
         ConfigurationError: If a ``deprecated`` block in either IR is malformed
             (for example, a ``since`` or ``removal`` version written as a
             number), or if *current_version* is not a string.
+        ValueError: If the shared types of either IR cannot be resolved, as in
+            :func:`~protean.ir.shared_types.resolve_shared_types`.
     """
     _check_current_version(current_version)
     _check_deprecations(left, "left")
     _check_deprecations(right, "right")
+    left, right = resolve_shared_types(left), resolve_shared_types(right)
 
     result: dict[str, Any] = {}
 
@@ -190,6 +199,11 @@ def diff_ir(
         left.get("value_objects", {}),
         right.get("value_objects", {}),
         _diff_element,
+    )
+    result["shared_types"] = _diff_keyed_section(
+        left.get("shared_types", {}),
+        right.get("shared_types", {}),
+        _diff_flat_dict,
     )
     result["flows"] = _diff_flows(
         left.get("flows", {}),
@@ -1104,7 +1118,7 @@ def _build_summary(
     total_removed = 0
     total_changed = 0
 
-    for section_name in ("clusters", "projections", "value_objects"):
+    for section_name in ("clusters", "projections", "value_objects", "shared_types"):
         counts = _count_changes(result.get(section_name, {}))
         total_added += counts["added"]
         total_removed += counts["removed"]
@@ -1375,10 +1389,13 @@ def classify_changes(
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
             or *current_version* is not a string, as in :func:`diff_ir`.
+        ValueError: The shared types of either IR cannot be resolved, as in
+            :func:`~protean.ir.shared_types.resolve_shared_types`.
     """
     _check_current_version(current_version)
     _check_deprecations(left_ir, "left")
     _check_deprecations(right_ir, "right")
+    left_ir, right_ir = resolve_shared_types(left_ir), resolve_shared_types(right_ir)
 
     report = CompatibilityReport()
 

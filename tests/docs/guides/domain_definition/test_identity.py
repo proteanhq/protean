@@ -5,7 +5,7 @@ import uuid
 import pytest
 
 from protean import Aggregate, Domain
-from protean.exceptions import ValidationError
+from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import String
 from protean.utils.reflection import declared_fields, id_field
 from tests.docs.support import load_example
@@ -179,3 +179,24 @@ def test_audit_entry_has_its_id_and_its_number_before_it_is_saved():
         (1, "Signed in"),
         (2, "Signed out"),
     ]
+
+
+def test_an_order_refers_to_its_customer_by_a_shared_identity_type():
+    example = load_example("guides/domain-definition/identity/009/domain.py")
+
+    with example.domain.domain_context():
+        customer = example.Customer(name="Jane Doe")
+        example.domain.repository_for(example.Customer).add(customer)
+        order = example.Order(customer_id=customer.customer_id)
+        assert example.customer_of(order).name == "Jane Doe"
+
+        stray = example.Order(customer_id="no-such-customer")
+        with pytest.raises(ObjectNotFoundError):
+            example.customer_of(stray)
+
+        ir = example.domain.to_ir()
+
+    (entry,) = ir["shared_types"].values()
+    assert entry["name"] == "CustomerId"
+    (target,) = entry["targets"]
+    assert target.endswith(".Customer")

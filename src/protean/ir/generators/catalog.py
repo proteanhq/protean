@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from protean.ir.generators.base import field_type_label, short_name
+from protean.ir.shared_types import resolve_shared_types
 
 
 def _constraints_summary(field: dict[str, Any]) -> str:
@@ -146,6 +147,7 @@ def generate_catalog(ir: dict[str, Any]) -> str:
     the same without the two flags. A closing section lists the published event
     contracts.
     """
+    ir = resolve_shared_types(ir)
     clusters = ir.get("clusters", {})
     if not clusters:
         return "# Event & Command Catalog\n\n_No clusters found._\n"
@@ -203,6 +205,7 @@ def build_event_catalog(ir: dict[str, Any]) -> list[dict[str, Any]]:
     Returns:
         One dict per event, sorted by aggregate FQN, then type string.
     """
+    ir = resolve_shared_types(ir)
     consumers_by_type = _consumers_by_type(ir)
     upcasters = ir.get("upcasters", {})
 
