@@ -1008,6 +1008,12 @@ class TestReferences:
             ),
             (
                 STRING,
+                'customer_id: Identifier(identifier=True, identity_type="integer")',
+                "buyer_customer_id: str | None = None",
+                None,
+            ),
+            (
+                STRING,
                 "customer_id = Auto(identifier=True, increment=True)",
                 "buyer_customer_id: int | None = None",
                 None,
