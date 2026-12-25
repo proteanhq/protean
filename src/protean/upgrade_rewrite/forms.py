@@ -76,6 +76,8 @@ class Form:
     unpacked: bool = False
     placement: Placement | None = None
     left: str | None = None
+    # The module of a call on a class of another module.
+    source: SourceFile | None = None
 
     @property
     def is_decorator(self) -> bool:

@@ -11,7 +11,9 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from keyword import iskeyword
 
+from protean.core.entity import BaseEntity
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import (
     ClassRef,
@@ -33,6 +35,7 @@ from protean.upgrade_rewrite.field_names import (
     field_value,
     resolve_new,
 )
+from protean.upgrade_rewrite.field_values import FieldValue
 from protean.upgrade_rewrite.findings import display_path
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import class_bindings, dotted
@@ -41,6 +44,21 @@ from protean.utils.inflection import underscore
 
 # Returns why the field pass cannot write one association, or ``None``.
 Check = Callable[["Links", ModuleContext, FieldCall], str | None]
+
+# Names that a new field statement reads. A field that takes one hides it from the
+# statements that follow.
+_WRITTEN_NAMES = {
+    "auto",
+    "bool",
+    "dict",
+    "field",
+    "float",
+    "int",
+    "list",
+    "str",
+    "timestamp",
+    "uuid",
+}
 
 
 @dataclass(eq=False)
@@ -133,7 +151,7 @@ class Links:
             self._collect(self.classes.module(source))
         for association in self._associations.values():
             self._set_links(association)
-        for members in _connected(list(self._associations.values())):
+        for members in self._connected():
             self._settle(Group(members))
 
     def calls(self, module: ModuleContext) -> list[FieldCall]:
@@ -185,8 +203,10 @@ class Links:
         text = module.source.segment(expression)
         quoted = expression.value if isinstance(expression, ast.Constant) else ""
         if "." in str(quoted) and kind != "Reference":
-            return f"Left unchanged: a quoted annotation holds a class name with no path. Import the class of `{text}`, then name it here."
+            return f'Left unchanged: a quoted annotation holds a class name with no path. Write `"{str(quoted).rpartition(".")[2]}"` here, then run the command again.'
         found = self.classes.resolve(module, expression, at)
+        if found is None and _import_alias(module, str(quoted)):
+            return f"Left unchanged: `{text}` is an import alias, and Protean looks a quoted name up among the class names. Write the name of the class statement here, then run the command again."
         if found is None:
             return f"Left unchanged: the command cannot find one class for `{text}` in the source it reads. Import the class or give it a name of its own, then run the command again."
         wanted = "ValueObject" if kind == "ValueObject" else "Entity"
@@ -224,9 +244,12 @@ class Links:
         stored = literal_name(arguments.get("referenced_as"))
         if stored is None:
             return _unsettled_option("referenced_as")
-        return LinkField(
-            stored or f"{site.target}_{identifier.attribute}", target, identifier
-        )
+        name = stored or f"{site.target}_{identifier.attribute}"
+        if name == site.target:
+            return "Left unchanged: `referenced_as` gives the link the name of the `Reference` itself. Choose another name for the attribute that holds the identifier, then write that field by hand."
+        if _refused_field(name):
+            return f"Left unchanged: the new field takes the name `{name}`, which the new form refuses or Protean uses. Write the field by hand under another name, and move the stored values to its column."
+        return LinkField(name, target, identifier)
 
     def _parent_reason(self, holder: ClassRef, target: ClassRef) -> str | None:
         """Return why a ``Reference`` stays when ``target`` is or may be the parent of its class.
@@ -246,18 +269,50 @@ class Links:
                 return f"Left unchanged: the command cannot find the parent of `{child.name}` in the source. Name it with `part_of=` on the class statement, then run the command again."
             if parent != target:
                 continue
+            if self.classes.abstract(child):
+                return f"Left unchanged: `{child.name}` is abstract, and each field of `{target.name}` that holds a class extending it adds the parent object. Delete this line, then run the command again."
             if child != holder:
                 return f"Left unchanged: `{child.name}` is a child of `{target.name}` and takes this `Reference` from `{holder.name}`. Declare it on `{child.name}`, then run the command again."
             return f"Left unchanged: the command finds no field of `{target.name}` that holds `{child.name}`. Declare the child on `{target.name}` with `list[{child.name}]` or `{child.name} | None`, then delete this line."
         return None
 
     def taken(self, owner: ClassRef, name: str) -> bool:
-        """Return whether ``owner`` or a project class it extends binds ``name`` in its body."""
+        """Return whether ``owner``, or a project class above or below it, binds ``name`` in its body."""
         return any(
             name in names
-            for each in [owner, *self.classes.ancestors(owner)]
+            for each in self._family(owner)
             for _statement, names in class_bindings(each.cls)
         )
+
+    def same_link(self, owner: ClassRef, site: FieldCall, name: str) -> str | None:
+        """Return another ``Reference`` that becomes the field ``name`` of ``owner``.
+
+        A project class above or below ``owner`` counts too.
+        """
+        for each in self._family(owner):
+            found = self._link_fields(each, site)
+            if name in found:
+                return f"{each.name}.{found[name]}"
+        return None
+
+    def _family(self, owner: ClassRef) -> list[ClassRef]:
+        above, below = self.classes.ancestors(owner), self.classes.descendants(owner)
+        return [owner, *above, *below]
+
+    def _link_fields(
+        self, owner: ClassRef, besides: FieldCall | None = None
+    ) -> dict[str, str]:
+        """Return the name of each plain field that replaces a ``Reference`` of ``owner``, with the old name."""
+        found = {}
+        for call in self.calls(owner.module):
+            if call.kind != "Reference" or call.cls is not owner.cls:
+                continue
+            if call is besides or call.target is None:
+                continue
+            link = self.link_field(owner.module, call)
+            if isinstance(link, LinkField):
+                found[link.name] = call.target
+        return found
 
     # --- reading the associations ------------------------------------------
 
@@ -340,6 +395,27 @@ class Links:
 
     # --- settling a group ---------------------------------------------------
 
+    def _connected(self) -> list[list[Association]]:
+        """Group the associations that share a child, or a class it extends, with a parent or a link."""
+        associations = list(self._associations.values())
+        children = {each.child for each in associations}
+        groups: list[tuple[set[tuple[ClassRef, object]], list[Association]]] = []
+        for association in associations:
+            child = association.child
+            related = [child, *children.intersection(self.classes.ancestors(child))]
+            keys: set[tuple[ClassRef, object]] = set()
+            for owner, link in association.links.items():
+                keys.update((each, owner) for each in related)
+                if link is not None:
+                    keys.update((each, link) for each in related)
+            members = [association]
+            for group in [g for g in groups if g[0] & keys]:
+                groups.remove(group)
+                keys |= group[0]
+                members = [*group[1], *members]
+            groups.append((keys, members))
+        return [members for _keys, members in groups]
+
     def _settle(self, group: Group) -> None:
         for association in group.associations:
             self._groups[association.statement] = group
@@ -376,8 +452,13 @@ class Links:
         if association.via:
             objects = {underscore(owner.name) for owner in association.links}
             via = association.via
-            if not via.isidentifier() or "__" in via or via in objects:
-                return f"Left unchanged: the new form refuses `{via}` as `via`. It takes a name with no `__` that differs from the parent object's name. Rename the link and its stored column, then write the new field statement by hand."
+            if (
+                not via.isidentifier()
+                or "__" in via
+                or via in objects
+                or _reserved(via)
+            ):
+                return f"Left unchanged: the new form refuses `{via}` as `via`. It takes a name with no `__` that differs from the parent object's name and from each name that Protean gives an entity. Rename the link and its stored column, then write the new field statement by hand."
             return None
         for owner, link in association.links.items():
             if link is None:
@@ -390,16 +471,74 @@ class Links:
             return f"Left unchanged: each class that extends `{parent.name}` stores this link under its own name, and one `via` cannot keep them all. Declare the field on each of those classes, then run the command again."
         return None
 
-    @staticmethod
-    def _shared_link_reason(group: Group, association: Association) -> str | None:
+    def _shared_link_reason(self, group: Group, association: Association) -> str | None:
         """Return why two fields of one parent cannot read one link."""
-        for other in group.associations:
+        for other in [*group.associations, *self._unlisted(association)]:
             if other is association or other.child != association.child:
                 continue
             for owner, link in association.links.items():
-                if link is not None and other.links.get(owner) == link:
-                    return f"Left unchanged: `{association.label}` and `{other.label}` read the same link `{link}`, which the new form refuses. Give one of them its own `via`, and move its stored links to that column."
+                if link is not None and other.links.get(owner, "") in {link, None}:
+                    return f"Left unchanged: `{association.label}` and `{other.label}` read or can read the same link `{link}`, which the new form refuses. Give one of them its own `via`, and move its stored links to that column."
         return None
+
+    def _unlisted(self, association: Association) -> list[Association]:
+        """Return each field of the parent that can hold the same child and that the pass does not rewrite.
+
+        Such a field stands in an ``if`` block, takes its value from another name,
+        or names a class that the command cannot find.
+        """
+        return [
+            self._old_field(owner, association.child, statement, value)
+            for owner in self._family(association.parent)
+            for statement, value in self._unlisted_fields(owner)
+            if self._may_name(value, statement, association.child)
+        ]
+
+    def _unlisted_fields(self, owner: ClassRef) -> list[tuple[ast.stmt, FieldValue]]:
+        """Return each ``HasMany`` or ``HasOne`` of the class body that is no listed association."""
+        fields = self.classes.fields
+        values = [
+            (statement, fields.statement(owner.module, statement))
+            for statement, _names in class_bindings(owner.cls)
+            if statement not in self._associations
+        ]
+        return [
+            (statement, value)
+            for statement, value in values
+            if isinstance(value, FieldValue) and value.kind in ASSOCIATIONS
+        ]
+
+    def _old_field(
+        self, owner: ClassRef, child: ClassRef, statement: ast.stmt, value: FieldValue
+    ) -> Association:
+        """Return the association that an unlisted field declares, with its links."""
+        arguments = bound_arguments(value.kind, value.call)
+        via = literal_name(arguments.get("via")) if arguments is not None else None
+        call = FieldCall(value.kind, value.call, statement, None, None, None)
+        association = Association(owner, child, statement, call, via)
+        self._set_links(association)
+        return association
+
+    def _may_name(self, value: FieldValue, at: ast.stmt, child: ClassRef) -> bool:
+        """Return whether the class that a field call names can be ``child``."""
+        expression = element_expression(value.kind, value.call)
+        if expression is None:
+            return True
+        parents = value.module.source.parents
+        named = self.classes.resolve(
+            value.module, expression, at if at in parents else value.call
+        )
+        if named is not None:
+            return named == child
+        if isinstance(expression, ast.Constant):
+            return str(expression.value).rpartition(".")[2] == child.name
+        parts = dotted(expression)
+        scope = value.module.scope
+        return not parts or bool(
+            parts[-1] == child.name
+            or scope.is_local(parts[0], value.call)
+            or scope.bindings(parts[0], value.call)
+        )
 
     def _clash_reason(self, group: Group, association: Association) -> str | None:
         """Return why a name of the child stops the link or the parent object."""
@@ -410,12 +549,30 @@ class Links:
             names = {underscore(owner.name), link}
             if identifier is not None and identifier.name in names:
                 return _clash(child, identifier.name)
+            if _reserved(underscore(owner.name)):
+                return f"Left unchanged: the new form adds the parent object `{underscore(owner.name)}` to the child, and Protean already gives each entity that name. Rename `{owner.name}`, then write both classes by hand."
             for each in [child, *self.classes.ancestors(child)]:
-                bound = _kept_names(each, deleted) & names
-                if bound:
-                    return _clash(each, min(name for name in bound if name))
-                if self._stray_reference(each, owner, deleted):
-                    return f"Left unchanged: `{each.name}` declares a `Reference` to `{owner.name}` that the command cannot delete. Delete it by hand, then run the command again."
+                reason = self._name_clash(each, owner, names, deleted)
+                if reason:
+                    return reason
+        return None
+
+    def _name_clash(
+        self,
+        ref: ClassRef,
+        owner: ClassRef,
+        names: set[str | None],
+        deleted: set[ast.stmt],
+    ) -> str | None:
+        """Return why the body of ``ref`` stops a parent's field from adding ``names``."""
+        if self._stray_reference(ref, owner, deleted):
+            return f"Left unchanged: `{ref.name}` declares a `Reference` to `{owner.name}` that the command cannot delete. Delete it by hand, then run the command again."
+        bound = _kept_names(ref, deleted) & names
+        if bound:
+            return _clash(ref, min(name for name in bound if name))
+        for name, target in self._link_fields(ref).items():
+            if name in names:
+                return f"Left unchanged: the new form adds `{name}` to the child, and the `Reference` `{ref.name}.{target}` stores its link under that name. Give one of the two links another name, then run the command again."
         return None
 
     def _stray_reference(
@@ -466,6 +623,9 @@ class Links:
 
     def _declaration_reason(self, group: Group, declaration: Declaration) -> str | None:
         """Return why the rewrite cannot delete a declaration."""
+        reader = _reader(group, declaration)
+        if reader is not None:
+            return f"Left unchanged: line {reader.lineno} of the class body reads `{declaration.name}`, which the rewrite deletes. Change that line, then run the command again."
         call = declaration.call
         if call is None:
             return self._plain_reason(declaration)
@@ -524,27 +684,59 @@ def _is_link_field(statement: ast.stmt, call: FieldCall | None) -> bool:
     if not isinstance(statement, ast.AnnAssign):
         return False
     annotation = statement.annotation
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        try:
+            annotation = ast.parse(annotation.value, mode="eval").body
+        except SyntaxError:
+            return False
     if isinstance(annotation, ast.Subscript):
         annotation = annotation.value
     return dotted(annotation)[-1:] != ["ClassVar"]
 
 
-def _connected(associations: list[Association]) -> list[list[Association]]:
-    """Group the associations that share a child with a parent or a link."""
-    groups: list[tuple[set[tuple[ClassRef, object]], list[Association]]] = []
-    for association in associations:
-        keys: set[tuple[ClassRef, object]] = set()
-        for owner, link in association.links.items():
-            keys.add((association.child, owner))
-            if link is not None:
-                keys.add((association.child, link))
-        members = [association]
-        for group in [g for g in groups if g[0] & keys]:
-            groups.remove(group)
-            keys |= group[0]
-            members = [*group[1], *members]
-        groups.append((keys, members))
-    return [members for _keys, members in groups]
+def _reader(group: Group, declaration: Declaration) -> ast.Name | None:
+    """Return a node of the class body that reads the name of ``declaration`` and stays."""
+    deleted = {each.statement for each in group.declarations}
+    waiting: list[ast.AST] = [s for s in declaration.child.cls.body if s not in deleted]
+    while waiting:
+        node = waiting.pop()
+        if (
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id == declaration.name
+        ):
+            return node
+        # The body of a function runs after the class exists, and reads other scopes.
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            waiting.extend([*node.decorator_list, node.args])
+        elif isinstance(node, ast.Lambda):
+            waiting.append(node.args)
+        else:
+            waiting.extend(ast.iter_child_nodes(node))
+    return None
+
+
+def _import_alias(module: ModuleContext, name: str) -> bool:
+    """Return whether an import of ``module`` binds a class to ``name`` with ``as``."""
+    imported = module.scope.imported.get(name)
+    return imported is not None and imported[2] != name
+
+
+def _reserved(name: str) -> bool:
+    """Return whether Protean or Pydantic gives each entity an attribute called ``name``."""
+    return hasattr(BaseEntity, name)
+
+
+def _refused_field(name: str) -> bool:
+    """Return whether a plain field cannot take ``name``."""
+    return (
+        not name.isidentifier()
+        or iskeyword(name)
+        or name.startswith("_")
+        or name == "id"
+        or name in _WRITTEN_NAMES
+        or _reserved(name)
+    )
 
 
 def _kept_names(ref: ClassRef, deleted: set[ast.stmt]) -> set[str | None]:

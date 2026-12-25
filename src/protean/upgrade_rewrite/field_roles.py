@@ -6,7 +6,7 @@ import ast
 from dataclasses import dataclass, field
 
 from protean.upgrade_rewrite import findings as codes
-from protean.upgrade_rewrite.classes import IdentifierField
+from protean.upgrade_rewrite.classes import IdentifierField, is_false
 from protean.upgrade_rewrite.elements import Elements
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.identity import IdentitySettings
@@ -318,7 +318,7 @@ def linked_identity(
     if kind not in {None, "Auto", "Identifier"}:
         return None
     increment = identifier.arguments.get("increment")
-    if increment is not None and not _is_unset(increment):
+    if increment is not None and not is_false(increment):
         settled = isinstance(increment, ast.Constant) and increment.value is True
         return ("integer", False) if settled else None
     generated = _generated_type(identifier.arguments.get("identity_type"), settings)
@@ -331,7 +331,7 @@ def _generated_type(
     own: ast.expr | None, settings: IdentitySettings | None
 ) -> str | None:
     """Return the type that ``identity_type=`` states, else the type of the domain."""
-    if own is None or _is_unset(own):
+    if own is None or is_false(own):
         return settings.type if settings is not None else None
     stated = own.value if isinstance(own, ast.Constant) else None
     return stated if isinstance(stated, str) and stated in _TYPE_NAMES else None
@@ -340,10 +340,6 @@ def _generated_type(
 def _annotated_identity(annotation: ast.expr | None) -> str | None:
     name = dotted(annotation)[-1:] if annotation is not None else []
     return {"str": "string", "int": "integer", "UUID": "uuid"}.get("".join(name))
-
-
-def _is_unset(expression: ast.expr) -> bool:
-    return isinstance(expression, ast.Constant) and expression.value in (None, False)
 
 
 def _dropped_default(site: FieldSite, event_sourced: bool) -> list[str]:

@@ -43,7 +43,7 @@ FIELD_MODULES = {
 }
 # The functions the pass writes, with the modules that export them.
 NEW_FUNCTIONS = {"auto", "field", "timestamp"}
-_NEW_MODULES = {"protean.fields", "protean.fields.simple", "protean.fields.spec"}
+NEW_MODULES = {"protean.fields", "protean.fields.simple", "protean.fields.spec"}
 POSITIONAL = {
     "Auto": ("increment",),
     "Identifier": ("identifier",),
@@ -182,7 +182,7 @@ def resolve_field(module: ModuleContext, expression: ast.expr) -> str | None:
 
 def resolve_new(module: ModuleContext, expression: ast.expr) -> str | None:
     """Return the function of the new field form that ``expression`` calls, if its import proves it."""
-    return _resolve(module, expression, NEW_FUNCTIONS, _NEW_MODULES)
+    return _resolve(module, expression, NEW_FUNCTIONS, NEW_MODULES)
 
 
 def _resolve(
