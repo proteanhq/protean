@@ -433,9 +433,14 @@ of these statements has it and no other does.
 
 The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, because
 Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
-and `validators`, `frozen` and `init` on both. It keeps the `default` of a
-`ValueObject`. Protean 0.18 ignored these options too, and the new field applies
-them. An `Order` created with no address, for example, now gets the default one.
+and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options
+too, and the new field applies them.
+
+The pass keeps the `default` of a `ValueObject`, and the new field applies it at a
+different time. Protean 0.18 used the default when the code passed or assigned
+`None`, and left the field empty when the code omitted the argument. The new field
+uses the default when the code omits the argument, and keeps a `None` that the code
+passes or assigns.
 
 ### The link of a child
 
