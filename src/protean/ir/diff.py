@@ -2452,7 +2452,10 @@ def _classify_field_checks(
     report: CompatibilityReport,
     comparison: _Comparison,
 ) -> None:
-    """Record each stricter check of a field as breaking, and each looser one as safe."""
+    """Record each stricter check of a field as breaking, and each looser one as safe.
+
+    An element type outside ``_CHECKED_ELEMENT_TYPES`` gets no entry.
+    """
     if subject.element_type not in _CHECKED_ELEMENT_TYPES:
         return
     fix = _STORED_EVENT_FIX if subject.element_type == "EVENT" else _STORED_DATA_FIX
@@ -2494,7 +2497,10 @@ def _classify_attribute_checks(
 def _classify_invariants(
     invariants_delta: dict[str, Any], subject: _Subject, report: CompatibilityReport
 ) -> None:
-    """Record each added or changed invariant as breaking, and each removed one as safe."""
+    """Record each added or changed invariant as breaking, and each removed one as safe.
+
+    An element type outside ``_INVARIANT_ELEMENT_TYPES`` gets no entry.
+    """
     if subject.element_type not in _INVARIANT_ELEMENT_TYPES:
         return
     for category, delta in invariants_delta.items():

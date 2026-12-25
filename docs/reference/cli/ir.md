@@ -212,7 +212,10 @@ optional or carried a static default. A declared rename of a field that also
 stops accepting `None` is `FORWARD`. Visibility flips, moved Protobuf field
 numbers (`field_number_changed`), field checks, validators and invariants do not
 change Avro bytes, so the verdict ignores them. A public-to-internal flip, a
-moved field number, a stricter field check and an added invariant stay breaking, so the verdict can read `FULL` while the command still exits 1. A
+moved field number, a stricter field check or an added invariant can still be
+breaking. The [compatibility reference](../compatibility/index.md) lists the
+elements each rule covers and the changes an upcaster makes safe. So the verdict
+can read `FULL` while the command exits 1. A
 changed stored name (`stored_name_changed`) lowers the verdict only when the
 field is also renamed, so it can leave the verdict `FULL` too.
 
