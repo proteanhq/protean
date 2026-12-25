@@ -190,15 +190,18 @@ checks and the `@invariant.post` methods again. When Protean reads a stored
 event, it runs the event's field checks again. Stored data that breaks one of
 these rules no longer loads.
 
-Three rules do not stop a load, and the check still reports a stricter one as
+Two rules do not stop a load, and the check still reports a stricter one as
 breaking:
 
 - The database checks `unique` when it writes a record. Two stored records with
   the same value still load.
 - `@invariant.pre` methods run before a change. A stored record that breaks one
   loads, and Protean refuses the next change to it.
-- A replay of an event-sourced aggregate runs no field checks and no invariants
-  of the aggregate.
+
+A replay of an event-sourced aggregate runs a field's checks each time an
+`@apply` handler assigns that field. A value that breaks a stricter check stops
+the replay. The replay does not run the aggregate's own invariants, and the
+check still reports an added or changed one as breaking.
 
 | From | To | Classification |
 |------|----|----------------|
@@ -260,9 +263,10 @@ key from it. When `OrderId` changes from `str` to `int`, an `order_id: OrderId`
 field of kind `standard` reports a breaking `field_type_changed`. A field of kind
 `auto`, such as `order_id: OrderId = auto(identifier=True)`, keeps the type `Auto`
 and reports no type change. When the `max_length` of `OrderId` changes from 8 to
-6, each `order_id: OrderId` field reports a breaking `field_check_tightened`, and
-the message names the shared type. A field that sets its own `max_length` does
-not take that option from `OrderId`, so it reports nothing.
+6, each `order_id: OrderId` field of an aggregate, an entity, a value object or an
+event reports a breaking `field_check_tightened`, and the message names the shared
+type. A field that sets its own `max_length` does not take that option from
+`OrderId`, so it reports nothing.
 
 When
 `CustomerId` gets a longer `max_length`, a `customer_ids: list[CustomerId]` field

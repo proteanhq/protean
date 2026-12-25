@@ -332,8 +332,11 @@ that gives the field a value.
 Protean runs field checks and `@invariant.post` methods again when it loads a
 stored record. When you lower a `max_length`, remove a value from `choices` or
 add an `@invariant.post` method, a stored record that breaks the new rule no
-longer loads. The command reports a breaking `field_check_tightened`, `field_validator_changed`, `invariant_added` or
-`invariant_changed`.
+longer loads. On an aggregate, an entity or a value object, the command reports
+a breaking `field_check_tightened`, `field_validator_changed`, `invariant_added`
+or `invariant_changed`. The command does not report a stricter field check on a
+projection, although a stored projection record that breaks the check no longer
+loads.
 
 1. Find the stored records that break the new rule.
 2. Correct them with a data migration before you deploy.
