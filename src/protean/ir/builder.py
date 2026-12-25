@@ -3500,8 +3500,11 @@ class IRBuilder:
             value_objects.update(cluster["value_objects"])
         return {
             cluster_fqn: sorted(
-                IRBuilder._referenced_clusters(cluster, shared_types, value_objects)
-                & (clusters.keys() - {cluster_fqn})
+                target
+                for target in IRBuilder._referenced_clusters(
+                    cluster, shared_types, value_objects
+                )
+                if target in clusters and target != cluster_fqn
             )
             for cluster_fqn, cluster in clusters.items()
         }
