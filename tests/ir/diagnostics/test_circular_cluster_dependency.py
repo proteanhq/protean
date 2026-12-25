@@ -468,6 +468,26 @@ class OrderKeyedByIdentifierFunction(Aggregate):
     shipment_id: ShipmentId | None = None
 
 
+class OrderWithIdentifierFunctionLink(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    shipment_id: ShipmentId = Identifier()
+
+
+class OrderKeyedByField(Aggregate):
+    order_id: OrderId = field(identifier=True, max_length=36)
+    shipment_id: ShipmentId | None = None
+
+
+class OrderWithShipmentSet(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    shipment_ids: set[ShipmentId] = field(default_factory=set)
+
+
+class OrderWithShipmentDict(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    shipments: dict[str, ShipmentId] = field(default_factory=dict)
+
+
 class Route(ValueObject):
     shipment_id: ShipmentId
     detour: "Route | None" = None
@@ -506,6 +526,9 @@ class TestSharedIdentityTypes:
         [
             pytest.param(OrderWithShipment, [], id="optional"),
             pytest.param(OrderWithShipmentList, [], id="list"),
+            pytest.param(OrderWithShipmentSet, [], id="set"),
+            pytest.param(OrderWithShipmentDict, [], id="dict"),
+            pytest.param(OrderKeyedByField, [], id="keyed-by-field"),
             pytest.param(OrderWithSharedListType, [], id="shared-list-type"),
             pytest.param(OrderWithShipmentRef, [], id="built-from-another"),
             pytest.param(OrderWithParcels, [Parcel], id="child-entity"),
@@ -585,6 +608,10 @@ class TestSharedIdentityTypes:
             pytest.param(
                 [OrderKeyedByIdentifierFunction, Shipment],
                 id="identifier-function-key",
+            ),
+            pytest.param(
+                [OrderWithIdentifierFunctionLink, Shipment],
+                id="identifier-function-link",
             ),
         ],
     )
