@@ -21,7 +21,13 @@ from typer.testing import CliRunner
 from protean.cli import app
 from protean.exceptions import TransactionError
 from protean.utils.processing import Priority
-from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example
+from tests.docs.support import (
+    DOCS_SRC,
+    REPO_ROOT,
+    fail_repository_loads,
+    latest_fact_event,
+    load_example,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -287,6 +293,36 @@ class TestDeadLetterQueues:
             assert reports.get(with_isbn.id).isbn == "978045X"
             assert reports.get(with_isbn.id).price == 14.99
             assert reports.get(without_isbn.id).isbn == ""
+
+    def test_fixed_handler_updates_the_stored_report(self):
+        ch17 = load_example("guides/getting-started/tutorial/ch17/domain.py")
+        with ch17.domain.domain_context():
+            repo = ch17.domain.repository_for(ch17.Book)
+            book = ch17.Book(
+                title="1984",
+                author="George Orwell",
+                isbn="978045x",
+                price=ch17.Money(amount=14.99),
+            )
+            repo.add(book)
+            book.price = ch17.Money(amount=9.99)
+            repo.add(book)
+
+            report = ch17.domain.repository_for(ch17.BookReport).get(book.id)
+            assert (report.price, report.isbn) == (9.99, "978045X")
+
+    def test_fixed_handler_lets_a_load_failure_propagate(self, monkeypatch):
+        ch17 = load_example("guides/getting-started/tutorial/ch17/domain.py")
+        with ch17.domain.domain_context():
+            book = ch17.Book(title="1984", author="George Orwell")
+            ch17.domain.repository_for(ch17.Book).add(book)
+            fact = latest_fact_event(ch17.domain, ch17.Book, book.id)
+            fail_repository_loads(
+                monkeypatch, ch17.domain.repository_for(ch17.BookReport)
+            )
+
+            with pytest.raises(ConnectionError, match="database unavailable"):
+                ch17.BookReportHandler().on_book_fact(fact)
 
     def test_the_bug_fails_on_a_book_without_an_isbn(self, tmp_path):
         source = (TUTORIAL_SRC / "ch17" / "domain.py").read_text(encoding="utf-8")

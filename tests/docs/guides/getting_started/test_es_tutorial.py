@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from protean import Domain
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from tests.docs.support import (
     DOCS,
@@ -24,6 +25,8 @@ from tests.docs.support import (
     added_example_modules,
     close_examples,
     domain_from_config,
+    fail_repository_loads,
+    latest_fact_event,
     load_example,
     outcome_counts,
     run_example_tests,
@@ -456,6 +459,7 @@ _SYNC_DEMO_CHAPTERS = [
     "ch15",
     "ch16",
     "ch20",
+    "ch22",
 ]
 
 
@@ -530,6 +534,12 @@ def test_ch12_demo_writes_an_automatic_snapshot(tmp_path):
     # The fifth deposit's load writes the first snapshot, and
     # ``create_snapshot()`` writes the second.
     assert [row["data"]["balance"] for row in snapshots] == [1400.00, 1700.00]
+
+
+def _event_types(domain: Domain) -> list[str]:
+    return [
+        message.metadata.headers.type for message in domain.event_store.read("$all")
+    ]
 
 
 @pytest.mark.no_test_domain
@@ -615,6 +625,23 @@ class TestESTutorialCh09(_ESTutorialBase):
 
             with pytest.raises(ValidationError, match="must be positive"):
                 self._transfer(domain, alice_id, bob_id, 0.00)
+
+    @pytest.mark.parametrize("missing", ["source", "destination"])
+    def test_transfer_naming_a_missing_account_is_rejected(self, missing):
+        domain = ch09.domain
+        with domain.domain_context():
+            account_id = self._open(domain, "ACC-001", "Alice Johnson", 10000.00)
+            ids = {"source": account_id, "destination": account_id}
+            ids[missing] = "no-such-account"
+
+            with pytest.raises(ObjectNotFoundError, match="no-such-account"):
+                self._transfer(domain, ids["source"], ids["destination"], 500.00)
+
+            account = domain.repository_for(ch09.Account).get(account_id)
+            assert account.balance == 10000.00
+            event_types = _event_types(domain)
+            assert "Fidelis.TransferInitiated.v1" not in event_types
+            assert "Fidelis.WithdrawalMade.v1" not in event_types
 
     def test_script_prints_the_page_output(self, tmp_path):
         run = _run_script("ch09", tmp_path)
@@ -1031,6 +1058,58 @@ class TestESTutorialCh15(_ESTutorialBase):
             last_fact = fact_messages[-1].to_domain_object()
             assert last_fact.balance == 1300.00
             assert last_fact.status == "ACTIVE"
+
+    def test_report_follows_the_account(self):
+        domain = ch15.domain
+        with domain.domain_context():
+            account_id = domain.process(
+                ch15.OpenAccount(
+                    account_number="ACC-001",
+                    holder_name="Alice Johnson",
+                    opening_deposit=1000.00,
+                )
+            )
+            handler = ch15.AccountReportHandler()
+            handler.on_account_fact_event(
+                latest_fact_event(domain, ch15.Account, account_id)
+            )
+            reports = domain.repository_for(ch15.AccountReport)
+            assert reports.get(account_id).balance == 1000.00
+
+            domain.process(
+                ch15.MakeDeposit(account_id=account_id, amount=500.00, reference="pay")
+            )
+            handler.on_account_fact_event(
+                latest_fact_event(domain, ch15.Account, account_id)
+            )
+
+            report = reports.get(account_id)
+            assert (
+                report.account_number,
+                report.holder_name,
+                report.balance,
+                report.status,
+            ) == ("ACC-001", "Alice Johnson", 1500.00, "ACTIVE")
+
+    def test_report_handler_lets_a_load_failure_propagate(self, monkeypatch):
+        domain = ch15.domain
+        with domain.domain_context():
+            account_id = domain.process(
+                ch15.OpenAccount(
+                    account_number="ACC-001",
+                    holder_name="Alice Johnson",
+                    opening_deposit=1000.00,
+                )
+            )
+            fact = latest_fact_event(domain, ch15.Account, account_id)
+            handler = ch15.AccountReportHandler()
+            handler.on_account_fact_event(fact)
+            fail_repository_loads(
+                monkeypatch, domain.repository_for(ch15.AccountReport)
+            )
+
+            with pytest.raises(ConnectionError, match="database unavailable"):
+                handler.on_account_fact_event(fact)
 
 
 @pytest.mark.no_test_domain
@@ -1485,3 +1564,81 @@ class TestESTutorialCh22(_ESTutorialBase):
             account_repo = domain.repository_for(ch22.Account)
             assert account_repo.get(source_id).balance == 100.00
             assert account_repo.get(destination_id).balance == 50.00
+
+    def _initiate(self, domain, source_id: str, destination_id: str) -> None:
+        domain.process(
+            ch22.InitiateTransfer(
+                source_account_id=source_id,
+                destination_account_id=destination_id,
+                amount=500.00,
+            )
+        )
+
+    @pytest.mark.parametrize("missing", ["source", "destination"])
+    def test_transfer_naming_a_missing_account_is_rejected(self, missing):
+        domain = ch22.domain
+        with domain.domain_context():
+            account_id = self._open(domain, "ACC-001", 10000.00)
+            ids = {"source": account_id, "destination": account_id}
+            ids[missing] = "no-such-account"
+
+            with pytest.raises(ObjectNotFoundError, match="no-such-account"):
+                self._initiate(domain, ids["source"], ids["destination"])
+
+            account = domain.repository_for(ch22.Account).get(account_id)
+            assert account.balance == 10000.00
+            event_types = _event_types(domain)
+            assert "Fidelis.TransferInitiated.v1" not in event_types
+            assert "Fidelis.WithdrawalMade.v1" not in event_types
+
+    def test_report_follows_the_account(self):
+        domain = ch22.domain
+        with domain.domain_context():
+            account_id = domain.process(
+                ch22.OpenAccount(
+                    account_number="ACC-001",
+                    holder_name="Alice Johnson",
+                    opening_deposit=1000.00,
+                )
+            )
+            handler = ch22.AccountReportHandler()
+            handler.on_account_fact_event(
+                latest_fact_event(domain, ch22.Account, account_id)
+            )
+            reports = domain.repository_for(ch22.AccountReport)
+            assert reports.get(account_id).balance == 1000.00
+
+            domain.process(
+                ch22.MakeDeposit(account_id=account_id, amount=500.00, reference="pay")
+            )
+            handler.on_account_fact_event(
+                latest_fact_event(domain, ch22.Account, account_id)
+            )
+
+            report = reports.get(account_id)
+            assert (
+                report.account_number,
+                report.holder_name,
+                report.balance,
+                report.status,
+            ) == ("ACC-001", "Alice Johnson", 1500.00, "ACTIVE")
+
+    def test_report_handler_lets_a_load_failure_propagate(self, monkeypatch):
+        domain = ch22.domain
+        with domain.domain_context():
+            account_id = domain.process(
+                ch22.OpenAccount(
+                    account_number="ACC-001",
+                    holder_name="Alice Johnson",
+                    opening_deposit=1000.00,
+                )
+            )
+            fact = latest_fact_event(domain, ch22.Account, account_id)
+            handler = ch22.AccountReportHandler()
+            handler.on_account_fact_event(fact)
+            fail_repository_loads(
+                monkeypatch, domain.repository_for(ch22.AccountReport)
+            )
+
+            with pytest.raises(ConnectionError, match="database unavailable"):
+                handler.on_account_fact_event(fact)
