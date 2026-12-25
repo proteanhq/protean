@@ -6857,10 +6857,36 @@ fall in the years 1 to 9999. A save of a longer duration raises
 <code>TransactionError</code>, whose message names the <code>OverflowError</code>.</p>
 <p>A filter compares the values as times and durations on every database. So
 <code>length__gt=timedelta(hours=1, minutes=30)</code> matches a ten-hour slot.</p>
-<p>The field accepts a <code>time</code> with a <code>tzinfo</code>. A SQL column drops the offset on
-save, so the value loads back naive. Elasticsearch keeps the offset in the
-stored text. A range filter compares that text, so it can return the wrong
-matches for an aware <code>time</code>.</p>
+<p>A <code>time</code> field that you declare on an element class, or with <code>field()</code> on a
+plain mixin, holds a time with no <code>tzinfo</code> or UTC offset. The field raises
+<code>ValidationError</code> for an aware <code>time</code>, for text with an offset, such as
+<code>"09:00:00Z"</code>, and for a number. The rule covers each <code>time</code> in a list, a set or
+a dict. An element that inherits the field can lose these checks when a plain
+mixin gives the same name a plain value, such as <code>opens = time(1)</code>. Remove the
+value from the mixin to keep them.</p>
+<p>When you declare such a field by its annotation, a default or a choice with a
+<code>tzinfo</code> raises <code>IncorrectUsageError</code>. The error comes as Python creates the
+class, or at <code>domain.init()</code> when the annotation holds a name that Python cannot
+resolve while it creates the class.</p>
+<p>A field that the element takes from a Pydantic model that is not a Protean element
+skips these checks. So does a field that a plain mixin annotates without
+<code>field()</code>. To apply the checks, declare the field on the element class.</p>
+<p>A repository query that filters on a checked <code>time</code> field raises
+<code>ValidationError</code> for a <code>time</code> with a <code>tzinfo</code>. An <code>update_all()</code> that sets the
+field raises it for an aware <code>time</code>, text with an offset or a number. A query on
+a field that skips the checks accepts an aware <code>time</code>.</p>
+<p>Keep the time zone in a second field:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">time</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Shop</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">opens</span><span class="p">:</span> <span class="n">time</span>
+    <span class="n">time_zone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>
+
+
+<span class="n">Shop</span><span class="p">(</span><span class="n">opens</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">time_zone</span><span class="o">=</span><span class="s2">"Europe/Paris"</span><span class="p">)</span>
+</code></pre></div>
 <h2 id="boolean">Boolean</h2>
 <p>A <code>True</code>/<code>False</code> field.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -7126,9 +7152,10 @@ aggregates.</p>
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
 <code>dict[str, T]</code> field in the same form. The constructor reads each form back,
-so <code>Order(**order.to_dict())</code> rebuilds equal field values. A <code>time</code> with a UTC
-offset in seconds, such as <code>+00:00:30</code>, is the exception. Its text keeps the
-seconds, and the constructor refuses that text.</p>
+so <code>Order(**order.to_dict())</code> rebuilds equal field values. The exception is a
+<code>time</code> with a UTC offset in seconds, such as <code>+00:00:30</code>, which a field that
+<a href="#time-and-timedelta">skips the <code>time</code> checks</a> can hold. <code>to_dict()</code> writes
+the seconds, and the constructor refuses that text.</p>
 <table>
 <thead>
 <tr>
@@ -7160,8 +7187,8 @@ seconds, and the constructor refuses that text.</p>
 </tr>
 <tr>
 <td><code>datetime.time</code></td>
-<td>ISO 8601 time, with microseconds and the UTC offset when the value has them</td>
-<td><code>"10:30:00"</code>, <code>"10:30:00.000500+05:30"</code></td>
+<td>ISO 8601 time, with the microseconds and the UTC offset when the value has them</td>
+<td><code>"10:30:00"</code>, <code>"10:30:00.000500"</code></td>
 </tr>
 <tr>
 <td><code>datetime.timedelta</code></td>

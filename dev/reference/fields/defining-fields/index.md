@@ -77,6 +77,8 @@ This is the recommended style. Documentation generators, schema exporters, and I
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime` builds a field with the checks of the matching field function. So does a `list` or `set` of one of these types, or a `dict` with `str` keys and values of one of these types. `born_on: date` declares the same field as `born_on: Date(required=True)`. A bare `int` or `float` field refuses `True` and `False`.
 
+A bare annotation of `time` or `bytes`, alone or in one of these collections, also builds a field. The `time` field [refuses a UTC offset](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#time-and-timedelta). The `bytes` field [reads base64 text](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#base64-text-for-bytes).
+
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so `name: str` accepts a value that `name: String(required=True)` refuses.
 
 `field()` sets the rules of a plain type, such as `max_length`, `min_value` and `choices`. Use a field function for a field that needs an option `field()` does not take.

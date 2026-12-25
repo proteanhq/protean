@@ -53,6 +53,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [A child with a `Reference` to another class gains a parent link](#a-child-with-a-reference-to-another-class-gains-a-parent-link)
    - [`Float` and `Integer` fields reject a boolean](#float-and-integer-fields-reject-a-boolean)
    - [`DateTime` fields hold UTC-aware values](#datetime-fields-hold-utc-aware-values)
+   - [`time` fields refuse a UTC offset](#time-fields-refuse-a-utc-offset)
    - [A `str` or collection field refuses an empty value](#a-str-or-collection-field-refuses-an-empty-value)
    - [Event handler and projector categories get the domain prefix](#event-handler-and-projector-categories-get-the-domain-prefix)
    - [Elasticsearch prefixes a database model's `schema_name`](#elasticsearch-prefixes-a-database-models-schema_name)
@@ -236,7 +237,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`List` and `Dict` enforce `max_length` and `min_length`**                                             | A `List` or `Dict` field raises `ValidationError` on create and on update for a value outside its `max_length` or `min_length`. A bound that is not an `int` of zero or more, or a `min_length` above `max_length`, raises `IncorrectUsageError` when Protean creates the class.                                                                                                                                                                                                                                                       | Raise the bound to the largest count the field must hold, or remove the keyword. Give each bound a whole number of zero or more.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **An identifier declared with `field()` follows the identifier rules**                                  | `field(identifier=True)` raises `IncorrectUsageError` when Protean creates the class for an annotation other than `str`, `int` or `uuid.UUID`, an annotation that accepts `None`, or a `default`. Protean no longer generates its value: constructing the object without it raises `ValidationError`, such as `{'ref': ['is required']}`, and so does `_create_new()`. `auto()`, `Identifier(identifier=True)` and the added `id` still generate a value. `String(identifier=True)` still gets a generated value from `_create_new()`. | Annotate the identifier as `str`, `int` or `uuid.UUID` with no `None`, and remove the `default`. Pass the value, or give the field a `default_factory` that returns a new identity.                                                                                                                                                                                                                                                                                                                                              |
 | **Surrogate `Auto` fields read the identity settings**                                                  | An `Auto()` field without `identifier=True` generates its value from its own identity arguments and the domain's `identity_strategy`, `identity_function` and `identity_type`. The default domain still generates UUID text. A custom strategy, function or type can give another value.                                                                                                                                                                                                                                               | Check code and stored data that depend on the UUID form. Pass an explicit surrogate key when an existing record must keep its value.                                                                                                                                                                                                                                                                                                                                                                                             |
-| **A plain type annotation builds a Protean field**                                                      | A plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime`, or a collection of them, builds a Protean field. A `str` field with no \`                                                                                                                                                                                                                                                                                                                                                                        | None`refuses`""`, and an `int`or`float`field refuses`True`and`False\`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **A plain type annotation builds a Protean field**                                                      | A plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`, `time` or `bytes`, or a collection of them, builds a Protean field. A `str` field with no \`                                                                                                                                                                                                                                                                                                                                                       | None`refuses`""`, and an `int`or`float`field refuses`True`and`False\`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A rewritten field on a plain mixin becomes a field of the element**                                   | Protean 0.18 builds no field from a field function on a plain mixin, such as `note = String(max_length=5)` on a class that is neither a Protean element nor a Pydantic model. `protean upgrade` rewrites the declaration as an annotation, such as \`note: str                                                                                                                                                                                                                                                                         | None = field(max_length=5, default=None)`, `title: str`for`String(required=True)`or`qty: int = 3`for`Integer(default=3)`. `class Memo(NoteMixin, Aggregate)`then has each field with the mixin's default and options. A field with no default is required, so`Memo()`raises`ValidationError`without it. An identifier that you rewrite by hand as`field(identifier=True)`replaces the added`id\`.                                                                                                                                |
 | **A field on the element replaces a plain mixin's default**                                             | A plain mixin declares `note: str = "hi"`, and `class Memo(NoteMixin, Aggregate)` declares `note` with a field function such as `String()`. Protean 0.18 gave `Memo().note` the mixin's `"hi"`. The declaration on `Memo`, a field function or a `field()`, now sets the default, so with `note = String()` it is `None`. With `String(required=True)`, or `field()` with no default, `Memo()` raises `ValidationError`.                                                                                                               | To keep the mixin's default, repeat it on the element class, as in `note = String(default="hi")` or `note: str = field(default="hi")`.                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A field annotation outside the legal list raises**                                                    | A field annotation outside the legal field types, such as `dict`, `Any`, `tuple[int, int]`, \`int                                                                                                                                                                                                                                                                                                                                                                                                                                      | str`or`Annotated[int, Field(...)]`, raises `IncorrectUsageError\` when Python creates the class.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1449,7 +1450,8 @@ stored item, and so does a later save. For larger items, declare the column as
 replace `integer[]` with `bigint[]` in the statement.
 
 The `time[]` column has no UTC offset. The conversion drops the offset of each
-`time` item, and so does every later save.
+stored `time` item. A `list[time | None]` field that an element class declares
+[refuses an item with an offset](#time-fields-refuse-a-utc-offset).
 
 The column can hold a `timedelta` item in two text forms. Protean 0.18 stored
 PostgreSQL interval text, such as `-1 days +23:00:00` for minus one hour. A
@@ -1508,8 +1510,11 @@ Until you convert a `VARCHAR[]` column whose type changes:
   load.
 - **`timedelta` items**: The item fails to load when its interval text has a
   negative day count and a time, such as `-1 days +23:00:00`.
-- **`time` items**: The item fails to load when its stored UTC offset has no
-  minutes, such as `09:30:00+00`. Protean 0.18 failed on the same item.
+- **`time` items**: An item stored with a UTC offset, such as `09:30:00+00` or
+  `09:30:00+05:30`, fails to load in a field that
+  [refuses an offset](#time-fields-refuse-a-utc-offset). A `time` field without
+  that rule loads `09:30:00+05:30` with its offset. It refuses an offset with no
+  minutes, such as `09:30:00+00`.
 - **`datetime` items**: A new item is stored as UTC text with no offset, and
   loads naive.
 - **Filters**: `exact`, `contains`, `overlap` and `any` fail with
@@ -2145,6 +2150,108 @@ from its own zone.
 
 ---
 
+## `time` fields refuse a UTC offset
+
+A `datetime.time` field accepted a `time` with a `tzinfo`. In Protean 0.18, each
+database treated the value differently:
+
+- **PostgreSQL**: The adapter stored the offset as text in a `VARCHAR` column.
+- **SQL Server**: The save dropped the offset with no error.
+- **SQLite and Elasticsearch**: Every save of a `time` failed, with or without an
+  offset.
+
+A `time` field that an element class declares, or takes from a plain mixin's
+`field()`, now holds only a time with no `tzinfo` or UTC offset:
+
+```
+
+# fragment
+
+class Shop(Aggregate): opens: time
+
+Shop(opens=time(9, tzinfo=UTC))
+
+# ValidationError: {'opens': \['A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive `time`, and keep the time zone in a field of its own'\]}
+
+```
+
+The rule covers `time`, `list[time]`, `set[time]` and `dict[str, time]`, with or
+without `| None`, on every kind of element. An element that inherits the field
+can lose the rule when a plain mixin gives the same name a plain value, such as
+`opens = time(1)`. Remove the value from the mixin to keep the rule.
+
+The rule skips a field that the element takes from a Pydantic model that is not a
+Protean element, and a field that a plain mixin annotates without `field()`. A
+query on such a field accepts the values that the field holds. To apply the rule,
+declare the field on the element class.
+
+These uses now raise too:
+
+- Text with an offset, such as `"09:00:00Z"`, raises `ValidationError` when the
+  field or an `update_all()` takes it.
+- A number, such as `3600`, raises `ValidationError` when the field or an
+  `update_all()` takes it. The field read it as seconds after midnight UTC.
+- A `time` with a `tzinfo` in a repository query's filter or in an
+  `update_all()` raises `ValidationError`.
+- When an element class or a plain mixin's `field()` declares a `time` field by
+  its annotation, a default or choice with a `tzinfo` raises
+  `IncorrectUsageError`. The error comes as Python creates the class, or at
+  `domain.init()` when the annotation holds a name that Python cannot resolve
+  while it creates the class.
+
+### Keep the time zone in its own field
+
+```
+
+# fragment
+
+class Shop(Aggregate): opens: time time_zone: str = field(max_length=64)
+
+Shop(opens=time(9), time_zone="Europe/Paris")
+
+```
+
+Replace a number of seconds with a `time`, such as `time(1)` for `3600`.
+
+### Convert a PostgreSQL column that holds `time` text
+
+Protean 0.18 created a `VARCHAR` column for a `time` field on PostgreSQL. Protean
+now creates a `TIME` column.
+
+Until you convert the old column:
+
+- **Filters**: A filter on the field fails with `operator does not exist`.
+- **A field that refuses an offset**: A row with an offset fails to load.
+- **A field that skips the rule**: A row with an offset such as
+  `09:30:00+05:30` loads and keeps the offset. A row with an offset that has no
+  minutes, such as `09:30:00+00`, fails to load.
+
+To convert the column:
+
+1. When the offsets matter to your application, copy each one to the field that
+   holds the time zone. The next step removes them.
+2. Convert the column. The statement keeps the time and drops the offset:
+
+```
+
+ALTER TABLE shop ALTER COLUMN opens TYPE time USING opens::time;
+
+```
+
+The column of a value object's `time` field, such as `window_opens`, needs the
+same statement. For the `VARCHAR[]` column of a `list[time]` field, see
+[Convert the column](#convert-a-listx-none-or-set-column).
+
+### Remove the offset from event text
+
+Protean 0.18 could not store a `time` in an event or a command, so an event could
+carry one only as text, in a `str` field. When an `@apply` method assigns that
+text to a `time` field that the aggregate class declares, text with an offset now
+raises `ValidationError` and the aggregate fails to load. Write an
+[upcaster](https://docs.proteanhq.com/dev/guides/evolving-events/index.md) for the event that removes the offset.
+
+---
+
 ## A `str` or collection field refuses an empty value
 
 Before 0.19, a field declared by its annotation accepted an empty value.
@@ -2155,26 +2262,26 @@ Protean now applies these rules to a field declared by its annotation:
 
 - A `str` field with no `| None` refuses `""`, with or without a default.
 - Each item of a `list[str]` or `set[str]` refuses `""`. The message names the
-  item by its index in a list, as in `item 1: ...`, and by its value in a set,
-  as in `item '': ...`.
+item by its index in a list, as in `item 1: ...`, and by its value in a set,
+as in `item '': ...`.
 - A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or `{}`.
 - A `str` field with no `| None` and the default `""` raises
-  `IncorrectUsageError` when Python creates the class.
+`IncorrectUsageError` when Python creates the class.
 - A `str` field with no `| None` and no `min_length` that declares
-  `max_length=0` or the choice `""` raises `IncorrectUsageError` when Python
-  creates the class. A `list`, `set` or `dict` field with no default and no
-  `min_length` that declares `max_length=0` raises the same error.
+`max_length=0` or the choice `""` raises `IncorrectUsageError` when Python
+creates the class. A `list`, `set` or `dict` field with no default and no
+`min_length` that declares `max_length=0` raises the same error.
 - The IR records each of these fields with `"min_length": 1`, except a `set`
-  field. The IR records a `set` field with the `String` type, where a
-  `min_length` would read as a count of characters, so its entry carries no
-  `min_length`.
+field. The IR records a `set` field with the `String` type, where a
+`min_length` would read as a count of characters, so its entry carries no
+`min_length`.
 - A fact event or a value object that `value_object_from_entity` builds keeps
-  the `min_length` of each field it copies.
+the `min_length` of each field it copies.
 - An annotation on a plain mixin follows the same rules when it has no value, a
-  plain default or a `field()`. A plain mixin is a base class that is neither a
-  Protean element nor a Pydantic model.
-  [Defining fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) lists the mixin fields the
-  rules skip.
+plain default or a `field()`. A plain mixin is a base class that is neither a
+Protean element nor a Pydantic model.
+[Defining fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) lists the mixin fields the
+rules skip.
 
 A `str | None` field accepts `""`, and so does an item of a
 `list[str | None]`. A field function such as `String()` or `List()` keeps its

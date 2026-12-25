@@ -4226,6 +4226,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#time-fields-refuse-a-utc-offset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        time fields refuse a UTC offset
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="time fields refuse a UTC offset">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keep-the-time-zone-in-its-own-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep the time zone in its own field
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#convert-a-postgresql-column-that-holds-time-text" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert a PostgreSQL column that holds time text
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#remove-the-offset-from-event-text" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remove the offset from event text
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-str-or-collection-field-refuses-an-empty-value" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7421,6 +7471,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#time-fields-refuse-a-utc-offset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        time fields refuse a UTC offset
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="time fields refuse a UTC offset">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keep-the-time-zone-in-its-own-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep the time zone in its own field
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#convert-a-postgresql-column-that-holds-time-text" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert a PostgreSQL column that holds time text
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#remove-the-offset-from-event-text" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remove the offset from event text
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-str-or-collection-field-refuses-an-empty-value" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7663,6 +7763,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-child-with-a-reference-to-another-class-gains-a-parent-link">A child with a <code>Reference</code> to another class gains a parent link</a></li>
 <li><a href="#float-and-integer-fields-reject-a-boolean"><code>Float</code> and <code>Integer</code> fields reject a boolean</a></li>
 <li><a href="#datetime-fields-hold-utc-aware-values"><code>DateTime</code> fields hold UTC-aware values</a></li>
+<li><a href="#time-fields-refuse-a-utc-offset"><code>time</code> fields refuse a UTC offset</a></li>
 <li><a href="#a-str-or-collection-field-refuses-an-empty-value">A <code>str</code> or collection field refuses an empty value</a></li>
 <li><a href="#event-handler-and-projector-categories-get-the-domain-prefix">Event handler and projector categories get the domain prefix</a></li>
 <li><a href="#elasticsearch-prefixes-a-database-models-schema_name">Elasticsearch prefixes a database model's <code>schema_name</code></a></li>
@@ -8483,7 +8584,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-plain-type-annotation-builds-a-protean-field">A plain type annotation builds a Protean field</strong></td>
-<td>A plain annotation of <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code> or <code>datetime</code>, or a collection of them, builds a Protean field. A <code>str</code> field with no <code>&#124; None</code> refuses <code>""</code>, and an <code>int</code> or <code>float</code> field refuses <code>True</code> and <code>False</code>.</td>
+<td>A plain annotation of <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code>, <code>datetime</code>, <code>time</code> or <code>bytes</code>, or a collection of them, builds a Protean field. A <code>str</code> field with no <code>&#124; None</code> refuses <code>""</code>, and an <code>int</code> or <code>float</code> field refuses <code>True</code> and <code>False</code>.</td>
 <td>Declare <code>field(min_length=0)</code> or <code>str &#124; None</code> where <code>""</code> is valid. Convert a flag before you pass it to a number field, as in <code>int(is_enabled)</code>.</td>
 </tr>
 <tr>
@@ -10096,7 +10197,8 @@ stored item, and so does a later save. For larger items, declare the column as
 <a href="../../../guides/change-state/database-models/">custom database model</a>, and
 replace <code>integer[]</code> with <code>bigint[]</code> in the statement.</p>
 <p>The <code>time[]</code> column has no UTC offset. The conversion drops the offset of each
-<code>time</code> item, and so does every later save.</p>
+stored <code>time</code> item. A <code>list[time | None]</code> field that an element class declares
+<a href="#time-fields-refuse-a-utc-offset">refuses an item with an offset</a>.</p>
 <p>The column can hold a <code>timedelta</code> item in two text forms. Protean 0.18 stored
 PostgreSQL interval text, such as <code>-1 days +23:00:00</code> for minus one hour. A
 build of 0.19 from before its release could store ISO 8601 text, such as
@@ -10146,8 +10248,11 @@ as <code>postgresql_using="headcounts::integer[]"</code>. Run the <code>CREATE F
   load.</li>
 <li><strong><code>timedelta</code> items</strong>: The item fails to load when its interval text has a
   negative day count and a time, such as <code>-1 days +23:00:00</code>.</li>
-<li><strong><code>time</code> items</strong>: The item fails to load when its stored UTC offset has no
-  minutes, such as <code>09:30:00+00</code>. Protean 0.18 failed on the same item.</li>
+<li><strong><code>time</code> items</strong>: An item stored with a UTC offset, such as <code>09:30:00+00</code> or
+  <code>09:30:00+05:30</code>, fails to load in a field that
+  <a href="#time-fields-refuse-a-utc-offset">refuses an offset</a>. A <code>time</code> field without
+  that rule loads <code>09:30:00+05:30</code> with its offset. It refuses an offset with no
+  minutes, such as <code>09:30:00+00</code>.</li>
 <li><strong><code>datetime</code> items</strong>: A new item is stored as UTC text with no offset, and
   loads naive.</li>
 <li><strong>Filters</strong>: <code>exact</code>, <code>contains</code>, <code>overlap</code> and <code>any</code> fail with
@@ -10653,6 +10758,88 @@ table from <code>Asia/Kolkata</code> to UTC:</p>
 or from which session zone. When a column mixes them, identify the affected
 rows from the application's history first, and convert only those rows, each
 from its own zone.</p>
+<hr />
+<h2 id="time-fields-refuse-a-utc-offset"><code>time</code> fields refuse a UTC offset</h2>
+<p>A <code>datetime.time</code> field accepted a <code>time</code> with a <code>tzinfo</code>. In Protean 0.18, each
+database treated the value differently:</p>
+<ul>
+<li><strong>PostgreSQL</strong>: The adapter stored the offset as text in a <code>VARCHAR</code> column.</li>
+<li><strong>SQL Server</strong>: The save dropped the offset with no error.</li>
+<li><strong>SQLite and Elasticsearch</strong>: Every save of a <code>time</code> failed, with or without an
+  offset.</li>
+</ul>
+<p>A <code>time</code> field that an element class declares, or takes from a plain mixin's
+<code>field()</code>, now holds only a time with no <code>tzinfo</code> or UTC offset:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Shop</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">opens</span><span class="p">:</span> <span class="n">time</span>
+
+
+<span class="n">Shop</span><span class="p">(</span><span class="n">opens</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">9</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">UTC</span><span class="p">))</span>
+<span class="c1"># ValidationError: {'opens': ['A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive `time`, and keep the time zone in a field of its own']}</span>
+</code></pre></div>
+<p>The rule covers <code>time</code>, <code>list[time]</code>, <code>set[time]</code> and <code>dict[str, time]</code>, with or
+without <code>| None</code>, on every kind of element. An element that inherits the field
+can lose the rule when a plain mixin gives the same name a plain value, such as
+<code>opens = time(1)</code>. Remove the value from the mixin to keep the rule.</p>
+<p>The rule skips a field that the element takes from a Pydantic model that is not a
+Protean element, and a field that a plain mixin annotates without <code>field()</code>. A
+query on such a field accepts the values that the field holds. To apply the rule,
+declare the field on the element class.</p>
+<p>These uses now raise too:</p>
+<ul>
+<li>Text with an offset, such as <code>"09:00:00Z"</code>, raises <code>ValidationError</code> when the
+  field or an <code>update_all()</code> takes it.</li>
+<li>A number, such as <code>3600</code>, raises <code>ValidationError</code> when the field or an
+  <code>update_all()</code> takes it. The field read it as seconds after midnight UTC.</li>
+<li>A <code>time</code> with a <code>tzinfo</code> in a repository query's filter or in an
+  <code>update_all()</code> raises <code>ValidationError</code>.</li>
+<li>When an element class or a plain mixin's <code>field()</code> declares a <code>time</code> field by
+  its annotation, a default or choice with a <code>tzinfo</code> raises
+  <code>IncorrectUsageError</code>. The error comes as Python creates the class, or at
+  <code>domain.init()</code> when the annotation holds a name that Python cannot resolve
+  while it creates the class.</li>
+</ul>
+<h3 id="keep-the-time-zone-in-its-own-field">Keep the time zone in its own field</h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Shop</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">opens</span><span class="p">:</span> <span class="n">time</span>
+    <span class="n">time_zone</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>
+
+
+<span class="n">Shop</span><span class="p">(</span><span class="n">opens</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">time_zone</span><span class="o">=</span><span class="s2">"Europe/Paris"</span><span class="p">)</span>
+</code></pre></div>
+<p>Replace a number of seconds with a <code>time</code>, such as <code>time(1)</code> for <code>3600</code>.</p>
+<h3 id="convert-a-postgresql-column-that-holds-time-text">Convert a PostgreSQL column that holds <code>time</code> text</h3>
+<p>Protean 0.18 created a <code>VARCHAR</code> column for a <code>time</code> field on PostgreSQL. Protean
+now creates a <code>TIME</code> column.</p>
+<p>Until you convert the old column:</p>
+<ul>
+<li><strong>Filters</strong>: A filter on the field fails with <code>operator does not exist</code>.</li>
+<li><strong>A field that refuses an offset</strong>: A row with an offset fails to load.</li>
+<li><strong>A field that skips the rule</strong>: A row with an offset such as
+  <code>09:30:00+05:30</code> loads and keeps the offset. A row with an offset that has no
+  minutes, such as <code>09:30:00+00</code>, fails to load.</li>
+</ul>
+<p>To convert the column:</p>
+<ol>
+<li>When the offsets matter to your application, copy each one to the field that
+   holds the time zone. The next step removes them.</li>
+<li>
+<p>Convert the column. The statement keeps the time and drops the offset:</p>
+<div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">shop</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">opens</span><span class="w"> </span><span class="k">TYPE</span><span class="w"> </span><span class="k">time</span><span class="w"> </span><span class="k">USING</span><span class="w"> </span><span class="n">opens</span><span class="p">::</span><span class="k">time</span><span class="p">;</span>
+</code></pre></div>
+</li>
+</ol>
+<p>The column of a value object's <code>time</code> field, such as <code>window_opens</code>, needs the
+same statement. For the <code>VARCHAR[]</code> column of a <code>list[time]</code> field, see
+<a href="#convert-a-listx-none-or-set-column">Convert the column</a>.</p>
+<h3 id="remove-the-offset-from-event-text">Remove the offset from event text</h3>
+<p>Protean 0.18 could not store a <code>time</code> in an event or a command, so an event could
+carry one only as text, in a <code>str</code> field. When an <code>@apply</code> method assigns that
+text to a <code>time</code> field that the aggregate class declares, text with an offset now
+raises <code>ValidationError</code> and the aggregate fails to load. Write an
+<a href="../../../guides/evolving-events/">upcaster</a> for the event that removes the offset.</p>
 <hr />
 <h2 id="a-str-or-collection-field-refuses-an-empty-value">A <code>str</code> or collection field refuses an empty value</h2>
 <p>Before 0.19, a field declared by its annotation accepted an empty value.

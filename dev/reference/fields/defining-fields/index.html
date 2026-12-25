@@ -6260,6 +6260,10 @@ does a <code>list</code> or <code>set</code> of one of these types, or a <code>d
 values of one of these types. <code>born_on: date</code> declares the same field as
 <code>born_on: Date(required=True)</code>. A bare <code>int</code> or <code>float</code> field refuses <code>True</code>
 and <code>False</code>.</p>
+<p>A bare annotation of <code>time</code> or <code>bytes</code>, alone or in one of these collections,
+also builds a field. The <code>time</code> field
+<a href="../simple-fields/#time-and-timedelta">refuses a UTC offset</a>. The <code>bytes</code> field
+<a href="../simple-fields/#base64-text-for-bytes">reads base64 text</a>.</p>
 <p>A bare <code>str</code> field has no <code>max_length</code>. <code>String()</code> sets <code>max_length</code> to 255, so
 <code>name: str</code> accepts a value that <code>name: String(required=True)</code> refuses.</p>
 <p><code>field()</code> sets the rules of a plain type, such as <code>max_length</code>, <code>min_value</code>

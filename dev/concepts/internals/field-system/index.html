@@ -4107,16 +4107,18 @@ declares a field:</p>
 <span class="n">score</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 </code></pre></div>
-<p>The metaclass builds a FieldSpec with the checks of the matching field
-function from a plain annotation of <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code> or
-<code>datetime</code>. It also builds a FieldSpec from <code>bytes</code>, which has no field function.
-A <code>list</code> or <code>set</code> of one of these types and a <code>dict</code> with <code>str</code>
-keys and values of one of these types build a FieldSpec too. The items and
-values can also be <code>bytes | None</code> or <code>datetime | None</code>. So <code>score: float = 0.0</code>
-declares the same field as <code>score = Float(default=0.0)</code>. A bare <code>str</code> sets no
-<code>max_length</code>, and <code>String()</code> sets it to 255. The metaclass leaves a bare
-annotation of any other legal type, such as an Enum or a value object, to
-Pydantic. It raises <code>IncorrectUsageError</code> for an annotation outside the
+<p>The metaclass builds a FieldSpec with the checks of the matching field function
+from a plain annotation of <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code> or
+<code>datetime</code>. It also builds a FieldSpec from <code>time</code> or <code>bytes</code>, which have no
+field function. The FieldSpec of a <code>time</code> field refuses a UTC offset, and the
+FieldSpec of a <code>bytes</code> field reads base64 text. A <code>list</code> or <code>set</code> of one of
+these types and a <code>dict</code> with <code>str</code> keys and values of one of these types build
+a FieldSpec too. The items and values can also be <code>bytes | None</code>, <code>datetime |
+None</code> or <code>time | None</code>. So <code>score: float = 0.0</code> declares the same field as
+<code>score = Float(default=0.0)</code>. A bare <code>str</code> sets no <code>max_length</code>, and <code>String()</code>
+sets it to 255.</p>
+<p>The metaclass leaves a bare annotation of any other legal type, such as an Enum
+or a value object, to Pydantic. It raises <code>IncorrectUsageError</code> for an annotation outside the
 <a href="../../../reference/fields/defining-fields/#legal-field-types">legal field types</a>.
 It also leaves the plain annotations of a class that Protean builds from
 another class, such as a fact event.</p>
