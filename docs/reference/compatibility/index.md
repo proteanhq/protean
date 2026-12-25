@@ -180,9 +180,11 @@ precision and stops accepting `None` gets only the safe
 The check compares a field that uses a
 [shared type](../ir-specification.md#shared-types) by the type and options that
 the shared type and the field give together. So a move between a bare type and a
-shared type with the same type and options is safe. For example, take
-`type OrderId = Annotated[str, field(max_length=8)]`. The declarations
-`order_id: OrderId` and `order_id: str = field(max_length=8)` compare as equal.
+shared type with the same type and options is not breaking. For example, take
+`type OrderId = Annotated[str, field(max_length=8)]`. The check reports nothing
+when `order_id: str = field(max_length=8)` becomes `order_id: OrderId`.
+`protean ir diff` still lists the new `shared_type` of `order_id`, and lists
+`OrderId` under `Shared Types`.
 
 A change inside a shared type is classified on each field annotated with that
 type. When `OrderId` changes from `str` to `int`, each `order_id: OrderId` field

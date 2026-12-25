@@ -282,6 +282,23 @@ class TestWholeIr:
         with pytest.raises(ValueError, match="`app.Gone`"):
             resolve_shared_types(_flat_ir({}, "app.Gone"))
 
+    def test_a_missing_item_type_of_a_field_raises_with_its_name(self):
+        ir = _flat_ir({}, "app.Gone")
+        ir["value_objects"]["app.Held"]["fields"]["value"] = {
+            "content_shared_type": "app.GoneItem",
+            "content_type": "String",
+            "kind": "list",
+            "type": "List",
+        }
+        with pytest.raises(ValueError, match="`app.GoneItem`"):
+            resolve_shared_types(ir)
+
+    @pytest.mark.parametrize("key", ["shared_type", "content_shared_type"])
+    def test_an_entry_that_no_field_uses_raises_for_a_missing_name(self, key):
+        section = {"app.Unused": {"name": "Unused", "targets": [], key: "app.Gone"}}
+        with pytest.raises(ValueError, match="`app.Gone`"):
+            resolve_shared_types({"shared_types": section})
+
     def test_a_shared_type_built_from_itself_raises(self):
         section = {
             "app.A": {"name": "A", "shared_type": "app.B", "targets": []},

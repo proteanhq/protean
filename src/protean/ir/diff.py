@@ -154,8 +154,10 @@ def diff_ir(
     ``value_objects`` and ``shared_types``. ``value_objects`` holds the value
     objects that no cluster places. ``shared_types`` compares each entry as
     written. The other sections compare each field with the type and options of
-    its shared type, so a change to a shared type also appears on each field
-    that uses it. The summary holds counts and breaking-change flags. A value object
+    its shared type, so a changed type or option also appears on each field that
+    takes it from the shared type. A field that holds the shared type as a
+    collection item takes none of them.
+    The summary holds counts and breaking-change flags. A value object
     that moves between that section and a cluster appears as removed from one and
     added to the other. An enricher kind whose list changed, including a change of
     order, appears under ``enrichers["changed"]`` with its left and right lists.

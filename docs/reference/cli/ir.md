@@ -160,7 +160,7 @@ protean ir diff --left baseline.json --right current.json --format=event-model
 **Shared types.** The text output lists each added, removed and changed
 [shared type](../ir-specification.md#shared-types) under `Shared Types`. The JSON
 output holds them in `shared_types`. A changed option of a shared type also shows
-on each field annotated with that type.
+on each field that is annotated with that type and does not set the option itself.
 
 **Options**
 

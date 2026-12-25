@@ -6,8 +6,7 @@ import copy
 from collections.abc import Mapping
 from typing import Any
 
-# These keys describe the ``shared_types`` entry itself. A field takes every
-# other key.
+# These keys describe the ``shared_types`` entry itself, and no field takes them.
 _ENTRY_KEYS = frozenset({"name", "shared_type", "targets"})
 
 # The type keys of a value object field. A field of another kind keeps its own
@@ -36,6 +35,9 @@ def resolve_shared_types(ir: Mapping[str, Any]) -> dict[str, Any]:
     """
     resolved = copy.deepcopy(dict(ir))
     section = resolved.get("shared_types", {})
+    for name, entry in section.items():
+        shared_type_keys(name, section)
+        _check_item_type(entry, section)
     for key, value in resolved.items():
         if key != "shared_types":
             _resolve_fields_under(value, section)
@@ -46,7 +48,8 @@ def shared_type_keys(name: str, section: Mapping[str, Any]) -> dict[str, Any]:
     """Return the type keys and options of the shared type ``name``, with those of each type it is built from.
 
     Raises:
-        ValueError: As ``resolve_shared_types`` raises.
+        ValueError: The section does not hold ``name`` or a type it is built
+            from, or one of these types is built from itself.
     """
     chain: list[Mapping[str, Any]] = []
     seen: set[str] = set()
@@ -54,11 +57,7 @@ def shared_type_keys(name: str, section: Mapping[str, Any]) -> dict[str, Any]:
     while current is not None:
         if current in seen:
             raise ValueError(f"The shared type `{current}` is built from itself.")
-        if current not in section:
-            raise ValueError(
-                f"The IR names the shared type `{current}`, and its "
-                f"`shared_types` section does not hold it."
-            )
+        _check_held(current, section)
         seen.add(current)
         chain.append(section[current])
         current = section[current].get("shared_type")
@@ -68,6 +67,20 @@ def shared_type_keys(name: str, section: Mapping[str, Any]) -> dict[str, Any]:
         own = {key: value for key, value in entry.items() if key not in _ENTRY_KEYS}
         keys = _combine(keys, own)
     return keys
+
+
+def _check_held(name: str, section: Mapping[str, Any]) -> None:
+    if name not in section:
+        raise ValueError(
+            f"The IR names the shared type `{name}`, and its "
+            f"`shared_types` section does not hold it."
+        )
+
+
+def _check_item_type(entry: Mapping[str, Any], section: Mapping[str, Any]) -> None:
+    """Raise ``ValueError`` when ``section`` does not hold the entry's item type."""
+    if "content_shared_type" in entry:
+        _check_held(entry["content_shared_type"], section)
 
 
 def _resolve_fields_under(node: Any, section: Mapping[str, Any]) -> None:
@@ -89,7 +102,10 @@ def _resolve_fields_under(node: Any, section: Mapping[str, Any]) -> None:
 
 
 def _resolve_field(field: Any, section: Mapping[str, Any]) -> Any:
-    if not isinstance(field, dict) or "shared_type" not in field:
+    if not isinstance(field, dict):
+        return field
+    _check_item_type(field, section)
+    if "shared_type" not in field:
         return field
     shared = shared_type_keys(field["shared_type"], section)
     kind = field.get("kind")

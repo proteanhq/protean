@@ -930,7 +930,7 @@ copy of an IR in which each field carries both. It combines them in this order:
 
 The function leaves `content_shared_type` as written. To read the options of an
 item, look up that name in `shared_types`. The function raises `ValueError` when
-the section does not hold a name. Pass each IR once, because a second pass
+a field or an entry names a shared type that the section does not hold. Pass each IR once, because a second pass
 repeats the shared validators.
 
 ---
