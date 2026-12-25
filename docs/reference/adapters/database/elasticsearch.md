@@ -146,9 +146,10 @@ such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
 maps to `keyword`.
 
 A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
-saved `Decimal("1.10")` loads as `Decimal("1.1")`. The two are equal. When you
-load an aggregate, a field with `choices` holds the choice as you declared it,
-such as `Decimal("1.50")`. `only()` returns `Decimal("1.5")` for the same choice.
+saved `Decimal("1.10")` loads as `Decimal("1.1")`. The two are equal. An untyped
+`List()` or `Dict()` loads the text `"1.1"` as a `str`. When you load an
+aggregate, a field with `choices` holds the choice as you declared it, such as
+`Decimal("1.50")`. `only()` returns `Decimal("1.5")` for the same choice.
 
 A value object inside a list, a set, a dict or another value object is stored as
 a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
@@ -172,8 +173,10 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
   `float`. `any`, `overlap` and `contains` compare about 7 significant digits
   there, until you recreate the index.
 - `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or infinite.
-- A save, `update_all()` and a filter raise `DatabaseError` for an exponent that
-  adds more than 32766 zeros, such as `1E+40000`.
+- In a `Decimal` field, or a list, set or dict of `Decimal`, a save and
+  `update_all()` raise `DatabaseError` for an exponent that adds more than 32766
+  zeros, such as `1E+40000`. A filter raises it for the same value. A value
+  object stored as a JSON object accepts the value and holds the text `1E+40000`.
 - A `Decimal` identifier is also the document id, which Elasticsearch limits to
   512 bytes. A save raises `DatabaseError` for a longer text, such as the one for
   `1E-600`.

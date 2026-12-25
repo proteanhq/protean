@@ -16,7 +16,7 @@ from protean.adapters.database.elasticsearch import (
 )
 from protean.exceptions import DatabaseError, IncorrectUsageError
 from protean.fields import Decimal as DecimalField
-from protean.fields import HasMany, List, field
+from protean.fields import Dict, HasMany, List, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
 from protean.utils.reflection import attributes
@@ -55,6 +55,8 @@ class Invoice(Aggregate):
     instalments = HasMany(Instalment)
     tags: list[str] = field(default_factory=list)
     weights: list[float] = field(default_factory=list)
+    adjustments = List()
+    extras = Dict()
     copies: int = 1
     paid: bool = False
 
@@ -217,6 +219,19 @@ def test_a_field_of_no_declared_decimal_stores_the_text():
     assert _es_stored_field_value(None, value) == {"net": "1.1", "parts": ["2"]}
 
 
+def test_an_untyped_field_loads_the_text(invoice_field):
+    adjustments = invoice_field["adjustments"]
+    extras = invoice_field["extras"]
+
+    stored_list = _es_stored_field_value(adjustments, [Decimal("1.10")])
+    stored_dict = _es_stored_field_value(extras, {"fee": Decimal("1.10")})
+
+    assert stored_list == ["1.1"]
+    assert stored_dict == {"fee": "1.1"}
+    assert _loaded_value(adjustments, stored_list) == ["1.1"]
+    assert _loaded_value(extras, stored_dict) == {"fee": "1.1"}
+
+
 def test_a_nested_value_object_stores_the_text_of_str(daos):
     discount = Discount(rate=Decimal("1.10"), steps=[Decimal("1E+25")])
     model = daos[Invoice].database_model_cls
@@ -236,6 +251,19 @@ def test_a_nested_value_object_stores_the_text_of_str(daos):
     assert document["discounts_by_code"] == {"SPRING": nested}
     assert document["discount_rate"] == "1.1"
     assert document["discount_steps"] == ["10000000000000000000000000"]
+
+
+def test_a_nested_value_object_keeps_a_huge_exponent(invoice_field):
+    discount = Discount(rate=Decimal("1E+40000"))
+    nested = {"rate": "1E+40000", "steps": []}
+
+    past = _es_stored_field_value(invoice_field["past_discounts"], [discount])
+    by_code = _es_stored_field_value(
+        invoice_field["discounts_by_code"], {"SPRING": discount}
+    )
+
+    assert past == [nested]
+    assert by_code == {"SPRING": nested}
 
 
 def test_a_string_is_used_as_written(build, invoice_field):

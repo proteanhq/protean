@@ -171,7 +171,10 @@ def _refuse_huge_exponent(value: decimal.Decimal) -> None:
 
 
 def _refuse_non_finite(value: _Any) -> None:
-    """Raise ``DatabaseError`` when ``value`` is or holds a ``Decimal`` that is no finite number."""
+    """Raise ``DatabaseError`` when ``value`` is a ``Decimal`` that is no finite number.
+
+    Each item of a list or tuple and each value of a dict is checked too.
+    """
     if isinstance(value, decimal.Decimal) and not value.is_finite():
         raise DatabaseError(
             f"Elasticsearch cannot store the Decimal {value}: it is no finite number."
@@ -297,9 +300,11 @@ def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
     field that holds an ``int`` or ``float``, every value comes back unchanged.
 
     Raises:
-        DatabaseError: ``value`` is or holds a ``Decimal`` that is no finite
-            number, or whose exponent adds more zeros than a ``keyword`` field
-            can index.
+        DatabaseError: ``value`` is a ``Decimal`` that is no finite number, or
+            holds one in a list, tuple or dict. A field that holds no ``int`` or
+            ``float`` also refuses a ``Decimal`` whose exponent adds more zeros
+            than a ``keyword`` field can index. Neither check reads a
+            ``Decimal`` inside a value object.
     """
     held = _held_value_type(field_obj)
     if held is decimal.Decimal:
