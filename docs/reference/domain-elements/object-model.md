@@ -171,15 +171,15 @@ copy = Order.from_dict(data, rebuild=True)
 assert copy.to_dict() == data
 ```
 
-Rebuild mode takes every value as stored, `init=False` fields included. It
+Rebuild mode takes every field value as stored, `init=False` fields included. It
 builds each nested dict in rebuild mode too. The `post` invariants run as in
 create mode. No `pre` invariant runs. The field checks run, with two
 exceptions:
 
-- **Required value object:** A field that an aggregate, entity or projection
-  declares with `ValueObject(Address, required=True)` accepts a stored `None`. A
-  repository load gives it `None` when every column of the value object is
-  empty.
+- **Required value object:** Rebuild mode accepts a stored `None` in a field that
+  an aggregate, entity or projection declares with
+  `ValueObject(Address, required=True)`. A repository load passes `None` when
+  every column of the value object is empty.
 - **Length of a UUID identifier:** The
   [36-character limit](../migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
   on an identifier with no `max_length` does not apply.
@@ -194,8 +194,11 @@ cases:
   `ValueObject(Address, required=True)` holds `None` after a load.
 
 Rebuild mode generates no identity, and it fills no time field from the clock.
-An event or command dict with no `_metadata` gets new metadata, stamped with the
-current time. The kind of field decides what an absent key does:
+An event or command keeps the message ID, time, correlation ID, causation ID and
+store positions of its stored `_metadata`. The class sets the version in it. A
+dict with no `_metadata` gets new metadata, stamped with the current time.
+
+The kind of field decides what an absent key does:
 
 | Absent key | Result |
 | --- | --- |

@@ -331,6 +331,15 @@ class TestRoundTrip:
         assert rebuilt._metadata.headers.id == event._metadata.headers.id
         assert rebuilt.to_dict() == event.to_dict()
 
+    def test_stored_metadata_takes_the_version_of_the_class(self):
+        data = AccountOpened(account_id="acc-1", holder="Ann").to_dict()
+        data["_metadata"]["domain"].update(version=7, correlation_id="c-1")
+
+        rebuilt = AccountOpened.from_dict(data, rebuild=True)
+
+        assert rebuilt._metadata.domain.version == 1
+        assert rebuilt._metadata.domain.correlation_id == "c-1"
+
     def test_a_metadata_object_is_taken_as_it_is(self):
         event = Account.open("Ann")._events[-1]
         data = {**event.to_dict(), "_metadata": event._metadata}
