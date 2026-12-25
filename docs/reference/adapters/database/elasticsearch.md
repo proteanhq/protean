@@ -120,6 +120,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `Integer` | `integer` | |
 | `Float` | `float` | |
+| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros and no exponent, such as `1.1` for `1.10` |
 | `Boolean` | `boolean` | |
 | `DateTime` | `date` | |
 | `Date` | `date` | |
@@ -144,8 +145,28 @@ sub-field, in code point order, as `keyword` does. Identifier fields always map 
 such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
 maps to `keyword`.
 
+A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
+loaded value has no trailing zeros, so `Decimal("1.10")` loads as
+`Decimal("1.1")`. The two are equal. `exact` and `in` on a field match equal
+values, so `amount=Decimal("1.1")` finds a document saved with `1.10`. `any`,
+`overlap` and `contains` on a list or set do the same. These limits apply:
+
+- `gt`, `gte`, `lt`, `lte` and `order_by` compare the text, so `10` sorts before
+  `9`. To compare numbers, map the field to `Double` in a
+  [custom model](#custom-elasticsearch-model). `Double` compares about 16
+  significant digits.
+- `any`, `overlap` and `contains` find no list or set item whose text is longer
+  than 256 characters.
+- An index that first stored the list or set as JSON numbers maps its items to
+  `float`. `any`, `overlap` and `contains` compare about 7 significant digits
+  there, until you recreate the index.
+
+Documents saved before 0.19 hold JSON numbers.
+[Save them again](../../migration/v0-19.md#elasticsearch-stores-a-decimal-as-exact-text)
+so that filters find them.
+
 !!! warning "Existing indexes"
-    An index that already maps such a field as `keyword` keeps that mapping.
+    An index that already maps a string field as `keyword` keeps that mapping.
     Elasticsearch cannot change a field's type in place. Drop and recreate the
     index, then reindex the data, to get the `text` mapping.
 

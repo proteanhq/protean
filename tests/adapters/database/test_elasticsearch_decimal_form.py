@@ -1,0 +1,255 @@
+"""The text Elasticsearch stores and compares for a ``Decimal``, tested with no server."""
+
+from collections.abc import Iterator
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from protean import Aggregate, Domain, Entity, ValueObject
+from protean.adapters.database.elasticsearch import (
+    ElasticsearchDAO,
+    ESDatabase,
+    _es_stored_field_value,
+    _es_stored_value,
+    _loaded_value,
+)
+from protean.exceptions import IncorrectUsageError
+from protean.fields import Decimal as DecimalField
+from protean.fields import HasMany, List, field
+from protean.fields import ValueObject as ValueObjectField
+from protean.utils.query import Q
+from protean.utils.reflection import attributes
+
+pytestmark = pytest.mark.no_test_domain
+
+FORTY_DIGITS = "1234567890123456789012345678901234567890"
+
+
+class Discount(ValueObject):
+    rate: Decimal
+    steps: list[Decimal] = field(default_factory=list)
+
+
+class Instalment(Entity):
+    amount: Decimal
+
+
+class Invoice(Aggregate):
+    number = DecimalField(identifier=True)
+    amount: Decimal | None = None
+    charges: list[Decimal] = field(default_factory=list)
+    refunds: set[Decimal] = field(default_factory=set)
+    credits = List(content_type=Decimal, referenced_as="credit_list")
+    readings: list[Decimal | None] = field(default_factory=list)
+    taxes: dict[str, Decimal] = field(default_factory=dict)
+    vat = DecimalField(choices=[Decimal("1.50"), Decimal(20)])
+    discount = ValueObjectField(Discount)
+    instalments = HasMany(Instalment)
+    tags: list[str] = field(default_factory=list)
+    weights: list[float] = field(default_factory=list)
+    copies: int = 1
+    paid: bool = False
+
+
+@pytest.fixture
+def daos() -> Iterator[dict[type, ElasticsearchDAO]]:
+    """Yield the DAO of each class.
+
+    Building the provider creates the client and opens no connection.
+    """
+    domain = Domain(name="Elasticsearch decimal form")
+    domain.register(Invoice)
+    domain.register(Instalment, part_of=Invoice)
+    domain.register(Discount)
+    domain.init(traverse=False)
+    config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
+    provider = ESDatabase("default", domain, config)
+    with domain.domain_context():
+        yield {
+            cls: provider.dao_for(cls, provider.model_for(cls, None))
+            for cls in (Invoice, Instalment)
+        }
+    domain.close()
+
+
+@pytest.fixture
+def build(daos):
+    """Return a function that gives the query for a set of criteria."""
+
+    def _build(cls: type = Invoice, **criteria: Any) -> dict[str, Any]:
+        return daos[cls]._build_filters(Q(**criteria)).to_dict()
+
+    return _build
+
+
+@pytest.fixture
+def invoice_field(daos):
+    return attributes(Invoice)
+
+
+def _items_query(name: str, texts: list[str]) -> dict[str, Any]:
+    return {
+        "bool": {
+            "should": [
+                {"terms": {f"{name}.keyword": texts}},
+                {
+                    "bool": {
+                        "filter": [{"terms": {name: texts}}],
+                        "must_not": [{"exists": {"field": f"{name}.keyword"}}],
+                    }
+                },
+            ],
+            "minimum_should_match": 1,
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ("1.10", "1.1"),
+        ("2.0", "2"),
+        ("-3.10", "-3.1"),
+        ("1E+25", "10000000000000000000000000"),
+        ("-0", "0"),
+        ("0.00", "0"),
+        ("0E+5", "0"),
+        ("100", "100"),
+        ("1E-7", "0.0000001"),
+        (FORTY_DIGITS, FORTY_DIGITS),
+        (f"0.{FORTY_DIGITS}", f"0.{FORTY_DIGITS[:-1]}"),
+        ("NaN", "NaN"),
+        ("sNaN", "sNaN"),
+        ("-Infinity", "-Infinity"),
+    ],
+)
+def test_a_decimal_has_one_stored_text(value, text):
+    assert _es_stored_value(Decimal(value)) == text
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "stored"),
+    [
+        ("amount", Decimal("1.10"), "1.1"),
+        ("amount", None, None),
+        ("charges", [Decimal("1.10"), Decimal("-0")], ["1.1", "0"]),
+        ("refunds", [Decimal("2.0")], ["2"]),
+        ("readings", [Decimal("2.0"), None], ["2", None]),
+        ("taxes", {"state": Decimal("1E+2")}, {"state": "100"}),
+        ("vat", Decimal("1.50"), "1.5"),
+        ("discount_rate", Decimal("1.10"), "1.1"),
+        # ``update_all()`` hands over a number as the caller wrote it.
+        ("amount", 0.1, "0.1"),
+        ("amount", 2, "2"),
+        ("charges", [2.0, 3], ["2", "3"]),
+        ("taxes", {"state": 2.0}, {"state": "2"}),
+        ("copies", 2, 2),
+        ("weights", [2.0], [2.0]),
+        ("paid", True, True),
+    ],
+)
+def test_the_stored_form_of_a_field(invoice_field, name, value, stored):
+    result = _es_stored_field_value(invoice_field[name], value)
+
+    assert result == stored
+    assert type(result) is type(stored)
+
+
+def test_a_field_of_no_declared_decimal_stores_the_text():
+    """A ``Custom`` field gives its ``as_dict`` result, which can hold a ``Decimal``."""
+    value = {"net": Decimal("1.10"), "parts": [Decimal("2.0")]}
+
+    assert _es_stored_field_value(None, value) == {"net": "1.1", "parts": ["2"]}
+
+
+def test_a_link_to_a_decimal_identifier_stores_and_loads_the_same_way(daos):
+    link = attributes(Instalment)["invoice_number"]
+
+    assert _es_stored_field_value(link, Decimal("1.10")) == "1.1"
+    assert repr(_loaded_value(link, "1.1")) == "Decimal('1.1')"
+
+
+@pytest.mark.parametrize("value", [Decimal("2.0"), 2.0, 2])
+@pytest.mark.parametrize("name", ["amount", "vat", "discount_rate", "number"])
+def test_a_number_filters_by_the_stored_text(build, name, value):
+    assert build(**{name: value}) == {"term": {name: "2"}}
+    assert build(**{f"{name}__in": [value]}) == {"terms": {name: ["2"]}}
+
+
+def test_a_link_filters_by_the_stored_text(build):
+    assert build(Instalment, invoice_number=2.0) == {"term": {"invoice_number": "2"}}
+
+
+@pytest.mark.parametrize(
+    ("criteria", "expected"),
+    [
+        ({"copies": 2}, {"term": {"copies": 2}}),
+        ({"paid": True}, {"term": {"paid": True}}),
+        ({"weights__any": [2.0]}, {"terms": {"weights": [2.0]}}),
+        ({"tags__any": ["1.10"]}, {"terms": {"tags": ["1.10"]}}),
+        (
+            {"tags__contains": ["rush"]},
+            {"bool": {"filter": [{"term": {"tags.keyword": "rush"}}]}},
+        ),
+        ({"amount__any": [Decimal("2.0")]}, {"terms": {"amount": ["2"]}}),
+        (
+            {"amount__isnull": True},
+            {"bool": {"must_not": [{"exists": {"field": "amount"}}]}},
+        ),
+    ],
+)
+def test_other_queries_keep_their_shape(build, criteria, expected):
+    assert build(**criteria) == expected
+
+
+@pytest.mark.parametrize("name", ["charges", "refunds", "credit_list", "readings"])
+@pytest.mark.parametrize("lookup", ["any", "overlap"])
+def test_a_list_query_reads_either_mapping(build, name, lookup):
+    values = [Decimal("-3.10"), 2.0]
+
+    assert build(**{f"{name}__{lookup}": values}) == _items_query(name, ["-3.1", "2"])
+
+
+def test_a_list_in_a_value_object_reads_either_mapping(build):
+    assert build(discount_steps__any=[Decimal("1.10")]) == _items_query(
+        "discount_steps", ["1.1"]
+    )
+
+
+def test_a_scalar_target_matches_one_item(build):
+    assert build(charges__any=Decimal("1.10")) == _items_query("charges", ["1.1"])
+
+
+def test_contains_asks_for_each_item(build):
+    assert build(charges__contains=[Decimal("1.10"), 2]) == {
+        "bool": {
+            "filter": [_items_query("charges", ["1.1"]), _items_query("charges", ["2"])]
+        }
+    }
+
+
+def test_contains_refuses_a_scalar(build):
+    with pytest.raises(IncorrectUsageError, match="`charges` takes a list"):
+        build(charges__contains=Decimal("1.10"))
+
+
+@pytest.mark.parametrize(
+    ("name", "stored", "loaded"),
+    [
+        ("amount", "1.1", "Decimal('1.1')"),
+        ("amount", 2.0, "Decimal('2.0')"),
+        ("amount", 2, "Decimal('2')"),
+        ("amount", None, "None"),
+        ("amount", True, "True"),
+        ("amount", "unknown", "'unknown'"),
+        ("vat", "1.5", "Decimal('1.5')"),
+        ("charges", ["1.1", 2.5, None], "[Decimal('1.1'), Decimal('2.5'), None]"),
+        ("refunds", ["1.1"], "[Decimal('1.1')]"),
+        ("taxes", {"state": "1.1"}, "{'state': Decimal('1.1')}"),
+        ("tags", ["1.1"], "['1.1']"),
+        ("copies", 2, "2"),
+    ],
+)
+def test_the_loaded_form_of_a_field(invoice_field, name, stored, loaded):
+    assert repr(_loaded_value(invoice_field[name], stored)) == loaded
