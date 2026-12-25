@@ -1,4 +1,4 @@
-"""Shared types, and helpers that build a one-element domain around a field."""
+"""Shared types, and helpers that build the IR of a domain that uses them."""
 
 from collections.abc import Callable
 from decimal import Decimal

@@ -1358,7 +1358,7 @@ class IRBuilder:
     def _drop_supplied_keys(
         self, entry: dict[str, Any], shared_name: str, own: Collection[str]
     ) -> None:
-        """Remove each key of ``entry`` that the shared type supplies, except an option in ``own``."""
+        """Remove each key of ``entry`` whose value equals the shared type's, except an option in ``own``."""
         supplied = shared_type_keys(shared_name, self._shared_types)
         for key, value in supplied.items():
             if key not in own and key in entry and entry[key] == value:

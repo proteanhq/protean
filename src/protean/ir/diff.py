@@ -175,9 +175,8 @@ def diff_ir(
         ConfigurationError: If a ``deprecated`` block in either IR is malformed
             (for example, a ``since`` or ``removal`` version written as a
             number), or if *current_version* is not a string.
-        ValueError: If a field or a shared type in either IR names a shared type
-            that the ``shared_types`` section does not hold, or if a shared type
-            is built from itself.
+        ValueError: If the shared types of either IR cannot be resolved, as in
+            :func:`~protean.ir.shared_types.resolve_shared_types`.
     """
     _check_current_version(current_version)
     _check_deprecations(left, "left")
@@ -1390,9 +1389,8 @@ def classify_changes(
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
             or *current_version* is not a string, as in :func:`diff_ir`.
-        ValueError: Either IR names a shared type that its ``shared_types``
-            section does not hold, or holds one built from itself, as in
-            :func:`diff_ir`.
+        ValueError: The shared types of either IR cannot be resolved, as in
+            :func:`~protean.ir.shared_types.resolve_shared_types`.
     """
     _check_current_version(current_version)
     _check_deprecations(left_ir, "left")

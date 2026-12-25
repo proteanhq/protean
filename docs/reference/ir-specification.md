@@ -441,7 +441,7 @@ rules govern field representation:
 
 | `kind` | Source | Description |
 |--------|--------|-------------|
-| `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List` and `Dict` over plain values, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type |
+| `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List` and `Dict` over plain values, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type. A field leaves `type` out when its [shared type](#shared-types) supplies it |
 | `"auto"` | `Auto` | Auto-generated identity |
 | `"value_object"` | `ValueObject(SomeVO)`, or a `SomeVO` annotation | Embedded value object |
 | `"value_object_list"` | `List(content_type=ValueObject(SomeVO))`, or a `list[SomeVO]` annotation. The framework-internal `ValueObjectList` gives the same kind | List of embedded value objects |
@@ -932,7 +932,15 @@ A field annotated with a shared type names it in `shared_type`:
 
 A consumer that needs a field's type or options reads the field together with
 its shared type. `resolve_shared_types()` in `protean.ir.shared_types` returns a
-copy of an IR in which each field carries both. It combines them in this order:
+copy of an IR in which each field also carries the keys of its shared type, with
+two exceptions:
+
+- A field of kind `auto` keeps `"type": "Auto"`.
+- Only a value object field, or a collection of value objects, gets `target`. A
+  process manager field that holds a value object through a shared type keeps its
+  own `type` and gets no `target`.
+
+The function combines the keys in this order:
 
 1. It starts from the innermost shared type and adds each outer one, then the
    field.
