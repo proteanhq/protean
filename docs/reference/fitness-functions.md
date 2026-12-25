@@ -334,13 +334,13 @@ aggregate and entities:
 - **Shared identity type:** A field declared by annotation, such as
   `customer_id: CustomerId`, links its cluster to each other aggregate whose
   identifier is declared with the same type and `auto()` or `field()`, such as
-  `customer_id: CustomerId = auto(identifier=True)`. An annotation such as `CustomerId | None`,
-  `list[CustomerId]`, `set[CustomerId]` or `dict[str, CustomerId]` adds the same
-  link.
-- **Field function:** A field or an identifier declared with a field function,
-  such as `customer_id: CustomerId = Identifier()`, does not record the shared
-  type. The field adds no link, and no field links to an aggregate through such
-  an identifier.
+  `customer_id: CustomerId = auto(identifier=True)`. An annotation such as
+  `CustomerId | None`, `list[CustomerId]`, `set[CustomerId]` or
+  `dict[str, CustomerId]` adds the same link.
+- **Shared identity type with a field function:** A declaration such as
+  `customer_id: CustomerId = Identifier()` or `Auto(identifier=True)` does not
+  record the shared type. As a field it adds no link, and as an identifier it
+  receives none.
 - **Shared type built from another:** The field also adds the links of the inner
   type.
 - **Value object:** A field of a value object that the cluster embeds adds the
