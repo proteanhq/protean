@@ -54,9 +54,10 @@ An instance passes through unchanged. The converter never receives `None`: a
   when the converter returns an instance of another class.
 - **`TypeError`:** Protean does not catch a `TypeError` from the converter.
 - **Stored value:** Protean also calls the converter when it loads a record or
-  reads an event, so the converter accepts what the serializer returns. A
-  database returns the stored type, such as a `date`, or its
-  [JSON form](simple-fields.md#json-forms), such as `"2026-01-31"`. The memory
+  reads an event, so the converter accepts what the serializer returns. It gets
+  the stored type or its [JSON form](simple-fields.md#json-forms), and the
+  database decides which. For a serializer that returns a `date`, PostgreSQL
+  returns a `date` and Elasticsearch returns the text `"2026-01-31"`. The memory
   database returns a `UUID` as text. An event always holds the JSON form. The
   two forms differ for `Decimal`, `date`, `datetime`, `time`, `timedelta`,
   `bytes` and `UUID`. A converter for one of these types accepts both forms.
@@ -72,9 +73,11 @@ from it. The annotation is one of these:
 - a free-form JSON form: `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]`
   or `dict[str, Any] | list[Any]`.
 
-Protean raises `IncorrectUsageError` when it creates the class if the serializer
-has no return annotation or names another type. Declare every type that the
-serializer's annotations name before the class that holds the field.
+Protean raises `IncorrectUsageError` if the serializer has no return annotation
+or names another type. It checks the serializer when it creates the class. When
+the field's own annotation does not resolve at that point, Protean checks the
+serializer in `domain.init()`. Declare every type that the serializer's
+annotations name before the class that holds the field.
 
 ### Other options
 

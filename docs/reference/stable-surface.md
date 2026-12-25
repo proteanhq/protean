@@ -75,9 +75,10 @@ disappears.
 - **`protean.fields`**: The field factories, `field()`, the association fields,
   and the `validators` module. Not every name in `protean.fields.__all__` is Stable:
   see the index.
-- **`Custom`**, the factory for a field over a custom Python type. It is the
-  supported extension point for a type Protean has no built-in factory for; see
-  the [custom fields reference](fields/custom-fields.md).
+- **`Custom`**: The factory that builds a field over a custom Python type from
+  Pydantic validators and serializers. `field(converter=..., serializer=...)`
+  also declares a field over such a type. The
+  [custom fields reference](fields/custom-fields.md) covers both.
 - **`protean.exceptions`**: Every exception and warning class.
 - **`protean.testing`**: The public testing DSL.
 - **`protean.integrations.*` public names**, including the FastAPI helpers and

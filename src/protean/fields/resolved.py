@@ -154,9 +154,8 @@ class ResolvedField:
         """Return the item type of a list or a set, or the value type of a dict.
 
         It returns ``None`` for any other type. It removes an Optional wrapper
-        first. The SQLAlchemy adapter picks the ``ARRAY`` item type from it, such as
-        ``ARRAY(Integer)`` for ``list[int]`` or ``set[int]``. The IR and schema
-        output read the value type of a dict of value objects from it.
+        first. The IR and schema output read the value type of a dict of value
+        objects from it.
         """
         item: type | None = _item_type(self._python_type)
         return item
@@ -175,7 +174,11 @@ class ResolvedField:
 
     @property
     def _stored_content_type(self) -> type | None:
-        """Return ``content_type`` as a data store holds it, read from ``_stored_type``."""
+        """Return ``content_type`` as a data store holds it, read from ``_stored_type``.
+
+        The SQLAlchemy adapter picks the ``ARRAY`` item type from it, such as
+        ``ARRAY(Integer)`` for ``list[int]`` or ``set[int]``.
+        """
         item: type | None = _item_type(self._stored_type)
         return item
 

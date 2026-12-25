@@ -938,8 +938,9 @@ def _project_resolved_field(
         metadata.append(BeforeValidator(literal_reader))
     if time_validator := naive_time_validator(finfo):
         metadata.append(time_validator)
-    # Pydantic has no schema for the annotated class without its converter. An
-    # optional field and a list, set or dict field carry it in the annotation.
+    # Without the converter, Pydantic refuses a plain class and checks a dataclass
+    # by its own fields. An optional field and a list, set or dict field carry the
+    # converter in the annotation.
     metadata.extend(item for item in finfo.metadata if isinstance(item, Conversion))
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation

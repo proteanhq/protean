@@ -1,4 +1,6 @@
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Annotated
 
 import pytest
 from elasticsearch.dsl import Text
@@ -264,3 +266,70 @@ class TestConvertedFieldMapping:
             assert [order.number for order in found] == [CouponCode("SAVE10")]
             missed = repo.query.filter(**{name: CouponCode("SAVE11")}).all().items
             assert missed == []
+
+
+@dataclass(frozen=True)
+class DeliveryDay:
+    on: date
+
+
+def make_delivery_day(value: date | str) -> DeliveryDay:
+    return DeliveryDay(date.fromisoformat(value) if isinstance(value, str) else value)
+
+
+def dump_delivery_day(day: DeliveryDay) -> date:
+    return day.on
+
+
+type SharedDeliveryDay = Annotated[
+    DeliveryDay, field(converter=make_delivery_day, serializer=dump_delivery_day)
+]
+
+
+class DeliveryWindow(ValueObject):
+    opens: SharedDeliveryDay
+
+
+class Delivery(Aggregate):
+    day: SharedDeliveryDay
+    others: list[SharedDeliveryDay]
+    window = ValueObjectField(DeliveryWindow)
+
+
+@pytest.mark.elasticsearch
+class TestConvertedDateRoundTrip:
+    @pytest.fixture
+    def repo(self, test_domain):
+        test_domain.register(Delivery)
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+        yield test_domain.repository_for(Delivery)
+        provider.drop_schema()
+
+    def test_a_date_loads_back_as_a_date(self, repo):
+        first, second = date(2026, 1, 31), date(2026, 2, 1)
+        delivery = Delivery(
+            day=first, others=[second], window=DeliveryWindow(opens=second)
+        )
+        repo.add(delivery)
+
+        found = repo.query.filter(day=DeliveryDay(first)).all().items
+        assert [order.id for order in found] == [delivery.id]
+
+        for loaded in (repo.get(delivery.id), found[0]):
+            days = [loaded.day, *loaded.others, loaded.window.opens]
+            assert days == [
+                DeliveryDay(first),
+                DeliveryDay(second),
+                DeliveryDay(second),
+            ]
+            # A ``datetime`` is a ``date`` too, so the type is compared exactly.
+            assert {type(day.on) for day in days} == {date}
+
+    def test_a_record_holds_the_stored_text(self, repo):
+        repo.add(Delivery(day=date(2026, 1, 31), others=[date(2026, 2, 1)]))
+
+        records = repo.query.only("day").all().items
+
+        assert [record.day for record in records] == ["2026-01-31"]

@@ -91,7 +91,8 @@ class Conversion:
     def __get_pydantic_core_schema__(
         self, source: Any, handler: GetCoreSchemaHandler
     ) -> CoreSchema:
-        # Pydantic has no schema for the class, so ``handler(source)`` would raise.
+        # ``handler(source)`` raises for a plain class, and would check a dataclass
+        # by its own fields. The converter alone decides what the field accepts.
         stored = handler.generate_schema(self.stored_type)
         return core_schema.no_info_plain_validator_function(
             self.convert,

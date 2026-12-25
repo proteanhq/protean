@@ -1581,7 +1581,8 @@ def field(
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
             ``default_factory`` is not callable, or ``default_factory`` has a
             positional or keyword-only parameter with no default. When the
-            class is created: a
+            class is created, or in ``Domain.init()`` for an annotation that
+            does not resolve before then: a
             rule keyword does not fit the annotated type, a bound is a ``bool``,
             ``min_value`` and ``greater_than`` are both set, ``max_value`` and
             ``less_than`` are both set, ``pattern`` is not a string, not a
@@ -1610,8 +1611,9 @@ def field(
             field type or with ``choices``, or the serializer's return
             annotation is missing, does not evaluate or names no type Protean
             stores directly.
-        ValidationError: When the class is created: a value bound is NaN,
-            infinite or too large for the IR to write.
+        ValidationError: When the class is created, or in ``Domain.init()`` for
+            an annotation that does not resolve before then: a value bound is
+            NaN, infinite or too large for the IR to write.
     """
     _check_one_default(default, default_factory)
     if default_factory is not None:
