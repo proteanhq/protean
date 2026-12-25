@@ -293,9 +293,8 @@ The check also runs on the field functions and on a field function passed as
 [`Status`](./simple-fields.md#status), which takes the values of its Enum of any
 type.
 
-A field with `choices` reads the same text as the field without them, except in
-the items of a `List()`. The field compares the parsed value with each choice
-and holds the choice that is equal:
+A field with `choices` reads the same text as the field without them. The field
+compares the parsed value with each choice and holds the choice that is equal:
 
 ```python
 # fragment
@@ -308,9 +307,8 @@ text of a value outside the choices, raises `ValidationError`. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
-A `List()` field raises `ValidationError` for the text of an item when its
-`content_type` is an `Integer`, `Float`, `Boolean`, `Date` or `Decimal` field
-function with `choices`, such as `List(content_type=Date(choices=[...]))`.
+A list item, a set item and a dict value follow the same rule. See
+[Items with `choices`](./container-fields.md#items-with-choices).
 
 `field()` refuses three more forms of `choices` with `IncorrectUsageError`:
 

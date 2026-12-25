@@ -177,6 +177,28 @@ In [3]: user2 = User(email="jane.doe@gmail.com", roles=[1, 2])
 ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: Input should be a valid string']}
 ```
 
+### Items with `choices`
+
+An item with `choices` reads the same text as an item without them. The rule
+covers a list item, a set item and a dict value. The field compares the parsed
+value with each choice and holds the choice that is equal:
+
+```python
+# fragment
+type Fare = Annotated[Decimal, field(choices=[Decimal("1.50"), Decimal("2.00")])]
+
+
+class Route(Aggregate):
+    fares: list[Fare]
+    fares_by_zone: dict[str, Fare]
+    holidays = List(content_type=Date(choices=[date(2025, 1, 1)]))
+```
+
+`Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])`
+holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that
+does not parse, and text of a value outside the choices, raises
+`ValidationError` keyed on the field.
+
 ### List of Value Objects
 
 A `List` field can even hold a list of `ValueObject` instances. Protean

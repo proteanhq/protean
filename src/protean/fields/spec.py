@@ -989,6 +989,7 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
 
     validators.extend(_datetime_validators(spec))
     validators.extend(_stored_choice_validators(spec))
+    validators.extend(_item_choice_validators(spec))
 
     # ``bytes`` has one text form, base64, so a string never reads as UTF-8.
     if base64_reader := _base64_reader(spec.python_type):
@@ -5147,14 +5148,46 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
     return [BeforeValidator(reader)] if reader else []
 
 
-def _literal_reader(annotation: Any) -> Callable[..., Any] | None:
+def _item_choice_validators(spec: FieldSpec) -> list[Any]:
+    """Return the before-validators that read the items of a ``List()`` whose ``content_type`` has ``choices``.
+
+    A ``content_type`` nested in other ``List()`` fields counts too. A list of
+    ``Status`` items gets no reader, because a ``Status`` field refuses the text
+    of a value that is no ``str``.
+    """
+    content = spec.content_type
+    while isinstance(content, FieldSpec) and get_origin(content.python_type) is list:
+        content = content.content_type
+    if (
+        not isinstance(content, FieldSpec)
+        or content.choices is None
+        or content.field_kind == "status"
+        # ``_datetime_validators`` adds the reader of these items.
+        or _is_datetime_list(spec.python_type)
+    ):
+        return []
+    # The validator goes on the list, because adapters and the IR read the
+    # element type and expect a plain ``Literal``.
+    reader = _literal_reader(spec.python_type)
+    return [BeforeValidator(reader)] if reader else []
+
+
+type _ChoiceReader = Callable[[Any, ValidationInfo], Any]
+
+
+def _literal_reader(annotation: Any) -> _ChoiceReader | None:
     """Return the reader that turns text or an Enum value into a choice of a ``Literal``.
 
-    ``annotation`` is the resolved type of a ``choices`` field, with or without
-    ``| None``. Returns ``None`` for any other annotation, for choices of mixed
-    types, and for a type that needs no reader here, such as ``str`` or ``time``.
+    ``annotation`` is the resolved type of a ``choices`` field, or a ``list``,
+    ``set`` or ``dict`` type whose items or values are one, each with or without
+    ``| None``. For a container, the reader reads each item or value. Returns
+    ``None`` for any other annotation, for choices of mixed types, and for a type
+    that needs no reader here, such as ``str`` or ``time``.
     """
     tp = _split_optional(annotation)[0]
+    if walk := _container_walk(tp):
+        read = _literal_reader(get_args(tp)[-1])
+        return functools.partial(_read_items, walk, read) if read else None
     if get_origin(tp) is not Literal:
         return None
     # The exact type, because a ``datetime`` is also a ``date``.
@@ -5162,7 +5195,16 @@ def _literal_reader(annotation: Any) -> Callable[..., Any] | None:
     return _choice_reader(choice_types.pop()) if len(choice_types) == 1 else None
 
 
-def _choice_reader(choice_type: type) -> Callable[..., Any] | None:
+def _read_items(
+    walk: Callable[[Callable[[Any], Any], Any], Any],
+    read: _ChoiceReader,
+    v: Any,
+    info: ValidationInfo,
+) -> Any:
+    return walk(lambda item: read(item, info), v)
+
+
+def _choice_reader(choice_type: type) -> _ChoiceReader | None:
     if _is_enum_class(choice_type):
         return functools.partial(_enum_member, choice_type, TypeAdapter(choice_type))
     return _CHOICE_READERS.get(choice_type)
@@ -5183,6 +5225,13 @@ def _read_text_unless_strict(
 ) -> Any:
     """Return what :func:`_read_text` returns, or ``v`` when the model is strict."""
     return v if _is_strict(info) else _read_text(adapter, v)
+
+
+def _read_on_any_model(
+    read: Callable[[Any], Any], v: Any, _info: ValidationInfo
+) -> Any:
+    """Return ``read(v)``, on a strict model too."""
+    return read(v)
 
 
 def _is_strict(info: ValidationInfo) -> bool:
@@ -5254,18 +5303,24 @@ def _container_reader(
     Returns ``None`` when ``tp`` is another type, or ``reader_of`` gives no
     reader for its item type.
     """
+    walk = _container_walk(tp)
+    if walk is None:
+        return None
+    read = reader_of(get_args(tp)[-1])
+    return functools.partial(walk, read) if read else None
+
+
+def _container_walk(tp: Any) -> Callable[[Callable[[Any], Any], Any], Any] | None:
+    """Return the function that applies a reader to each item of a ``list`` or ``set``, or each value of a ``dict``."""
     args = get_args(tp)
     origin = get_origin(tp)
     if origin is list and len(args) == 1:
-        walk = _read_each
-    elif origin is set and len(args) == 1:
-        walk = _read_set
-    elif origin is dict and len(args) == 2:
-        walk = _read_values
-    else:
-        return None
-    read = reader_of(args[-1])
-    return functools.partial(walk, read) if read else None
+        return _read_each
+    if origin is set and len(args) == 1:
+        return _read_set
+    if origin is dict and len(args) == 2:
+        return _read_values
+    return None
 
 
 def _decode_base64(v: Any) -> Any:
@@ -5287,7 +5342,7 @@ def _decode_base64(v: Any) -> Any:
 
 
 # A ``time`` field reads its text with ``read_naive_time``.
-_CHOICE_READERS: dict[type, Callable[..., Any]] = {
+_CHOICE_READERS: dict[type, _ChoiceReader] = {
     int: functools.partial(_read_text_unless_strict, TypeAdapter(int)),
     float: functools.partial(_read_text_unless_strict, TypeAdapter(float)),
     bool: functools.partial(_read_text_unless_strict, TypeAdapter(bool)),
@@ -5298,10 +5353,12 @@ _CHOICE_READERS: dict[type, Callable[..., Any]] = {
     decimal.Decimal: functools.partial(
         _read_text_unless_strict, TypeAdapter(decimal.Decimal)
     ),
-    _dt.datetime: _parse_utc_datetime,
+    _dt.datetime: functools.partial(_read_on_any_model, _parse_utc_datetime),
     # A strict model also reads UUID text, because a store returns the text.
-    UUID: functools.partial(_read_text, TypeAdapter(UUID)),
-    bytes: _decode_base64,
+    UUID: functools.partial(
+        _read_on_any_model, functools.partial(_read_text, TypeAdapter(UUID))
+    ),
+    bytes: functools.partial(_read_on_any_model, _decode_base64),
 }
 
 

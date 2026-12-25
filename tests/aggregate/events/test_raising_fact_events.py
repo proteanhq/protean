@@ -1,13 +1,15 @@
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
+from typing import Annotated
 from uuid import UUID
 
 import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import HasMany, Identifier, String, field
+from protean.fields import Date, DateTime, HasMany, Identifier, List, String, field
+from protean.fields import Decimal as DecimalField
 
 
 class User(Aggregate, fact_events=True):
@@ -214,3 +216,52 @@ def test_a_fact_event_holds_the_choices_of_a_child_entity(venue_fact):
     [closure] = venue_fact.closures
 
     assert closure.day == date(2024, 6, 1)
+
+
+type OpeningTime = Annotated[time, field(choices=[time(9), time(11)])]
+type Holiday = Annotated[date, field(choices=[date(2024, 12, 25), date(2025, 1, 1)])]
+type Shift = Annotated[
+    timedelta, field(choices=[timedelta(hours=-1), timedelta(hours=2)])
+]
+type Fare = Annotated[Decimal, field(choices=[Decimal("1.50"), Decimal("2.00")])]
+
+
+class Branch(Aggregate, fact_events=True):
+    opens: list[OpeningTime]
+    closed_on: list[Holiday]
+    shifts: list[Shift]
+    fares: list[Fare]
+    holidays = List(content_type=Date(choices=[date(2024, 12, 25), date(2025, 1, 1)]))
+    prices = List(content_type=DecimalField(choices=[Decimal("2.00")]))
+    starts = List(content_type=DateTime(choices=[datetime(2025, 1, 1, 9)]))
+
+
+BRANCH = {
+    "opens": [time(11), time(9)],
+    "closed_on": [date(2025, 1, 1)],
+    "shifts": [timedelta(hours=2), timedelta(hours=-1)],
+    "fares": [Decimal("2.00")],
+    "holidays": [date(2025, 1, 1)],
+    "prices": [Decimal("2.00")],
+    "starts": [datetime(2025, 1, 1, 9, tzinfo=UTC)],
+}
+
+
+@pytest.fixture
+def branch_fact(test_domain):
+    test_domain.register(Branch)
+    test_domain.init(traverse=False)
+
+    branch = Branch(**BRANCH)
+    test_domain.repository_for(Branch).add(branch)
+
+    [message] = test_domain.event_store.read(f"test::branch-fact-{branch.id}")
+    return message.to_domain_object()
+
+
+@pytest.mark.parametrize("name", BRANCH)
+def test_a_fact_event_holds_the_choice_items_of_the_saved_aggregate(branch_fact, name):
+    held = getattr(branch_fact, name)
+
+    assert held == BRANCH[name]
+    assert [str(item) for item in held] == [str(item) for item in BRANCH[name]]

@@ -679,8 +679,6 @@ only the text of these values:
 
 - **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that
   [skips the `time` checks](#time-and-timedelta) can hold it.
-- **An item of a `List()` whose `content_type` is a `Date` or `Decimal` with
-  `choices`:** see [`choices`](./arguments.md#choices).
 - **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an
   Enum whose values are dates gives such a field.
 
