@@ -24,7 +24,7 @@ def reserved_cannot_exceed_stock(self):
 
 ## Entity Invariants
 
-Entities within an aggregate can also have invariants. They run as part of the aggregate's validation chain, from the moment the entity joins the aggregate. An entity built on its own runs its field checks only.
+Entities within an aggregate can also have invariants. They run as part of the aggregate's validation chain, from the moment the entity joins the aggregate. An entity built on its own runs its field checks and `Status` transitions only.
 
 ```python
 from protean import Aggregate, Entity, invariant

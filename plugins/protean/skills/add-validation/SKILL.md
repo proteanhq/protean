@@ -184,7 +184,7 @@ class Order(Aggregate):
 An entity inside the aggregate can declare its own `@invariant.post`, such as a line item
 whose subtotal must equal quantity times price. Protean checks it when the entity joins its
 aggregate, and again on every later change in the aggregate. An entity built on its own runs
-its field checks only.
+its field checks and `Status` transitions only.
 
 **An aggregate with no invariants at all**: `check` reports `AGGREGATE_NO_INVARIANTS` for an
 aggregate that declares neither `@invariant.pre` nor `@invariant.post`. An aggregate is a

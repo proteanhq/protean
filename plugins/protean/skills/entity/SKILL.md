@@ -348,7 +348,7 @@ class LineItem(Entity, part_of="Order"):
         return base - discount
 ```
 
-**Note**: Entity invariants are validated as part of the aggregate's validation. Post-invariants run when the entity joins its aggregate and on every later field assignment. An entity built on its own runs its field checks only. A change to a child entity also runs the aggregate root's post-invariants. `repository.add()` does not check them again, so an invalid change fails at the assignment, not at save time.
+**Note**: Entity invariants are validated as part of the aggregate's validation. Post-invariants run when the entity joins its aggregate and on every later field assignment. An entity built on its own runs its field checks and `Status` transitions only. A change to a child entity also runs the aggregate root's post-invariants. `repository.add()` does not check them again, so an invalid change fails at the assignment, not at save time.
 
 ## Common mistakes
 

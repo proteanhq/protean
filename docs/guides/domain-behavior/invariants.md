@@ -163,8 +163,10 @@ before the next change to the order. This example adds an item that fails a
 --8<-- "guides/domain-behavior/invariants/002/domain.py:attach"
 ```
 
-The error comes from the `Order`, so its `location` is `"Order"`. Each message
-is keyed by the item's own field. The refused item stays out of `order.items`.
+The error comes from the `Order`, so its `location` is `"Order"`. The message
+keeps the key that the invariant raised, `quantity`. The refused item stays out of `order.items`.
+
+An item refused on its first join still waits, and it can join another order.
 
 An entity held by another entity waits too. Its `post` invariants first run when
 the outermost entity joins the aggregate.
@@ -337,8 +339,10 @@ class WholesaleOrder(Order):
 `WholesaleOrder(total=5000)` passes, and `Order(total=5000)` fails.
 
 A `pre` method can replace a `post` invariant, and the parent's `post` check
-then stops running. Protean does not run `pre` invariants when it creates an
-aggregate or adds an entity to one, so the rule no longer applies there. A value
+then stops running. Protean runs no `pre` invariant when it creates an
+aggregate, so the rule no longer applies there. Adding an entity to an aggregate
+runs the `pre` invariants of the aggregate and of the entities it already holds.
+It skips the `pre` methods of the entity that joins. A value
 object runs only `post` invariants, so a `pre` method in a value object
 subclass removes the inherited rule.
 

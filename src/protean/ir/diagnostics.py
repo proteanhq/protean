@@ -630,7 +630,8 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         rationale=(
             "An `@invariant.post` states a condition that must hold once an "
             "aggregate, entity, or domain service is built, changed, or run; the "
-            "resulting state broke that condition."
+            "resulting state broke that condition. An entity's condition is checked "
+            "once an aggregate holds the entity."
         ),
         fix=(
             "Correct the state so the post-condition holds, or catch the "
@@ -648,7 +649,8 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         rationale=(
             "An `@invariant.pre` guards the state required before an aggregate, "
             "entity, or domain service is changed or run; the change was "
-            "attempted while that guard did not hold."
+            "attempted while that guard did not hold. An entity's guard runs once an "
+            "aggregate holds the entity."
         ),
         fix=(
             "Satisfy the pre-condition first, or catch the `ValidationError` and "
