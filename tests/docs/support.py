@@ -243,11 +243,25 @@ class _AccountCommandHandler(CommandHandler):
 
 @contextmanager
 def initialized(domain: Domain) -> Generator[Domain, None, None]:
-    """Initialize ``domain`` without traversal and yield it inside its context.
+    """Initialize an in-memory ``domain`` without traversal and yield it in its context.
 
-    The domain is closed on exit, also when ``init()`` raises.
+    Fails before ``init()`` when the config names a provider other than the
+    memory database, the memory event store or the inline broker. The domain is
+    closed on exit, also when ``init()`` raises.
     """
     try:
+        # A real provider left in the config would make init() reach its service.
+        config = domain.config
+        providers = {
+            "databases": {db["provider"] for db in config["databases"].values()},
+            "brokers": {broker["provider"] for broker in config["brokers"].values()},
+            "event_store": {config["event_store"]["provider"]},
+        }
+        assert providers == {
+            "databases": {"memory"},
+            "brokers": {"inline"},
+            "event_store": {"memory"},
+        }, f"the config names a provider that is not in memory: {providers}"
         domain.init(traverse=False)
         with domain.domain_context():
             yield domain

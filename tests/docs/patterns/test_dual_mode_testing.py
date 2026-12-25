@@ -72,14 +72,7 @@ def test_the_memory_overlay_replaces_every_provider(config_in):
 
 @pytest.fixture
 def memory_domain(domain_in) -> Domain:
-    domain = domain_in("memory")
-    # A real provider left in the config would make init() reach its service.
-    assert [
-        domain.config["databases"]["default"]["provider"],
-        domain.config["event_store"]["provider"],
-        domain.config["brokers"]["default"]["provider"],
-    ] == ["memory", "memory", "inline"]
-    return domain
+    return domain_in("memory")
 
 
 def test_the_memory_overlay_builds_the_memory_adapters(memory_domain):
