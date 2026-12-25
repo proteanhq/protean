@@ -1581,8 +1581,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @override
     def __copy__(self) -> Self:
-        """Return a shallow copy with its own state that holds the same child entities."""
+        """Return a shallow copy with its own state and no root or owner.
+
+        The copy holds the same child entities, which keep their root and owner.
+        """
         copied = super().__copy__()
+        # ``_set_root_and_owner`` would also detach the shared children.
+        copied._root = None
+        copied._owner = None
         copied._state = self._state.copy()
         copied._temp_cache = AssociationCache(
             {name: changes.copy() for name, changes in self._temp_cache.items()}
@@ -1603,7 +1609,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         for name in update or ():
             if _is_field_name(self, name):
                 refuse_event_sourced_assignment(self, name)
-        copied = super().model_copy(update=update, deep=deep)
+        if deep and update and self._root is not self:
+            # Pydantic builds this copy from ``__copy__``, which leaves out the
+            # root and owner. A deep copy belongs to a copied aggregate.
+            copied = copy.deepcopy(self)
+            copied.__dict__.update(update)
+            copied.__pydantic_fields_set__.update(update)
+        else:
+            copied = super().model_copy(update=update, deep=deep)
         bind_fields(copied)
         return copied
 
