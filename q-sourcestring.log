@@ -1,0 +1,8 @@
+WARN   src/protean/upgrade_rewrite/associations.py: possible hard-coded count above a list (drifts when an item is added; state the rule without the number)
+       > """Return why two fields of one parent cannot read one link."""
+WARN   src/protean/upgrade_rewrite/associations.py: possible hard-coded count above a list (drifts when an item is added; state the rule without the number)
+       > return f"Left unchanged: the new form adds `{name}` to the child, and the `Reference` `{ref.name}.{target}` stores its link under that name. Give one of the two
+WARN   src/protean/upgrade_rewrite/associations.py: possible hard-coded count above a list (drifts when an item is added; state the rule without the number)
+       > return f"Left unchanged: this `Reference` stores the link under `{stored}`, and `{owner.name}` reads {read or 'another name'}. Make the two names match with `vi
+WARN   src/protean/upgrade_rewrite/classes.py: possible hard-coded count above a list (drifts when an item is added; state the rule without the number)
+       > ``None`` means the source does not settle it, as for two declarations, an
