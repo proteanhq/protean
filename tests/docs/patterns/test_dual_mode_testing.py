@@ -70,12 +70,24 @@ def test_the_memory_overlay_replaces_every_provider(config_in):
     assert config["command_processing"] == "sync"
 
 
-def test_the_memory_overlay_builds_the_memory_adapters(domain_in):
-    with initialized(domain_in("memory")) as domain:
+@pytest.fixture
+def memory_domain(domain_in) -> Domain:
+    domain = domain_in("memory")
+    # A real provider left in the config would make init() reach its service.
+    assert [
+        domain.config["databases"]["default"]["provider"],
+        domain.config["event_store"]["provider"],
+        domain.config["brokers"]["default"]["provider"],
+    ] == ["memory", "memory", "inline"]
+    return domain
+
+
+def test_the_memory_overlay_builds_the_memory_adapters(memory_domain):
+    with initialized(memory_domain) as domain:
         assert type(provider_adapter(domain)) is MemoryDatabase
         assert type(domain.brokers["default"]._adapter) is InlineBroker
         assert type(domain.event_store._adapter) is MemoryEventStore
 
 
-def test_the_memory_overlay_handles_a_command_before_process_returns(domain_in):
-    assert_process_runs_the_handler(domain_in("memory"))
+def test_the_memory_overlay_handles_a_command_before_process_returns(memory_domain):
+    assert_process_runs_the_handler(memory_domain)

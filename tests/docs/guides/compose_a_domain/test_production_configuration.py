@@ -83,12 +83,15 @@ URLS = {
 }
 
 
-@pytest.fixture
-def environments_domain(tmp_path, monkeypatch) -> Callable[[str | None], Domain]:
-    # Unset first, so a URL from the shell cannot reach the domain.
+@pytest.fixture(autouse=True)
+def _unset_urls(monkeypatch):
+    # A URL from the shell would otherwise reach the domain.
     for name in URLS:
         monkeypatch.delenv(name, raising=False)
 
+
+@pytest.fixture
+def environments_domain(tmp_path, monkeypatch) -> Callable[[str | None], Domain]:
     def _build(env: str | None) -> Domain:
         set_protean_env(monkeypatch, env)
         return domain_from_config(ENVIRONMENTS, tmp_path)
