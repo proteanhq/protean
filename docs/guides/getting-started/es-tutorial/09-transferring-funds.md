@@ -43,8 +43,10 @@ it still raises `ValidationError`. The full source below defines the
 two new events and an `@apply` handler for each, which leaves the balance
 unchanged. It also brings back `close()`, `CloseAccount` and the
 `closed_account_must_have_zero_balance` invariant from
-[Chapter 4](04-business-rules.md). `Transfer.initiate()` rejects an amount
-that is not positive, before any account changes.
+[Chapter 4](04-business-rules.md). The transfer handler loads the source and
+the destination account first, so an ID that names no account raises
+`ObjectNotFoundError`. `Transfer.initiate()` then rejects an amount that is
+not positive. Both checks run before any account changes.
 
 The `transfer_id` on the account events also tells the process manager
 which transfer the event belongs to.

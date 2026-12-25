@@ -1,12 +1,14 @@
-"""The ``protean`` commands of Fidelis chapters 12 to 21 run as the pages show them.
+"""The ``protean`` commands of Fidelis chapters 12 to 22 run as the pages show them.
 
-Each test writes a project the way a reader has it after chapter 8: the
+Each command test writes a project the way a reader has it after chapter 8: the
 chapter's Full Source as ``fidelis.py`` and a ``domain.toml`` that uses Message
 DB and Redis. It runs ``python fidelis.py`` in a child process, as the reader
 does, and then each command with ``CliRunner`` from the project folder.
 
 The CLI initializes the domain again on each call, which empties an in-memory
 store, so the tests need the Message DB event store and the Redis broker.
+Other tests check the TOML blocks of the pages and load the chapter 22 Full
+Source with the production configuration.
 """
 
 from __future__ import annotations
@@ -24,14 +26,14 @@ import redis
 from typer.testing import CliRunner
 
 from protean.cli import app
-from tests.docs.support import DOCS, DOCS_SRC, EXAMPLE_TESTS_TIMEOUT
-from tests.shared import MESSAGE_DB_URI, REDIS_URI
+from tests.docs.support import DOCS, DOCS_SRC, EXAMPLE_TESTS_TIMEOUT, load_example
+from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, REDIS_URI
 
 pytestmark = pytest.mark.no_test_domain
 
 
 def _needs_services(cls):
-    """Mark a test class that runs ``protean`` commands against Message DB and Redis."""
+    """Mark a test that needs Message DB and Redis."""
     return pytest.mark.message_db(pytest.mark.redis(cls))
 
 
@@ -471,14 +473,19 @@ def test_toml_blocks_parse_and_keep_top_level_keys_at_the_top(page):
             assert not TOP_LEVEL_KEYS & table.keys()
 
 
-def test_production_configuration_sets_each_key_where_protean_reads_it():
+def _production_toml() -> str:
+    """Return the production ``domain.toml`` block of chapter 22."""
     blocks = [
         block
         for block in _toml_blocks(PAGES / "22-the-full-picture.md")
         if "[event_store]" in block
     ]
     assert len(blocks) == 1
-    config = tomllib.loads(blocks[0])
+    return blocks[0]
+
+
+def test_production_configuration_sets_each_key_where_protean_reads_it():
+    config = tomllib.loads(_production_toml())
 
     assert config["snapshot_threshold"] == 100
     assert config["event_processing"] == "async"
@@ -486,3 +493,32 @@ def test_production_configuration_sets_each_key_where_protean_reads_it():
     assert "enable_outbox" not in config
     assert config["brokers"]["default"]["URI"] == "${REDIS_URL}"
     assert "url" not in config["brokers"]["default"]
+
+
+@pytest.mark.message_db
+@pytest.mark.redis
+@pytest.mark.postgresql
+def test_full_source_keeps_the_production_configuration(tmp_path, monkeypatch):
+    shutil.copy(CHAPTERS / "ch22" / "domain.py", tmp_path / "fidelis.py")
+    (tmp_path / "domain.toml").write_text(_production_toml(), encoding="utf-8")
+    monkeypatch.setenv("DATABASE_URL", POSTGRES_URI)
+    monkeypatch.setenv("REDIS_URL", REDIS_URI)
+    monkeypatch.setenv("MESSAGE_DB_URL", MESSAGE_DB_URI)
+
+    fidelis = load_example("fidelis.py", root=tmp_path)
+
+    config = fidelis.domain.config
+    assert config["event_processing"] == "async"
+    assert config["command_processing"] == "async"
+    assert config["snapshot_threshold"] == 100
+    assert config["databases"]["default"]["provider"] == "postgresql"
+    assert config["brokers"]["default"]["provider"] == "redis"
+    assert config["event_store"]["provider"] == "message_db"
+
+
+@_needs_services
+def test_full_source_runs_its_demo_with_the_chapter_8_configuration(project):
+    project.chapter = "ch22"
+    project.write()
+
+    assert project.run_script().splitlines()[-1] == "All checks passed!"
