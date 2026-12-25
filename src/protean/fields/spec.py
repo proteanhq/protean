@@ -5095,8 +5095,8 @@ def _enum_member(enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any) -> Any
     ``v`` is a member, a member's value, or the text of a value when ``enum_cls``
     subclasses ``int``. ``None`` gives no member.
     """
-    # ``enum_cls(None)`` would call the Enum's ``_missing_``, which a field
-    # without ``choices`` never does for ``None``.
+    # An optional field holds ``None``. ``enum_cls(None)`` would call the Enum's
+    # ``_missing_``, which can return a member in its place.
     if v is None or isinstance(v, enum_cls):
         return v
     # ``enum_cls("1")`` would call ``_missing_`` before anything parses the text.
