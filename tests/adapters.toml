@@ -210,6 +210,7 @@ paths = [
     "tests/unit_of_work/test_no_persistence_no_transaction.py",
     "tests/unit_of_work/test_stale_event_sourced_outbox.py",
     "tests/unit_of_work/test_unit_of_work_of_another_domain.py",
+    "tests/upgrade/test_association_pass.py",
     "tests/upgrade/test_upgrade_checks.py",
     "docs_src/adapters/database/sqlite/",
     "tests/docs/reference/adapters/database/test_sqlite.py",

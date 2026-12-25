@@ -103,17 +103,24 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   `__all__` does not list it. An import of a name that the module re-exports
   from another module stays.
 - **The `ValueObject` field:** the rewrite adds the `ValueObject` base to a
-  module that also imports the `ValueObject` field. When a call of the field
+  module that also imports the `ValueObject` field. When a use of the field
   stays, or `__all__` lists the name, the import binds the field as
   `ValueObjectField`. The name `ValueObject` stays free for the base. When no
   use of the field is left, the command removes its import.
 
-The command keeps every other line byte for byte, with these exceptions:
+The command keeps every other line of the file byte for byte, apart from these
+changes:
 
 - It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.
+- It removes the blank lines before a deleted field declaration when a blank
+  line or the end of the file follows the declaration. It also removes the blank
+  lines between two deleted declarations, and the blank lines after a deleted
+  declaration that opens the class body.
 - It writes `pass` in place of a deleted call that is the only statement in
-  its block, or that shares its line with other code.
+  its block, or that shares its line with other code. It does the same for a
+  deleted field declaration, and writes one `pass` when it deletes every
+  statement of a class.
 - It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as `Order2 = shop.aggregate(Order)`.
 - It puts blank lines before an added `register()` line: two at module level
@@ -175,7 +182,8 @@ statement needs it. It reuses an existing import of the same function, including
 an alias. It removes each field-function import that has no use left and that
 `__all__` does not export. Standard types reuse the module's unconditional
 `datetime`, `decimal`, `typing` and `uuid` bindings that no module-level or
-class-body name rebinds, or the pass adds the needed import. Comments and line
+class-body name rebinds, or the pass adds the needed import. A deleted
+declaration goes with the comment at the end of its line. Other comments and line
 endings outside a rewritten statement stay as they were.
 
 `OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. The pass leaves the call
@@ -403,15 +411,15 @@ class OrderItem(Entity, part_of=Order):
 
 | Old field | New field |
 |-----------|-----------|
-| `ValueObject(Address)` | `Address \| None = None` |
+| `ValueObject(Address)` | <code>Address &#124; None = None</code> |
 | `ValueObject(Address, required=True)` | `Address` |
 | `List(content_type=ValueObject(Address))` or `List(ValueObject(Address))` | `list[Address] = field(default_factory=list)` |
 | `List(ValueObject(Address), required=True)` | `list[Address]` |
 | `Dict(value_type=ValueObject(Address))` or `Dict(ValueObject(Address))` | `dict[str, Address] = field(default_factory=dict)` |
 | `Dict(ValueObject(Address), required=True)` | `dict[str, Address]` |
 | `HasMany(OrderItem)` | `list[OrderItem] = field(default_factory=list)` |
-| `HasOne(Shipment)` | `Shipment \| None = None` |
-| `Reference(Customer)`, on a class that is not a child of `Customer` | `str \| None = None`, under the name of the stored link |
+| `HasOne(Shipment)` | <code>Shipment &#124; None = None</code> |
+| `Reference(Customer)`, on a class that is not a child of `Customer` | <code>str &#124; None = None</code>, under the name of the stored link |
 | `Reference(Customer, required=True)`, on a class that is not a child of `Customer` | `str`, under the name of the stored link |
 
 A quoted class name stays quoted. An optional one takes `None` inside the
@@ -452,8 +460,11 @@ other class extends. An identifier that sets `referenced_as` gives the link that
 name, as in `book_code`.
 
 The parent's field adds the link and the parent object to the child. The pass
-therefore deletes the child's `Reference` to its parent, and a child field that has
-the link's name. Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix
+therefore deletes the child's `Reference` to its parent. It also deletes a
+child field that has the link's name, when the field is a plain annotation or an
+old scalar, `Auto` or `Identifier` call. A `Status`, `List` or `Dict` call, or a
+`ClassVar`, with that name stays, and the command then leaves the parent's field
+too. Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix
 says to delete the line. A class with no statement left gets `pass`.
 
 The parent's field and the child's lines change together. When the command
@@ -489,29 +500,35 @@ declare `type CustomerId = str`, and annotate both fields with it.
 - The source holds no class of the name, or a quoted name matches more than one
   class in the domain's folder.
 - A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
-- `HasMany`, `HasOne` or `ValueObject` names an aggregate, or a class whose
-  element kind the source does not state.
+- `HasMany` or `HasOne` names a class that the source does not declare as an
+  entity, or `ValueObject` names a class that the source does not declare as a
+  value object.
 - The call sets an option that the new field does not take, such as `default` on
   `HasMany` or `choices` on `ValueObject`.
 - `via` or `referenced_as` is not a string literal, or the new form refuses the
-  name in `via`. It refuses a name with `__` and the name of the parent object.
+  name in `via`. It refuses a name with `__`, the name of the parent object, and
+  a name that is not a Python identifier.
 - The source does not settle the parent's identifier, such as one from a base
-  class outside the project.
-- The parent is abstract, or another class extends it, and a link of one of these
-  classes does not end in `_id`. Each class has its own link name, and one `via=` cannot
-  keep them all.
+  class outside the project, and a link takes its name from that identifier. A
+  `HasMany` or `HasOne` with `via=`, or a `Reference` with `referenced_as=`, names
+  its own link.
+- The call sets no `via`, the parent is abstract or another class extends it, and
+  the link of one of these classes is not its name in snake case followed by
+  `_id`. Each class has its own link name, and one `via=` cannot keep them all.
 - Two fields of one parent read the same link of the same child.
 - The child's `Reference` to its parent has a name other than the parent's class
   name in snake case, or stores its link under a name the parent does not read.
 - The link is the child's own identifier, or a base class of the child declares it.
 - Another statement of the child, such as a method, has the name of the link or of
   the parent object.
-- A `Reference` names an entity or a value object, or a parent that declares no
-  field for the child.
+- A `Reference` names a class that the source does not declare as an aggregate.
+- A `Reference` on a child entity names a parent that declares no field for the
+  child.
+- A child entity takes a `Reference` to its parent from a base class.
 - A `Reference` is on an entity whose `part_of` the command cannot resolve.
-- The class already has the name of the new field, or an `Index` names the old
-  field.
-- A `Reference` sets `default`, `choices` or `renamed_from`.
+- The class already has the name of the new field.
+- An `Index` names the old field, or the command cannot read `indexes`.
+- A `Reference` sets `choices`, `renamed_from`, or a `default` other than `None`.
 - A `Reference` that becomes a `str` has `unique=True`, or an `Index` names its
   link. Write `field(max_length=...)` by hand and choose the length.
 - The source does not settle the type of the target's identifier.

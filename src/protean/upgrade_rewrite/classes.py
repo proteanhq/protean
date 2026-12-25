@@ -91,8 +91,9 @@ class ProjectClasses:
     ) -> ClassRef | None:
         """Return the class that ``expression`` names at ``at``.
 
-        A bare or dotted name follows its import. A quoted name falls back to the
-        only class of that name in the same domain folder. ``None`` means the
+        A bare or dotted name follows its import. A quoted name
+        with no path, which the module neither declares nor imports, falls back to
+        the only class of that name in the same domain folder. ``None`` means the
         source names no class, or a second binding leaves the class open.
         """
         quoted = isinstance(expression, ast.Constant)
@@ -207,7 +208,7 @@ class ProjectClasses:
         return None
 
     def abstract(self, ref: ClassRef) -> bool:
-        """Return whether ``ref`` sets ``abstract``, a value that is not a constant included."""
+        """Return whether ``ref`` sets ``abstract``, or may set it in a way the source leaves open."""
         return self.elements(ref.module).sets(ref.cls, "abstract")
 
     # --- the identifier --------------------------------------------------

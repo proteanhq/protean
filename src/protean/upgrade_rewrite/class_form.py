@@ -502,10 +502,11 @@ class _Rewriter:
     # --- the ValueObject field --------------------------------------------
 
     def _field_alias(self) -> None:
-        """Import the ``ValueObject`` field as ``ValueObjectField`` once the module needs the base.
+        """Free the name ``ValueObject`` for the base once the module needs it.
 
-        The field pass replaces some uses of the field and drops an import with
-        no use left, so the alias covers the uses that stay.
+        The uses of the field that the field pass leaves take the name
+        ``ValueObjectField``, and so does the import that ``__all__`` lists. With
+        neither, the import of the field goes.
         """
         if not self.alias_field:
             return
@@ -516,9 +517,7 @@ class _Rewriter:
             for rename in renames
             if not any(s <= rename.start < e for s, e in self.rewritten_fields)
         ]
-        exported = "ValueObject" in _exported(self.source.tree)
-        if not self.field_renames and not exported:
-            return
+        kept = bool(self.field_renames) or "ValueObject" in _exported(self.source.tree)
         for statement in self.source.tree.body:
             if not (
                 isinstance(statement, ast.ImportFrom)
@@ -530,7 +529,8 @@ class _Rewriter:
                 continue
             module = statement.module or ""
             self.changes.discard(module, "ValueObject")
-            self.changes.require(module, "ValueObject", FIELD_ALIAS)
+            if kept:
+                self.changes.require(module, "ValueObject", FIELD_ALIAS)
 
     # --- the protean import ----------------------------------------------
 

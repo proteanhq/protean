@@ -1153,7 +1153,7 @@ class _Statement:
         return self.result
 
 
-# Options that the new form of a value object or of a reference takes.
+# Options that the new form of a value object takes.
 _EMBEDDED_OPTIONS = {
     "default",
     "deprecated",

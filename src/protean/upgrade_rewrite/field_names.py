@@ -69,7 +69,7 @@ class FieldCall:
     kind: str
     call: ast.Call
     statement: ast.stmt
-    # The innermost class around the call.
+    # The class whose body scope holds the call. A call inside a method has none.
     owner: ast.ClassDef | None
     # The class and the name the call declares a field on, when it does so directly.
     cls: ast.ClassDef | None
