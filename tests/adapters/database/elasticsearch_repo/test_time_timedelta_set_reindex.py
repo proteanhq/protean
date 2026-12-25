@@ -15,6 +15,8 @@ MIGRATION_GUIDE = (
     pathlib.Path(__file__).parents[4] / "docs" / "reference" / "migration" / "v0-19.md"
 )
 
+CREATE_COPY = '{"mappings": {"dynamic": false}}'
+
 COPY = '{"source": {"index": "slot"}, "dest": {"index": "slot-copy"}}'
 
 COPY_BACK = '{"source": {"index": "slot-copy"}, "dest": {"index": "slot"}}'
@@ -22,6 +24,7 @@ COPY_BACK = '{"source": {"index": "slot-copy"}, "dest": {"index": "slot"}}'
 OLD_MAPPING = {
     "properties": {
         "id": {"type": "keyword"},
+        "title": {"type": "keyword"},
         "opens": {"type": "keyword"},
         "length": {"type": "keyword"},
         "tags": {"type": "keyword"},
@@ -30,6 +33,7 @@ OLD_MAPPING = {
 
 
 class Slot(Aggregate):
+    title: str | None = None
     opens: datetime.time | None = None
     length: datetime.timedelta | None = None
     tags: set[str] | None = None
@@ -66,7 +70,11 @@ def longer_than(test_domain, length):
     return {slot.id for slot in query.filter(length__gt=length)}
 
 
-@pytest.mark.parametrize("body", [COPY, COPY_BACK], ids=["copy", "copy-back"])
+@pytest.mark.parametrize(
+    "body",
+    [CREATE_COPY, COPY, COPY_BACK],
+    ids=["create-copy", "copy", "copy-back"],
+)
 def test_the_guide_gives_the_request(body):
     assert f"-d '{body}'" in MIGRATION_GUIDE.read_text(encoding="utf-8")
 
@@ -82,12 +90,18 @@ def test_the_old_mapping_compares_durations_as_text(test_domain, connection):
 
 def test_the_steps_keep_the_documents_and_change_the_mapping(test_domain, connection):
     repo = test_domain.repository_for(Slot)
-    empty = Slot()
-    ten_hours = Slot(length=datetime.timedelta(hours=10), tags={"urgent", "late"})
+    # The date-like title comes first, so guessed types would refuse the other one.
+    empty = Slot(title="2026-01-01")
+    ten_hours = Slot(
+        title="urgent",
+        length=datetime.timedelta(hours=10),
+        tags={"urgent", "late"},
+    )
     repo.add(empty)
     repo.add(ten_hours)
     connection.indices.refresh(index="slot")
 
+    connection.indices.create(index="slot-copy", **json.loads(CREATE_COPY))
     reindex(connection, COPY)
     assert count(connection, "slot-copy") == count(connection, "slot") == 2
     connection.indices.delete(index="slot")
@@ -98,7 +112,14 @@ def test_the_steps_keep_the_documents_and_change_the_mapping(test_domain, connec
     reindex(connection, COPY_BACK)
 
     assert count(connection, "slot") == 2
-    assert repo.get(empty.id).length is None
+    assert (repo.get(empty.id).title, repo.get(empty.id).length) == (
+        "2026-01-01",
+        None,
+    )
     loaded = repo.get(ten_hours.id)
-    assert (loaded.length, loaded.tags) == (ten_hours.length, ten_hours.tags)
+    assert (loaded.title, loaded.length, loaded.tags) == (
+        ten_hours.title,
+        ten_hours.length,
+        ten_hours.tags,
+    )
     assert longer_than(test_domain, datetime.timedelta(hours=2)) == {ten_hours.id}

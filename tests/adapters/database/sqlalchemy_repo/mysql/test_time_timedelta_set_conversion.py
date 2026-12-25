@@ -79,12 +79,14 @@ ITEM_TWICE = "JSON_ARRAY(tags, tags)"
 BYTES_ITEM = r"JSON_ARRAY(REPLACE(TO_BASE64(tags), '\n', ''))"
 
 REWRITE_OLDER_TIMEDELTA_ITEM = """\
-    UPDATE slot SET waits = CONCAT('[',
-      CAST(SUBSTRING_INDEX(waits, ':', 1) AS SIGNED) * 3600
+    UPDATE slot JOIN (
+      SELECT id, CAST(SUBSTRING_INDEX(waits, ':', 1) AS SIGNED) * 3600
         + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(waits, ':', 2), ':', -1) AS SIGNED) * 60
-        + CAST(SUBSTRING_INDEX(waits, ':', -1) AS DECIMAL(8, 6)),
-      ']')
-    WHERE waits IS NOT NULL;
+        + CAST(SUBSTRING_INDEX(waits, ':', -1) AS DECIMAL(8, 6)) AS seconds
+      FROM slot WHERE waits IS NOT NULL
+    ) AS old USING (id)
+    SET waits = JSON_ARRAY(CONCAT(IF(seconds < 0, '-', ''),
+      'P', ABS(seconds) DIV 86400, 'DT', ABS(seconds) MOD 86400, 'S'));
 """
 
 ENUM_ITEM = (
@@ -435,7 +437,8 @@ class TestTimedelta:
 class TestSet:
     def test_the_sets_of_str_load(self, domain, created_types):
         expected = {
-            item: {item} for item in ("urgent", 'o\'x "5"', "5", "[draft]", '["a"]')
+            item: {item}
+            for item in ("urgent", 'o\'x "5"', "5", "[draft]", '["a"]', "null")
         }
         ids = {stored: store(domain, "tags", stored) for stored in expected}
         empty = store(domain, "tags", None)
@@ -590,6 +593,10 @@ class TestSet:
         [
             ("-00:30:00", datetime.timedelta(minutes=-30)),
             ("1000:00:00", datetime.timedelta(hours=1000)),
+            (
+                "10000000:00:00.000001",
+                datetime.timedelta(hours=10000000, microseconds=1),
+            ),
         ],
     )
     def test_a_set_of_timedeltas_loads(self, domain, stored, item):
@@ -621,6 +628,13 @@ class TestSet:
                 datetime.timedelta(days=-1, hours=1, microseconds=7),
             },
             "74:00:00": {datetime.timedelta(hours=74)},
+            "00:00:05.500000": {datetime.timedelta(seconds=5.5)},
+            "10000000:00:00.000001": {
+                datetime.timedelta(hours=10000000, microseconds=1),
+            },
+            "-10000000:00:00.000001": {
+                datetime.timedelta(hours=-10000000, microseconds=1),
+            },
         }
         ids = {stored: store(domain, "waits", stored) for stored in expected}
         empty = store(domain, "waits", None)
@@ -640,6 +654,16 @@ class TestSet:
 
         with pytest.raises(ValueError, match="Expecting value"):
             load(domain, "tags", slot_id)
+
+    @pytest.mark.parametrize(
+        ("stored", "loaded"), [('["a"]', {"a"}), ("[]", set()), ("null", None)]
+    )
+    def test_an_item_of_json_text_loads_as_a_wrong_value_before_conversion(
+        self, domain, stored, loaded
+    ):
+        slot_id = store(domain, "tags", stored)
+
+        assert load(domain, "tags", slot_id) == loaded
 
 
 class TestGeneratedMigration:
