@@ -7403,6 +7403,33 @@ boundary.</p>
 <p><strong>Why.</strong> When aggregate clusters hold circular identity references to each
 other, you cannot decompose, deploy, or event-source the
 aggregates independently.</p>
+<p><strong>What links two clusters.</strong> The rule reads the fields of each cluster's
+aggregate and entities:</p>
+<ul>
+<li><strong>Shared identity type:</strong> A field declared by annotation, such as
+  <code>customer_id: CustomerId</code>, links its cluster to each other aggregate whose
+  identifier is declared with the same type and <code>auto()</code> or <code>field()</code>, such as
+  <code>customer_id: CustomerId = auto(identifier=True)</code>. An annotation such as
+  <code>CustomerId | None</code>, <code>list[CustomerId]</code>, <code>set[CustomerId]</code> or
+  <code>dict[str, CustomerId]</code> adds the same link.</li>
+<li><strong>Shared identity type with a field function:</strong> With <code>type CustomerId = str</code>, a
+  declaration such as <code>customer_id: CustomerId = Identifier()</code> or
+  <code>Auto(identifier=True)</code> does not record the shared type. As a field it adds no
+  link, and as an identifier it receives none. When <code>CustomerId</code>, or a shared
+  type it is built from, holds a <code>field()</code>, the same declaration raises
+  <code>IncorrectUsageError</code>.</li>
+<li><strong>Shared type built from another:</strong> The field also adds the links of the inner
+  type.</li>
+<li><strong>Value object:</strong> A field of a value object that the cluster embeds adds the
+  same link. The rule also reads the value objects nested inside it.</li>
+<li><strong><code>Reference</code>:</strong> The field links its cluster to the aggregate it targets.</li>
+<li><strong>Identifier:</strong> An identifier field adds no link, so two aggregates can use one
+  shared type as their key.</li>
+<li><strong>Bare <code>str</code> or <code>int</code>:</strong> The field names no target and adds no link. Declare the
+  field with a <a href="../../guides/domain-definition/identity/#refer-to-another-aggregate-by-its-identity">shared identity
+  type</a>
+  so the rule can read the link.</li>
+</ul>
 <p><strong>Fix.</strong> Break the cycle by replacing one direction of the reference with a
 domain event or a process manager that coordinates the two aggregates
 asynchronously.</p>

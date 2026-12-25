@@ -223,6 +223,16 @@ Rules that preserve independent decomposition and the ports-and-adapters boundar
 
 **Why.** When aggregate clusters hold circular identity references to each other, you cannot decompose, deploy, or event-source the aggregates independently.
 
+**What links two clusters.** The rule reads the fields of each cluster's aggregate and entities:
+
+- **Shared identity type:** A field declared by annotation, such as `customer_id: CustomerId`, links its cluster to each other aggregate whose identifier is declared with the same type and `auto()` or `field()`, such as `customer_id: CustomerId = auto(identifier=True)`. An annotation such as `CustomerId | None`, `list[CustomerId]`, `set[CustomerId]` or `dict[str, CustomerId]` adds the same link.
+- **Shared identity type with a field function:** With `type CustomerId = str`, a declaration such as `customer_id: CustomerId = Identifier()` or `Auto(identifier=True)` does not record the shared type. As a field it adds no link, and as an identifier it receives none. When `CustomerId`, or a shared type it is built from, holds a `field()`, the same declaration raises `IncorrectUsageError`.
+- **Shared type built from another:** The field also adds the links of the inner type.
+- **Value object:** A field of a value object that the cluster embeds adds the same link. The rule also reads the value objects nested inside it.
+- **`Reference`:** The field links its cluster to the aggregate it targets.
+- **Identifier:** An identifier field adds no link, so two aggregates can use one shared type as their key.
+- **Bare `str` or `int`:** The field names no target and adds no link. Declare the field with a [shared identity type](https://docs.proteanhq.com/dev/guides/domain-definition/identity/#refer-to-another-aggregate-by-its-identity) so the rule can read the link.
+
 **Fix.** Break the cycle by replacing one direction of the reference with a domain event or a process manager that coordinates the two aggregates asynchronously.
 
 ### INFRA_IMPORT_IN_DOMAIN
