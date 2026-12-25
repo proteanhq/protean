@@ -1129,7 +1129,7 @@ def _make_sa_indexes(
         if not isinstance(index, ProteanIndex):
             continue
 
-        name = index.resolved_name(table_name)
+        name = index.resolved_name(table_name, names)
         columns = [
             column_for(f).desc() if f in index.desc else column_for(f)
             for f in index.fields
@@ -1327,8 +1327,9 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
                     entity_cls.__name__,
                 )
             )
-        name = _fit_identifier(f"{index.resolved_name(table.name)}_nl", max_length)
-        _check_sort_index_name(name, index, table, raw_names, entity_cls.__name__)
+        index_name = index.resolved_name(table.name, names)
+        name = _fit_identifier(f"{index_name}_nl", max_length)
+        _check_sort_index_name(name, index_name, table, raw_names, entity_cls.__name__)
         kwargs = _index_dialect_kwargs(
             index,
             name,
@@ -1346,19 +1347,20 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
 
 def _check_sort_index_name(
     name: str,
-    index: ProteanIndex,
+    index_name: str,
     table: Table,
     raw_names: set[str],
     owner_name: str,
 ) -> None:
     """Raise ``IncorrectUsageError`` when a declared or raw index of ``table`` holds ``name``.
 
-    ``name`` is the sort index name.
+    ``name`` is the sort index name, and ``index_name`` the name of the index it
+    serves.
     """
     if name in raw_names or any(existing.name == name for existing in table.indexes):
         raise IncorrectUsageError(
             f"'{owner_name}' declares an index named '{name}', the name of the "
-            f"sort index for '{index.resolved_name(table.name)}'. Rename the "
+            f"sort index for '{index_name}'. Rename the "
             f"index, or set null_sort_indexes = false on the database."
         )
 

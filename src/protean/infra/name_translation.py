@@ -8,6 +8,7 @@ own name. A DAO class receives stored names only.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, cast
@@ -135,6 +136,13 @@ class QueryNames:
             for field_name in reference_fields(part_of)
         }
         self._associations = set(association_fields(part_of))
+        # A path whose default stored name another entry shares keeps its ``__``,
+        # so two indexes never derive one name.
+        shared = Counter(entry.default for entry in entries.values())
+        self._index_name_parts = {
+            key: entry.default if shared[entry.default] == 1 else key
+            for key, entry in entries.items()
+        }
 
     def resolve(self, name: str) -> QueryName:
         """Return the query name ``name``.
@@ -178,6 +186,15 @@ class QueryNames:
             KeyError: ``name`` is no domain name of a stored attribute.
         """
         return self.resolve(name).stored
+
+    def index_name_part(self, name: str) -> str:
+        """Return the part that the domain name ``name`` adds to a derived index name.
+
+        A path such as ``ship__city`` gives ``ship_city``, or the path itself
+        when another attribute has the default stored name ``ship_city``. Any
+        other name returns unchanged.
+        """
+        return self._index_name_parts.get(name, name)
 
     def key_of(self, attribute: str) -> str:
         """Return the domain name of the attribute ``attributes()`` returns as ``attribute``.

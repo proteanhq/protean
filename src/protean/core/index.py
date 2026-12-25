@@ -148,17 +148,21 @@ class Index:
         """
         return RawIndex(dialect=dialect, ddl=ddl, name=name)
 
-    def resolved_name(self, table_name: str) -> str:
+    def resolved_name(self, table_name: str, names: QueryNames | None = None) -> str:
         """Return the explicit name, or derive ``ix_<table>_<fields>``.
 
-        A unique index takes the ``uq_`` prefix in place of ``ix_``. A path
-        such as ``ship__city`` reads ``ship_city`` in the derived name.
+        A unique index takes the ``uq_`` prefix in place of ``ix_``. With
+        ``names``, the names of the indexed element, a path such as
+        ``ship__city`` reads ``ship_city`` in the derived name. Without it,
+        each name in ``fields`` reads as declared.
         """
         if self.name:
             return self.name
         prefix = "uq" if self.unique else "ix"
-        columns = [name.replace("__", "_") for name in self.fields]
-        return "_".join([prefix, table_name, *columns])
+        parts = (
+            [names.index_name_part(f) for f in self.fields] if names else self.fields
+        )
+        return "_".join([prefix, table_name, *parts])
 
 
 @dataclass(frozen=True)

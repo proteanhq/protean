@@ -96,6 +96,38 @@ def test_a_renaming_model_changes_the_column_and_keeps_the_index_name(
     assert "town DESC" in desc
 
 
+def _index_names(domain, element_cls):
+    domain.register(element_cls)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        return [
+            statement.split()[2]
+            for statement in render_index_ddl(element_cls, "sqlite")
+        ]
+
+
+def test_a_field_with_two_underscores_keeps_them_in_the_index_name(shipping):
+    class Gauge(Aggregate, indexes=[Index("level__in"), Index("level_in")]):
+        level__in: Integer()
+        level_in: Integer()
+
+    assert _index_names(shipping, Gauge) == [
+        "ix_gauge_level__in",
+        "ix_gauge_level_in",
+    ]
+
+
+def test_a_path_beside_a_field_with_its_flat_name_keeps_its_index_name_apart(shipping):
+    class Crate(Aggregate, indexes=[Index("ship__city"), Index("ship_city")]):
+        ship: ValueObjectField(Address)
+        ship_city: String(max_length=50, referenced_as="port")
+
+    assert _index_names(shipping, Crate) == [
+        "ix_crate_ship__city",
+        "ix_crate_ship_city",
+    ]
+
+
 @pytest.mark.parametrize(("renamed", "column"), [(False, "ship_city"), (True, "town")])
 def test_include_and_where_name_the_column(shipping, renamed, column):
     _, _, include, where = _ddl(shipping, "postgresql", renamed)

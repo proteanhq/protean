@@ -62,7 +62,8 @@ When `name` is omitted, the index name is derived as
 | `Index("email", unique=True)` | `uq_order_email` |
 
 A path keeps one underscore in the derived name: `Index("address__city")` gives
-`ix_order_address_city`.
+`ix_order_address_city`. A field named `level__in` keeps both underscores, as
+does a path when another attribute already takes the name with one.
 
 When you need a stable, well-known identifier (for example to reference it from
 a migration or a monitoring query), provide an explicit `name=`.
