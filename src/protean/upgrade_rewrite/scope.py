@@ -186,7 +186,7 @@ class Scope:
         module. ``None`` means the source does not trace it, as for a fixture
         argument or ``self.domain``.
         """
-        parts = _dotted(receiver)
+        parts = dotted(receiver)
         if not parts or self.is_local(parts[0], at):
             return None
         if len(parts) == 1:
@@ -197,13 +197,13 @@ class Scope:
                 return None
             module, level, name = imported
             return self._find(module, level, name)
-        module_parts, level = self._module_of(parts[0])
+        module_parts, level = self.module_of(parts[0])
         if module_parts is None:
             return None
         module = ".".join([*module_parts, *parts[1:-1]]) or None
         return self._find(module, level, parts[-1])
 
-    def _module_of(self, name: str) -> tuple[list[str] | None, int]:
+    def module_of(self, name: str) -> tuple[list[str] | None, int]:
         """Return the module that the module-level ``name`` binds, and its import level."""
         if name in self.modules:
             return self.modules[name].split("."), 0
@@ -230,7 +230,7 @@ class Scope:
         """
         if self.trace(receiver, at) is not None:
             return True
-        parts = _dotted(receiver)
+        parts = dotted(receiver)
         text = ".".join(parts) if parts else self.source.segment(receiver)
         named_domain = "domain" in (word.lower() for word in _WORDS.findall(text))
         if len(parts) != 1:
@@ -310,7 +310,7 @@ class Scope:
         return self._classes[scope]
 
 
-def _dotted(node: ast.expr) -> list[str]:
+def dotted(node: ast.expr) -> list[str]:
     """Return the parts of a dotted name such as ``a.b.c``, or ``[]`` for any other expression."""
     parts: list[str] = []
     while isinstance(node, ast.Attribute):

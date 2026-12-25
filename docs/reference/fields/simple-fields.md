@@ -221,6 +221,9 @@ save time, so the field must be optional). Unlike a construction-time
 Protean stamps the value on the `repository.add()` → save path. Pass
 `apply_hooks=False` to the DAO's `save()` to skip the stamp.
 
+[`protean upgrade`](../cli/upgrade.md#identifiers-and-time-roles) rewrites both flags as
+`timestamp()`.
+
 The deprecated `DAO.update()` and `QuerySet.update()` also stamp each aggregate
 they save, and take `apply_hooks=False`. Both emit
 `RemovedInProtean020Warning` (see the
@@ -532,6 +535,9 @@ Identity values are UUIDs by default. You can customize this behavior with
 
 The [Identity](../domain-elements/identity.md) section covers identities in Protean.
 
+[`protean upgrade`](../cli/upgrade.md#identifiers-and-time-roles) rewrites `Auto` as
+`auto()` or `field()`.
+
 ## Identifier
 
 An Identifier. It always holds its value as a string. The `identity_type`
@@ -555,6 +561,9 @@ Out[2]: {'user_id': '1', 'name': 'John Doe', 'subscribed': False, '_version': -1
 
 Refer to [Identity](../domain-elements/identity.md) section for more on identities
 in Protean.
+
+[`protean upgrade`](../cli/upgrade.md#identifiers-and-time-roles) rewrites `Identifier` as
+an annotation, with `auto()` or `field()` where needed.
 
 ## Status
 

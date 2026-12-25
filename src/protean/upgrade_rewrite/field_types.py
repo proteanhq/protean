@@ -45,6 +45,7 @@ class TypeNames:
         simple = {
             "String": "str",
             "Text": "str",
+            "Identifier": "str",
             "Integer": "int",
             "Float": "float",
             "Boolean": "bool",
@@ -58,6 +59,12 @@ class TypeNames:
         if kind == "DateTime":
             return self._standard("datetime", "datetime")
         raise ValueError(f"no scalar annotation for {kind}")
+
+    def identity(self, identity_type: str) -> str:
+        """Return the annotation for a domain's ``identity_type`` setting."""
+        if identity_type == "uuid":
+            return self._standard("uuid", "UUID")
+        return {"string": "str", "integer": "int"}[identity_type]
 
     def any(self) -> str:
         """Return the module's preferred spelling of ``typing.Any``."""

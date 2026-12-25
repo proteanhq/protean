@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import ast
 import os
+import tomllib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+from typing import Any
 
 from protean.upgrade_rewrite.source import SourceFile, read_source
 from protean.utils import folders
@@ -36,6 +38,8 @@ class DomainInfo:
     file: Path
     name: str
     status: FolderStatus
+    # The ``Domain(...)`` call.
+    call: ast.Call
 
     @property
     def folder(self) -> Path:
@@ -63,6 +67,7 @@ class Project:
     # Each file of the project that parses.
     sources: list[SourceFile] = field(default_factory=list)
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
+    _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
 
     def parse(self, path: Path) -> ParseResult:
         """Return the parsed file at ``path``, parsing it once."""
@@ -73,6 +78,18 @@ class Project:
             except (SyntaxError, OSError) as exc:
                 self._parsed[path] = ParseResult(None, exc)
         return self._parsed[path]
+
+    def config(self, path: Path) -> dict[str, Any] | None:
+        """Return the TOML tables of ``path``, reading it once.
+
+        ``None`` means the file cannot be read or is not valid TOML.
+        """
+        if path not in self._configs:
+            try:
+                self._configs[path] = tomllib.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self._configs[path] = None
+        return self._configs[path]
 
     def domain(self, file: Path, name: str) -> DomainInfo | None:
         """Return the domain that module-level ``name`` binds in ``file``."""
@@ -277,7 +294,7 @@ def _domains_in(source: SourceFile) -> list[DomainInfo]:
             status = FolderStatus.UNSETTLED
         else:
             status = FolderStatus.OWN
-        found.append(DomainInfo(source.path.resolve(), name, status))
+        found.append(DomainInfo(source.path.resolve(), name, status, call))
     return found
 
 

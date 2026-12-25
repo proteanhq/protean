@@ -1,0 +1,212 @@
+"""Where ``protean upgrade`` reads a domain's identity settings."""
+
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from protean.upgrade_rewrite.project import Project
+from tests.support.upgrade_roles import (
+    INTEGER,
+    ROLES,
+    STRING,
+    UUID,
+    outcome,
+    project,
+    run,
+    upgrade,
+)
+
+SECTION = "[tool.protean]\n"
+
+
+def _add(folder: Path, *modules: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    for module in modules:
+        shutil.copy(ROLES / module, folder / module)
+    return folder / modules[0]
+
+
+def _annotation(result) -> str:
+    """Return the type that the rewrite wrote on ``Order.order_id``."""
+    line = result.line("Order.order_id")
+    assert line.endswith(" = auto(identifier=True)"), line
+    return line.removeprefix("order_id: ").removesuffix(" = auto(identifier=True)")
+
+
+def _assert_unreadable(result) -> None:
+    """Assert that each site that depends on the settings is left with their names."""
+    for name in ("Order.order_id", "Order.ref", "Order.customer_id"):
+        assert result.left(name), name
+        assert "cannot read this domain's `identity_strategy`" in result.fix(name)
+        assert "`uuid.UUID`" in result.fix(name)
+    assert result.line("Order.placed_at").endswith('timestamp(on="create")')
+    assert result.line("Product.sku") == (
+        "sku: str = field(identifier=True, max_length=20)"
+    )
+
+
+class TestConfigFile:
+    def test_pyproject_section(self, tmp_path):
+        root = project(tmp_path, "order.py")
+        (root / "pyproject.toml").write_text(SECTION + INTEGER)
+        result = outcome(root / "order.py")
+        assert result.line("Order.order_id") == "order_id: int = auto(identifier=True)"
+        assert result.codes("Order.order_id") == {"FIELD_HOLDS_INT"}
+        files = [getattr(module, "__file__", None) for module in sys.modules.values()]
+        assert not [file for file in files if file and Path(file).is_relative_to(root)]
+
+    def test_no_config_file_takes_the_defaults(self, tmp_path):
+        path = _add(tmp_path / "a" / "b" / "c", "order.py")
+        assert _annotation(outcome(path)) == "str"
+
+    def test_dotted_file_wins_over_pyproject(self, tmp_path):
+        root = project(tmp_path, "order.py")
+        (root / ".domain.toml").write_text(UUID)
+        (root / "pyproject.toml").write_text(SECTION + INTEGER)
+        assert _annotation(outcome(root / "order.py")) == "uuid.UUID"
+
+    def test_file_two_parents_up(self, tmp_path):
+        path = _add(tmp_path / "a" / "b", "order.py")
+        (tmp_path / "domain.toml").write_text(INTEGER)
+        assert _annotation(outcome(path)) == "int"
+
+    def test_generated_project_layout(self, tmp_path):
+        package = tmp_path / "src" / "shop"
+        path = _add(package, "order.py", "domain_plain.py")
+        (package / "domain.toml").write_text(UUID)
+        (tmp_path / "pyproject.toml").write_text('[project]\nname = "shop"\n')
+        assert _annotation(outcome(path, tmp_path)) == "uuid.UUID"
+
+    def test_module_below_the_domain_folder(self, tmp_path):
+        package = tmp_path / "shop"
+        _add(package, "domain_plain.py")
+        (package / "domain.toml").write_text(UUID)
+        path = _add(package / "a" / "b" / "c", "order.py")
+        assert _annotation(outcome(path, tmp_path)) == "uuid.UUID"
+
+    def test_two_folders_in_one_run(self, tmp_path):
+        text = _add(tmp_path / "text", "order.py")
+        (tmp_path / "text" / "domain.toml").write_text(STRING)
+        uuids = _add(tmp_path / "uuids", "order.py")
+        (tmp_path / "uuids" / "domain.toml").write_text(UUID)
+        assert _annotation(outcome(text, tmp_path)) == "str"
+        assert "order_id: uuid.UUID = auto(identifier=True)" in uuids.read_text()
+
+    @pytest.mark.parametrize(
+        "config",
+        ["identity_type = \n", 'identity_type = "text"\n', "identity_type = 5\n"],
+    )
+    def test_file_the_pass_cannot_use(self, tmp_path, config):
+        _assert_unreadable(run(tmp_path, "order.py", config=config))
+
+    def test_unknown_strategy(self, tmp_path):
+        config = 'identity_strategy = "random"\n'
+        _assert_unreadable(run(tmp_path, "order.py", config=config))
+
+    def test_one_read_for_each_run(self, tmp_path):
+        path = tmp_path / "domain.toml"
+        path.write_text(INTEGER)
+        found = Project(tmp_path, [])
+        assert found.config(path) == {"identity_type": "integer"}
+        path.write_text(UUID)
+        assert found.config(path) == {"identity_type": "integer"}
+        assert Project(tmp_path, []).config(path) == {"identity_type": "uuid"}
+
+
+class TestDomainCall:
+    @pytest.mark.parametrize(
+        "module, annotation",
+        [
+            ("domain_literal.py", "int"),
+            ("domain_positional.py", "int"),
+            ("domain_other_key.py", "str"),
+            ("domain_section.py", "str"),
+            ("domain_none.py", "uuid.UUID"),
+            ("domain_plain.py", "uuid.UUID"),
+        ],
+    )
+    def test_dict_wins_over_the_file(self, tmp_path, module, annotation):
+        root = project(tmp_path, "order.py", module, config=UUID)
+        assert _annotation(outcome(root / "order.py", root)) == annotation
+
+    @pytest.mark.parametrize(
+        "module",
+        [
+            "domain_named.py",
+            "domain_computed.py",
+            "domain_unpacked.py",
+            "domain_unknown.py",
+            "domain_arguments.py",
+        ],
+    )
+    def test_unsettled_config_leaves_the_sites(self, tmp_path, module):
+        root = project(tmp_path, "order.py", module, config=UUID)
+        _assert_unreadable(outcome(root / "order.py", root))
+
+    def test_unsettled_root_path_takes_the_file(self, tmp_path):
+        """A domain with an unsettled ``root_path`` owns no folder."""
+        root = project(tmp_path, "order.py", "domain_options.py", config=UUID)
+        assert _annotation(outcome(root / "order.py", root)) == "uuid.UUID"
+
+    def test_domains_that_disagree(self, tmp_path):
+        root = project(tmp_path, "order.py", "domain_literal.py", "domain_other_key.py")
+        _assert_unreadable(outcome(root / "order.py", root))
+
+    def test_domains_that_agree(self, tmp_path):
+        root = project(
+            tmp_path, "order.py", "domain_literal.py", "domain_positional.py"
+        )
+        assert _annotation(outcome(root / "order.py", root)) == "int"
+
+
+class TestEnvironment:
+    def test_unset_variable_in_another_key(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        config = (
+            INTEGER + '[databases.default]\nprovider = "postgresql"\n'
+            'database_uri = "${DATABASE_URL}"\n'
+        )
+        result = run(tmp_path, "order.py", config=config)
+        assert _annotation(result) == "int"
+        assert result.exit_code == 0
+
+    def test_unset_variable_in_an_identity_value(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("SHOP_IDENTITY_TYPE", raising=False)
+        root = project(
+            tmp_path,
+            *("order.py", "date_role.py"),
+            config='identity_type = "${SHOP_IDENTITY_TYPE}"\n',
+        )
+        before = {path: path.read_bytes() for path in root.iterdir()}
+        result = upgrade(root)
+        assert result.exit_code != 0
+        assert "SHOP_IDENTITY_TYPE" in result.output + str(result.exception)
+        assert {path: path.read_bytes() for path in root.iterdir()} == before
+
+    @pytest.mark.parametrize(
+        "value, annotation", [(None, "int"), ("uuid", "uuid.UUID")]
+    )
+    def test_variable_with_a_default(self, tmp_path, monkeypatch, value, annotation):
+        monkeypatch.delenv("SHOP_IDENTITY_TYPE", raising=False)
+        if value:
+            monkeypatch.setenv("SHOP_IDENTITY_TYPE", value)
+        config = 'identity_type = "${SHOP_IDENTITY_TYPE|integer}"\n'
+        assert _annotation(run(tmp_path, "order.py", config=config)) == annotation
+
+    @pytest.mark.parametrize(
+        "environment, annotation", [("staging", "int"), ("production", "str")]
+    )
+    def test_section_of_the_file(self, tmp_path, monkeypatch, environment, annotation):
+        monkeypatch.setenv("PROTEAN_ENV", environment)
+        config = STRING + "[staging]\n" + INTEGER
+        assert _annotation(run(tmp_path, "order.py", config=config)) == annotation
+
+    @pytest.mark.parametrize(
+        "environment, annotation", [("staging", "int"), ("production", "str")]
+    )
+    def test_section_of_the_dict(self, tmp_path, monkeypatch, environment, annotation):
+        monkeypatch.setenv("PROTEAN_ENV", environment)
+        root = project(tmp_path, "order.py", "domain_section.py")
+        assert _annotation(outcome(root / "order.py", root)) == annotation

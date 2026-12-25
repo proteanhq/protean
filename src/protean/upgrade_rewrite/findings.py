@@ -18,6 +18,13 @@ OLD_FIELD_FUNCTION = "OLD_FIELD_FUNCTION"
 FIELD_LENGTH_LIMIT_DROPPED = "FIELD_LENGTH_LIMIT_DROPPED"
 FIELD_REFUSES_EMPTY = "FIELD_REFUSES_EMPTY"
 FIELD_HOLDS_ENUM_MEMBER = "FIELD_HOLDS_ENUM_MEMBER"
+FIELD_NO_LONGER_GENERATED = "FIELD_NO_LONGER_GENERATED"
+FIELD_HOLDS_UUID = "FIELD_HOLDS_UUID"
+FIELD_HOLDS_INT = "FIELD_HOLDS_INT"
+FIELD_GENERATOR_CHANGED = "FIELD_GENERATOR_CHANGED"
+FIELD_MAY_HOLD_IDENTITY = "FIELD_MAY_HOLD_IDENTITY"
+FIELD_TIME_FROM_EVENTS = "FIELD_TIME_FROM_EVENTS"
+FIELD_TIME_NOW_FILLED = "FIELD_TIME_NOW_FILLED"
 SYNTAX_ERROR = "SYNTAX_ERROR"
 UNREADABLE_PATH = "UNREADABLE_PATH"
 
@@ -36,6 +43,15 @@ TITLES = {
     FIELD_LENGTH_LIMIT_DROPPED: "String field loses the limit of 255 characters",
     FIELD_REFUSES_EMPTY: "Field now refuses an empty value",
     FIELD_HOLDS_ENUM_MEMBER: "Field now holds the Enum member",
+    FIELD_NO_LONGER_GENERATED: "Identifier no longer generates a value",
+    FIELD_HOLDS_UUID: "Field now holds a UUID object",
+    FIELD_HOLDS_INT: "Field now holds an int",
+    FIELD_GENERATOR_CHANGED: (
+        "Field now generates from the domain's identity settings"
+    ),
+    FIELD_MAY_HOLD_IDENTITY: "Field may hold another aggregate's identity",
+    FIELD_TIME_FROM_EVENTS: "Time field now set from events",
+    FIELD_TIME_NOW_FILLED: "Time field now filled at construction",
     SYNTAX_ERROR: "File that Python cannot parse",
     UNREADABLE_PATH: "File or folder that the command cannot read",
 }
