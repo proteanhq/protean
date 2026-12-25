@@ -80,7 +80,7 @@ its full entry (rationale, fix, and configuration) in the
 
 | Code | Level | Flags |
 |------|-------|-------|
-| [`CIRCULAR_CLUSTER_DEPENDENCY`](../reference/fitness-functions.md#circular-cluster-dependency) | warning | Circular identity references between aggregate clusters. |
+| [`CIRCULAR_CLUSTER_DEPENDENCY`](../reference/fitness-functions.md#circular-cluster-dependency) | warning | Aggregate clusters that link to each other in a cycle, through fields of a shared identity type or `Reference` fields. |
 | [`INFRA_IMPORT_IN_DOMAIN`](../reference/fitness-functions.md#infra-import-in-domain) | warning (opt-in) | Domain element importing from `protean.adapters`. |
 
 ### Handler completeness

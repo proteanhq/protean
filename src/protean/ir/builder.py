@@ -3463,51 +3463,103 @@ class IRBuilder:
         self._apply_suppressions()
 
     def _diagnose_circular_cluster_dependencies(self, ir: dict[str, Any]) -> None:
-        """Report CIRCULAR_CLUSTER_DEPENDENCY for each cluster on a reference cycle.
+        """Report CIRCULAR_CLUSTER_DEPENDENCY for each cluster on a dependency cycle.
 
-        An edge is a ``reference`` field whose target is another cluster's
-        aggregate root, and a cycle follows the edges in their direction. The
-        rule ignores a reference inside one cluster, including a child entity's
-        back-pointer to its root. Each cluster on a cycle is reported once, even
-        when it is on more than one cycle. The output order is deterministic.
+        An edge is a ``reference`` field, or a non-identifier field of a shared
+        identity type, that targets another cluster's aggregate root. A cycle follows the edges
+        in their direction. The rule ignores a link inside one cluster,
+        including a child entity's back-pointer to its root. Each cluster on a
+        cycle is reported once, even when it is on more than one cycle. The
+        output order is deterministic. ``ir`` must have its shared types
+        resolved.
         """
-        adjacency = self._cluster_adjacency(ir["clusters"])
+        adjacency = self._cluster_adjacency(
+            ir["clusters"], ir.get("shared_types", {}), ir.get("value_objects", {})
+        )
 
         # Every cluster in a strongly connected component reaches every other,
         # so the whole component is on a cycle. A component of two or more is
         # exactly the set of mutually dependent clusters. A self-loop cannot
-        # occur, because ``_referenced_clusters`` drops a target equal to its
+        # occur, because ``_cluster_adjacency`` drops a target equal to its
         # own cluster.
         for component in self._strongly_connected_components(adjacency):
             if len(component) >= 2:
                 self._emit_cluster_cycle(component)
 
     @staticmethod
-    def _cluster_adjacency(clusters: dict[str, Any]) -> dict[str, list[str]]:
-        """Return cluster FQN -> sorted FQNs of the clusters it references."""
-        cluster_fqns = set(clusters.keys())
+    def _cluster_adjacency(
+        clusters: dict[str, Any],
+        shared_types: dict[str, Any],
+        unplaced_value_objects: dict[str, Any],
+    ) -> dict[str, list[str]]:
+        """Return cluster FQN -> sorted FQNs of the clusters it depends on."""
+        # The IR lists a value object in one cluster only, and other clusters
+        # can embed it.
+        value_objects = dict(unplaced_value_objects)
+        for cluster in clusters.values():
+            value_objects.update(cluster["value_objects"])
         return {
-            cluster_fqn: IRBuilder._referenced_clusters(
-                cluster_fqn, cluster, cluster_fqns
+            cluster_fqn: sorted(
+                target
+                for target in IRBuilder._referenced_clusters(
+                    cluster, shared_types, value_objects
+                )
+                if target in clusters and target != cluster_fqn
             )
             for cluster_fqn, cluster in clusters.items()
         }
 
     @staticmethod
     def _referenced_clusters(
-        cluster_fqn: str, cluster: dict[str, Any], cluster_fqns: set[str]
-    ) -> list[str]:
-        """Return the sorted other clusters a cluster's ``reference`` fields target."""
+        cluster: dict[str, Any],
+        shared_types: dict[str, Any],
+        value_objects: dict[str, Any],
+    ) -> set[str]:
+        """Return the targets of a cluster's ``reference`` and shared-type fields.
+
+        The set can hold the cluster's own aggregate, and entities that a
+        ``reference`` field targets. An identifier field of a shared type adds
+        no target, because several aggregates can share one identity type as their
+        key.
+        """
         targets: set[str] = set()
-        entities = [cluster["aggregate"], *cluster["entities"].values()]
-        for element in entities:
-            for field in element.get("fields", {}).values():
-                if field.get("kind") != "reference":
-                    continue
+        for field in IRBuilder._cluster_fields(cluster, value_objects):
+            if field.get("kind") == "reference":
+                targets.add(field["target"])
+            elif not field.get("identifier"):
+                for key in ("shared_type", "content_shared_type"):
+                    targets |= IRBuilder._shared_type_targets(
+                        field.get(key), shared_types
+                    )
+        return targets
+
+    @staticmethod
+    def _cluster_fields(
+        cluster: dict[str, Any], value_objects: dict[str, Any]
+    ) -> Iterator[dict[str, Any]]:
+        """Yield each field of a cluster's aggregate, its entities and the value objects they embed, at any depth."""
+        pending = [cluster["aggregate"], *cluster["entities"].values()]
+        # A value object can hold itself.
+        visited: set[str] = set()
+        while pending:
+            for field in pending.pop().get("fields", {}).values():
+                yield field
                 target = field.get("target")
-                if target in cluster_fqns and target != cluster_fqn:
-                    targets.add(target)
-        return sorted(targets)
+                if target in value_objects and target not in visited:
+                    visited.add(target)
+                    pending.append(value_objects[target])
+
+    @staticmethod
+    def _shared_type_targets(
+        name: str | None, shared_types: dict[str, Any]
+    ) -> set[str]:
+        """Return the targets of the shared type ``name`` and of each type it is built from."""
+        targets: set[str] = set()
+        while name is not None:
+            entry = shared_types[name]
+            targets.update(entry["targets"])
+            name = entry.get("shared_type")
+        return targets
 
     @staticmethod
     def _strongly_connected_components(
