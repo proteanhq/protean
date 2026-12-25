@@ -664,6 +664,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     # Set True when an aggregate takes this entity. ``_root`` alone cannot tell:
     # it is ``None`` while an aggregate that takes the entity is constructed.
     _has_joined: bool = PrivateAttr(default=False)
+    # The children this aggregate marked as joined during its construction, kept
+    # until the constructor returns so that a failure can undo the marks.
+    _children_marked: list["BaseEntity"] = PrivateAttr(default_factory=list)
     _temp_cache: AssociationCache = PrivateAttr(default_factory=AssociationCache)
     _events: list[Any] = PrivateAttr(default_factory=list)
     _disable_invariant_checks: bool = PrivateAttr(default=False)
@@ -2124,27 +2127,31 @@ def _raise_child_rule_errors(entity: BaseEntity) -> None:
         raise ValidationError(errors, location=type(entity).__qualname__)
 
 
-@contextmanager
-def _children_joined(aggregate: BaseEntity) -> Iterator[None]:
-    """Mark every loaded child of ``aggregate`` as joined, and undo the mark when the block raises.
+def _mark_children_joined(aggregate: BaseEntity) -> None:
+    """Mark every loaded child of ``aggregate`` as joined.
 
     The aggregate becomes the root of its children only after its
-    construction ends. The mark makes a child that an invariant changes before
-    that point run its own invariants.
+    construction ends. The mark makes a child that an invariant or a
+    ``model_post_init`` override changes before that point run its own
+    invariants.
     """
-    children = [
-        entity
-        for entity in _loaded_trees([aggregate])
-        if entity is not aggregate and not entity._has_joined
-    ]
-    for child in children:
-        child._has_joined = True
+    for entity in _loaded_trees([aggregate]):
+        if entity is not aggregate and not entity._has_joined:
+            entity._has_joined = True
+            aggregate._children_marked.append(entity)
+
+
+@contextmanager
+def _undo_joins_on_failure(aggregate: BaseEntity) -> Iterator[None]:
+    """Undo the marks of ``_mark_children_joined`` when the block raises, then re-raise."""
     try:
         yield
     except BaseException:
-        for child in children:
+        # A failed field check raises before the private attributes exist.
+        for child in getattr(aggregate, "_children_marked", ()):
             child._has_joined = False
         raise
+    aggregate._children_marked.clear()
 
 
 def _raise_post_init_invariants(entity: BaseEntity) -> None:
@@ -2157,16 +2164,14 @@ def _raise_post_init_invariants(entity: BaseEntity) -> None:
         _raise_child_rule_errors(entity)
         return
     fired_codes: list[str] = []
-    with _children_joined(entity):
-        errors = entity._run_invariants(
-            "post", return_errors=True, fired_codes=fired_codes
+    _mark_children_joined(entity)
+    errors = entity._run_invariants("post", return_errors=True, fired_codes=fired_codes)
+    if errors:
+        raise ValidationError(
+            errors,
+            codes=fired_codes,
+            location=type(entity).__qualname__,
         )
-        if errors:
-            raise ValidationError(
-                errors,
-                codes=fired_codes,
-                location=type(entity).__qualname__,
-            )
 
 
 def _is_unattached(entity: BaseEntity) -> bool:

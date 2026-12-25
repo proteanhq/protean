@@ -4,10 +4,20 @@ from enum import Enum
 from uuid import uuid4
 
 import pytest
+from pydantic import model_validator
 
-from protean import Aggregate, Entity, Event, apply, atomic_change, invariant
+from protean import (
+    Aggregate,
+    Entity,
+    Event,
+    ValueObject,
+    apply,
+    atomic_change,
+    invariant,
+)
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, Identifier, Integer, Status, String, field
+from protean.fields import ValueObject as ValueObjectField
 
 TOO_MANY = {"quantity": ["Over the order's maximum"]}
 PART_BROKEN = {"name": ["Part is broken"]}
@@ -160,6 +170,47 @@ class Counter(Aggregate):
             raise ValidationError({"value": ["Must be positive"]})
 
 
+class Size(ValueObject):
+    width: Integer(default=1)
+
+
+class Crate(Aggregate):
+    weight: Integer(default=1)
+    fill_to: Integer()
+    size = ValueObjectField(Size, required=True)
+    jars = HasMany("Jar")
+
+    def model_post_init(self, context):
+        super().model_post_init(context)
+        if self.fill_to is not None:
+            self.jars[0].volume = self.fill_to
+
+    @model_validator(mode="after")
+    def weight_must_fit(self):
+        if self.weight > 5:
+            raise ValueError("Too heavy")
+        return self
+
+
+class Jar(Entity, part_of=Crate):
+    volume: Integer(default=1)
+    lids = HasMany("Lid")
+
+    @invariant.post
+    def volume_must_be_positive(self):
+        if self.volume <= 0:
+            raise ValidationError({"volume": ["Must be positive"]})
+
+
+class Lid(Entity, part_of=Jar):
+    width: Integer(default=1)
+
+    @invariant.post
+    def width_must_be_positive(self):
+        if self.width <= 0:
+            raise ValidationError({"width": ["Must be positive"]})
+
+
 def _refuse_bent(valves):
     if any(valve.shape == "bent" for valve in valves):
         raise ValueError("holds a bent valve")
@@ -255,6 +306,10 @@ def register_elements(test_domain):
         Shelf,
         Book,
         Counter,
+        Size,
+        Crate,
+        Jar,
+        Lid,
         Garage,
         Engine,
         Piston,
@@ -752,6 +807,22 @@ class TestAggregateConstruction:
         assert exc.value.messages == {"value": ["Must be positive"]}
 
 
+# Each of these builds fails after the invariants of the aggregate have passed.
+REFUSED_CRATES = [
+    pytest.param(
+        {"size": {"width": 1}, "fill_to": 0},
+        {"volume": ["Must be positive"]},
+        id="model_post_init",
+    ),
+    pytest.param(
+        {"size": {"width": 1}, "weight": 9},
+        {"_entity": ["Too heavy"]},
+        id="after validator",
+    ),
+    pytest.param({}, {"size": ["is required"]}, id="missing value object"),
+]
+
+
 class TestAfterARefusedOrUnattachedConstructor:
     def test_an_item_that_never_joined_an_order_stays_unattached(self):
         item = OrderItem(quantity=5)
@@ -765,6 +836,40 @@ class TestAfterARefusedOrUnattachedConstructor:
         order = Order(max_quantity=60, items=[item])
         assert order.items == [item]
         assert item.order is order
+
+    @pytest.mark.parametrize("values, messages", REFUSED_CRATES)
+    def test_a_late_failure_leaves_new_children_unattached(self, values, messages):
+        lid = Lid()
+        jar = Jar(lids=[lid])
+        with pytest.raises(ValidationError) as exc:
+            Crate(jars=[jar], **values)
+        assert exc.value.messages == messages
+
+        jar.volume = 0
+        lid.width = 0
+        assert (jar.volume, lid.width) == (0, 0)
+
+        jar.volume = lid.width = 2
+        crate = Crate(size=Size(), jars=[jar])
+        assert jar.crate is crate
+        with pytest.raises(ValidationError):
+            lid.width = 0
+
+    @pytest.mark.parametrize("values, messages", REFUSED_CRATES)
+    def test_a_late_failure_keeps_a_held_child_running_its_invariants(
+        self, values, messages
+    ):
+        jar = Jar()
+        Crate(size=Size(), jars=[jar])
+        with pytest.raises(ValidationError) as exc:
+            Crate(jars=[jar], **values)
+        assert exc.value.messages == messages
+
+        with pytest.raises(ValidationError) as exc:
+            jar.volume = 0
+
+        assert exc.value.messages == {"volume": ["Must be positive"]}
+        assert jar.volume == 1
 
     def test_a_held_book_still_runs_its_invariants(self):
         book = Book(pages=3)
