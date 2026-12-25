@@ -154,9 +154,9 @@ class TestBeforeInit:
             created_at: datetime.datetime = timestamp(on="create")
 
             @classmethod
-            def _rebuild_from_values(cls, **values):
+            def from_dict(cls, data, *, rebuild=False):
                 test_domain.init(traverse=False)
-                return super()._rebuild_from_values(**values)
+                return super().from_dict(data, rebuild=rebuild)
 
         test_domain.register(Journal, event_sourced=True)
         test_domain.register(Entry, part_of="Journal")

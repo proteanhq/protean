@@ -1,0 +1,642 @@
+"""``from_dict(data, rebuild=True)`` builds an element from its stored values."""
+
+import copy
+import datetime
+import inspect
+from datetime import UTC, timedelta
+
+import pytest
+from pydantic import PlainValidator
+
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Event,
+    EventHandler,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+    apply,
+    invariant,
+)
+from protean.exceptions import ValidationError
+from protean.fields import Auto, Custom, HasMany, Identifier, auto, field, timestamp
+from protean.fields import ValueObject as ValueObjectField
+from protean.testing import given
+from protean.utils.globals import current_domain
+from protean.utils.mixins import handle
+from tests.shared import FrozenClock, provider_adapter
+
+T1 = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
+T2 = T1 + timedelta(hours=1)
+LATER = T1 + timedelta(days=30)
+
+RUNS: list[str] = []
+
+
+class Geo(ValueObject):
+    lat: float = 0.0
+    source: str = field(default="gps", init=False)
+
+
+class Address(ValueObject):
+    street: str
+    city: str = "Pune"
+    geo: Geo | None = None
+
+
+class Route(ValueObject):
+    stops: list[Geo] = field(default_factory=list)
+    named: dict[str, Geo] = field(default_factory=dict)
+
+
+class Visit(ValueObject):
+    label: str
+    seen_at: datetime.datetime = timestamp(on="create")
+
+
+class Branch(ValueObject):
+    name: str = field(max_length=5)
+    visit = ValueObjectField(Visit)
+
+
+class Attributes(dict):
+    """A ``dict`` subclass."""
+
+
+def _parse_attributes(value: object) -> Attributes:
+    if isinstance(value, Attributes):
+        return value
+    raise ValueError("is not Attributes")
+
+
+class Product(ValueObject):
+    name: str
+    attributes: Attributes = Custom(
+        Attributes, validators=[PlainValidator(_parse_attributes)]
+    )
+
+
+class LineItem(Entity):
+    sku: str = field(max_length=5)
+    checked: bool = field(default=False, init=False)
+
+    def check(self) -> None:
+        self.checked = True
+
+
+class Order(Aggregate):
+    name: str = field(max_length=20)
+    code: str = field(default="C-1", frozen=True)
+    retries: int = 3
+    tags: list[str] = field(default_factory=list)
+    status: str = field(default="DRAFT", init=False)
+    address = ValueObjectField(Address)
+    items = HasMany(LineItem)
+    placed_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
+
+    def place(self) -> None:
+        self.status = "PLACED"
+
+
+class Invoice(Aggregate):
+    amount: int = 1
+
+    @invariant.pre
+    def amount_is_never_negative_before_a_change(self) -> None:
+        RUNS.append("pre")
+        if self.amount < 0:
+            raise ValidationError({"amount": ["pre refused"]})
+
+    @invariant.post
+    def amount_stays_under_the_limit(self) -> None:
+        if self.amount > 100:
+            raise ValidationError({"amount": ["is over the limit"]})
+
+
+class Ticket(Aggregate):
+    title: str
+    serial: str = auto()
+    legacy = Auto()
+
+
+class AccountOpened(Event):
+    account_id: Identifier(required=True)
+    holder: str
+    geo: Geo | None = None
+
+
+class AccountRenamed(Event):
+    account_id: Identifier(required=True)
+    holder: str
+
+
+class ParcelRequested(Event, part_of="Account"):
+    label: str
+
+
+class Account(Aggregate, event_sourced=True):
+    holder: str | None = None
+    opened_at: datetime.datetime = timestamp(on="create")
+
+    @classmethod
+    def open(cls, holder: str) -> "Account":
+        account = cls(holder=holder)
+        account.raise_(AccountOpened(account_id=account.id, holder=holder))
+        return account
+
+    def rename(self, holder: str) -> None:
+        self.raise_(AccountRenamed(account_id=self.id, holder=holder))
+
+    @apply
+    def opened(self, event: AccountOpened) -> None:
+        self.id = event.account_id
+        self.holder = event.holder
+
+    @apply
+    def renamed(self, event: AccountRenamed) -> None:
+        self.holder = event.holder
+
+    @apply
+    def requested(self, event: ParcelRequested) -> None:
+        pass
+
+
+class OpenAccount(Command):
+    account_id: Identifier(identifier=True)
+    holder: str
+
+
+received: list[OpenAccount] = []
+
+
+class AccountCommandHandler(CommandHandler):
+    @handle(OpenAccount)
+    def open(self, command: OpenAccount) -> None:
+        received.append(command)
+
+
+class OrderSummary(Projection, cache="default"):
+    order_id: Identifier(identifier=True)
+    total: int = 0
+    rank: int = field(default=1, init=False)
+    address = ValueObjectField(Address)
+
+
+class OrderById(Query, part_of="OrderSummary"):
+    order_id: str
+
+
+class Shipping(ProcessManager, stream_categories=["test::order"]):
+    order_id: Identifier()
+
+    @handle(AccountOpened, start=True, correlate={"order_id": "account_id"})
+    def on_opened(self, event: AccountOpened) -> None:
+        pass
+
+
+class Parcel(Aggregate, fact_events=True):
+    label: str
+    route: str = field(default="ROAD", init=False)
+
+
+class ParcelHandler(EventHandler, part_of=Account):
+    @handle(ParcelRequested)
+    def create(self, event: ParcelRequested) -> None:
+        current_domain.repository_for(Parcel).add(Parcel(label=event.label))
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    RUNS.clear()
+    received.clear()
+    for value_object in (Geo, Address, Route, Visit, Branch, Product):
+        test_domain.register(value_object)
+    test_domain.register(Order)
+    test_domain.register(LineItem, part_of=Order)
+    test_domain.register(Invoice)
+    test_domain.register(Ticket)
+    test_domain.register(Account)
+    for message in (AccountOpened, AccountRenamed, OpenAccount):
+        test_domain.register(message, part_of=Account)
+    test_domain.register(AccountCommandHandler, part_of=Account)
+    test_domain.register(OrderSummary)
+    test_domain.register(OrderById)
+    test_domain.register(Shipping)
+    test_domain.register(Parcel)
+    test_domain.register(ParcelRequested)
+    test_domain.register(ParcelHandler)
+    test_domain.config["event_processing"] = "sync"
+    test_domain.config["command_processing"] = "sync"
+    test_domain.init(traverse=False)
+    test_domain.clock = FrozenClock(T1)
+
+
+def _order(**kwargs) -> Order:
+    item = LineItem(sku="A-1")
+    item.check()
+    order = Order(
+        name="Ann",
+        address=Address(street="1 Main St", geo=Geo(lat=1.5)),
+        items=[item],
+        **kwargs,
+    )
+    order.place()
+    return order
+
+
+@pytest.fixture
+def id_calls(test_domain):
+    """Count the calls of the domain's identity function."""
+    calls: list[str] = []
+
+    def generate() -> str:
+        calls.append("call")
+        return f"ID-{len(calls)}"
+
+    test_domain.config["identity_strategy"] = "function"
+    test_domain._identity_function = generate
+    return calls
+
+
+class TestRoundTrip:
+    def test_an_aggregate_tree_equals_its_source(self):
+        order = _order()
+
+        rebuilt = Order.from_dict(order.to_dict(), rebuild=True)
+
+        assert rebuilt.to_dict() == order.to_dict()
+        assert rebuilt.status == "PLACED"
+        assert rebuilt.address == order.address
+        assert [(item.id, item.checked) for item in rebuilt.items] == [
+            (order.items[0].id, True)
+        ]
+
+    def test_value_objects_in_a_list_and_a_dict_keep_their_init_false_values(self):
+        data = {
+            "stops": [{"lat": 1.0, "source": "manual"}],
+            "named": {"home": {"lat": 2.0, "source": "import"}},
+        }
+
+        route = Route.from_dict(data, rebuild=True)
+
+        assert route.stops[0].source == "manual"
+        assert route.named["home"].source == "import"
+        assert route.to_dict() == data
+
+    def test_a_stored_record_keeps_its_times_frozen_field_and_version(self, clock_jump):
+        data = {
+            "id": "ord-1",
+            "name": "Ann",
+            "code": "C-9",
+            "placed_at": T1,
+            "updated_at": T2,
+            "_version": 3,
+        }
+
+        order = Order.from_dict(data, rebuild=True)
+
+        assert (order.placed_at, order.updated_at) == (T1, T2)
+        assert order.code == "C-9"
+        assert order._version == 3
+
+    def test_an_event_keeps_its_metadata(self):
+        account = Account.open("Ann")
+        event = account._events[-1]
+
+        rebuilt = type(event).from_dict(event.to_dict(), rebuild=True)
+
+        assert rebuilt._metadata == event._metadata
+        assert rebuilt._metadata.headers.id == event._metadata.headers.id
+        assert rebuilt.to_dict() == event.to_dict()
+
+    def test_a_metadata_object_is_taken_as_it_is(self):
+        event = Account.open("Ann")._events[-1]
+        data = {**event.to_dict(), "_metadata": event._metadata}
+
+        assert (
+            AccountOpened.from_dict(data, rebuild=True)._metadata.headers
+            == event._metadata.headers
+        )
+
+    def test_the_input_stays_unchanged_after_a_success(self):
+        data = _order().to_dict()
+        before = copy.deepcopy(data)
+
+        Order.from_dict(data, rebuild=True)
+
+        assert data == before
+
+    def test_the_input_stays_unchanged_after_a_failure(self):
+        data = _order().to_dict()
+        data["items"][0]["sku"] = "TOO-LONG"
+        del data["placed_at"]
+        before = copy.deepcopy(data)
+
+        with pytest.raises(ValidationError):
+            Order.from_dict(data, rebuild=True)
+
+        assert data == before
+
+    def test_a_cached_projection_equals_the_added_one(self, test_domain):
+        cache = test_domain.cache_for(OrderSummary)
+        summary = OrderSummary(
+            order_id="ord-1",
+            total=40,
+            address=Address(street="1 Main St", geo=Geo(lat=1.5)),
+        )
+        summary.rank = 7
+
+        cache.add(summary)
+        cached = cache.get(cache.key_for(OrderSummary, "ord-1"))
+
+        assert cached.to_dict() == summary.to_dict()
+        assert cached.rank == 7
+        assert cached.address == summary.address
+
+
+@pytest.fixture
+def clock_jump(test_domain):
+    """Move the domain clock far past the stored times."""
+    test_domain.clock = FrozenClock(LATER)
+
+
+class TestKeys:
+    @pytest.mark.parametrize("key", ["_owner", "_root", "_expected_version"])
+    def test_an_aggregate_refuses_other_underscore_keys(self, key):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({**_order().to_dict(), key: 1}, rebuild=True)
+
+        assert list(exc.value.messages) == [key]
+
+    def test_an_event_refuses_an_expected_version(self):
+        event = Account.open("Ann")._events[-1]
+
+        with pytest.raises(ValidationError) as exc:
+            AccountOpened.from_dict(
+                {**event.to_dict(), "_expected_version": 1}, rebuild=True
+            )
+
+        assert list(exc.value.messages) == ["_expected_version"]
+
+    def test_a_child_entity_refuses_a_version(self):
+        with pytest.raises(ValidationError) as exc:
+            LineItem.from_dict({"id": "i-1", "sku": "A", "_version": 1}, rebuild=True)
+
+        assert list(exc.value.messages) == ["_version"]
+
+    @pytest.mark.parametrize("version", ["3", 3.0, True])
+    def test_a_version_that_is_not_an_int_is_refused(self, version):
+        data = {**_order().to_dict(), "_version": version}
+
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict(data, rebuild=True)
+
+        assert exc.value.messages == {"_version": ["Input should be of type int"]}
+
+    def test_create_mode_refuses_every_stored_key(self):
+        order = {"name": "Ann", "status": "PLACED", "_version": 3}
+        event = Account.open("Ann")._events[-1].to_dict()
+
+        with pytest.raises(ValidationError) as order_error:
+            Order.from_dict(order)
+        with pytest.raises(ValidationError) as event_error:
+            AccountOpened.from_dict(event)
+
+        assert set(order_error.value.messages) == {"status", "_version"}
+        assert list(event_error.value.messages) == ["_metadata"]
+
+    @pytest.mark.parametrize(
+        "element",
+        [
+            Order,
+            LineItem,
+            Address,
+            AccountOpened,
+            OpenAccount,
+            OrderSummary,
+            OrderById,
+            Shipping,
+        ],
+        ids=lambda element: element.__name__,
+    )
+    def test_rebuild_is_keyword_only(self, element):
+        with pytest.raises(TypeError, match="positional argument"):
+            element.from_dict({}, True)
+
+        rebuild = inspect.signature(element.from_dict).parameters["rebuild"]
+        assert rebuild.kind is inspect.Parameter.KEYWORD_ONLY
+        assert rebuild.default is False
+
+
+class TestAbsentFields:
+    def test_a_constant_and_a_factory_default_are_filled(self):
+        data = _order().to_dict()
+        del data["retries"], data["tags"]
+
+        order = Order.from_dict(data, rebuild=True)
+
+        assert order.retries == 3
+        assert order.tags == []
+
+    def test_the_identifier_is_required(self):
+        data = _order().to_dict()
+        del data["id"]
+
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict(data, rebuild=True)
+
+        assert exc.value.messages == {"id": ["is required"]}
+
+    def test_the_identifier_of_a_child_is_required(self):
+        data = _order().to_dict()
+        del data["items"][0]["id"]
+
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict(data, rebuild=True)
+
+        assert exc.value.messages == {"id": ["is required"]}
+
+    @pytest.mark.parametrize("name", ["placed_at", "updated_at"])
+    def test_a_time_field_is_required(self, name):
+        data = _order().to_dict()
+        del data[name]
+
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict(data, rebuild=True)
+
+        assert exc.value.messages == {name: ["is required"]}
+
+    def test_a_time_field_of_an_event_sourced_aggregate_stays_unset(self):
+        account = Account.from_dict({"id": "acc-1", "holder": "Ann"}, rebuild=True)
+
+        assert account.to_dict()["opened_at"] is None
+
+    def test_a_required_auto_field_is_required_and_an_optional_one_is_none(self):
+        data = Ticket(title="t").to_dict()
+        del data["serial"], data["legacy"]
+
+        with pytest.raises(ValidationError) as exc:
+            Ticket.from_dict(data, rebuild=True)
+        ticket = Ticket.from_dict({**data, "serial": "S-1"}, rebuild=True)
+
+        assert exc.value.messages == {"serial": ["is required"]}
+        assert ticket.serial == "S-1"
+        assert ticket.legacy is None
+
+    def test_one_error_holds_the_failures_of_the_whole_tree(self):
+        data = _order().to_dict()
+        del data["placed_at"]
+        data["_owner"] = "x"
+        data["name"] = "n" * 21
+        data["items"][0]["sku"] = "TOO-LONG"
+
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict(data, rebuild=True)
+
+        assert set(exc.value.messages) == {"placed_at", "_owner", "name", "sku"}
+
+
+class TestNoIdentityIsGenerated:
+    def test_a_repository_load_calls_no_identity_function(self, test_domain, id_calls):
+        order = _order()
+        repo = test_domain.repository_for(Order)
+        repo.add(order)
+        before = len(id_calls)
+        assert before > 0
+
+        loaded = repo.get(order.id)
+
+        assert loaded.id == order.id
+        assert loaded.items[0].id == order.items[0].id
+        assert len(id_calls) == before
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"title": "t", "serial": "S-1"},
+            {"id": "t-1", "title": "t"},
+            {"id": "t-1", "serial": "S-1"},
+            {"title": "t", "serial": "S-1", "_owner": "x"},
+        ],
+        ids=["no-identifier", "no-auto", "no-title", "refused-key"],
+    )
+    def test_a_failing_build_calls_no_identity_function(self, id_calls, data):
+        with pytest.raises(ValidationError):
+            Ticket.from_dict(data, rebuild=True)
+
+        assert id_calls == []
+
+
+class TestInvariants:
+    def test_a_load_runs_no_pre_invariant(self, test_domain):
+        repo = test_domain.repository_for(Invoice)
+        repo.add(Invoice(id="inv-1"))
+        _tamper(test_domain, Invoice, "inv-1", amount=-1)
+        RUNS.clear()
+
+        invoice = repo.get("inv-1")
+
+        assert invoice.amount == -1
+        assert RUNS == []
+
+    def test_a_broken_post_invariant_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Invoice.from_dict({"id": "inv-1", "amount": 101}, rebuild=True)
+
+        assert exc.value.messages == {"amount": ["is over the limit"]}
+
+
+def _tamper(domain, element, identifier, **values):
+    """Write ``values`` over a row of the memory store."""
+    schema = domain.repository_for(element)._dao.schema_name
+    provider_adapter(domain)._databases[schema][identifier].update(values)
+
+
+class TestReplace:
+    def test_a_dict_for_an_embedded_value_object_gets_the_clock_time(self):
+        branch = Branch(name="A", visit=Visit(label="first", seen_at=T2))
+
+        copied = branch.replace(visit={"label": "second"})
+
+        assert copied.visit.label == "second"
+        assert copied.visit.seen_at == T1
+
+    def test_a_retained_embedded_value_object_keeps_its_time(self, test_domain):
+        branch = Branch(name="A", visit=Visit(label="first"))
+        test_domain.clock = FrozenClock(LATER)
+
+        assert branch.replace(name="B").visit.seen_at == T1
+
+    def test_one_error_holds_a_nested_and_an_outer_failure(self):
+        branch = Branch(name="A", visit=Visit(label="first"))
+
+        with pytest.raises(ValidationError) as exc:
+            branch.replace(name="TOO-LONG", visit={"label": None})
+
+        assert set(exc.value.messages) == {"name", "visit.label"}
+
+
+class TestLiveMessages:
+    def test_raise_sets_the_expected_version_and_new_metadata(self):
+        account = Account.open("Ann")
+        account.rename("Bob")
+        first, second = account._events
+
+        assert second._expected_version == first._expected_version + 1
+        assert second._metadata.headers.id != first._metadata.headers.id
+
+    def test_an_enriched_command_reaches_the_handler(self, test_domain):
+        test_domain.register_command_enricher(lambda command: {"tenant": "t-1"})
+
+        test_domain.process(OpenAccount(account_id="acc-1", holder="Ann"))
+
+        assert len(received) == 1
+        assert received[0]._metadata.extensions["tenant"] == "t-1"
+
+    def test_given_seeds_the_second_event_after_the_first(self, test_domain):
+        opened = AccountOpened(account_id="acc-1", holder="Ann")
+        renamed = AccountRenamed(account_id="acc-1", holder="Bob")
+
+        given(Account, opened, renamed).process(
+            OpenAccount(account_id="acc-1", holder="Ann")
+        )
+
+        seeded = test_domain.event_store.read("test::account-acc-1")
+        assert [message.data["holder"] for message in seeded] == ["Ann", "Bob"]
+        assert seeded[1].metadata.domain.expected_version == 0
+        assert seeded[1].metadata.headers.id == "test::account-acc-1-2"
+
+
+class TestFactEvents:
+    def test_a_fact_event_raised_in_a_handler_carries_the_lineage(self, test_domain):
+        account = Account.open("Ann")
+        account.raise_(ParcelRequested(label="Box"))
+
+        test_domain.repository_for(Account).add(account)
+
+        messages = test_domain.event_store.read("$all")
+        [cause] = [m for m in messages if "ParcelRequested" in m.metadata.headers.type]
+        facts = [m for m in messages if "ParcelFactEvent" in m.metadata.headers.type]
+        assert len(facts) == 1
+        assert facts[0].data["label"] == "Box"
+        assert facts[0].data["route"] == "ROAD"
+        assert facts[0].metadata.domain.correlation_id == (
+            cause.metadata.domain.correlation_id
+        )
+        assert facts[0].metadata.domain.causation_id == cause.metadata.headers.id
+
+
+class TestCustomContainers:
+    def test_replace_keeps_a_value_of_a_dict_subclass(self):
+        product = Product(name="A", attributes=Attributes(size=1))
+
+        copied = product.replace(name="B")
+
+        assert copied.name == "B"
+        assert type(copied.attributes) is Attributes
+        assert copied.attributes == {"size": 1}

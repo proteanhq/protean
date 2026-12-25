@@ -16,7 +16,6 @@ from protean import (
     ValueObject,
     invariant,
 )
-from protean.core.value_object import _replace_exemptions
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Identifier, field
 from protean.fields import ValueObject as ValueObjectField
@@ -286,7 +285,7 @@ class TestOtherElements:
 
 
 def _kept(cls, **values):
-    return lambda: cls._rebuild_from_values(**values, ref="KEPT")
+    return lambda: cls.from_dict({**values, "ref": "KEPT"}, rebuild=True)
 
 
 # Each row is one cell of the input space of ``replace()``: the kind of value
@@ -308,8 +307,8 @@ REPLACE_CASES = [
     ("embedded-dict", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": {"lat": 2.0}}, {"geo.lat": 2.0, "geo.ref": "REF-1"}),
     ("embedded-dict-init-false", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": {"lat": 2.0, "ref": "FORGED"}}, (TypeError, "Geo() got field `ref`, which has `init=False`")),
     ("embedded-dict-bad-value", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": {"lat": "north"}}, (ValidationError, "geo.lat")),
-    ("embedded-retained", lambda: Site(city="Pune", geo=Geo._rebuild_from_values(lat=1.0, ref="KEPT")), {"city": "Mumbai"}, {"city": "Mumbai", "geo.ref": "KEPT"}),
-    ("embedded-instance", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": Geo._rebuild_from_values(lat=2.0, ref="GIVEN")}, {"geo.lat": 2.0, "geo.ref": "GIVEN"}),
+    ("embedded-retained", lambda: Site(city="Pune", geo=Geo.from_dict({"lat": 1.0, "ref": "KEPT"}, rebuild=True)), {"city": "Mumbai"}, {"city": "Mumbai", "geo.ref": "KEPT"}),
+    ("embedded-instance", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": Geo.from_dict({"lat": 2.0, "ref": "GIVEN"}, rebuild=True)}, {"geo.lat": 2.0, "geo.ref": "GIVEN"}),
     ("initializer-replaces-embedded", _kept(Pin, city="Pune", geo=Geo(lat=1.4)), {"city": "Mumbai"}, {"city": "Mumbai", "geo.lat": 1.0, "ref": "KEPT"}),
     ("initializer-replaces-embedded-init-false", _kept(Pin, city="Pune", geo=Geo(lat=1.4)), {"ref": "x"}, (TypeError, "Pin() got field `ref`")),
     ("initializer-builds-own-class", _kept(Probe, name="a"), {"name": "b"}, {"name": "b", "ref": "KEPT"}),
@@ -346,7 +345,6 @@ def test_replace(build, kwargs, expected, inside_rebuild):
             assert {path: _attr(replaced, path) for path in expected} == expected
 
     assert original.to_dict() == before
-    assert _replace_exemptions == {}
     if "ref" in fields(type(original)):
         with pytest.raises(TypeError):
             type(original)(ref="x")
@@ -354,17 +352,21 @@ def test_replace(build, kwargs, expected, inside_rebuild):
 
 class TestRebuildFlag:
     def test_the_rebuild_method_accepts_the_field(self):
-        order = Basket._rebuild_from_values(status=OrderStatus.PLACED)
+        order = Basket.from_dict(
+            {"id": "b-1", "status": OrderStatus.PLACED}, rebuild=True
+        )
 
         assert order.status == OrderStatus.PLACED
 
     def test_the_query_rebuild_method_accepts_the_field(self):
-        query = OrderById._rebuild_from_values(order_id="o-1", ref="STORED")
+        query = OrderById.from_dict({"order_id": "o-1", "ref": "STORED"}, rebuild=True)
 
         assert query.ref == "STORED"
 
     def test_the_process_manager_rebuild_method_accepts_the_field(self):
-        manager = Fulfilment._rebuild_from_values(order_id="o-1", ref="STORED")
+        manager = Fulfilment.from_dict(
+            {"order_id": "o-1", "ref": "STORED"}, rebuild=True
+        )
 
         assert manager.ref == "STORED"
 
@@ -374,7 +376,7 @@ class TestRebuildFlag:
         assert event.ref == "STORED"
 
     def test_the_flag_is_off_after_a_rebuild_returns(self):
-        Basket._rebuild_from_values(status=OrderStatus.PLACED)
+        Basket.from_dict({"id": "b-1", "status": OrderStatus.PLACED}, rebuild=True)
 
         assert is_rebuilding() is False
         with pytest.raises(TypeError):
@@ -382,7 +384,7 @@ class TestRebuildFlag:
 
     def test_the_flag_is_off_after_a_rebuild_raises(self):
         with pytest.raises(ValidationError):
-            Basket._rebuild_from_values(status="NOT-A-STATUS")
+            Basket.from_dict({"id": "b-1", "status": "NOT-A-STATUS"}, rebuild=True)
 
         assert is_rebuilding() is False
         with pytest.raises(TypeError):
@@ -390,7 +392,7 @@ class TestRebuildFlag:
 
     def test_a_nested_rebuild_keeps_the_outer_flag(self):
         with rebuilding():
-            Basket._rebuild_from_values(status=OrderStatus.PLACED)
+            Basket.from_dict({"id": "b-1", "status": OrderStatus.PLACED}, rebuild=True)
 
             assert is_rebuilding() is True
             assert Basket(status=OrderStatus.PLACED).status == OrderStatus.PLACED

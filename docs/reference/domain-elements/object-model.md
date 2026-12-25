@@ -47,8 +47,10 @@ event, projection or process manager raises `NotSupportedError`.
 
 ## `from_dict`
 
-Every element kind that declares fields has a `from_dict(data)` class method.
-The method builds a new instance from a plain dict in create mode.
+Every element kind that declares fields has a `from_dict(data, *, rebuild=False)`
+class method. The method builds a new instance from a plain dict in create mode.
+With `rebuild=True`, it builds an instance from stored values in
+[rebuild mode](#rebuild-mode).
 
 ```python
 # fragment
@@ -144,14 +146,65 @@ invariant error keeps the key that the invariant raises.
   `_version` or `_metadata`, raises `ValidationError` keyed by that key, with
   the message `is an internal key, and from_dict does not take it`. The rule
   holds in nested dicts too. An event or command dict from `to_dict()` carries
-  `_metadata`, so `from_dict` refuses it.
-- **`init=False` fields:** A key that names a field declared `init=False`
-  raises `ValidationError` keyed by the field, with the message
+  `_metadata`, so create mode refuses it. Rebuild mode takes the `_version` of
+  an aggregate and the `_metadata` of an event or command, and refuses every
+  other underscore key.
+- **`init=False` fields:** In create mode, a key that names a field declared
+  `init=False` raises `ValidationError` keyed by the field, with the message
   ``is an `init=False` field, and from_dict does not take it``. The constructor
-  raises `TypeError` for the same key.
+  raises `TypeError` for the same key. Rebuild mode takes the key.
 - **Input that is not a dict:** A list, a string or `None` raises `TypeError`
   that names the class and the type, for example
   `Order.from_dict() takes a dict, but received list.`
+
+### Rebuild mode
+
+`from_dict(data, rebuild=True)` is the inverse of `to_dict()`. Protean builds
+each aggregate, entity and projection that a repository loads in this mode:
+
+```python
+# fragment
+data = order.to_dict()
+copy = Order.from_dict(data, rebuild=True)
+
+assert copy.to_dict() == data
+```
+
+Rebuild mode takes every value as stored, `init=False` fields included. It
+builds each nested dict in rebuild mode too. Every field check runs, and the
+`post` invariants run as in create mode. No `pre` invariant runs.
+
+`to_dict()` leaves out the link from a child entity to its parent. When the
+child declares that link as a `Reference` with `required=True`, building the
+aggregate from its `to_dict()` raises `ValidationError` keyed by the
+`Reference` field. A repository load reads the link from the child's row.
+
+Rebuild mode generates no identity and reads no clock. The kind of field
+decides what an absent key does:
+
+| Absent key | Result |
+| --- | --- |
+| Identifier | `ValidationError` keyed by the field |
+| Time field, declared with `timestamp()` | `ValidationError` keyed by the field |
+| Time field of an event-sourced aggregate or its entity | The field stays unset, because an event sets it |
+| Field declared with `auto()` | `ValidationError` keyed by the field |
+| Field declared with `Auto()` | `None` |
+| Field with a default or a `default_factory` | The default |
+| Any other required field | `ValidationError` keyed by the field |
+
+```python
+# fragment
+class Order(Aggregate):
+    customer: str
+    placed_at: datetime.datetime = timestamp(on="create")
+
+
+Order.from_dict({"customer": "Jane"}, rebuild=True)
+```
+
+```shell
+ValidationError: {'id': ['is required'], 'placed_at': ['is required']}
+```
 
 ## Reflection
 

@@ -335,7 +335,7 @@ class Cache:
         """
         projection_cls = self._projection_cls(key)
         value = self._adapter.get(key)
-        return None if value is None else projection_cls._rebuild_from_values(**value)
+        return None if value is None else projection_cls.from_dict(value, rebuild=True)
 
     def _get_all(self, key_pattern: str) -> "list[BaseProjection]":
         """Return the projections matching `key_pattern`, in ascending key order.
@@ -364,7 +364,7 @@ class Cache:
         keys = self._capped(port.keys_matching(key_pattern), key_pattern)
         # A key can expire between the scan and this read, so skip a `None`.
         return [
-            projection_cls._rebuild_from_values(**value)
+            projection_cls.from_dict(value, rebuild=True)
             for key in keys
             if (value := port.get(key)) is not None
         ]

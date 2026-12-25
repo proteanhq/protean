@@ -27,7 +27,6 @@ from protean.fields.spec import (
     adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
-    rebuilding,
     refuse_frozen,
     refuse_init_false,
     refuse_save_time_role,
@@ -259,37 +258,36 @@ class BaseQuery(
         object.__setattr__(self, "_initialized", True)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Build an instance from ``data`` through the constructor, in create mode.
+    def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
+        """Build an instance from ``data`` through the constructor.
 
         Every field check and default fill runs as in the constructor. Each
         dict on a value object field, or in a list, set or dict of value
         objects, is built through its class's ``from_dict``. ``data`` and the
         dicts inside it stay unchanged.
 
+        Rebuild mode keeps every stored value, ``init=False`` fields included.
+        It generates no identity and reads no clock, so it raises when the
+        identifier, a time field or a required ``auto`` field is absent. Any other
+        absent field takes its default.
+
         Args:
             data: The field values, keyed by field name.
+            rebuild: Whether ``data`` holds stored values, as ``to_dict()``
+                returns them.
 
         Returns:
             The new instance.
 
         Raises:
             TypeError: ``data`` is not a dict.
-            ValidationError: A key starts with an underscore or names an
-                ``init=False`` field, or a value fails a check. One error holds
+            ValidationError: A value fails a check. Create mode also refuses a
+                key that starts with an underscore or names an ``init=False``
+                field. Rebuild mode refuses every underscore key
+                and an absent value that it does not generate. One error holds
                 the failures of the whole tree.
         """
-        return build_from_dict(cls, data)
-
-    @classmethod
-    def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from framework-held values, ``init=False`` fields included.
-
-        Every element built during the call, such as an embedded value object,
-        takes its ``init=False`` fields too.
-        """
-        with rebuilding():
-            return cls(**values)
+        return build_from_dict(cls, data, rebuild=rebuild)
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:

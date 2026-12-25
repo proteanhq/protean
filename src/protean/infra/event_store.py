@@ -148,7 +148,7 @@ def _rebuild_snapshot(
         raise ValidationError(
             {name: ["has no value in the snapshot"] for name in unset}
         )
-    return part_of._rebuild_from_values(**data)
+    return part_of.from_dict(dict(data), rebuild=True)
 
 
 def _apply_after_snapshot(

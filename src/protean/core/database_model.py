@@ -230,7 +230,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
             item_dict[field_name] = value_object_from_columns(field_obj, read)
         return cast(
             "BaseEntity | BaseProjection",
-            cls.meta_.part_of._rebuild_from_values(**item_dict),
+            cls.meta_.part_of.from_dict(item_dict, rebuild=True),
         )
 
     @classmethod

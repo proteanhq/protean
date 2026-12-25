@@ -1,9 +1,11 @@
-"""Create mode of ``from_dict``, shared by every element kind that declares fields."""
+"""The builder behind ``from_dict``, shared by every element kind that declares fields."""
 
 import typing
-from collections.abc import Mapping
+from collections.abc import Collection, Iterator, Mapping
 from enum import Enum
 from typing import Any, NamedTuple, Protocol, TypeGuard, cast
+
+from pydantic_core import PydanticUndefined
 
 from protean.exceptions import ValidationError
 from protean.fields.association import HasMany, HasOne
@@ -11,8 +13,17 @@ from protean.fields.base import flatten_field_messages, merge_field_messages
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField, _sole_member
+from protean.fields.spec import (
+    _UNSET,
+    FieldSpec,
+    drop_unset_time_roles,
+    field_text,
+    fill_time_roles,
+    rebuilding,
+    time_role_fields,
+)
 from protean.utils import DomainObjects, _ensure_from_dict_input
-from protean.utils.reflection import _FIELDS
+from protean.utils.reflection import _FIELDS, _in_event_sourced_cluster
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
 INIT_FALSE_KEY_MESSAGE = "is an `init=False` field, and from_dict does not take it"
@@ -23,7 +34,7 @@ _PROBE_KEY = "from_dict probe"
 
 class _Buildable(Protocol):
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Any: ...
+    def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Any: ...
 
 
 class _Shape(Enum):
@@ -48,33 +59,73 @@ class _Nested(NamedTuple):
     prefixed: bool
 
 
-def build_from_dict[T](cls: type[T], data: object) -> T:
-    """Build ``cls`` from ``data`` through its constructor, in create mode.
+def build_from_dict[T](
+    cls: type[T],
+    data: object,
+    *,
+    rebuild: bool = False,
+    new_keys: Collection[str] | None = None,
+) -> T:
+    """Build ``cls`` from ``data`` through its constructor.
+
+    Create mode refuses underscore and ``init=False`` keys, and the constructor
+    fills what ``data`` leaves out. Rebuild mode takes the stored values as they
+    are, with the underscore keys that ``to_dict()`` of ``cls`` writes. It
+    generates no identity and reads no clock.
+
+    ``new_keys`` names the keys whose values are new input inside a rebuild of a
+    value object. The constructor builds a dict in them in create mode.
 
     Raises:
-        TypeError: ``data`` is not a dict.
-        ValidationError: A key is refused, a nested object fails to build, or
-            the constructor raises. One error holds every refused key and
+        TypeError: ``data`` is not a dict, or a value under ``new_keys`` sets an
+            ``init=False`` field.
+        ValidationError: A key is refused, a nested object fails to build, a
+            value that rebuild mode does not generate is absent, or the
+            constructor raises. One error holds every refused key and
             every failed field check. The outer class runs no ``post``
             invariant once a key or a nested build has failed.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
-    values = _copy_tree(data)
+    new = new_keys or ()
+    values = {
+        key: value if key in new else _copy_tree(value, exact=rebuild)
+        for key, value in data.items()
+    }
 
     errors: dict[str, list[str]] = {}
     codes: list[str] = []
-    _refuse_keys(cls, values, errors)
-    failed = _build_nested_values(cls, values, errors, codes)
+    _refuse_keys(cls, values, errors, rebuild)
+    failed = _build_nested_values(cls, values, errors, codes, rebuild, new)
+    if rebuild:
+        failed |= _refuse_stored_key_values(cls, values, errors)
+        failed |= _settle_absent_fields(cls, values, errors, failed)
+        if "_metadata" in _stored_keys(cls):
+            # The message keeps the lineage and store positions of its metadata.
+            values["_rebuild"] = True
+    only = cls if new_keys is not None else None
     if not errors:
-        return cls(**values)
+        with rebuilding(rebuild, only=only):
+            return cls(**values)
 
+    if rebuild:
+        # Pydantic calls the default factory of an absent field even when
+        # another field fails, and that factory can generate an identity.
+        fields = getattr(cls, _FIELDS, {})
+        values.update(
+            {
+                name: None
+                for name in failed
+                if isinstance(fields.get(name), ResolvedField)
+            }
+        )
     # The probe key makes the constructor stop at the field checks, as it stops
     # on a bad value. It then reports the root errors and builds nothing.
     # An input key of the same name keeps its own error.
     probe = set() if _PROBE_KEY in values else {_PROBE_KEY}
     try:
-        cls(**{**values, _PROBE_KEY: None})
+        with rebuilding(rebuild, only=only):
+            cls(**{**values, _PROBE_KEY: None})
     except ValidationError as err:
         _merge_root_error(errors, codes, err, failed | probe)
     # Items of one list that fail the same check give the same message once.
@@ -84,24 +135,41 @@ def build_from_dict[T](cls: type[T], data: object) -> T:
     )
 
 
-def _copy_tree(value: Any) -> Any:
-    """Return ``value`` with every dict and list in it copied, and other values kept."""
-    if isinstance(value, dict):
-        return {key: _copy_tree(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_copy_tree(item) for item in value]
+def _copy_tree(value: Any, *, exact: bool) -> Any:
+    """Return ``value`` with every dict and list in it copied, and other values kept.
+
+    With ``exact``, an instance of a ``dict`` or ``list`` subclass is kept too,
+    because a rebuild can pass the live value of a custom field type.
+    """
+    if type(value) is dict or (not exact and isinstance(value, dict)):
+        return {key: _copy_tree(item, exact=exact) for key, item in value.items()}
+    if type(value) is list or (not exact and isinstance(value, list)):
+        return [_copy_tree(item, exact=exact) for item in value]
     return value
 
 
+def _stored_keys(cls: type) -> Mapping[str, type]:
+    """Return the underscore keys that ``to_dict()`` of ``cls`` writes, with the type of each value."""
+    keys: Mapping[str, type] = getattr(cls, "_rebuild_keys", {})
+    return keys
+
+
 def _refuse_keys(
-    cls: type, values: dict[str, Any], errors: dict[str, list[str]]
+    cls: type, values: dict[str, Any], errors: dict[str, list[str]], rebuild: bool
 ) -> None:
-    """Remove each underscore key and ``init=False`` key from ``values`` and add its error."""
+    """Remove each key that ``from_dict`` does not take from ``values`` and add its error.
+
+    Create mode refuses every underscore key and ``init=False`` key. Rebuild
+    mode refuses the underscore keys that are not stored keys of ``cls``.
+    """
     specs: Mapping[str, Any] = getattr(cls, "__protean_field_meta__", {})
+    stored = _stored_keys(cls) if rebuild else {}
     for key in list(values):
         if isinstance(key, str) and key.startswith("_"):
+            if key in stored:
+                continue
             message = UNDERSCORE_KEY_MESSAGE
-        elif (spec := specs.get(key)) is not None and not spec.init:
+        elif not rebuild and (spec := specs.get(key)) is not None and not spec.init:
             message = INIT_FALSE_KEY_MESSAGE
         else:
             continue
@@ -109,24 +177,149 @@ def _refuse_keys(
         errors.setdefault(key, []).append(message)
 
 
+def _refuse_stored_key_values(
+    cls: type, values: dict[str, Any], errors: dict[str, list[str]]
+) -> set[str]:
+    """Remove each stored underscore key that holds a value of the wrong type and add its error.
+
+    ``None`` counts as absent. Returns the names of the removed keys.
+    """
+    failed: set[str] = set()
+    for key, held in _stored_keys(cls).items():
+        value = values.get(key)
+        # ``bool`` is a subclass of ``int``.
+        if value is None or (isinstance(value, held) and not isinstance(value, bool)):
+            continue
+        del values[key]
+        failed.add(key)
+        errors.setdefault(key, []).append(f"Input should be of type {held.__name__}")
+    return failed
+
+
+def _settle_absent_fields(
+    cls: type, values: dict[str, Any], errors: dict[str, list[str]], failed: set[str]
+) -> set[str]:
+    """Add an error for each absent field whose value the constructor would generate.
+
+    The fields are the identifier, a time field and an ``auto`` field. An absent
+    ``auto`` field that accepts ``None`` gets ``None``. The constructor fills any
+    other absent field from its default. Returns the names of the fields with an
+    error.
+    """
+    if _events_set_times(cls):
+        # ``to_dict()`` writes ``None`` for a time field that no event has set yet.
+        drop_unset_time_roles(cls, values)
+        time_fields = []
+    else:
+        time_fields = time_role_fields(cls)
+    identity_fields = _generated_identity_fields(cls)
+    missing: set[str] = set()
+    for name in dict.fromkeys([*identity_fields, *time_fields]):
+        if name in values or name in failed:
+            continue
+        field = identity_fields.get(name)
+        if field is not None and not field.identifier and _accepts_none(field):
+            values[name] = None
+            continue
+        missing.add(name)
+        errors.setdefault(name, []).append(
+            field_text(cls, name, "required") or "is required"
+        )
+    return missing
+
+
+def _generated_identity_fields(cls: type) -> dict[str, ResolvedField]:
+    """Return the identifier of ``cls`` and its ``auto`` fields that have no default of their own."""
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    return {
+        name: field
+        for name, field in getattr(cls, _FIELDS, {}).items()
+        if isinstance(field, ResolvedField)
+        and (field.identifier or _is_auto_field(specs.get(name)))
+    }
+
+
+def _is_auto_field(spec: FieldSpec | None) -> bool:
+    return (
+        spec is not None
+        and spec.field_kind == "auto"
+        and spec.default is _UNSET
+        and spec.default_factory is None
+    )
+
+
+def _accepts_none(field: ResolvedField) -> bool:
+    return type(None) in typing.get_args(field._python_type)
+
+
+def _events_set_times(cls: type) -> bool:
+    """Return whether ``cls`` is an event-sourced aggregate or its entity, whose time fields an event sets."""
+    return getattr(cls, "element_type", None) in (
+        DomainObjects.AGGREGATE,
+        DomainObjects.ENTITY,
+    ) and _in_event_sourced_cluster(cls)
+
+
+def fill_generated_values(cls: type, data: dict[str, Any]) -> None:
+    """Set each generated value of a new ``cls`` that ``data``, or a nested dict in it, leaves out.
+
+    These are the identifier, the ``auto`` fields and the time fields. The time
+    fields of an event-sourced aggregate and its entities stay unset. Rebuild
+    mode generates none of these values.
+    """
+    for name, value in data.items():
+        nested = _nested_target(cls, name)
+        if nested is not None:
+            for item in _nested_dicts(nested, value):
+                fill_generated_values(nested.target, item)
+    for name, field in _generated_identity_fields(cls).items():
+        if name in data:
+            continue
+        value = field._field_info.get_default(
+            call_default_factory=True, validated_data=data
+        )
+        if value is not PydanticUndefined:
+            data[name] = value
+    if not _events_set_times(cls):
+        fill_time_roles(cls, data)
+
+
+def _nested_dicts(nested: _Nested, value: Any) -> Iterator[dict[str, Any]]:
+    """Yield each dict in ``value`` that ``_build_value`` builds an object from."""
+    items: Collection[Any] = [value]
+    if nested.shape in (_Shape.LIST, _Shape.CHILDREN) and isinstance(value, list):
+        items = value
+    elif nested.shape is _Shape.MAPPING:
+        items = value.values() if isinstance(value, dict) else ()
+    for item in items:
+        if isinstance(item, dict):
+            yield item
+
+
 def _build_nested_values(
     cls: type,
     values: dict[str, Any],
     errors: dict[str, list[str]],
     codes: list[str],
+    rebuild: bool,
+    skipped: Collection[str],
 ) -> set[str]:
     """Replace each nested dict in ``values`` with the object its class builds from it.
+
+    The keys in ``skipped`` keep their values.
 
     A field with a failed nested build leaves ``values``, and its errors go into
     ``errors`` and ``codes``. Returns the names of those fields.
     """
     failed: set[str] = set()
     for name in list(values):
+        if name in skipped:
+            continue
         nested = _nested_target(cls, name)
         if nested is None:
             continue
         failures: list[ValidationError] = []
-        built = _build_value(nested, values[name], failures)
+        built = _build_value(nested, values[name], failures, rebuild)
         if not failures:
             values[name] = built
             continue
@@ -137,25 +330,29 @@ def _build_nested_values(
     return failed
 
 
-def _build_value(nested: _Nested, value: Any, failures: list[ValidationError]) -> Any:
+def _build_value(
+    nested: _Nested, value: Any, failures: list[ValidationError], rebuild: bool
+) -> Any:
     """Return ``value`` with each nested dict built, adding each build's error to ``failures``."""
     if nested.shape in (_Shape.LIST, _Shape.CHILDREN) and isinstance(value, list):
-        return [_build_item(nested.target, item, failures) for item in value]
+        return [_build_item(nested.target, item, failures, rebuild) for item in value]
     if nested.shape is _Shape.MAPPING and isinstance(value, dict):
         return {
-            key: _build_item(nested.target, item, failures)
+            key: _build_item(nested.target, item, failures, rebuild)
             for key, item in value.items()
         }
     if nested.shape in (_Shape.SINGLE, _Shape.CHILDREN):
-        return _build_item(nested.target, value, failures)
+        return _build_item(nested.target, value, failures, rebuild)
     return value
 
 
-def _build_item(target: type, value: Any, failures: list[ValidationError]) -> Any:
+def _build_item(
+    target: type, value: Any, failures: list[ValidationError], rebuild: bool
+) -> Any:
     if not isinstance(value, dict):
         return value
     try:
-        return cast("type[_Buildable]", target).from_dict(value)
+        return cast("type[_Buildable]", target).from_dict(value, rebuild=rebuild)
     except ValidationError as err:
         failures.append(err)
         return value
@@ -163,6 +360,11 @@ def _build_item(target: type, value: Any, failures: list[ValidationError]) -> An
 
 def _nested_target(cls: type, name: str) -> _Nested | None:
     """Return how field ``name`` of ``cls`` holds nested objects, or ``None`` when it holds none."""
+    stored = _stored_keys(cls).get(name)
+    if stored is not None:
+        # Only the message metadata is an object, and create mode has already
+        # refused its key.
+        return _Nested(stored, _Shape.SINGLE, True) if stored is not int else None
     field = getattr(cls, _FIELDS, {}).get(name)
     if isinstance(field, ValueObject):
         target = field.value_object_cls

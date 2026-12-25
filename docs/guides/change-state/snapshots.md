@@ -34,6 +34,8 @@ When you change an event-sourced aggregate's fields, a snapshot written before
 the change may no longer match the class. When you rename a field, remove one,
 or add a required one, the stored snapshot no longer matches the current
 schema. Protean can then no longer construct the aggregate from that snapshot.
+A snapshot whose values break a field check or a `post` invariant is discarded
+in the same way.
 
 Protean handles this on load. It reads the snapshot first. When the snapshot no
 longer constructs the aggregate, Protean discards the snapshot and rebuilds the

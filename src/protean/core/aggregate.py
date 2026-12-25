@@ -376,6 +376,9 @@ class BaseAggregate(BaseEntity):
         cls._projections = defaultdict(set)
         cls._events_cls_map = {}
 
+    # The underscore keys a stored aggregate holds, which rebuild mode takes back.
+    _rebuild_keys: ClassVar[Mapping[str, type]] = {"_version": int}
+
     _version: int = PrivateAttr(default=-1)
     _next_version: int = PrivateAttr(default=0)
     _event_position: int = PrivateAttr(default=-1)

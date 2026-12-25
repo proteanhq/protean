@@ -5,9 +5,10 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Event
+from protean import Aggregate, Event, invariant
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
 
 
@@ -36,6 +37,12 @@ class User(Aggregate, event_sourced=True):
     name: String(max_length=50, required=True)
     email: String(required=True)
     status: String(choices=UserStatus)
+    retries: int = 3
+
+    @invariant.post
+    def name_is_not_reserved(self):
+        if self.name == "RESERVED":
+            raise ValidationError({"name": ["is reserved"]})
 
     @classmethod
     def register(cls, user_id, name, email):
@@ -55,6 +62,7 @@ class User(Aggregate, event_sourced=True):
         self.name = event.name
         self.email = event.email
         self.status = UserStatus.INACTIVE.value
+        self.retries = 3
 
     @apply
     def activated(self, event: UserActivated):
@@ -283,6 +291,67 @@ class TestStaleSnapshotRecovers:
 
         assert result is None
         assert len(_discard_records(caplog, identifier)) == 1
+
+
+class TestSnapshotThatBreaksAnInvariant:
+    @pytest.mark.eventstore
+    @pytest.mark.parametrize("past_version", [False, True], ids=["latest", "past"])
+    def test_it_is_discarded_and_every_event_is_replayed(
+        self, test_domain, caplog, past_version
+    ):
+        identifier = str(uuid4())
+        store, data = _register_and_snapshot(test_domain, identifier, extra_events=2)
+        _write_stale_snapshot(store, identifier, {**data, "name": "RESERVED"})
+        at_version = data["_version"] if past_version else None
+
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            user = test_domain.event_store.load_aggregate(
+                User, identifier, at_version=at_version
+            )
+
+        assert user.to_dict() == data
+        assert user.name == "John Doe 1"
+        records = _discard_records(caplog, identifier)
+        assert len(records) == 1
+        assert "is reserved" in records[0].reason
+
+
+class TestSnapshotState:
+    @pytest.mark.eventstore
+    def test_the_load_matches_the_state_after_the_last_event(self, test_domain, caplog):
+        identifier = str(uuid4())
+        _, data = _register_and_snapshot(test_domain, identifier)
+        repo = test_domain.repository_for(User)
+        for name in ("Jane", "June"):
+            with UnitOfWork():
+                user = repo.get(identifier)
+                user.change_name(name)
+                repo.add(user)
+        version = data["_version"]
+
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            store = test_domain.event_store
+            latest = store.load_aggregate(User, identifier)
+            past = store.load_aggregate(User, identifier, at_version=version + 1)
+
+        assert latest.to_dict() == {**data, "name": "June", "_version": version + 2}
+        assert past.to_dict() == {**data, "name": "Jane", "_version": version + 1}
+        assert _discard_records(caplog, identifier) == []
+
+    @pytest.mark.eventstore
+    def test_a_field_added_with_a_default_is_filled(self, test_domain, caplog):
+        identifier = str(uuid4())
+        store, data = _register_and_snapshot(test_domain, identifier)
+        older = {key: value for key, value in data.items() if key != "retries"}
+        # Only the snapshot holds this name, so it shows that the load used it.
+        _write_stale_snapshot(store, identifier, {**older, "name": "From Snapshot"})
+
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            user = test_domain.event_store.load_aggregate(User, identifier)
+
+        assert user.retries == 3
+        assert user.name == "From Snapshot"
+        assert _discard_records(caplog, identifier) == []
 
 
 class TestValidSnapshotKeepsFastPath:

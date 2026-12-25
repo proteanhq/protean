@@ -404,6 +404,8 @@ class BaseMessageType(
 
     element_type: ClassVar[str] = ""
     _immutable_message: ClassVar[str] = _MESSAGE_IMMUTABLE
+    # The underscore keys ``to_dict()`` writes, which rebuild mode takes back.
+    _rebuild_keys: ClassVar[Mapping[str, type]] = {"_metadata": Metadata}
 
     if TYPE_CHECKING:
         # ``BaseMessageType.__init_subclass__`` sets this on each subclass. The
@@ -596,31 +598,43 @@ class BaseMessageType(
             cls.__track_id_field()
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Build an instance from ``data`` through the constructor, in create mode.
+    def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
+        """Build an instance from ``data`` through the constructor.
 
         Every field check and default fill runs as in the constructor. Each
         dict on a value object field, or in a list, set or dict of value
         objects, is built through its class's ``from_dict``. ``data`` and the
         dicts inside it stay unchanged.
 
+        Rebuild mode keeps every stored value, ``_metadata`` and ``init=False``
+        fields included. It generates no identity and reads no clock, so it raises when the
+        identifier, a time field or a required ``auto`` field is absent. Any other
+        absent field takes its default.
+
         Args:
             data: The field values, keyed by field name.
+            rebuild: Whether ``data`` holds stored values, as ``to_dict()``
+                returns them.
 
         Returns:
             The new instance.
 
         Raises:
             TypeError: ``data`` is not a dict.
-            ValidationError: A key starts with an underscore or names an
-                ``init=False`` field, or a value fails a check. One error holds
-                the failures of the whole tree.
+            ValidationError: A value fails a check. Create mode also refuses a
+                key that starts with an underscore or names an ``init=False``
+                field. Rebuild mode refuses every underscore key but
+                ``_metadata``, and an absent value that it does not generate. One
+                error holds the failures of the whole tree.
         """
-        return build_from_dict(cls, data)
+        return build_from_dict(cls, data, rebuild=rebuild)
 
     @classmethod
     def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from framework-held values, ``init=False`` fields included.
+        """Build a copy of a live message from its values, ``init=False`` fields included.
+
+        It takes new ``_metadata`` and an ``_expected_version``, which
+        ``from_dict`` refuses.
 
         Every element built during the call, such as an embedded value object,
         takes its ``init=False`` fields too.

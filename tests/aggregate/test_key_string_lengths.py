@@ -578,7 +578,7 @@ class TestGeneratedUuidTextLength:
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
-            Customer._rebuild_from_values(id="a" * 40, age="old")
+            Customer.from_dict({"id": "a" * 40, "age": "old"}, rebuild=True)
 
         assert set(exc.value.messages) == {"age"}
 
@@ -642,7 +642,7 @@ class TestGeneratedUuidTextLength:
         test_domain.register(Customer)
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Customer)
-        repo.add(Customer._rebuild_from_values(id="a" * 40, name="Ada"))
+        repo.add(Customer.from_dict({"id": "a" * 40, "name": "Ada"}, rebuild=True))
 
         assert repo.get("a" * 40).name == "Ada"
 

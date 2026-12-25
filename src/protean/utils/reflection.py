@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from protean.exceptions import IncorrectUsageError
 
@@ -182,3 +182,24 @@ def value_object_fields(
         if isinstance(field_obj, ValueObject)
         or embedded_value_object_cls(field_obj) is not None
     }
+
+
+def _in_event_sourced_cluster(entity_cls: type) -> bool:
+    """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one.
+
+    The check follows ``part_of`` from class to class. The constructor refuses
+    an entity with a time-role field until the chain holds only registered
+    classes.
+    """
+    meta = getattr(entity_cls, "meta_", None)
+    # ``Domain.init()`` sets ``aggregate_cluster``. Before it, the ``part_of``
+    # chain leads to the aggregate when it names classes.
+    element: Any = getattr(meta, "aggregate_cluster", None) or entity_cls
+    seen: set[type] = set()
+    while isinstance(element, type) and element not in seen:
+        seen.add(element)
+        element_meta = getattr(element, "meta_", None)
+        if getattr(element_meta, "is_event_sourced", False):
+            return True
+        element = getattr(element_meta, "part_of", None)
+    return False
