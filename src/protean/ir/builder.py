@@ -1152,7 +1152,8 @@ class IRBuilder:
         self._index: ElementIndex | None = None
         self._view: BehavioralView | None = None
         self._helper_tables: dict[str, dict[str, _HelperNode]] = {}
-        # Each shared type a field uses and its IR entry, by qualified name.
+        # Each shared type a field's entry names, directly or through another
+        # shared type, by qualified name.
         self._shared_aliases: dict[str, typing.TypeAliasType] = {}
         self._shared_types: dict[str, dict[str, Any]] = {}
 
@@ -1231,8 +1232,8 @@ class IRBuilder:
         if value_objects:
             ir["value_objects"] = value_objects
 
-        # The IR holds ``shared_types`` only when a field uses one, so a domain
-        # with no shared type keeps a byte-identical IR and checksum.
+        # The IR holds ``shared_types`` only when a field's entry names one, so
+        # a domain with no such field keeps a byte-identical IR and checksum.
         shared_types = self._build_shared_types(ir["clusters"])
         if shared_types:
             ir["shared_types"] = shared_types
@@ -1410,10 +1411,10 @@ class IRBuilder:
         return entry
 
     def _build_shared_types(self, clusters: dict[str, Any]) -> dict[str, Any]:
-        """Return the shared types the built fields use, by qualified name.
+        """Return the shared types the built fields record, by qualified name.
 
-        ``targets`` lists the aggregates whose identifier is annotated with the
-        shared type itself.
+        ``targets`` lists the aggregates whose identifier names the shared type
+        in ``shared_type``.
         """
         targets: dict[str, list[str]] = {name: [] for name in self._shared_types}
         for agg_fqn, cluster in clusters.items():

@@ -59,7 +59,7 @@
     },
     "shared_types": {
       "type": "object",
-      "description": "Shared types that fields use, keyed by the fully qualified name of the `type` statement (omitted when no field uses one)",
+      "description": "Shared types that fields name in shared_type or content_shared_type, and the shared types those are built from or hold as items, keyed by the fully qualified name of the `type` statement (omitted when no field names one)",
       "minProperties": 1,
       "additionalProperties": {
         "$ref": "#/$defs/shared_type"
@@ -328,7 +328,7 @@
         "description": { "type": "string" },
         "targets": {
           "type": "array",
-          "description": "Fully qualified names, sorted, of the aggregates whose identifier is annotated with this shared type (may be empty)",
+          "description": "Fully qualified names, sorted, of the aggregates whose identifier names this shared type in shared_type (may be empty)",
           "items": { "type": "string", "minLength": 1 }
         }
       },

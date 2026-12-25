@@ -97,7 +97,7 @@ baseline against the current schema to clear it.
 | `diagnostics` | Builder warnings and errors | Informational, IR is valid regardless |
 | `enrichers` | Registered aggregate, command and event enrichers | `Domain.register_*_enricher()` |
 | `upcasters` | Registered upcaster edges, by event class name | the `Upcaster` class statement |
-| `shared_types` | Field types that a `type` statement names, each listed once | The `type` statements that the fields of registered elements use |
+| `shared_types` | Field types that a `type` statement names, each listed once | The `type` statements that the fields of registered elements record |
 | `value_objects` | Value objects that no cluster places | Registered value objects outside every cluster, except abstract and internal ones |
 
 ### Top-Level Metadata
@@ -111,7 +111,7 @@ baseline against the current schema to clear it.
 | `contracts` | object | no | Omitted when no published events |
 | `enrichers` | object | no | Omitted when the domain registers no enrichers |
 | `upcasters` | object | no | Omitted when the domain registers no upcasters |
-| `shared_types` | object | no | Omitted when no field uses a shared type |
+| `shared_types` | object | no | Omitted when no field records a `shared_type` or a `content_shared_type` |
 | `value_objects` | object | no | Omitted when every value object that is neither abstract nor internal has a cluster |
 | `diagnostics` | list | yes | May be empty `[]` |
 
@@ -865,9 +865,10 @@ set to `null`:
 
 A shared type is a field type that a `type` statement names, such as
 `type OrderId = Annotated[str, field(max_length=8)]`. The `shared_types` section
-lists each shared type that a field of a registered element uses. The key is the
-FQN of the shared type: its module, then its name. The section was added in
-v0.5.0.
+lists each shared type that a field of a registered element names in `shared_type`
+or `content_shared_type`, and each shared type that a listed one is built from or
+holds as its item type. The key is the FQN of the shared type: its module, then
+its name. The section was added in v0.5.0.
 
 ```json
 {
@@ -887,7 +888,7 @@ Each entry has these keys:
 | Key | Description |
 |-----|-------------|
 | `name` | The name in the `type` statement |
-| `targets` | Sorted FQNs of the aggregates whose identifier field is annotated with this shared type. The list is empty when there are none. An entity adds no target |
+| `targets` | Sorted FQNs of the aggregates whose identifier field names this shared type in `shared_type`. The list is empty when there are none. An entity adds no target |
 | `type`, `target`, `content_type`, `enum_type` and the other type keys | The keys that a field of the same base type records |
 | `max_length`, `description`, `validators` and the other options | The options that the shared type's own `field()` sets |
 | `shared_type` | FQN of the inner shared type, on a shared type built from another one. The entry then holds only the options of its own `field()` |
@@ -907,7 +908,10 @@ A field annotated with a shared type names it in `shared_type`:
 - The field records `kind`, `shared_type`, the options its own declaration
   writes, and the keys that depend on the declaration: `nullable`, `required`,
   `default`, `auto_generated`, the `max_length` of a generated identifier, and
-  the `min_length` of a required string or collection
+  a `min_length` of 1
+- That `min_length` appears on a string whose annotation has no `| None`, and on a
+  collection with no default, when neither the field nor its shared type declares
+  a `min_length`
 - A field of kind `auto` keeps `"type": "Auto"`
 - A plain assignment (`CustomerId = str`) gives the type no name, so a field
   annotated with it records no `shared_type`
@@ -929,9 +933,13 @@ copy of an IR in which each field carries both. It combines them in this order:
 4. For any other key, the outer value wins.
 
 The function leaves `content_shared_type` as written. To read the options of an
-item, look up that name in `shared_types`. The function raises `ValueError` when
-a field or an entry names a shared type that the section does not hold. Pass each IR once, because a second pass
-repeats the shared validators.
+item, look up that name in `shared_types`. When the entry has a `shared_type`,
+follow that name to the next entry until an entry has none, and combine the
+entries in the order above.
+
+The function raises `ValueError` when a field or an entry names a shared type that
+the section does not hold. Pass each IR once, because a second pass repeats the
+shared validators.
 
 ---
 
