@@ -1063,8 +1063,10 @@ class HasMany(Association):
 # A subclass could override a private name on an association field. The helpers
 # below are module functions for that reason.
 def _precheck_root(instance: Any) -> None:
-    if instance._initialized and instance._root is not None:
-        instance._root._precheck()
+    from protean.core.entity import check_before  # noqa: PLC0415
+
+    if instance._initialized:
+        check_before(instance._root if instance._root is not None else instance)
 
 
 def _postcheck_root(instance: Any) -> None:

@@ -1240,8 +1240,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         """Run an ``add_<name>`` or ``remove_<name>`` call, undoing it on failure.
 
         The association methods run the root's invariant checks themselves. An
-        entity with no root runs its child field checks. When one of them
-        fails, the field's children and pending changes go back to what they
+        entity that has not joined an aggregate runs its child field checks. When
+        one of them fails, the field's children and pending changes go back to what they
         were before the call.
         """
         self._refuse_child_change(name)

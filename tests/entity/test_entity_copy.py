@@ -16,7 +16,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasMany, Identifier, Integer, List, String
+from protean.fields import Boolean, HasMany, Identifier, Integer, List, String
 
 
 class OrderPacked(BaseEvent):
@@ -35,8 +35,14 @@ class Part(Entity):
 class Item(Entity):
     sku = String(max_length=10)
     qty = Integer()
+    sealed = Boolean(default=False)
     tags = List(content_type=String())
     parts = HasMany(Part)
+
+    @invariant.pre
+    def no_change_once_sealed(self):
+        if self.sealed:
+            raise ValidationError({"sealed": ["must not change once sealed"]})
 
     @invariant.post
     def no_banned_tag(self):
@@ -331,6 +337,40 @@ class TestShallowCopy:
         part.code = "recalled"
 
         assert order.items[0].parts[0].code == "recalled"
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda item: item.add_parts(Part(code="q")),
+            lambda item: item.add_parts(item.parts[0]),
+            lambda item: item.remove_parts(item.parts[0]),
+        ],
+        ids=["add", "add-shared", "remove"],
+    )
+    def test_a_pre_invariant_of_the_copy_refuses_an_add_or_remove_call(
+        self, order, source, shallow_copy, change
+    ):
+        source.sealed = True
+        part = source.parts[0]
+        copy_ = shallow_copy(source)
+
+        with pytest.raises(ValidationError) as exc:
+            change(copy_)
+
+        assert exc.value.messages == {"sealed": ["must not change once sealed"]}
+        assert copy_.parts == [part]
+        assert part._root is order
+        assert part._owner is source
+
+    def test_a_copy_of_an_item_that_never_joined_an_order_skips_its_pre_invariants(
+        self, shallow_copy
+    ):
+        copy_ = shallow_copy(Item(sku="s", sealed=True, parts=[Part(code="p")]))
+
+        copy_.add_parts(Part(code="q"))
+        copy_.remove_parts(copy_.parts[0])
+
+        assert [part.code for part in copy_.parts] == ["q"]
 
     def test_the_copy_does_not_take_the_open_checks_state_of_its_source(
         self, source, shallow_copy
