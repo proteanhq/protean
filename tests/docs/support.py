@@ -269,19 +269,21 @@ def initialized(domain: Domain) -> Generator[Domain, None, None]:
     """Initialize an in-memory ``domain`` without traversal and yield it in its context.
 
     Fails before ``init()`` when the config names a provider other than the
-    memory database, the memory event store or the inline broker. The domain is
-    closed on exit, also when ``init()`` raises.
+    memory database, the memory cache, the memory event store or the inline
+    broker. The domain is closed on exit, also when ``init()`` raises.
     """
     try:
         # A real provider left in the config would make init() reach its service.
         config = domain.config
         providers = {
             "databases": {db["provider"] for db in config["databases"].values()},
+            "caches": {cache["provider"] for cache in config["caches"].values()},
             "brokers": {broker["provider"] for broker in config["brokers"].values()},
             "event_store": {config["event_store"]["provider"]},
         }
         assert providers == {
             "databases": {"memory"},
+            "caches": {"memory"},
             "brokers": {"inline"},
             "event_store": {"memory"},
         }, f"the config names a provider that is not in memory: {providers}"
