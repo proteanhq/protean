@@ -307,7 +307,7 @@ def validate_indexes(element_cls: type, config: Mapping[str, Any]) -> None:
             - ``indexes`` is not a list or tuple of :class:`Index` entries.
             - A name in ``fields``, ``include`` or ``where`` is no domain name
               of a stored attribute, such as a stored name or a whole value
-              object. The message gives the name to use.
+              object.
             - A ``desc`` entry is not also in ``fields``.
             - A key field in ``fields`` of a concrete element is a ``str``
               declared by its annotation with no ``max_length``, other than

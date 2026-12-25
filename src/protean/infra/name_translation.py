@@ -139,8 +139,7 @@ class QueryNames:
         """Return the query name ``name``.
 
         Raises:
-            KeyError: ``name`` is no domain name of a stored attribute. The
-                message gives the domain name or the paths to use.
+            KeyError: ``name`` is no domain name of a stored attribute.
         """
         found = self.names.get(name)
         if found is None:

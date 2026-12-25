@@ -450,8 +450,8 @@ The query layer reads a filter key in three steps:
 2. Otherwise the text after the last `__` is the lookup, and the text before it
    must be a domain name. `address__city__contains` gives `address__city` and
    `contains`.
-3. When neither step finds a domain name, the query raises `KeyError`. The
-   message gives the domain name to use, or lists the names the element has.
+3. When neither step finds a domain name, the query raises `KeyError`. For
+   a stored name, the message gives the domain name to use.
 
 So the part after a value object's field always names an attribute, even an
 attribute called `contains`.

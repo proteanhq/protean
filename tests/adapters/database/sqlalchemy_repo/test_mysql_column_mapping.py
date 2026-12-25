@@ -909,10 +909,7 @@ class TestMappedColumnKeyWidths:
         assert "TEXT or BLOB" in str(exc.value)
 
     def test_a_value_object_shadow_column_is_measured_on_the_live_path(self):
-        """The live path measures the real shadow column and resolves no name.
-
-        The offline renderer has no columns and resolves the name.
-        """
+        """An index over a value object's attribute is measured when the model is built."""
         exc = model_error(host_domain([Bio, Writer]), Writer)
 
         assert "bio__text" in str(exc.value)
