@@ -41,6 +41,15 @@ class BaseNames:
                 return BASE_NAMES.get(base.attr, base.attr)
         return None
 
+    def binds(self, name: str) -> bool:
+        """Return whether a module-level statement or a rewritten import binds ``name``."""
+        return (
+            name in self.bindings
+            or name in self.scope.imported
+            or name in self.scope.modules
+            or name in self.scope.module_names
+        )
+
     def foreign(self, name: str) -> bool:
         """Return whether the module binds ``name`` to something other than a Protean name."""
         if name in self.bindings:
@@ -125,7 +134,7 @@ class Elements:
         counts as absent.
         """
         keywords = list(cls.keywords)
-        for form in self._declarations(cls):
+        for form in self.declarations(cls):
             keywords.extend(form.options)
         for keyword in keywords:
             value = keyword.value
@@ -145,10 +154,10 @@ class Elements:
         if value is not None:
             return not isinstance(value, ast.Constant) or bool(value.value)
         return any(keyword.arg is None for keyword in cls.keywords) or any(
-            form.unpacked for form in self._declarations(cls)
+            form.unpacked for form in self.declarations(cls)
         )
 
-    def _declarations(self, cls: ast.ClassDef) -> list[Form]:
+    def declarations(self, cls: ast.ClassDef) -> list[Form]:
         """Return each form that names ``cls``, the calls in other modules included."""
         forms = list(self.forms.get(cls, []))
         if cls in self.scope.source.tree.body:
@@ -161,7 +170,7 @@ class Elements:
 
     def called_kind(self, cls: ast.ClassDef) -> str | None:
         """Return the element kind that a decorator or a call in any module gives ``cls``."""
-        kinds = (form.kind for form in self._declarations(cls))
+        kinds = (form.kind for form in self.declarations(cls))
         return next((kind for kind in kinds if kind is not None), None)
 
     def event_sourced(
@@ -231,6 +240,7 @@ def _calls_elsewhere(project: Project) -> dict[tuple[Path, str], list[Form]]:
                 found = Elements(scope).find(form.call.args[0], form.node)
                 if found is not None:
                     key = found[0]._key(found[1])
+                    form.source = source
                     project.calls_elsewhere.setdefault(key, []).append(form)
     return project.calls_elsewhere
 

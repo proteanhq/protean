@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import builtins
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -13,11 +14,11 @@ from protean.upgrade_rewrite.elements import Elements
 from protean.upgrade_rewrite.field_names import (
     bound_arguments,
     declared_name,
-    field_value,
-    resolve_field,
-    resolve_new,
 )
 from protean.upgrade_rewrite.field_types import class_binds
+from protean.upgrade_rewrite.field_values import FieldReader, FieldValue, Other
+from protean.upgrade_rewrite.forms import KINDS
+from protean.upgrade_rewrite.imports import BASE_NAMES
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import class_bindings, dotted
 from protean.upgrade_rewrite.source import SourceFile
@@ -59,6 +60,7 @@ class ProjectClasses:
         self.project = project
         self._modules: dict[Path, tuple[ModuleContext, Elements]] = {}
         self._subclasses: dict[ast.ClassDef, list[ClassRef]] | None = None
+        self.fields = FieldReader(self)
 
     def sources(self) -> list[SourceFile]:
         """Return each parsed file of the project, the targets included."""
@@ -72,6 +74,11 @@ class ProjectClasses:
     def module(self, source: SourceFile) -> ModuleContext:
         """Return the shared context of the module that ``source`` holds."""
         return self._context(source)[0]
+
+    @staticmethod
+    def ref(module: ModuleContext, cls: ast.ClassDef) -> ClassRef:
+        """Return the reference to the class statement ``cls`` of ``module``."""
+        return ClassRef(module, cls)
 
     def elements(self, module: ModuleContext) -> Elements:
         """Return the element lookups of ``module``."""
@@ -95,6 +102,8 @@ class ProjectClasses:
         with no path, which the module neither declares nor imports, falls back to
         the only top-level class of that name in the same domain folder. ``None``
         means the source names no class, or a second binding leaves the class open.
+        It also covers a quoted name that the module imports from a class with
+        another name, because Protean looks a quoted name up among the class names.
         """
         quoted = isinstance(expression, ast.Constant)
         parts = _name_parts(expression)
@@ -108,16 +117,24 @@ class ProjectClasses:
         found = self.elements(module).find(expression, at)
         if found is not None:
             ref = ClassRef(self.module(found[0].scope.source), found[1])
+            if quoted and ref.name != parts[-1]:
+                return None
             return ref if self._declared_once(ref) else None
         if quoted and len(parts) == 1 and root not in module.scope.imported:
             return self._in_folder(module, root)
         return None
 
     def _bindings(self, module: ModuleContext, name: str, at: ast.AST) -> int:
-        """Count the statements that bind ``name`` where ``at`` reads it.
+        """Count the statements that bind ``name`` where ``at`` reads it."""
+        return len(self.binding_statements(module, name, at))
+
+    def binding_statements(
+        self, module: ModuleContext, name: str, at: ast.AST
+    ) -> list[ast.stmt]:
+        """Return the statements that bind ``name`` where ``at`` reads it.
 
         A call such as ``Order = domain.aggregate(Order)`` binds the same class
-        again, so it does not count.
+        again, so it is left out.
         """
         forms = self.elements(module).forms
         registering = {
@@ -127,7 +144,7 @@ class ProjectClasses:
             for form in found
         }
         bound = module.scope.bindings(name, at)
-        return sum(statement not in registering for statement in bound)
+        return [statement for statement in bound if statement not in registering]
 
     def _declared_once(self, ref: ClassRef) -> bool:
         return self._bindings(ref.module, ref.name, ref.cls) == 1
@@ -171,10 +188,12 @@ class ProjectClasses:
         if not parts:
             return False
         scope = ref.module.scope
+        bases = self.elements(ref.module).bases
         if scope.is_local(parts[0], ref.cls):
             origin = scope.local_import(parts[0], ref.cls)
-        elif self.elements(ref.module).bases.short(base) is not None:
-            return True
+        elif bases.short(base) is not None:
+            unbound = len(parts) == 1 and not bases.binds(parts[0])
+            return not unbound or _free_base(ref.module, parts[0])
         else:
             module, level = scope.module_of(parts[0])
             origin = ".".join(module) if module and not level else None
@@ -220,7 +239,8 @@ class ProjectClasses:
         """Return the identifier of ``ref``, from its body or from a project base.
 
         ``None`` means the source does not settle it, as for two declarations, an
-        option that is not a constant, or a base class outside the project.
+        option that is not a constant, a value that the source does not follow to a
+        field call, or a base class outside the project.
         """
         own = self._declared_identifiers(ref)
         if own:
@@ -232,31 +252,47 @@ class ProjectClasses:
             found = self.identifier(base)
             if found is IMPLICIT_ID:
                 continue
+            if found is None or self._binds(ref, found.name):
+                return None
             # A field on a class with no element kind is a field in one form only.
             return found if self.kind(base) is not None else None
         return IMPLICIT_ID
 
-    def _declared_identifiers(self, ref: ClassRef) -> list[IdentifierField | None]:
-        """Return each identifier the class body declares, with ``None`` for an unsettled one."""
-        identifiers: list[IdentifierField | None] = []
-        for statement, _names in class_bindings(ref.cls):
-            found = self._identifier_of(ref.module, statement)
-            if not isinstance(found, bool):
-                identifiers.append(found if statement in ref.cls.body else None)
-        return identifiers
-
     @staticmethod
+    def _binds(ref: ClassRef, name: str) -> bool:
+        return any(name in names for _statement, names in class_bindings(ref.cls))
+
+    def _declared_identifiers(self, ref: ClassRef) -> list[IdentifierField | None]:
+        """Return each identifier the class body declares, with ``None`` for an unsettled one.
+
+        The last statement that binds a name decides what the name is. A class has
+        one identifier, so a settled one means that no unsettled name is another.
+        """
+        found: dict[str, IdentifierField | bool | None] = {}
+        for statement, names in class_bindings(ref.cls):
+            identifier = self._identifier_of(ref.module, statement)
+            conditional = statement not in ref.cls.body
+            for name in names:
+                before = found.get(name, False)
+                # A bare annotation keeps the value that the name has.
+                if identifier is False and _only_annotates(statement):
+                    found[name] = before
+                elif conditional and not (identifier is False and before is False):
+                    found[name] = None
+                else:
+                    found[name] = identifier
+        settled = [each for each in found.values() if isinstance(each, IdentifierField)]
+        unsettled = [each for each in found.values() if each is None]
+        return [*settled] or [*unsettled]
+
     def _identifier_of(
-        module: ModuleContext, statement: ast.stmt
+        self, module: ModuleContext, statement: ast.stmt
     ) -> IdentifierField | bool | None:
         """Return the identifier ``statement`` declares, ``False`` for none and ``None`` when unsettled."""
-        call = field_value(statement)
-        if not isinstance(call, ast.Call):
-            return False
-        kind = resolve_field(module, call.func) or resolve_new(module, call.func)
-        if kind is None:
-            return False
-        arguments = bound_arguments(kind, call)
+        value = self.fields.statement(module, statement)
+        if not isinstance(value, FieldValue):
+            return False if value is Other.NO_FIELD else None
+        arguments = bound_arguments(value.kind, value.call)
         if arguments is None:
             return None
         flag = arguments.get("identifier")
@@ -271,12 +307,34 @@ class ProjectClasses:
         annotation = (
             statement.annotation if isinstance(statement, ast.AnnAssign) else None
         )
-        return IdentifierField(name, stored or name, kind, arguments, annotation)
+        return IdentifierField(name, stored or name, value.kind, arguments, annotation)
 
 
 def is_false(expression: ast.expr) -> bool:
     """Return whether ``expression`` is the constant ``False`` or ``None``."""
-    return isinstance(expression, ast.Constant) and expression.value in (False, None)
+    return isinstance(expression, ast.Constant) and (
+        expression.value is False or expression.value is None
+    )
+
+
+def _only_annotates(statement: ast.stmt) -> bool:
+    return isinstance(statement, ast.AnnAssign) and statement.value is None
+
+
+def _free_base(module: ModuleContext, name: str) -> bool:
+    """Return whether a name that no statement binds is a builtin or a Protean class.
+
+    A star import can bind any name, so a Protean class counts only when each star
+    import is one of Protean's.
+    """
+    if hasattr(builtins, name):
+        return True
+    stars = module.scope.star_imports
+    protean_only = bool(stars) and all(
+        not level and (path or "").split(".")[0] == "protean"
+        for path, level, _conditional in stars
+    )
+    return protean_only and (name in KINDS.values() or name in BASE_NAMES)
 
 
 def literal_name(expression: ast.expr | None) -> str | None:

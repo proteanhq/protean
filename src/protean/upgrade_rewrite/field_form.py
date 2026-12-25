@@ -52,9 +52,9 @@ from protean.upgrade_rewrite.field_types import (
     TypeNames,
     class_binds,
     shadows,
+    single_top_level_bindings,
 )
 from protean.upgrade_rewrite.findings import OldForm, old_form
-from protean.upgrade_rewrite.forms import collect
 from protean.upgrade_rewrite.identity import identity_settings
 from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.scope import dotted
@@ -638,29 +638,36 @@ class _Statement:
         return fix
 
     def _indexed(self, name: str) -> bool | None:
-        """Return whether an index of the class names ``name``, or ``None`` when one may."""
-        cls = self.site.cls
-        assert cls is not None
-        keywords = list(cls.keywords)
-        for declaration in collect(self.module.scope).by_class.get(cls, []):
-            keywords.extend(declaration.options)
-        values = [keyword.value for keyword in keywords if keyword.arg == "indexes"]
-        values.extend(_meta_indexes(cls))
+        """Return whether an index names ``name``, or ``None`` when one may.
+
+        The indexes of the class and of each project class that extends it count.
+        """
+        assert self.site.cls is not None
+        holder = ClassRef(self.module, self.site.cls)
         mentions = [
-            _index_mentions(
-                self.module,
-                self.defaults.trusted,
-                value,
-                name,
-                frozenset(),
-            )
-            for value in values
+            _index_mentions(module, trusted, value, name, frozenset())
+            for each in [holder, *self.links.classes.descendants(holder)]
+            for module, trusted, value in self._index_values(each)
         ]
         if any(mention is True for mention in mentions):
             return True
         if any(mention is None for mention in mentions):
             return None
         return False
+
+    def _index_values(
+        self, ref: ClassRef
+    ) -> Iterable[tuple[ModuleContext, set[str], ast.expr]]:
+        """Yield each ``indexes`` value of a class, with its module and the names bound once there."""
+        classes = self.links.classes
+        values = [(ref.module, k) for k in ref.cls.keywords]
+        for form in classes.elements(ref.module).declarations(ref.cls):
+            source = form.source or ref.module.source
+            values.extend((classes.module(source), option) for option in form.options)
+        found = [(module, k.value) for module, k in values if k.arg == "indexes"]
+        found.extend((ref.module, value) for value in _meta_indexes(ref.cls))
+        for module, value in found:
+            yield module, single_top_level_bindings(module.source), value
 
     def _set_enum(self) -> str | None:
         expression = self.by_name.get("enum_cls")
@@ -1280,8 +1287,12 @@ class _ReferenceStatement(_ElementStatement):
     def _name_reason(self) -> str | None:
         """Return why the class cannot take the new field name."""
         assert self.site.cls is not None and self.site.target is not None
-        if self.links.taken(ClassRef(self.module, self.site.cls), self.name):
-            return f"Left unchanged: the new field takes the name `{self.name}`, and this class already has it. Rename the other one, then run the command again."
+        holder = ClassRef(self.module, self.site.cls)
+        other = self.links.same_link(holder, self.site, self.name)
+        if other is not None:
+            return f"Left unchanged: this `Reference` and `{other}` both become a field named `{self.name}`. Give one of them another `referenced_as`, and move its stored links to that column."
+        if self.links.taken(holder, self.name):
+            return f"Left unchanged: the new field takes the name `{self.name}`, and this class, or a class above or below it, already has it. Rename the other one, then run the command again."
         if self._indexed(self.site.target) is not False:
             return f"Left unchanged: an index names `{self.site.target}` or the pass cannot read `indexes`. Name `{self.name}` in the index, then run the command again."
         return None
@@ -1307,7 +1318,7 @@ class _ReferenceStatement(_ElementStatement):
             if "validators" in self.by_name
             else ""
         )
-        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
+        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class, and a value object made from it, now holds `{self.name}` too. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
 
 
 def _replacement_names(edits: list[Edit]) -> set[str]:

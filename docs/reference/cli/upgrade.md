@@ -119,8 +119,8 @@ changes:
   declaration that opens the class body.
 - It writes `pass` in place of a deleted call that is the only statement in
   its block, or that shares its line with other code. It does the same for a
-  deleted field declaration, and writes one `pass` when it deletes every
-  statement of a class.
+  deleted field declaration. When it deletes every statement of a class, it
+  writes `pass` in place of the first one.
 - It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as `Order2 = shop.aggregate(Order)`.
 - It puts blank lines before an added `register()` line: two at module level
@@ -426,15 +426,16 @@ A quoted class name stays quoted. An optional one takes `None` inside the
 quotes, as in `"Shipment | None"`.
 
 The command resolves a bare name through the module's own classes and its
-imports. It resolves a quoted name the same way first. A quoted name with no
-import then resolves to the only class of that name in the same domain's folder.
-This search reads only class statements at the top level of a module, outside any
-`if` or `try` block.
+imports. It resolves a quoted name the same way first. For a quoted name with no
+import, it then reads the class statements at the top level of each module in the
+same domain's folder, outside any `if` or `try` block. The name resolves when one
+of these statements has it and no other does.
 
 The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, because
 Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
-and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options too,
-and the new field applies them.
+and `validators`, `frozen` and `init` on both. It keeps the `default` of a
+`ValueObject`. Protean 0.18 ignored these options too, and the new field applies
+them. An `Order` created with no address, for example, now gets the default one.
 
 ### The link of a child
 
@@ -464,9 +465,8 @@ name, as in `book_code`.
 The parent's field adds the link and the parent object to the child. The pass
 therefore deletes the child's `Reference` to its parent. It also deletes a
 child field that has the link's name, when the field is a plain annotation or an
-old scalar, `Auto` or `Identifier` call. A `Status`, `List` or `Dict` call, or a
-`ClassVar`, with that name stays, and the command then leaves the parent's field
-too. Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix
+old scalar, `Auto` or `Identifier` call. When a `Status`, `List` or `Dict` call, or
+a `ClassVar`, has that name, the command leaves the parent's field. Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix
 says to delete the line. A class with no statement left gets `pass`.
 
 The parent's field and the child's lines change together. When the command
@@ -497,30 +497,46 @@ in place of the object, and load the `Customer` from its repository. A bare `str
 does not state which aggregate the field names. A shared identifier type does:
 declare `type CustomerId = str`, and annotate both fields with it.
 
+A fact event copies the plain fields of its aggregate, and leaves out a
+`Reference` with its link. The fact event of a rewritten class therefore gains the
+new field. With `required=True` on the old `Reference`, a stored fact event with no
+such field raises when Protean builds it. A value object from
+`value_object_from_entity()` gains the field too.
+
 ### Associations and references left unchanged
 
 - The command cannot [resolve the class name](#value-objects-children-and-references), or
   a quoted name with no import matches more than one class in the domain's folder.
 - A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
+- A quoted name is an import alias of a class with another name. Protean looks a
+  quoted name up among the class names.
 - `HasMany` or `HasOne` names a class that the source does not declare as an
   entity, or `ValueObject` names a class that the source does not declare as a
   value object.
 - The call sets an option that the new field does not take, such as `default` on
   `HasMany` or `choices` on `ValueObject`.
 - `via` or `referenced_as` is not a string literal, or the new form refuses the
-  name in `via`. It refuses a name with `__`, the name of the parent object, and
-  a name that is not a Python identifier.
-- The source does not settle the parent's identifier, such as one from a base
-  class outside the project, and a link takes its name from that identifier. A
+  name in `via`. It refuses a name with `__`, the name of the parent object, a
+  name that is not a Python identifier, and the name of an attribute that every
+  entity has, such as `to_dict`.
+- The source does not settle the parent's identifier, and a link takes its name
+  from that identifier. Examples are a base class outside the project or from a
+  star import, and a field that a function of the project returns. An annotation
+  that names a type from outside the project counts as no identifier. A
   `HasMany` or `HasOne` with `via=`, or a `Reference` with `referenced_as=`, names
   its own link.
 - The call sets no `via`, the parent is abstract or another class extends it, and
   the link of one of these classes is not its name in snake case followed by
   `_id`. Each class has its own link name, and one `via=` cannot keep them all.
-- Two fields of one parent read the same link of the same child.
+- Two fields of one parent read the same link of the same child. A field that the
+  pass cannot rewrite counts too, such as one inside an `if` block.
 - The child's `Reference` to its parent has a name other than the parent's class
   name in snake case, or stores its link under a name the parent does not read.
 - The link is the child's own identifier, or a base class of the child declares it.
+- The class body of the child reads the name of the link or of the parent object,
+  as `other = order_id` does.
+- A `Reference` of the child to another aggregate stores its identifier under the
+  name of the link or of the parent object.
 - Another statement of the child, such as a method, has the name of the link or of
   the parent object.
 - A `Reference` names a class that the source does not declare as an aggregate.
@@ -529,9 +545,14 @@ declare `type CustomerId = str`, and annotate both fields with it.
   child.
 - A child entity takes a `Reference` to its parent from a base class.
 - A `Reference` is on an entity whose `part_of` the command cannot resolve.
-- The class already has the name of the new field.
+- The class, or a project class above or below it, already has the name of the new
+  field, or another `Reference` there takes the same name.
+- The name in `referenced_as` is the name of the `Reference` itself, is not a Python
+  identifier, starts with `_`, or is `id`, a name that the new statements use, such as
+  `str`, or an attribute that every entity has.
 - An `Index` names a `Reference` to another aggregate, or the command cannot read
-  the `indexes` of the class that holds that `Reference`.
+  the `indexes`. The indexes of the class that holds the `Reference` count, and
+  those of each project class that extends it.
 - A `Reference` sets `choices`, `renamed_from`, or a `default` other than `None`.
 - A `Reference` that becomes a `str` has `unique=True`, or an `Index` names its
   link. Write `field(max_length=...)` by hand and choose the length.
