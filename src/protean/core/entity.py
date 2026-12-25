@@ -2018,7 +2018,10 @@ def _collect_descriptor_errors(
         if not isinstance(descriptor, Field):
             continue
         try:
-            descriptor._load(value)
+            if isinstance(descriptor, ValueObject):
+                descriptor._load_assigned(value)
+            else:
+                descriptor._load(value)
         except ValidationError as err:
             _merge_validation_error(collected_errors, collected_codes, name, err)
 

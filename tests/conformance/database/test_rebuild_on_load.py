@@ -1,4 +1,4 @@
-"""A repository load rebuilds the stored values and runs every check on them."""
+"""Stored values that a repository load keeps, and stored values that it refuses."""
 
 import datetime
 import types

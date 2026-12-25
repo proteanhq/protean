@@ -504,6 +504,22 @@ class TestAbsentFields:
         assert delivery.address is None
         assert exc.value.messages == {"address": ["is required"]}
 
+    def test_a_required_value_object_that_holds_none_adds_no_error_to_a_failed_check(
+        self,
+    ):
+        with pytest.raises(ValidationError) as exc:
+            Delivery.from_dict(
+                {"id": "d-1", "weight": "heavy", "address": None}, rebuild=True
+            )
+
+        assert list(exc.value.messages) == ["weight"]
+
+    def test_create_mode_reports_a_required_value_object_with_a_failed_check(self):
+        with pytest.raises(ValidationError) as exc:
+            Delivery.from_dict({"weight": "heavy", "address": None})
+
+        assert set(exc.value.messages) == {"weight", "address"}
+
     def test_a_required_child_list_is_required(self):
         with pytest.raises(ValidationError) as exc:
             Crate.from_dict({"id": "c-1", "weight": 1}, rebuild=True)
