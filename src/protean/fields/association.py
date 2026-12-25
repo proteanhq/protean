@@ -945,8 +945,10 @@ class HasMany(Association):
         ``_temp_cache`` records each removed child that was stored, and forgets an
         added child that was never stored. The save that deletes a removed
         child also deletes the entities stored under it. The aggregate checks its
-        invariants before and after the change. A parent that has not joined an
-        aggregate checks only the rules of its child fields, after the change.
+        invariants before and after the change. A shallow copy of an entity that has
+        joined an aggregate checks its own invariants at the same two points. Any
+        other parent that has never joined an aggregate checks only the rules of its
+        child fields, after the change.
 
         Args:
             instance: The parent entity.
