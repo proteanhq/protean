@@ -347,10 +347,11 @@ def _copy_root_filters_to_handlers() -> None:
 
 
 def _keep_event_dicts_on_declared_queue_handlers(dict_config: dict[str, Any]) -> None:
-    """Make each stock ``QueueHandler`` in *dict_config* queue the event dict.
+    """Queue event dicts from the stock ``QueueHandler``s that *dict_config* declares.
 
     A redaction filter behind the queue can then mask a ``get_logger()`` event by
-    key. A handler that has its own ``prepare()`` is left alone.
+    key. A handler that has its own ``prepare()`` is left alone, and one with a
+    formatter still queues the formatted text.
     """
     for name in dict_config.get("handlers", {}):
         handler = logging.getHandlerByName(name)
@@ -400,8 +401,8 @@ def _queueable_event_record(record: logging.LogRecord) -> logging.LogRecord | No
     return record
 
 
-# Deep enough for the nested values a log call carries. Below this depth a value
-# becomes its ``repr()``.
+# Deep enough for the nested values a log call carries. A dict, list or tuple at
+# this depth becomes its ``repr()``.
 _TRANSPORT_MAX_DEPTH = 10
 
 # Values of these types unpickle in any process. Each converter also turns a
@@ -419,10 +420,10 @@ _TRANSPORT_LEAF_TYPES: tuple[tuple[type, Any], ...] = (
 def _transport_safe(value: Any, depth: int = 0) -> Any:
     """Return *value* built only from types that any process can unpickle.
 
-    A ``dict``, ``list`` or ``tuple`` keeps its structure. ``None`` and a
-    ``str``, ``int``, ``float``, ``bool`` or ``bytes`` leaf stays a value of that
-    builtin type. Any other key or leaf becomes its ``repr()``, as the JSON and
-    console renderers would write it.
+    A ``dict``, ``list`` or ``tuple`` above ``_TRANSPORT_MAX_DEPTH`` keeps its
+    structure. ``None`` and a ``str``, ``int``, ``float``, ``bool`` or ``bytes``
+    leaf stays a value of that builtin type. Any other key or value becomes its
+    ``repr()``, as the JSON and console renderers would write it.
     """
     # The process that logs can import a class that the reading process cannot,
     # such as one from a path that domain discovery added to a worker's sys.path.
