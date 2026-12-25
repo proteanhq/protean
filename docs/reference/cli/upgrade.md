@@ -419,8 +419,8 @@ class OrderItem(Entity, part_of=Order):
 | `Dict(ValueObject(Address), required=True)` | `dict[str, Address]` |
 | `HasMany(OrderItem)` | `list[OrderItem] = field(default_factory=list)` |
 | `HasOne(Shipment)` | <code>Shipment &#124; None = None</code> |
-| `Reference(Customer)`, on a class that is not a child of `Customer` | <code>str &#124; None = None</code>, under the name of the stored link |
-| `Reference(Customer, required=True)`, on a class that is not a child of `Customer` | `str`, under the name of the stored link |
+| `Reference(Customer)`, on a class that is not a child of `Customer` | The type of the identifier of `Customer`, followed by <code>&#124; None = None</code>, under the name of the stored link |
+| `Reference(Customer, required=True)`, on a class that is not a child of `Customer` | The type of the identifier of `Customer`, under the name of the stored link |
 
 A quoted class name stays quoted. An optional one takes `None` inside the
 quotes, as in `"Shipment | None"`.
@@ -428,6 +428,8 @@ quotes, as in `"Shipment | None"`.
 The command resolves a bare name through the module's own classes and its
 imports. It resolves a quoted name the same way first. A quoted name with no
 import then resolves to the only class of that name in the same domain's folder.
+This search reads only class statements at the top level of a module, outside any
+`if` or `try` block.
 
 The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, because
 Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
@@ -497,8 +499,8 @@ declare `type CustomerId = str`, and annotate both fields with it.
 
 ### Associations and references left unchanged
 
-- The source holds no class of the name, or a quoted name matches more than one
-  class in the domain's folder.
+- The command cannot [resolve the class name](#value-objects-children-and-references), or
+  a quoted name with no import matches more than one class in the domain's folder.
 - A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
 - `HasMany` or `HasOne` names a class that the source does not declare as an
   entity, or `ValueObject` names a class that the source does not declare as a
@@ -522,12 +524,14 @@ declare `type CustomerId = str`, and annotate both fields with it.
 - Another statement of the child, such as a method, has the name of the link or of
   the parent object.
 - A `Reference` names a class that the source does not declare as an aggregate.
+  This rule excludes a child entity's `Reference` to its parent.
 - A `Reference` on a child entity names a parent that declares no field for the
   child.
 - A child entity takes a `Reference` to its parent from a base class.
 - A `Reference` is on an entity whose `part_of` the command cannot resolve.
 - The class already has the name of the new field.
-- An `Index` names the old field, or the command cannot read `indexes`.
+- An `Index` names a `Reference` to another aggregate, or the command cannot read
+  the `indexes` of the class that holds that `Reference`.
 - A `Reference` sets `choices`, `renamed_from`, or a `default` other than `None`.
 - A `Reference` that becomes a `str` has `unique=True`, or an `Index` names its
   link. Write `field(max_length=...)` by hand and choose the length.
