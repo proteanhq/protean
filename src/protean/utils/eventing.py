@@ -637,8 +637,8 @@ class BaseMessageType(
     def _rebuild_from_values(cls, **values: Any) -> Self:
         """Build a copy of a live message from its values, ``init=False`` fields included.
 
-        It takes new ``_metadata`` and an ``_expected_version``, which
-        ``from_dict`` refuses.
+        ``values`` can hold ``_metadata``, and for an event
+        ``_expected_version``. ``from_dict`` refuses ``_expected_version``.
 
         Every element built during the call, such as an embedded value object,
         takes its ``init=False`` fields too.
