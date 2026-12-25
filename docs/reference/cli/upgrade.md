@@ -377,7 +377,7 @@ before it writes a file.
   `identifier=True`.
 - A call sets both `auto_now` and `auto_now_add`, or sets one on a field that
   holds no time.
-- A `List`, `Dict` or `Status` sets `identifier=True`.
+- A `List`, `Dict`, `Status`, `ValueObject` or `Reference` sets `identifier=True`.
 - The value of `identifier`, `increment`, `auto_now` or `auto_now_add` is not one
   of the constants `True`, `False` and `None`.
 
