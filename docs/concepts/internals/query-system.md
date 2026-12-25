@@ -436,7 +436,10 @@ SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and
 A query holds **domain names**: the names in the element's class. A DAO
 class receives **stored names**: the names of the columns or document fields. One
 module, `protean/infra/name_translation.py`, translates between the two. It
-reads every stored name from the database model's `stored_names()`.
+reads the stored name of each field, link and value object attribute from the
+database model's `stored_names()`. The record version `_version` has no entry
+there. Its stored name is `entity_version` on Elasticsearch and `_version` on
+the other adapters.
 
 | Attribute | Domain name | Default stored name |
 |---|---|---|
