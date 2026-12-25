@@ -664,9 +664,9 @@ aggregates.
 `to_dict()` writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
-`dict[str, T]` field in the same form. The constructor reads each form back,
-so `Order(**order.to_dict())` rebuilds equal field values. The
-constructor refuses the text that `to_dict()` writes for these values:
+`dict[str, T]` field in the same form. `Order(**order.to_dict())` rebuilds
+equal field values, because the constructor reads each form back. It refuses
+only the text of these values:
 
 - **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that
   [skips the `time` checks](#time-and-timedelta) can hold it.
