@@ -80,7 +80,8 @@ def _literal_config(
 ) -> dict[str, Any] | None:
     """Return the identity values of a dict literal, its ``environment`` section included.
 
-    ``None`` means a key or an identity value is not a string literal.
+    ``None`` means the expression is not a dict literal, a key is not a constant, or
+    an identity value is not a string literal.
     """
     if not isinstance(expression, ast.Dict):
         return None

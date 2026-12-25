@@ -17,8 +17,8 @@ STORED = {"Aggregate", "Entity", "Projection"}
 _MESSAGES = {"Command", "Event", "Query"}
 _TYPE_NAMES = {"string": "str", "integer": "int", "uuid": "uuid.UUID"}
 _UNREADABLE = "Left unchanged: the pass cannot read this domain's `identity_strategy` and `identity_type`."
-# Options that only a ``str`` field takes.
-_TEXT_OPTIONS = ("choices", "max_length", "min_length", "pattern", "sanitize")
+# Options that an ``int`` or ``uuid.UUID`` field refuses.
+_TEXT_OPTIONS = ("max_length", "min_length", "pattern", "sanitize")
 
 
 @dataclass
@@ -196,12 +196,15 @@ def _own_settings(site: FieldSite, settings: IdentitySettings) -> str | None:
 
 
 def _text_options(site: FieldSite, settings: IdentitySettings) -> str | None:
-    """Return why a text option stops the rewrite to a type that is not text."""
+    """Return why an option written for text stops the rewrite to another type."""
     if settings.type == "string":
         return None
-    for name in _TEXT_OPTIONS:
-        if site.argument(name) is not None:
-            return f"Left unchanged: `{_TYPE_NAMES[settings.type]}`, the domain's identity type, takes no `{name}`. Remove `{name}`, then run the command again."
+    name = _TYPE_NAMES[settings.type]
+    if site.argument("choices") is not None:
+        return f"Left unchanged: the old `choices` hold text, and the domain's identity type is `{name}`. Write the new field statement by hand, with `choices=` as a list of `{name}` values."
+    for option in _TEXT_OPTIONS:
+        if site.argument(option) is not None:
+            return f"Left unchanged: `{name}`, the domain's identity type, takes no `{option}`. Remove `{option}`, then run the command again."
     return None
 
 

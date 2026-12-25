@@ -330,13 +330,17 @@ class TestArguments:
         [
             ("Limited.order_id", "max_length"),
             ("Order.limited", "max_length"),
-            ("EnumKey.order_id", "choices"),
         ],
     )
     def test_text_options_on_an_integer_domain(self, tmp_path, name, option):
         result = run(tmp_path, "arguments.py", config=INTEGER)
         assert result.left(name)
         assert f"takes no `{option}`" in result.fix(name)
+
+    def test_choices_on_an_integer_domain(self, tmp_path):
+        result = run(tmp_path, "arguments.py", config=INTEGER)
+        assert result.left("EnumKey.order_id")
+        assert "`choices=` as a list of `int` values" in result.fix("EnumKey.order_id")
 
     @pytest.mark.parametrize("config, codes", [(STRING, set()), (INTEGER, {MAY_HOLD})])
     def test_plain_identifier_reads_like_a_string(self, tmp_path, config, codes):

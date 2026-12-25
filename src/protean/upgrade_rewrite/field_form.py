@@ -1,4 +1,7 @@
-"""Rewrite type-named field functions as annotations and ``field()`` calls."""
+"""Rewrite type-named field functions as annotations.
+
+An annotation takes a ``field()``, ``auto()`` or ``timestamp()`` call where it needs one.
+"""
 
 from __future__ import annotations
 
