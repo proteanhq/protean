@@ -18,7 +18,7 @@ The field builds an instance of the target entity from an assigned dict. Assigni
 
 The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child, so the save deletes it. A later replacement keeps the recorded stored child. Assigning a stored, unchanged child back records no change for the child and marks the parent changed. Assigning an unsaved child back keeps its pending `ADDED`.
 
-The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants after the assignment. Inside an `@apply` method of an event-sourced aggregate, an assigned child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
+The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants after the assignment. A parent that has not joined an aggregate checks only the rules of its child fields. Inside an `@apply` method of an event-sourced aggregate, an assigned child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
 | PARAMETER  | DESCRIPTION                                                                                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -95,7 +95,7 @@ Add one or more child entities to the parent.
 
 Available on the parent as `add_<field name>`.
 
-The parent's `_temp_cache` records an entity whose identity is not yet linked as added. It records a linked entity that is persisted and changed as updated. The repository reads this record to decide what to persist. Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
+The parent's `_temp_cache` records an entity whose identity is not yet linked as added. It records a linked entity that is persisted and changed as updated. The repository reads this record to decide what to persist. Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. A parent that has not joined an aggregate checks only the rules of its child fields, after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
 | PARAMETER  | DESCRIPTION                                          |
 | ---------- | ---------------------------------------------------- |
@@ -119,7 +119,8 @@ def add(self, instance: Any, items: Any) -> None:
     updated. The repository reads this record to decide what to persist. Each
     child's link field takes the parent's identity. An empty list removes every
     current child. The aggregate checks its invariants before and after the
-    change. Inside an ``@apply`` method of an event-sourced aggregate, each
+    change. A parent that has not joined an aggregate checks only the rules of
+    its child fields, after the change. Inside an ``@apply`` method of an event-sourced aggregate, each
     added child takes the event's time in its unset ``on="create"``
     fields, and in its ``on="save"`` fields unless the method assigned
     them in this run.
@@ -175,7 +176,7 @@ remove(instance: Any, items: Any) -> None
 
 Remove one or more child entities from the parent.
 
-Available on the parent as `remove_<field name>`. The parent's `_temp_cache` records each removed child that was stored, and forgets an added child that was never stored. The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants before and after the change.
+Available on the parent as `remove_<field name>`. The parent's `_temp_cache` records each removed child that was stored, and forgets an added child that was never stored. The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants before and after the change. A parent that has not joined an aggregate checks only the rules of its child fields, after the change.
 
 | PARAMETER  | DESCRIPTION                                             |
 | ---------- | ------------------------------------------------------- |
@@ -195,8 +196,9 @@ def remove(self, instance: Any, items: Any) -> None:
     Available on the parent as ``remove_<field name>``. The parent's
     ``_temp_cache`` records each removed child that was stored, and forgets an
     added child that was never stored. The save that deletes a removed
-    child also deletes the entities stored under it. The aggregate checks its invariants before and after the
-    change.
+    child also deletes the entities stored under it. The aggregate checks its
+    invariants before and after the change. A parent that has not joined an
+    aggregate checks only the rules of its child fields, after the change.
 
     Args:
         instance: The parent entity.

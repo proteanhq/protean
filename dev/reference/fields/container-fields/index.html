@@ -6399,8 +6399,9 @@ Out<span class="o">[</span><span class="m">7</span><span class="o">]</span>:<spa
 assignment to the field. <code>append()</code> on a <code>List</code> field, <code>d["key"] = value</code> on a
 <code>Dict</code> field and <code>add()</code> on a <code>set</code> field are such changes. The change runs the
 field's rules and marks the element changed, so the next save stores it. On an
-aggregate or an entity it also runs the invariants. A change to a list, dict or
-set nested inside the field's value counts the same way.</p>
+aggregate, or on an entity that an aggregate holds, it also runs the invariants.
+A change to a list, dict or set nested inside the field's value counts the same
+way.</p>
 <p>An untyped <code>List()</code> field can hold a set. Protean stores that set as a list, so
 a stored <code>[{1}]</code> loads as <code>[[1]]</code>. A call to <code>add()</code> on the loaded item raises
 <code>AttributeError</code>.</p>
@@ -6449,7 +6450,8 @@ command or a query stays read-only inside the tuple. A field of an aggregate, an
 entity or a projection assigned the value shares the object.</p>
 <p>On an aggregate, an entity or a projection, when a field rule or an invariant
 refuses the change, the call raises <code>ValidationError</code> and the field keeps its
-value from before the call:</p>
+value from before the call. An entity runs its invariants on such a change only
+while an aggregate holds it:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Basket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>

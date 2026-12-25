@@ -8,7 +8,7 @@ Bases: `Element`, `BaseModel`, `OptionsMixin`
 
 Base class for entities, domain objects with a unique identity inside an aggregate.
 
-Entities are mutable. Two entities are equal when they have the same identifier, whatever their other attribute values. Assigning a field validates the new value and runs the entity's pre and post invariants.
+Entities are mutable. Two entities are equal when they have the same identifier, whatever their other attribute values. Assigning a field validates the new value. Once an aggregate holds the entity, the assignment also runs the entity's pre and post invariants.
 
 Fields are declared with Python type annotations and optional `Field` constraints. An `id` identity field is added unless one is declared with `identifier=True`.
 
@@ -148,7 +148,7 @@ from_dict(data: dict[str, Any]) -> Self
 
 Build an instance from `data` through the constructor, in create mode.
 
-Every field check, `post` invariant and default fill runs as in the constructor. Each dict on a value object, `HasOne` or `HasMany` field, or in a list, set or dict of value objects, is built through its class's `from_dict`. `data` and the dicts inside it stay unchanged.
+Every field check and default fill runs as in the constructor. The `post` invariants of an aggregate or a value object run too. An entity's invariants wait until an aggregate holds the entity. Each dict on a value object, `HasOne` or `HasMany` field, or in a list, set or dict of value objects, is built through its class's `from_dict`. `data` and the dicts inside it stay unchanged.
 
 | PARAMETER | DESCRIPTION                                                       |
 | --------- | ----------------------------------------------------------------- |
@@ -158,10 +158,10 @@ Every field check, `post` invariant and default fill runs as in the constructor.
 | ------- | ----------------- |
 | `Self`  | The new instance. |
 
-| RAISES            | DESCRIPTION                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`       | data is not a dict.                                                                                                                     |
-| `ValidationError` | A key starts with an underscore or names an init=False field, or a value fails a check. One error holds the failures of the whole tree. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ValidationError` | A key starts with an underscore or names an init=False field, or a value fails a check. One error holds every failed key, field check and nested value object invariant of the whole tree. The invariants of an aggregate and its entities run only when all of those pass. The min_length, max_length and validators rules of the aggregate's child entity fields run with them, and the error holds both failures. An omitted required child entity field is reported with failed field checks too. |
 
 Source code in `src/protean/core/entity.py`
 
@@ -170,11 +170,12 @@ Source code in `src/protean/core/entity.py`
 def from_dict(cls, data: dict[str, Any]) -> Self:
     """Build an instance from ``data`` through the constructor, in create mode.
 
-    Every field check, ``post`` invariant and default fill runs as in the
-    constructor. Each dict on a value object, ``HasOne`` or ``HasMany``
-    field, or in a list, set or dict of value objects, is built through
-    its class's ``from_dict``. ``data`` and the dicts inside it stay
-    unchanged.
+    Every field check and default fill runs as in the constructor. The
+    ``post`` invariants of an aggregate or a value object run too. An
+    entity's invariants wait until an aggregate holds the entity. Each dict
+    on a value object, ``HasOne`` or ``HasMany`` field, or in a list, set or
+    dict of value objects, is built through its class's ``from_dict``.
+    ``data`` and the dicts inside it stay unchanged.
 
     Args:
         data: The field values, keyed by field name.
@@ -186,7 +187,13 @@ def from_dict(cls, data: dict[str, Any]) -> Self:
         TypeError: ``data`` is not a dict.
         ValidationError: A key starts with an underscore or names an
             ``init=False`` field, or a value fails a check. One error holds
-            the failures of the whole tree.
+            every failed key, field check and nested value object
+            invariant of the whole tree. The invariants of an aggregate
+            and its entities run only when all of those pass. The
+            ``min_length``, ``max_length`` and ``validators`` rules of the
+            aggregate's child entity fields run with them, and the error
+            holds both failures. An omitted required child entity field is
+            reported with failed field checks too.
     """
     return build_from_dict(cls, data)
 ```

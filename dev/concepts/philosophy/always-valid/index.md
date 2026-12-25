@@ -4,7 +4,7 @@ What if your domain objects could never be invalid?
 
 Most frameworks treat validation as something you do *to* an object: you call `validate()`, check `is_valid()`, and hope someone remembered to run it before saving. Between those explicit checks, the object can exist in any state: missing fields, broken business rules, impossible combinations. The longer it stays invalid, the further the corruption spreads.
 
-Protean takes a different approach. **Domain objects are always valid, or they don't exist.** Every field assignment, every method call, every state transition is automatically checked against constraints and business rules. If a change would violate any rule, it's rejected immediately. The object stays in its previous valid state, and a `ValidationError` tells you exactly what went wrong.
+Protean takes a different approach. **Domain objects are always valid, or they don't exist.** Every field assignment, every method call, every state transition on an aggregate is automatically checked against constraints and business rules. An entity that has not joined an aggregate yet is checked against its field constraints only, and its business rules run when it joins. If a change would violate a rule that is checked, it's rejected immediately. The object stays in its previous valid state, and a `ValidationError` tells you exactly what went wrong.
 
 This isn't opt-in. It's the default. You don't write validation middleware, call `clean()` methods, or wire up check pipelines. You declare rules, and Protean enforces them continuously.
 

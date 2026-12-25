@@ -6935,7 +6935,7 @@ several invariants fail together, <code>codes</code> lists each distinct code on
 </table>
 <p><strong>Why.</strong> An <code>@invariant.pre</code> guards the state required before an aggregate, entity,
 or domain service is changed or run; the change was attempted while that guard did
-not hold.</p>
+not hold. An entity's guard runs once an aggregate holds the entity.</p>
 <p><strong>Fix.</strong> Satisfy the pre-condition first, or catch the <code>ValidationError</code> and correct
 the input. The error messages name what failed.</p>
 <h3 id="invariant-post-failed">INVARIANT_POST_FAILED</h3>
@@ -6967,7 +6967,7 @@ the input. The error messages name what failed.</p>
 </table>
 <p><strong>Why.</strong> An <code>@invariant.post</code> states a condition that must hold once an aggregate,
 entity, or domain service is built, changed, or run; the resulting state broke that
-condition.</p>
+condition. An entity's condition is checked once an aggregate holds the entity.</p>
 <p><strong>Fix.</strong> Correct the state so the post-condition holds, or catch the
 <code>ValidationError</code>. The error messages name what failed.</p>
 <h3 id="value-object-invariant-failed">VALUE_OBJECT_INVARIANT_FAILED</h3>

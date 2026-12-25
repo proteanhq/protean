@@ -4926,10 +4926,10 @@ InvalidOperationError:<span class="w"> </span>Identifiers<span class="w"> </span
 <p>On an event-sourced aggregate, the reassignment raises <code>IncorrectUsageError</code>
 outside an <code>@apply</code> method, before the identifier check runs.</p>
 <h3 id="child-entity-mutations">Child Entity Mutations</h3>
-<p>When a child entity's attribute is changed, the <strong>root aggregate's</strong> invariants
-fire, not just the entity's own. As a result, Protean always enforces
-cross-entity business rules, including for mutations to nested entities in the
-aggregate cluster.</p>
+<p>When a child entity in an aggregate changes an attribute, the <strong>root
+aggregate's</strong> invariants fire, not just the entity's own. As a result, Protean
+always enforces cross-entity business rules, including for mutations to nested
+entities in the aggregate cluster.</p>
 <h2 id="event-sourced-aggregates">Event-Sourced Aggregates</h2>
 <p>For <strong>event-sourced aggregates</strong>, state is never mutated directly in
 business methods. Instead, business methods raise events via <code>raise_()</code>,

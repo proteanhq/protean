@@ -1846,6 +1846,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#entities-built-on-their-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entities Built on Their Own
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#attribute-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4817,6 +4828,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#entities-built-on-their-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entities Built on Their Own
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#attribute-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5088,7 +5110,9 @@ collected with other invariant violations.</p>
 <h2 id="pre-and-post-invariants"><code>pre</code> and <code>post</code> Invariants</h2>
 <p>The <code>@invariant</code> decorator has two flavors, <strong><code>pre</code></strong> and <strong><code>post</code></strong>.</p>
 <p><strong><code>post</code> invariants</strong> are triggered after elements are constructed or updated.
-They ensure that the aggregate is in a valid state after the change.</p>
+They ensure that the aggregate is in a valid state after the change. An entity
+runs its <code>pre</code> and <code>post</code> invariants once an aggregate holds it. See
+<a href="#entities-built-on-their-own">Entities Built on Their Own</a>.</p>
 <p><strong><code>pre</code> invariants</strong> are triggered before elements are updated. They are used
 to check whether a proposed change is allowed given the current state.</p>
 <h3 id="pre-invariant-example">Pre-invariant example</h3>
@@ -5169,9 +5193,9 @@ they are immutable. They cannot be changed once initialized.</p>
 The aggregate is the root of the triggering mechanism. Protean runs validations
 recursively: first on the aggregate, then on each enclosed entity.</p>
 <h3 id="post-initialization">Post-Initialization</h3>
-<p>Immediately after an object (aggregate or entity) is initialized, all
-<strong>post-invariant</strong> checks are triggered to ensure the aggregate starts in a
-valid state.</p>
+<p>Immediately after an aggregate is initialized, Protean runs its
+<strong>post-invariant</strong> checks and those of its entities. The aggregate therefore
+starts in a valid state.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>datetime<span class="w"> </span>import<span class="w"> </span>date
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>Order<span class="o">(</span>
@@ -5187,6 +5211,39 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'_entity'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Total should be sum of item prices'</span><span class="o">]}</span>
 </span></code></pre></div>
+<h3 id="entities-built-on-their-own">Entities Built on Their Own</h3>
+<p>You can build an <code>OrderItem</code> before any <code>Order</code> holds it. Until then, Protean
+runs the item's field checks and <code>Status</code> transition checks. Its <code>pre</code> and
+<code>post</code> invariants wait, because they can read the parent through <code>self.order</code>.</p>
+<p>The <code>post</code> invariants first run when the item joins the order. The item joins
+through the <code>Order</code> constructor, <code>add_items()</code>, a list call such as
+<code>order.items.append(item)</code> or an assignment. The <code>pre</code> invariants first run
+before the next change to the order. This example adds an item that fails a
+<code>post</code> invariant:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">max_quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">quantity_must_fit_the_order</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">quantity</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="o">.</span><span class="n">max_quantity</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"quantity"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Over the order's maximum"</span><span class="p">]})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">add_large_item</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
+    <span class="n">item</span> <span class="o">=</span> <span class="n">OrderItem</span><span class="p">(</span><span class="n">product_name</span><span class="o">=</span><span class="s2">"Widget"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>  <span class="c1"># Runs the field checks</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>  <span class="c1"># Runs the invariant, which raises</span>
+</code></pre></div>
+<p>The error comes from the <code>Order</code>, so its <code>location</code> is <code>"Order"</code>. The message
+keeps the key that the invariant raised, <code>quantity</code>. The refused item stays out of <code>order.items</code>.</p>
+<p>An item refused on its first join still waits, and it can join another order.</p>
+<p>An entity held by another entity waits too. Its <code>post</code> invariants first run when
+the outermost entity joins the aggregate.</p>
 <h3 id="attribute-changes">Attribute Changes</h3>
 <p>Every attribute change in an aggregate or its enclosed entities triggers
 invariant validation throughout the aggregate cluster. As a result, any
@@ -5214,8 +5271,8 @@ field assignment and runs the full pre-check → validate → post-check cycle. 
 <a href="../../../concepts/philosophy/always-valid/#how-it-works">The Always-Valid Domain</a>
 for the complete mechanism.</p>
 <h3 id="entity-to-root-delegation">Entity-to-Root Delegation</h3>
-<p>When a child entity's attribute is changed, invariants fire on the <strong>root
-aggregate</strong>, not just the entity itself. This ensures that cross-entity
+<p>When a child entity in an aggregate changes an attribute, invariants fire on the
+<strong>root aggregate</strong>, not just the entity itself. This ensures that cross-entity
 business rules (defined on the aggregate) are always enforced, even when the
 mutation happens deep in the aggregate cluster.</p>
 <h3 id="adding-and-removing-entities">Adding and Removing Entities</h3>
@@ -5332,8 +5389,10 @@ runs in place of the parent method, under its own stage.</p>
 </code></pre></div>
 <p><code>WholesaleOrder(total=5000)</code> passes, and <code>Order(total=5000)</code> fails.</p>
 <p>A <code>pre</code> method can replace a <code>post</code> invariant, and the parent's <code>post</code> check
-then stops running. Protean does not run <code>pre</code> invariants when it creates an
-aggregate or an entity, so the rule no longer applies at creation. A value
+then stops running. Protean runs no <code>pre</code> invariant when it creates an
+aggregate, so the rule no longer applies there. Adding an entity to an aggregate
+runs the <code>pre</code> invariants of the aggregate and of the entities it already holds.
+It skips the <code>pre</code> methods of the entity that joins. A value
 object runs only <code>post</code> invariants, so a <code>pre</code> method in a value object
 subclass removes the inherited rule.</p>
 <p>A plain method, with no <code>@invariant</code> marker, cannot replace an inherited

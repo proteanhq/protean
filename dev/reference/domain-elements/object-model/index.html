@@ -6397,10 +6397,11 @@ The method builds a new instance from a plain dict in create mode.</p>
 </code></pre></div>
 <h3 id="create-mode">Create mode</h3>
 <p><code>from_dict</code> builds the instance through the class constructor. Every field
-check, invariant, generated identity, default and create-time timestamp runs,
-as it does for <code>Order(...)</code>. <code>from_dict</code> also sets a field declared
-<code>frozen=True</code>. The method leaves the caller's dict unchanged, nested dicts
-included.</p>
+check, generated identity, default and create-time timestamp runs, as it does
+for <code>Order(...)</code>. The <code>post</code> invariants of an aggregate or a value object run
+too. An entity's invariants wait until an aggregate holds the entity.
+<code>from_dict</code> also sets a field declared <code>frozen=True</code>. The method leaves the
+caller's dict unchanged, nested dicts included.</p>
 <h3 id="nested-dicts">Nested dicts</h3>
 <p><code>from_dict</code> builds a nested dict through the <code>from_dict</code> method of the class
 the field names. This covers a <code>ValueObject</code> field, a field annotated with a
@@ -6427,6 +6428,14 @@ gives it:</p>
 <span class="w">    </span><span class="s1">'customer'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>
 <span class="o">}</span>
 </code></pre></div>
+<p>A nested value object runs its <code>post</code> invariants when <code>from_dict</code> builds it, so
+the one error also holds their failures. When the input has no failed key,
+nested build or field check, an outer aggregate runs its <code>post</code> invariants and
+those of its nested entities. The <code>min_length</code>, <code>max_length</code> and <code>validators</code>
+rules of the aggregate's own child entity fields run with them, and one error
+holds both failures. An omitted required child entity field is reported with
+failed field checks too. An outer entity runs no invariants. A nested entity's
+invariant error keeps the key that the invariant raises.</p>
 <h3 id="refused-input">Refused input</h3>
 <ul>
 <li><strong>Underscore keys:</strong> A key that starts with an underscore, such as

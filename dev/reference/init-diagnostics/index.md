@@ -245,7 +245,7 @@ A business rule declared with `@invariant.pre` or `@invariant.post` did not hold
 | **Exception** | `ValidationError`                                              |
 | **Raised by** | an aggregate, entity, or domain service `@invariant.pre` check |
 
-**Why.** An `@invariant.pre` guards the state required before an aggregate, entity, or domain service is changed or run; the change was attempted while that guard did not hold.
+**Why.** An `@invariant.pre` guards the state required before an aggregate, entity, or domain service is changed or run; the change was attempted while that guard did not hold. An entity's guard runs once an aggregate holds the entity.
 
 **Fix.** Satisfy the pre-condition first, or catch the `ValidationError` and correct the input. The error messages name what failed.
 
@@ -258,7 +258,7 @@ A business rule declared with `@invariant.pre` or `@invariant.post` did not hold
 | **Exception** | `ValidationError`                                               |
 | **Raised by** | an aggregate, entity, or domain service `@invariant.post` check |
 
-**Why.** An `@invariant.post` states a condition that must hold once an aggregate, entity, or domain service is built, changed, or run; the resulting state broke that condition.
+**Why.** An `@invariant.post` states a condition that must hold once an aggregate, entity, or domain service is built, changed, or run; the resulting state broke that condition. An entity's condition is checked once an aggregate holds the entity.
 
 **Fix.** Correct the state so the post-condition holds, or catch the `ValidationError`. The error messages name what failed.
 

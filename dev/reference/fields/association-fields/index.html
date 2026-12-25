@@ -6356,8 +6356,13 @@ and the option. <code>unique=False</code> and <code>identifier=False</code> pass
 <p>The required check, <code>min_length</code>, <code>max_length</code> and <code>validators</code> run with the
 <code>@invariant.post</code> checks. They run in the constructor, on an assignment, on
 each <code>add_</code> or <code>remove_</code> call and on each list call that adds or removes a
-child. Inside an <code>atomic_change</code> block they run once at
-exit. A refused change leaves the field as it was.</p>
+child. Inside an <code>atomic_change</code> block they run once at exit. A refused change
+leaves the field as it was. When a field check fails in the constructor, the
+error also names each required child entity field that the call omits.</p>
+<p>Before an entity first joins an aggregate, a change to it runs these four checks
+and skips its <code>@invariant.post</code> checks. After you remove an entity from its
+aggregate, a change to the removed entity runs the checks of that aggregate and
+skips the entity's own.</p>
 <p>Assigning a whole list replaces the children, so the checks count only the
 children in the assigned list. An <code>Order</code> with <code>max_length=2</code> that holds two
 items accepts <code>order.items = [item_c]</code> and removes the two.</p>

@@ -5585,13 +5585,10 @@ and its children.</p>
 <p>Each loaded entity's <code>Reference</code> to its parent holds the loaded parent
 object. After <code>post = repository.get(post_id)</code>, <code>post.comments[0].post is
 post</code> is true, and the link shows the post's unsaved changes. A child
-invariant that reads a field of its parent sees that object during the load.
-A child invariant that reads the parent's collection holding that child,
-such as <code>self.post.comments</code>, fails on load. The collection loads after the
-child, so the read loads the collection again, and the load repeats until
-Python's recursion limit stops it. A child you load
-through its own repository has no loaded parent, so its link fetches the
-parent on first read.</p>
+invariant that reads its parent sees that object during the load. The
+invariant can read the parent's fields and its collections, such as
+<code>self.post.comments</code>. A child you load through its own repository has no loaded
+parent, so its link fetches the parent on first read.</p>
 <h2 id="event-sourcing-considerations">Event Sourcing Considerations</h2>
 <p>For <strong>event-sourced aggregates</strong> (<code>event_sourced=True</code>), associations
 behave differently because state is reconstructed from events rather than

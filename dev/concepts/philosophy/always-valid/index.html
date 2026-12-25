@@ -3646,8 +3646,10 @@ missing fields, broken business rules, impossible combinations. The longer it
 stays invalid, the further the corruption spreads.</p>
 <p>Protean takes a different approach. <strong>Domain objects are always valid, or they
 don't exist.</strong> Every field assignment, every method call, every state
-transition is automatically checked against constraints and business rules. If
-a change would violate any rule, it's rejected immediately. The object stays in
+transition on an aggregate is automatically checked against constraints and
+business rules. An entity that has not joined an aggregate yet is checked against
+its field constraints only, and its business rules run when it joins. If
+a change would violate a rule that is checked, it's rejected immediately. The object stays in
 its previous valid state, and a <code>ValidationError</code> tells you exactly what went
 wrong.</p>
 <p>This isn't opt-in. It's the default. You don't write validation middleware,

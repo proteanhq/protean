@@ -6006,9 +6006,9 @@ nested at any depth. A change to a nested value had the same faults.</p>
    every way to change a field.</li>
 <li>Each in-place call is one change, checked as an assignment. It runs the
    field's type, limits, choices and validators, and the <code>frozen</code> flag. On an
-   aggregate or an entity it also runs the invariants. A projection has no
-   invariants. When a check fails, the call raises what the assignment raises
-   and the container keeps its value from before the call. The error appears on
+   aggregate, or an entity that an aggregate holds, it also runs the invariants.
+   A projection has no invariants. When a check fails, the call raises what the
+   assignment raises and the container keeps its value from before the call. The error appears on
    the line that made the change. Inside an <code>atomic_change</code> block, Protean runs
    the invariants when the block exits. <code>tags += [...]</code> is one change, checked
    once. <code>setdefault</code> with a key the dict already holds is the exception: it

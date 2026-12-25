@@ -185,7 +185,9 @@ A child entity field takes these `field()` options. Any other option set to a va
 | `description`, `deprecated`, `renamed_from` | Behave as on any field.                                                                                                                                                                                            |
 | `via`                                       | Names the link on the child.                                                                                                                                                                                       |
 
-The required check, `min_length`, `max_length` and `validators` run with the `@invariant.post` checks. They run in the constructor, on an assignment, on each `add_` or `remove_` call and on each list call that adds or removes a child. Inside an `atomic_change` block they run once at exit. A refused change leaves the field as it was.
+The required check, `min_length`, `max_length` and `validators` run with the `@invariant.post` checks. They run in the constructor, on an assignment, on each `add_` or `remove_` call and on each list call that adds or removes a child. Inside an `atomic_change` block they run once at exit. A refused change leaves the field as it was. When a field check fails in the constructor, the error also names each required child entity field that the call omits.
+
+Before an entity first joins an aggregate, a change to it runs these four checks and skips its `@invariant.post` checks. After you remove an entity from its aggregate, a change to the removed entity runs the checks of that aggregate and skips the entity's own.
 
 Assigning a whole list replaces the children, so the checks count only the children in the assigned list. An `Order` with `max_length=2` that holds two items accepts `order.items = [item_c]` and removes the two.
 
