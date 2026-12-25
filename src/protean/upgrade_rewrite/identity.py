@@ -32,9 +32,9 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
     folder. The defaults apply when there is no config file. ``None`` means the
     source does not settle the values: a ``config=`` or a config file the pass
     cannot read, a value Protean does not define, or domains that share a folder
-    and disagree. A file outside every domain folder also gets ``None`` when a
-    domain above it owns no folder and passes a ``config=`` that differs from the
-    config file.
+    and disagree. A file outside every domain folder also gets ``None`` when one of
+    its ``unowned_domains`` passes a ``config=`` whose identity settings differ from
+    the config file.
 
     Raises:
         ConfigurationError: An identity value names an unset environment

@@ -12,7 +12,7 @@ from protean.upgrade_rewrite.identity import IdentitySettings
 
 # Kinds whose identifier Protean generates.
 _GENERATING = {"Aggregate", "Entity", "ProcessManager", "Projection"}
-# Kinds where the pass leaves ``String(identifier=True)`` with no ``max_length``.
+# Kinds whose identifier is a stored key. A text key needs a ``max_length``.
 STORED = {"Aggregate", "Entity", "Projection"}
 _MESSAGES = {"Command", "Event", "Query"}
 _TYPE_NAMES = {"string": "str", "integer": "int", "uuid": "uuid.UUID"}

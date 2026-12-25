@@ -255,7 +255,7 @@ called it. An `Auto()` without `identifier=True` that sets `identity_function=`
 stays unchanged on a domain with the `function` strategy.
 
 The pass drops a false `identifier`, `increment`, `auto_now` or `auto_now_add`.
-It also drops a `default` beside a time option.
+It also drops a `default` or `default_factory` beside a time option.
 
 `timestamp()` accepts only `datetime.datetime`. A command, an event, a query and
 a value object refuse `on="save"`. The rewritten class raises on import in both
@@ -297,6 +297,8 @@ A domain owns no folder when it passes `**options` or a `root_path` other than
 modules take their settings from a config file, or from the domain whose folder
 holds them. When no domain's folder holds a module, the command compares the
 config file with the `config=` of each such domain at or above the module. It
+skips a domain when a folder that `domain.init()` does not read, or a folder with
+its own config file, lies between the domain file and the module. The command
 leaves the identifiers unchanged when the identity settings differ. It does not
 see a `config` that `**options` holds.
 
@@ -319,8 +321,8 @@ before it writes a file.
   folder passes a `config=` whose identity settings differ from the config file.
 - `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`,
   or `field(identifier=True, default_factory=...)` for an identifier.
-- `identity_strategy` or `identity_type` on the call differs from the domain's
-  setting.
+- `identity_strategy` or `identity_type` on the call is not a string literal equal
+  to the domain's setting.
 - An identifier has a constant default, a `None` default, or a default the pass
   cannot sort.
 - An identifier sets `init=False`, and the new form is a `field()` with no

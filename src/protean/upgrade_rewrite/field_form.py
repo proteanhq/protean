@@ -55,7 +55,8 @@ IDENTITY_FIELDS = {"Auto", "Identifier"}
 # Scalars whose new type an identifier accepts.
 IDENTIFIER_SCALARS = {"String", "Text", "Integer"}
 SUPPORTED = {*SCALARS, *IDENTITY_FIELDS, "Status", "List", "Dict"}
-# Field functions that the pass writes on ``str``. ``Auto`` takes its type from its role.
+# Field functions that hold text. An ``Identifier`` with ``identifier=True`` takes its
+# type from the domain's settings instead.
 TEXT_FIELDS = {"String", "Text", "Identifier"}
 OTHER_FIELDS = {
     "Custom",

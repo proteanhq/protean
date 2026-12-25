@@ -52,7 +52,7 @@ class BaseNames:
         return name in self.scope.module_names or name in self.scope.modules
 
     def from_import(self, name: str) -> tuple[str | None, str] | None:
-        """Return the module and name a module-level ``from`` import binds to ``name``."""
+        """Return the module and name an absolute module-level ``from`` import binds to ``name``."""
         imported = self.scope.imported.get(name)
         if imported is None or imported[1]:
             return None

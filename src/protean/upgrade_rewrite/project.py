@@ -167,7 +167,11 @@ class Project:
         return self.find_domain(*origin, seen | {key})
 
     def unowned_domains(self, file: Path) -> list[DomainInfo]:
-        """Return the domains that own no folder and whose domain file sits at or above ``file``."""
+        """Return the domains that own no folder and whose domain file sits at or above ``file``.
+
+        A skipped folder or a folder with a config file between the two leaves the
+        domain out.
+        """
         directory = file.resolve().parent
         return [
             info
