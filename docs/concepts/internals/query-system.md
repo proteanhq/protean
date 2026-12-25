@@ -447,8 +447,8 @@ the other adapters.
 | A `Reference`, or the link to a parent | `order_id` | `order_id` |
 | An attribute of a value object | `address__city` | `address_city` |
 
-When a child holds two links to one parent, the domain name of each link is its
-own name, such as `lead_id` and `backup_id`.
+When two fields of a parent reach one child class through separate links, the
+domain name of each link is its own name, such as `lead_id` and `backup_id`.
 
 The query layer reads a filter key in three steps:
 

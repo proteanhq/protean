@@ -138,12 +138,12 @@ class BaseDatabaseModel(Element, OptionsMixin):
     def stored_names(cls) -> dict[str, str]:
         """Return the stored name of each attribute the model stores, keyed by domain name.
 
-        A field is keyed by its name, a ``Reference`` link by
-        ``<field>_<linked attribute>``, such as ``order_id``, and a value
-        object's attribute by ``<field>__<attribute>``. A link keeps that key
-        when ``referenced_as``, or ``via`` on the parent's field, names it
-        otherwise. A second link to the same parent, which another field of
-        the parent reads, is keyed by its own name. ``_version`` has no entry.
+        A field is keyed by its name, and a value object's attribute by
+        ``<field>__<attribute>``. A ``Reference`` that holds one link keys it by
+        ``<field>_<linked attribute>``, such as ``order_id``, even when
+        ``referenced_as``, or ``via`` on the parent's field, names it
+        otherwise. A ``Reference`` that holds more than one link keys each by
+        the link's own name. ``_version`` has no entry.
         Each value is the rename the model declares in its adapter's form,
         else the field's ``referenced_as``, else the attribute name. The
         method opens no connection.
@@ -772,8 +772,8 @@ def _refuse_replaced_link_renames(
 ) -> None:
     """Refuse a rename of a link that ``domain.init()`` gave another domain name.
 
-    A child held by two fields of its parent has one link per field, and each
-    goes by its own name.
+    A ``Reference`` that holds more than one link gives each its own name as
+    the domain name.
 
     Raises:
         IncorrectUsageError: A key of ``renames`` is no domain name any more.

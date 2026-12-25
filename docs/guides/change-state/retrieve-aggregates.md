@@ -304,8 +304,9 @@ underscores, and the attribute name. `filter()`, `exclude()`, `order_by()`,
 --8<-- "guides/change-state/retrieve-aggregates/006/domain.py:path"
 ```
 
-A query names a `Reference` field by its link, such as `order_id` for
-`order = Reference(Order)`.
+A query names a `Reference` field by its link. For `order = Reference(Order)`,
+the link is `order_id` when the identifier of `Order` is `id`, and
+`order_order_code` when it is `order_code`.
 
 A query names the attributes of the domain. A field's `referenced_as` option or
 the [database model](database-models.md#renaming-a-stored-column) sets a

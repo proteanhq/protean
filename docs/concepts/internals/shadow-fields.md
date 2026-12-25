@@ -45,7 +45,7 @@ A child entity that more than one annotated field of its parent holds stores
 one link per annotated field. A field with no `via` keeps the default link,
 such as `order_id`, and each other field names its link with `via`. The parent
 `Reference` holds each link. Two `HasMany` or `HasOne` fields that hold one
-child type share one link. When a child stores two links to one parent, a query
+child type share one link. When the `Reference` holds more than one link, a query
 names each link by its own name, such as `lead_id` and `backup_id`.
 
 If the target aggregate uses a custom identifier (e.g., `email` with

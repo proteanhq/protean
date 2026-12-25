@@ -2,8 +2,8 @@
 
 A query names a field by its name, a link by ``<field>_<linked attribute>``,
 such as ``order_id``, and a value object's attribute by a path, such as
-``ship__city``. When a child holds two links to one parent, each goes by its own
-name. A DAO class receives stored names only.
+``ship__city``. When a ``Reference`` holds more than one link, each goes by its
+own name. A DAO class receives stored names only.
 """
 
 from __future__ import annotations
