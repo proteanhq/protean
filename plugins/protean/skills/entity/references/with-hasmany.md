@@ -91,7 +91,7 @@ class LineItem(Entity, part_of="Order"):
 
 ### Adding Entities to Collection
 
-The HasMany collection behaves like a Python list. `get_one_from_line_items()` and `filter_line_items()` take keyword arguments and match on equality only. For other comparisons, such as a price above 100, use a list comprehension.
+Read a HasMany collection as a Python list. `append`, `extend`, `+=`, `remove`, `pop`, `clear` and `del` add and remove children. `insert`, `sort`, `reverse`, `*=` and an assignment to an index or a slice raise `NotSupportedError`. `get_one_from_line_items()` and `filter_line_items()` take keyword arguments and match on equality only. For other comparisons, such as a price above 100, use a list comprehension.
 
 Creating instances needs an initialized domain and an active domain context:
 

@@ -1,4 +1,6 @@
 import copy
+import math
+import pickle
 from uuid import uuid4
 
 import pytest
@@ -48,6 +50,13 @@ class AddOnAdded(Event, part_of="Cart"):
 
 
 class NestedItemAdded(Event, part_of="Cart"):
+    cart_id: Identifier(required=True)
+    name: String(required=True)
+
+
+class ListCallsMade(Event, part_of="Cart"):
+    """A retired event whose handler still changes the removed ``items`` list."""
+
     cart_id: Identifier(required=True)
     name: String(required=True)
 
@@ -109,6 +118,19 @@ class Cart(Aggregate, event_sourced=True, reserved=["items", "add_on"]):
         self._apply(ItemRemoved(cart_id=event.cart_id, name=event.name))
         helper_results.append(self.add_items(CartItem(name=event.name)))
 
+    @apply
+    def list_calls_made(self, event: ListCallsMade):
+        item = CartItem(name=event.name)
+        helper_results.append(self.items.append(item))
+        helper_results.append(self.items.extend([item]))
+        self.items += [item]
+        helper_results.append(self.items.remove(item))
+        helper_results.append(self.items.pop())
+        helper_results.append(self.items.pop(0))
+        del self.items[0]
+        del self.items[0:2]
+        helper_results.append(self.items.clear())
+
 
 class LiveCart(Aggregate, event_sourced=True):
     """A cart that still has its ``items`` association."""
@@ -134,6 +156,7 @@ def register_elements(test_domain):
         GhostAdded,
         AddOnAdded,
         NestedItemAdded,
+        ListCallsMade,
     ):
         test_domain.register(event_cls)
     test_domain.register(LiveCart)
@@ -171,11 +194,11 @@ def test_a_reserved_name_that_starts_with_add_is_matched_exactly():
     assert helper_results == [None]
     assert cart._version == 1
 
-    # The reserved name itself is not a helper, so reading it still raises.
+    # The reserved name itself is not a helper, so reading its length raises.
     cart._replaying = True
     try:
         with pytest.raises(AttributeError, match="add_on"):
-            cart.add_on
+            len(cart.add_on)
     finally:
         cart._replaying = False
 
@@ -234,6 +257,99 @@ def test_replay_still_raises_on_a_near_miss_of_a_reserved_name(name):
             getattr(cart, name)
     finally:
         cart._replaying = False
+
+
+def _enter(items):
+    with items:
+        pass
+
+
+def test_replay_drops_list_calls_on_a_reserved_name():
+    opened = _opened()
+    calls = ListCallsMade(cart_id=opened.cart_id, name="pen")
+
+    cart = Cart.from_events([opened, calls])
+
+    assert helper_results == [None] * 6
+    assert cart._version == 1
+    assert "items" not in cart.to_dict()
+    assert "items" not in cart.__dict__
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        iter,
+        len,
+        bool,
+        str,
+        list,
+        lambda items: "pen" in items,
+        lambda items: items[0],
+        lambda items: items == [],
+        lambda items: items + items,
+        lambda items: items ^ 1,
+        lambda items: items**2,
+        abs,
+        lambda items: items.insert(0, CartItem(name="pen")),
+        lambda items: items.index("pen"),
+        copy.copy,
+        copy.deepcopy,
+        pickle.dumps,
+        format,
+        round,
+        bytes,
+        complex,
+        math.floor,
+        next,
+        _enter,
+    ],
+    ids=[
+        "iter",
+        "len",
+        "bool",
+        "str",
+        "list",
+        "in",
+        "index",
+        "eq",
+        "add",
+        "xor",
+        "pow",
+        "abs",
+        "insert",
+        "find",
+        "copy",
+        "deepcopy",
+        "pickle",
+        "format",
+        "round",
+        "bytes",
+        "complex",
+        "floor",
+        "next",
+        "with",
+    ],
+)
+def test_replay_raises_on_any_other_use_of_a_reserved_name(use):
+    cart = Cart.from_events([_opened()])
+
+    cart._replaying = True
+    try:
+        with pytest.raises(AttributeError, match="`Cart.items` is a reserved name"):
+            use(cart.items)
+    finally:
+        cart._replaying = False
+
+
+def test_a_reserved_name_still_raises_outside_replay():
+    opened = _opened()
+    cart = Cart.from_events([opened])
+
+    with pytest.raises(AttributeError, match="has no attribute 'items'"):
+        cart.items
+    with pytest.raises(AttributeError, match="has no attribute 'items'"):
+        cart.raise_(ListCallsMade(cart_id=opened.cart_id, name="live"))
 
 
 def test_a_nested_apply_does_not_end_replay_mode_for_the_outer_handler():

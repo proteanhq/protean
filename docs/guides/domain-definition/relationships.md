@@ -49,8 +49,8 @@ builds a `HasMany` field from `list[OrderItem]` and a `HasOne` field from
 Each form sets whether the field is required:
 
 - `items: list[OrderItem]` with no default is required. The constructor, an
-  assignment and `remove_items` each raise `ValidationError` when the list
-  would be empty.
+  assignment, `remove_items` and a list call such as `items.remove(item)` each
+  raise `ValidationError` when the list would be empty.
 - `field(default_factory=list)` makes the list optional, so it starts empty.
 - `field(min_length=0)` keeps the list required and accepts an empty list.
 - `shipment: Shipment` is required, and `shipment: Shipment | None = None` is
@@ -185,6 +185,40 @@ by default.
 !!!note
     `HasOne` fields do not generate helper methods, assign directly (e.g. `blog.settings = BlogSettings(...)`).
 
+## Changing the List Directly
+
+Reading a `HasMany` field returns a list that records its changes. Each
+operation below that adds or removes an entity runs the aggregate's invariants
+once. The next save stores the result. An operation that breaks an invariant
+raises and leaves the list as it was.
+
+| Operation | Behavior |
+|---|---|
+| `post.comments.append(comment)` | Adds one entity |
+| `post.comments.extend(comments)`, `post.comments += comments` | Adds each entity in the list |
+| `post.comments.remove(comment)` | Removes the entity with the same identity, or raises `ValueError` |
+| `post.comments.pop()`, `post.comments.pop(index)` | Removes one entity and returns it, or raises `IndexError` |
+| `del post.comments[index]` | Removes one entity, or each entity in a slice |
+| `post.comments.clear()` | Removes every entity |
+| `post.comments = comments` | Replaces the list: adds the new entities and removes the missing ones |
+
+A database stores no order for the entities. `insert()`, `sort()`,
+`reverse()`, `*=` and an assignment to an index or a slice raise
+`NotSupportedError`. Add an entity with `append()`, and read the entities in
+order with `sorted(post.comments, key=...)`.
+
+`append()`, `extend()` and `+=` raise `IncorrectUsageError` for an entity that
+the list holds. Those three and an assignment raise it for another object with
+the identity of an entity in the list. Change the entity in the list instead.
+They also raise it for an entity given twice.
+
+Each list call, `add_<field>` and `remove_<field>` change the list in place. A
+loop that adds or removes entities reads a copy, as in
+`for comment in list(post.comments)`.
+
+To make several changes and run the invariants once at the end, wrap the calls
+in [`atomic_change`](../domain-behavior/invariants.md).
+
 ## Bidirectional Navigation
 
 Relationships in Protean are bidirectional, allowing navigation in both directions:
@@ -250,15 +284,16 @@ When an aggregate is persisted, all enclosed entities (connected via
 When an aggregate is deleted, its enclosed entities are deleted with it. They
 cannot exist independently.
 
-Removing a stored entity from a `HasMany` collection (via `remove_<field>`)
-marks it for deletion during the next persistence operation. Removing an entity
+Removing a stored entity from a `HasMany` collection marks it for deletion
+during the next persistence operation. This holds for `remove_<field>`, for the
+list calls that remove an entity, and for an assigned list that leaves the
+entity out. Removing an entity
 that was never stored drops it from the pending changes, so the save writes
 nothing for it.
 
 The save also deletes the entities enclosed in a removed entity, at every
-depth. This holds for an entity removed with `remove_<field>`, an entity
-dropped by assigning an empty list to a `HasMany`, and a `HasOne` entity set
-to `None` or replaced. The save deletes each row after the rows enclosed in it.
+depth. This holds for an entity removed from a `HasMany`, and for a `HasOne`
+entity set to `None` or replaced. The save deletes each row after the rows enclosed in it.
 An entity removed from one field of its parent and added to another field
 keeps its row and the entities enclosed in it.
 

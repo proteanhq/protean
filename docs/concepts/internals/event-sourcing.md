@@ -109,9 +109,13 @@ def _apply(self, event):
 field name drop instead of raising. `Aggregate.__getattr__` reads the same
 flag: while it is set, a call to the `add_<name>` or `remove_<name>` helper of
 a reserved association does nothing, so the child entities that the call would
-have added are not rebuilt. `get_one_from_<name>` and `filter_<name>` still
-raise. The live `raise_()` path calls `_apply_handler()` directly and never
-sets the flag, so a live write or helper call on a removed field still raises.
+have added are not rebuilt. The list calls `append`, `extend`, `+=`, `remove`,
+`pop`, `clear` and `del` on a reserved name do nothing either, and `pop` returns
+`None`. A handler that reads, compares or reorders the list, as `len()`,
+iteration and `sort()` do, gets an `AttributeError`. `get_one_from_<name>` and
+`filter_<name>` raise it too. The live `raise_()` path calls `_apply_handler()`
+directly and never sets the flag, so a live write, list call or helper call on
+a removed field still raises.
 
 ## Aggregate Construction
 
@@ -220,8 +224,11 @@ if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
     self.set_cached_value(instance, reference_obj)
 ```
 
-State for associated entities in ES aggregates is managed entirely through
-events and `@apply` handlers using the `add_*` pseudo-methods.
+An `@apply` handler changes the child entities of an ES aggregate. It assigns a
+`HasOne` or `HasMany` field, calls the `add_<name>` or `remove_<name>` helper of
+a `HasMany` field, or calls a method such as `append` on the field's list.
+On an aggregate that is already built, each of these raises
+`IncorrectUsageError` outside an `@apply` handler.
 
 ## Event Upcasting
 

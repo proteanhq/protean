@@ -103,7 +103,7 @@ def test_direct_update_1st_level_has_one_entity(test_domain, shipment):
     )
 
 
-def test_add_2nd_level_has_many_entities(test_domain, shipment):
+def test_replace_2nd_level_has_many_entities(test_domain, shipment):
     shipment.order.items = [
         OrderItem(product_id="3", quantity=4, price=20.0),
         OrderItem(product_id="4", quantity=5, price=25.0),
@@ -113,9 +113,8 @@ def test_add_2nd_level_has_many_entities(test_domain, shipment):
 
     reloaded_shipment = test_domain.repository_for(Shipment).get(shipment.id)
 
-    assert len(reloaded_shipment.order.items) == 4
-    assert reloaded_shipment.order.items[2].product_id == "3"
-    assert reloaded_shipment.order.items[3].product_id == "4"
+    # The assignment replaces the two items of the fixture.
+    assert [item.product_id for item in reloaded_shipment.order.items] == ["3", "4"]
 
 
 def test_remove_a_2nd_level_has_many_entity(test_domain, shipment):

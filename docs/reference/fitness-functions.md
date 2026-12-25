@@ -148,10 +148,17 @@ writes in the method's own body. It does not report these writes:
   `List()` field, such as `self.rows[0].add("x")`.
 - A field assignment in a `model_post_init` override, after the call to
   `super().model_post_init(context)`.
+- A call of `append`, `extend`, `remove`, `pop` or `clear` on a `HasMany`
+  field, or a `del` of its items, such as `self.entries.append(entry)`.
 
-Protean still raises `IncorrectUsageError` at run time for each of these
-writes. The rule also leaves out an in-place change to a container that
-Protean does not track, such as `self.entries.sort()` on a `HasMany` field.
+The rule does not report `insert`, `sort`, `reverse` or an index assignment on
+a `HasMany` field. Each of them raises `NotSupportedError` at run time, inside
+an `@apply` method too.
+
+Outside an `@apply` method of an event-sourced aggregate, Protean still raises
+`IncorrectUsageError` at run time for each write in the list above. The rule also
+leaves out an in-place change to a container that Protean does not track, such
+as `self.amounts.append(amount)` on a `ValueObjectList` field.
 
 **Fix.** Raise an event that carries the new value, and change the field in
 that event's `@apply` method:

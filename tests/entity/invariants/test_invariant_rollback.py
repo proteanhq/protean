@@ -488,6 +488,62 @@ class TestAssociationAssignmentRollsBack:
         assert new_item not in order.items
 
 
+def _extend(order):
+    order.items.extend([OrderItem(quantity=1, price=1.0)])
+
+
+def _pop(order):
+    order.items.pop()
+
+
+def _clear(order):
+    order.items.clear()
+
+
+def _delete_first(order):
+    del order.items[0]
+
+
+def _delete_slice(order):
+    del order.items[0:1]
+
+
+def _assign(order):
+    order.items = [order.items[0], OrderItem(quantity=1, price=1.0)]
+
+
+class TestChildListChangeRollsBack:
+    @pytest.mark.parametrize("in_block", [False, True], ids=["alone", "in_block"])
+    @pytest.mark.parametrize(
+        "change", [_extend, _pop, _clear, _delete_first, _delete_slice, _assign]
+    )
+    def test_failed_change_restores_the_list_and_its_record(
+        self, order, change, in_block
+    ):
+        items = order.items
+        children = list(items)
+        added_before = dict(order._temp_cache["items"].added)
+
+        with pytest.raises(ValidationError) as exc:
+            if in_block:
+                with atomic_change(order):
+                    change(order)
+                    added_in_block = dict(order._temp_cache["items"].added)
+            else:
+                change(order)
+
+        if in_block:
+            assert added_in_block != added_before
+        assert exc.value.messages == {"_entity": ["Total must match the items"]}
+        assert order.items is items
+        assert len(items) == 2
+        assert all(item is child for item, child in zip(items, children, strict=True))
+        assert order._temp_cache["items"].added == added_before
+        assert order._temp_cache["items"].removed == {}
+        assert [item.order_id for item in items] == [order.id, order.id]
+        assert order.state_.is_changed is False
+
+
 class TestValueObjectOnChildEntityRollsBack:
     def test_child_value_object_keeps_the_old_value(self, basket):
         line = basket.lines[0]

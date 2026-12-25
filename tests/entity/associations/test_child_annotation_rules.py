@@ -583,7 +583,7 @@ class TestValidatorsOnEveryChange:
         order = order_cls(items=[OrderItem(sku="A-1", gift=True)])
 
         with pytest.raises(ValidationError) as exc:
-            order.items = [OrderItem(sku="B-1", gift=True)]
+            order.items = [OrderItem(sku=sku, gift=True) for sku in ("B-1", "B-2")]
 
         assert exc.value.messages["items"] == ["An order holds one gift at most"]
         assert [item.sku for item in order.items] == ["A-1"]
