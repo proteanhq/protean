@@ -153,9 +153,11 @@ You can build an `OrderItem` before any `Order` holds it. Until then, Protean
 runs the item's field checks and `Status` transition checks. Its `pre` and
 `post` invariants wait, because they can read the parent through `self.order`.
 
-The invariants first run when the item joins the order. The item joins through
-the `Order` constructor, `add_items()`, a list call such as
-`order.items.append(item)` or an assignment:
+The `post` invariants first run when the item joins the order. The item joins
+through the `Order` constructor, `add_items()`, a list call such as
+`order.items.append(item)` or an assignment. The `pre` invariants first run
+before the next change to the order. This example adds an item that fails a
+`post` invariant:
 
 ```python
 --8<-- "guides/domain-behavior/invariants/002/domain.py:attach"
@@ -164,8 +166,8 @@ the `Order` constructor, `add_items()`, a list call such as
 The error comes from the `Order`, so its `location` is `"Order"`. Each message
 is keyed by the item's own field. The refused item stays out of `order.items`.
 
-An entity held by another entity waits too. Its invariants first run when the
-outermost entity joins the aggregate.
+An entity held by another entity waits too. Its `post` invariants first run when
+the outermost entity joins the aggregate.
 
 ### Attribute Changes
 

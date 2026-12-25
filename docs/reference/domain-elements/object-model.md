@@ -80,10 +80,11 @@ order = Order.from_dict(
 ### Create mode
 
 `from_dict` builds the instance through the class constructor. Every field
-check, invariant, generated identity, default and create-time timestamp runs,
-as it does for `Order(...)`. `from_dict` also sets a field declared
-`frozen=True`. The method leaves the caller's dict unchanged, nested dicts
-included.
+check, generated identity, default and create-time timestamp runs, as it does
+for `Order(...)`. The `post` invariants of an aggregate or a value object run
+too. An entity's invariants wait until an aggregate holds the entity.
+`from_dict` also sets a field declared `frozen=True`. The method leaves the
+caller's dict unchanged, nested dicts included.
 
 ### Nested dicts
 
@@ -119,9 +120,9 @@ ValidationError: {
 }
 ```
 
-When every field check passes, the outer class runs its invariants and those of
-its nested entities. A nested entity's invariant error is keyed by the entity's
-own field.
+When every field check passes, an outer aggregate runs its `post` invariants and
+those of its nested entities. An outer entity runs no invariants. A nested
+entity's invariant error is keyed by the entity's own field.
 
 ### Refused input
 

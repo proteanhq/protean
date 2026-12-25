@@ -250,8 +250,9 @@ On an aggregate, an entity or a projection, an in-place change counts as an
 assignment to the field. `append()` on a `List` field, `d["key"] = value` on a
 `Dict` field and `add()` on a `set` field are such changes. The change runs the
 field's rules and marks the element changed, so the next save stores it. On an
-aggregate or an entity it also runs the invariants. A change to a list, dict or
-set nested inside the field's value counts the same way.
+aggregate, or on an entity that an aggregate holds, it also runs the invariants.
+A change to a list, dict or set nested inside the field's value counts the same
+way.
 
 An untyped `List()` field can hold a set. Protean stores that set as a list, so
 a stored `[{1}]` loads as `[[1]]`. A call to `add()` on the loaded item raises

@@ -540,7 +540,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     Entities are mutable. Two entities are equal when they have the same
     identifier, whatever their other attribute values. Assigning a field
-    validates the new value and runs the entity's pre and post invariants.
+    validates the new value. Once an aggregate holds the entity, the assignment
+    also runs the entity's pre and post invariants.
 
     Fields are declared with Python type annotations and optional ``Field``
     constraints. An ``id`` identity field is added unless one is declared

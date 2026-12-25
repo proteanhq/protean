@@ -115,11 +115,11 @@ Entities support the same invariant mechanism as aggregates. Use
 --8<-- "guides/domain-definition/entities/004/domain.py:invariant"
 ```
 
-Protean first checks an entity's invariants when the entity joins its
-aggregate. After that, it checks them on every change in the aggregate. An
-entity you build on its own runs its field checks only. Entity invariants work
-alongside aggregate-level invariants. Both must pass for the aggregate cluster
-to be in a valid state. See
+Protean first checks an entity's `post` invariants when the entity joins its
+aggregate. After that, it checks the entity's `pre` and `post` invariants on
+every change in the aggregate. An entity you build on its own runs its field
+checks only. Entity invariants work alongside aggregate-level invariants. Both
+must pass for the aggregate cluster to be in a valid state. See
 [Entities Built on Their Own](../domain-behavior/invariants.md#entities-built-on-their-own)
 for details.
 
