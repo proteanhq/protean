@@ -109,7 +109,8 @@ attribute of a value object and each `Reference` as its id. It leaves out
 A model class that overrides `to_entity` builds the element with
 `from_dict(values, rebuild=True)`, where `values` is keyed by domain name and
 holds a value object as one nested value. The constructor refuses a stored
-`init=False` value and generates a value for an absent identifier. See
+`init=False` value, and it can generate an identifier that the record does not
+hold. See
 [rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode).
 
 A DAO class receives stored names only. The `DAO` service translates the names

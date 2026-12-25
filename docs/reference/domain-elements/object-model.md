@@ -194,8 +194,9 @@ The object differs from its source, or the build raises, in these cases:
   so the field of the new object holds `None`. The build raises no error.
 - **Required `Reference`:** The build raises `ValidationError` keyed by the
   field, on an aggregate and on a child entity.
-- **Required value object that holds `None` after a load:** `to_dict()` leaves
-  out the key, and the build raises `ValidationError` keyed by the field.
+- **Required value object that holds `None` after a load:** On an aggregate or an
+  entity, `to_dict()` leaves out the key, and the build raises `ValidationError`
+  keyed by the field.
 
 Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to
 keep it. A repository load reads the link from the stored row.
