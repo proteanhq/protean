@@ -208,6 +208,10 @@ During replay, invariant checks are disabled entirely
 violate invariants that are only satisfied after all events are applied.
 Checks are re-enabled when `from_events()` completes.
 
+A shallow copy of a child entity, from `copy.copy(item)` or `item.model_copy()`,
+belongs to no aggregate. An assignment to a simple field of the copy runs the
+invariants of the item, in a live `@apply` call and during replay.
+
 ## Association Handling for ES Aggregates
 
 Event-sourced aggregates don't have traditional database tables for child
