@@ -1423,6 +1423,10 @@ class IRBuilder:
         if "min_length" not in parts.own_options:
             entry.pop("min_length", None)
         if parts.inner is not None:
+            # An Enum base gives every member here, and the inner shared type
+            # can allow fewer.
+            if "choices" not in parts.own_options:
+                entry.pop("choices", None)
             inner = self._collect_shared_type(parts.inner, resolved)
             self._drop_supplied_keys(entry, inner, parts.own_options)
             entry["shared_type"] = inner

@@ -46,6 +46,9 @@ type MaybeText = str | None
 type Tags = list[str]
 type Emails = list[Email]
 type Status = OrderStatus
+type OpenStatus = Annotated[Status, field(choices=[OrderStatus.OPEN])]
+type OpenStatusAlias = OpenStatus
+type DescribedOpenStatus = Annotated[OpenStatusAlias, field(description="Open")]
 type ShipTo = Address
 type Stops = list[Address]
 type ShortStops = Annotated[Stops, field(max_length=3)]

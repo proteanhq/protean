@@ -26,10 +26,13 @@ from tests.ir.support.shared_types import (
     CheckedEmail,
     Code,
     CustomerId,
+    DescribedOpenStatus,
     Email,
     Emails,
     MaybeText,
     Nickname,
+    OpenStatus,
+    OpenStatusAlias,
     OrderId,
     OrderStatus,
     Price,
@@ -127,6 +130,13 @@ _EQUAL_FORMS = {
     "an enum with fewer choices": (
         (Status, lambda: field(choices=[OrderStatus.OPEN])),
         (OrderStatus, lambda: field(choices=[OrderStatus.OPEN])),
+    ),
+    "a chain over an enum with fewer choices": (
+        (DescribedOpenStatus, None),
+        (
+            OrderStatus,
+            lambda: field(choices=[OrderStatus.OPEN], description="Open"),
+        ),
     ),
     "a value object": ((ShipTo, None), (Address, None)),
     "an optional value object": (
@@ -238,6 +248,19 @@ class TestResolvedField:
             "has_no_spaces",
             "is_company_domain",
         ]
+
+    def test_a_chain_records_the_choices_where_they_are_declared(self):
+        ir = order_ir(DescribedOpenStatus)
+        section = ir["shared_types"]
+        assert section[fqn(Status)]["choices"] == ["closed", "open"]
+        assert section[fqn(OpenStatus)]["choices"] == ["open"]
+        assert section[fqn(OpenStatusAlias)] == {
+            "name": "OpenStatusAlias",
+            "shared_type": fqn(OpenStatus),
+            "targets": [],
+        }
+        assert "choices" not in section[fqn(DescribedOpenStatus)]
+        assert "choices" not in value_field(ir)
 
     def test_the_outer_text_of_a_chain_wins(self):
         section = {
