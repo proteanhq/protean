@@ -2,7 +2,8 @@
 
 A query names a field by its name, a link by ``<field>_<linked attribute>``,
 such as ``order_id``, and a value object's attribute by a path, such as
-``ship__city``. An adapter receives stored names only.
+``ship__city``. A second link to the same parent goes by its own name. A DAO
+class receives stored names only.
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ class QueryName:
 
     @property
     def python_name(self) -> str:
-        """The name an entity holds the value under. A path has none."""
+        """The name an entity holds the value under. For a path, which no entity holds, the key."""
         if isinstance(self.field, _ReferenceField):
             return self.attribute
         return self.key

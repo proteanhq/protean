@@ -433,8 +433,8 @@ SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and
 
 ## Name translation
 
-A query holds **domain names**: the names in the element's class. An adapter
-receives **stored names**: the names of the columns or document fields. One
+A query holds **domain names**: the names in the element's class. A DAO
+class receives **stored names**: the names of the columns or document fields. One
 module, `protean/infra/name_translation.py`, translates between the two. It
 reads every stored name from the database model's `stored_names()`.
 
