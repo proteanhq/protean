@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from elasticsearch.dsl import Text
+from pydantic import BaseModel
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.adapters.database.elasticsearch import (
@@ -16,9 +17,9 @@ from protean.adapters.database.elasticsearch import (
     _es_stored_value,
     _loaded_value,
 )
-from protean.exceptions import DatabaseError, IncorrectUsageError
+from protean.exceptions import DatabaseError, IncorrectUsageError, ValidationError
+from protean.fields import Custom, Dict, HasMany, List, field
 from protean.fields import Decimal as DecimalField
-from protean.fields import Dict, HasMany, List, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
 from protean.utils.reflection import attributes
@@ -41,6 +42,10 @@ class Instalment(Entity):
     amount: Decimal
 
 
+class Deposit(BaseModel):
+    amount: Decimal
+
+
 class Invoice(Aggregate):
     number = DecimalField(identifier=True)
     amount: Decimal | None = None
@@ -59,6 +64,7 @@ class Invoice(Aggregate):
     weights: list[float] = field(default_factory=list)
     adjustments = List()
     extras = Dict()
+    deposit = Custom(Deposit)
     copies: int = 1
     paid: bool = False
 
@@ -221,17 +227,29 @@ def test_a_field_of_no_declared_decimal_stores_the_text():
     assert _es_stored_field_value(None, value) == {"net": "1.1", "parts": ["2"]}
 
 
-def test_an_untyped_field_loads_the_text(invoice_field):
-    adjustments = invoice_field["adjustments"]
-    extras = invoice_field["extras"]
+def test_an_untyped_list_loads_the_text(daos, invoice_field):
+    invoice = Invoice(number=Decimal(1), adjustments=[Decimal("1.10")])
+    document = daos[Invoice].database_model_cls.from_entity(invoice).to_dict()
 
-    stored_list = _es_stored_field_value(adjustments, [Decimal("1.10")])
-    stored_dict = _es_stored_field_value(extras, {"fee": Decimal("1.10")})
+    assert document["adjustments"] == ["1.1"]
+    assert _loaded_value(invoice_field["adjustments"], ["1.1"]) == ["1.1"]
 
-    assert stored_list == ["1.1"]
-    assert stored_dict == {"fee": "1.1"}
-    assert _loaded_value(adjustments, stored_list) == ["1.1"]
-    assert _loaded_value(extras, stored_dict) == {"fee": "1.1"}
+
+def test_an_untyped_dict_refuses_a_decimal(daos):
+    with pytest.raises(ValidationError) as exc:
+        Invoice(number=Decimal(1), extras={"fee": Decimal("1.10")})
+
+    assert list(exc.value.messages) == ["extras"]
+    assert "is of type Decimal, which is not a JSON type" in str(exc.value)
+
+
+def test_a_custom_pydantic_model_stores_and_loads_the_text(daos):
+    invoice = Invoice(number=Decimal(1), deposit=Deposit(amount=Decimal("1.10")))
+    document = daos[Invoice].database_model_cls.from_entity(invoice).to_dict()
+
+    assert document["deposit"] == {"amount": "1.1"}
+    loaded = Invoice(number=Decimal(1), deposit=document["deposit"])
+    assert loaded.deposit == Deposit(amount=Decimal("1.10"))
 
 
 def test_a_nested_value_object_stores_the_text_of_str(daos):

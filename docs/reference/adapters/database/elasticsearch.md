@@ -147,9 +147,9 @@ maps to `keyword`.
 
 A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
 saved `Decimal("1.10")` loads as `Decimal("1.1")`. The two are equal. An untyped
-`List()` or `Dict()` loads the text `"1.1"` as a `str`. When you load an
-aggregate, a field with `choices` holds the choice as you declared it, such as
-`Decimal("1.50")`. `only()` returns `Decimal("1.5")` for the same choice.
+`List()` loads the text `"1.1"` as a `str`. When you load an aggregate, a field
+with `choices` holds the choice as you declared it, such as `Decimal("1.50")`.
+`only()` returns `Decimal("1.5")` for the same choice.
 
 A value object inside a list, a set, a dict or another value object is stored as
 a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
@@ -225,16 +225,18 @@ The index is named `articles`, from the database model's `schema_name` option.
 
 !!! note
     When a custom model written as a plain class defines a `Text` field,
-    every lookup on it except `isnull` reads its `.keyword` sub-field, and so
-    does an `order_by` on it. Give each such field a `keyword` sub-field, as
-    `fields={"keyword": Keyword()}` does. On a `Text` field without one, these
-    lookups match nothing. A `filter` drops the sort, and `delete_top` raises
-    `DatabaseError`. A custom model that subclasses `ElasticsearchModel`
-    reads each field itself.
+    every lookup on it reads its `.keyword` sub-field, and so does an
+    `order_by` on it. Two exceptions apply: `isnull`, and `any`, `overlap` and
+    `contains` on a list or set of `Decimal`. Give each such field a `keyword`
+    sub-field, as `fields={"keyword": Keyword()}` does. On a `Text` field
+    without one, the lookups that need the sub-field match nothing. A `filter`
+    drops the sort, and `delete_top` raises `DatabaseError`. A custom model
+    that subclasses `ElasticsearchModel` reads each field itself, with the
+    same `Decimal` exception.
 
-    A list or set of `Decimal` is an exception for `any`, `overlap` and
-    `contains`. In both kinds of model, these lookups read the `.keyword`
-    sub-field, and the field itself when it has no such sub-field.
+    On a list or set of `Decimal`, `any`, `overlap` and `contains` read the
+    `.keyword` sub-field in both kinds of model. They read the field itself
+    when it has no such sub-field.
 
 ## Limitations
 
