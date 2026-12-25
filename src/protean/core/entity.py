@@ -921,8 +921,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             TypeError: ``data`` is not a dict.
             ValidationError: A key starts with an underscore or names an
                 ``init=False`` field, or a value fails a check. One error holds
-                every failed key and field check of the whole tree. The
-                invariants run only when all of those pass.
+                every failed key, field check and nested value object
+                invariant of the whole tree. The invariants of an aggregate
+                and its entities run only when all of those pass.
         """
         return build_from_dict(cls, data)
 

@@ -120,9 +120,11 @@ ValidationError: {
 }
 ```
 
-When every field check passes, an outer aggregate runs its `post` invariants and
-those of its nested entities. An outer entity runs no invariants. A nested
-entity's invariant error is keyed by the entity's own field.
+A nested value object runs its `post` invariants when `from_dict` builds it, so
+the one error also holds their failures. When every nested build and field check
+passes, an outer aggregate runs its `post` invariants and those of its nested
+entities. An outer entity runs no invariants. A nested entity's invariant error
+is keyed by the entity's own field.
 
 ### Refused input
 
