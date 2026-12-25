@@ -7159,11 +7159,17 @@ aggregates.</p>
 <p><code>to_dict()</code> writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
-<code>dict[str, T]</code> field in the same form. The constructor reads each form back,
-so <code>Order(**order.to_dict())</code> rebuilds equal field values. The exception is a
-<code>time</code> with a UTC offset in seconds, such as <code>+00:00:30</code>, which a field that
-<a href="#time-and-timedelta">skips the <code>time</code> checks</a> can hold. <code>to_dict()</code> writes
-the seconds, and the constructor refuses that text.</p>
+<code>dict[str, T]</code> field in the same form. <code>Order(**order.to_dict())</code> rebuilds
+equal field values, because the constructor reads each form back. It refuses
+only the text of these values:</p>
+<ul>
+<li><strong>A <code>time</code> with a UTC offset in seconds, such as <code>+00:00:30</code>:</strong> a field that
+  <a href="#time-and-timedelta">skips the <code>time</code> checks</a> can hold it.</li>
+<li><strong>An item of a <code>List()</code> whose <code>content_type</code> is a <code>Date</code> or <code>Decimal</code> with
+  <code>choices</code>:</strong> see <a href="../arguments/#choices"><code>choices</code></a>.</li>
+<li><strong>A <a href="#status"><code>Status</code></a> value that is no <code>str</code>, <code>int</code>, <code>float</code> or <code>bool</code>:</strong> an
+  Enum whose values are dates gives such a field.</li>
+</ul>
 <table>
 <thead>
 <tr>

@@ -6783,6 +6783,20 @@ names the field and the first such choice. The check refuses these declarations:
 <code>content_type</code>, such as <code>List(content_type=String(choices=Priority))</code>. It skips
 <a href="../simple-fields/#status"><code>Status</code></a>, which takes the values of its Enum of any
 type.</p>
+<p>A field with <code>choices</code> reads the same text as the field without them, except in
+the items of a <code>List()</code>. The field compares the parsed value with each choice
+and holds the choice that is equal:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Ticket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1.50"</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"2.00"</span><span class="p">)])</span>
+</code></pre></div>
+<p><code>Ticket(price="2.0")</code> holds <code>Decimal("2.00")</code>. Text that does not parse, and
+text of a value outside the choices, raises <code>ValidationError</code>. A number for a
+<code>time</code>, <code>date</code>, <code>datetime</code> or <code>timedelta</code> field with <code>choices</code> also raises
+<code>ValidationError</code>.</p>
+<p>A <code>List()</code> field raises <code>ValidationError</code> for the text of an item when its
+<code>content_type</code> is an <code>Integer</code>, <code>Float</code>, <code>Boolean</code>, <code>Date</code> or <code>Decimal</code> field
+function with <code>choices</code>, such as <code>List(content_type=Date(choices=[...]))</code>.</p>
 <p><code>field()</code> refuses three more forms of <code>choices</code> with <code>IncorrectUsageError</code>:</p>
 <ul>
 <li><strong>An <code>Enum</code> class:</strong> annotate the field with the Enum instead, as in

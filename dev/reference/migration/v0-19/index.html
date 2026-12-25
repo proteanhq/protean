@@ -8741,6 +8741,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Give each choice the field's type, as in <code>Float(choices=[1.0, 0.5])</code>. Leave <code>None</code> out of an optional field's choices. For an Enum over integer values, annotate the field with the Enum or use <code>Integer(choices=Priority)</code>.</td>
 </tr>
 <tr>
+<td><strong id="a-field-with-choices-reads-text-as-the-field-without-them-does">A field with <code>choices</code> reads text as the field without them does</strong></td>
+<td>A <code>time</code>, <code>date</code>, <code>timedelta</code>, <code>Decimal</code>, <code>int</code>, <code>float</code>, <code>bool</code> or <code>IntEnum</code> field, or a field over another Enum that subclasses <code>int</code>, with <code>choices</code> accepts the text of a choice, such as <code>"2.0"</code> for <code>Decimal("2.00")</code>, and holds the choice. In 0.18, such text raised <code>ValidationError</code>. Fact events and <code>value_object_from_entity()</code> classes read the text of a choice too. They still refuse the text of an item in a <code>List()</code> whose <code>content_type</code> is an <code>Integer</code>, <code>Float</code>, <code>Boolean</code>, <code>Date</code>, <code>DateTime</code> or <code>Decimal</code> with <code>choices</code>.</td>
+<td>Change each test or caller that expects <code>ValidationError</code> for the text of a choice. To refuse text, check the type before you pass the value. See <a href="../../fields/arguments/#choices"><code>choices</code></a>.</td>
+</tr>
+<tr>
 <td><strong id="list-and-dict-enforce-max_length-and-min_length"><code>List</code> and <code>Dict</code> enforce <code>max_length</code> and <code>min_length</code></strong></td>
 <td>A <code>List</code> or <code>Dict</code> field raises <code>ValidationError</code> on create and on update for a value outside its <code>max_length</code> or <code>min_length</code>. A bound that is not an <code>int</code> of zero or more, or a <code>min_length</code> above <code>max_length</code>, raises <code>IncorrectUsageError</code> when Protean creates the class.</td>
 <td>Raise the bound to the largest count the field must hold, or remove the keyword. Give each bound a whole number of zero or more.</td>
