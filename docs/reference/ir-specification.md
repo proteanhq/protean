@@ -921,8 +921,10 @@ A field annotated with a shared type names it in `shared_type`:
 - A field declared with a field function, such as `String()`, records no
   `shared_type`. The fields of a fact event record none either
 - When a subclass assigns an inherited field a plain value with no annotation,
-  such as `email = "none"`, the subclass's field enforces none of the shared
-  type's options. It records its own `type` and no `shared_type`
+  such as `email = "none"`, the subclass's field records its own `type` and no
+  `shared_type`. With Pydantic 2.13 and later the field enforces none of the
+  shared type's options. With an earlier version it enforces them, and its entry
+  lists them
 - Building the IR raises `IncorrectUsageError` when two `type` statements with
   the same FQN give different entries. It also raises when a quoted type inside a
   shared type, such as `list["Address"]`, names different types in two of the

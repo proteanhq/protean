@@ -3530,8 +3530,9 @@ def _drop_reassigned_shared_types(
 ) -> None:
     """Clear the shared type of each inherited field that the class body assigns a plain value.
 
-    Pydantic rebuilds such a field from its Python type and the value, so the
-    field enforces none of the shared type's options.
+    Pydantic rebuilds such a field. From Pydantic 2.13 the field keeps only its
+    Python type and the value. Earlier versions also keep the shared type's
+    options. With no shared type named, the IR lists the options the field has.
     """
     specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
     cleared: dict[str, FieldSpec] = {}

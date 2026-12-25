@@ -1014,8 +1014,16 @@ class TestSharedTypeFields:
             for cluster in ir["clusters"].values()
         }
         assert emails["Base"]["shared_type"] == shared.fqn(shared.CheckedEmail)
-        assert emails["Child"] == {"kind": "standard", "type": "String"}
+        assert "shared_type" not in emails["Child"]
+        assert emails["Child"]["type"] == "String"
         assert emails["Grandchild"] == emails["Child"]
+
+        # Pydantic before 2.13 keeps the shared type's options on the field.
+        if Child.model_fields["email"].metadata:
+            supplied = {"max_length", "min_length", "error_messages", "validators"}
+            assert supplied <= emails["Child"].keys()
+        else:
+            assert emails["Child"] == {"kind": "standard", "type": "String"}
 
     def test_a_field_function_records_no_shared_type(self):
         ir, entry = _shared_ir_and_field(shared.BareId, lambda: String(max_length=5))
