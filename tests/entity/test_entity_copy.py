@@ -182,6 +182,27 @@ class TestShallowCopy:
 
         assert copy_.qty == -1
 
+    def test_a_refused_change_in_place_on_the_copy_leaves_its_list_unchanged(
+        self, source, shallow_copy
+    ):
+        source.tags = ["rush"]
+        copy_ = shallow_copy(source)
+
+        with pytest.raises(ValidationError) as exc:
+            copy_.tags.append("banned")
+
+        assert exc.value.messages == {"tags": ["must not be banned"]}
+        assert copy_.tags == ["rush"]
+
+    def test_a_change_in_place_on_a_copy_of_an_item_that_never_joined_an_order_passes(
+        self, shallow_copy
+    ):
+        copy_ = shallow_copy(Item(sku="s", tags=["rush"]))
+
+        copy_.tags.append("banned")
+
+        assert copy_.tags == ["rush", "banned"]
+
     @pytest.mark.parametrize("mark", ["mark_new", "mark_saved"])
     def test_the_copy_has_its_own_state_with_an_equal_persisted_flag(
         self, source, shallow_copy, mark
