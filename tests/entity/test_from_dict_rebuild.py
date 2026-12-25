@@ -1088,6 +1088,11 @@ class TestOtherStoredValues:
             (item["id"], True)
         ]
 
+        del item["id"]
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({**data, "items": item}, rebuild=True)
+        assert exc.value.messages == {"id": ["is required"]}
+
     def test_create_mode_inside_a_rebuild_refuses_stored_values(self):
         with rebuilding():
             with pytest.raises(ValidationError) as exc:

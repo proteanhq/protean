@@ -801,8 +801,8 @@ copy = Person.from_dict(data, rebuild=True)
 ```
 
 `to_dict()` leaves out the link of a `Reference` field. The copy holds `None` in
-an optional `Reference`, and `from_dict` raises `ValidationError` for one
-declared with `required=True`. Set the link on the copy, or add it to the dict:
+an optional `Reference` to another aggregate, and `from_dict` raises
+`ValidationError` for a `Reference` declared with `required=True`. Set the link on the copy, or add it to the dict:
 
 ```python
 # fragment

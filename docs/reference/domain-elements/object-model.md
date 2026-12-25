@@ -187,8 +187,8 @@ exceptions:
 
 The object differs from its source, or the build raises, in these cases:
 
-- **Optional `Reference`:** `to_dict()` leaves out the link, so the field of the
-  new object holds `None`. The build raises no error.
+- **Optional `Reference` to another aggregate:** `to_dict()` leaves out the link,
+  so the field of the new object holds `None`. The build raises no error.
 - **Required `Reference`:** The build raises `ValidationError` keyed by the
   field, on an aggregate and on a child entity.
 - **Required value object that holds `None` after a load:** `to_dict()` leaves
@@ -198,7 +198,6 @@ Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to
 keep it. A repository load reads the link from the stored row.
 
 Rebuild mode generates no identity, and it fills no time field from the clock.
-An absent field with a `default_factory` still calls the factory.
 An event or command keeps the message ID, time, correlation ID, causation ID and
 store positions of its stored `_metadata`. The class sets the version in it. A
 dict with no `_metadata` gets new metadata, stamped with the current time.
