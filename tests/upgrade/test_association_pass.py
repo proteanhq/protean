@@ -1177,6 +1177,44 @@ class TestReferences:
 
         assert f"takes the name `{name}`" in result.left("buyer = ")
 
+    @pytest.mark.parametrize("name", ["datetime", "decimal", "uuid", "typing", "Any"])
+    def test_a_name_that_a_new_annotation_can_use_is_left(self, tmp_path, name):
+        buyer = f"buyer = Reference(Customer, referenced_as={name!r})\nat = DateTime()"
+
+        result = _shop(tmp_path, "reference.py", identifier=NAMED, buyer=buyer)
+
+        assert f"takes the name `{name}`" in result.left("buyer = ")
+        assert result.has("at: datetime.datetime | None = None")
+
+    @pytest.mark.parametrize(
+        "line", ["import datetime as dt", "from os import sep as dt"]
+    )
+    def test_a_name_that_the_module_imports_is_left(self, tmp_path, line):
+        buyer = "buyer = Reference(Customer, referenced_as='dt')\nat = DateTime()"
+        shop = _case("reference.py", identifier=NAMED, buyer=buyer)
+
+        result = _run(tmp_path, {"shop.py": f"{line}\n{shop}"}, STRING)
+
+        assert "takes the name `dt`" in result.left("buyer = ")
+
+    @pytest.mark.parametrize(
+        ("other", "left"),
+        [
+            ("size = Integer(default=LIMIT)", True),
+            ("size = Integer(default=1)", False),
+        ],
+    )
+    def test_a_name_that_the_class_body_reads_is_left(self, tmp_path, other, left):
+        buyer = f"buyer = Reference(Customer, referenced_as='LIMIT')\n{other}"
+        shop = _case("reference.py", identifier=NAMED, buyer=buyer)
+
+        result = _run(tmp_path, {"shop.py": f"{shop}\nLIMIT = 3\n"}, STRING)
+
+        if left:
+            assert "takes the name `LIMIT`" in result.left("buyer = ")
+        else:
+            assert result.has("LIMIT: str | None = None")
+
     def test_a_link_with_the_name_of_its_reference_is_left(self, tmp_path):
         buyer = "buyer = Reference(Customer, referenced_as='buyer')"
 

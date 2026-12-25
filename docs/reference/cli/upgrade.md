@@ -489,7 +489,8 @@ The annotation is the type of the target's identifier:
 | `String` or `Text` | `str` |
 | `Integer`, or `Auto` with `increment=True` | `int` |
 | `Auto` with `identity_type=` | The type it names |
-| Another `Auto`, an `Identifier`, or the `id` that Protean adds | The [identity type](#identity-settings) of the target's domain |
+| An annotated field, such as `code: int = field(identifier=True)` | The type in the annotation |
+| Any other `Auto`, an `Identifier`, or the `id` that Protean adds | The [identity type](#identity-settings) of the target's domain |
 
 `REFERENCE_ATTRIBUTE_REMOVED` marks each rewritten reference. The class no longer
 has the `buyer` attribute or the `buyer` constructor keyword. Pass the identifier
@@ -548,8 +549,10 @@ such field raises when Protean builds it. A value object from
 - The class, or a project class above or below it, already has the name of the new
   field, or another `Reference` there takes the same name.
 - The name in `referenced_as` is the name of the `Reference` itself, is not a Python
-  identifier, starts with `_`, or is `id`, a name that the new statements use, such as
-  `str`, or an attribute that every entity has.
+  identifier, starts with `_`, or is `id` or an attribute that every entity has.
+- The name of the new field is a name that a new field statement can use, such as
+  `str` or `datetime`, a name that the module imports, or a name that another
+  statement of the class body reads.
 - An `Index` names a `Reference` to another aggregate, or the command cannot read
   the `indexes`. The indexes of the class that holds the `Reference` count, and
   those of each project class that extends it.
