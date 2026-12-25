@@ -313,9 +313,10 @@ applies these rules:
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
 - Protean 0.18 recorded each value of a `choices` list as text, such as
-  `["1", "2"]` for `Integer(choices=[1, 2])`. The newer IR records `[1, 2]`. So an
-  unchanged `Integer`, `Float` or `DateTime` field with such a list reports a
-  breaking `field_check_tightened`. Regenerate the baseline to clear it.
+  `["1", "2"]` for `Integer(choices=[1, 2])`. The newer IR records `[1, 2]`. When
+  the two forms differ, an unchanged field reports a breaking
+  `field_check_tightened`. This happens, for example, on an `Integer`, `Float`,
+  `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 
