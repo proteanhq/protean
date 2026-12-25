@@ -202,9 +202,8 @@ has deleted some of those events, the load raises `ObjectNotFoundError`.
 Two rules do not stop a load, and the check still reports a stricter one as
 breaking:
 
-- Protean checks `unique` when it inserts a record, and a relational database
-  holds a unique constraint. Two stored records with the same value in a `unique`
-  field still load.
+- Protean does not check `unique` when it loads a record. Two stored records with
+  the same value in a `unique` field still load.
 - The `@invariant.pre` methods of an aggregate or an entity run before a change.
   A stored record that breaks one loads, and Protean refuses the next change to
   it. A value object never runs an `@invariant.pre` method.
@@ -317,13 +316,16 @@ applies these rules:
 - An option that the older IR does not record counts as added, so an unchanged
   field can report a breaking `field_check_tightened`. This happens for the
   `max_length` of 36 on a generated identifier, the `choices` of a field
-  annotated with an `Enum`, and the lengths of a `HasMany` field. It also happens
-  for the `min_length` of 1 on an annotated field such as `note: str` or
-  `tags: list[str]`, and on a required string of a fact event. Since 0.19, such an
-  annotated field
+  annotated with an `Enum` of `str` values, and the lengths of a `has_many` field.
+  It also happens for the `min_length` of 1 on an annotated field such as
+  `note: str` or `tags: list[str]`, and on a required string of a fact event.
+  Since 0.19, such an annotated field
   [refuses an empty value](../migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
+- An older IR records a field annotated with an `Enum` of `int` values as a
+  `String`, and the newer IR records it as an `Integer`. So the unchanged field
+  reports a breaking `field_type_changed` and no `field_check_tightened`.
 - Protean 0.18 recorded each value of a `choices` list as text, such as
   `["1", "2"]` for `Integer(choices=[1, 2])`. The newer IR records `[1, 2]`. When
   the two forms differ, an unchanged field reports a breaking
