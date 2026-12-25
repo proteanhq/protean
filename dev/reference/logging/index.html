@@ -7595,7 +7595,7 @@ not read <code>domain.toml</code>.</p>
 <td><code>dict_config</code></td>
 <td><code>dict &#124; None</code></td>
 <td><code>None</code></td>
-<td>When provided, bypasses the environment-aware setup and applies <code>logging.config.dictConfig()</code>. The <code>ProteanCorrelationFilter</code> is still installed on the root logger and on each of its handlers.</td>
+<td>When provided, bypasses the environment-aware setup and applies <code>logging.config.dictConfig()</code>. The <code>ProteanCorrelationFilter</code> is still installed on the root logger and on each of its handlers. A <code>ProteanRedactionFilter</code> behind a stock <code>QueueHandler</code> that the dict declares without a formatter <a href="#where-redaction-runs">masks <code>get_logger()</code> events</a>.</td>
 </tr>
 <tr>
 <td><code>redact</code></td>
@@ -8695,6 +8695,23 @@ call it without <code>redact</code>.</p>
   <code>make_redaction_processor()</code> is appended to <code>extra_processors</code> so it
   runs <strong>last</strong>, after every caller-supplied processor.</li>
 <li><strong>stdlib pipeline:</strong> when a redact list is configured, <code>ProteanRedactionFilter</code> is attached to the root logger and to each of its handlers. It runs after Protean's correlation and trace-context filters, so <code>correlation_id</code>, <code>causation_id</code>, <code>trace_id</code> and <code>span_id</code> are masked when the redact list names them.</li>
+<li><strong>Behind a <code>QueueHandler</code>:</strong> a <code>ProteanRedactionFilter</code> on a handler that a
+  <code>QueueListener</code> feeds masks <code>get_logger()</code> events when the <code>dict_config</code>
+  declares a stock <code>logging.handlers.QueueHandler</code> without a formatter. The
+  <code>QueueHandler</code> queues a copy of the event dict. The copy keeps <code>None</code>, <code>str</code>,
+  <code>int</code>, <code>float</code>, <code>bool</code>, <code>bytes</code>, <code>dict</code>, <code>list</code> and <code>tuple</code> values, and turns
+  an instance of a subclass into the base type. A value of any other type
+  arrives as its <code>repr()</code>, and so does a <code>dict</code>, <code>list</code> or <code>tuple</code> nested 10
+  levels below the event dict. A <code>dict</code> key arrives as its <code>repr()</code> unless it is
+  <code>None</code>, a <code>str</code>, an <code>int</code>, a <code>float</code> or a <code>bool</code>. When the containers in a
+  field form a reference cycle, the copy holds each non-empty <code>dict</code>, <code>list</code> or
+  <code>tuple</code> in that field once. A repeat arrives as <code>{...}</code>, <code>[...]</code> or <code>(...)</code>,
+  and so does a non-empty container at the 10-level limit. A <code>QueueHandler</code> with its own
+  formatter queues text and needs the filter on the <code>QueueHandler</code> itself. A
+  <code>QueueHandler</code> whose own <code>prepare()</code> or <code>format()</code> produces the queued text
+  needs the filter there too. A filter that the <code>dict_config</code> declares on the
+  root logger also works when the <code>QueueHandler</code> is a root handler, because
+  <code>configure_logging()</code> copies the filter to each root handler.</li>
 <li><strong><code>log_method_call</code>:</strong> inherits redaction transparently because it
   routes through the same pipeline.</li>
 </ul>
