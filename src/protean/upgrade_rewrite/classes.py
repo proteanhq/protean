@@ -93,8 +93,8 @@ class ProjectClasses:
 
         A bare or dotted name follows its import. A quoted name
         with no path, which the module neither declares nor imports, falls back to
-        the only class of that name in the same domain folder. ``None`` means the
-        source names no class, or a second binding leaves the class open.
+        the only top-level class of that name in the same domain folder. ``None``
+        means the source names no class, or a second binding leaves the class open.
         """
         quoted = isinstance(expression, ast.Constant)
         parts = _name_parts(expression)
@@ -133,7 +133,10 @@ class ProjectClasses:
         return self._bindings(ref.module, ref.name, ref.cls) == 1
 
     def _in_folder(self, module: ModuleContext, name: str) -> ClassRef | None:
-        """Return the only class called ``name`` in the domain folder of ``module``."""
+        """Return the only top-level class called ``name`` in the domain folder of ``module``.
+
+        A class statement inside another statement does not count.
+        """
         folder = self.project.folder_domains(module.source.path)
         if not folder:
             return None
