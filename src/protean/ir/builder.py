@@ -1945,8 +1945,8 @@ class IRBuilder:
         """Add the field's default, when it has one."""
         # The FieldSpec holds the default as declared. ``_default_entry`` passes
         # a default that JSON cannot encode (a custom type instance, a
-        # ``decimal.Decimal``) through the field's ``as_dict``. The persistence
-        # and event paths use the same serialization.
+        # ``decimal.Decimal``) through the field's ``default_as_dict``. The
+        # persistence and event paths use the same serialization.
         if spec is not None:
             if spec.default is not _UNSET:
                 entry["default"] = self._default_entry(field, spec.default)
@@ -1976,10 +1976,11 @@ class IRBuilder:
 
         The IR is written out as JSON (and hashed into the canonical baselines),
         so a default that JSON cannot encode, such as a custom type instance or
-        a ``decimal.Decimal``, goes through the field's ``as_dict``. JSON-native
-        defaults come back unchanged.
+        a ``decimal.Decimal``, goes through the field's ``default_as_dict``. The
+        default of a field with a converter takes its stored form. Any other
+        JSON-native default comes back unchanged.
         """
-        return field.as_dict(default)
+        return field.default_as_dict(default)
 
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:

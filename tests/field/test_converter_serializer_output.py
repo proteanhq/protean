@@ -411,6 +411,65 @@ class TestJsonItems:
         repo.add(cls(item={LetterPair("z", "a")}))
         assert repo.query.filter(item=[{"z": NOON}]).all().items == []
 
+    @pytest.mark.parametrize("wrap", [dict, Q], ids=["keyword", "Q"])
+    @pytest.mark.parametrize("collection", [list, set])
+    @pytest.mark.parametrize(
+        ("lookup", "value"),
+        [
+            ("exact", Held([1])),
+            ("in", [Held([1])]),
+            ("in", [[Held([1])], Held([1])]),
+            ("in", Held([[1]])),
+        ],
+    )
+    def test_one_item_is_not_the_whole_collection(
+        self, test_domain, box, collection, lookup, value, wrap
+    ):
+        query = test_domain.repository_for(box(collection[Parts])).query
+        predicate = wrap(**{f"item__{lookup}": value})
+        expected = f"`{lookup}` on `item` compares the whole collection"
+        with pytest.raises(IncorrectUsageError, match=expected):
+            query.filter(**predicate) if wrap is dict else query.filter(predicate)
+
+    @pytest.mark.parametrize("lookup", ["exact", "in"])
+    def test_a_tuple_instance_is_not_the_whole_collection(
+        self, test_domain, box, lookup
+    ):
+        query = test_domain.repository_for(box(list[PairedDocument])).query
+        pair = LetterPair("a", "b")
+        value = [pair] if lookup == "in" else pair
+        with pytest.raises(IncorrectUsageError, match="compares the whole collection"):
+            query.filter(**{f"item__{lookup}": value})
+
+    def test_a_column_of_an_embedded_value_object_refuses_one_item(
+        self, test_domain, box
+    ):
+        class Label(ValueObject):
+            parts: list[Parts]
+
+        test_domain.register(Label)
+        query = test_domain.repository_for(box(Label)).query
+        with pytest.raises(IncorrectUsageError, match="compares the whole collection"):
+            query.filter(item__parts=Held([1]))
+
+    def test_an_instance_whose_serializer_returns_a_list_is_the_whole_value(
+        self, test_domain, held_box
+    ):
+        cls = held_box(dump_list)
+        repo = test_domain.repository_for(cls)
+        repo.add(cls(item=[1]))
+        repo.add(cls(item=[2]))
+        for filters in (
+            {"item": Held([1])},
+            {"item": [1]},
+            {"item__in": [Held([1])]},
+            {"item__in": [[1]]},
+        ):
+            found = repo.query.filter(**filters).all().items
+            assert [row.item for row in found] == [Held([1])], filters
+        with pytest.raises(IncorrectUsageError, match="takes a list of collections"):
+            repo.query.filter(item__in=Held([[1]]))
+
     @pytest.mark.parametrize("item", [Parts, Document, Rows, Either])
     @pytest.mark.parametrize(
         ("lookup", "value"), [("any", [1]), ("overlap", [[1]]), ("contains", [[1]])]

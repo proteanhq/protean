@@ -12,6 +12,7 @@ from typing import Any
 
 from annotated_types import Ge, Gt, Le, Lt, MaxLen, MinLen
 from pydantic import Field as PydanticField
+from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import PydanticUndefined
 from typing_extensions import TypeForm
@@ -203,6 +204,27 @@ class ResolvedField:
         if isinstance(value, dict):
             return {key: dump(item) for key, item in value.items()}
         return value
+
+    def default_as_dict(self, default: Any) -> Any:
+        """Return a declared default in the JSON form ``as_dict`` gives for a new instance's value.
+
+        A default that the field's type refuses keeps its declared value. So
+        does the default of a field that has no converter.
+        """
+        return self.as_dict(self._converted(default))
+
+    def _converted(self, default: Any) -> Any:
+        if self._conversion is None and self._item_conversion is None:
+            return default
+        annotation: Any = self._python_type
+        if self._field_info.metadata:
+            annotation = typing.Annotated[(annotation, *self._field_info.metadata)]
+        try:
+            return TypeAdapter(annotation).validate_python(default)
+        except Exception:  # noqa: BLE001 - a converter can raise any error
+            # A validator of the class can turn such a default into a value the
+            # converter takes.
+            return default
 
     def as_dict(self, value: Any) -> Any:
         """Return ``value`` in its JSON form, as ``json_form`` gives it.
@@ -408,6 +430,24 @@ def is_list_or_set_field(field: Any) -> bool:
     if python_type in (list, set, frozenset):
         return True
     return typing.get_origin(python_type) in (list, set, frozenset)
+
+
+def is_converted_instance(field: ResolvedField, value: Any) -> bool:
+    """Return ``True`` when ``value`` is an instance of the class that the serializer of ``field`` or of its items takes."""
+    conversion = field._conversion or field._item_conversion
+    return conversion is not None and isinstance(value, conversion.python_type)
+
+
+def is_whole_collection(field: ResolvedField, value: Any) -> bool:
+    """Return ``True`` when ``value`` stands for the whole value of the list or set ``field``.
+
+    A list, a tuple, a set or a frozenset does, and so does an instance of the
+    class of a field whose own serializer returns a list. An instance of the
+    item's class is one item, even when the class subclasses ``tuple``.
+    """
+    if is_converted_instance(field, value):
+        return field._conversion is not None
+    return isinstance(value, (list, tuple, set, frozenset))
 
 
 def _is_set_field(field: ResolvedField) -> bool:

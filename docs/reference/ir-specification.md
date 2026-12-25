@@ -552,6 +552,7 @@ change to the arguments of either one leaves its entry unchanged.
 | `None` as explicit default | `"default": null` |
 | No default specified | Key omitted |
 | Callable (`datetime.now`) | `"default": "<callable>"` |
+| Default of a field with a `converter` and a `serializer` | The serializer's output for the converted default: `10` for `"SAVE10"` when the serializer returns the number of the code |
 
 ### Type Names
 

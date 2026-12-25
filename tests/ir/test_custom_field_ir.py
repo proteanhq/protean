@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 import pytest
 from jsonschema import ValidationError, validate
-from pydantic import PlainSerializer, PlainValidator
+from pydantic import PlainSerializer, PlainValidator, field_validator
 
 from protean import Aggregate
 from protean.domain import Domain
@@ -302,6 +302,12 @@ def dump_coupon_amount(coupon: CouponCode) -> Decimal:
     return Decimal(coupon.number)
 
 
+def read_coupon_text(value: Any) -> CouponCode:
+    if not isinstance(value, str):
+        raise TypeError("a coupon code is text")
+    return CouponCode(value)
+
+
 type NumberedCoupon = Annotated[
     CouponCode | None, field(converter=make_coupon, serializer=dump_coupon_number)
 ]
@@ -334,7 +340,22 @@ class Checkout(Aggregate, fact_events=True):
         converter=CouponCode,
         serializer=dump_coupon_number,
     )
+    raw: CouponCode = field(
+        default="SAVE10", converter=make_coupon, serializer=dump_coupon_number
+    )
+    several: list[NumberedCoupon] = field(default=("SAVE10", CouponCode("SAVE20")))
     by_name: dict[str, NumberedCoupon] = field(default_factory=dict)
+
+
+class PreparedCheckout(Aggregate):
+    coupon: CouponCode = field(
+        default=10, converter=read_coupon_text, serializer=dump_coupon_number
+    )
+
+    @field_validator("coupon", mode="before")
+    @classmethod
+    def add_prefix(cls, value: Any) -> Any:
+        return f"SAVE{value}" if isinstance(value, int) else value
 
 
 @pytest.fixture(scope="module")
@@ -391,6 +412,29 @@ class TestConvertedFieldIR:
     def test_the_default_is_the_serialized_value(self, checkout_fields):
         assert checkout_fields["unnamed"]["default"] == "SAVE10"
         assert checkout_fields["built"]["default"] == 20
+
+    def test_a_raw_default_is_converted_and_serialized(self, checkout_ir):
+        (cluster,) = checkout_ir["clusters"].values()
+        elements = [cluster["aggregate"], *cluster["events"].values()]
+        assert len(elements) == 2
+        for element in elements:
+            assert element["fields"]["raw"]["type"] == "Integer"
+            assert element["fields"]["raw"]["default"] == 10
+            assert element["fields"]["several"]["default"] == [10, 20]
+            assert element["fields"]["number"].get("default") is None
+
+    def test_a_default_the_converter_refuses_stays_as_declared(self):
+        domain = Domain(name="Prepared Field IR")
+        try:
+            domain.register(PreparedCheckout)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                instance = PreparedCheckout()
+            (cluster,) = IRBuilder(domain).build()["clusters"].values()
+        finally:
+            domain.close()
+        assert instance.coupon == CouponCode("SAVE10")
+        assert cluster["aggregate"]["fields"]["coupon"]["default"] == 10
 
     def test_a_dict_value_records_the_stored_type(self, checkout_fields):
         assert checkout_fields["by_name"]["content_type"] == "Integer"
