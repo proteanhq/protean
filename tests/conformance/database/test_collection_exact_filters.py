@@ -29,6 +29,10 @@ class Article(Aggregate):
     points = List(content_type=ValueObjectField(Point))
 
 
+class Ledger(Aggregate):
+    history: list[str] | None
+
+
 class Reading(Aggregate):
     levels: list[float] = field(default_factory=list)
     keys: set[UUID] = field(default_factory=set)
@@ -48,6 +52,7 @@ class Tariff(Aggregate):
 def register_elements(test_domain):
     test_domain.register(Point)
     test_domain.register(Article)
+    test_domain.register(Ledger)
     test_domain.register(Reading)
     test_domain.register(Tariff)
     test_domain.init(traverse=False)
@@ -278,27 +283,42 @@ def test_a_dict_filter_matches_the_equal_dict(test_domain, name, value, other):
             assert [item.id for item in query.all().items] == [tariff.id]
 
 
-@pytest.mark.usefixtures("db")
-@pytest.mark.parametrize("values", [[None, {"k": 1}], [None]])
-def test_in_with_none_on_a_dict_field_leaves_out_the_none_row(test_domain, values):
+@pytest.mark.usefixtures("db", "compares_collections")
+@pytest.mark.parametrize(
+    ("aggregate_cls", "name", "one", "two"),
+    [(Tariff, "counts", {"k": 1}, {"k": 2}), (Ledger, "history", ["a"], ["b"])],
+    ids=["dict", "required-optional-list"],
+)
+def test_a_filter_and_its_negation_leave_out_a_none_row_stored_as_json_null(
+    test_domain, aggregate_cls, name, one, two
+):
     provider = _provider(test_domain)
-    if provider in ("elasticsearch", "postgresql"):
-        pytest.skip("A dict field is not compared here")
-    repo = test_domain.repository_for(Tariff)
+    if provider == "postgresql":
+        pytest.skip("PostgreSQL stores no compared field as JSON `null`")
+    if provider == "mssql" and aggregate_cls is Ledger:
+        pytest.skip("SQL Server refuses `None` in a required list field")
+    repo = test_domain.repository_for(aggregate_cls)
     labels = {}
-    for label, counts in (("one", {"k": 1}), ("two", {"k": 2}), ("none", None)):
-        tariff = Tariff(counts=counts)
-        repo.add(tariff)
-        labels[tariff.id] = label
-    equal = {"one"} if len(values) == 2 else set()
+    for label, value in (("one", one), ("two", two), ("none", None)):
+        item = aggregate_cls(**{name: value})
+        repo.add(item)
+        labels[item.id] = label
 
     def matched(query):
         return {labels[item.id] for item in query.all().items}
 
     query = repo._dao.query
-    assert matched(query.filter(counts__in=values)) == equal
-    assert matched(query.exclude(counts__in=values)) == {"one", "two"} - equal
-    assert matched(query.filter(~Q(counts__in=values))) == {"one", "two"} - equal
+    for criteria, expected in (
+        ({name: one}, {"one"}),
+        ({f"{name}__in": [one]}, {"one"}),
+        ({f"{name}__in": [None, one]}, {"one"}),
+        ({f"{name}__in": [None]}, set()),
+        ({f"{name}__in": []}, set()),
+    ):
+        rest = {"one", "two"} - expected
+        assert matched(query.filter(**criteria)) == expected
+        assert matched(query.exclude(**criteria)) == rest
+        assert matched(query.filter(~Q(**criteria))) == rest
 
 
 @pytest.mark.usefixtures("db")

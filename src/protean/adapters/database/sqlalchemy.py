@@ -5098,6 +5098,20 @@ class DefaultLookup(LookupPort):
             _dialect_of(self.database_model_cls),
         )
 
+    def _leave_out_json_null(self, condition: typing.Any) -> typing.Any:
+        """Return ``condition``, made unknown for a row that holds JSON ``null``.
+
+        The row then matches neither the filter nor its negation, as a row that
+        holds SQL ``NULL`` does. A column that stores ``None`` as SQL ``NULL``
+        gets ``condition`` back unchanged.
+        """
+        source_type = self._source_type()
+        if not isinstance(source_type, sa_types.JSON) or source_type.none_as_null:
+            return condition
+        column = getattr(self.database_model_cls, self.source)
+        holds_json_null = column == _ServerJSON(None, column)
+        return or_(condition, and_(holds_json_null, _unknown()))
+
     def as_expression(self) -> typing.Any:
         """Return the SQLAlchemy expression for this comparison."""
         lookup_func = getattr(self.process_source(), operators[self.lookup_name])
@@ -5131,6 +5145,21 @@ class Exact(DefaultLookup):
     """An exact match."""
 
     lookup_name = "exact"
+
+    @override
+    def as_expression(self) -> typing.Any:
+        condition = super().as_expression()
+        return (
+            self._leave_out_json_null(condition) if self._binds_value() else condition
+        )
+
+    def _binds_value(self) -> bool:
+        """Return whether the target is a value, in place of ``None`` or another column."""
+        return (
+            self.target is not None
+            and not isinstance(self.target, F)
+            and not hasattr(self.target, "__clause_element__")
+        )
 
 
 @SADatabase.register_lookup
@@ -5236,25 +5265,11 @@ class In(DefaultLookup):
         condition = (
             self._matches_a_value(values) if values else _matches_no_value(column)
         )
-        has_none = any(item is None for item in self.target)
-        if has_none and self._stores_json_null():
-            # A row that holds JSON ``null`` then matches neither the filter nor
-            # its negation, as a row that holds SQL ``NULL`` does.
-            return or_(condition, and_(self._holds_json_null(column), _unknown()))
-        return condition
+        return self._leave_out_json_null(condition)
 
     def _matches_a_value(self, values: list[typing.Any]) -> typing.Any:
         """Compare a JSON or array column with a non-empty list of collections."""
         return self.process_source().in_(values)
-
-    def _stores_json_null(self) -> bool:
-        """Return whether the column stores ``None`` as JSON ``null`` in place of SQL ``NULL``."""
-        source_type = self._source_type()
-        return isinstance(source_type, sa_types.JSON) and not source_type.none_as_null
-
-    def _holds_json_null(self, column: typing.Any) -> typing.Any:
-        """Return the condition that ``column`` holds JSON ``null``."""
-        return column == literal(None, column.type)
 
 
 def _unknown() -> typing.Any:
@@ -5281,7 +5296,7 @@ def _has_json_text(value: typing.Any) -> bool:
 
 
 class _ServerJSON(FunctionElement[typing.Any]):
-    """A bound JSON value, cast to ``JSON`` on MySQL and left as text on MariaDB.
+    """A bound JSON value, cast to ``JSON`` on MySQL and bound as is on any other database.
 
     MySQL never finds a ``JSON`` column equal to JSON text. MariaDB stores the
     column as text and has no ``JSON`` type to cast to.
@@ -5382,7 +5397,7 @@ class MySQLExact(Exact):
     @override
     def as_expression(self) -> typing.Any:
         if self._binds_json() and not _has_json_text(super().process_target()):
-            return _matches_no_value(self.process_source())
+            return self._leave_out_json_null(_matches_no_value(self.process_source()))
         return super().as_expression()
 
     @override
@@ -5395,12 +5410,7 @@ class MySQLExact(Exact):
 
     def _binds_json(self) -> bool:
         """Return whether the comparison is between a JSON column and a bound value."""
-        return (
-            self.target is not None
-            and not isinstance(self.target, F)
-            and not hasattr(self.target, "__clause_element__")
-            and isinstance(self._source_type(), sa_types.JSON)
-        )
+        return self._binds_value() and isinstance(self._source_type(), sa_types.JSON)
 
 
 @MysqlDatabase.register_lookup
@@ -5416,10 +5426,6 @@ class MySQLIn(In):
         if self._source_holds_collection():
             return [item for item in target if _has_json_text(item)]
         return target
-
-    @override
-    def _holds_json_null(self, column: typing.Any) -> typing.Any:
-        return column == _ServerJSON(None, column)
 
     @override
     def _matches_a_value(self, values: list[typing.Any]) -> typing.Any:
