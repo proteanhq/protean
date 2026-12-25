@@ -322,8 +322,10 @@ command reports it as `stored_name_changed` too.
 
 When you change a field from <code>str &#124; None</code> to `str`, a stored
 record or message that holds `None` no longer loads. The command reports a
-breaking `field_made_non_nullable`. Fill the empty values in stored records
-before you deploy. For an event, bump `__version__` and
+breaking `field_made_non_nullable`. It also reports a breaking
+`field_check_tightened` on an aggregate, an entity, a value object or an event,
+because the new field has a `min_length` of 1. Fill the empty values in stored
+records before you deploy. For an event, bump `__version__` and
 [register an upcaster](evolving-events.md#bump-the-version-and-write-upcasters)
 that gives the field a value.
 
@@ -344,17 +346,31 @@ loads.
 
 For an event, bump `__version__` and
 [register an upcaster](evolving-events.md#bump-the-version-and-write-upcasters)
-that turns each old value into one the new rule accepts. The reference lists
+that turns each old value into one the new rule accepts.
+
+The data of an event-sourced aggregate is in its events. When you make one of its
+field checks stricter, bump each event that carries a value for the field, and
+register an upcaster that corrects the value. The command still reports the
+change on the aggregate as breaking, so land it as a deliberate break.
+
+You cannot bump the `__version__` of a fact event, so no upcaster can correct its
+stored payloads. A fact event copies some checks of the aggregate, such as the
+`min_length` of a string field. A stored fact event that breaks a copied check no
+longer loads. Keep the old check while a handler or a projection rebuild still
+reads those events.
+
+The reference lists
 [which changes count as stricter](../reference/compatibility/index.md#field-checks-validators-and-invariants).
 
 #### Compare with a baseline from an older Protean
 
 A baseline from before IR schema v0.5.0 holds no stored names, so the command
 cannot report a changed column against it. The command compares no validators
-against it either. It reports each option that the old baseline does not record
-as a stricter check, such as the `max_length` of 36 on a generated identifier.
-Regenerate the baseline before you rename a field or change a field check. The
-reference lists
+against it either. On an aggregate, an entity, a value object or an event, a
+length, bound, `pattern`, `choices` or `unique` that the old baseline does not
+record counts as a stricter check. An example is the `max_length` of 36 on a
+generated identifier. Regenerate the baseline before you rename a field or change
+a field check. The reference lists
 [what the command compares with an older IR](../reference/compatibility/index.md#comparing-with-an-older-ir).
 
 For the full CLI reference, see [`protean ir`](../reference/cli/ir.md).

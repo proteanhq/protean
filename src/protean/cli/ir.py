@@ -491,7 +491,8 @@ def _print_diff_text(
         print(f"\n[bold red]Breaking Changes ({len(messages)}):[/bold red]")
         for message in messages:
             # A message can hold a field's ``pattern``, such as ``[a-z]+``.
-            print(f"  [red]! {escape(message)}[/red]")
+            # ``emoji=False`` keeps a part such as ``:x:`` as text.
+            get_console().print(f"  [red]! {escape(message)}[/red]", emoji=False)
 
     _print_element_sections(result)
     _print_contract_changes(result.get("contracts", {}))
@@ -678,7 +679,10 @@ def _print_field_changes(fields: dict[str, Any], pad: str) -> None:
     for name, attrs in sorted(fields.get("changed", {}).items()):
         for attr, vals in sorted(attrs.items()):
             left, right = escape(str(vals["left"])), escape(str(vals["right"]))
-            print(f"{pad}[yellow]~ field {name}.{attr}: {left} → {right}[/yellow]")
+            get_console().print(
+                f"{pad}[yellow]~ field {name}.{attr}: {left} → {right}[/yellow]",
+                emoji=False,
+            )
 
 
 def _print_handler_changes(handlers: dict[str, Any], pad: str) -> None:

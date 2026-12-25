@@ -9,6 +9,7 @@ is in the report only and has no contract entry.
 
 from __future__ import annotations
 
+import copy
 import json
 import shutil
 import sys
@@ -513,6 +514,36 @@ class TestFieldCheckContractEntry:
         assert entry["type"] == "contract_field_check_tightened"
         assert (entry["left"], entry["right"]) == (None, validator)
         assert _contract_breaks(right, _build(note=String())) == []
+
+    @pytest.mark.parametrize(
+        "edit", [{"hash": "sha256:" + "b" * 64}, {"args": {"strict": True}}]
+    )
+    def test_a_changed_validator_holds_both_ir_entries(self, edit):
+        left = _build(note=String(validators=[has_no_spaces]))
+        right = copy.deepcopy(left)
+        (old,) = left["contracts"]["events"][0]["fields"]["note"]["validators"]
+        (new,) = right["contracts"]["events"][0]["fields"]["note"]["validators"]
+        new.update(edit)
+
+        (entry,) = _contract_breaks(left, right)
+        assert (entry["type"], entry["field"]) == (
+            "contract_field_check_tightened",
+            "note",
+        )
+        assert (entry["left"], entry["right"]) == (old, {**old, **edit})
+
+    def test_the_message_names_the_shared_type(self):
+        left = _build(note=String(max_length=100))
+        right = _build(note=String(max_length=50))
+        for ir in (left, right):
+            note = ir["contracts"]["events"][0]["fields"]["note"]
+            note["shared_type"] = "shop.Note"
+            ir["shared_types"] = {
+                "shop.Note": {"name": "Note", "targets": [], "type": "String"}
+            }
+
+        (entry,) = _contract_breaks(left, right)
+        assert "(shared type 'shop.Note')" in entry["message"]
 
     def test_an_older_ir_gives_no_validator_entry(self):
         left = _build(note=String())

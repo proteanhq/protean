@@ -2440,7 +2440,7 @@ def _classify_common_fields(
             _classify_field_checks(pair, subject, report, comparison)
 
 
-# Stored data of these elements runs its field checks again when it loads.
+# A projection is left out because it is rebuilt from events.
 _CHECKED_ELEMENT_TYPES = frozenset({"AGGREGATE", "ENTITY", "VALUE_OBJECT", "EVENT"})
 
 _INVARIANT_ELEMENT_TYPES = frozenset({"AGGREGATE", "ENTITY", "VALUE_OBJECT"})

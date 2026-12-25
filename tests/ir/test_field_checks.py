@@ -81,6 +81,9 @@ class TestBounds:
     def test_equal_bounds_give_no_result(self):
         assert _outcomes({"min_value": "soon"}, {"min_value": "soon"}, "Date") == []
         assert _outcomes({"min_value": "1.0"}, {"min_value": "1.00"}, "Decimal") == []
+        # Each IR file gives its own NaN object, and NaN never equals NaN.
+        left, right = {"min_value": float("nan")}, {"min_value": float("nan")}
+        assert _outcomes(left, right, "Float") == []
 
     def test_a_removed_bound_that_does_not_parse_is_looser(self):
         assert _outcomes({"min_value": "soon"}, {}, "Date") == [LOOSER]
@@ -101,6 +104,31 @@ class TestBounds:
     def test_the_lower_and_the_upper_bound_compare_apart(self):
         old, new = {"min_value": 1, "max_value": 9}, {"min_value": 2, "max_value": 10}
         assert _outcomes(old, new, "Integer") == [STRICTER, LOOSER]
+
+
+class TestDetail:
+    @pytest.mark.parametrize(
+        ("option", "shown"),
+        [
+            ({"max_length": 50}, "max_length 50"),
+            ({"greater_than": 0}, "greater_than 0"),
+            ({"pattern": "[a-z]+"}, "pattern '[a-z]+'"),
+            ({"choices": ["a"]}, "choices ['a']"),
+        ],
+    )
+    def test_an_added_and_a_removed_option_name_the_value(self, option, shown):
+        (added,), (removed,) = _compare({}, option), _compare(option, {})
+        assert (added.detail, removed.detail) == (f"adds {shown}", f"removes {shown}")
+        assert (added.left, added.right) == (None, option)
+        assert (removed.left, removed.right) == (option, None)
+
+    def test_an_added_and_a_removed_validator_name_the_arguments(self):
+        entry = {"name": "v", "args": {"n": 1}}
+        having = {"validators": [entry]}
+        (added,), (removed,) = _compare({}, having), _compare(having, {})
+        assert added.detail == "adds validator 'v' with args {'n': 1}"
+        assert removed.detail == "removes validator 'v' with args {'n': 1}"
+        assert (removed.left, removed.right) == (entry, None)
 
 
 class TestChoices:
@@ -131,6 +159,22 @@ class TestUnique:
         identifier, unique = {"identifier": True}, {"unique": True}
         assert _outcomes(identifier, unique) == []
         assert _outcomes(unique, identifier) == []
+
+    def test_a_plain_field_that_becomes_an_identifier_gains_uniqueness(self):
+        identifier = {"identifier": True}
+        (gained,), (lost,) = _compare({}, identifier), _compare(identifier, {})
+        assert (gained.tightened, gained.left, gained.right) == (
+            STRICTER,
+            None,
+            identifier,
+        )
+        assert gained.detail == (
+            "changes unique from False to True because it is now an identifier"
+        )
+        assert (lost.tightened, lost.left, lost.right) == (LOOSER, identifier, None)
+        assert lost.detail == (
+            "changes unique from True to False because it is no longer an identifier"
+        )
 
 
 def test_other_keys_give_no_result():

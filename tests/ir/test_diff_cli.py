@@ -770,8 +770,10 @@ class TestDiffReportsStoredDataBreaks:
         assert code == 3
         assert "Breaking Changes" not in output
 
-    @pytest.mark.parametrize("pattern", ["[a-z]+", "[/a]+"])
-    def test_a_pattern_with_square_brackets_prints_as_declared(self, tmp_path, pattern):
+    @pytest.mark.parametrize("pattern", ["[a-z]+", "[/a]+", "^:x:[a-z]+$"])
+    def test_a_pattern_with_markup_or_an_emoji_code_prints_as_declared(
+        self, tmp_path, pattern
+    ):
         code, output = self._diff_field(tmp_path, {}, {"pattern": pattern})
         assert code == 1
         assert f"! Field 'code' adds pattern '{pattern}' in AGGREGATE" in output

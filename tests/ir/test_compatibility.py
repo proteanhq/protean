@@ -3347,6 +3347,30 @@ class TestClassifyFieldChecks:
         )
         assert _entries(report) == [TIGHTENED]
 
+    @pytest.mark.parametrize("element_type", ["VALUE_OBJECT", "EVENT"])
+    @pytest.mark.parametrize(
+        ("type_name", "loose", "strict", "parts"),
+        [
+            ("Integer", {"min_value": 1}, {"min_value": 5}, ("min_value", "1", "5")),
+            ("Integer", {"max_value": 9}, {"less_than": 9}, ("max_value", "less_than")),
+            ("String", {}, {"min_length": 3}, ("min_length", "3")),
+            ("String", {}, {"pattern": "[a-z]+"}, ("pattern", "[a-z]+")),
+            ("String", {"choices": ["a", "b"]}, {"choices": ["a"]}, ("choices",)),
+            ("String", {}, {"unique": True}, ("unique", "False", "True")),
+        ],
+    )
+    def test_each_option_of_a_value_object_and_an_event(
+        self, element_type, type_name, loose, strict, parts
+    ):
+        left = _with_element(element_type, {"code": _std(type_name, **loose)})
+        right = _with_element(element_type, {"code": _std(type_name, **strict)})
+
+        tightened = _run(left, right)
+        assert _entries(tightened) == [TIGHTENED]
+        assert _entries(_run(right, left)) == [LOOSENED]
+        for part in (*parts, "data migration"):
+            assert part in tightened.breaking_changes[0].message
+
     def test_a_value_object_is_covered(self):
         report = _run(
             _with_element("VALUE_OBJECT", {"code": _std(max_length=100)}),
@@ -3497,7 +3521,9 @@ def _regex(pattern: str) -> dict:
 class TestClassifyFieldValidators:
     CHECK = {"name": "is_code", "hash": HASH_A}
 
-    @pytest.mark.parametrize("element_type", ["AGGREGATE", "ENTITY", "VALUE_OBJECT"])
+    @pytest.mark.parametrize(
+        "element_type", ["AGGREGATE", "ENTITY", "VALUE_OBJECT", "EVENT"]
+    )
     def test_an_added_validator_is_breaking_and_a_removed_one_safe(self, element_type):
         without = _with_validators(element_type=element_type)
         having = _with_validators(self.CHECK, element_type=element_type)
@@ -3701,6 +3727,18 @@ class TestSharedTypeChecks:
             "shared type 'app.Code'" in c.message for c in report.breaking_changes
         )
 
+    @pytest.mark.parametrize("element_type", ["VALUE_OBJECT", "EVENT"])
+    def test_a_value_object_and_an_event_name_the_shared_type(self, element_type):
+        def build(max_length: int) -> dict:
+            ir = _shared_ir({"app.Code": {"max_length": max_length}})
+            code = {"code": {"kind": "standard", "shared_type": "app.Code"}}
+            ir["clusters"] = _with_element(element_type, code)["clusters"]
+            return ir
+
+        report = _run(build(100), build(50))
+        assert _entries(report) == [TIGHTENED]
+        assert "(shared type 'app.Code')" in report.breaking_changes[0].message
+
     def test_a_move_between_shared_types_names_both(self):
         types = {"app.Long": {"max_length": 100}, "app.Short": {"max_length": 50}}
         report = _run(
@@ -3762,6 +3800,24 @@ def _built_order(annotations: dict, *checks: str, **declared: object) -> dict:
 
 
 class TestChecksOfBuiltDomains:
+    def test_a_field_that_becomes_the_identifier_gains_uniqueness(self):
+        def build(identifier: str) -> dict:
+            return _built_order(
+                {"ref": str, "code": str},
+                **{
+                    name: field(max_length=9, identifier=name == identifier)
+                    for name in ("ref", "code")
+                },
+            )
+
+        report = _run(build("ref"), build("code"))
+        assert [(c.change_type, c.field_name) for c in report.breaking_changes] == [
+            ("field_check_tightened", "code")
+        ]
+        assert [(c.change_type, c.field_name) for c in report.safe_changes] == [
+            ("field_check_loosened", "ref")
+        ]
+
     def test_an_optional_string_that_becomes_required_gains_a_min_length(self):
         report = _run(
             _built_order({"note": str | None}, note=None), _built_order({"note": str})

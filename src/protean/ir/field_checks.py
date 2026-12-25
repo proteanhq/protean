@@ -19,7 +19,7 @@ from typing import Any
 class FieldCheck:
     """One check that differs between the old and the new entry of a field."""
 
-    # Whether the new check can refuse a value the old one accepted.
+    # Whether the change counts as stricter.
     tightened: bool
     is_validator: bool
     # What changed. The text follows the field's name in a message.
@@ -127,7 +127,8 @@ def _compare_bound(
 ) -> FieldCheck | None:
     left = _options(old, side.inclusive, side.exclusive)
     right = _options(new, side.inclusive, side.exclusive)
-    if left == right:
+    # The text also matches two NaN bounds, which never equal each other.
+    if repr(left) == repr(right):
         return None
     try:
         left_bound = _effective_bound(left, old.get("type"), side)
@@ -235,18 +236,26 @@ def _choice_key(choice: Any, type_name: Any) -> tuple[bool, Any]:
 def _compare_unique(
     old: Mapping[str, Any], new: Mapping[str, Any]
 ) -> FieldCheck | None:
-    was, now = bool(old.get("unique")), bool(new.get("unique"))
-    without = old if now else new
-    # The IR leaves ``unique`` out on an identifier, which is always unique.
-    if was == now or without.get("identifier"):
+    left, right = _uniqueness(old), _uniqueness(new)
+    was, now = bool(left), bool(right)
+    if was == now:
         return None
+    detail = f"changes unique from {was} to {now}"
+    if "identifier" in (left or right):
+        detail += f" because it is {'now' if now else 'no longer'} an identifier"
     return FieldCheck(
         tightened=now,
         is_validator=False,
-        detail=f"changes unique from {was} to {now}",
-        left={"unique": True} if was else None,
-        right={"unique": True} if now else None,
+        detail=detail,
+        left=left or None,
+        right=right or None,
     )
+
+
+def _uniqueness(field: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the option that makes the field unique, or an empty dict."""
+    # The IR leaves ``unique`` out on an identifier, which is always unique.
+    return next(({key: True} for key in ("identifier", "unique") if field.get(key)), {})
 
 
 type _Entry = dict[str, Any]
