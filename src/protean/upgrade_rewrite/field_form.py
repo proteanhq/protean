@@ -1172,7 +1172,8 @@ class _Statement:
         return self.result
 
 
-# Options that the new form of a value object takes.
+# Options that the pass reads on a ``ValueObject`` call. A true ``identifier`` leaves the
+# call unchanged.
 _EMBEDDED_OPTIONS = {
     "default",
     "deprecated",

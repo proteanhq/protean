@@ -1126,6 +1126,11 @@ class TestReferences:
         [
             ("buyer = Reference(Customer, unique=True)", "", "needs a length"),
             ("buyer = Reference(Customer, choices=[1])", "", "takes no `choices`"),
+            (
+                "buyer = Reference(Customer, identifier=True)",
+                "",
+                "cannot be an identifier",
+            ),
             ("buyer = Reference(Customer, renamed_from='b')", "", "no `renamed_from`"),
             ("buyer = Reference(Customer, default=Customer)", "", "default is an agg"),
             (
