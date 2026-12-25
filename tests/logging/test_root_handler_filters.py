@@ -1329,6 +1329,32 @@ class TestRedactionBehindAQueueHandler:
 
         assert prepared.msg == "{'a': 'ARG'}"
 
+    def test_stdlib_record_shaped_like_an_event_keeps_its_arguments(self):
+        configure_logging(dict_config=self._config(io.StringIO()))
+        record = logging.LogRecord(
+            "app", logging.INFO, __file__, 1, {"event": "order %s"}, ("ARG",), None
+        )
+        record._logger = record._name = "x"
+
+        prepared = self._queue_handler().prepare(record)
+
+        expected = logging.handlers.QueueHandler(queue.Queue()).prepare(record)
+        assert prepared.msg == "{'event': 'order ARG'}"
+        assert vars(prepared) == vars(expected)
+
+    def test_text_cached_by_an_earlier_formatter_is_not_queued(self):
+        configure_logging(dict_config=self._config(io.StringIO()))
+        record = self._event_record(password="PW")
+        logging.Formatter("%(message)s").format(record)
+        assert "PW" in record.message
+
+        prepared = self._queue_handler().prepare(record)
+        ProteanRedactionFilter(["ssn"]).filter(prepared)
+
+        assert "PW" not in repr(vars(prepared))
+        assert "SSN" not in repr(vars(prepared))
+        assert "PW" in record.message
+
     def test_parent_and_children_that_link_back_are_each_written_once(self):
         parent: dict[str, Any] = {"name": "p"}
         parent["children"] = [{"id": i, "parent": parent} for i in range(40)]

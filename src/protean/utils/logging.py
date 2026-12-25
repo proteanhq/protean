@@ -407,10 +407,13 @@ def _queueable_event_record(record: logging.LogRecord) -> logging.LogRecord | No
         hasattr(record, "_logger")
         and hasattr(record, "_name")
         and isinstance(event_dict, dict)
+        and not record.args
     ):
         return None
     record = copy.copy(record)
     record.msg = _transport_safe_event(event_dict)
+    # A formatter that ran before the queue handler left the unmasked event text here.
+    vars(record).pop("message", None)
     record.args = None
     record.exc_info = None
     record.exc_text = None
