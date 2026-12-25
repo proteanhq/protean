@@ -157,18 +157,39 @@ def test_a_decimal_subclass_gives_the_same_text():
     assert _es_stored_value(Money("1.10")) == "1.1"
 
 
-@pytest.mark.parametrize("value", ["1E+32766", "1E-32766"])
-def test_the_largest_exponent_gives_a_text(value):
-    assert Decimal(_es_stored_value(Decimal(value))) == Decimal(value)
+@pytest.mark.parametrize(
+    "value",
+    ["1E+32765", "-1E+32764", "1E-32764", "-1E-32763", "9" * 32766],
+)
+def test_the_longest_text_a_keyword_field_indexes_is_stored(value):
+    text = _es_stored_value(Decimal(value))
+
+    assert len(text.encode()) == 32766
+    assert Decimal(text) == Decimal(value)
 
 
-@pytest.mark.parametrize("value", ["1E+32767", "1E-32767", "-1E+999999999999"])
-def test_a_larger_exponent_is_refused(build, invoice_field, value):
+def test_trailing_zeros_do_not_count_toward_the_length():
+    assert _es_stored_value(Decimal("1." + "0" * 40000)) == "1"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1E+32766",
+        "-1E+32765",
+        "1E-32765",
+        "-1E-32764",
+        "9" * 32767,
+        "1E-32767",
+        "-1E+999999999999",
+    ],
+)
+def test_a_longer_text_is_refused(build, invoice_field, value):
     number = Decimal(value)
 
-    with pytest.raises(DatabaseError, match="cannot hold a Decimal with the exponent"):
+    with pytest.raises(DatabaseError, match="text is longer than 32766 characters"):
         _es_stored_field_value(invoice_field["amount"], number)
-    with pytest.raises(DatabaseError, match="cannot hold a Decimal with the exponent"):
+    with pytest.raises(DatabaseError, match="text is longer than 32766 characters"):
         build(amount=number)
 
 

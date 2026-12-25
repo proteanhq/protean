@@ -385,9 +385,10 @@ to native array operators (`= ANY(...)` and `&&`), so they need a backend with
 array columns such as PostgreSQL. Elasticsearch renders both as a `terms`
 query, because its fields are natively multivalued. On a list or set of
 `Decimal`, it combines a `terms` query on the `.keyword` sub-field with one on
-the field itself, for an index that has no such sub-field. The in-memory store
-compares elements by equality without hashing them, so it supports unhashable
-items such as dicts. `F()` column references work on the memory and SQLAlchemy
+the field itself, for an index that has no such sub-field. When a custom model
+declares the field as analyzed text, such as `Text`, it queries the `.keyword`
+sub-field only. The in-memory store compares elements by equality without
+hashing them, so it supports unhashable items such as dicts. `F()` column references work on the memory and SQLAlchemy
 adapters but not on Elasticsearch. Full-text (`search`), geospatial, and
 vector-similarity lookups are backend-specific and are not part of the
 portable contract.

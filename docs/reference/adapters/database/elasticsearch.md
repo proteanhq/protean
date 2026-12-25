@@ -176,9 +176,10 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
   there, until you recreate the index.
 - `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or infinite.
 - In a `Decimal` field, or a list, set or dict of `Decimal`, a save and
-  `update_all()` raise `DatabaseError` for an exponent that adds more than 32766
-  zeros, such as `1E+40000`. A filter raises it for the same value. A value
-  object stored as a JSON object accepts the value and holds the text `1E+40000`.
+  `update_all()` raise `DatabaseError` for a value whose text is longer than
+  32766 characters, such as `1E+40000`. A filter raises it for the same
+  value. A value object stored as a JSON object accepts the value and holds the
+  text `1E+40000`.
 - A `Decimal` identifier is also the document id, which Elasticsearch limits to
   512 bytes. A save raises `DatabaseError` for a longer text, such as the one for
   `1E-600`.
@@ -235,9 +236,10 @@ The index is named `articles`, from the database model's `schema_name` option.
     same `Decimal` exception.
 
     On a list or set of `Decimal`, `any`, `overlap` and `contains` read the
-    `.keyword` sub-field in both kinds of model. On a `Text` field without one
-    they match nothing. On a field of another type, such as `Keyword` or
-    `Double`, they read the field itself when it has no such sub-field.
+    `.keyword` sub-field in both kinds of model. On a `Text`, `MatchOnlyText` or
+    `SearchAsYouType` field without one they match nothing. On a field of
+    another type, such as `Keyword` or `Double`, they read the field itself when
+    it has no such sub-field.
 
 ## Limitations
 

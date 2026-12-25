@@ -144,30 +144,35 @@ def _decimal_text(value: decimal.Decimal) -> str:
     point, and ``0`` for every zero.
 
     Raises:
-        DatabaseError: The exponent of ``value`` adds more zeros than a
-            ``keyword`` field can index.
+        DatabaseError: The text is longer than a ``keyword`` field can index.
     """
     # ``== 0`` raises on a signaling NaN.
     if value.is_zero():
         return "0"
-    _refuse_huge_exponent(value)
-    # A subclass can format itself in another way. ``normalize()`` rounds to the
-    # context's precision, so the zeros are stripped from the text.
-    text = decimal.Decimal.__format__(value, "f")
-    return text.rstrip("0").rstrip(".") if "." in text else text
+    # A short value such as ``1E+500000000`` would fill the memory with zeros, so
+    # its exponent is checked before the text is built.
+    if not _has_huge_exponent(value):
+        # A subclass can format itself in another way. ``normalize()`` rounds to
+        # the context's precision, so the zeros are stripped from the text.
+        text = decimal.Decimal.__format__(value, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        # Each character of the text is one byte in UTF-8.
+        if len(text) <= _KEYWORD_MAX_BYTES:
+            return text
+    _, digits, exponent = value.as_tuple()
+    raise DatabaseError(
+        f"Elasticsearch cannot hold a Decimal with {len(digits)} digits and the "
+        f"exponent {exponent}: its text is longer than {_KEYWORD_MAX_BYTES} characters."
+    )
 
 
-def _refuse_huge_exponent(value: decimal.Decimal) -> None:
-    """Raise ``DatabaseError`` when the exponent of ``value`` adds too many zeros to its text."""
-    # A short value such as ``1E+500000000`` would fill the memory with zeros.
+def _has_huge_exponent(value: decimal.Decimal) -> bool:
+    """Return whether the exponent of ``value`` alone makes its text too long to index."""
     exponent = value.as_tuple().exponent
-    if isinstance(exponent, int) and (
+    return isinstance(exponent, int) and (
         exponent > _KEYWORD_MAX_BYTES or value.adjusted() < -_KEYWORD_MAX_BYTES
-    ):
-        raise DatabaseError(
-            f"Elasticsearch cannot hold a Decimal with the exponent {exponent}: its "
-            f"text is longer than {_KEYWORD_MAX_BYTES} characters."
-        )
+    )
 
 
 def _refuse_non_finite(value: _Any) -> None:
@@ -302,9 +307,9 @@ def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
     Raises:
         DatabaseError: ``value`` is a ``Decimal`` that is no finite number, or
             holds one in a list, tuple or dict. A field that holds no ``int`` or
-            ``float`` also refuses a ``Decimal`` whose exponent adds more zeros
-            than a ``keyword`` field can index. Neither check reads a
-            ``Decimal`` inside a value object.
+            ``float`` also refuses a ``Decimal`` whose text is longer than a
+            ``keyword`` field can index. Neither check reads a ``Decimal``
+            inside a value object.
     """
     held = _held_value_type(field_obj)
     if held is decimal.Decimal:
