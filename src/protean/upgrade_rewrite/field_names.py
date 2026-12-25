@@ -79,7 +79,7 @@ class FieldCall:
 
 
 def field_calls(module: ModuleContext) -> list[FieldCall]:
-    """Return each old field call of ``module`` that is not an argument of another one."""
+    """Return each call of a ``SUPPORTED`` field in ``module`` that is no argument of a field call."""
     found: list[FieldCall] = []
 
     def visit(node: ast.AST) -> None:
