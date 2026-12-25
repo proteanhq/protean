@@ -164,8 +164,9 @@ def read_stored_type(owner: str, name: str, serializer: Callable[..., Any]) -> A
         raise IncorrectUsageError(
             f"{subject}, whose return annotation is `{_shown(returned)}`. A "
             f"serializer returns a scalar type such as `str`, `int` or "
-            f"`Decimal`, or `dict[str, Any]`, `list[Any]` or "
-            f"`dict[str, Any] | list[Any]` for free-form JSON."
+            f"`Decimal`, or `dict[str, Any]`, `list[Any]`, "
+            f"`list[dict[str, Any]]` or `dict[str, Any] | list[Any]` for "
+            f"free-form JSON."
         )
     return returned
 

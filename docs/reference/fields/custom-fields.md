@@ -69,8 +69,8 @@ from it. The annotation is one of these:
 
 - a scalar type: `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`,
   `time`, `timedelta`, `bytes` or `UUID`,
-- `dict[str, Any]`, `list[Any]` or `dict[str, Any] | list[Any]` for free-form
-  JSON.
+- a free-form JSON form: `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]`
+  or `dict[str, Any] | list[Any]`.
 
 Protean raises `IncorrectUsageError` when it creates the class if the serializer
 has no return annotation or names another type. Declare every type that the

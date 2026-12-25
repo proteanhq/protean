@@ -203,6 +203,7 @@ class TestRefusals:
         )
         assert shown in message
         assert serializer.__name__ in message
+        assert "`list[dict[str, Any]]`" in message
 
     def test_an_annotation_that_does_not_evaluate_names_the_serializer(self):
         message = refusal(
@@ -730,6 +731,14 @@ def dump_parts(coupon: CouponCode) -> list[Any]:
     return [coupon.code[:4], int(coupon.code[4:])]
 
 
+def dump_rows(coupon: CouponCode) -> list[dict[str, Any]]:
+    return [{"part": coupon.code[:4]}, {"part": coupon.code[4:]}]
+
+
+def read_rows(value: Any) -> CouponCode:
+    return CouponCode("".join(row["part"] for row in value))
+
+
 def read_parts(value: Any) -> CouponCode:
     if isinstance(value, dict):
         return CouponCode(value["code"])
@@ -763,6 +772,19 @@ class TestSerialization:
         order = orders.query.filter(number="1").all().first
         assert order.coupon == CouponCode("SAVE10")
         assert order.to_dict()["coupon"] == dump_coupon(order.coupon) == "SAVE10"
+
+    def test_a_list_of_json_objects_is_a_stored_type(self, test_domain):
+        @test_domain.aggregate
+        class Receipt:
+            coupon: CouponCode = field(converter=read_rows, serializer=dump_rows)
+
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Receipt)
+        receipt = Receipt(coupon=CouponCode("SAVE10"))
+        repo.add(receipt)
+        loaded = repo.get(receipt.id)
+        assert loaded.coupon == CouponCode("SAVE10")
+        assert loaded.to_dict()["coupon"] == [{"part": "SAVE"}, {"part": "10"}]
 
     @pytest.mark.parametrize(
         ("filters", "numbers"),

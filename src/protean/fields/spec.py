@@ -1567,9 +1567,10 @@ def field(
             that holds the parent's identifier, in place of ``<parent>_id``.
         converter: For a class outside the legal field types: a function that
             takes a passed or stored value and returns an instance of the
-            class. It receives neither an instance of the class nor ``None``.
-            Its ``ValueError``, and a result of another type, raise
-            ``ValidationError`` under the field's name.
+            class. Protean calls it only with a value that is neither an
+            instance of the class nor ``None``. Its ``ValueError``, and a
+            result of another type, raise ``ValidationError`` under the
+            field's name.
         serializer: For a class outside the legal field types: a function that
             takes an instance and returns the value Protean stores, publishes
             and filters by. Its return annotation names the stored type: a
