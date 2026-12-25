@@ -803,6 +803,12 @@ class TestKeys:
         assert "`coupon`" in message
         assert "takes no `max_length`" in message
 
+    def test_an_index_includes_a_field_stored_as_text(self, held):
+        cls = declare(CouponCode, field(converter=make_coupon, serializer=dump_coupon))
+        index = Index("id", include=("coupon",))
+        held(cls, indexes=[index])
+        assert index in cls.meta_.indexes
+
     def test_a_unique_field_stored_as_an_integer_refuses_a_duplicate(
         self, test_domain, held
     ):

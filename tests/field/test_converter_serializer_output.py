@@ -228,6 +228,9 @@ class TestRefusedClasses:
         [
             (Depot, "names the aggregate `Depot`"),
             (Shelf, "holds a child entity and declares `converter`"),
+            (list, "is annotated `list`, which is not a legal field type"),
+            (set, "is annotated `set`, which is not a legal field type"),
+            (dict, "is annotated `dict`, which is not a legal field type"),
             (tuple, "is annotated `tuple`, which is not a legal field type"),
             (frozenset, "is annotated `frozenset`, which is not a legal field type"),
         ],
@@ -236,6 +239,11 @@ class TestRefusedClasses:
         options = field(converter=hold, serializer=dump_str)
         with pytest.raises(IncorrectUsageError, match=f"`item` of `Box` {reason}"):
             declare(held, options)
+
+    @pytest.mark.parametrize("value", [bytearray(b"ab"), range(2), memoryview(b"ab")])
+    def test_another_built_in_sequence_class_is_legal(self, box, value):
+        cls = box(type(value), field(converter=hold, serializer=dump_str))
+        assert cls(item=value).item is value
 
     def test_a_quoted_name_in_an_unquoted_type_raises_at_class_creation(self):
         options = field(converter=hold, serializer=dump_str)

@@ -56,7 +56,7 @@ resolve yet, Protean checks them in `domain.init()`. Protean raises
 Protean refuses these classes on a field that sets both options:
 
 - an aggregate class or an entity class,
-- a built-in collection class, such as `tuple` or `frozenset`,
+- `list`, `set`, `dict`, `tuple` or `frozenset`,
 - a [Pydantic type](defining-fields.md#legal-field-types), such as `HttpUrl`,
 - an Enum with no members, or whose values are not all `str` or all `int`,
 - a `TypedDict`, or a `Protocol` without `@runtime_checkable`.
@@ -137,8 +137,10 @@ refuses `max_length`, `min_length`, `pattern`, `sanitize`, `precision` and
 `scale`. Check those rules in the converter.
 
 On a concrete aggregate, entity or projection, a field whose serializer returns
-`str` raises `IncorrectUsageError` when it sets `unique=True` or is in an
-`Index`. Hold the key in a separate `str` field with a `max_length`.
+`str` raises `IncorrectUsageError` when it sets `unique=True` or is a key field of
+an `Index`. Hold the key in a separate `str` field with a `max_length`. The
+[`include`](../domain-elements/indexes.md) option of an `Index` accepts the
+converted field.
 
 ### Collections
 
