@@ -1167,6 +1167,55 @@ class TestReferences:
         assert reason in result.left("buyer = ")
 
     @pytest.mark.parametrize(
+        "index",
+        [
+            "Index('sku', include=['buyer'])",
+            "Index('sku', where=Q(buyer='x'))",
+            "Index('sku', where=Q(sku='x') & ~Q(buyer__in=['x']))",
+            "Index('sku', where=Q(Q(buyer='x'), sku='y'))",
+            "Index('sku', include=COLUMNS)",
+            "Index('sku', where=OPEN)",
+            "Index('sku', where=Q(**OPEN))",
+            "Index('sku', **OPEN)",
+            "Index(COLUMN)",
+            "Index(*COLUMNS)",
+        ],
+    )
+    def test_a_reference_that_any_part_of_an_index_can_name_is_left(
+        self, tmp_path, index
+    ):
+        shop = _case(
+            "reference.py", identifier=NAMED, buyer="buyer = Reference(Customer)"
+        ).replace(
+            "@d.aggregate\nclass Order", f"@d.aggregate(indexes=[{index}])\nclass Order"
+        )
+
+        result = _run(tmp_path, {"shop.py": shop}, STRING)
+
+        assert "an index names `buyer`" in result.left("buyer = ")
+
+    @pytest.mark.parametrize(
+        "index",
+        [
+            "Index('sku', include=['size'], where=None)",
+            "Index('sku', where=Q(size=1) | Q(sku__in=['x']))",
+            "Index('sku', include=['buyer_id'], where=Q(buyer_id='x'))",
+        ],
+    )
+    def test_an_index_with_no_reference_or_link_key_allows_the_rewrite(
+        self, tmp_path, index
+    ):
+        shop = _case(
+            "reference.py", identifier=NAMED, buyer="buyer = Reference(Customer)"
+        ).replace(
+            "@d.aggregate\nclass Order", f"@d.aggregate(indexes=[{index}])\nclass Order"
+        )
+
+        result = _run(tmp_path, {"shop.py": shop}, STRING)
+
+        assert result.has("buyer_id: str | None = None")
+
+    @pytest.mark.parametrize(
         "name",
         ["cust-ref", "from", "_c", "id", "str", "model_config", "meta_", "to_dict"],
     )
