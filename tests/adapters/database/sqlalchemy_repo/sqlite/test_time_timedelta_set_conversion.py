@@ -2,6 +2,7 @@
 
 import datetime
 import re
+from pathlib import Path
 
 import pytest
 import sqlalchemy
@@ -14,14 +15,7 @@ pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
 
 DATABASE_URL = "sqlite:///app.db"
 
-MODEL = """
-import datetime
-
-class Slot(Aggregate):
-    opens: datetime.time | None = None
-    length: datetime.timedelta | None = None
-    tags: set[str] | None = None
-"""
+SLOT = Path(__file__).parent / "slot_models" / "slot.py"
 
 VALUES = {
     "opens": datetime.time(9, 30),
@@ -40,7 +34,7 @@ def project(tmp_path, monkeypatch):
         monkeypatch,
         {"default": {"provider": "sqlite", "database_uri": DATABASE_URL}},
     )
-    project.write(MODEL)
+    project.copy_model(SLOT)
     execute(
         DATABASE_URL,
         "CREATE TABLE slot (opens VARCHAR, length VARCHAR, tags VARCHAR, "
