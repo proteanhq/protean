@@ -317,11 +317,13 @@ def linked_identity(
         return annotated, kind == "auto" or annotated == "uuid"
     if kind not in {None, "Auto", "Identifier"}:
         return None
-    increment = identifier.arguments.get("increment")
+    # Only ``Auto`` takes ``increment`` and ``identity_type``.
+    arguments = identifier.arguments if kind == "Auto" else {}
+    increment = arguments.get("increment")
     if increment is not None and not is_false(increment):
         settled = isinstance(increment, ast.Constant) and increment.value is True
         return ("integer", False) if settled else None
-    generated = _generated_type(identifier.arguments.get("identity_type"), settings)
+    generated = _generated_type(arguments.get("identity_type"), settings)
     if generated is None:
         return None
     return generated, kind is not None or generated == "uuid"
