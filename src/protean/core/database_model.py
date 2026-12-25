@@ -204,9 +204,9 @@ class BaseDatabaseModel(Element, OptionsMixin):
         """Read the value stored under ``key``, a stored name, from a storage record.
 
         ``to_entity()``, ``to_records()`` and the unique-key check in
-        ``DAO.save_if_absent()`` read each value through it. The default uses
-        ``getattr()``, which suits object records such as SQLAlchemy ORM
-        instances. An adapter with another record shape overrides it.
+        ``DAO.save_if_absent()`` read each value through it. The default reads
+        the attribute ``key`` of ``item``. An adapter whose records hold their
+        values another way overrides it.
         """
         return getattr(item, key)
 

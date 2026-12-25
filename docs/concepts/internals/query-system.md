@@ -138,8 +138,8 @@ expensive total-count computation (such as SQL's separate wrapped `COUNT`
 query) and report only the size of the returned page. Adapters that derive the
 total for free (memory, Elasticsearch) may continue to populate it.
 
-`filter` also accepts an optional `fields` argument (a list of attribute
-names) set via `QuerySet.only()`. When `fields` is present, the adapter fetches
+`filter` also accepts an optional `fields` argument, a list of stored names. The
+`DAO` service builds it from the names passed to `QuerySet.only()`. When `fields` is present, the adapter fetches
 only those columns (SQLAlchemy `load_only`, Elasticsearch `_source` filtering;
 the memory store selects when building the result). `fetch` then builds
 read-only `Record` objects through the model's `to_records` instead of
