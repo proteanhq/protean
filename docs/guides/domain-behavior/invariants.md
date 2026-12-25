@@ -204,8 +204,8 @@ for the complete mechanism.
 
 ### Entity-to-Root Delegation
 
-When a child entity's attribute is changed, invariants fire on the **root
-aggregate**, not just the entity itself. This ensures that cross-entity
+When a child entity in an aggregate changes an attribute, invariants fire on the
+**root aggregate**, not just the entity itself. This ensures that cross-entity
 business rules (defined on the aggregate) are always enforced, even when the
 mutation happens deep in the aggregate cluster.
 
