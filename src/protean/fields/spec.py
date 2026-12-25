@@ -52,6 +52,7 @@ from pydantic import (
     PydanticUndefinedAnnotation,
     PydanticUserError,
     TypeAdapter,
+    ValidationInfo,
 )
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
@@ -5058,7 +5059,7 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
     return [BeforeValidator(reader)] if reader else []
 
 
-def _literal_reader(annotation: Any) -> Callable[[Any], Any] | None:
+def _literal_reader(annotation: Any) -> Callable[..., Any] | None:
     """Return the reader that turns text or an Enum value into a choice of a ``Literal``.
 
     ``annotation`` is the resolved type of a ``choices`` field, with or without
@@ -5073,7 +5074,7 @@ def _literal_reader(annotation: Any) -> Callable[[Any], Any] | None:
     return _choice_reader(choice_types.pop()) if len(choice_types) == 1 else None
 
 
-def _choice_reader(choice_type: type) -> Callable[[Any], Any] | None:
+def _choice_reader(choice_type: type) -> Callable[..., Any] | None:
     if _is_enum_class(choice_type):
         return functools.partial(_enum_member, choice_type, TypeAdapter(choice_type))
     return _CHOICE_READERS.get(choice_type)
@@ -5089,19 +5090,33 @@ def _read_text(adapter: TypeAdapter[Any], v: Any) -> Any:
         return v
 
 
-def _enum_member(enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any) -> Any:
+def _read_text_unless_strict(
+    adapter: TypeAdapter[Any], v: Any, info: ValidationInfo
+) -> Any:
+    """Return what :func:`_read_text` returns, or ``v`` when the model is strict."""
+    return v if _is_strict(info) else _read_text(adapter, v)
+
+
+def _is_strict(info: ValidationInfo) -> bool:
+    return bool(info.config and info.config.get("strict"))
+
+
+def _enum_member(
+    enum_cls: type[Enum], adapter: TypeAdapter[Any], v: Any, info: ValidationInfo
+) -> Any:
     """Return the member of ``enum_cls`` that ``v`` gives, or ``v`` when it gives none.
 
-    ``v`` is a member, a member's value, or the text of a value when ``enum_cls``
-    subclasses ``int``. ``None`` gives no member.
+    ``v`` is a member, a member's value, or, unless the model is strict, the text
+    of a value when ``enum_cls`` subclasses ``int``. ``None`` gives no member.
     """
     # An optional field holds ``None``. ``enum_cls(None)`` would call the Enum's
     # ``_missing_``, which can return a member in its place.
     if v is None or isinstance(v, enum_cls):
         return v
     # ``enum_cls("1")`` would call ``_missing_`` before anything parses the text.
-    if isinstance(v, str):
+    if isinstance(v, str) and not _is_strict(info):
         return _read_text(adapter, v)
+    # A strict model also reads a member's value, because a store returns the value.
     try:
         return enum_cls(v)
     except ValueError:
@@ -5184,14 +5199,19 @@ def _decode_base64(v: Any) -> Any:
 
 
 # A ``time`` field reads its text with ``read_naive_time``.
-_CHOICE_READERS: dict[type, Callable[[Any], Any]] = {
-    int: functools.partial(_read_text, TypeAdapter(int)),
-    float: functools.partial(_read_text, TypeAdapter(float)),
-    bool: functools.partial(_read_text, TypeAdapter(bool)),
-    _dt.date: functools.partial(_read_text, TypeAdapter(_dt.date)),
-    _dt.timedelta: functools.partial(_read_text, TypeAdapter(_dt.timedelta)),
-    decimal.Decimal: functools.partial(_read_text, TypeAdapter(decimal.Decimal)),
+_CHOICE_READERS: dict[type, Callable[..., Any]] = {
+    int: functools.partial(_read_text_unless_strict, TypeAdapter(int)),
+    float: functools.partial(_read_text_unless_strict, TypeAdapter(float)),
+    bool: functools.partial(_read_text_unless_strict, TypeAdapter(bool)),
+    _dt.date: functools.partial(_read_text_unless_strict, TypeAdapter(_dt.date)),
+    _dt.timedelta: functools.partial(
+        _read_text_unless_strict, TypeAdapter(_dt.timedelta)
+    ),
+    decimal.Decimal: functools.partial(
+        _read_text_unless_strict, TypeAdapter(decimal.Decimal)
+    ),
     _dt.datetime: _parse_utc_datetime,
+    # A strict model also reads UUID text, because a store returns the text.
     UUID: functools.partial(_read_text, TypeAdapter(UUID)),
     bytes: _decode_base64,
 }

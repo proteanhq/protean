@@ -6,6 +6,7 @@ from typing import Any, Literal, NewType
 from uuid import UUID
 
 import pytest
+from pydantic import ConfigDict
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.core.value_object import value_object_from_entity
@@ -665,3 +666,66 @@ class TestChoicesReadTheTextThatThePlainFieldReads:
         test_domain.register(Limited)
         test_domain.init(traverse=False)
         return Plain, Limited
+
+
+class TestChoicesOnAStrictModel:
+    """``choices`` keeps the strict check that the field makes without them."""
+
+    @pytest.mark.parametrize(
+        ("annotation", "choice", "text"),
+        [
+            (int, 2, "2"),
+            (float, 2.5, "2.5"),
+            (bool, True, "true"),
+            (datetime.date, datetime.date(2024, 6, 1), "2024-06-01"),
+            (datetime.timedelta, datetime.timedelta(hours=2), "PT2H"),
+            (Decimal, Decimal("2.00"), "2.00"),
+            (Level, Level.LOW, "1"),
+        ],
+    )
+    def test_text_raises_with_and_without_choices(
+        self, test_domain, annotation, choice, text
+    ):
+        class Plain(Aggregate):
+            model_config = ConfigDict(strict=True)
+            value: annotation
+
+        class Limited(Aggregate):
+            model_config = ConfigDict(strict=True)
+            value: annotation = field(choices=[choice])
+
+        test_domain.register(Plain)
+        test_domain.register(Limited)
+        test_domain.init(traverse=False)
+
+        for element_cls in (Plain, Limited):
+            with pytest.raises(ValidationError) as exc:
+                element_cls(value=text)
+            assert list(exc.value.messages) == ["value"]
+
+            element = element_cls(value=choice)
+            with pytest.raises(ValidationError) as exc:
+                element.value = text
+            assert list(exc.value.messages) == ["value"]
+            assert element.value == choice
+
+    @pytest.mark.parametrize(
+        ("annotation", "choice"),
+        [(UUID, UUID(int=1)), (Grade, next(iter(Grade))), (Level, Level.LOW)],
+    )
+    def test_a_repository_loads_a_uuid_and_an_enum_choice(
+        self, test_domain, annotation, choice
+    ):
+        class Limited(Aggregate):
+            model_config = ConfigDict(strict=True)
+            value: annotation = field(choices=[choice])
+
+        test_domain.register(Limited)
+        test_domain.init(traverse=False)
+        limited = Limited(value=choice)
+        repository = test_domain.repository_for(Limited)
+        repository.add(limited)
+
+        loaded = repository.get(limited.id).value
+        assert loaded == choice
+        assert type(loaded) is type(choice)
