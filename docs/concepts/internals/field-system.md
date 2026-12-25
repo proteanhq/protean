@@ -142,16 +142,19 @@ score: float = 0.0
 tags: list[str] = field(default_factory=list)
 ```
 
-The metaclass builds a FieldSpec with the checks of the matching field
-function from a plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
-`datetime`. It also builds a FieldSpec from `bytes`, which has no field function.
-A `list` or `set` of one of these types and a `dict` with `str`
-keys and values of one of these types build a FieldSpec too. The items and
-values can also be `bytes | None` or `datetime | None`. So `score: float = 0.0`
-declares the same field as `score = Float(default=0.0)`. A bare `str` sets no
-`max_length`, and `String()` sets it to 255. The metaclass leaves a bare
-annotation of any other legal type, such as an Enum or a value object, to
-Pydantic. It raises `IncorrectUsageError` for an annotation outside the
+The metaclass builds a FieldSpec with the checks of the matching field function
+from a plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
+`datetime`. It also builds a FieldSpec from `time` or `bytes`, which have no
+field function. The FieldSpec of a `time` field refuses a UTC offset, and the
+FieldSpec of a `bytes` field reads base64 text. A `list` or `set` of one of
+these types and a `dict` with `str` keys and values of one of these types build
+a FieldSpec too. The items and values can also be `bytes | None`, `datetime |
+None` or `time | None`. So `score: float = 0.0` declares the same field as
+`score = Float(default=0.0)`. A bare `str` sets no `max_length`, and `String()`
+sets it to 255.
+
+The metaclass leaves a bare annotation of any other legal type, such as an Enum
+or a value object, to Pydantic. It raises `IncorrectUsageError` for an annotation outside the
 [legal field types](../../reference/fields/defining-fields.md#legal-field-types).
 It also leaves the plain annotations of a class that Protean builds from
 another class, such as a fact event.

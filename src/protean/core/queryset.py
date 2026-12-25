@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING, Any, Self, override
 from protean._deprecation import warn_from_registry
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.embedded import _ShadowField
+from protean.fields.naive_time import stored_filter_value, stored_update_value
 from protean.fields.resolved import (
     holds_one_str,
     holds_one_uuid,
     is_free_form_list,
     is_list_or_set_field,
-    serialize_custom_value,
 )
 from protean.utils.globals import _find_uow
 from protean.utils.query import F, Q, split_lookup_key
@@ -120,12 +120,17 @@ def _list_hint(value: Any) -> str:
     return "a list"
 
 
-def _filter_value(field_obj: Any, lookup_name: str, value: Any) -> Any:
-    """Return a filter value in the form the adapter compares."""
+def _filter_value(field_obj: Any, name: str, lookup_name: str, value: Any) -> Any:
+    """Return a filter value in the form the adapter compares.
+
+    Raises:
+        ValidationError: The field ``name`` refuses an aware ``time``, and the
+            value is or holds one.
+    """
     # Every adapter reads an ``in`` target as a list or a tuple.
     if lookup_name == "in" and isinstance(value, (set, frozenset)):
         value = list(value)
-    return serialize_custom_value(field_obj, value)
+    return stored_filter_value(field_obj, name, value)
 
 
 def _copy_bind_values(data: Mapping[Any, Any]) -> dict[Any, Any]:
@@ -271,7 +276,9 @@ class QuerySet:
             # compare an object that the store never saw, or pass that object to
             # the database driver. An ``__in`` list is converted item by item.
             # ``serialize_custom_value`` states which plain values change.
-            new_kwargs[new_key_name] = _filter_value(field_obj, lookup_name, value)
+            new_kwargs[new_key_name] = _filter_value(
+                field_obj, extracted_key_name, lookup_name, value
+            )
 
         # ``exclude(a=1, b=2)`` drops a record that matches either condition.
         # It therefore negates each condition on its own. ``~Q(a=1, b=2)``
@@ -392,6 +399,8 @@ class QuerySet:
                 a ``uuid.UUID`` field that is not an identifier by text.
             IncorrectUsageError: A leaf's ``contains`` value does not fit its
                 field, as ``_check_contains_value`` states.
+            ValidationError: A leaf's field refuses an aware ``time``, and its
+                value is or holds one.
         """
         if isinstance(node, Q):
             return Q._new_instance(
@@ -408,12 +417,16 @@ class QuerySet:
         except KeyError:
             return node
         _refuse_element_lookup(field_obj, field_name, lookup_name, value)
-        return (key, _filter_value(field_obj, lookup_name, value))
+        return (key, _filter_value(field_obj, field_name, lookup_name, value))
 
     def _stored_form_values(self, values: Mapping[str, Any]) -> dict[str, Any]:
         """Return ``values``, keyed by field name, with each value in its stored form.
 
         A key that matches no field keeps its value.
+
+        Raises:
+            ValidationError: A field refuses an aware ``time``, and its value is
+                or holds an aware ``time``, text with a UTC offset or a number.
         """
         stored: dict[str, Any] = {}
         for key, value in values.items():
@@ -422,7 +435,7 @@ class QuerySet:
             except KeyError:
                 stored[key] = value
             else:
-                stored[key] = serialize_custom_value(field_obj, value)
+                stored[key] = stored_update_value(field_obj, key, value)
         return stored
 
     def _resolve_field(self, name: str) -> Any:

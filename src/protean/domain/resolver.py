@@ -45,6 +45,7 @@ from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.legal_types import check_annotation, check_element_reference
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
+    add_naive_time_checks,
     associated_field_message,
     build_deferred_field,
     deferred_fields,
@@ -191,25 +192,7 @@ class ElementResolver:
         namespace = _unique_names(registered)
         self._forget_ambiguities(lambda entry: entry[0] == "ValueObjectName")
 
-        # Every name binds before any class rebuilds, because rebuilding a
-        # class also builds the schema of each value object it embeds. Building
-        # a deferred field can expose an unregistered value object, so discovery
-        # repeats until every embedded class has been bound and built too.
-        bindings: dict[
-            type[BaseValueObject],
-            tuple[bool, list[str], dict[str, list[str]]],
-        ] = {}
-        lookup = _NameLookup(self._domain)
-        built: set[type[BaseValueObject]] = set()
-        while True:
-            classes = _value_object_classes(self._domain)
-            discovered = [cls for cls in classes if cls not in bindings]
-            if not discovered:
-                break
-            for cls in discovered:
-                bindings[cls] = self._bind_value_object_names(cls)
-                if _build_deferred_fields(cls, lookup):
-                    built.add(cls)
+        bindings, built = self._bind_and_build_value_objects()
 
         # A class that embeds a rebuilt class rebuilds after it, because its
         # schema holds a copy of the embedded class's old schema. The order is
@@ -230,6 +213,38 @@ class ElementResolver:
 
         if rebuilt:
             _rebuild_elements_embedding(self._domain, rebuilt)
+
+    def _bind_and_build_value_objects(
+        self,
+    ) -> tuple[
+        dict[type[BaseValueObject], tuple[bool, list[str], dict[str, list[str]]]],
+        set[type[BaseValueObject]],
+    ]:
+        """Bind the names and build the unresolved fields of every value object.
+
+        Returns the binding of each class, and the classes that had a field built
+        or a naive ``time`` check added.
+        """
+        # Every name binds before any class rebuilds, because rebuilding a
+        # class also builds the schema of each value object it embeds. Building
+        # a deferred field can expose an unregistered value object, so discovery
+        # repeats until every embedded class has been bound and built too.
+        bindings: dict[
+            type[BaseValueObject],
+            tuple[bool, list[str], dict[str, list[str]]],
+        ] = {}
+        lookup = _NameLookup(self._domain)
+        built: set[type[BaseValueObject]] = set()
+        while True:
+            classes = _value_object_classes(self._domain)
+            discovered = [cls for cls in classes if cls not in bindings]
+            if not discovered:
+                return bindings, built
+            for cls in discovered:
+                bindings[cls] = self._bind_value_object_names(cls)
+                checked = add_naive_time_checks(cls, lookup.namespace(cls))
+                if _build_deferred_fields(cls, lookup) or checked:
+                    built.add(cls)
 
     def resolve_element_annotations(self) -> None:
         """Resolve the class names in the field annotations of every element other than a value object.
@@ -295,7 +310,7 @@ class ElementResolver:
                 continue
             built_identifier |= _build_resolved_annotation(cls, fname, raw, namespace)
             resolved_any = True
-        if resolved_any:
+        if add_naive_time_checks(cls, namespace) or resolved_any:
             cls.model_rebuild(
                 force=True, raise_errors=False, _types_namespace=namespace
             )

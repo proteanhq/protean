@@ -36,6 +36,7 @@ from protean.fields.legal_types import (
     check_annotations_beside,
     refuse_association_field,
 )
+from protean.fields.naive_time import naive_time_validator
 from protean.fields.resolved import (
     ResolvedField,
     custom_field_declaration,
@@ -911,9 +912,12 @@ def _project_resolved_field(
         annotations[key], namespace[key] = custom_field_declaration(finfo)
         return
     # The copy class builds no field spec, so it takes the source's
-    # ``min_length``, the item floor of a mixin field and the text readers
-    # here. Without them, the base64 text of the source's ``to_dict()`` reads as
-    # UTF-8 bytes, and Pydantic refuses datetime text with seconds in the offset.
+    # ``min_length``, the item floor of a mixin field and the text and time
+    # readers here. Without the text readers, the base64 text of the source's
+    # ``to_dict()`` reads as UTF-8 bytes, and Pydantic refuses datetime text with
+    # seconds in the offset. The copy takes the time reader only from a source
+    # that has it, because a bare annotation on a plain mixin accepts an aware
+    # ``time``.
     metadata: list[Any] = []
     if item_floor := _item_floor(finfo):
         metadata.append(item_floor)
@@ -923,6 +927,8 @@ def _project_resolved_field(
         metadata.append(BeforeValidator(base64_reader))
     if isoformat_reader := _isoformat_reader(finfo.annotation):
         metadata.append(BeforeValidator(isoformat_reader))
+    if time_validator := naive_time_validator(finfo):
+        metadata.append(time_validator)
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
     )
