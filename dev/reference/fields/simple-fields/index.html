@@ -6755,9 +6755,11 @@ the same values, whatever the clock reads at the replay.</p>
 <li>Before an <code>@apply</code> method runs, Protean sets the aggregate's <code>on="save"</code>
   fields to the event time. It sets an <code>on="create"</code> field only when the
   field has no value yet.</li>
-<li>A child that the method adds with <code>add_&lt;field&gt;()</code> or assigns to a <code>HasOne</code>
+<li>A child that the method adds to a <code>HasMany</code> field or assigns to a <code>HasOne</code>
   field takes the event time in its unset <code>on="create"</code> fields and in its
-  <code>on="save"</code> fields. A child added below another child takes it too.</li>
+  <code>on="save"</code> fields. The method can add the child with <code>add_&lt;field&gt;()</code>, a list
+  call such as <code>append()</code>, or an assignment of the whole list. A child added
+  below another child takes the event time too.</li>
 <li>When the method assigns a field of an existing child, the child's
   <code>on="save"</code> fields take the event time. Other children keep their time.
   A change to a child below the child moves the times of that lower child

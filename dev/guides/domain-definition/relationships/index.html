@@ -1765,6 +1765,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#changing-the-list-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing the List Directly
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bidirectional-navigation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5004,6 +5015,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#changing-the-list-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing the List Directly
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bidirectional-navigation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5215,8 +5237,8 @@ builds a <code>HasMany</code> field from <code>list[OrderItem]</code> and a <cod
 <p>Each form sets whether the field is required:</p>
 <ul>
 <li><code>items: list[OrderItem]</code> with no default is required. The constructor, an
-  assignment and <code>remove_items</code> each raise <code>ValidationError</code> when the list
-  would be empty.</li>
+  assignment, <code>remove_items</code> and a list call such as <code>items.remove(item)</code> each
+  raise <code>ValidationError</code> when the list would be empty.</li>
 <li><code>field(default_factory=list)</code> makes the list optional, so it starts empty.</li>
 <li><code>field(min_length=0)</code> keeps the list required and accepts an empty list.</li>
 <li><code>shipment: Shipment</code> is required, and <code>shipment: Shipment | None = None</code> is
@@ -5388,6 +5410,62 @@ by default.</p>
 <p class="admonition-title">Note</p>
 <p><code>HasOne</code> fields do not generate helper methods, assign directly (e.g. <code>blog.settings = BlogSettings(...)</code>).</p>
 </div>
+<h2 id="changing-the-list-directly">Changing the List Directly</h2>
+<p>Reading a <code>HasMany</code> field returns a list that records its changes. Each
+operation below that adds or removes an entity runs the aggregate's invariants
+once. The next save stores the result. An operation that breaks an invariant
+raises and leaves the list as it was.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>post.comments.append(comment)</code></td>
+<td>Adds one entity</td>
+</tr>
+<tr>
+<td><code>post.comments.extend(comments)</code>, <code>post.comments += comments</code></td>
+<td>Adds each entity in the list</td>
+</tr>
+<tr>
+<td><code>post.comments.remove(comment)</code></td>
+<td>Removes the entity with the same identity, or raises <code>ValueError</code></td>
+</tr>
+<tr>
+<td><code>post.comments.pop()</code>, <code>post.comments.pop(index)</code></td>
+<td>Removes one entity and returns it, or raises <code>IndexError</code></td>
+</tr>
+<tr>
+<td><code>del post.comments[index]</code></td>
+<td>Removes one entity, or each entity in a slice</td>
+</tr>
+<tr>
+<td><code>post.comments.clear()</code></td>
+<td>Removes every entity</td>
+</tr>
+<tr>
+<td><code>post.comments = comments</code></td>
+<td>Replaces the list: adds the new entities and removes the missing ones</td>
+</tr>
+</tbody>
+</table>
+<p>A database stores no order for the entities. <code>insert()</code>, <code>sort()</code>,
+<code>reverse()</code>, <code>*=</code> and an assignment to an index or a slice raise
+<code>NotSupportedError</code>. Add an entity with <code>append()</code>, and read the entities in
+order with <code>sorted(post.comments, key=...)</code>.</p>
+<p><code>append()</code>, <code>extend()</code> and <code>+=</code> raise <code>IncorrectUsageError</code> for an entity that
+the list holds. Those three and an assignment raise it for another object with
+the identity of an entity in the list. Change the entity in the list instead.
+They also raise it for an entity given twice.</p>
+<p>Each list call, <code>add_&lt;field&gt;</code> and <code>remove_&lt;field&gt;</code> change the list in place. A
+loop that adds or removes entities reads a copy, as in
+<code>for comment in list(post.comments)</code>.</p>
+<p>To make several changes and run the invariants once at the end, wrap the calls
+in <a href="../../domain-behavior/invariants/"><code>atomic_change</code></a>.</p>
 <h2 id="bidirectional-navigation">Bidirectional Navigation</h2>
 <p>Relationships in Protean are bidirectional, allowing navigation in both directions:</p>
 <div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
@@ -5485,14 +5563,15 @@ deployable. For keeping aggregates in sync after state changes, use
 <code>HasOne</code>/<code>HasMany</code>) are persisted together as part of the same transaction.
 When an aggregate is deleted, its enclosed entities are deleted with it. They
 cannot exist independently.</p>
-<p>Removing a stored entity from a <code>HasMany</code> collection (via <code>remove_&lt;field&gt;</code>)
-marks it for deletion during the next persistence operation. Removing an entity
+<p>Removing a stored entity from a <code>HasMany</code> collection marks it for deletion
+during the next persistence operation. This holds for <code>remove_&lt;field&gt;</code>, for the
+list calls that remove an entity, and for an assigned list that leaves the
+entity out. Removing an entity
 that was never stored drops it from the pending changes, so the save writes
 nothing for it.</p>
 <p>The save also deletes the entities enclosed in a removed entity, at every
-depth. This holds for an entity removed with <code>remove_&lt;field&gt;</code>, an entity
-dropped by assigning an empty list to a <code>HasMany</code>, and a <code>HasOne</code> entity set
-to <code>None</code> or replaced. The save deletes each row after the rows enclosed in it.
+depth. This holds for an entity removed from a <code>HasMany</code>, and for a <code>HasOne</code>
+entity set to <code>None</code> or replaced. The save deletes each row after the rows enclosed in it.
 An entity removed from one field of its parent and added to another field
 keeps its row and the entities enclosed in it.</p>
 <h2 id="loading-behavior">Loading Behavior</h2>

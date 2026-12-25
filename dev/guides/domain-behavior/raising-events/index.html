@@ -5058,7 +5058,7 @@ processing live commands or being reconstructed from stored events.</p>
   <code>IncorrectUsageError</code>, on the aggregate and on each of its entities. So does
   an in-place change to a list, dict or set field, such as <code>append()</code> or
   <code>add()</code>. An <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> call outside a handler
-  raises it too.</li>
+  raises it too, and so does a list call that changes a <code>HasMany</code> field.</li>
 <li><code>raise_()</code> wraps the <code>@apply</code> call inside <code>atomic_change()</code>, so
   <strong>invariants are checked</strong> before and after the state change.</li>
 <li>Every event raised <strong>must</strong> have a corresponding <code>@apply</code> handler.

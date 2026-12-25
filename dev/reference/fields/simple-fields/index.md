@@ -257,7 +257,7 @@ These rules hold outside event sourcing. An event-sourced aggregate follows the 
 On an event-sourced aggregate and its entities, the value comes from the applied event's `_metadata.headers.time`. A replay of the stored events sets the same values, whatever the clock reads at the replay.
 
 - Before an `@apply` method runs, Protean sets the aggregate's `on="save"` fields to the event time. It sets an `on="create"` field only when the field has no value yet.
-- A child that the method adds with `add_<field>()` or assigns to a `HasOne` field takes the event time in its unset `on="create"` fields and in its `on="save"` fields. A child added below another child takes it too.
+- A child that the method adds to a `HasMany` field or assigns to a `HasOne` field takes the event time in its unset `on="create"` fields and in its `on="save"` fields. The method can add the child with `add_<field>()`, a list call such as `append()`, or an assignment of the whole list. A child added below another child takes the event time too.
 - When the method assigns a field of an existing child, the child's `on="save"` fields take the event time. Other children keep their time. A change to a child below the child moves the times of that lower child only.
 - A child built with `from_value_object()` takes no time from the value object. The event that adds it sets its time.
 - A value the method assigns to a time field wins over the event time.

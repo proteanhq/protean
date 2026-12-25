@@ -144,7 +144,7 @@ When `withdraw()` is called, the flow is:
 
 The rollback undoes only the assignment that failed. If a method changes two fields and the second change breaks a post-invariant, the first change stays.
 
-Rollback applies to every kind of field, on the aggregate and on its child entities: plain fields, `ValueObject` fields with their embedded attributes, `Reference` fields with their `<name>_id` attribute, and `HasOne` and `HasMany` fields. A failed `add_<field>()` or `remove_<field>()` call is undone the same way, including the removal of the child's own children. The assignment is also undone when an invariant fails with an error other than `ValidationError`, such as a `TypeError` from comparing `None`.
+Rollback applies to every kind of field, on the aggregate and on its child entities: plain fields, `ValueObject` fields with their embedded attributes, `Reference` fields with their `<name>_id` attribute, and `HasOne` and `HasMany` fields. A failed `add_<field>()` or `remove_<field>()` call is undone the same way, including the removal of the child's own children. So is a failed list call on a `HasMany` field, such as `order.items.append(item)`. The assignment is also undone when an invariant fails with an error other than `ValidationError`, such as a `TypeError` from comparing `None`.
 
 A change made to a list, dict or set field in place, such as `self.tags.append("x")`, `self.tags += ["x"]` or `self.labels.add("x")`, counts as an assignment of the changed value. When a check fails, the call raises `ValidationError` and the field keeps its value from before the call. Inside an `atomic_change` block, in-place changes are undone as well, because the block keeps a copy of every field from block entry.
 
@@ -215,7 +215,7 @@ When a child entity's attribute is changed, invariants fire on the **root aggreg
 
 ### Adding and Removing Entities
 
-`add_*` and `remove_*` methods on `HasMany` associations also trigger invariants. Both pre-invariants and post-invariants fire, just as they do for direct attribute assignments.
+`add_*` and `remove_*` methods on `HasMany` associations also trigger invariants. So do list calls that add or remove a child, such as `order.items.append(item)`, and an assignment of a new list. Both pre-invariants and post-invariants fire, just as they do for direct attribute assignments.
 
 ```
 In [4]: order.add_items(OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0))

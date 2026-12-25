@@ -4050,9 +4050,13 @@ events:</p>
 field name drop instead of raising. <code>Aggregate.__getattr__</code> reads the same
 flag: while it is set, a call to the <code>add_&lt;name&gt;</code> or <code>remove_&lt;name&gt;</code> helper of
 a reserved association does nothing, so the child entities that the call would
-have added are not rebuilt. <code>get_one_from_&lt;name&gt;</code> and <code>filter_&lt;name&gt;</code> still
-raise. The live <code>raise_()</code> path calls <code>_apply_handler()</code> directly and never
-sets the flag, so a live write or helper call on a removed field still raises.</p>
+have added are not rebuilt. The list calls <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>,
+<code>pop</code>, <code>clear</code> and <code>del</code> on a reserved name do nothing either, and <code>pop</code> returns
+<code>None</code>. A handler that reads, compares or reorders the list, as <code>len()</code>,
+iteration and <code>sort()</code> do, gets an <code>AttributeError</code>. <code>get_one_from_&lt;name&gt;</code> and
+<code>filter_&lt;name&gt;</code> raise it too. The live <code>raise_()</code> path calls <code>_apply_handler()</code>
+directly and never sets the flag, so a live write, list call or helper call on
+a removed field still raises.</p>
 <h2 id="aggregate-construction">Aggregate Construction</h2>
 <h3 id="_create_for_reconstitution"><code>_create_for_reconstitution()</code></h3>
 <p>Creates a blank aggregate instance for event replay, <strong>bypassing all
@@ -4191,8 +4195,11 @@ on an ES aggregate, the framework skips the database query. An empty
     <span class="n">reference_obj</span> <span class="o">=</span> <span class="p">[]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">set_cached_value</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">reference_obj</span><span class="p">)</span>
 </code></pre></div>
-<p>State for associated entities in ES aggregates is managed entirely through
-events and <code>@apply</code> handlers using the <code>add_*</code> pseudo-methods.</p>
+<p>An <code>@apply</code> handler changes the child entities of an ES aggregate. It assigns a
+<code>HasOne</code> or <code>HasMany</code> field, calls the <code>add_&lt;name&gt;</code> or <code>remove_&lt;name&gt;</code> helper of
+a <code>HasMany</code> field, or calls a method such as <code>append</code> on the field's list.
+On an aggregate that is already built, each of these raises
+<code>IncorrectUsageError</code> outside an <code>@apply</code> handler.</p>
 <h2 id="event-upcasting">Event Upcasting</h2>
 <p>When the event store contains events from older schema versions, the upcasting
 system transparently transforms them to the current schema before they reach

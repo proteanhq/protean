@@ -7169,10 +7169,16 @@ writes in the method's own body. It does not report these writes:</p>
   <code>List()</code> field, such as <code>self.rows[0].add("x")</code>.</li>
 <li>A field assignment in a <code>model_post_init</code> override, after the call to
   <code>super().model_post_init(context)</code>.</li>
+<li>A call of <code>append</code>, <code>extend</code>, <code>remove</code>, <code>pop</code> or <code>clear</code> on a <code>HasMany</code>
+  field, or a <code>del</code> of its items, such as <code>self.entries.append(entry)</code>.</li>
 </ul>
-<p>Protean still raises <code>IncorrectUsageError</code> at run time for each of these
-writes. The rule also leaves out an in-place change to a container that
-Protean does not track, such as <code>self.entries.sort()</code> on a <code>HasMany</code> field.</p>
+<p>The rule does not report <code>insert</code>, <code>sort</code>, <code>reverse</code> or an index assignment on
+a <code>HasMany</code> field. Each of them raises <code>NotSupportedError</code> at run time, inside
+an <code>@apply</code> method too.</p>
+<p>Outside an <code>@apply</code> method of an event-sourced aggregate, Protean still raises
+<code>IncorrectUsageError</code> at run time for each write in the list above. The rule also
+leaves out an in-place change to a container that Protean does not track, such
+as <code>self.amounts.append(amount)</code> on a <code>ValueObjectList</code> field.</p>
 <p><strong>Fix.</strong> Raise an event that carries the new value, and change the field in
 that event's <code>@apply</code> method:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

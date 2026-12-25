@@ -5136,7 +5136,8 @@ fields and the second change breaks a post-invariant, the first change stays.</p
 entities: plain fields, <code>ValueObject</code> fields with their embedded attributes,
 <code>Reference</code> fields with their <code>&lt;name&gt;_id</code> attribute, and <code>HasOne</code> and
 <code>HasMany</code> fields. A failed <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> call is undone
-the same way, including the removal of the child's own children. The
+the same way, including the removal of the child's own children. So is a failed
+list call on a <code>HasMany</code> field, such as <code>order.items.append(item)</code>. The
 assignment is also undone when an invariant fails with an error other than
 <code>ValidationError</code>, such as a <code>TypeError</code> from comparing <code>None</code>.</p>
 <p>A change made to a list, dict or set field in place, such as
@@ -5219,8 +5220,10 @@ business rules (defined on the aggregate) are always enforced, even when the
 mutation happens deep in the aggregate cluster.</p>
 <h3 id="adding-and-removing-entities">Adding and Removing Entities</h3>
 <p><code>add_*</code> and <code>remove_*</code> methods on <code>HasMany</code> associations also trigger
-invariants. Both pre-invariants and post-invariants fire, just as they do
-for direct attribute assignments.</p>
+invariants. So do list calls that add or remove a child, such as
+<code>order.items.append(item)</code>, and an assignment of a new list. Both
+pre-invariants and post-invariants fire, just as they do for direct attribute
+assignments.</p>
 <div class="highlight"><pre><span></span><code><span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>order.add_items<span class="o">(</span>OrderItem<span class="o">(</span><span class="nv">product_id</span><span class="o">=</span><span class="s2">"3"</span>,<span class="w"> </span><span class="nv">quantity</span><span class="o">=</span><span class="m">2</span>,<span class="w"> </span><span class="nv">price</span><span class="o">=</span><span class="m">10</span>.0,<span class="w"> </span><span class="nv">subtotal</span><span class="o">=</span><span class="m">20</span>.0<span class="o">))</span>
 </span>...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'_entity'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Total should be sum of item prices'</span><span class="o">]}</span>

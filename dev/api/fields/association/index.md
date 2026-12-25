@@ -56,12 +56,19 @@ Bases: `Association`
 
 A field that holds the many child entities of an aggregate.
 
-Assigning a list, as in `order.items = [item1, item2]`, adds its items as `add()` does. The field builds an instance of the target entity from each dict item.
+Reading the field returns a list that records its changes. `append`, `extend`, `+=`, `remove`, `pop`, `clear` and `del` add and remove children. The calls that place or reorder a child raise `NotSupportedError`.
+
+Assigning a list, as in `order.items = [item1, item2]`, replaces the children. It adds each new child, removes each child missing from the list and leaves a child that is in both alone. The field builds an instance of the target entity from each dict item. Assigning the field the list it holds changes nothing.
 
 | PARAMETER  | DESCRIPTION                                                                                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                                             |
 | `**kwargs` | description, referenced_as, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
+
+| RAISES                | DESCRIPTION                                                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | An assigned list holds one identity twice, or holds another object with the identity of a current child. The parent is in an event-sourced aggregate, and no @apply method runs. |
+| `ValidationError`     | An assigned item is not an instance of the target entity, the field is frozen, or a rule or an invariant fails.                                                                  |
 
 Source code in `src/protean/fields/association.py`
 
@@ -124,7 +131,8 @@ def add(self, instance: Any, items: Any) -> None:
     Raises:
         ValidationError: An item is not an instance of the target entity.
     """
-    items = [items] if not isinstance(items, list) else items
+    # A copy, because the caller can pass the list this call changes.
+    items = list(items) if isinstance(items, list) else [items]
     _check_item_types(self, items)
 
     super().__set__(instance, items)
@@ -133,43 +141,28 @@ def add(self, instance: Any, items: Any) -> None:
     assert self.field_name is not None
     data = getattr(instance, self.field_name)
 
-    entity_id_name = _id_field_name(self._target_cls)
     instance_id_name = _id_field_name(instance)
 
-    current_value_ids = [getattr(value, entity_id_name) for value in data]
+    current_keys = [child_key(value) for value in data]
 
-    if len(items) == 0 and len(current_value_ids) > 0:
+    if len(items) == 0 and len(current_keys) > 0:
         self.remove(instance, data)
 
-    # ``remove()`` may have changed the cache, so ``new_data`` starts from it.
-    try:
-        cached = self.get_cached_value(instance)
-        new_data = list(cached) if isinstance(cached, list) else [cached]
-    except KeyError:
-        new_data = list(data)
-
     cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
+    cache.rekey()
     for item in items:
-        identity = getattr(item, entity_id_name)
-        if identity not in current_value_ids:
-            # When one item is added twice, the cache keeps the last one.
-            cache.added[identity] = item
-            _link_has_many_child(self, instance, item, instance_id_name)
-            item._stamp_added()
-            new_data.append(item)
+        key = child_key(item)
+        if key not in current_keys:
+            _record_added(self, instance, cache, item)
+            list.append(data, item)
         elif (
-            identity in current_value_ids
+            key in current_keys
             and item.state_.is_persisted
             and item.state_.is_changed
         ):
             _link_has_many_child(self, instance, item, instance_id_name)
-            cache.updated[identity] = item
-            _replace_by_identity(new_data, item, entity_id_name, identity)
-
-    # The full list in the cache makes the items visible through ``__get__``
-    # with no database query. An event-sourced aggregate needs this, because it
-    # has no tables.
-    self.set_cached_value(instance, new_data)
+            cache.updated[key] = item
+            _replace_by_identity(data, item)
 
     _postcheck_root(instance)
 ```
@@ -216,45 +209,32 @@ def remove(self, instance: Any, items: Any) -> None:
 
     assert self.field_name is not None
     data = getattr(instance, self.field_name)
-    items = [items] if not isinstance(items, list) else items
+    # A copy, because the caller can pass the list this call changes.
+    items = list(items) if isinstance(items, list) else [items]
     _check_item_types(self, items)
 
-    entity_id_name = _id_field_name(self._target_cls)
-
-    current_value_ids = [getattr(value, entity_id_name) for value in data]
+    current_keys = [child_key(value) for value in data]
 
     cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
-    removed_ids: set[Any] = set()
+    cache.rekey()
+    removed_keys: set[Any] = set()
     for item in items:
-        identity = getattr(item, entity_id_name)
-        # A child passed twice is still in ``current_value_ids`` the second
+        key = child_key(item)
+        # A child passed twice is still in ``current_keys`` the second
         # time, so it would get a delete it may not need.
-        if identity in removed_ids:
+        if key in removed_keys:
             continue
-        # A removed child needs no update, or the save would write it again.
-        cache.updated.pop(identity, None)
-        if identity in cache.added:
-            # The code deletes the child from ``cache.added``. Only a stored child
-            # needs a delete.
-            added_item = cache.added.pop(identity)
-            if added_item.state_.is_persisted:
-                cache.removed[identity] = added_item
-            removed_ids.add(identity)
-        elif identity in current_value_ids and identity not in cache.removed:
-            cache.removed[identity] = item
-            removed_ids.add(identity)
+        if key in cache.added or (key in current_keys and key not in cache.removed):
+            _record_removed(cache, item)
+            removed_keys.add(key)
 
     for item in items:
-        if getattr(item, entity_id_name) in removed_ids:
+        if child_key(item) in removed_keys:
             _unlink_from_shared_child(self, instance, item)
 
-    if removed_ids:
-        new_data = [
-            item
-            for item in data
-            if getattr(item, entity_id_name) not in removed_ids
-        ]
-        self.set_cached_value(instance, new_data)
+    if removed_keys:
+        children = [item for item in data if child_key(item) not in removed_keys]
+        list.__setitem__(data, slice(None), children)
 
     _postcheck_root(instance)
 ```

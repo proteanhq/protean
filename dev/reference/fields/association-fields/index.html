@@ -6233,6 +6233,12 @@ Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:
 <span class="hll"><span class="w">  </span><span class="o">{</span><span class="s1">'content'</span>:<span class="w"> </span><span class="s1">'Qux'</span>,<span class="w"> </span><span class="s1">'rating'</span>:<span class="w"> </span>None,<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'b1a7aeda-81ca-4d0b-9d7e-6fe0c000b8af'</span><span class="o">}]</span>,
 </span><span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
+<p>The field returns a list, and its <code>append</code>, <code>extend</code>, <code>+=</code>, <code>remove</code>, <code>pop</code>,
+<code>clear</code> and <code>del</code> add and remove child entities too. Assigning a list replaces
+the child entities. <code>insert</code>, <code>sort</code>, <code>reverse</code>, <code>*=</code> and an assignment to an
+index or a slice raise <code>NotSupportedError</code>. The
+<a href="../../../guides/domain-definition/relationships/#changing-the-list-directly">relationships guide</a>
+describes each operation.</p>
 <p>You can also use helper methods that begin with <code>get_one_from_</code> and <code>filter_</code>
 to filter for specific child entities in the <code>HasMany</code> relationship.</p>
 <p><code>get_one_from_</code> returns a single entity. It raises <code>ObjectNotFoundError</code> if no matching
@@ -6327,7 +6333,7 @@ and the option. <code>unique=False</code> and <code>identifier=False</code> pass
 </tr>
 <tr>
 <td><code>frozen</code></td>
-<td>Refuses an assignment and each <code>add_</code> or <code>remove_</code> call after construction. The constructor, a repository load, an event replay and an <code>@apply</code> method set the field.</td>
+<td>Refuses an assignment, each <code>add_</code> or <code>remove_</code> call and each list call that adds or removes a child after construction. The constructor, a repository load, an event replay and an <code>@apply</code> method set the field.</td>
 </tr>
 <tr>
 <td><code>init</code></td>
@@ -6348,21 +6354,25 @@ and the option. <code>unique=False</code> and <code>identifier=False</code> pass
 </tbody>
 </table>
 <p>The required check, <code>min_length</code>, <code>max_length</code> and <code>validators</code> run with the
-<code>@invariant.post</code> checks. They run in the constructor, on an assignment and on
-each <code>add_</code> or <code>remove_</code> call. Inside an <code>atomic_change</code> block they run once at
+<code>@invariant.post</code> checks. They run in the constructor, on an assignment, on
+each <code>add_</code> or <code>remove_</code> call and on each list call that adds or removes a
+child. Inside an <code>atomic_change</code> block they run once at
 exit. A refused change leaves the field as it was.</p>
-<p>Assigning a whole list adds each child in it to the list, so the checks count
-the children already in the list too. An <code>Order</code> with <code>max_length=2</code> that
-holds two items refuses <code>order.items = [item_c]</code>.</p>
+<p>Assigning a whole list replaces the children, so the checks count only the
+children in the assigned list. An <code>Order</code> with <code>max_length=2</code> that holds two
+items accepts <code>order.items = [item_c]</code> and removes the two.</p>
 <p>A repository load builds the aggregate through its constructor, so a stored
 list that breaks a check raises <code>ValidationError</code> on load. A rebuild from
 events runs no checks, as it runs no <code>@invariant.post</code> method. A rebuild from
 an event store snapshot also goes through the constructor and runs the checks.
 When the snapshot breaks a check, the event store discards the snapshot and
 replays the events.</p>
-<p>A child sits in one field of its parent, once. The checks raise
-<code>ValidationError</code> under the field when a list holds one child twice, or when
-a child is in a second field of the parent. Moving a child from one field to
+<p>A child sits in one field of its parent, once. When a list given to the
+constructor holds one child twice, an annotated field raises <code>ValidationError</code>
+under the field. A <code>HasMany("Item")</code> field accepts that list. An
+assignment, <code>append</code>, <code>extend</code> or <code>+=</code> that would put a child in the list twice
+raises <code>IncorrectUsageError</code>. The checks raise <code>ValidationError</code> under the field
+when a child is in a second field of the parent. Moving a child from one field to
 another keeps its row and updates its link on save.</p>
 <h3 id="link-to-the-parent">Link to the parent</h3>
 <p>Protean adds a <code>Reference</code> to the child named after the parent, such as
