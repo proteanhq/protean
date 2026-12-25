@@ -45,11 +45,14 @@ from protean.utils.inflection import underscore
 # Returns why the field pass cannot write one association, or ``None``.
 Check = Callable[["Links", ModuleContext, FieldCall], str | None]
 
-# Names that a new field statement reads. A field that takes one hides it from the
-# statements that follow.
+# Names that the pass can write into a new field statement of any module. A field that
+# takes one hides it from the statements that follow.
 _WRITTEN_NAMES = {
+    "Any",
     "auto",
     "bool",
+    "datetime",
+    "decimal",
     "dict",
     "field",
     "float",
@@ -57,6 +60,7 @@ _WRITTEN_NAMES = {
     "list",
     "str",
     "timestamp",
+    "typing",
     "uuid",
 }
 
@@ -247,8 +251,8 @@ class Links:
         name = stored or f"{site.target}_{identifier.attribute}"
         if name == site.target:
             return "Left unchanged: `referenced_as` gives the link the name of the `Reference` itself. Choose another name for the attribute that holds the identifier, then write that field by hand."
-        if _refused_field(name):
-            return f"Left unchanged: the new field takes the name `{name}`, which the new form refuses or Protean uses. Write the field by hand under another name, and move the stored values to its column."
+        if _refused_field(name) or _hides(name, module, site.cls, site.statement):
+            return f"Left unchanged: the new field takes the name `{name}`, which the new form refuses, Protean uses, or another statement can read. Write the field by hand under another name, and move the stored values to its column."
         return LinkField(name, target, identifier)
 
     def _parent_reason(self, holder: ClassRef, target: ClassRef) -> str | None:
@@ -697,13 +701,19 @@ def _is_link_field(statement: ast.stmt, call: FieldCall | None) -> bool:
 def _reader(group: Group, declaration: Declaration) -> ast.Name | None:
     """Return a node of the class body that reads the name of ``declaration`` and stays."""
     deleted = {each.statement for each in group.declarations}
-    waiting: list[ast.AST] = [s for s in declaration.child.cls.body if s not in deleted]
+    kept = [s for s in declaration.child.cls.body if s not in deleted]
+    return _read_of(declaration.name, kept)
+
+
+def _read_of(name: str, statements: list[ast.stmt]) -> ast.Name | None:
+    """Return a node that reads ``name`` when the class body runs ``statements``."""
+    waiting: list[ast.AST] = [*statements]
     while waiting:
         node = waiting.pop()
         if (
             isinstance(node, ast.Name)
             and isinstance(node.ctx, ast.Load)
-            and node.id == declaration.name
+            and node.id == name
         ):
             return node
         # The body of a function runs after the class exists, and reads other scopes.
@@ -737,6 +747,15 @@ def _refused_field(name: str) -> bool:
         or name in _WRITTEN_NAMES
         or _reserved(name)
     )
+
+
+def _hides(
+    name: str, module: ModuleContext, cls: ast.ClassDef, statement: ast.stmt
+) -> bool:
+    """Return whether a field ``name`` in place of ``statement`` can hide a name the class reads."""
+    if name in module.scope.imported or name in module.scope.modules:
+        return True
+    return _read_of(name, [s for s in cls.body if s is not statement]) is not None
 
 
 def _kept_names(ref: ClassRef, deleted: set[ast.stmt]) -> set[str | None]:
