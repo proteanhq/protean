@@ -920,7 +920,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             TypeError: ``data`` is not a dict.
             ValidationError: A key starts with an underscore or names an
                 ``init=False`` field, or a value fails a check. One error holds
-                the failures of the whole tree.
+                every failed key and field check of the whole tree. The
+                invariants run only when all of those pass.
         """
         return build_from_dict(cls, data)
 
@@ -1212,9 +1213,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     ) -> None:
         """Run an ``add_<name>`` or ``remove_<name>`` call, undoing it on failure.
 
-        The association methods run the root's invariant checks themselves.
-        When one of them fails, the field's children and pending changes go
-        back to what they were before the call.
+        The association methods run the root's invariant checks themselves. An
+        entity with no root runs its child field checks. When one of them
+        fails, the field's children and pending changes go back to what they
+        were before the call.
         """
         self._refuse_child_change(name)
         target = self._root if self._root is not None else self
@@ -1240,6 +1242,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``plan`` returns every child the change adds, moves or removes, and the
         function that makes the change. It raises when the list cannot take the change.
         The root runs its invariant checks once before and once after the change.
+        An entity with no root runs its child field checks once after it.
         The constructor runs its own checks and undoes nothing.
         """
         children, change = plan()
@@ -1258,7 +1261,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             # first plan out of date.
             target._atomic_snapshots.append(snapshots)
             try:
-                target._precheck()
+                check_before(target)
                 children, change = plan()
                 if snapshots:
                     self._snapshot_late_children(target, field_obj, children)
@@ -1266,7 +1269,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 target._atomic_snapshots.pop()
             with _checks_off(target):
                 change()
-            target._postcheck()
+            check_after(target)
 
     def _snapshot_late_children(
         self, target: "BaseEntity", field_obj: HasMany, children: list[Any]
@@ -1324,7 +1327,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
             # A failed post-check undoes this one assignment.
             with _undo_on_failure(snapshots):
-                target._postcheck()
+                check_after(target)
 
             self._state.mark_changed()
             _note_apply_assignment(self, name)
@@ -2089,8 +2092,22 @@ def _bind_association_methods(entity: BaseEntity) -> None:
             setattr(entity, f"filter_{field_name}", partial(assoc_obj.filter, entity))
 
 
+def _raise_child_rule_errors(entity: BaseEntity) -> None:
+    """Raise one error for every child field of ``entity`` that breaks its rules."""
+    errors = child_rule_errors(entity)
+    if errors:
+        raise ValidationError(errors, location=type(entity).__qualname__)
+
+
 def _raise_post_init_invariants(entity: BaseEntity) -> None:
-    """Run the post invariants after construction and raise their errors."""
+    """Run the checks that follow construction and raise their errors.
+
+    An aggregate runs its post invariants and those of its children. A child
+    entity runs its child field checks only.
+    """
+    if entity.element_type != DomainObjects.AGGREGATE:
+        _raise_child_rule_errors(entity)
+        return
     fired_codes: list[str] = []
     errors = (
         entity._run_invariants("post", return_errors=True, fired_codes=fired_codes)
@@ -2102,6 +2119,32 @@ def _raise_post_init_invariants(entity: BaseEntity) -> None:
             codes=fired_codes,
             location=type(entity).__qualname__,
         )
+
+
+def _is_unattached(entity: BaseEntity) -> bool:
+    """Return whether ``entity`` is a child that no aggregate holds yet."""
+    # An aggregate has no root until its construction ends.
+    return entity._root is None and entity.element_type != DomainObjects.AGGREGATE
+
+
+def check_before(target: BaseEntity) -> None:
+    """Run the ``pre`` invariants of ``target`` before a change.
+
+    An unattached child runs none, because its invariants can read the parent.
+    """
+    if not _is_unattached(target):
+        target._precheck()
+
+
+def check_after(target: BaseEntity) -> None:
+    """Run the ``post`` invariants of ``target`` after a change.
+
+    An unattached child runs its child field checks only.
+    """
+    if not _is_unattached(target):
+        target._postcheck()
+    elif not target._disable_invariant_checks:
+        _raise_child_rule_errors(target)
 
 
 def _collect_setattr_errors(
@@ -2231,7 +2274,7 @@ def _precheck_model_field(
     if not target._disable_invariant_checks:
         entity._validate_status_transition(name, value)
 
-    target._precheck()
+    check_before(target)
 
     return target, entity._snapshot_assignment(target)
 
@@ -2253,17 +2296,18 @@ def _set_descriptor_field(
             entity._state.mark_changed()
         return
     target = entity._root if entity._root is not None else entity
-    target._precheck()
+    check_before(target)
     if isinstance(descriptor, Association):
         snapshots = entity._snapshot_association_change(target, name, descriptor, value)
         target._add_to_open_blocks(snapshots)
     else:
         snapshots = entity._snapshot_assignment(target)
-    # Association descriptors run the root's post-check inside their
-    # own ``__set__``, so the write sits inside the block as well.
+    # Association descriptors run the post-check inside their own
+    # ``__set__``, so the write sits inside the block as well.
     with _undo_on_failure(snapshots):
         object.__setattr__(entity, name, value)
-        target._postcheck()
+        if not isinstance(descriptor, Association):
+            check_after(target)
     entity._state.mark_changed()
 
 

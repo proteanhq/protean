@@ -213,7 +213,8 @@ Protean checks invariants at these points:
 2. **On every field assignment**: pre-invariants run before the new value is
    set, and post-invariants run after it. A method that changes state is checked
    at each assignment it makes. A change to a child entity (adding, removing, or
-   setting a field on it) checks the invariants on the aggregate root as well.
+   setting a field on it) checks the invariants on the aggregate root as well. A child entity's own
+   invariants start when the entity joins the aggregate.
 3. **At the end of an `atomic_change` block**: `with atomic_change(account):`
    (`from protean import atomic_change`) runs the pre-invariants once at the
    start and defers the post-invariants to the end of the block. Use it when

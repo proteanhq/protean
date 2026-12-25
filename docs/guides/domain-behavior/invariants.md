@@ -55,7 +55,9 @@ collected with other invariant violations.
 The `@invariant` decorator has two flavors, **`pre`** and **`post`**.
 
 **`post` invariants** are triggered after elements are constructed or updated.
-They ensure that the aggregate is in a valid state after the change.
+They ensure that the aggregate is in a valid state after the change. An entity
+runs its `pre` and `post` invariants once an aggregate holds it. See
+[Entities Built on Their Own](#entities-built-on-their-own).
 
 **`pre` invariants** are triggered before elements are updated. They are used
 to check whether a proposed change is allowed given the current state.
@@ -124,9 +126,9 @@ recursively: first on the aggregate, then on each enclosed entity.
 
 ### Post-Initialization
 
-Immediately after an object (aggregate or entity) is initialized, all
-**post-invariant** checks are triggered to ensure the aggregate starts in a
-valid state.
+Immediately after an aggregate is initialized, Protean runs its
+**post-invariant** checks and those of its entities. The aggregate therefore
+starts in a valid state.
 
 ```shell hl_lines="14"
 In [1]: from datetime import date
@@ -144,6 +146,26 @@ In [2]: Order(
 ...
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
+
+### Entities Built on Their Own
+
+You can build an `OrderItem` before any `Order` holds it. Until then, Protean
+runs the item's field checks and `Status` transition checks. Its `pre` and
+`post` invariants wait, because they can read the parent through `self.order`.
+
+The invariants first run when the item joins the order. The item joins through
+the `Order` constructor, `add_items()`, a list call such as
+`order.items.append(item)` or an assignment:
+
+```python
+--8<-- "guides/domain-behavior/invariants/002/domain.py:attach"
+```
+
+The error comes from the `Order`, so its `location` is `"Order"`. Each message
+is keyed by the item's own field. The refused item stays out of `order.items`.
+
+An entity held by another entity waits too. Its invariants first run when the
+outermost entity joins the aggregate.
 
 ### Attribute Changes
 
@@ -314,7 +336,7 @@ class WholesaleOrder(Order):
 
 A `pre` method can replace a `post` invariant, and the parent's `post` check
 then stops running. Protean does not run `pre` invariants when it creates an
-aggregate or an entity, so the rule no longer applies at creation. A value
+aggregate or adds an entity to one, so the rule no longer applies there. A value
 object runs only `post` invariants, so a `pre` method in a value object
 subclass removes the inherited rule.
 

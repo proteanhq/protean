@@ -1059,8 +1059,10 @@ def _precheck_root(instance: Any) -> None:
 
 
 def _postcheck_root(instance: Any) -> None:
-    if instance._initialized and instance._root is not None:
-        instance._root._postcheck()
+    from protean.core.entity import check_after  # noqa: PLC0415
+
+    if instance._initialized:
+        check_after(instance._root if instance._root is not None else instance)
 
 
 def _wrong_type_error(field_name: "str | None", cls: type) -> ValidationError:

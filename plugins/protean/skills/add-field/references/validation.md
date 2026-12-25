@@ -100,7 +100,8 @@ class DateRange(Aggregate):
 ```
 
 **When post invariants run**:
-- After object initialization
+- After an aggregate is initialized
+- When an entity joins its aggregate (an entity built on its own runs field checks only)
 - After any attribute change (on the aggregate root too, when a child entity changes)
 - At the end of a `with atomic_change(obj):` block, when you group several changes
 
@@ -133,6 +134,7 @@ class Account(Aggregate):
 
 **When pre invariants run**:
 - Before attribute changes (NOT during initialization)
+- Before attribute changes on an entity, once the entity has joined its aggregate
 - At the start of a `with atomic_change(obj):` block, when you group several changes
 
 ### Best Practices for Invariants

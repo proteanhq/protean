@@ -119,6 +119,10 @@ ValidationError: {
 }
 ```
 
+When every field check passes, the outer class runs its invariants and those of
+its nested entities. A nested entity's invariant error is keyed by the entity's
+own field.
+
 ### Refused input
 
 - **Underscore keys:** A key that starts with an underscore, such as

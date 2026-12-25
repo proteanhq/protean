@@ -29,6 +29,22 @@ def accounts():
         yield example
 
 
+def test_an_item_runs_its_invariant_when_it_joins_the_order():
+    example = load_example("guides/domain-behavior/invariants/002/domain.py")
+    with example.domain.domain_context():
+        order = example.Order()
+        with pytest.raises(ValidationError) as exc:
+            example.add_large_item(order)
+
+        roomy = example.Order(max_quantity=50)
+        example.add_large_item(roomy)
+
+    assert exc.value.messages == {"quantity": ["Over the order's maximum"]}
+    assert exc.value.location == "Order"
+    assert order.items == []
+    assert [item.quantity for item in roomy.items] == [50]
+
+
 def _items(example, first_quantity=4):
     return [
         example.OrderItem(
@@ -103,8 +119,10 @@ def test_an_order_without_items_fails(orders):
 
 
 def test_an_item_with_a_wrong_subtotal_fails(orders):
+    item = orders.OrderItem(product_id="1", quantity=2, price=10.0, subtotal=25.0)
+
     with pytest.raises(ValidationError) as exc:
-        orders.OrderItem(product_id="1", quantity=2, price=10.0, subtotal=25.0)
+        _order(orders, total_amount=25.0, items=[item])
 
     assert exc.value.messages == {
         "_entity": [

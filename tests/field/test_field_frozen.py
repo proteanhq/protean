@@ -49,6 +49,7 @@ class Ticket(Aggregate):
 
 class Cart(Aggregate):
     lines = HasMany("Line")
+    stamped_lines = HasMany("StampedLine")
 
 
 class Line(Entity, part_of=Cart):
@@ -303,9 +304,10 @@ class TestSavePath:
 
     def test_a_save_fill_lets_no_other_frozen_field_through(self, test_domain):
         line = StampedLine()
+        Cart(stamped_lines=[line])
 
-        # An entity saved on its own runs its invariants inside the stamp's own
-        # write. A save of an aggregate runs them after the stamp.
+        # A save through the entity's own DAO runs its invariants inside the
+        # stamp's own write. A save of the aggregate runs them after the stamp.
         with pytest.raises(ValidationError) as exc:
             test_domain.repository_for(StampedLine)._dao.save(line)
 

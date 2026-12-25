@@ -110,12 +110,13 @@ def test_the_entity_invariant_rejects_a_non_positive_quantity():
     example = load_example("guides/domain-definition/entities/004/domain.py")
 
     with example.domain.domain_context():
+        order = example.Order(number="A-1")
         with pytest.raises(ValidationError) as exc:
-            example.OrderItem(product_name="Widget", quantity=0)
-        item = example.OrderItem(product_name="Widget", quantity=1)
+            order.add_items(example.OrderItem(product_name="Widget", quantity=0))
+        order.add_items(example.OrderItem(product_name="Widget", quantity=1))
 
     assert exc.value.messages == {"quantity": ["Quantity must be positive"]}
-    assert item.quantity == 1
+    assert [item.quantity for item in order.items] == [1]
 
 
 def test_for_product_computes_the_line_total():

@@ -134,6 +134,18 @@ if __name__ == "__main__":
             print(f"Total mismatch: {e}")
 
         try:
-            OrderItem(product_name="Widget", quantity=0, price=D("10"), subtotal=D("0"))
+            Order(
+                order_id="ORD-003",
+                customer_name="Bad Quantity",
+                total_amount=D("0"),
+                items=[
+                    OrderItem(
+                        product_name="Widget",
+                        quantity=0,
+                        price=D("10"),
+                        subtotal=D("0"),
+                    ),
+                ],
+            )
         except ValidationError as e:
             print(f"Bad quantity: {e}")

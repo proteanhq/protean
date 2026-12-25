@@ -57,36 +57,57 @@ def _assign(value):
     User().badge = value
 
 
+def _build_on_entity(value):
+    return Profile(badge=value)
+
+
 def _assign_on_entity(value):
-    Profile().badge = value
+    profile = Profile()
+    profile.badge = value
+    return profile
 
 
-@pytest.mark.parametrize(
-    "build, target",
-    [
-        pytest.param(lambda value: User(badge=value), "Badge", id="construction"),
-        pytest.param(_assign, "Badge", id="assignment"),
-        pytest.param(
-            lambda value: Profile(badge=value), "Medal", id="entity-construction"
-        ),
-        pytest.param(_assign_on_entity, "Medal", id="entity-assignment"),
-    ],
-)
-class TestHasOneDictErrorKeys:
-    def test_missing_field_is_keyed_under_the_association(self, build, target):
-        with pytest.raises(ValidationError) as exc:
-            build({})
+ON_AGGREGATE = [
+    pytest.param(lambda value: User(badge=value), id="construction"),
+    pytest.param(_assign, id="assignment"),
+]
+ON_ENTITY = [
+    pytest.param(_build_on_entity, id="entity-construction"),
+    pytest.param(_assign_on_entity, id="entity-assignment"),
+]
 
-        assert exc.value.messages == {"badge.code": ["is required"]}
-        assert "code" not in exc.value.messages
 
-    def test_invariant_error_keeps_its_code_and_location(self, build, target):
-        with pytest.raises(ValidationError) as exc:
-            build({"code": "gold"})
+@pytest.mark.parametrize("build", [*ON_AGGREGATE, *ON_ENTITY])
+def test_missing_field_is_keyed_under_the_association(build):
+    with pytest.raises(ValidationError) as exc:
+        build({})
 
-        assert exc.value.messages == {"badge.code": ["is lowercase"]}
-        assert "BADGE_LOWERCASE" in exc.value.codes
-        assert exc.value.location == target
+    assert exc.value.messages == {"badge.code": ["is required"]}
+
+
+@pytest.mark.parametrize("build", ON_AGGREGATE)
+def test_invariant_error_is_keyed_by_the_childs_field(build):
+    with pytest.raises(ValidationError) as exc:
+        build({"code": "gold"})
+
+    assert exc.value.messages == {"code": ["is lowercase"]}
+    assert exc.value.codes == ["BADGE_LOWERCASE"]
+    assert exc.value.location == "User"
+
+
+@pytest.mark.parametrize("build", ON_ENTITY)
+def test_invariant_on_an_unattached_parent_waits_for_the_aggregate(build):
+    profile = build({"code": "gold"})
+    assert profile.badge.code == "gold"
+
+    user = User()
+    with pytest.raises(ValidationError) as exc:
+        user.profile = profile
+
+    assert exc.value.messages == {"code": ["is lowercase"]}
+    assert exc.value.codes == ["BADGE_LOWERCASE"]
+    assert exc.value.location == "User"
+    assert user.profile is None
 
 
 def test_valid_dict_builds_and_links_the_child_entity():
