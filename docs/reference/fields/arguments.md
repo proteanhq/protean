@@ -293,8 +293,9 @@ The check also runs on the field functions and on a field function passed as
 [`Status`](./simple-fields.md#status), which takes the values of its Enum of any
 type.
 
-A field with `choices` reads the same text as the field without them. The field
-compares the parsed value with each choice and holds the choice that is equal:
+Unless the model sets `strict=True` in its `model_config`, a field with
+`choices` reads the same text as the field without them. The field compares the
+parsed value with each choice and holds the choice that is equal:
 
 ```python
 # fragment
@@ -307,7 +308,14 @@ text of a value outside the choices, raises `ValidationError`. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
-A list item, a set item and a dict value follow the same rule. See
+On a model with `strict=True`, `choices` make these types read text that they
+refuse without `choices`:
+
+- **`UUID`:** the field reads the text of a choice.
+- **An Enum with `str` values:** the field reads the value of a member.
+- **`datetime` as a set item or a dict value:** the item reads ISO 8601 text.
+
+A list item, a set item and a dict value follow the same rules. See
 [Items with `choices`](./container-fields.md#items-with-choices).
 
 `field()` refuses three more forms of `choices` with `IncorrectUsageError`:
