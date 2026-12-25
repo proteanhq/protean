@@ -1,4 +1,4 @@
-"""A shallow copy of a child entity has no aggregate, and a deep copy has a copied one."""
+"""A shallow copy of a child entity has no aggregate, and a deep copy of a held child has a copied one."""
 
 import copy
 import threading
@@ -172,6 +172,15 @@ class TestShallowCopy:
         _assert_refuses_a_negative_qty(copy_)
 
         assert source.qty == 2
+
+    def test_a_copy_of_an_item_that_never_joined_an_order_skips_its_invariants(
+        self, shallow_copy
+    ):
+        copy_ = shallow_copy(Item(sku="s", qty=1))
+
+        copy_.qty = -1
+
+        assert copy_.qty == -1
 
     @pytest.mark.parametrize("mark", ["mark_new", "mark_saved"])
     def test_the_copy_has_its_own_state_with_an_equal_persisted_flag(

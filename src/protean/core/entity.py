@@ -1619,7 +1619,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 refuse_event_sourced_assignment(self, name)
         if deep and update and self._root is not self:
             # Pydantic builds this copy from ``__copy__``, which leaves out the
-            # root and owner. A deep copy belongs to a copied aggregate.
+            # root and owner. A deep copy keeps a copy of each.
             copied = self._deep_copy({}, skip=update)
             _write_copy_update(copied, update)
         else:

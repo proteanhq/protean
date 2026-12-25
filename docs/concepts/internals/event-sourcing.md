@@ -209,8 +209,9 @@ violate invariants that hold only after all events are applied. Protean turns th
 checks on again when `from_events()` completes.
 
 A shallow copy of a child entity, from `copy.copy(item)` or `item.model_copy()`,
-belongs to no aggregate. An assignment to a simple field of the copy runs the
-invariants of the item, in a live `@apply` call and during replay.
+belongs to no aggregate. When `item` has joined an aggregate, an assignment to a
+simple field of the copy runs the invariants of the item, in a live `@apply` call
+and during replay.
 
 ## Association Handling for ES Aggregates
 
