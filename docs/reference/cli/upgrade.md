@@ -113,10 +113,11 @@ changes:
 
 - It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.
-- It removes the blank lines before a deleted field declaration when a blank
-  line or the end of the file follows the declaration. It also removes the blank
-  lines between two deleted declarations, and the blank lines after a deleted
-  declaration that opens the class body.
+- It removes the blank lines after a deleted field declaration that opens the
+  class body, and keeps the blank lines before it. For a deleted declaration
+  further down the body, it removes the blank lines before the declaration when a
+  blank line or the end of the file follows. It also removes the blank lines
+  between two deleted declarations.
 - It writes `pass` in place of a deleted call that is the only statement in
   its block, or that shares its line with other code. It does the same for a
   deleted field declaration. When it deletes every statement of a class, it
@@ -189,8 +190,9 @@ endings outside a rewritten statement stay as they were.
 `OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. The pass leaves the call
 unchanged and explains the manual fix in these cases:
 
-- The call sits outside a class field statement, where it needs a shared field
-  type.
+- The call sits outside a class field statement. A `ValueObject`, `HasMany`,
+  `HasOne` or `Reference` there needs an annotation on each class that declares
+  the field. Any other field call there needs a shared field type.
 - The statement holds more than one field call.
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an
@@ -203,6 +205,8 @@ unchanged and explains the manual fix in these cases:
   `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and
   `identity_function` on `Auto`.
 - The `required` value is not one of the constants `True`, `False` and `None`.
+  This rule does not cover `HasMany`, `HasOne` or a deleted child `Reference`,
+  because the pass ignores their `required` value.
 - A `List` call declares `Status` as its item type. The call needs a shared
   field type.
 - Another item type has options or has no supported annotation. An
@@ -439,8 +443,9 @@ too, and the new field applies them.
 The pass keeps the `default` of a `ValueObject`, and the new field applies it at a
 different time. Protean 0.18 used the default when the code passed or assigned
 `None`, and left the field empty when the code omitted the argument. The new field
-uses the default when the code omits the argument, and keeps a `None` that the code
-passes or assigns.
+uses the default when the code omits the argument. With a default other than `None`,
+the new annotation does not allow `None`, so passing or assigning `None` raises
+`ValidationError`. With `default=None`, the new field accepts `None` and keeps it.
 
 ### The link of a child
 
