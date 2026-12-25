@@ -3516,7 +3516,7 @@ class IRBuilder:
 
         The set can hold the cluster's own aggregate, and entities that a
         ``reference`` field targets. An identifier field of a shared type adds
-        no target, because two aggregates can share one identity type as their
+        no target, because several aggregates can share one identity type as their
         key.
         """
         targets: set[str] = set()

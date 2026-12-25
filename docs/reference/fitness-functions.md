@@ -337,10 +337,12 @@ aggregate and entities:
   `customer_id: CustomerId = auto(identifier=True)`. An annotation such as
   `CustomerId | None`, `list[CustomerId]`, `set[CustomerId]` or
   `dict[str, CustomerId]` adds the same link.
-- **Shared identity type with a field function:** A declaration such as
-  `customer_id: CustomerId = Identifier()` or `Auto(identifier=True)` does not
-  record the shared type. As a field it adds no link, and as an identifier it
-  receives none.
+- **Shared identity type with a field function:** With `type CustomerId = str`, a
+  declaration such as `customer_id: CustomerId = Identifier()` or
+  `Auto(identifier=True)` does not record the shared type. As a field it adds no
+  link, and as an identifier it receives none. When `CustomerId`, or a shared
+  type it is built from, holds a `field()`, the same declaration raises
+  `IncorrectUsageError`.
 - **Shared type built from another:** The field also adds the links of the inner
   type.
 - **Value object:** A field of a value object that the cluster embeds adds the
