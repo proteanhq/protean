@@ -348,7 +348,18 @@ def _loaded_decimal(value: _Any) -> _Any:
         except decimal.InvalidOperation:
             # Text that holds no number reaches the field's own validation.
             return value
+        except ValueError:
+            # A Python built without the C ``_decimal`` module applies its limit on
+            # integer text to a ``Decimal`` too. The limit skips a tuple of digits.
+            return _decimal_from_digits(value)
     return _numbers_as_decimals(value)
+
+
+def _decimal_from_digits(text: str) -> decimal.Decimal:
+    """Return the ``Decimal`` for text in the form ``_decimal_text`` gives."""
+    whole, _, fraction = text.removeprefix("-").partition(".")
+    digits = tuple(int(digit) for digit in whole + fraction)
+    return decimal.Decimal((int(text.startswith("-")), digits, -len(fraction)))
 
 
 def _loaded_date(value: _Any) -> _Any:

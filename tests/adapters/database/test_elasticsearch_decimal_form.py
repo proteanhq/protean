@@ -1,5 +1,6 @@
 """The text Elasticsearch stores and compares for a ``Decimal``, tested with no server."""
 
+import _pydecimal
 from collections.abc import Iterator
 from decimal import Decimal
 from typing import Any
@@ -9,12 +10,14 @@ from elasticsearch.dsl import Double, Keyword, SearchAsYouType, Text
 from pydantic import BaseModel
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
+from protean.adapters.database import elasticsearch as elasticsearch_adapter
 from protean.adapters.database.elasticsearch import (
     ElasticsearchDAO,
     ElasticsearchModel,
     ESDatabase,
     _es_stored_field_value,
     _es_stored_value,
+    _loaded_decimal,
     _loaded_value,
 )
 from protean.exceptions import DatabaseError, IncorrectUsageError, ValidationError
@@ -27,6 +30,12 @@ from protean.utils.reflection import attributes
 pytestmark = pytest.mark.no_test_domain
 
 FORTY_DIGITS = "1234567890123456789012345678901234567890"
+
+
+def _nines(count: int) -> Decimal:
+    # Built from digits, because a Python without the C ``_decimal`` module limits
+    # the length of the text a ``Decimal`` reads.
+    return Decimal((0, (9,) * count, 0))
 
 
 class Discount(ValueObject):
@@ -159,17 +168,38 @@ def test_a_decimal_subclass_gives_the_same_text():
 
 @pytest.mark.parametrize(
     "value",
-    ["1E+32765", "-1E+32764", "1E-32764", "-1E-32763", "9" * 32766],
+    ["1E+32765", "-1E+32764", "1E-32764", "-1E-32763", _nines(32766)],
 )
-def test_the_longest_text_a_keyword_field_indexes_is_stored(value):
+def test_the_longest_text_a_keyword_field_indexes_is_stored(invoice_field, value):
     text = _es_stored_value(Decimal(value))
 
     assert len(text.encode()) == 32766
-    assert Decimal(text) == Decimal(value)
+    assert _loaded_value(invoice_field["amount"], text) == Decimal(value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1" + "0" * 5000,
+        "-1" + "0" * 5000,
+        "0." + "0" * 4999 + "1",
+        "-" + "12" * 2500 + ".05",
+    ],
+)
+def test_a_long_text_loads_without_the_c_decimal_module(monkeypatch, text):
+    """The Python version of ``Decimal`` refuses to read this many digits."""
+    monkeypatch.setattr(elasticsearch_adapter, "decimal", _pydecimal)
+
+    loaded = _loaded_decimal(text)
+
+    assert isinstance(loaded, _pydecimal.Decimal)
+    assert format(loaded, "f") == text
 
 
 def test_trailing_zeros_do_not_count_toward_the_length():
-    assert _es_stored_value(Decimal("1." + "0" * 40000)) == "1"
+    one = Decimal((0, (1,) + (0,) * 40000, -40000))
+
+    assert _es_stored_value(one) == "1"
 
 
 @pytest.mark.parametrize(
@@ -179,7 +209,7 @@ def test_trailing_zeros_do_not_count_toward_the_length():
         "-1E+32765",
         "1E-32765",
         "-1E-32764",
-        "9" * 32767,
+        _nines(32767),
         "1E-32767",
         "-1E+999999999999",
     ],
