@@ -5808,6 +5808,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fields-that-use-a-shared-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields that use a shared type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#comparing-with-an-older-ir" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6323,6 +6334,24 @@ shape, the check reports that change alone. So a <code>Decimal</code> field that
 precision and stops accepting <code>None</code> gets only the safe
 <code>field_precision_widened</code>, although a stored <code>None</code> no longer loads. The Avro verdict is <code>BACKWARD</code> for
 <code>field_made_nullable</code> and <code>FORWARD</code> for <code>field_made_non_nullable</code>.</p>
+<h3 id="fields-that-use-a-shared-type">Fields that use a shared type</h3>
+<p>The check compares a field that names a
+<a href="../ir-specification/#shared-types">shared type</a> in <code>shared_type</code> by the type and
+options that the shared type and the field give together. So a move between a bare type and a
+shared type with the same type and options is not breaking. For example, take
+<code>type OrderId = Annotated[str, field(max_length=8)]</code>. The check reports nothing
+when <code>order_id: str = field(max_length=8)</code> becomes <code>order_id: OrderId</code>.
+<code>protean ir diff</code> still lists the new <code>shared_type</code> of <code>order_id</code>, and lists
+<code>OrderId</code> under <code>Shared Types</code>.</p>
+<p>A change inside a shared type is classified on each field that takes the changed
+key from it. When <code>OrderId</code> changes from <code>str</code> to <code>int</code>, an <code>order_id: OrderId</code>
+field of kind <code>standard</code> reports a breaking <code>field_type_changed</code>. A field of kind
+<code>auto</code>, such as <code>order_id: OrderId = auto(identifier=True)</code>, keeps the type <code>Auto</code>
+and reports no type change.</p>
+<p>The check does not compare the options of a collection's item type. When
+<code>CustomerId</code> gets a longer <code>max_length</code>, a <code>customer_ids: list[CustomerId]</code> field
+reports no change. <code>protean ir diff</code> still lists <code>CustomerId</code> under
+<code>Shared Types</code>.</p>
 <h3 id="comparing-with-an-older-ir">Comparing with an older IR</h3>
 <p>An IR before schema v0.5.0 holds no stored names and does not record whether a
 field accepts <code>None</code>. When only the left IR is older than v0.5.0, the check

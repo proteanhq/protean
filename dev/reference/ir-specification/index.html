@@ -3879,6 +3879,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#shared-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared Types
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Shared Types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#resolving-a-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resolving a field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#elements-index" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7027,6 +7055,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#shared-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared Types
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Shared Types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#resolving-a-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resolving a field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#elements-index" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7246,7 +7302,9 @@ document, see
 <li><strong>Patch</strong> (0.1.0 → 0.1.1): Bug fixes in IR generation. No schema changes.</li>
 <li><strong>Minor</strong> (0.1.0 → 0.2.0): Additive changes only. New optional keys, new
   sections, new element types, new field <code>type</code> values. <strong>Consumers of 0.1.0
-  can read 0.2.0 by ignoring unknown keys and handling unknown <code>type</code> values.</strong></li>
+  can read 0.2.0 by ignoring unknown keys and handling unknown <code>type</code> values.</strong>
+  A field with a shared type leaves out <code>type</code>, <code>target</code> and the other keys the
+  type supplies, so read it as <a href="#resolving-a-field">Resolving a field</a> describes.</li>
 <li><strong>Major</strong> (0.x → 1.0): Breaking changes. Keys may be removed, renamed, or
   change meaning.</li>
 </ul>
@@ -7361,6 +7419,11 @@ baseline against the current schema to clear it.</p>
 <td>the <code>Upcaster</code> class statement</td>
 </tr>
 <tr>
+<td><code>shared_types</code></td>
+<td>Field types that a <code>type</code> statement names, each listed once</td>
+<td>The <code>type</code> statements that the fields in the IR record</td>
+</tr>
+<tr>
 <td><code>value_objects</code></td>
 <td>Value objects that no cluster places</td>
 <td>Registered value objects outside every cluster, except abstract and internal ones</td>
@@ -7419,6 +7482,12 @@ baseline against the current schema to clear it.</p>
 <td>object</td>
 <td>no</td>
 <td>Omitted when the domain registers no upcasters</td>
+</tr>
+<tr>
+<td><code>shared_types</code></td>
+<td>object</td>
+<td>no</td>
+<td>Omitted when no field records a <code>shared_type</code> or a <code>content_shared_type</code></td>
 </tr>
 <tr>
 <td><code>value_objects</code></td>
@@ -7841,7 +7910,7 @@ rules govern field representation:</p>
 <tr>
 <td><code>"standard"</code></td>
 <td>A field that holds a plain value or a collection of plain values: <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>, <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Identifier</code>, <code>List</code> and <code>Dict</code> over plain values, <code>Status</code>, <code>Custom</code>, or an annotation such as <code>str</code>, <code>uuid.UUID</code> or <code>set[str]</code></td>
-<td>Data field. <code>type</code> names the value type</td>
+<td>Data field. <code>type</code> names the value type. A field leaves <code>type</code> out when its <a href="#shared-types">shared type</a> supplies it</td>
 </tr>
 <tr>
 <td><code>"auto"</code></td>
@@ -7905,7 +7974,11 @@ and the field function give the same kind. A list over a plain type, such as
 </tr>
 <tr>
 <td><code>type</code></td>
-<td>IR type name (present on <code>standard</code> and <code>auto</code> fields, omitted on associations and value-object fields)</td>
+<td>IR type name (present on <code>standard</code> and <code>auto</code> fields, omitted on associations, on value-object fields and on a field whose shared type supplies it)</td>
+</tr>
+<tr>
+<td><code>shared_type</code></td>
+<td>FQN of the <a href="#shared-types">shared type</a> the field is annotated with. The field then leaves out each key that the shared type supplies, such as <code>type</code>, <code>target</code> or <code>max_length</code> (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>required</code></td>
@@ -8002,6 +8075,10 @@ and the field function give the same kind. A list over a plain type, such as
 <tr>
 <td><code>content_choices</code>, <code>content_enum_type</code></td>
 <td>The sorted values and the FQN of an <code>Enum</code> item or value type, such as <code>list[Size]</code> or <code>dict[str, Size]</code> (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>content_shared_type</code></td>
+<td>FQN of the <a href="#shared-types">shared type</a> of a collection's items or values, such as <code>CustomerId</code> in <code>list[CustomerId]</code>. The key sits beside <code>content_type</code> (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>transitions</code></td>
@@ -8400,6 +8477,120 @@ set to <code>null</code>:</p>
   cluster's value objects</li>
 </ul>
 <hr />
+<h2 id="shared-types">Shared Types</h2>
+<p>A shared type is a field type that a <code>type</code> statement names, such as
+<code>type OrderId = Annotated[str, field(max_length=8)]</code>. The <code>shared_types</code> section
+lists each shared type that a field in the IR names in <code>shared_type</code> or
+<code>content_shared_type</code>, and each shared type that a listed one is built from or
+holds as its item type. The key is the FQN of the shared type: its module, then
+its name. The section was added in v0.5.0.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"shared_types"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"ecommerce.ordering.OrderId"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"max_length"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"OrderId"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"targets"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"ecommerce.ordering.Order"</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"String"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Each entry has these keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>The name in the <code>type</code> statement</td>
+</tr>
+<tr>
+<td><code>targets</code></td>
+<td>Sorted FQNs of the aggregates whose identifier field names this shared type in <code>shared_type</code>. The list is empty when there are none. An abstract aggregate counts, and an entity adds no target</td>
+</tr>
+<tr>
+<td><code>type</code>, <code>target</code>, <code>content_type</code>, <code>enum_type</code> and the other type keys</td>
+<td>The keys that a field of the same base type records</td>
+</tr>
+<tr>
+<td><code>max_length</code>, <code>description</code>, <code>validators</code> and the other options</td>
+<td>The options that the shared type's own <code>field()</code> sets</td>
+</tr>
+<tr>
+<td><code>shared_type</code></td>
+<td>FQN of the inner shared type, on a shared type built from another one. The entry then holds only the options of its own <code>field()</code></td>
+</tr>
+<tr>
+<td><code>content_shared_type</code></td>
+<td>FQN of the shared type of the items, on a collection</td>
+</tr>
+</tbody>
+</table>
+<p>A field annotated with a shared type names it in <code>shared_type</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"standard"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"min_length"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"shared_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ecommerce.ordering.OrderId"</span>
+<span class="p">}</span>
+</code></pre></div>
+<ul>
+<li>The field records <code>kind</code>, <code>shared_type</code>, the options its own declaration
+  writes, and the keys that depend on the declaration: <code>nullable</code>, <code>required</code>,
+  <code>default</code>, <code>auto_generated</code>, the <code>max_length</code> of a generated identifier, and
+  a <code>min_length</code> of 1</li>
+<li>That <code>min_length</code> appears on a string that does not accept <code>None</code>, and on a
+  collection with no default, when neither the field nor its shared type declares
+  a <code>min_length</code>. A string accepts <code>None</code> when the field's annotation or the
+  shared type holds <code>| None</code>. An Enum field gets no <code>min_length</code></li>
+<li>A field of kind <code>auto</code> keeps <code>"type": "Auto"</code></li>
+<li>A plain assignment (<code>CustomerId = str</code>) gives the type no name, so a field
+  annotated with it records no <code>shared_type</code></li>
+<li>A field declared with a field function, such as <code>String()</code>, records no
+  <code>shared_type</code>. The fields of a fact event record none either</li>
+<li>When a subclass assigns an inherited field a plain value with no annotation,
+  such as <code>email = "none"</code>, the subclass's field records its own <code>type</code> and no
+  <code>shared_type</code>. With Pydantic 2.13 and later the field enforces none of the
+  shared type's options. With an earlier version it enforces them, and its entry
+  lists them</li>
+<li>Building the IR raises <code>IncorrectUsageError</code> when two <code>type</code> statements with
+  the same FQN give different entries. It also raises when a quoted type inside a
+  shared type, such as <code>list["Address"]</code>, names different types in two of the
+  elements that use it</li>
+</ul>
+<h3 id="resolving-a-field">Resolving a field</h3>
+<p>A consumer that needs a field's type or options reads the field together with
+its shared type. <code>resolve_shared_types()</code> in <code>protean.ir.shared_types</code> returns a
+copy of an IR in which each field also carries the keys of its shared type, with
+two exceptions:</p>
+<ul>
+<li>A field of kind <code>auto</code> keeps <code>"type": "Auto"</code>.</li>
+<li>Only a value object field, or a collection of value objects, gets <code>target</code>. A
+  process manager field that holds a value object through a shared type keeps its
+  own <code>type</code> and gets no <code>target</code>.</li>
+</ul>
+<p>The function combines the keys in this order:</p>
+<ol>
+<li>It starts from the innermost shared type and adds each outer one, then the
+   field.</li>
+<li>It joins the <code>validators</code> lists, with the inner type's validators first.</li>
+<li>It merges <code>error_messages</code> by key. The outer text wins.</li>
+<li>For any other key, the outer value wins.</li>
+</ol>
+<p>The function leaves <code>content_shared_type</code> as written. To read the options of an
+item, look up that name in <code>shared_types</code>. When the entry has a <code>shared_type</code>,
+follow that name to the next entry until an entry has none, and combine the
+entries in the order above.</p>
+<p>The function raises <code>ValueError</code> when a field or an entry names a shared type that
+the section does not hold, and when a shared type is built from itself. It also
+raises <code>ValueError</code> when the section, an entry or an entry's <code>error_messages</code> is
+not a mapping, and when an entry's <code>validators</code> is not a list. Pass each IR once,
+because a second pass repeats the shared validators.</p>
+<hr />
 <h2 id="elements-index">Elements Index</h2>
 <p>A flat lookup table mapping element types to sorted FQN lists:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -8544,7 +8735,8 @@ checksum. The expected workflow: upgrade → regenerate IR → review diff → c
 </li>
 <li>
 <p><strong>Ordering</strong> (<code>ordering-ir.json</code>): An e-commerce domain with two aggregates
-  (<code>Order</code> and <code>Payment</code>), demonstrating entities, value objects, fact events,
+  (<code>Order</code> and <code>Payment</code>), demonstrating entities, value objects, a shared
+  identity type, fact events,
   a cross-aggregate process manager, projections with queries, and an external
   subscriber.</p>
 </li>

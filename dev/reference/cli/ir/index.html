@@ -6139,8 +6139,9 @@ timestamp.</p>
 <p>The full IR document, pretty-printed with 2-space indentation. Contains the
 sections <code>domain</code>, <code>contracts</code>, <code>clusters</code>, <code>projections</code>, <code>flows</code>, <code>elements</code>,
 and <code>diagnostics</code>, plus <code>upcasters</code> and <code>enrichers</code> when the domain registers
-any, and <code>value_objects</code> when a value object that is neither abstract nor
-internal to the framework belongs to no cluster. See the
+any, <code>shared_types</code> when a field records a <code>shared_type</code> or a
+<code>content_shared_type</code>, and <code>value_objects</code> when a value object that is neither
+abstract nor internal to the framework belongs to no cluster. See the
 <a href="../../ir-specification/">IR specification</a> for the
 complete structure reference.</p>
 <p>Logs are written to stderr, so the JSON on stdout is safe to pipe (<code>protean ir
@@ -6219,6 +6220,13 @@ model changes.</code> means the model view found nothing to show, not that the d
 is empty.</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>ir<span class="w"> </span>diff<span class="w"> </span>--left<span class="w"> </span>baseline.json<span class="w"> </span>--right<span class="w"> </span>current.json<span class="w"> </span>--format<span class="o">=</span>event-model
 </code></pre></div>
+<p><strong>Shared types.</strong> The text output lists each added, removed and changed
+<a href="../../ir-specification/#shared-types">shared type</a> under <code>Shared Types</code>. The JSON
+output holds them in <code>shared_types</code>. A changed option of a shared type also shows
+on each field that names that type in <code>shared_type</code>, unless the field sets that
+option itself. The shared type's <code>validators</code> and <code>error_messages</code> add to the field's own,
+so a changed validator also shows on a field that sets <code>validators</code>. A changed
+message shows on each field that does not set a message for the same key.</p>
 <p><strong>Options</strong></p>
 <table>
 <thead>

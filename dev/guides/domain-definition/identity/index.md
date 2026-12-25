@@ -257,6 +257,49 @@ If the "natural" identifier of a concept can change (an email address being the 
 
 ______________________________________________________________________
 
+## Refer to another aggregate by its identity
+
+A field often holds the identity of another aggregate, such as the customer who placed an order. Give that identity a name with a `type` statement, and use the name on both sides:
+
+```
+from typing import Annotated
+
+from protean import Aggregate, Domain, current_domain
+from protean.fields import auto, field
+
+domain = Domain(name="Sales")
+
+type CustomerId = Annotated[str, field(max_length=36)]
+
+
+class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
+    name: str
+
+
+class Order(Aggregate):
+    customer_id: CustomerId
+    total: float = 0.0
+```
+
+`CustomerId` is a [shared field type](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#sharing-a-field-type). It states the length once, and `Order.customer_id` shows which aggregate it points to. The field holds only the identity. To read the customer, load it through its repository:
+
+```
+def customer_of(order: Order) -> Customer:
+    return current_domain.repository_for(Customer).get(order.customer_id)
+```
+
+```
+In [1]: customer_of(order).name
+Out[1]: 'Jane Doe'
+```
+
+`repository.get()` raises `ObjectNotFoundError` when no customer has that identity. Protean does not check the identity when you create the order.
+
+The [IR](https://docs.proteanhq.com/dev/reference/ir-specification/#shared-types) lists `CustomerId` once, with `Customer` as its target. A plain `str` field records no target.
+
+______________________________________________________________________
+
 ## Add a sequence number
 
 A team can want a running number, such as an entry number or an invoice number, for people to read. Keep the generated identifier, and give the number its own field. `default_factory` names the function that returns the next number, and `unique=True` refuses a number that another record holds:

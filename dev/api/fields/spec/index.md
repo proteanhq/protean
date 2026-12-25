@@ -148,6 +148,11 @@ def __init__(
     self.shared_type: str | None = None
     self.content_shared_type: str | None = None
     self._item_spec: FieldSpec | None = None
+    # The IR names a shared type by its module and lists the field's own
+    # options apart from the shared type's.
+    self._shared_alias: TypeAliasType | None = None
+    self._content_shared_alias: TypeAliasType | None = None
+    self._own_options: Mapping[str, Any] = {}
     self.deprecated = _normalize_deprecated(deprecated)
     self.renamed_from = normalize_field_renamed_from(renamed_from)
 
