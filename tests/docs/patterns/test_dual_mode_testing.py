@@ -1,6 +1,19 @@
+from collections.abc import Callable
+
 import pytest
 
-from tests.docs.support import domain_from_config
+from protean import Domain
+from protean.adapters.broker.inline import InlineBroker
+from protean.adapters.database.memory import MemoryDatabase
+from protean.adapters.event_store.memory import MemoryEventStore
+from protean.domain.config import Config2
+from tests.docs.support import (
+    assert_process_runs_the_handler,
+    domain_from_config,
+    initialized,
+    set_protean_env,
+)
+from tests.shared import provider_adapter
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -8,15 +21,17 @@ CONFIG = "patterns/dual-mode-testing/domain.toml"
 
 
 @pytest.fixture
-def config_in(tmp_path, monkeypatch):
-    def _load(env):
-        if env is None:
-            monkeypatch.delenv("PROTEAN_ENV", raising=False)
-        else:
-            monkeypatch.setenv("PROTEAN_ENV", env)
-        return domain_from_config(CONFIG, tmp_path).config
+def domain_in(tmp_path, monkeypatch) -> Callable[[str | None], Domain]:
+    def _load(env: str | None) -> Domain:
+        set_protean_env(monkeypatch, env)
+        return domain_from_config(CONFIG, tmp_path)
 
     return _load
+
+
+@pytest.fixture
+def config_in(domain_in) -> Callable[[str | None], Config2]:
+    return lambda env: domain_in(env).config
 
 
 def test_the_base_configuration_names_real_adapters(config_in):
@@ -53,3 +68,14 @@ def test_the_memory_overlay_replaces_every_provider(config_in):
     assert config["brokers"]["default"]["provider"] == "inline"
     assert config["event_processing"] == "sync"
     assert config["command_processing"] == "sync"
+
+
+def test_the_memory_overlay_builds_the_memory_adapters(domain_in):
+    with initialized(domain_in("memory")) as domain:
+        assert type(provider_adapter(domain)) is MemoryDatabase
+        assert type(domain.brokers["default"]._adapter) is InlineBroker
+        assert type(domain.event_store._adapter) is MemoryEventStore
+
+
+def test_the_memory_overlay_handles_a_command_before_process_returns(domain_in):
+    assert_process_runs_the_handler(domain_in("memory"))

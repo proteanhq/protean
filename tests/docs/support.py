@@ -16,12 +16,21 @@ from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 import structlog
 import yaml
 from structlog.testing import capture_logs
 from structlog.typing import EventDict
 
-from protean import Domain
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    current_domain,
+    handle,
+)
+from protean.fields import String
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_SRC = REPO_ROOT / "docs_src"
@@ -206,6 +215,63 @@ def domain_from_config(
     content = filepath.read_text(encoding="utf-8") if text is None else text
     (folder / "domain.toml").write_text(content, encoding="utf-8")
     return Domain(root_path=str(folder), name=name)
+
+
+def set_protean_env(monkeypatch: pytest.MonkeyPatch, env: str | None) -> None:
+    """Set ``PROTEAN_ENV`` to ``env`` for the test, or unset it when ``env`` is None."""
+    if env is None:
+        monkeypatch.delenv("PROTEAN_ENV", raising=False)
+    else:
+        monkeypatch.setenv("PROTEAN_ENV", env)
+
+
+class _Account(Aggregate):
+    name = String(required=True)
+
+
+class _OpenAccount(Command):
+    name = String(required=True)
+
+
+class _AccountCommandHandler(CommandHandler):
+    @handle(_OpenAccount)
+    def open(self, command: _OpenAccount) -> str:
+        account = _Account(name=command.name)
+        current_domain.repository_for(_Account).add(account)
+        return account.id
+
+
+@contextmanager
+def initialized(domain: Domain) -> Generator[Domain, None, None]:
+    """Initialize ``domain`` without traversal and yield it inside its context.
+
+    The domain is closed on exit, also when ``init()`` raises.
+    """
+    try:
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
+
+
+def assert_process_runs_the_handler(domain: Domain) -> None:
+    """Assert that ``domain.process()`` runs a command handler before it returns.
+
+    Registers an aggregate, a command and its handler in ``domain``, then
+    initializes and closes the domain with :func:`initialized`.
+    """
+    domain.register(_Account)
+    domain.register(_OpenAccount, part_of=_Account)
+    domain.register(_AccountCommandHandler, part_of=_Account)
+    with initialized(domain):
+        account_id = domain.process(_OpenAccount(name="Alice"))
+
+        # Async processing returns the command's position in the event store.
+        assert isinstance(account_id, str), (
+            f"process() returned {account_id!r} and not the handler's return value"
+        )
+        assert domain.repository_for(_Account).get(account_id).name == "Alice"
 
 
 def run_example_tests(
