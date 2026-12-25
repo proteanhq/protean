@@ -220,8 +220,8 @@ unchanged and explains the manual fix in these cases:
 - `error_messages` is not a readable dictionary with string-literal keys, or a
   key has no check on the rewritten field.
 - A `String`, a `Text`, or an `Identifier` without `identifier=True` has no
-  maximum, and it has `unique=True`, appears in an `Index`, or has an `indexes`
-  value the pass cannot read. Add `field(max_length=..., unique=True)` after
+  maximum, and it has `unique=True`, is a key column of an `Index`, or has an
+  `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after
   choosing the length. The same rule covers an `Auto` without `identifier=True`
   on a `string` domain, which takes `auto(max_length=..., unique=True)`.
 - Another binding in the class body, a function around the class or the module
@@ -356,8 +356,8 @@ before it writes a file.
 - `identity_function` is a string on a domain with the `function` strategy.
 - A `String` or `Text` with `identifier=True` has no `max_length`, on an
   aggregate, an entity, a projection or a class of unknown kind. On another
-  kind, the pass leaves the call only when it also has `unique=True`, appears in
-  an `Index`, or has an `indexes` value the pass cannot read.
+  kind, the pass leaves the call only when it also has `unique=True`, is a key
+  column of an `Index`, or has an `indexes` value the pass cannot read.
 - An `Auto`, or an `Identifier` with `identifier=True`, sets an option that the
   domain's identity type refuses. Every type refuses `precision`, `scale` and
   `transitions`. `str` and `uuid.UUID` refuse `min_value`, `max_value`,
@@ -564,11 +564,12 @@ such field raises when Protean builds it. A value object from
   `str` or `datetime`, a name that the module imports, or a name that another
   statement of the class body reads.
 - An `Index` names a `Reference` to another aggregate, or the command cannot read
-  the `indexes`. The indexes of the class that holds the `Reference` count, and
-  those of each project class that extends it.
+  the `indexes`. A name in `include=` or `where=` counts too. The command reads the
+  indexes of the class that holds the `Reference`, and those of each project class
+  that extends it.
 - A `Reference` sets `choices`, `renamed_from`, or a `default` other than `None`.
-- A `Reference` that becomes a `str` has `unique=True`, or an `Index` names its
-  link. Write `field(max_length=...)` by hand and choose the length.
+- A `Reference` that becomes a `str` has `unique=True`, or its link is a key
+  column of an `Index`. Write `field(max_length=...)` by hand and choose the length.
 - The source does not settle the type of the target's identifier.
 
 ## Where each class gets its domain

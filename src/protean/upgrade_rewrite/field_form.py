@@ -637,23 +637,20 @@ class _Statement:
             fix += " The stored column holds 255 characters on the old form."
         return fix
 
-    def _indexed(self, name: str) -> bool | None:
+    def _indexed(self, name: str, *, keys_only: bool = True) -> bool | None:
         """Return whether an index names ``name``, or ``None`` when one may.
 
         The indexes of the class and of each project class that extends it count.
+        With ``keys_only=False``, so do the ``include`` and ``where`` of an index.
         """
         assert self.site.cls is not None
         holder = ClassRef(self.module, self.site.cls)
         mentions = [
-            _index_mentions(module, trusted, value, name, frozenset())
+            _index_mentions(module, trusted, value, name, frozenset(), keys_only)
             for each in [holder, *self.links.classes.descendants(holder)]
             for module, trusted, value in self._index_values(each)
         ]
-        if any(mention is True for mention in mentions):
-            return True
-        if any(mention is None for mention in mentions):
-            return None
-        return False
+        return _any_mention(mentions)
 
     def _index_values(
         self, ref: ClassRef
@@ -1293,7 +1290,7 @@ class _ReferenceStatement(_ElementStatement):
             return f"Left unchanged: this `Reference` and `{other}` both become a field named `{self.name}`. Give one of them another `referenced_as`, and move its stored links to that column."
         if self.links.taken(holder, self.name):
             return f"Left unchanged: the new field takes the name `{self.name}`, and this class, or a class above or below it, already has it. Rename the other one, then run the command again."
-        if self._indexed(self.site.target) is not False:
+        if self._indexed(self.site.target, keys_only=False) is not False:
             return f"Left unchanged: an index names `{self.site.target}` or the pass cannot read `indexes`. Name `{self.name}` in the index, then run the command again."
         return None
 
@@ -1394,8 +1391,9 @@ def _index_mentions(
     expression: ast.expr,
     field_name: str,
     seen: frozenset[str],
+    keys_only: bool,
 ) -> bool | None:
-    """Return whether a readable ``indexes`` value names ``field_name``."""
+    """Return whether an ``indexes`` value names ``field_name``, or ``None`` when it may."""
     if isinstance(expression, ast.Name):
         if expression.id in seen:
             return None
@@ -1403,21 +1401,69 @@ def _index_mentions(
         if value is None:
             return None
         return _index_mentions(
-            module, trusted, value, field_name, seen | {expression.id}
+            module, trusted, value, field_name, seen | {expression.id}, keys_only
         )
     if isinstance(expression, (ast.List, ast.Tuple, ast.Set)):
-        mentions = [
-            _index_mentions(module, trusted, element, field_name, seen)
+        return _any_mention(
+            _index_mentions(module, trusted, element, field_name, seen, keys_only)
             for element in expression.elts
-        ]
-        if any(mention is True for mention in mentions):
-            return True
-        return None if any(mention is None for mention in mentions) else False
-    if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
-        return any(
-            isinstance(argument, ast.Constant) and argument.value == field_name
-            for argument in expression.args
         )
+    if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
+        return _index_call_mentions(expression, field_name, keys_only)
+    return None
+
+
+def _any_mention(mentions: Iterable[bool | None]) -> bool | None:
+    """Return ``True`` when one mention is certain, else ``None`` when one is possible."""
+    found = set(mentions)
+    if True in found:
+        return True
+    return None if None in found else False
+
+
+def _index_call_mentions(
+    call: ast.Call, field_name: str, keys_only: bool
+) -> bool | None:
+    """Return whether an ``Index(...)`` call names ``field_name``, or ``None`` when it may."""
+    mentions = [_text_mentions(argument, field_name) for argument in call.args]
+    if not keys_only:
+        for keyword in call.keywords:
+            if keyword.arg is None:
+                mentions.append(None)
+            elif keyword.arg == "include":
+                mentions.append(_text_mentions(keyword.value, field_name))
+            elif keyword.arg == "where":
+                mentions.append(_predicate_mentions(keyword.value, field_name))
+    return _any_mention(mentions)
+
+
+def _text_mentions(expression: ast.expr, field_name: str) -> bool | None:
+    """Return whether a string, or a list or tuple of strings, holds ``field_name``."""
+    if isinstance(expression, ast.Constant):
+        return expression.value == field_name
+    if isinstance(expression, (ast.List, ast.Tuple)):
+        return _any_mention(
+            _text_mentions(each, field_name) for each in expression.elts
+        )
+    return None
+
+
+def _predicate_mentions(expression: ast.expr, field_name: str) -> bool | None:
+    """Return whether a ``Q`` predicate filters on ``field_name``, or ``None`` when it may."""
+    if isinstance(expression, ast.Constant):
+        return False
+    if isinstance(expression, ast.UnaryOp):
+        return _predicate_mentions(expression.operand, field_name)
+    if isinstance(expression, ast.BinOp):
+        sides = (expression.left, expression.right)
+        return _any_mention(_predicate_mentions(side, field_name) for side in sides)
+    if isinstance(expression, ast.Call) and _name(expression.func) == "Q":
+        mentions = [_predicate_mentions(each, field_name) for each in expression.args]
+        mentions.extend(
+            None if each.arg is None else each.arg.split("__")[0] == field_name
+            for each in expression.keywords
+        )
+        return _any_mention(mentions)
     return None
 
 
