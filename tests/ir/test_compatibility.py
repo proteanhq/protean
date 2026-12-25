@@ -3683,7 +3683,13 @@ class TestClassifyInvariants:
             assert change.field_name is None
             assert "'check_total'" in change.message
             assert f"{element_type} '{change.element_fqn}'" in change.message
-            assert ("data migration" in change.message) == (expected[0] == "breaking")
+            is_breaking = expected[0] == "breaking"
+            assert ("data migration" in change.message) == (
+                is_breaking and category == "post"
+            )
+            assert ("next change is refused" in change.message) == (
+                is_breaking and category == "pre" and element_type != "VALUE_OBJECT"
+            )
 
     def test_a_name_string_from_an_older_ir_counts_as_unchanged(self):
         report = _run(

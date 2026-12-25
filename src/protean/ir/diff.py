@@ -1079,6 +1079,9 @@ class _FieldPair:
 
 
 _STORED_DATA_FIX = "Stored data that breaks the new rule needs a data migration"
+_PRE_INVARIANT_EFFECT = (
+    "Stored data that breaks the new rule still loads, and its next change is refused"
+)
 _STORED_EVENT_FIX = (
     "Stored events that break the new rule need a data migration, which is an "
     "upcaster to a new `__version__`"
@@ -2523,28 +2526,44 @@ def _classify_invariants(
     if subject.element_type not in _INVARIANT_ELEMENT_TYPES:
         return
     for category, delta in invariants_delta.items():
-        for kind, verb in (
-            ("added", "was added to"),
-            ("changed", "changed in"),
-            ("removed", "was removed from"),
-        ):
+        for kind in _INVARIANT_VERBS:
             for name in delta.get(kind, ()):
-                message = (
-                    f"Invariant '{name}' ({category}) {verb} "
-                    f"{subject.element_type} '{subject.fqn}'"
-                )
-                is_safe = kind == "removed"
-                _record_change(
-                    report,
-                    CompatibilityChange(
-                        severity="safe" if is_safe else "breaking",
-                        element_fqn=subject.fqn,
-                        change_type=f"invariant_{kind}",
-                        message=message
-                        if is_safe
-                        else f"{message}. {_STORED_DATA_FIX}",
-                    ),
-                )
+                _record_change(report, _invariant_change(name, category, kind, subject))
+
+
+_INVARIANT_VERBS = {
+    "added": "was added to",
+    "changed": "changed in",
+    "removed": "was removed from",
+}
+
+
+def _invariant_change(
+    name: str, category: str, kind: str, subject: _Subject
+) -> CompatibilityChange:
+    """Return the entry of one added, changed or removed invariant."""
+    is_safe = kind == "removed"
+    message = (
+        f"Invariant '{name}' ({category}) {_INVARIANT_VERBS[kind]} "
+        f"{subject.element_type} '{subject.fqn}'"
+    )
+    advice = "" if is_safe else _invariant_advice(category, subject)
+    return CompatibilityChange(
+        severity="safe" if is_safe else "breaking",
+        element_fqn=subject.fqn,
+        change_type=f"invariant_{kind}",
+        message=f"{message}. {advice}" if advice else message,
+    )
+
+
+def _invariant_advice(category: str, subject: _Subject) -> str:
+    """Return what an added or changed invariant means for stored data.
+
+    The text is empty for a ``pre`` invariant of a value object, which never runs.
+    """
+    if category == "post":
+        return _STORED_DATA_FIX
+    return "" if subject.element_type == "VALUE_OBJECT" else _PRE_INVARIANT_EFFECT
 
 
 def _classify_stored_rename(
