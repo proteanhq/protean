@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import partial
 from typing import TYPE_CHECKING, Any, cast, override
@@ -11,7 +11,14 @@ from typing import TYPE_CHECKING, Any, cast, override
 from protean._deprecation import deprecated_from_registry
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import value_object_from_columns
-from protean.core.entity import BaseEntity, _drop_stale_links
+from protean.core.entity import (
+    BaseEntity,
+    _restore_entities,
+    _snapshot_entity_trees,
+    _undo_on_failure,
+    raise_post_invariants,
+    rebuild_without_invariants,
+)
 from protean.core.projection import BaseProjection
 from protean.core.queryset import QuerySet, ResultSet
 from protean.exceptions import ConfigurationError
@@ -31,10 +38,11 @@ from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects
 from protean.utils.globals import current_uow
 from protean.utils.query import Q
-from protean.utils.reflection import id_field, value_object_fields
+from protean.utils.reflection import id_field, reference_fields, value_object_fields
 
 if TYPE_CHECKING:
     from protean.domain import Domain
+    from protean.fields import Reference
     from protean.infra.database import Database
     from protean.port.database import SessionProtocol
 
@@ -106,14 +114,14 @@ def _earlier_than(
     return earlier
 
 
-def _claimed_copy(names: QueryNames, entity: Any, values: Mapping[str, Any]) -> Any:
-    """Return a new entity that holds what a load of ``entity``'s row gives after ``values`` is written.
+def _claimed_fields(names: QueryNames, entity: Any, values: Mapping[str, Any]) -> Any:
+    """Return a new entity that holds the fields of ``entity`` after ``values`` is written.
 
-    ``values`` is keyed by domain name. ``entity`` stays unchanged.
+    ``values`` is keyed by domain name. The new entity holds no child of
+    ``entity``, so its invariants have not run. ``entity`` stays unchanged.
 
     Raises:
-        ValidationError: A field, a value object or an invariant refuses the
-            new state.
+        ValidationError: A field or a value object refuses its new value.
     """
 
     def value_of(name: QueryName) -> Any:
@@ -129,7 +137,7 @@ def _claimed_copy(names: QueryNames, entity: Any, values: Mapping[str, Any]) -> 
     }
     for field_name, field_obj in value_object_fields(type(entity)).items():
         loaded[field_name] = value_object_from_columns(field_obj, read)
-    return type(entity)._rebuild_from_values(**loaded)
+    return rebuild_without_invariants(type(entity), loaded)
 
 
 def _apply_values(
@@ -137,8 +145,8 @@ def _apply_values(
 ) -> None:
     """Give ``entity`` the fields of ``copy`` that ``values``, keyed by domain name, changes.
 
-    ``copy`` already passed every check, so this writes past the checks of an
-    assignment. PostgreSQL's native claim runs none of those checks either.
+    ``copy`` already passed every field check, so this writes past the checks of
+    an assignment. PostgreSQL's native claim runs none of those checks either.
     """
     changed = dict.fromkeys(
         cast(_ShadowField, name.field).owner.field_name
@@ -146,16 +154,47 @@ def _apply_values(
         else name.python_name
         for name in map(names.resolve, values)
     )
+    # A reference reads its parent through any of its links, so its links are
+    # compared once every value is written.
+    links = [
+        (reference, reference.link_value(entity))
+        for reference in cast(
+            "Iterable[Reference]", reference_fields(type(entity)).values()
+        )
+    ]
     for field_name in changed:
-        before = entity.__dict__.get(field_name)
         if field_name in copy.__dict__:
             entity.__dict__[field_name] = bind(
                 copy.__dict__[field_name], entity, field_name
             )
         else:
             entity.__dict__.pop(field_name, None)
-        _drop_stale_links(entity, field_name, before, entity.__dict__.get(field_name))
+    for reference, before in links:
+        reference.drop_parent_if_moved(entity, before)
     entity.state_.mark_changed()
+
+
+def _materialized(value: Any, items_as: type = list) -> Any:
+    """Return ``value`` with each iterator in it, at any depth, read into an ``items_as``.
+
+    A value that holds no iterator comes back as the same object.
+    """
+    if isinstance(value, Iterator):
+        return items_as(_materialized(item, items_as) for item in value)
+    if isinstance(value, Mapping):
+        read = {key: _materialized(item, items_as) for key, item in value.items()}
+        return read if any(read[key] is not value[key] for key in read) else value
+    if isinstance(value, (str, bytes, bytearray)) or not isinstance(value, Collection):
+        return value
+    is_set = isinstance(value, (set, frozenset))
+    items = list(value)
+    # A set refuses a list as an item.
+    read_items = [_materialized(item, tuple if is_set else items_as) for item in items]
+    if all(new is old for new, old in zip(read_items, items, strict=True)):
+        return value
+    if is_set:
+        return frozenset(read_items)
+    return tuple(read_items) if isinstance(value, tuple) else items_as(read_items)
 
 
 def _try_claim(
@@ -169,7 +208,8 @@ def _try_claim(
 
     On success, ``entity`` takes ``claim_fields``. On an aggregate, the claim
     also advances the row's ``_version`` by one, and ``entity`` carries the new
-    version.
+    version. A lost claim leaves an aggregate or entity unchanged. A projection
+    can keep ``claim_fields``, and no caller holds that instance.
 
     Raises:
         ValidationError: The entity refuses the claimed state. The row and
@@ -183,19 +223,29 @@ def _try_claim(
     if versioned:
         guard &= Q(_version=entity._version)
         values = {**claim_fields, "_version": entity._version + 1}
-    # A refusal after the write would leave a row that no longer loads. The copy
-    # takes the stored form, which is what a load reads.
-    copy = _claimed_copy(dao.query_names, entity, dao.query._stored_form_values(values))
-    # The portable claim already holds ``claim_lock()``, so the write must
-    # not take it again: a custom adapter's lock need not be reentrant.
-    if dao._update_all_unlocked(guard, values) > 0:
+    # The copy takes the stored form, which is what a load reads.
+    copy = _claimed_fields(
+        dao.query_names, entity, dao.query._stored_form_values(values)
+    )
+    # A refusal after the write would leave a row that no longer loads. The
+    # invariants run on ``entity`` itself, because inside a Unit of Work its
+    # children can hold changes that the store does not have.
+    snapshots = _snapshot_entity_trees([entity])
+    with _undo_on_failure(snapshots):
         _apply_values(dao.query_names, entity, copy, claim_fields)
-        if versioned:
-            # The next save of ``entity`` expects the claimed version.
-            entity._version += 1
-            entity._next_version = entity._version + 1
-        return True
-    return False
+        if isinstance(entity, BaseEntity):
+            raise_post_invariants(entity)
+        # The portable claim already holds ``claim_lock()``, so the write must
+        # not take it again: a custom adapter's lock need not be reentrant.
+        claimed = dao._update_all_unlocked(guard, values) > 0
+    if not claimed:
+        _restore_entities(snapshots)
+        return False
+    if versioned:
+        # The next save of ``entity`` expects the claimed version.
+        entity._version += 1
+        entity._next_version = entity._version + 1
+    return True
 
 
 def _claim_held_back(
@@ -363,10 +413,7 @@ def portable_claim(
     id_name = _entity_id_name(dao)
     # Each claimed row and each returned entity reads the values again, and an
     # iterator gives its items once.
-    values = {
-        name: list(value) if isinstance(value, Iterator) else value
-        for name, value in claim_fields.items()
-    }
+    values = {name: _materialized(value) for name, value in claim_fields.items()}
     try_claim = partial(_try_claim, dao, id_name, criteria, values)
 
     with dao._adapter.claim_lock():

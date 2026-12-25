@@ -1,5 +1,6 @@
 """SQLAlchemy database providers, DAO, column types and lookups."""
 
+import contextlib
 import copy
 import decimal
 import functools
@@ -3689,6 +3690,10 @@ class SADAO(
         Only PostgreSQL has both constructs. Only ``PostgresqlDatabase``
         declares ``NATIVE_CLAIM``, and every other dialect takes the portable
         claim. ADR-0013 shows the statement.
+
+        Inside a Unit of Work, the statement and the load of its rows run in a
+        savepoint. A row that an entity refuses then leaves every row unchanged
+        when the caller catches the error and commits.
         """
         table, id_col, inner = self._bounded_id_select(criteria, limit, order_by)
         inner = inner.with_for_update(skip_locked=True, of=table)
@@ -3731,26 +3736,34 @@ class SADAO(
         stmt = update(table).where(claimable).values(**values).returning(table)
 
         conn = typing.cast(Session, session)
+        # A Unit of Work holds the scoped registry. The DAO rolls a standalone
+        # session back on an error, so that claim stays one statement.
+        in_uow = isinstance(session, orm.scoped_session)
+        if in_uow:
+            self._prepare_savepoint(conn)
         try:
-            rows = list(conn.execute(stmt).all())
+            with conn.begin_nested() if in_uow else contextlib.nullcontext():
+                rows = list(conn.execute(stmt).all())
 
-            # ``RETURNING`` does not preserve the inner ``ORDER BY`` used to
-            # select the top-N rows, so restore the requested order here.
-            # Stable sorts from the last key to the first apply each key in its
-            # own direction. The sort reads the column values, not the
-            # entity's: an ``Auto`` id on an integer column is a ``str`` on the
-            # entity, and ``"10"`` sorts before ``"2"``.
-            for key in reversed(_order_keys(order_by)):
-                rows.sort(
-                    key=functools.partial(_null_aware_sort_key, key.removeprefix("-")),
-                    reverse=key.startswith("-"),
-                )
+                # ``RETURNING`` does not preserve the inner ``ORDER BY`` used to
+                # select the top-N rows, so restore the requested order here.
+                # Stable sorts from the last key to the first apply each key in its
+                # own direction. The sort reads the column values, not the
+                # entity's: an ``Auto`` id on an integer column is a ``str`` on the
+                # entity, and ``"10"`` sorts before ``"2"``.
+                for key in reversed(_order_keys(order_by)):
+                    rows.sort(
+                        key=functools.partial(
+                            _null_aware_sort_key, key.removeprefix("-")
+                        ),
+                        reverse=key.startswith("-"),
+                    )
 
-            claimed = []
-            for row in rows:
-                entity = self.database_model_cls.to_entity(row)
-                entity.state_.mark_retrieved()
-                claimed.append(entity)
+                claimed = []
+                for row in rows:
+                    entity = self.database_model_cls.to_entity(row)
+                    entity.state_.mark_retrieved()
+                    claimed.append(entity)
         except DatabaseError:
             logger.exception("repository.sqlalchemy.claim_atomically_failed")
             raise

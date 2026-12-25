@@ -57,6 +57,7 @@ class Desk(CheckedMixin, Aggregate):
     notes: dict[str, Any] | None = None
     aliased = List(content_type=ClockTime)
     nested = List(content_type=List(content_type=time))
+    grid = List(content_type=List(content_type=int))
 
 
 @pytest.fixture(autouse=True)
@@ -375,6 +376,28 @@ class TestOtherValuesPass:
         assert [desk.breaks for desk in dao.query.filter(both).all().items] == [
             [NINE, time(10)]
         ] * 2
+
+    @pytest.mark.parametrize(
+        ("name", "value", "held"),
+        [
+            ("nested", lambda: [iter([NINE])], [[NINE]]),
+            ("nested", lambda: iter([iter([NINE])]), [[NINE]]),
+            ("nested", lambda: (iter([NINE]),), [[NINE]]),
+            ("notes", lambda: {"at": iter(["a", "b"])}, {"at": ["a", "b"]}),
+            ("notes", lambda: {"at": {"in": iter([1])}}, {"at": {"in": [1]}}),
+            ("grid", lambda: [iter([1, 2])], [[1, 2]]),
+        ],
+    )
+    def test_a_claim_with_a_nested_iterator_writes_what_it_returns(
+        self, dao, name, value, held
+    ):
+        both = Q(name__in=["early", "late"])
+
+        claimed = dao.claim(both, {name: value()}, limit=2)
+
+        assert [getattr(desk, name) for desk in claimed] == [held] * 2
+        stored = dao.query.filter(both).all().items
+        assert [getattr(desk, name) for desk in stored] == [held] * 2
 
     def test_a_filter_on_a_dict_of_any_value(self, dao):
         assert names(dao.query.filter(notes={"at": AWARE})) == set()

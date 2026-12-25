@@ -8,8 +8,9 @@ import threading
 
 import pytest
 
-from protean import Aggregate
-from protean.fields import DateTime, Integer, String
+from protean import Aggregate, Entity, UnitOfWork, invariant
+from protean.exceptions import ValidationError
+from protean.fields import DateTime, HasMany, Integer, String
 from protean.infra import dao as dao_module
 from protean.infra.dao import _read_claim_candidates
 from protean.utils.query import Q
@@ -22,9 +23,29 @@ class Job(Aggregate):
     locked_until = DateTime()
 
 
+class Batch(Aggregate):
+    status = String(max_length=20, default="open")
+    parts = HasMany("Part")
+
+    @invariant.post
+    def closed_batch_has_two_parts(self):
+        if self.status == "closed" and len(self.parts) != 2:
+            raise ValidationError({"parts": ["are not two"]})
+
+
+class Part(Entity, part_of=Batch):
+    name = String(max_length=20)
+
+    @invariant.post
+    def part_is_not_scrap(self):
+        if self.name == "scrap":
+            raise ValidationError({"name": ["is scrap"]})
+
+
 @pytest.fixture(autouse=True)
 def setup(test_domain):
-    test_domain.register(Job)
+    for element in (Job, Batch, Part):
+        test_domain.register(element)
     test_domain.init(traverse=False)
     return test_domain
 
@@ -177,3 +198,65 @@ class TestClaimConcurrency:
         all_ids = [job_id for ids in results.values() for job_id in ids]
         assert len(all_ids) == total
         assert len(set(all_ids)) == total
+
+
+class TestClaimWithUnsavedChildren:
+    """A claim checks the children the Unit of Work holds, saved or not."""
+
+    CLOSE = {"status": "closed"}
+
+    @pytest.fixture
+    def batches(self, test_domain):
+        repo = test_domain.repository_for(Batch)
+        repo.add(Batch(id="b1", parts=[Part(name="one")]))
+        repo.add(Batch(id="b2", parts=[Part(name="one"), Part(name="two")]))
+        return repo
+
+    def test_an_unsaved_child_satisfies_the_invariant(self, batches):
+        uow = UnitOfWork()
+        uow.start()
+        batch = batches.get("b1")
+        batch.add_parts(Part(name="two"))
+
+        (claimed,) = batches._dao.claim(Q(id="b1"), self.CLOSE, limit=1)
+
+        assert claimed is batch
+        assert claimed.status == "closed"
+        assert [part.name for part in claimed.parts] == ["one", "two"]
+        uow.rollback()
+
+    def test_an_unsaved_removal_breaks_the_invariant(self, batches):
+        with UnitOfWork():
+            batch = batches.get("b2")
+            batch.remove_parts(batch.parts[0])
+            version = batch._version
+
+            with pytest.raises(ValidationError) as err:
+                batches._dao.claim(Q(id="b2"), self.CLOSE, limit=1)
+
+            assert err.value.messages == {"parts": ["are not two"]}
+            assert (batch.status, batch._version) == ("open", version)
+            assert len(batch.parts) == 1
+            batches.add(batch)
+
+        stored = batches.get("b2")
+        assert (stored.status, len(stored.parts)) == ("open", 1)
+
+    def test_a_lost_race_leaves_the_entity_unchanged(self, batches, monkeypatch):
+        dao = batches._dao
+        monkeypatch.setattr(dao, "_update_all_unlocked", lambda criteria, values: 0)
+        with UnitOfWork():
+            batch = batches.get("b1")
+            batch.add_parts(Part(name="two"))
+
+            assert dao.claim(Q(id="b1"), self.CLOSE, limit=1) == []
+
+            assert batch.status == "open"
+            assert [part.name for part in batch.parts] == ["one", "two"]
+
+    def test_a_child_loaded_on_its_own_runs_no_invariants(self, test_domain, batches):
+        parts = test_domain.repository_for(Part)._dao
+
+        (claimed,) = parts.claim(Q(batch_id="b1"), {"name": "scrap"}, limit=1)
+
+        assert claimed.name == "scrap"

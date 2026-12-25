@@ -15,6 +15,7 @@ from protean import (
     ValueObject,
     invariant,
 )
+from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, Integer, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
@@ -518,6 +519,16 @@ class TestClaimedState:
         assert err.value.messages == errors
         stored = kiosks.get("k1")
         assert (stored.status, stored.zone, stored._version) == ("ready", None, -1)
+
+    def test_a_refusal_caught_inside_a_unit_of_work_commits_no_claim(self, kiosks):
+        with UnitOfWork():
+            kiosks.create(id="k2", tax=1)
+            with pytest.raises(ValidationError):
+                kiosks.claim(Q(id="k1"), {"status": "closed"}, limit=1)
+
+        stored = kiosks.get("k1")
+        assert (stored.status, stored._version) == ("ready", -1)
+        assert kiosks.get("k2").tax == 1
 
     def test_a_claim_of_two_fields_checks_the_invariant_once_both_are_set(self, kiosks):
         (claimed,) = kiosks.claim(Q(id="k1"), {"status": "closed", "tax": 0}, limit=1)

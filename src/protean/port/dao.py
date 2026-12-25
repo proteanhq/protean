@@ -332,6 +332,11 @@ class NativeClaimPort(Protocol):
         """Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
         Returns the claimed entities. ``limit`` is at least 1.
+
+        Raises:
+            ValidationError: A row's entity refuses ``claim_fields``. Every row
+                is unchanged, also when a caller inside a Unit of Work catches
+                the error and commits.
         """
 
 
