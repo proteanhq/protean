@@ -4,7 +4,7 @@ from collections import Counter
 from decimal import Decimal
 
 import pytest
-from elasticsearch.dsl import Double, Keyword
+from elasticsearch.dsl import Double, Keyword, Text
 from elasticsearch.helpers import scan
 
 from protean import Aggregate, DatabaseModel, Entity, Projection, ValueObject
@@ -73,6 +73,16 @@ class LedgerPriceModel(DatabaseModel, part_of=LedgerPrice, schema_name="ledger_p
     history = Keyword()
 
 
+class LedgerGauge(Aggregate):
+    readings: list[Decimal] = field(default_factory=list)
+    offsets: list[Decimal] = field(default_factory=list)
+
+
+class LedgerGaugeModel(DatabaseModel, part_of=LedgerGauge, schema_name="ledger_gauges"):
+    readings = Text(fields={"keyword": Keyword()})
+    offsets = Text()
+
+
 @pytest.fixture
 def domain(test_domain):
     test_domain.register(LedgerDiscount)
@@ -84,6 +94,8 @@ def domain(test_domain):
     test_domain.register(LedgerCounter)
     test_domain.register(LedgerPrice)
     test_domain.register(LedgerPriceModel)
+    test_domain.register(LedgerGauge)
+    test_domain.register(LedgerGaugeModel)
     test_domain.init(traverse=False)
 
     adapter = provider_adapter(test_domain)
@@ -653,3 +665,19 @@ class TestACustomModel:
         for lookup in ("any", "overlap", "contains"):
             found = prices.query.filter(**{f"history__{lookup}": [long_item]}).all()
             assert [price.amount for price in found.items] == [Decimal(1)]
+
+    @pytest.mark.parametrize("lookup", ["any", "overlap", "contains"])
+    def test_a_list_mapped_to_text_keeps_the_sign(self, domain, lookup):
+        gauges = domain.repository_for(LedgerGauge)
+        item = Decimal("-3.10")
+        gauges.add(LedgerGauge(readings=[item], offsets=[item]))
+
+        def count(name: str, value: str) -> int:
+            criteria = {f"{name}__{lookup}": [Decimal(value)]}
+            return gauges.query.filter(**criteria).all().total
+
+        assert count("readings", "-3.1") == 1
+        assert count("readings", "3.1") == 0
+        # A text field with no ``keyword`` sub-field holds no exact value.
+        assert count("offsets", "-3.1") == 0
+        assert count("offsets", "3.1") == 0

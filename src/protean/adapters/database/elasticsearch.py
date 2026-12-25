@@ -1837,12 +1837,31 @@ class DefaultLookup(LookupPort):
             and _held_value_type(field_obj) is decimal.Decimal
         )
 
+    def _decimal_items_query(self, texts: list[_Any]) -> _Any:
+        """Return a query that matches documents whose list field holds one of ``texts``.
+
+        A field the model declares as analyzed text matches on its ``.keyword``
+        sub-field alone, and matches nothing without one.
+        """
+        field_name: str = self.process_source().removesuffix(".keyword")
+        model_cls: _Any = self.database_model_cls
+        declared = model_cls._index.resolve_field(field_name)
+        if getattr(declared, "name", None) in _ANALYZED_TEXT_TYPES:
+            # The analyzer drops a minus sign, so the field itself matches
+            # ``3.1`` for a stored ``-3.1``.
+            return query.Q("terms", **{f"{field_name}.keyword": texts})
+        return _decimal_items_query(field_name, texts)
+
     def _reads_wildcard_subfield(self, field_name: str) -> bool:
         """Return whether ``field_name`` is the ``wildcard`` sub-field of a field Protean built."""
         base_name = field_name.removesuffix(".keyword")
         return base_name != field_name and base_name in getattr(
             self.database_model_cls, "_wildcard_fields", ()
         )
+
+
+# The Elasticsearch types whose analyzer changes the text a query compares.
+_ANALYZED_TEXT_TYPES = frozenset({"text", "match_only_text", "search_as_you_type"})
 
 
 def _decimal_items_query(field_name: str, texts: list[_Any]) -> _Any:
@@ -1977,8 +1996,7 @@ class Any(In):
     @override
     def as_expression(self) -> _Any:
         if self._reads_decimal_items():
-            field_name = self.process_source().removesuffix(".keyword")
-            return _decimal_items_query(field_name, self.process_target())
+            return self._decimal_items_query(self.process_target())
         return super().as_expression()
 
 
@@ -2064,10 +2082,9 @@ class Contains(DefaultLookup):
                     f"`contains` on `{source_name}` takes a list, not {items!r}."
                 )
             if self._reads_decimal_items():
-                field_name = field_name.removesuffix(".keyword")
                 return query.Q(
                     "bool",
-                    filter=[_decimal_items_query(field_name, [item]) for item in items],
+                    filter=[self._decimal_items_query([item]) for item in items],
                 )
             return query.Q(
                 "bool",

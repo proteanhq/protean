@@ -235,8 +235,9 @@ The index is named `articles`, from the database model's `schema_name` option.
     same `Decimal` exception.
 
     On a list or set of `Decimal`, `any`, `overlap` and `contains` read the
-    `.keyword` sub-field in both kinds of model. They read the field itself
-    when it has no such sub-field.
+    `.keyword` sub-field in both kinds of model. On a `Text` field without one
+    they match nothing. On a field of another type, such as `Keyword` or
+    `Double`, they read the field itself when it has no such sub-field.
 
 ## Limitations
 

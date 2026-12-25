@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from elasticsearch.dsl import Text
+from elasticsearch.dsl import Double, Keyword, SearchAsYouType, Text
 from pydantic import BaseModel
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
@@ -350,10 +350,26 @@ class Meter(Aggregate):
     readings: list[Decimal] = field(default_factory=list)
 
 
+KEYWORD_ONLY = {"terms": {"readings.keyword": ["-3.1"]}}
+EITHER_MAPPING = _items_query("readings", ["-3.1"])
+
+
 @pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
-def test_a_list_a_custom_model_maps_to_text_reads_either_mapping(base):
+@pytest.mark.parametrize(
+    ("mapped", "items"),
+    [
+        (Text(), KEYWORD_ONLY),
+        (Text(fields={"keyword": Keyword()}), KEYWORD_ONLY),
+        (SearchAsYouType(), KEYWORD_ONLY),
+        (Keyword(), EITHER_MAPPING),
+        (Double(), EITHER_MAPPING),
+    ],
+)
+def test_a_list_query_never_reads_a_custom_text_field_itself(base, mapped, items):
+    """The analyzer of a text field indexes ``-3.1`` as ``3.1``."""
+
     class MeterModel(base, part_of=Meter, schema_name="meters"):
-        readings = Text()
+        readings = mapped
 
     domain = Domain(name="Elasticsearch custom decimal list")
     domain.register(Meter)
@@ -365,7 +381,6 @@ def test_a_list_a_custom_model_maps_to_text_reads_either_mapping(base):
         with domain.domain_context():
             dao = provider.dao_for(Meter, provider.model_for(Meter, MeterModel))
             values = [Decimal("-3.10")]
-            items = _items_query("readings", ["-3.1"])
 
             assert dao._build_filters(Q(readings__any=values)).to_dict() == items
             assert dao._build_filters(Q(readings__overlap=values)).to_dict() == items
