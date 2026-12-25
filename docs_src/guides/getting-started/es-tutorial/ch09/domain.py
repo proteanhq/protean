@@ -340,6 +340,11 @@ class FailTransfer(Command, part_of=Transfer):
 class TransferCommandHandler(CommandHandler, part_of=Transfer):
     @handle(InitiateTransfer)
     def handle_initiate_transfer(self, command: InitiateTransfer):
+        # A missing account raises ObjectNotFoundError before any account changes
+        accounts = current_domain.repository_for(Account)
+        accounts.get(command.source_account_id)
+        accounts.get(command.destination_account_id)
+
         transfer = Transfer.initiate(
             source_account_id=command.source_account_id,
             destination_account_id=command.destination_account_id,

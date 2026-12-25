@@ -115,13 +115,8 @@ class BookReportHandler(EventHandler, part_of=Book):
         repo = current_domain.repository_for(BookReport)
         price = event.price.amount if event.price is not None else None
 
-        try:
-            report = repo.get(event.id)
-            report.title = event.title
-            report.author = event.author
-            report.price = price
-            report.isbn = event.isbn or ""  # isbn is optional
-        except Exception:
+        report = repo.get_or_none(event.id)
+        if report is None:
             report = BookReport(
                 book_id=event.id,
                 title=event.title,
@@ -129,6 +124,11 @@ class BookReportHandler(EventHandler, part_of=Book):
                 price=price,
                 isbn=event.isbn or "",  # isbn is optional
             )
+        else:
+            report.title = event.title
+            report.author = event.author
+            report.price = price
+            report.isbn = event.isbn or ""  # isbn is optional
 
         repo.add(report)
 

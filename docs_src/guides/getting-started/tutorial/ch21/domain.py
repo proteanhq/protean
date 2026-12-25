@@ -73,13 +73,12 @@ class StorefrontProjector(
     @on(InventoryStocked)
     def on_inventory_stocked(self, event: InventoryStocked):
         repo = current_domain.repository_for(StorefrontView)
-        try:
-            entry = repo.get(event.book_id)
-            entry.quantity = event.quantity
-            entry.in_stock = event.quantity > 0
-            repo.add(entry)
-        except Exception:
-            pass  # Book not yet in storefront
+        entry = repo.get_or_none(event.book_id)
+        if entry is None:
+            return  # Book not yet in storefront
+        entry.quantity = event.quantity
+        entry.in_stock = event.quantity > 0
+        repo.add(entry)
 
 
 # --8<-- [end:projector]
