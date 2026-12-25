@@ -131,6 +131,9 @@ class TestIdentifiersByKind:
                 "Order.customer_id": ("customer_id: str | None = None", {MAY_HOLD}),
             },
         )
+        assert "In Protean 0.18, the field held a UUID" in result.fix(
+            "Order.ref", CHANGED
+        )
         assert "from text to `int`" in result.fix("Order.order_id", HOLDS_INT)
         assert "`int`" in result.fix("Order.customer_id", MAY_HOLD)
 
@@ -236,6 +239,17 @@ class TestOwnFunction:
         assert "`identity_function` is not a function" in result.fix(
             "Unnamed.unnamed_id"
         )
+
+    @pytest.mark.parametrize("config", [FUNCTION, FUNCTION + INTEGER])
+    def test_surrogate_key_with_its_own_function_is_left(self, tmp_path, config):
+        result = run(tmp_path, "functions.py", config=config)
+        assert result.left("Receipt.number")
+        assert "`field(default_factory=...)`" in result.fix("Receipt.number")
+        assert "`identity_function`" in result.fix("Receipt.number")
+
+    def test_uuid_strategy_drops_the_function_of_a_surrogate_key(self, tmp_path):
+        result = run(tmp_path, "functions.py", config=STRING)
+        assert_rewrites(result, {"Receipt.number": ("number: str = auto()", set())})
 
     def test_uuid_strategy_ignores_the_function(self, tmp_path):
         result = run(tmp_path, "functions.py", config=STRING)

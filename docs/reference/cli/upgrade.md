@@ -248,10 +248,11 @@ class PlaceOrder(Command, part_of=Order):
 An identifier's own function is a factory in `default=` or `default_factory=`.
 On a domain with the `function` strategy, `identity_function=` counts too. With
 another strategy, the pass drops `identity_function=`, because Protean never
-called it.
+called it. An `Auto()` without `identifier=True` that sets `identity_function=`
+stays unchanged on a domain with the `function` strategy.
 
-A false `identifier`, `increment`, `auto_now` or `auto_now_add` leaves the call.
-The pass also drops a `default` beside a time option.
+The pass drops a false `identifier`, `increment`, `auto_now` or `auto_now_add`.
+It also drops a `default` beside a time option.
 
 `timestamp()` accepts only `datetime.datetime`. A command, an event, a query and
 a value object refuse `on="save"`. The rewritten class raises on import in both
@@ -279,8 +280,13 @@ that folder. For another module, it searches from the module's own folder. The
 search order is the one [`Domain` uses](../configuration/index.md). With no
 config file, the defaults apply.
 
-A dictionary passed as `Domain(config=...)` replaces the config file, and the
-defaults fill its missing keys. The section that `PROTEAN_ENV` names applies in
+For a module in a domain's folder, a dictionary passed as `Domain(config=...)`
+replaces the config file, and the defaults fill its missing keys. The command
+ignores the dictionary of a domain that owns no folder. Such a domain passes
+`**options` or a `root_path` other than `None` or `__file__`, or a module calls
+`init(traverse=False)` on it. Its modules take their settings from a config file,
+or from the domain whose folder holds them. When the dictionary sets another
+`identity_type`, correct the annotations by hand. The section that `PROTEAN_ENV` names applies in
 both places. In a config file, the command replaces `${VAR}` in the two identity
 values only. When such a variable is unset and has no default, the run stops
 with an error before it writes a file.
@@ -298,6 +304,8 @@ with an error before it writes a file.
 - An identifier has a constant default, a `None` default, or a default the pass
   cannot sort.
 - `Auto()` without `identifier=True` has a default.
+- `Auto()` without `identifier=True` sets `identity_function` on a domain with
+  the `function` strategy. Write `field(default_factory=...)` with the function.
 - A function makes the `str` value of an `Auto` or `Identifier` with
   `identifier=True` on an aggregate, an entity or a projection. The function is
   the identifier's own, or the domain's under the `function` strategy.

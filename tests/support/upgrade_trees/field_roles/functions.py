@@ -30,6 +30,10 @@ class Unnamed(Aggregate):
     unnamed_id = Auto(identifier=True, identity_function="next_id")
 
 
+class Receipt(Aggregate):
+    number = Auto(identity_function=next_id)
+
+
 class PlaceOrder(Command):
     order_id = Auto(identifier=True, identity_function=next_id)
 

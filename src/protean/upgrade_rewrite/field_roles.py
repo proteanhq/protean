@@ -129,12 +129,17 @@ def surrogate_role(site: FieldSite, settings: IdentitySettings | None) -> Role |
     reason = _own_settings(site, settings) or _text_options(site, settings)
     if reason:
         return reason
+    if (
+        settings.strategy == "function"
+        and site.argument("identity_function") is not None
+    ):
+        return "Left unchanged: `auto()` takes no `identity_function`. Write `field(default_factory=...)` by hand to keep the function, or remove `identity_function` to use the domain's own."
     role = Role("auto", identity_type=settings.type)
     if settings.strategy == "function" or settings.type == "integer":
         role.behaviours.append(
             (
                 codes.FIELD_GENERATOR_CHANGED,
-                f"The old field always held a UUID in text form. The new field takes its value from the domain's `{settings.strategy}` strategy and `{settings.type}` type.",
+                f"In Protean 0.18, the field held a UUID in text form. The new field takes its value from the domain's `{settings.strategy}` strategy and `{settings.type}` type.",
             )
         )
     role.behaviours.extend(_held_type(settings))
