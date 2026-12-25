@@ -1083,6 +1083,11 @@ _STORED_EVENT_FIX = (
     "Stored events that break the new rule need a data migration, which is an "
     "upcaster to a new `__version__`"
 )
+_STORED_FACT_EVENT_FIX = (
+    "No upcaster can correct stored fact events, because their `__version__` cannot "
+    "be raised. Keep the old rule while a handler or a projection rebuild still reads "
+    "fact events that break the new one"
+)
 
 
 def _classify_contract_field_checks(
@@ -2180,7 +2185,12 @@ def _classify_section(
         _classify_element(
             changed.get(fqn, {}),
             (left[fqn], right[fqn]),
-            _Subject(fqn, element_type, saved),
+            _Subject(
+                fqn,
+                element_type,
+                saved,
+                is_fact_event=right[fqn].get("is_fact_event", False),
+            ),
             report,
             comparison,
         )
@@ -2249,6 +2259,14 @@ class _Subject:
     element_type: str
     # Whether a repository saves the element as a record.
     saved: bool
+    is_fact_event: bool = False
+
+    @property
+    def stored_data_fix(self) -> str:
+        """Return what to do about stored data that breaks a stricter field check."""
+        if self.is_fact_event:
+            return _STORED_FACT_EVENT_FIX
+        return _STORED_EVENT_FIX if self.element_type == "EVENT" else _STORED_DATA_FIX
 
 
 def _classify_element(
@@ -2458,7 +2476,6 @@ def _classify_field_checks(
     """
     if subject.element_type not in _CHECKED_ELEMENT_TYPES:
         return
-    fix = _STORED_EVENT_FIX if subject.element_type == "EVENT" else _STORED_DATA_FIX
     for check in pair.changed_checks(comparison.rules):
         message = pair.check_message(check, f"{subject.element_type} '{subject.fqn}'")
         _record_change(
@@ -2467,7 +2484,9 @@ def _classify_field_checks(
                 severity="breaking" if check.tightened else "safe",
                 element_fqn=subject.fqn,
                 change_type=_check_change_type(check),
-                message=f"{message}. {fix}" if check.tightened else message,
+                message=f"{message}. {subject.stored_data_fix}"
+                if check.tightened
+                else message,
                 field_name=pair.new_name,
             ),
         )

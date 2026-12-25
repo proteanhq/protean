@@ -3717,6 +3717,26 @@ class TestEventFieldChecks:
         assert "upcaster to a new `__version__`" in report.breaking_changes[0].message
         assert "data migration" in report.breaking_changes[0].message
 
+    def test_a_stricter_check_of_a_fact_event_names_no_version_bump(self):
+        """Protean generates the class at version 1, so no upcaster can cover it."""
+
+        def build(min_length: int) -> dict:
+            class Order(Aggregate):
+                note: str = field(min_length=min_length)
+
+            return shared.build_ir((Order, {"fact_events": True}))
+
+        (change,) = [
+            c
+            for c in _run(build(2), build(3)).breaking_changes
+            if c.element_fqn.endswith("OrderFactEvent")
+        ]
+        assert change.change_type == "field_check_tightened"
+        assert "min_length from 2 to 3" in change.message
+        assert "No upcaster can correct stored fact events" in change.message
+        assert "Keep the old rule" in change.message
+        assert "data migration" not in change.message
+
     def test_a_looser_check_is_safe_without_an_upcaster(self):
         report = _run(
             _with_event({"code": _std(max_length=100)}),
