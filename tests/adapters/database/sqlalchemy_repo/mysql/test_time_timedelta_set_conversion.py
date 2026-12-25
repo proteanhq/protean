@@ -8,6 +8,7 @@ import uuid
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
@@ -69,6 +70,12 @@ ALTER TABLE slot MODIFY tags JSON NULL;
 
 NUMBER_ITEM = "CONCAT('[', tags, ']')"
 
+BOOL_ITEM = "IF(tags = '1', '[true]', '[false]')"
+
+DATETIME_ITEM = "JSON_ARRAY(REPLACE(tags, ' ', 'T'))"
+
+ITEM_TWICE = "JSON_ARRAY(tags, tags)"
+
 BYTES_ITEM = r"JSON_ARRAY(REPLACE(TO_BASE64(tags), '\n', ''))"
 
 REWRITE_OLDER_TIMEDELTA_ITEM = """\
@@ -86,7 +93,15 @@ ENUM_ITEM = (
 
 NUMBER_ENUM_VALUE = "'[1]'"
 
-VALUE_OBJECT_ITEM = """'[{"amount": 1}]'"""
+VALUE_OBJECT_ITEM = """'[{"amount": 1}, {"amount": 1}]'"""
+
+SAVE_AGAIN = """\
+with domain.domain_context():
+    repository = domain.repository_for(Slot)
+    for slot in repository.query.filter(waits__isnull=False).limit(None):
+        slot.waits = set(slot.waits)
+        repository.add(slot)
+"""
 
 ALTER_SET = CONVERT_SET.splitlines(keepends=True)[1]
 
@@ -204,6 +219,19 @@ def load(domain, column, slot_id):
     return getattr(domain.repository_for(Slot).get(slot_id), column)
 
 
+def save_again(domain, column):
+    """Run the guide's script on ``column``."""
+    exec(SAVE_AGAIN.replace("waits", column), {"domain": domain, "Slot": Slot})
+
+
+def found(domain, column, value):
+    """Return the ids that an ``exact`` filter finds, after ``in`` finds the same."""
+    query = domain.repository_for(Slot).query
+    exact = {slot.id for slot in query.filter(**{column: value})}
+    assert {slot.id for slot in query.filter(**{f"{column}__in": [value]})} == exact
+    return exact
+
+
 def stored_text(domain, column, slot_id):
     engine = provider_adapter(domain, "default")._engine
     with engine.connect() as connection:
@@ -246,21 +274,29 @@ class TestTheGuide:
             f"`{ONE_DIGIT_HOUR}`",
             f"```sql\n{LIST_AMBIGUOUS}    ```",
             f"`{NUMBER_ITEM}`",
+            f"`{BOOL_ITEM}`",
+            f"`{DATETIME_ITEM}`",
+            f"`{ITEM_TWICE}`",
             f"`{BYTES_ITEM}`",
             f"```sql\n{REWRITE_OLDER_TIMEDELTA_ITEM}    ```",
             f"`{ENUM_ITEM}`",
             f"`{NUMBER_ENUM_VALUE}`",
             f"`{VALUE_OBJECT_ITEM}`",
+            f"```python\n# fragment\n{SAVE_AGAIN}```",
         ],
         ids=[
             "one-digit-hour",
             "ambiguous",
             "number-item",
+            "bool-item",
+            "datetime-item",
+            "item-twice",
             "bytes-item",
             "older-timedelta-item",
             "enum-item",
             "number-enum-value",
             "value-object-item",
+            "save-again",
         ],
     )
     def test_it_gives_the_variants(self, code):
@@ -283,6 +319,13 @@ class TestTime:
 
         with pytest.raises(AttributeError):
             load(domain, "opens", nine)
+
+    def test_a_new_value_fails_to_load_before_conversion(self, domain):
+        slot = Slot(opens=datetime.time(9))
+        domain.repository_for(Slot).add(slot)
+
+        with pytest.raises(AttributeError):
+            load(domain, "opens", slot.id)
 
 
 class TestTimedelta:
@@ -361,6 +404,20 @@ class TestTimedelta:
             assert load(domain, "length", slot_id) == datetime.timedelta(hours=-10.5)
         assert load(domain, "length", whole_hours) == datetime.timedelta(hours=-10)
 
+    def test_the_type_change_alone_reads_a_duration_as_a_date(self, domain):
+        slot_id = store(domain, "length", "12:10:05")
+
+        run(domain, ALTER_TIMEDELTA)
+
+        assert stored_text(domain, "length", slot_id).startswith("2012-10-05")
+
+    @pytest.mark.parametrize("stored", ["80000000:00:00", "-17259889:00:00"])
+    def test_a_duration_outside_the_years_fails(self, domain, stored):
+        store(domain, "length", stored)
+
+        with pytest.raises(DBAPIError):
+            run(domain, REWRITE_TIMEDELTA + ALTER_TIMEDELTA)
+
     def test_a_stored_value_fails_to_load_before_conversion(self, domain):
         two_hours = store(domain, "length", "02:00:00")
 
@@ -390,20 +447,71 @@ class TestSet:
             stored: load(domain, "tags", slot_id) for stored, slot_id in ids.items()
         } == expected
         assert load(domain, "tags", empty) is None
+        for stored, slot_id in ids.items():
+            assert found(domain, "tags", expected[stored]) == {slot_id}
+
+    def test_a_set_of_text_outside_ascii_loads(self, domain):
+        slot_id = store(domain, "tags", "café 😀")
+
+        run(domain, CONVERT_SET.replace("JSON_ARRAY(tags)", ITEM_TWICE))
+        save_again(domain, "tags")
+
+        assert load(domain, "tags", slot_id) == {"café 😀"}
+        assert found(domain, "tags", {"café 😀"}) == {slot_id}
+
+    def test_the_update_wraps_a_set_that_0_19_saved(self, domain):
+        slot = Slot(tags={"a", "b"})
+        domain.repository_for(Slot).add(slot)
+        assert load(domain, "tags", slot.id) == {"a", "b"}
+
+        run(domain, CONVERT_SET)
+
+        assert load(domain, "tags", slot.id) == {'["a", "b"]'}
+
+    def test_mysql_refuses_to_change_an_indexed_set_column(self, domain, request):
+        if "mariadb" in request.node.callspec.id:
+            pytest.skip("MariaDB keeps the index on its LONGTEXT column")
+        slot_id = store(domain, "tags", "urgent")
+        run(domain, "CREATE INDEX ix_tags ON slot (tags(20));\n")
+
+        with pytest.raises(DBAPIError, match="3152"):
+            run(domain, CONVERT_SET)
+
+        # The refused ``ALTER TABLE`` commits the ``UPDATE`` before it.
+        assert stored_text(domain, "tags", slot_id) == '["urgent"]'
 
     @pytest.mark.parametrize(
-        ("column", "stored", "item"),
-        [("floors", "5", 5), ("rates", "1.5", 1.5), ("flags", "1", True)],
+        ("stored", "item"), [("1.5", 1.5), ("1", 1.0), ("1e20", 1e20)]
     )
-    def test_a_set_of_numbers_loads(self, domain, column, stored, item):
+    def test_a_set_of_floats_loads(self, domain, stored, item):
+        slot_id = store(domain, "rates", stored)
+
+        run(domain, CONVERT_SET.replace("tags", "rates"))
+        assert load(domain, "rates", slot_id) == {item}
+        assert found(domain, "rates", {item}) == set()
+        save_again(domain, "rates")
+
+        assert load(domain, "rates", slot_id) == {item}
+        assert found(domain, "rates", {item}) == {slot_id}
+
+    @pytest.mark.parametrize(
+        ("column", "expression", "stored", "item"),
+        [
+            ("floors", NUMBER_ITEM, "5", 5),
+            ("flags", BOOL_ITEM, "1", True),
+            ("flags", BOOL_ITEM, "0", False),
+        ],
+    )
+    def test_a_set_of_int_or_bool_loads(self, domain, column, expression, stored, item):
         slot_id = store(domain, column, stored)
-        statements = CONVERT_SET.replace("JSON_ARRAY(tags)", NUMBER_ITEM)
+        statements = CONVERT_SET.replace("JSON_ARRAY(tags)", expression)
 
         run(domain, statements.replace("tags", column))
 
         loaded = load(domain, column, slot_id)
         assert loaded == {item}
         assert [type(value) for value in loaded] == [type(item)]
+        assert found(domain, column, {item}) == {slot_id}
 
     @pytest.mark.parametrize("stored", ["Color.RED", "red"])
     def test_a_set_of_enum_members_loads(self, domain, stored):
@@ -412,6 +520,7 @@ class TestSet:
         run(domain, f"{ENUM_ITEM};\n" + ALTER_SET.replace("tags", "colors"))
 
         assert load(domain, "colors", slot_id) == {Color.RED}
+        assert found(domain, "colors", {Color.RED}) == {slot_id}
 
     @pytest.mark.parametrize("stored", ["Size.ONE", "1"])
     def test_a_set_of_number_enum_members_loads(self, domain, stored):
@@ -424,6 +533,7 @@ class TestSet:
         )
 
         assert load(domain, "sizes", slot_id) == {Size.ONE}
+        assert found(domain, "sizes", {Size.ONE}) == {slot_id}
 
     def test_a_set_of_value_objects_loads(self, domain):
         slot_id = store(domain, "fees", "Money object ({'amount': 1})")
@@ -434,19 +544,18 @@ class TestSet:
             "WHERE fees = 'Money object ({''amount'': 1})';\n"
             + ALTER_SET.replace("tags", "fees"),
         )
+        save_again(domain, "fees")
 
         assert load(domain, "fees", slot_id) == {Money(amount=1)}
+        assert found(domain, "fees", {Money(amount=1)}) == {slot_id}
 
     @pytest.mark.parametrize(
         ("column", "stored", "item"),
         [
-            ("visits", "2026-01-01 09:00:00", datetime.datetime(2026, 1, 1, 9)),
             ("days", "2026-01-01", datetime.date(2026, 1, 1)),
             ("starts", "09:00:00.000500", datetime.time(9, 0, 0, 500)),
             ("prices", "10.50", decimal.Decimal("10.50")),
             ("owners", str(uuid.UUID(int=7)), uuid.UUID(int=7)),
-            ("waits", "-00:30:00", datetime.timedelta(minutes=-30)),
-            ("waits", "1000:00:00", datetime.timedelta(hours=1000)),
         ],
     )
     def test_an_item_stored_as_text_loads(self, domain, column, stored, item):
@@ -455,6 +564,44 @@ class TestSet:
         run(domain, CONVERT_SET.replace("tags", column))
 
         assert load(domain, column, slot_id) == {item}
+        assert found(domain, column, {item}) == {slot_id}
+
+    @pytest.mark.parametrize(
+        ("stored", "item"),
+        [
+            ("2026-01-01 09:00:00", datetime.datetime(2026, 1, 1, 9)),
+            (
+                "2026-01-01 09:00:00.000500",
+                datetime.datetime(2026, 1, 1, 9, 0, 0, 500),
+            ),
+        ],
+    )
+    def test_a_set_of_datetimes_loads(self, domain, stored, item):
+        slot_id = store(domain, "visits", stored)
+        statements = CONVERT_SET.replace("JSON_ARRAY(tags)", DATETIME_ITEM)
+
+        run(domain, statements.replace("tags", "visits"))
+
+        assert load(domain, "visits", slot_id) == {item}
+        assert found(domain, "visits", {item}) == {slot_id}
+
+    @pytest.mark.parametrize(
+        ("stored", "item"),
+        [
+            ("-00:30:00", datetime.timedelta(minutes=-30)),
+            ("1000:00:00", datetime.timedelta(hours=1000)),
+        ],
+    )
+    def test_a_set_of_timedeltas_loads(self, domain, stored, item):
+        slot_id = store(domain, "waits", stored)
+
+        run(domain, CONVERT_SET.replace("tags", "waits"))
+        assert load(domain, "waits", slot_id) == {item}
+        assert found(domain, "waits", {item}) == set()
+        save_again(domain, "waits")
+
+        assert load(domain, "waits", slot_id) == {item}
+        assert found(domain, "waits", {item}) == {slot_id}
 
     @pytest.mark.parametrize("item", [b"abcd", b"a" * 100], ids=["short", "long"])
     def test_a_set_of_bytes_loads(self, domain, item):
@@ -464,6 +611,7 @@ class TestSet:
         run(domain, statements.replace("tags", "`keys`"))
 
         assert load(domain, "keys", slot_id) == {item}
+        assert found(domain, "keys", {item}) == {slot_id}
 
     def test_the_timedelta_items_of_an_older_pymysql_load(self, domain):
         expected = {
@@ -478,10 +626,13 @@ class TestSet:
         empty = store(domain, "waits", None)
 
         run(domain, REWRITE_OLDER_TIMEDELTA_ITEM + ALTER_SET.replace("tags", "waits"))
+        save_again(domain, "waits")
 
         assert {
             stored: load(domain, "waits", slot_id) for stored, slot_id in ids.items()
         } == expected
+        for stored, slot_id in ids.items():
+            assert found(domain, "waits", expected[stored]) == {slot_id}
         assert load(domain, "waits", empty) is None
 
     def test_a_one_item_set_fails_to_load_before_conversion(self, domain):
