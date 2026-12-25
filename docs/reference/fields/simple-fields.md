@@ -384,6 +384,9 @@ On SQLite, MySQL, MariaDB and SQL Server, 1970-01-01 plus the duration must
 fall in the years 1 to 9999. A save of a longer duration raises
 `TransactionError`, whose message names the `OverflowError`.
 
+To convert a column that Protean 0.18 created, see the
+[0.19 migration guide](../migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+
 A filter compares the values as times and durations on every database. So
 `length__gt=timedelta(hours=1, minutes=30)` matches a ten-hour slot.
 

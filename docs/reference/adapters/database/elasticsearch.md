@@ -149,6 +149,9 @@ maps to `keyword`.
     Elasticsearch cannot change a field's type in place. Drop and recreate the
     index, then reindex the data, to get the `text` mapping.
 
+    For an index with a `timedelta` or set field that Protean 0.18 created, see the
+    [0.19 migration guide](../../migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+
     Until then, every lookup on such a field except `isnull` reads
     `<field>.keyword`, which the old index lacks. These lookups return no
     rows and raise no error. A `filter` that sorts on the field drops the
