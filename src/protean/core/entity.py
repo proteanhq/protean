@@ -932,10 +932,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``from_dict`` that the nested class overrides runs in create mode only.
         ``data`` and the dicts inside it stay unchanged.
 
-        Rebuild mode keeps every stored value, ``init=False`` fields and the
-        ``_version`` of an aggregate included. It calls no ``auto`` generator and
-        fills no time field, so it raises when the identifier, a time field or a
-        required ``auto`` field is absent. It skips the length limit of a
+        Rebuild mode also takes ``init=False`` fields and the ``_version`` of an
+        aggregate. It calls no ``auto`` generator and fills no time field, so it
+        raises when the identifier, a time field or a required ``auto`` field is
+        absent. It skips the length limit of a
         generated UUID identifier, and a required ``ValueObject`` field accepts
         ``None``. An absent time field of an event-sourced aggregate or its
         entity stays unset, because an event sets it. Any other absent field
@@ -2221,8 +2221,8 @@ _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
 def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any]) -> T:
     """Build an instance as ``from_dict`` does in rebuild mode, and skip its own ``post`` invariants.
 
-    Every field and value object is still checked. The caller runs the
-    invariants on the entity that takes the values.
+    The field checks of rebuild mode and the invariants of nested value objects
+    still run. The caller runs the invariants on the entity that takes the values.
     """
     token = _unchecked_cls.set(element_cls)
     try:

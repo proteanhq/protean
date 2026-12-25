@@ -175,10 +175,11 @@ copy = Order.from_dict(data, rebuild=True)
 assert copy.to_dict() == data
 ```
 
-Rebuild mode takes every field value as stored, `init=False` fields included. It
-builds each nested dict in rebuild mode too. The `post` invariants run as in
-create mode. No `pre` invariant runs. The field checks run, with two
-exceptions:
+Rebuild mode takes the value of each field from the dict, `init=False` fields
+included. A string field with [`sanitize=True`](../fields/arguments.md#sanitize)
+sanitizes the stored text too. Rebuild mode also builds each nested dict in
+rebuild mode. The `post` invariants run as in create mode. No `pre` invariant
+runs. The field checks run, with two exceptions:
 
 - **Required value object:** Rebuild mode accepts a stored `None` in a field that
   an aggregate, entity or projection declares with
@@ -192,6 +193,10 @@ The object differs from its source, or the build raises, in these cases:
 
 - **Optional `Reference` to another aggregate:** `to_dict()` leaves out the link,
   so the field of the new object holds `None`. The build raises no error.
+- **Optional `Reference` from a child entity to its parent:** `to_dict()` leaves
+  out the link here too. A child entity rebuilt alone holds `None` in its link
+  field, such as `order_id`. A child entity rebuilt as part of its aggregate
+  gets the link from the aggregate.
 - **Required `Reference`:** The build raises `ValidationError` keyed by the
   field, on an aggregate and on a child entity.
 - **Required value object that holds `None` after a load:** On an aggregate or an

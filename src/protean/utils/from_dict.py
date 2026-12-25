@@ -70,8 +70,8 @@ def build_from_dict[T](
     """Build ``cls`` from ``data`` through its constructor.
 
     Create mode refuses underscore and ``init=False`` keys, and the constructor
-    fills what ``data`` leaves out. Rebuild mode takes the stored values as they
-    are, with the underscore keys that ``to_dict()`` of ``cls`` writes. It
+    fills what ``data`` leaves out. Rebuild mode also takes ``init=False``
+    keys and the underscore keys that ``to_dict()`` of ``cls`` writes. It
     generates no identity and fills no time field from the clock.
 
     ``new_keys`` names the keys whose values are new input inside a rebuild of a

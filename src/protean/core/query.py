@@ -265,9 +265,9 @@ class BaseQuery(
         that the nested class overrides runs in create mode only. ``data`` and
         the dicts inside it stay unchanged.
 
-        Rebuild mode keeps every stored value, ``init=False`` fields included.
-        It calls no ``auto`` generator and fills no time field, so it raises when
-        the identifier, a time field or a required ``auto`` field is absent. Any
+        Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
+        generator and fills no time field, so it raises when the identifier, a
+        time field or a required ``auto`` field is absent. Any
         other absent field takes its default or the value of its factory.
 
         Args:

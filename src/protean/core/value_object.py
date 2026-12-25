@@ -585,9 +585,8 @@ class BaseValueObject(
         that the nested class overrides runs in create mode only. ``data`` and
         the dicts inside it stay unchanged.
 
-        Rebuild mode keeps every stored value, ``init=False`` fields included.
-        It fills no time field, so it raises when one is absent. Any other absent
-        field takes its default or the value of its factory.
+        Rebuild mode also takes ``init=False`` fields. It fills no time field, so
+        it raises when one is absent. Any other absent field takes its default or the value of its factory.
 
         Args:
             data: The field values, keyed by field name.

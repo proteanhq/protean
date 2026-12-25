@@ -789,8 +789,8 @@ lists the two field checks that this load skips.
 Stored data can break a check after you tighten a rule, or after a script writes
 to the database directly. Correct the stored rows with a data migration.
 
-A database load keeps the stored identifier, times, `init=False` values and version. It
-runs no `pre` invariant.
+A database load takes the identifier, times, `init=False` values and version from
+the stored record. It runs no `pre` invariant.
 
 To copy an aggregate, pass its `to_dict()` to `from_dict` with `rebuild=True`:
 

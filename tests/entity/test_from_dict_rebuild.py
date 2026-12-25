@@ -25,7 +25,16 @@ from protean import (
 )
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Custom, HasMany, Identifier, auto, field, timestamp
+from protean.fields import (
+    Auto,
+    Custom,
+    HasMany,
+    Identifier,
+    String,
+    auto,
+    field,
+    timestamp,
+)
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import rebuilding
 from protean.testing import given
@@ -430,6 +439,29 @@ class TestRoundTrip:
         assert [(item.id, item.checked) for item in rebuilt.items] == [
             (order.items[0].id, True)
         ]
+
+    def test_a_child_gets_its_parent_link_from_the_aggregate_only(self):
+        order = _order()
+        assert order.items[0].order_id == order.id
+
+        rebuilt = Order.from_dict(order.to_dict(), rebuild=True)
+        alone = LineItem.from_dict(order.items[0].to_dict(), rebuild=True)
+
+        assert rebuilt.items[0].order_id == order.id
+        assert alone.order_id is None
+
+    def test_a_sanitizing_field_sanitizes_stored_text(self, test_domain):
+        class Note(Aggregate):
+            text = String(sanitize=True)
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        note = Note.from_dict({"id": "n-1", "text": "a < b"}, rebuild=True)
+        again = Note.from_dict(note.to_dict(), rebuild=True)
+
+        assert note.text == "a &lt; b"
+        assert again.text == "a &lt; b"
 
     def test_value_objects_in_a_list_and_a_dict_keep_their_init_false_values(self):
         data = {
