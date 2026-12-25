@@ -77,6 +77,17 @@ class Scope:
             functions = functions[: functions.index(within) + inclusive]
         return any(name in self._bound_in(f) for f in functions)
 
+    def local_import(self, name: str, node: ast.AST) -> str | None:
+        """Return the dotted path that an import in a function around ``node`` binds to ``name``.
+
+        Only the innermost function that binds ``name`` counts. A relative import
+        gives ``None``, as does a name that no import binds.
+        """
+        functions = self.enclosing_functions(node)
+        binding = [f for f in functions if name in self._bound_in(f)][:1]
+        paths = (_imported_paths(s) for f in binding for s in _walk_scope(f))
+        return next((found[name] for found in paths if name in found), None)
+
     def _bound_in(self, function: ast.AST) -> set[str]:
         if function not in self._bindings:
             names = self._parameters(function)
@@ -330,6 +341,21 @@ def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
     if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) and node is not function:
         return {node.name}
     return set()
+
+
+def _imported_paths(node: ast.AST) -> dict[str, str]:
+    """Return each name that an absolute import binds, with the dotted path it names."""
+    if isinstance(node, ast.Import):
+        # ``import a.b`` binds ``a``, and ``import a.b as c`` binds ``c`` to ``a.b``.
+        return {
+            a.asname or a.name.split(".")[0]: a.name
+            if a.asname
+            else a.name.split(".")[0]
+            for a in node.names
+        }
+    if isinstance(node, ast.ImportFrom) and not node.level:
+        return {a.asname or a.name: f"{node.module}.{a.name}" for a in node.names}
+    return {}
 
 
 def _walk_scope(node: ast.AST, *, statements: bool = True) -> Iterator[ast.AST]:

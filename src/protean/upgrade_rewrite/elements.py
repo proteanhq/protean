@@ -108,8 +108,13 @@ class Elements:
             parent = self.scope.find_class(base.id, cls)
             if parent is not None:
                 return self.kind(parent, seen)
-        short = self.bases.short(base)
-        # An import inside a function leaves the old name in ``short``.
+        parts = dotted(base)
+        if parts and self.scope.is_local(parts[0], cls):
+            origin = self.scope.local_import(parts[0], cls)
+            path = [*(origin or "").split("."), *parts[1:]]
+            short = path[-1] if path[0] == "protean" else None
+        else:
+            short = self.bases.short(base)
         short = BASE_NAMES.get(short or "", short)
         return short if short in KINDS.values() else None
 
@@ -172,7 +177,9 @@ class Elements:
         self, expression: ast.expr, at: ast.AST
     ) -> tuple[Elements, ast.ClassDef] | None:
         """Return the class that ``expression`` or a dotted path names, with the elements of its module."""
+        by_text = False
         if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
+            by_text = True
             parts = expression.value.split(".")
             if len(parts) > 1:
                 return self._class_in(".".join(parts[:-1]), 0, parts[-1])
@@ -182,6 +189,10 @@ class Elements:
             cls = self.scope.find_class(parts[0], at)
             if cls is not None:
                 return self, cls
+        # Text names a registered class, which a local binding cannot shadow.
+        if parts and not by_text and self.scope.is_local(parts[0], at):
+            return None
+        if len(parts) == 1:
             imported = self.scope.imported.get(parts[0])
             return self._class_in(*imported) if imported is not None else None
         module, level = self.scope.module_of(parts[0]) if parts else (None, 0)

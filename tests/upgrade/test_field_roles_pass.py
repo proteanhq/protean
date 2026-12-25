@@ -863,6 +863,68 @@ class TestNames:
         assert result.left(name)
         assert f"already binds `{function}`" in result.fix(name)
 
+    @pytest.mark.parametrize(
+        "name, function",
+        [
+            ("AutoArgument.key", "auto"),
+            ("TimeArgument.seen_at", "timestamp"),
+            ("AliasArgument.key", "make_field"),
+            ("OuterArgument.key", "auto"),
+        ],
+    )
+    def test_name_that_a_function_binds_leaves_the_call(self, tmp_path, name, function):
+        result = run(tmp_path, "function_names.py", config=UUID)
+        assert result.left(name)
+        assert f"already binds `{function}`" in result.fix(name)
+
+    def test_builtin_that_a_function_binds_leaves_the_call(self, tmp_path):
+        result = run(tmp_path, "function_names.py", config=UUID)
+        assert result.left("BuiltinArgument.name")
+        assert "rebinds `str`" in result.fix("BuiltinArgument.name")
+
+    def test_type_module_that_a_function_binds(self, tmp_path):
+        result = run(tmp_path, "function_names.py", config=UUID)
+        assert result.line("ModuleArgument.key") == "key: UUID = auto(identifier=True)"
+        assert "from uuid import UUID\n" in result.text
+
+    @pytest.mark.parametrize(
+        "name", ["BaseArgument.key", "DottedBaseArgument.key", "VendorImport.key"]
+    )
+    def test_base_that_a_function_binds_states_no_kind(self, tmp_path, name):
+        result = run(tmp_path, "function_bases.py", config=STRING)
+        assert result.left(name)
+        assert "does not state the element kind" in result.fix(name)
+
+    @pytest.mark.parametrize(
+        "name",
+        ["LocalImport.key", "LocalAlias.key", "LocalModule.key", "Unshadowed.key"],
+    )
+    def test_protean_base_inside_a_function(self, tmp_path, name):
+        result = run(tmp_path, "function_bases.py", config=STRING)
+        assert_rewrites(
+            result, {name: ("key: str = field(identifier=True)", {NO_LONGER})}
+        )
+
+    @pytest.mark.parametrize(
+        "name, codes",
+        [
+            ("ShadowedParent.seen_at", set()),
+            ("NamedParent.seen_at", {FROM_EVENTS}),
+            ("Direct.seen_at", {FROM_EVENTS}),
+        ],
+    )
+    def test_parent_that_a_function_binds(self, tmp_path, name, codes):
+        result = run(tmp_path, "function_parents.py", "sourced.py", config=STRING)
+        assert_rewrites(
+            result,
+            {
+                name: (
+                    'seen_at: datetime.datetime = timestamp(on="create")',
+                    codes,
+                )
+            },
+        )
+
     def test_enum_star_import_binds_auto(self, tmp_path):
         result = run(tmp_path, "enum_star.py")
         assert result.left("Order.order_id")

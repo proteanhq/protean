@@ -207,10 +207,11 @@ unchanged and explains the manual fix in these cases:
   value the pass cannot read. Add `field(max_length=..., unique=True)` after
   choosing the length. The same rule covers an `Auto` without `identifier=True`
   on a `string` domain, which takes `auto(max_length=..., unique=True)`.
-- Another class-body or module-level binding already owns the name the new
-  statement would need for `field()`, `auto()` or `timestamp()`.
-- The class or module rebinds a builtin name that the new statement needs, such
-  as `str` or `list`.
+- Another binding in the class body, a function around the class or the module
+  already owns the name the new statement would need for `field()`, `auto()` or
+  `timestamp()`.
+- The class, a function around it or the module rebinds a builtin name that the
+  new statement needs, such as `str` or `list`.
 
 ## Identifiers and time roles
 

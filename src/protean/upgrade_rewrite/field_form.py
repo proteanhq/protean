@@ -33,6 +33,7 @@ from protean.upgrade_rewrite.field_types import (
     EnumResolver,
     TypeNames,
     class_binds,
+    shadows,
 )
 from protean.upgrade_rewrite.findings import OldForm, old_form
 from protean.upgrade_rewrite.forms import collect
@@ -253,7 +254,7 @@ class _Rewriter:
     def _bind(self, function: str, cls: ast.ClassDef) -> bool:
         """Ask for the import of ``function``, or return ``False`` when its name is taken."""
         binding = self.bindings[function]
-        if binding is None or class_binds(cls, binding[0]):
+        if binding is None or shadows(self.module, cls, binding[0]):
             return False
         if binding[1]:
             self.needed.add(function)
@@ -869,7 +870,7 @@ class _Statement:
         shadowed = self._shadowed_builtin(text)
         if shadowed is not None:
             return self._leave(
-                f"Left unchanged: this class or module rebinds `{shadowed}`, which the new field statement needs as the builtin. Rename that binding, then write this field statement by hand."
+                f"Left unchanged: this class, a function around it or the module rebinds `{shadowed}`, which the new field statement needs as the builtin. Rename that binding, then write this field statement by hand."
             )
         self.result.text = text
         self.result.behaviours = self._behaviours()
@@ -884,7 +885,7 @@ class _Statement:
             yield "identifier=True"
 
     def _shadowed_builtin(self, text: str) -> str | None:
-        """Return a builtin name that ``text`` loads and the class or module rebinds."""
+        """Return a builtin name that ``text`` loads and the class, a function around it or the module rebinds."""
         scope = self.module.scope
         assert self.site.cls is not None
         shadowed = {
@@ -897,7 +898,7 @@ class _Statement:
                 node.id in scope.imported
                 or node.id in scope.modules
                 or node.id in scope.module_names
-                or class_binds(self.site.cls, node.id)
+                or shadows(self.module, self.site.cls, node.id)
             )
         }
         return min(shadowed) if shadowed else None
@@ -1357,7 +1358,7 @@ def _other_field_reason(kind: str) -> str:
 
 
 def _function_clash_reason(function: str, names: dict[str, str]) -> str:
-    return f"Left unchanged: this class or module already binds `{names[function]}` to another function. Rename that binding, import `protean.fields.{function}` under a free name, then write this field statement by hand."
+    return f"Left unchanged: this class, a function around it or the module already binds `{names[function]}` to another function. Rename that binding, import `protean.fields.{function}` under a free name, then write this field statement by hand."
 
 
 def _not_a_time_reason(kind: str) -> str:

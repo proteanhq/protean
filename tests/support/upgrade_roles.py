@@ -35,9 +35,9 @@ def project(tmp_path: Path, *modules: str, config: str | None = None) -> Path:
 
 
 def fields(path: Path) -> dict[str, ast.stmt]:
-    """Return each statement that binds a field, by ``Class.field``."""
+    """Return each statement that binds a field, by ``Class.field``, the outermost class first."""
     found = {}
-    for cls in ast.parse(path.read_text()).body:
+    for cls in ast.walk(ast.parse(path.read_text())):
         if not isinstance(cls, ast.ClassDef):
             continue
         for statement in cls.body:
@@ -48,7 +48,7 @@ def fields(path: Path) -> dict[str, ast.stmt]:
             else:
                 continue
             assert isinstance(target, ast.Name)
-            found[f"{cls.name}.{target.id}"] = statement
+            found.setdefault(f"{cls.name}.{target.id}", statement)
     return found
 
 
@@ -89,7 +89,7 @@ class Outcome:
 
     def _original(self, name: str) -> ast.stmt:
         cls_name, field_name = name.split(".")
-        for cls in ast.parse(self.before).body:
+        for cls in ast.walk(ast.parse(self.before)):
             if isinstance(cls, ast.ClassDef) and cls.name == cls_name:
                 for statement in cls.body:
                     if (
