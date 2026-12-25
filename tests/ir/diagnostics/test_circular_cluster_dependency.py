@@ -3,7 +3,7 @@ from typing import Annotated
 import pytest
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import Reference, auto, field
+from protean.fields import Auto, Identifier, Reference, auto, field
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -458,6 +458,16 @@ class ShipmentWithPlainAlias(Aggregate):
     order_id: PlainOrderId
 
 
+class OrderKeyedByAutoFunction(Aggregate):
+    order_id: OrderId = Auto(identifier=True)
+    shipment_id: ShipmentId | None = None
+
+
+class OrderKeyedByIdentifierFunction(Aggregate):
+    order_id: OrderId = Identifier(identifier=True)
+    shipment_id: ShipmentId | None = None
+
+
 class Route(ValueObject):
     shipment_id: ShipmentId
     detour: "Route | None" = None
@@ -570,6 +580,11 @@ class TestSharedIdentityTypes:
             pytest.param(
                 [OrderWithRoute, Route, ShipmentWithCarrier, Carrier],
                 id="self-holding-value-object",
+            ),
+            pytest.param([OrderKeyedByAutoFunction, Shipment], id="auto-function-key"),
+            pytest.param(
+                [OrderKeyedByIdentifierFunction, Shipment],
+                id="identifier-function-key",
             ),
         ],
     )

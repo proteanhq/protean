@@ -3465,8 +3465,8 @@ class IRBuilder:
     def _diagnose_circular_cluster_dependencies(self, ir: dict[str, Any]) -> None:
         """Report CIRCULAR_CLUSTER_DEPENDENCY for each cluster on a dependency cycle.
 
-        An edge is a ``reference`` field, or a field of a shared identity type,
-        that targets another cluster's aggregate root. A cycle follows the edges
+        An edge is a ``reference`` field, or a non-identifier field of a shared
+        identity type, that targets another cluster's aggregate root. A cycle follows the edges
         in their direction. The rule ignores a link inside one cluster,
         including a child entity's back-pointer to its root. Each cluster on a
         cycle is reported once, even when it is on more than one cycle. The
@@ -3512,10 +3512,12 @@ class IRBuilder:
         shared_types: dict[str, Any],
         value_objects: dict[str, Any],
     ) -> set[str]:
-        """Return the aggregates a cluster's fields target, its own included.
+        """Return the targets of a cluster's ``reference`` and shared-type fields.
 
-        An identifier field targets none, because two aggregates can share one
-        identity type as their key.
+        The set can hold the cluster's own aggregate, and entities that a
+        ``reference`` field targets. An identifier field of a shared type adds
+        no target, because two aggregates can share one identity type as their
+        key.
         """
         targets: set[str] = set()
         for field in IRBuilder._cluster_fields(cluster, value_objects):
