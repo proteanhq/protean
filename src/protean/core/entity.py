@@ -939,9 +939,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 ``init=False`` field, or a value fails a check. One error holds
                 every failed key, field check and nested value object
                 invariant of the whole tree. The invariants of an aggregate
-                and its entities run only when all of those pass. A
-                ``HasMany`` or ``HasOne`` rule of the aggregate, such as
-                ``required``, runs with them, and the error holds both failures.
+                and its entities run only when all of those pass. The
+                ``min_length``, ``max_length`` and ``validators`` rules of the
+                aggregate's child entity fields run with them, and the error
+                holds both failures. An omitted required child entity field is
+                reported with failed field checks too.
         """
         return build_from_dict(cls, data)
 

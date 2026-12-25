@@ -123,10 +123,11 @@ ValidationError: {
 A nested value object runs its `post` invariants when `from_dict` builds it, so
 the one error also holds their failures. When the input has no failed key,
 nested build or field check, an outer aggregate runs its `post` invariants and
-those of its nested entities. The rules of the aggregate's own `HasMany` and
-`HasOne` fields, such as `required`, run with them, and one error holds both
-failures. An outer entity runs no invariants. A nested entity's invariant error
-keeps the key that the invariant raises.
+those of its nested entities. The `min_length`, `max_length` and `validators`
+rules of the aggregate's own child entity fields run with them, and one error
+holds both failures. An omitted required child entity field is reported with
+failed field checks too. An outer entity runs no invariants. A nested entity's
+invariant error keeps the key that the invariant raises.
 
 ### Refused input
 
