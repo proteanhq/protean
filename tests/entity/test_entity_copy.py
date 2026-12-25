@@ -16,7 +16,15 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Boolean, HasMany, Identifier, Integer, List, String
+from protean.fields import (
+    Boolean,
+    HasMany,
+    HasOne,
+    Identifier,
+    Integer,
+    List,
+    String,
+)
 
 
 class OrderPacked(BaseEvent):
@@ -88,10 +96,15 @@ class Label(Entity):
     text = String(max_length=10)
 
 
+class Seal(Entity):
+    number = String(max_length=10)
+
+
 class Box(Entity):
     low = Integer()
     high = Integer()
     labels = HasMany(Label)
+    seal = HasOne(Seal)
 
     @invariant.post
     def low_is_at_most_high(self):
@@ -127,6 +140,7 @@ def register_elements(test_domain):
     test_domain.register(Parcel, event_sourced=True)
     test_domain.register(Box, part_of=Parcel)
     test_domain.register(Label, part_of=Box)
+    test_domain.register(Seal, part_of=Box)
     test_domain.register(ParcelOpened, part_of=Parcel)
     test_domain.register(BoxChanged, part_of=Parcel)
     test_domain.init(traverse=False)
@@ -522,6 +536,40 @@ class TestEventSourcedChild:
         assert label._owner is other.boxes[0]
         assert copy_._root is None
 
+    def test_an_apply_method_cannot_take_the_has_one_child_of_a_copy(
+        self, parcel, shallow_copy
+    ):
+        other = self._open_parcel()
+        self._change_box(
+            other, lambda parcel: setattr(parcel.boxes[0], "seal", Seal(number="1"))
+        )
+        seal = other.boxes[0].seal
+        copy_ = shallow_copy(other.boxes[0])
+        # The labels would be refused first.
+        copy_.state_.fields_cache["labels"] = []
+
+        with pytest.raises(
+            IncorrectUsageError, match="This `Seal` belongs to an `Parcel`"
+        ):
+            self._change_box(parcel, lambda parcel: parcel.add_boxes(copy_))
+
+        assert seal._root is other
+
+    def test_an_apply_method_adds_a_copy_with_an_empty_has_one(
+        self, parcel, shallow_copy
+    ):
+        def replace_box(parcel):
+            box = parcel.boxes[0]
+            assert box.seal is None
+            copy_ = shallow_copy(box)
+            parcel.remove_boxes(box)
+            parcel.add_boxes(copy_)
+
+        self._change_box(parcel, replace_box)
+
+        assert parcel.boxes[0].seal is None
+        assert parcel.boxes[0]._root is parcel
+
     def test_an_apply_method_adds_a_copy_from_its_own_aggregate(
         self, parcel, shallow_copy
     ):
@@ -547,3 +595,36 @@ class TestEventSourcedChild:
 
         with pytest.raises(IncorrectUsageError, match="This `Label` belongs to"):
             self._change_box(parcel, share_label)
+
+
+class TestAddDuringConstruction:
+    def test_an_invariant_that_adds_a_child_in_the_constructor_skips_pre_invariants(
+        self, test_domain
+    ):
+        class Crate(Aggregate):
+            sealed = Boolean(default=False)
+            parts = HasMany("Bolt")
+
+            @invariant.pre
+            def no_change_once_sealed(self):
+                if self.sealed:
+                    raise ValidationError({"sealed": ["must not change once sealed"]})
+
+            @invariant.post
+            def has_a_part(self):
+                if not self.parts:
+                    self.add_parts(Bolt(code="spare"))
+
+        class Bolt(Entity):
+            code = String(max_length=10)
+
+        test_domain.register(Crate)
+        test_domain.register(Bolt, part_of=Crate)
+        test_domain.init(traverse=False)
+
+        crate = Crate(sealed=True)
+
+        assert [part.code for part in crate.parts] == ["spare"]
+        with pytest.raises(ValidationError) as exc:
+            crate.add_parts(Bolt(code="extra"))
+        assert exc.value.messages == {"sealed": ["must not change once sealed"]}

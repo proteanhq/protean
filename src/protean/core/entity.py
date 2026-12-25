@@ -2122,8 +2122,6 @@ def _write_copy_update(copied: BaseEntity, update: Mapping[str, Any]) -> None:
     allows_extra = copied.model_config.get("extra") == "allow"
     for name, value in update.items():
         if allows_extra and name not in type(copied).model_fields:
-            if copied.__pydantic_extra__ is None:
-                object.__setattr__(copied, "__pydantic_extra__", {})
             cast(dict[str, Any], copied.__pydantic_extra__)[name] = value
         else:
             copied.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
