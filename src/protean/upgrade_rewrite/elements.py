@@ -160,7 +160,7 @@ class Elements:
         return self.scope.source.path.resolve(), cls.name
 
     def called_kind(self, cls: ast.ClassDef) -> str | None:
-        """Return the element kind that a call in another module gives ``cls``."""
+        """Return the element kind that a decorator or a call in any module gives ``cls``."""
         kinds = (form.kind for form in self._declarations(cls))
         return next((kind for kind in kinds if kind is not None), None)
 

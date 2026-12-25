@@ -558,7 +558,7 @@ def _kept_names(ref: ClassRef, deleted: set[ast.stmt]) -> set[str | None]:
 
 
 def _child_annotation(annotation: ast.expr) -> ast.expr | None:
-    """Return the class that ``list[X]``, ``X`` or ``X | None`` names, quoted or not."""
+    """Return the class that an annotation of a child field names, such as ``list[X]`` or ``X | None``."""
     if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
         return _quoted_annotation(annotation.value)
     if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):

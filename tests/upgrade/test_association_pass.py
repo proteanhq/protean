@@ -2,12 +2,13 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from textwrap import dedent
+from textwrap import indent
 
 import pytest
 
@@ -17,24 +18,7 @@ TREES = Path(__file__).parents[1] / "support" / "upgrade_trees"
 OLD = TREES / "associations_old"
 EXPECTED = TREES / "associations_expected"
 SCRIPTS = TREES / "scripts"
-
-HEADER = """\
-import enum
-import os
-
-from protean import Domain, Index
-from protean.fields import (
-    Auto, DateTime, Dict, HasMany, HasOne, Identifier, Integer, List, Reference,
-    String, Text, ValueObject,
-)
-
-d = Domain()
-
-@d.value_object
-class Address:
-    street = String(max_length=50)
-
-"""
+CASES = TREES / "association_cases"
 
 
 @dataclass
@@ -115,12 +99,29 @@ def _run(
     )
 
 
-def _shop(tmp_path: Path, body: str, config: str | None = STRING) -> Result:
-    return _run(tmp_path, {"shop.py": HEADER + dedent(body)}, config)
+def _case(name: str, **slots: str) -> str:
+    """Return a case module with each ``slot = "<name>"`` line replaced by its statements.
+
+    An empty text removes the line.
+    """
+    text = (CASES / name).read_text()
+    for slot, statements in slots.items():
+        found = re.findall(rf'^( *)slot = "{slot}"\n', text, re.MULTILINE)
+        assert len(found) == 1, (name, slot)
+        filled = indent(f"{statements}\n", found[0]) if statements else ""
+        text = text.replace(f'{found[0]}slot = "{slot}"\n', filled)
+    assert "slot = " not in text, name
+    return text
+
+
+def _shop(
+    tmp_path: Path, name: str, config: str | None = STRING, **slots: str
+) -> Result:
+    return _run(tmp_path, {"shop.py": _case(name, **slots)}, config)
 
 
 def _python(script: str, *args: object) -> str:
-    """Run a support script in a fresh process and return the last line it prints."""
+    """Run a support script in a fresh process and return what it prints."""
     done = subprocess.run(
         [sys.executable, str(SCRIPTS / script), *(str(arg) for arg in args)],
         capture_output=True,
@@ -290,7 +291,7 @@ class TestValueObjects:
         ],
     )
     def test_the_value_object_is_named_in_the_annotation(self, tmp_path, old, new):
-        result = _shop(tmp_path, f"@d.aggregate\nclass Order:\n    {old}\n")
+        result = _shop(tmp_path, "value_object.py", field=old)
 
         assert result.exit_code == 0, result.output
         assert result.has(new), result.after["shop.py"]
@@ -317,7 +318,7 @@ class TestValueObjects:
     def test_a_required_collection_refuses_an_empty_value(
         self, tmp_path, old, new, refused
     ):
-        result = _shop(tmp_path, f"@d.aggregate\nclass Order:\n    {old}\n")
+        result = _shop(tmp_path, "value_object.py", field=old)
 
         assert result.has(new)
         found = result.at(old)
@@ -350,25 +351,7 @@ class TestValueObjects:
         ],
     )
     def test_a_field_with_no_new_form_is_left(self, tmp_path, old, reason):
-        result = _shop(
-            tmp_path,
-            f"""
-            class Plain:
-                pass
-
-            @d.aggregate
-            class Customer:
-                name = String()
-
-            @d.entity(part_of=Customer)
-            class Line:
-                name = String()
-
-            @d.aggregate
-            class Order:
-                {old}
-            """,
-        )
+        result = _shop(tmp_path, "value_object_left.py", field=old)
 
         assert result.exit_code == 1
         assert reason in result.left(old)
@@ -376,18 +359,30 @@ class TestValueObjects:
     def test_the_alias_covers_only_the_call_that_stays(self, tmp_path):
         result = _shop(
             tmp_path,
-            """
-            @d.aggregate
-            class Order:
-                kept = ValueObject(Missing)
-                home = ValueObject(Address)
-            """,
+            "value_object.py",
+            field="kept = ValueObject(Missing)\nhome = ValueObject(Address)",
         )
 
         text = result.after["shop.py"]
         assert result.has("kept = ValueObjectField(Missing)")
         assert result.has("home: Address | None = None")
         assert "ValueObject as ValueObjectField" in text
+
+    def test_an_import_with_no_use_goes_when_the_base_takes_its_name(self, tmp_path):
+        result = _shop(tmp_path, "value_object_unused.py", use="")
+
+        text = result.after["shop.py"]
+        assert "class Address(ValueObject):" in text
+        assert "protean.fields" not in text
+        _imports(tmp_path, text)
+
+    def test_a_use_that_is_no_call_takes_the_alias(self, tmp_path):
+        result = _shop(tmp_path, "value_object_unused.py", use="KIND = ValueObject")
+
+        text = result.after["shop.py"]
+        assert result.has("KIND = ValueObjectField")
+        assert result.has("from protean.fields import ValueObject as ValueObjectField")
+        _imports(tmp_path, text)
 
     @pytest.mark.parametrize(
         ("imported", "call"),
@@ -401,22 +396,13 @@ class TestValueObjects:
         ],
     )
     def test_each_import_style_is_read(self, tmp_path, imported, call):
-        module = dedent(f"""\
-            {imported}
-            from protean import Domain
-
-            d = Domain()
-
-            @d.value_object
-            class Address:
-                street: str
-
-            @d.aggregate
-            class Order:
-                home = {call}(Address)
-            """)
-
-        result = _run(tmp_path, {"shop.py": module})
+        result = _shop(
+            tmp_path,
+            "value_object_import.py",
+            None,
+            imported=imported,
+            home=f"home = {call}(Address)",
+        )
 
         assert result.exit_code == 0, result.output
         assert result.has("home: Address | None = None")
@@ -425,16 +411,7 @@ class TestValueObjects:
         _imports(tmp_path, result.after["shop.py"])
 
 
-PAIR = """
-@d.aggregate
-class Order:
-    items = {many}
-
-@d.entity(part_of=Order)
-class Item:
-    sku = String(max_length=5)
-    {link}
-"""
+ITEMS = 'items = HasMany("Item")'
 
 
 class TestAssociations:
@@ -463,18 +440,7 @@ class TestAssociations:
         ],
     )
     def test_the_child_is_named_in_the_annotation(self, tmp_path, old, new):
-        result = _shop(
-            tmp_path,
-            f"""
-            @d.entity(part_of="Order")
-            class Item:
-                sku = String(max_length=5)
-
-            @d.aggregate
-            class Order:
-                {old}
-            """,
-        )
+        result = _shop(tmp_path, "child_first.py", field=old)
 
         assert result.exit_code == 0, result.output
         assert result.has(new), result.after["shop.py"]
@@ -504,24 +470,7 @@ class TestAssociations:
         ],
     )
     def test_an_association_with_no_new_form_is_left(self, tmp_path, old, reason):
-        result = _shop(
-            tmp_path,
-            f"""
-            NAME = os.environ.get("LINK", "order_id")
-
-            @d.aggregate
-            class Customer:
-                name = String()
-
-            @d.entity(part_of="Order")
-            class Item:
-                sku = String(max_length=5)
-
-            @d.aggregate
-            class Order:
-                {old}
-            """,
-        )
+        result = _shop(tmp_path, "association_left.py", field=old)
 
         assert result.exit_code == 1
         if reason:
@@ -530,7 +479,10 @@ class TestAssociations:
 
     def test_a_count_limit_on_a_list_is_kept(self, tmp_path):
         result = _shop(
-            tmp_path, PAIR.format(many='HasMany("Item", max_length=3)', link="")
+            tmp_path,
+            "pair.py",
+            items='items = HasMany("Item", max_length=3)',
+            link="",
         )
 
         assert result.has(
@@ -538,19 +490,7 @@ class TestAssociations:
         )
 
     def test_referenced_as_on_the_identifier_names_the_link(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            @d.aggregate
-            class HTTPRoute:
-                key = String(identifier=True, max_length=5, referenced_as="code")
-                hops = HasMany("Hop")
-
-            @d.entity(part_of=HTTPRoute)
-            class Hop:
-                http_route = Reference(HTTPRoute)
-            """,
-        )
+        result = _shop(tmp_path, "identifier_renamed.py")
 
         assert result.has(
             'hops: list["Hop"] = field(via="http_route_code", default_factory=list)'
@@ -561,70 +501,25 @@ class TestAssociations:
         )
 
     def test_an_inherited_identifier_names_the_link(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            @d.aggregate(abstract=True)
-            class Coded:
-                code = String(identifier=True, max_length=5)
-
-            @d.aggregate
-            class Book(Coded):
-                notes = HasMany("Note")
-
-            @d.entity(part_of=Book)
-            class Note:
-                text = String(max_length=5)
-            """,
-        )
+        result = _shop(tmp_path, "identifier_inherited.py")
 
         assert result.has(
             'notes: list["Note"] = field(via="book_code", default_factory=list)'
         )
 
     def test_two_links_with_other_names_are_left_on_both_sides(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            @d.aggregate
-            class Book:
-                isbn = String(identifier=True, max_length=13)
-                comments = HasMany("Comment")
+        result = _shop(tmp_path, "links_mismatched.py")
 
-            @d.entity(part_of=Book)
-            class Comment:
-                book = Reference(Book, referenced_as="isbn")
-
-            @d.aggregate
-            class Order:
-                items = HasMany("OrderItem", via="owner_id")
-
-            @d.entity(part_of=Order)
-            class OrderItem:
-                owner = Reference(Order)
-            """,
-        )
-
-        assert "shop.py:24, which the command" in result.left("comments = ")
+        lines = result.before["shop.py"].splitlines()
+        number = next(n for n, text in enumerate(lines, 1) if "book = " in text)
+        assert f"shop.py:{number}, which the command" in result.left("comments = ")
         reason = result.left("book = ")
         assert "stores the link under `isbn`, and `Book` reads `book_isbn`" in reason
         assert "changes together with `OrderItem.owner`" in result.left("items = ")
         assert "names the parent object `order`" in result.left("owner = ")
 
     def test_a_link_field_is_deleted_and_reported(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            @d.aggregate
-            class Author:
-                posts = HasMany("BlogPost", via="author_uuid")
-
-            @d.entity(part_of=Author)
-            class BlogPost:
-                author_uuid = String()
-                title = String(max_length=5)
-            """,
-        )
+        result = _shop(tmp_path, "link_field.py")
 
         found = result.at("author_uuid = ")
         assert set(found) == {"OLD_FIELD_FUNCTION"}
@@ -637,8 +532,7 @@ class TestAssociations:
 
     def test_a_plain_annotated_link_is_deleted_too(self, tmp_path):
         result = _shop(
-            tmp_path,
-            PAIR.format(many='HasMany("Item")', link="order_id: str | None = None"),
+            tmp_path, "pair.py", items=ITEMS, link="order_id: str | None = None"
         )
 
         assert set(result.at("order_id: ")) == {"OLD_FIELD_FUNCTION"}
@@ -661,7 +555,7 @@ class TestAssociations:
         ],
     )
     def test_a_link_that_must_stay_keeps_the_parent_field(self, tmp_path, link, reason):
-        result = _shop(tmp_path, PAIR.format(many='HasMany("Item")', link=link))
+        result = _shop(tmp_path, "pair.py", items=ITEMS, link=link)
 
         assert result.exit_code == 1
         assert result.left("items = ")
@@ -682,7 +576,7 @@ class TestAssociations:
     def test_a_child_that_uses_a_link_name_keeps_the_parent_field(
         self, tmp_path, clash
     ):
-        result = _shop(tmp_path, PAIR.format(many='HasMany("Item")', link=clash))
+        result = _shop(tmp_path, "pair.py", items=ITEMS, link=clash)
 
         assert "already has that name" in result.left("items = ")
 
@@ -692,9 +586,9 @@ class TestAssociations:
     def test_a_parent_field_that_stays_keeps_the_link(self, tmp_path, many):
         result = _shop(
             tmp_path,
-            PAIR.format(
-                many=many, link='order = Reference(Order, referenced_as="a__b")'
-            ),
+            "pair.py",
+            items=f"items = {many}",
+            link='order = Reference(Order, referenced_as="a__b")',
         )
 
         result.left("items = ")
@@ -710,43 +604,13 @@ class TestAssociations:
     def test_a_link_in_a_base_of_the_child_is_left_on_both_sides(
         self, tmp_path, name, reason
     ):
-        result = _shop(
-            tmp_path,
-            f"""
-            @d.aggregate
-            class Order:
-                items = HasMany("Item")
-
-            class Linked:
-                {name} = Reference(Order)
-
-            @d.entity(part_of=Order)
-            class Item(Linked):
-                sku = String(max_length=5)
-            """,
-        )
+        result = _shop(tmp_path, "link_in_base.py", link=f"{name} = Reference(Order)")
 
         assert reason in result.left("items = ")
         assert "`Item` is a child of `Order`" in result.left(f"{name} = ")
 
     def test_a_link_to_an_unsettled_identifier_is_left(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            @d.aggregate
-            class Order:
-                code = String(identifier=KEYED, max_length=5)
-                items = HasMany("Item", via="order_code")
-
-            @d.entity(part_of=Order)
-            class Item:
-                order = Reference(Order)
-
-            @d.aggregate
-            class Invoice:
-                about = Reference(Order)
-            """,
-        )
+        result = _shop(tmp_path, "identifier_unsettled.py")
 
         unsettled = "does not settle the identifier of `Order`"
         assert "changes together with `Item.order`" in result.left("items = ")
@@ -754,126 +618,38 @@ class TestAssociations:
         assert unsettled in result.left("about = ")
 
     def test_a_child_named_outside_an_element_adds_no_link(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            class Printer:
-                item: "Item"
-
-            @d.aggregate
-            class Order:
-                name: str
-
-            @d.entity(part_of=Order)
-            class Item:
-                printer_id = String(max_length=5)
-            """,
-        )
+        result = _shop(tmp_path, "printer.py")
 
         assert result.exit_code == 0, result.output
         assert result.has("printer_id: str | None = field(max_length=5, default=None)")
 
     def test_two_fields_that_read_one_link_are_left(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            @d.aggregate
-            class Order:
-                items = HasMany("Item")
-                extras = HasMany("Item")
-
-            @d.entity(part_of=Order)
-            class Item:
-                order = Reference(Order)
-            """,
-        )
+        result = _shop(tmp_path, "link_shared.py")
 
         assert "read the same link `order_id`" in result.left("items = ")
         assert "read the same link `order_id`" in result.left("extras = ")
         assert "changes together with" in result.left("order = ")
 
-    @pytest.mark.parametrize("options", ["", "(abstract=True)"])
-    def test_a_link_named_per_subclass_is_left(self, tmp_path, options):
-        result = _shop(
-            tmp_path,
-            f"""
-            @d.aggregate{options}
-            class Base:
-                code = String(identifier=True, max_length=5)
-                notes = HasMany("Note")
-
-            @d.aggregate
-            class Book(Base):
-                title = String(max_length=5)
-
-            @d.entity(part_of=Book)
-            class Note:
-                text = String(max_length=5)
-            """,
-        )
+    @pytest.mark.parametrize("case", ["base_extended.py", "base_abstract.py"])
+    def test_a_link_named_per_subclass_is_left(self, tmp_path, case):
+        result = _shop(tmp_path, case)
 
         assert "one `via` cannot keep them all" in result.left("notes = ")
 
     def test_an_identifier_from_an_unread_base_is_left(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            from warehouse import Stocked
-
-            @d.aggregate
-            class Order(Stocked):
-                items = HasMany("Item")
-
-            @d.entity(part_of=Order)
-            class Item:
-                sku = String(max_length=5)
-            """,
-        )
+        result = _shop(tmp_path, "identifier_unread.py")
 
         assert "does not settle the identifier of `Order`" in result.left("items = ")
 
     def test_one_child_of_two_parents(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            @d.aggregate
-            class Order:
-                fees = HasMany("Fee")
-                shipment = HasOne("Shipment")
-
-            @d.entity(part_of=Order)
-            class Shipment:
-                fees = HasMany("Fee")
-
-            @d.entity(part_of=Order)
-            class Fee:
-                order = Reference(Order)
-                shipment = Reference(Shipment)
-                name = String(max_length=5)
-            """,
-        )
+        result = _shop(tmp_path, "two_parents.py")
 
         assert result.exit_code == 0, result.output
         assert "Reference" not in result.after["shop.py"]
         _imports(tmp_path, result.after["shop.py"])
 
     def test_classes_inside_a_function(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            """
-            def build():
-                @d.entity(part_of="Order")
-                class Item:
-                    order = Reference("Order")
-                    sku = String(max_length=5)
-
-                @d.aggregate
-                class Order:
-                    items = HasMany(Item)
-
-                return Order
-            """,
-        )
+        result = _shop(tmp_path, "inside_function.py")
 
         assert result.has("items: list[Item] = field(default_factory=list)")
         assert "Reference" not in result.after["shop.py"]
@@ -888,27 +664,14 @@ class TestAssociations:
         ],
     )
     def test_each_import_style_is_read(self, tmp_path, imported, prefix):
-        module = dedent(f"""\
-            {imported}
-            from protean import Domain
-
-            d = Domain()
-
-            @d.aggregate
-            class Order:
-                items = {prefix}HasMany("Item")
-                note = {prefix}HasOne("Note")
-
-            @d.entity(part_of=Order)
-            class Item:
-                order = {prefix}Reference(Order)
-
-            @d.entity(part_of=Order)
-            class Note:
-                text: str
-            """)
-
-        result = _run(tmp_path, {"shop.py": module})
+        result = _shop(
+            tmp_path,
+            "association_import.py",
+            None,
+            imported=imported,
+            fields=f'items = {prefix}HasMany("Item")\nnote = {prefix}HasOne("Note")',
+            order=f"order = {prefix}Reference(Order)",
+        )
 
         assert result.exit_code == 0, result.output
         text = result.after["shop.py"]
@@ -918,9 +681,12 @@ class TestAssociations:
         _imports(tmp_path, text)
 
     def test_an_exported_function_keeps_its_import(self, tmp_path):
-        result = _shop(
+        result = _run(
             tmp_path,
-            '__all__ = ["HasMany"]\n' + PAIR.format(many='HasMany("Item")', link=""),
+            {
+                "shop.py": _case("pair.py", items=ITEMS, link="")
+                + '\n__all__ = ["HasMany"]\n'
+            },
         )
 
         assert result.has('items: list["Item"] = field(default_factory=list)')
@@ -928,28 +694,20 @@ class TestAssociations:
         assert result.after["shop.py"].count("HasMany") == 2
 
     def test_a_conditional_import_in_the_child_keeps_the_parent_field(self, tmp_path):
-        child = dedent("""\
-            from protean.fields import String
-            if True:
-                from protean.fields import Reference
-            from shop import Order, d
+        modules = _modules(CASES / "conditional")
 
-            @d.entity(part_of=Order)
-            class Item:
-                order = Reference(Order)
-            """)
-        parent = HEADER + PAIR.split("@d.entity")[0].format(many='HasMany("Item")')
-
-        result = _run(tmp_path, {"shop.py": parent, "items.py": child})
+        result = _run(tmp_path, modules)
 
         assert "conditional import" in result.left("order = ", "items.py")
         assert "changes together with `Item.order`" in result.left("items = ")
 
     def test_a_module_that_raises_on_import_is_rewritten(self, tmp_path):
-        result = _shop(
+        result = _run(
             tmp_path,
-            'raise RuntimeError("no import")\n'
-            + PAIR.format(many='HasMany("Item")', link=""),
+            {
+                "shop.py": 'raise RuntimeError("no import")\n'
+                + _case("pair.py", items=ITEMS, link="")
+            },
         )
 
         assert result.exit_code == 0
@@ -961,36 +719,28 @@ class TestDeletedLines:
         ("body", "rest"),
         [
             ("order = Reference(Order)", ["pass"]),
-            ("order = Reference(Order)  # Parent.\n    order_id = String()", ["pass"]),
+            ("order = Reference(Order)  # Parent.\norder_id = String()", ["pass"]),
             (
-                "order = Reference(Order)\n\n    sku: str\n    qty: int",
+                "order = Reference(Order)\n\nsku: str\nqty: int",
                 ["sku: str", "qty: int"],
             ),
             (
-                "sku: str\n\n    order = Reference(Order)\n    order_id = String()\n\n    qty: int",
+                "sku: str\n\norder = Reference(Order)\norder_id = String()\n\nqty: int",
                 ["sku: str", "", "qty: int"],
             ),
-            ('"""One line."""\n\n    order = Reference(Order)', ['"""One line."""']),
+            ('"""One line."""\n\norder = Reference(Order)', ['"""One line."""']),
             ("order = Reference(Order); sku: str", ["pass; sku: str"]),
         ],
     )
     def test_the_class_keeps_a_body(self, tmp_path, body, rest):
-        parent = PAIR.split("@d.entity")[0].format(many='HasMany("Item")')
-
-        result = _shop(
-            tmp_path, f"{parent}@d.entity(part_of=Order)\nclass Item:\n    {body}\n"
-        )
+        result = _shop(tmp_path, "child_body.py", body=body)
 
         lines = result.after["shop.py"].split("class Item(Entity, part_of=Order):\n")[1]
         assert [line.strip() for line in lines.splitlines()] == rest
 
 
-def _customer(identifier: str = "name = String(max_length=5)") -> str:
-    return f"\n@d.aggregate\nclass Customer:\n    {identifier}\n"
-
-
-def _order(line: str, options: str = "") -> str:
-    return f"\n@d.aggregate{options}\nclass Order:\n    {line}\n"
+NAMED = "name = String(max_length=5)"
+BUYER = "buyer = Reference(Customer)"
 
 
 class TestReferences:
@@ -1054,9 +804,7 @@ class TestReferences:
         self, tmp_path, config, identifier, new, held
     ):
         result = _shop(
-            tmp_path,
-            _customer(identifier) + _order("buyer = Reference(Customer)"),
-            config,
+            tmp_path, "reference.py", config, identifier=identifier, buyer=BUYER
         )
 
         assert result.has(new), result.after["shop.py"]
@@ -1083,9 +831,7 @@ class TestReferences:
         ],
     )
     def test_a_target_in_the_new_form_is_read(self, tmp_path, declared, new, held):
-        customer = f"import uuid\nfrom protean.fields import auto, field\n{_customer(declared)}"
-
-        result = _shop(tmp_path, customer + _order("buyer = Reference(Customer)"))
+        result = _shop(tmp_path, "reference_new_form.py", identifier=declared)
 
         assert result.has(new), result.after["shop.py"]
         holds = {code for code in result.at("buyer = ") if code.startswith("FIELD")}
@@ -1107,7 +853,7 @@ class TestReferences:
         ],
     )
     def test_the_options_of_a_reference(self, tmp_path, old, new):
-        result = _shop(tmp_path, _customer() + _order(old))
+        result = _shop(tmp_path, "reference.py", identifier=NAMED, buyer=old)
 
         assert result.exit_code == 0, result.output
         assert result.has(new), result.after["shop.py"]
@@ -1116,7 +862,7 @@ class TestReferences:
     def test_the_fix_names_the_new_argument_of_a_validator(self, tmp_path):
         old = "buyer = Reference(Customer, validators=[print])"
 
-        result = _shop(tmp_path, _customer() + _order(old))
+        result = _shop(tmp_path, "reference.py", identifier=NAMED, buyer=old)
 
         assert result.has(
             "buyer_id: str | None = field(validators=[print], default=None)"
@@ -1149,14 +895,22 @@ class TestReferences:
                 "needs a length",
             ),
             (
-                "buyer = Reference(Customer)\n    buyer_id = String()",
+                "buyer = Reference(Customer)\nbuyer_id = String()",
                 "",
                 "takes the name `buyer_id`",
             ),
         ],
     )
     def test_a_reference_with_no_new_form_is_left(self, tmp_path, old, options, reason):
-        result = _shop(tmp_path, _customer() + _order(old, options))
+        result = _run(
+            tmp_path,
+            {
+                "shop.py": _case("reference.py", identifier=NAMED, buyer=old).replace(
+                    "@d.aggregate\nclass Order", f"@d.aggregate{options}\nclass Order"
+                )
+            },
+            STRING,
+        )
 
         assert result.exit_code == 1
         assert reason in result.left("buyer = ")
@@ -1170,58 +924,36 @@ class TestReferences:
         ],
     )
     def test_an_unsettled_identifier_type_is_left(self, tmp_path, identifier):
-        prefix = "from protean.fields import field\n"
-
-        result = _shop(
-            tmp_path,
-            prefix + _customer(identifier) + _order("buyer = Reference(Customer)"),
-        )
+        result = _shop(tmp_path, "reference_new_form.py", identifier=identifier)
 
         reason = result.left("buyer = ")
         assert "does not settle the identifier type of `Customer`" in reason
 
     def test_unreadable_settings_leave_the_reference(self, tmp_path):
-        module = HEADER.replace("Domain()", "Domain(config=load())")
-        text = module + _customer() + _order("buyer = Reference(Customer)")
+        module = _case("reference.py", identifier=NAMED, buyer=BUYER)
+        text = module.replace("Domain()", "Domain(config=load())")
 
         result = _run(tmp_path, {"shop.py": text})
 
         assert "does not settle the identifier type" in result.left("buyer = ")
 
     def test_a_reference_to_a_parent_with_no_field_for_it_is_left(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            _order("name = String()")
-            + "\n@d.entity(part_of=Order)\nclass Item:\n    order = Reference(Order)\n",
-        )
+        result = _shop(tmp_path, "reference_unlisted.py")
 
         assert "no field of `Order` that holds `Item`" in result.left("order = ")
 
     def test_a_reference_to_an_entity_of_another_parent_is_left(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            _customer()
-            + "\n@d.entity(part_of=Customer)\nclass Card:\n    number = String()\n"
-            + _order("card = Reference(Card)"),
-        )
+        result = _shop(tmp_path, "reference_entity.py")
 
         assert "`Card` is a `Entity`" in result.left("card = ")
 
     def test_an_entity_with_no_known_parent_keeps_its_reference(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            _customer()
-            + '\n@d.entity(part_of="Gone")\nclass Item:\n    buyer = Reference(Customer)\n',
-        )
+        result = _shop(tmp_path, "reference_orphan.py")
 
         assert "cannot find the parent of `Item`" in result.left("buyer = ")
 
     def test_a_child_can_reference_another_aggregate(self, tmp_path):
-        result = _shop(
-            tmp_path,
-            _customer()
-            + PAIR.format(many='HasMany("Item")', link="buyer = Reference(Customer)"),
-        )
+        result = _shop(tmp_path, "pair_and_customer.py", items=ITEMS, link=BUYER)
 
         assert result.exit_code == 0, result.output
         assert result.has("buyer_id: str | None = None")
@@ -1229,66 +961,20 @@ class TestReferences:
 
 class TestNames:
     def test_a_class_name_that_the_module_binds_twice_is_left(self, tmp_path):
-        second = "@d.value_object\nclass Address:\n    city = String()\n"
-
-        result = _shop(tmp_path, second + _order("home = ValueObject(Address)"))
+        result = _shop(tmp_path, "value_object_twice.py")
 
         assert "cannot find one class for `Address`" in result.left("home = ")
 
-    ORDER = dedent("""\
-        from protean import Domain
-        from protean.fields import String
-
-        d = Domain()
-
-        @d.{element}
-        class Order:
-            {key} = String(identifier=True, max_length=5)
-        """)
-
     def test_the_import_decides_between_two_classes(self, tmp_path):
-        third = dedent("""\
-            from protean.fields import Reference
-            from first import Order, d
-
-            @d.aggregate
-            class Parcel:
-                buyer = Reference(Order)
-            """)
-        modules = {
-            "first.py": self.ORDER.format(element="aggregate", key="code"),
-            "second.py": self.ORDER.format(element="aggregate", key="number"),
-            "third.py": third,
-        }
-
-        result = _run(tmp_path, modules, STRING)
+        result = _run(tmp_path, _modules(CASES / "imported"), STRING)
 
         assert result.has("buyer_code: str | None = None", "third.py")
 
     @pytest.mark.parametrize("copies", [1, 2])
     def test_a_quoted_name_needs_one_class_in_the_folder(self, tmp_path, copies):
-        entity = dedent("""\
-            from protean.fields import String
-            from shop import d
-
-            @d.entity(part_of="Cart")
-            class Order:
-                name = String(max_length=5)
-            """)
-        cart = dedent("""\
-            from protean.fields import HasMany
-            from shop import d
-
-            @d.aggregate
-            class Cart:
-                orders = HasMany("Order")
-            """)
-        modules = {
-            "shop/__init__.py": "from protean import Domain\n\nd = Domain()\n",
-            "shop/cart.py": cart,
-        }
-        for number in range(copies):
-            modules[f"shop/order_{number}.py"] = entity
+        modules = _modules(CASES / "folder")
+        if copies == 2:
+            modules["shop/other_order.py"] = modules["shop/order.py"]
 
         result = _run(tmp_path, modules, STRING)
 
@@ -1303,12 +989,8 @@ class TestNames:
     def test_a_target_that_the_class_body_binds_is_left(self, tmp_path, name):
         result = _shop(
             tmp_path,
-            f"""
-            @d.aggregate
-            class Order:
-                Address = String()
-                home = ValueObject({name})
-            """,
+            "value_object.py",
+            field=f"Address = String()\nhome = ValueObject({name})",
         )
 
         assert f"cannot find one class for `{name}`" in result.left("home = ")
