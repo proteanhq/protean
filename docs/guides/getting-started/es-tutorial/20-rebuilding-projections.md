@@ -54,10 +54,6 @@ After rebuild - Balance: $1300.00, Transactions: 3
 All checks passed!
 ```
 
-If you added the SQLite database in Chapter 19, run
-`protean db setup --domain=fidelis` before the script, so that the
-`AccountSummary` table exists.
-
 Rebuild a specific projection from the CLI:
 
 ```shell

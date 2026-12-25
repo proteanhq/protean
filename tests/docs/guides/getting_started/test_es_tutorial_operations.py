@@ -40,7 +40,8 @@ PAGES = DOCS / "guides" / "getting-started" / "es-tutorial"
 
 # The chapter 8 configuration, with the retry delay at zero so that
 # ``protean server --test-mode`` moves a failing message to the DLQ before it
-# stops. Chapter 19 adds the priority lanes and the SQLite database.
+# stops. Chapter 19 adds the priority lanes. The chapter 19 and 20 tests add
+# chapter 8's SQLite database, which their ``protean db setup`` calls need.
 PROJECT_TOML = f"""\
 event_processing = "async"
 command_processing = "async"
@@ -431,17 +432,23 @@ class TestEventStoreAsADatabase:
         assert "Found 4 event(s) matching type 'deposit'" in output
 
 
-def _toml_blocks(page: Path) -> list[str]:
-    blocks, block = [], None
+def _fenced_blocks(page: Path) -> list[tuple[str, str]]:
+    """Return each fenced block of ``page`` as ``(language, body)``, in page order."""
+    blocks, language, block = [], None, []
     for line in page.read_text(encoding="utf-8").splitlines():
-        if block is None and line.strip() == "```toml":
-            block = []
-        elif block is not None and line.strip() == "```":
-            blocks.append("\n".join(block))
-            block = None
-        elif block is not None:
+        stripped = line.strip()
+        if language is None and stripped.startswith("```") and stripped != "```":
+            language, block = stripped[3:], []
+        elif language is not None and stripped == "```":
+            blocks.append((language, "\n".join(block)))
+            language = None
+        elif language is not None:
             block.append(line)
     return blocks
+
+
+def _toml_blocks(page: Path) -> list[str]:
+    return [body for language, body in _fenced_blocks(page) if language == "toml"]
 
 
 def _pages() -> list[Path]:
@@ -486,3 +493,43 @@ def test_production_configuration_sets_each_key_where_protean_reads_it():
     assert "enable_outbox" not in config
     assert config["brokers"]["default"]["URI"] == "${REDIS_URL}"
     assert "url" not in config["brokers"]["default"]
+
+
+def test_snapshots_chapter_restores_domain_toml_before_setting_the_threshold():
+    blocks = _fenced_blocks(PAGES / "12-snapshots.md")
+    restore = [
+        index
+        for index, (language, body) in enumerate(blocks)
+        if language == "shell"
+        and "mv domain.toml.ch08 domain.toml" in body
+        and "docker start fidelis-redis fidelis-message-db" in body
+    ]
+    threshold = [
+        index
+        for index, (language, body) in enumerate(blocks)
+        if language == "toml" and "snapshot_threshold" in body
+    ]
+    assert len(restore) == 1
+    assert len(threshold) == 1
+    assert restore[0] < threshold[0]
+
+
+def test_snapshots_chapter_says_the_counts_cover_every_account():
+    text = (PAGES / "12-snapshots.md").read_text(encoding="utf-8")
+    command = text.index(
+        "$ protean snapshot create --aggregate=Account --domain=fidelis"
+    )
+    paragraph = text[: text.rindex("```shell", 0, command)].rsplit("\n\n", 2)[-2]
+    assert "each account in the event store" in paragraph
+
+
+def test_priority_lanes_toml_blocks_extend_the_chapter_8_domain_toml():
+    chapter_8 = (CHAPTERS / "ch08" / "project" / "domain.toml").read_text(
+        encoding="utf-8"
+    )
+    blocks = _toml_blocks(PAGES / "19-priority-lanes.md")
+    assert blocks
+
+    config = tomllib.loads("\n\n".join([chapter_8, *blocks]))
+
+    assert config["server"]["priority_lanes"]["enabled"] is True
