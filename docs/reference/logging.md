@@ -247,7 +247,7 @@ not read `domain.toml`.
 | `backup_count` | `int` | `5` | Number of rotated files. |
 | `extra_processors` | <code>list &#124; None</code> | `None` | Additional structlog processors inserted before the renderer. Redaction is appended after these so operator-supplied processors cannot smuggle sensitive values past it. |
 | `per_logger` | <code>dict[str, str] &#124; None</code> | `None` | Applied after main setup. |
-| `dict_config` | <code>dict &#124; None</code> | `None` | When provided, bypasses the environment-aware setup and applies `logging.config.dictConfig()`. The `ProteanCorrelationFilter` is still installed on the root logger and on each of its handlers. |
+| `dict_config` | <code>dict &#124; None</code> | `None` | When provided, bypasses the environment-aware setup and applies `logging.config.dictConfig()`. The `ProteanCorrelationFilter` is still installed on the root logger and on each of its handlers. A `ProteanRedactionFilter` behind a stock `QueueHandler` that the dict declares without a formatter [masks `get_logger()` events](#where-redaction-runs). |
 | `redact` | <code>list[str] &#124; None</code> | `None` | Keys (case-insensitive) to mask. A list is always unioned with [`DEFAULT_REDACT_KEYS`](#redaction), so an empty list masks the default keys. `None` adds no redaction. `Domain.configure_logging()` passes `[logging].redact`, which holds the default keys unless `domain.toml` sets it. |
 
 ### `Domain.configure_logging`
@@ -836,6 +836,23 @@ call it without `redact`.
   `make_redaction_processor()` is appended to `extra_processors` so it
   runs **last**, after every caller-supplied processor.
 - **stdlib pipeline:** when a redact list is configured, `ProteanRedactionFilter` is attached to the root logger and to each of its handlers. It runs after Protean's correlation and trace-context filters, so `correlation_id`, `causation_id`, `trace_id` and `span_id` are masked when the redact list names them.
+- **Behind a `QueueHandler`:** a `ProteanRedactionFilter` on a handler that a
+  `QueueListener` feeds masks `get_logger()` events when the `dict_config`
+  declares a stock `logging.handlers.QueueHandler` without a formatter. The
+  `QueueHandler` queues a copy of the event dict. The copy keeps `None`, `str`,
+  `int`, `float`, `bool`, `bytes`, `dict`, `list` and `tuple` values, and turns
+  an instance of a subclass into the base type. A value of any other type
+  arrives as its `repr()`, and so does a `dict`, `list` or `tuple` nested 10
+  levels below the event dict. A `dict` key arrives as its `repr()` unless it is
+  `None`, a `str`, an `int`, a `float` or a `bool`. When the containers in a
+  field form a reference cycle, the copy holds each non-empty `dict`, `list` or
+  `tuple` in that field once. A repeat arrives as `{...}`, `[...]` or `(...)`,
+  and so does a non-empty container at the 10-level limit. A `QueueHandler` with its own
+  formatter queues text and needs the filter on the `QueueHandler` itself. A
+  `QueueHandler` whose own `prepare()` or `format()` produces the queued text
+  needs the filter there too. A filter that the `dict_config` declares on the
+  root logger also works when the `QueueHandler` is a root handler, because
+  `configure_logging()` copies the filter to each root handler.
 - **`log_method_call`:** inherits redaction transparently because it
   routes through the same pipeline.
 

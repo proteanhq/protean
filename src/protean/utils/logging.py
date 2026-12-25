@@ -1,5 +1,6 @@
 """Structured logging for Protean applications, built on structlog."""
 
+import copy
 import fnmatch
 import functools
 import logging
@@ -11,6 +12,7 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any, cast, override
 
@@ -310,6 +312,7 @@ def _configure_from_dict(
     extra_processors: list[Any] | None,
 ) -> None:
     logging.config.dictConfig(dict_config)
+    _keep_event_dicts_on_declared_queue_handlers(dict_config)
     # A stdlib dictConfig leaves structlog unset, and get_logger() would print to
     # stdout past the dict's handlers. ProcessorFormatter skips foreign_pre_chain
     # for a get_logger() event, so the correlation ids that the filter below writes
@@ -342,6 +345,199 @@ def _copy_root_filters_to_handlers() -> None:
                 _add_redaction_filter_if_uncovered(handler, filter_)
         elif isinstance(filter_, _PROTEAN_ROOT_FILTERS):
             _install_root_filter(filter_)
+
+
+def _keep_event_dicts_on_declared_queue_handlers(dict_config: dict[str, Any]) -> None:
+    """Queue event dicts from the stock ``QueueHandler``s that ``dict_config`` names.
+
+    A redaction filter behind the queue can then mask a ``get_logger()`` event by
+    key. A handler that has its own ``prepare()`` or ``format()`` is left alone, and
+    one with a formatter still queues the formatted text.
+    """
+    # DictConfigurator resolves a "cfg://" reference in place of the handlers section.
+    # The registry alone is too wide: an incremental call leaves in it the handlers
+    # that code created and named.
+    declared = logging.config.DictConfigurator(dict_config).config.get("handlers", {})
+    for name in declared:
+        handler = logging.getHandlerByName(name)
+        if isinstance(handler, logging.handlers.QueueHandler) and _has_stock_prepare(
+            handler
+        ):
+            setattr(
+                handler,
+                "prepare",
+                functools.partial(_prepare_for_queue, handler, handler.prepare),
+            )
+
+
+def _has_stock_prepare(handler: logging.handlers.QueueHandler) -> bool:
+    # The stock prepare() calls format(), so an own format() can mask or rewrite
+    # the text that prepare() queues.
+    stock = logging.handlers.QueueHandler
+    return (
+        getattr(handler.prepare, "__func__", None) is stock.prepare
+        and getattr(handler.format, "__func__", None) is stock.format
+    )
+
+
+def _prepare_for_queue(
+    handler: logging.handlers.QueueHandler,
+    stock_prepare: Callable[[logging.LogRecord], Any],
+    record: logging.LogRecord,
+) -> Any:
+    # Checked per record because setFormatter() can run after configure_logging().
+    if handler.formatter is None:
+        event_record = _queueable_event_record(record)
+        if event_record is not None:
+            return event_record
+    return stock_prepare(record)
+
+
+def _queueable_event_record(record: logging.LogRecord) -> logging.LogRecord | None:
+    """Return a copy of a ``get_logger()`` record for a queue to carry.
+
+    The copy keeps the event dict in ``msg``, rebuilt from builtin types so that
+    the dict can cross a process queue. Any other record gives ``None``.
+    """
+    # wrap_for_formatter sets _logger and _name, and leaves the event dict in
+    # msg. The stock prepare() would format msg to a string and keep those
+    # attributes, and ProcessorFormatter would then call .copy() on the string.
+    event_dict = record.msg
+    if not (
+        hasattr(record, "_logger")
+        and hasattr(record, "_name")
+        and isinstance(event_dict, dict)
+        and not record.args
+    ):
+        return None
+    record = copy.copy(record)
+    record.msg = _transport_safe_event(event_dict)
+    # A formatter that ran before the queue handler left the unmasked event text here.
+    vars(record).pop("message", None)
+    record.args = None
+    record.exc_info = None
+    record.exc_text = None
+    record.stack_info = None
+    return record
+
+
+# Deep enough for the nested values a log call carries. The event dict is at depth 0.
+_TRANSPORT_MAX_DEPTH = 10
+
+# Values of these types unpickle in any process. Each converter also turns a
+# subclass, such as a str Enum from a domain module, into the base type, the
+# way ``json.dumps`` writes it. bool comes before int because bool subclasses int.
+_TRANSPORT_LEAF_TYPES: tuple[tuple[type, Any], ...] = (
+    (bool, bool),
+    (str, str.__str__),
+    (int, int.__int__),
+    (float, float.__float__),
+    (bytes, bytes.__bytes__),
+)
+
+
+def _transport_safe_event(event_dict: dict[Any, Any]) -> dict[Any, Any]:
+    """Return *event_dict* built only from types that any process can unpickle.
+
+    A ``dict``, ``list`` or ``tuple`` above ``_TRANSPORT_MAX_DEPTH`` keeps its
+    structure, and one at that depth becomes its ``repr()``. ``None`` and a ``str``,
+    ``int``, ``float``, ``bool`` or ``bytes`` leaf stays a value of that builtin
+    type. Any other leaf becomes its ``repr()``, and so does a key that JSON cannot
+    hold.
+
+    A field that holds a reference cycle writes each non-empty container once. A
+    repeat, or a non-empty container at the depth limit, becomes ``{...}``,
+    ``[...]`` or ``(...)``.
+    """
+    # The process that logs can import a class that the reading process cannot,
+    # such as one from a path that domain discovery added to a worker's sys.path.
+    # The reader would then fail to unpickle the record and lose the event.
+    return {
+        _transport_safe_key(key): _transport_safe(
+            item, 1, set() if _has_cycle(item) else None
+        )
+        for key, item in list(event_dict.items())
+    }
+
+
+def _transport_safe(value: Any, depth: int, written: set[int] | None) -> Any:
+    """Return *value* as ``_transport_safe_event`` describes.
+
+    *written* holds the ids of the containers already copied from a field that has
+    a reference cycle, and is ``None`` for any other field.
+    """
+    if isinstance(value, (dict, list, tuple)):
+        return _transport_safe_container(value, depth, written)
+    if value is None:
+        return None
+    for leaf_type, convert in _TRANSPORT_LEAF_TYPES:
+        if isinstance(value, leaf_type):
+            return convert(value)
+    return _safe_repr(value)
+
+
+def _transport_safe_container(
+    value: dict[Any, Any] | list[Any] | tuple[Any, ...],
+    depth: int,
+    written: set[int] | None,
+) -> Any:
+    at_limit = depth >= _TRANSPORT_MAX_DEPTH
+    # Following every path through a cycle, here or in repr(), takes time that
+    # grows exponentially with the number of links.
+    if written is not None and value:
+        if at_limit or id(value) in written:
+            return _cycle_marker(value)
+        written.add(id(value))
+    if at_limit:
+        return _safe_repr(value)
+    if isinstance(value, dict):
+        # A list first, because another thread can change the dict during the copy.
+        return {
+            _transport_safe_key(key): _transport_safe(item, depth + 1, written)
+            for key, item in list(value.items())
+        }
+    items = [_transport_safe(item, depth + 1, written) for item in value]
+    return items if isinstance(value, list) else tuple(items)
+
+
+def _transport_safe_key(key: Any) -> Any:
+    # json.dumps raises TypeError for a key of any other type, bytes included.
+    if key is None or isinstance(key, (str, int, float)):
+        return _transport_safe(key, 0, None)
+    return _safe_repr(key)
+
+
+def _cycle_marker(value: dict[Any, Any] | list[Any] | tuple[Any, ...]) -> str:
+    # The text that repr() writes for a container inside itself.
+    if isinstance(value, dict):
+        return "{...}"
+    return "[...]" if isinstance(value, list) else "(...)"
+
+
+def _has_cycle(value: Any) -> bool:
+    """Return whether the containers reachable from *value* form a reference cycle."""
+    links: dict[int, list[int]] = {}
+    pending = [value]
+    while pending:
+        container = pending.pop()
+        if id(container) in links or not isinstance(container, (dict, list, tuple)):
+            continue
+        items = list(container.values() if isinstance(container, dict) else container)
+        children = [item for item in items if isinstance(item, (dict, list, tuple))]
+        links[id(container)] = [id(child) for child in children]
+        pending.extend(children)
+    try:
+        TopologicalSorter(links).prepare()
+    except CycleError:
+        return True
+    return False
+
+
+def _safe_repr(value: Any) -> str:
+    try:
+        return repr(value)
+    except Exception:  # noqa: BLE001 - a user __repr__ can raise any type
+        return f"<unrepresentable {type(value).__qualname__}>"
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:

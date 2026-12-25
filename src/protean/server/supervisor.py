@@ -1,7 +1,6 @@
 """Run the Protean Engine in several worker processes under one supervisor."""
 
 import contextlib
-import copy
 import importlib.machinery
 import logging
 import logging.handlers
@@ -28,6 +27,7 @@ from protean.utils.logging import (
     _detect_env,
     _install_root_filter,
     _move_redaction_filter_last,
+    _queueable_event_record,
 )
 
 logger = logging.getLogger(__name__)
@@ -602,70 +602,10 @@ class _WorkerQueueHandler(logging.handlers.QueueHandler):
 
     @override
     def prepare(self, record: logging.LogRecord) -> logging.LogRecord:
-        # wrap_for_formatter sets _logger and _name, and leaves the event dict in
-        # msg. The stock prepare() would format msg to a string and keep those
-        # attributes, and ProcessorFormatter would then call .copy() on the string.
-        event_dict = record.msg
-        if not (hasattr(record, "_logger") and isinstance(event_dict, dict)):
-            return cast(logging.LogRecord, super().prepare(record))
-        record = copy.copy(record)
-        record.msg = _transport_safe(event_dict)
-        record.args = None
-        record.exc_info = None
-        record.exc_text = None
-        record.stack_info = None
-        return record
-
-
-# Deep enough for the nested values a log call carries. Below this depth a value
-# becomes its ``repr()``.
-_TRANSPORT_MAX_DEPTH = 10
-
-# Values of these types unpickle in any process. Each converter also turns a
-# subclass, such as a str Enum from a domain module, into the base type, the
-# way ``json.dumps`` writes it. bool comes before int because bool subclasses int.
-_TRANSPORT_LEAF_TYPES: tuple[tuple[type, Any], ...] = (
-    (bool, bool),
-    (str, str.__str__),
-    (int, int.__int__),
-    (float, float.__float__),
-    (bytes, bytes.__bytes__),
-)
-
-
-def _transport_safe(value: Any, depth: int = 0) -> Any:
-    """Return *value* built only from types that the supervisor can always unpickle.
-
-    A ``dict``, ``list`` or ``tuple`` keeps its structure. ``None`` and a
-    ``str``, ``int``, ``float``, ``bool`` or ``bytes`` leaf stays a value of that
-    builtin type. Any other key or leaf becomes its ``repr()``, as the JSON and
-    console renderers would write it.
-    """
-    # The worker can import a class that the supervisor cannot, such as one from
-    # a path that domain discovery added to the worker's sys.path. The supervisor
-    # would then fail to unpickle the record and lose the event.
-    if value is None:
-        return None
-    for leaf_type, convert in _TRANSPORT_LEAF_TYPES:
-        if isinstance(value, leaf_type):
-            return convert(value)
-    if depth < _TRANSPORT_MAX_DEPTH:
-        if isinstance(value, dict):
-            return {
-                _transport_safe(key, depth + 1): _transport_safe(item, depth + 1)
-                for key, item in value.items()
-            }
-        if isinstance(value, (list, tuple)):
-            items = [_transport_safe(item, depth + 1) for item in value]
-            return items if isinstance(value, list) else tuple(items)
-    return _safe_repr(value)
-
-
-def _safe_repr(value: Any) -> str:
-    try:
-        return repr(value)
-    except Exception:  # noqa: BLE001 - a user __repr__ can raise any type
-        return f"<unrepresentable {type(value).__qualname__}>"
+        event_record = _queueable_event_record(record)
+        if event_record is not None:
+            return event_record
+        return cast(logging.LogRecord, super().prepare(record))
 
 
 def _install_worker_log_queue(
