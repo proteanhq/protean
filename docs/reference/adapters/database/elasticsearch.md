@@ -146,9 +146,9 @@ such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
 maps to `keyword`.
 
 A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
-loaded value has no trailing zeros after the point, so `Decimal("1.10")` loads as
-`Decimal("1.1")`. The two are equal. A field with `choices` loads the choice as
-you declared it, such as `Decimal("1.50")`.
+saved `Decimal("1.10")` loads as `Decimal("1.1")`. The two are equal. When you
+load an aggregate, a field with `choices` holds the choice as you declared it,
+such as `Decimal("1.50")`. `only()` returns `Decimal("1.5")` for the same choice.
 
 A value object inside a list, a set, a dict or another value object is stored as
 a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
@@ -162,13 +162,21 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
   `filter(amount="1.50")` misses the stored `1.5`. Pass a `Decimal`.
 - `gt`, `gte`, `lt`, `lte` and `order_by` compare the text, so `10` sorts before
   `9`. To compare numbers, map the field to `Double` in a
-  [custom model](#custom-elasticsearch-model). `Double` compares about 16
-  significant digits.
+  [custom model](#custom-elasticsearch-model). A `Double` field stores, loads
+  and compares about 16 significant digits.
+- `startswith` and the other text lookups read the stored text, so
+  `startswith=Decimal("1.0")` finds every text that starts with `1`.
 - `any`, `overlap` and `contains` find no list or set item whose text is longer
   than 256 characters.
 - An index that first stored the list or set as JSON numbers maps its items to
   `float`. `any`, `overlap` and `contains` compare about 7 significant digits
   there, until you recreate the index.
+- `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or infinite.
+- A save, `update_all()` and a filter raise `DatabaseError` for an exponent that
+  adds more than 32766 zeros, such as `1E+40000`.
+- A `Decimal` identifier is also the document id, which Elasticsearch limits to
+  512 bytes. A save raises `DatabaseError` for a longer text, such as the one for
+  `1E-600`.
 
 Documents saved before 0.19 hold JSON numbers.
 [Save them again](../../migration/v0-19.md#elasticsearch-stores-a-decimal-as-exact-text)

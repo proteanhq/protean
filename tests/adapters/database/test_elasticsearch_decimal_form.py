@@ -14,7 +14,7 @@ from protean.adapters.database.elasticsearch import (
     _es_stored_value,
     _loaded_value,
 )
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import DatabaseError, IncorrectUsageError
 from protean.fields import Decimal as DecimalField
 from protean.fields import HasMany, List, field
 from protean.fields import ValueObject as ValueObjectField
@@ -104,7 +104,10 @@ def _items_query(name: str, texts: list[str]) -> dict[str, Any]:
                 {
                     "bool": {
                         "filter": [{"terms": {name: texts}}],
-                        "must_not": [{"exists": {"field": f"{name}.keyword"}}],
+                        "must_not": [
+                            {"exists": {"field": f"{name}.keyword"}},
+                            {"term": {"_ignored": f"{name}.keyword"}},
+                        ],
                     }
                 },
             ],
@@ -136,6 +139,46 @@ def test_a_decimal_has_one_stored_text(value, text):
     assert _es_stored_value(Decimal(value)) == text
 
 
+def test_a_decimal_subclass_gives_the_same_text():
+    class Money(Decimal):
+        def __format__(self, spec, context=None):
+            return "USD " + super().__format__(spec)
+
+    assert _es_stored_value(Money("1.10")) == "1.1"
+
+
+@pytest.mark.parametrize("value", ["1E+32766", "1E-32766"])
+def test_the_largest_exponent_gives_a_text(value):
+    assert Decimal(_es_stored_value(Decimal(value))) == Decimal(value)
+
+
+@pytest.mark.parametrize("value", ["1E+32767", "1E-32767", "-1E+999999999999"])
+def test_a_larger_exponent_is_refused(build, invoice_field, value):
+    number = Decimal(value)
+
+    with pytest.raises(DatabaseError, match="cannot hold a Decimal with the exponent"):
+        _es_stored_field_value(invoice_field["amount"], number)
+    with pytest.raises(DatabaseError, match="cannot hold a Decimal with the exponent"):
+        build(amount=number)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("amount", Decimal("NaN")),
+        ("amount", Decimal("sNaN")),
+        ("amount", Decimal("-Infinity")),
+        ("amount", float("nan")),
+        ("charges", [Decimal(1), float("inf")]),
+        ("taxes", {"state": Decimal("NaN")}),
+        ("weights", [Decimal("NaN")]),
+    ],
+)
+def test_a_value_that_is_no_finite_number_is_not_stored(invoice_field, name, value):
+    with pytest.raises(DatabaseError, match="it is no finite number"):
+        _es_stored_field_value(invoice_field[name], value)
+
+
 @pytest.mark.parametrize(
     ("name", "value", "stored"),
     [
@@ -154,6 +197,9 @@ def test_a_decimal_has_one_stored_text(value, text):
         ("taxes", {"state": 2.0}, {"state": "2"}),
         ("copies", 2, 2),
         ("weights", [2.0], [2.0]),
+        # The client writes these as JSON numbers, which the fields load.
+        ("copies", Decimal(2), Decimal(2)),
+        ("weights", [Decimal("1.5")], [Decimal("1.5")]),
         ("paid", True, True),
     ],
 )
@@ -210,6 +256,7 @@ def test_a_link_to_a_decimal_identifier_stores_and_loads_the_same_way(daos):
 def test_a_number_filters_by_the_stored_text(build, name, value):
     assert build(**{name: value}) == {"term": {name: "2"}}
     assert build(**{f"{name}__in": [value]}) == {"terms": {name: ["2"]}}
+    assert build(**{f"{name}__in": (value, 3)}) == {"terms": {name: ["2", "3"]}}
 
 
 def test_a_link_filters_by_the_stored_text(build):
@@ -244,6 +291,11 @@ def test_a_list_query_reads_either_mapping(build, name, lookup):
     values = [Decimal("-3.10"), 2.0]
 
     assert build(**{f"{name}__{lookup}": values}) == _items_query(name, ["-3.1", "2"])
+
+
+def test_the_keyword_name_of_a_list_gives_the_same_query(build):
+    assert build(charges__any=(2.0, 3)) == _items_query("charges", ["2", "3"])
+    assert build(**{"charges.keyword__any": [2.0]}) == _items_query("charges", ["2"])
 
 
 def test_a_list_in_a_value_object_reads_either_mapping(build):

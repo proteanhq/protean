@@ -132,19 +132,55 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
 
 _ONE_MICROSECOND = _timedelta(microseconds=1)
 
+# Lucene indexes a term of at most 32766 bytes, so a ``keyword`` field refuses a
+# longer text.
+_KEYWORD_MAX_BYTES = 32766
+
 
 def _decimal_text(value: decimal.Decimal) -> str:
     """Return the one text that stands for ``value`` in a document.
 
     Equal values give the same text: no exponent, no trailing zeros after the
     point, and ``0`` for every zero.
+
+    Raises:
+        DatabaseError: The exponent of ``value`` adds more zeros than a
+            ``keyword`` field can index.
     """
-    # ``normalize()`` rounds to the context's precision, so the zeros are
-    # stripped from the text. ``== 0`` raises on a signaling NaN.
+    # ``== 0`` raises on a signaling NaN.
     if value.is_zero():
         return "0"
-    text = format(value, "f")
+    _refuse_huge_exponent(value)
+    # A subclass can format itself in another way. ``normalize()`` rounds to the
+    # context's precision, so the zeros are stripped from the text.
+    text = decimal.Decimal.__format__(value, "f")
     return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _refuse_huge_exponent(value: decimal.Decimal) -> None:
+    """Raise ``DatabaseError`` when the exponent of ``value`` adds too many zeros to its text."""
+    # A short value such as ``1E+500000000`` would fill the memory with zeros.
+    exponent = value.as_tuple().exponent
+    if isinstance(exponent, int) and (
+        exponent > _KEYWORD_MAX_BYTES or value.adjusted() < -_KEYWORD_MAX_BYTES
+    ):
+        raise DatabaseError(
+            f"Elasticsearch cannot hold a Decimal with the exponent {exponent}: its "
+            f"text is longer than {_KEYWORD_MAX_BYTES} characters."
+        )
+
+
+def _refuse_non_finite(value: _Any) -> None:
+    """Raise ``DatabaseError`` when ``value`` is or holds a ``Decimal`` that is no finite number."""
+    if isinstance(value, decimal.Decimal) and not value.is_finite():
+        raise DatabaseError(
+            f"Elasticsearch cannot store the Decimal {value}: it is no finite number."
+        )
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _refuse_non_finite(item)
 
 
 def _numbers_as_decimals(value: _Any) -> _Any:
@@ -257,10 +293,21 @@ def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
     field has each of its values converted. In any other field, a value object
     becomes its ``to_dict()`` object, ``bytes`` become base64 text, a ``Decimal``
     becomes its exact text, and any other value comes back unchanged. In a field
-    that holds a ``Decimal``, an ``int`` or ``float`` becomes that text too.
+    that holds a ``Decimal``, an ``int`` or ``float`` becomes that text too. In a
+    field that holds an ``int`` or ``float``, every value comes back unchanged.
+
+    Raises:
+        DatabaseError: ``value`` is or holds a ``Decimal`` that is no finite
+            number, or whose exponent adds more zeros than a ``keyword`` field
+            can index.
     """
-    if _held_value_type(field_obj) is decimal.Decimal:
+    held = _held_value_type(field_obj)
+    if held is decimal.Decimal:
         value = _numbers_as_decimals(value)
+    _refuse_non_finite(value)
+    if held in (int, float):
+        # The client writes a ``Decimal`` as the JSON number these fields load.
+        return value
     if _held_time_type(field_obj) is None:
         return _client_json_form(value)
     if isinstance(value, dict):
@@ -336,9 +383,9 @@ def _loaded_value(field_obj: _Any, value: _Any) -> _Any:
     return _loaded_scalar(value_type, value)
 
 
-# Lucene indexes a term of at most 32766 bytes, and a UTF-8 character takes up
-# to 4 bytes, so a longer string can overflow a ``keyword`` field.
-_KEYWORD_MAX_CHARS = 8191
+# A UTF-8 character takes up to 4 bytes, so a longer string can overflow a
+# ``keyword`` field.
+_KEYWORD_MAX_CHARS = _KEYWORD_MAX_BYTES // 4
 
 
 @functools.cache
@@ -929,7 +976,9 @@ def _lookup_expression(
     stripped_key, lookup_name = split_lookup_key(child[0])
     _refuse_whole_collection(dao, stripped_key, lookup_name)
     target = child[1]
-    field_obj = _stored_field(dao.database_model_cls, stripped_key)
+    field_obj = _stored_field(
+        dao.database_model_cls, stripped_key.removesuffix(".keyword")
+    )
     if _held_value_type(field_obj) is decimal.Decimal:
         # The index holds the decimal's text, which a JSON number misses.
         target = _numbers_as_decimals(target)
@@ -1796,7 +1845,8 @@ def _decimal_items_query(field_name: str, texts: list[_Any]) -> _Any:
     Elasticsearch maps the items by the first document it indexes. Text items
     map to ``text``, whose analyzer drops a minus sign, so the query reads the
     ``keyword`` sub-field. An index first written with JSON numbers maps them to
-    ``float`` with no sub-field, so the query reads the field itself.
+    ``float`` with no sub-field, so the query reads the field itself. A text over
+    the ``ignore_above`` limit of the sub-field matches nothing.
     """
     keyword_name = f"{field_name}.keyword"
     return query.Q(
@@ -1806,7 +1856,12 @@ def _decimal_items_query(field_name: str, texts: list[_Any]) -> _Any:
             query.Q(
                 "bool",
                 filter=[query.Q("terms", **{field_name: texts})],
-                must_not=[query.Q("exists", field=keyword_name)],
+                must_not=[
+                    query.Q("exists", field=keyword_name),
+                    # The analyzer splits a text the sub-field ignored for its
+                    # length, and a part of it can equal a target.
+                    query.Q("term", _ignored=keyword_name),
+                ],
             ),
         ],
         minimum_should_match=1,
