@@ -470,7 +470,7 @@ class QuerySet:
         if isinstance(value, F):
             self._names.resolve(value.name)
         # ``_refuse_element_lookup`` checks the value in its stored form.
-        value = serializer_output(name.field, value)
+        value = serializer_output(name.field, lookup_name, value)
         _refuse_element_lookup(name.field, name.key, lookup_name, value)
         refuse_f_in_collection(key, value)
         return key, _filter_value(name.field, name.key, lookup_name, value)

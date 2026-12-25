@@ -834,14 +834,21 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     )
 
 
-def serializer_output(field_obj: Any, value: Any) -> Any:
-    """Return ``value`` with each instance of a class that has a serializer replaced by the serializer's output.
+def serializer_output(field_obj: Any, lookup_name: str, value: Any) -> Any:
+    """Return a filter value with each instance of a class that has a serializer replaced by the serializer's output.
 
-    A value of any other field comes back unchanged. For the shadow attribute
-    of an embedded value object's field, the real field decides.
+    Each member of an ``in`` collection is one whole field value. A value of
+    any other field comes back unchanged. For the shadow attribute of an
+    embedded value object's field, the real field decides.
     """
     source = getattr(field_obj, "field_obj", field_obj)
-    return source._serialized(value) if isinstance(source, ResolvedField) else value
+    if not isinstance(source, ResolvedField):
+        return value
+    if source._conversion is None and source._item_conversion is None:
+        return value
+    if lookup_name == "in" and isinstance(value, (list, tuple, set, frozenset)):
+        return [source._serialized(member) for member in value]
+    return source._serialized(value)
 
 
 def whole_collection_value(field_obj: Any, value: Any) -> Any:
@@ -868,7 +875,19 @@ def _stored_set(field_obj: ResolvedField, value: Any) -> list[Any]:
     items = _stored_set_items(
         field_obj._serialized(value), canonical_uuid_text=_holds_uuid(field_obj)
     )
-    return _sorted_items(_distinct(items))
+    distinct = _distinct(items)
+    if holds_json_items(field_obj):
+        return sorted(distinct, key=_json_item_key)
+    return _sorted_items(distinct)
+
+
+def _json_item_key(item: Any) -> str:
+    """Return the same text for equal JSON items, whatever the key order of their dicts."""
+    try:
+        return canonical_json(item)
+    except (TypeError, ValueError):
+        # A filter can pass an item outside JSON, which equals no stored item.
+        return repr(item)
 
 
 def _distinct(items: list[Any]) -> list[Any]:

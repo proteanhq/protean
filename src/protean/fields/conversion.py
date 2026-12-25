@@ -109,10 +109,15 @@ class Conversion:
         return TypeAdapter(self.stored_type)
 
     @functools.cached_property
-    def _bound_check(self) -> TypeAdapter[Any]:
+    def _bounded_type(self) -> Any:
+        if not self.bounds:
+            return self.stored_type
         constraints = {_CONSTRAINTS[name]: bound for name, bound in self.bounds.items()}
-        bounded: Any = Annotated[self.stored_type, PydanticField(**constraints)]
-        return TypeAdapter(bounded)
+        return Annotated[self.stored_type, PydanticField(**constraints)]
+
+    @functools.cached_property
+    def _bound_check(self) -> TypeAdapter[Any]:
+        return TypeAdapter(self._bounded_type)
 
     def _check_bounds(self, stored: Any) -> None:
         try:
@@ -129,7 +134,7 @@ class Conversion:
     ) -> CoreSchema:
         # ``handler(source)`` raises for a plain class, and would check a dataclass
         # by its own fields. The field accepts what ``convert`` accepts.
-        stored = handler.generate_schema(self.stored_type)
+        stored = handler.generate_schema(self._bounded_type)
         return core_schema.no_info_plain_validator_function(
             self.convert,
             serialization=core_schema.plain_serializer_function_ser_schema(

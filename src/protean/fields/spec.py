@@ -3667,16 +3667,25 @@ def _spec_from_shared_use(
     declaration = _FieldDeclaration(default, factory, options)
     declaration._auto = isinstance(value, _FieldDeclaration) and value._auto
     spec = _spec_from_declaration(owner, name, declaration, annotation)
-    if any(level.declaration is not None for level in use.item_levels):
-        item_options = _merge_shared_options(owner, name, use.item_levels, {})
-        item_spec = _spec_from_declaration(
-            owner, name, _FieldDeclaration(_UNSET, None, item_options), use.item
-        )
+    item_spec = _item_spec_from_shared_use(owner, name, use)
+    if item_spec is not None:
         _check_counts(owner, name, item_spec)
         _check_choice_types(owner, name, item_spec)
         _check_error_messages(owner, name, item_spec)
         spec._item_spec = item_spec
     return spec
+
+
+def _item_spec_from_shared_use(
+    owner: str, name: str, use: _SharedUse
+) -> FieldSpec | None:
+    """Return the spec of each item, or ``None`` when no shared type of the item holds a ``field()``."""
+    if all(level.declaration is None for level in use.item_levels):
+        return None
+    options = _merge_shared_options(owner, name, use.item_levels, {})
+    return _spec_from_declaration(
+        owner, name, _FieldDeclaration(_UNSET, None, options), use.item
+    )
 
 
 def _name_shared_types(
@@ -3758,7 +3767,8 @@ def read_shared_type(alias: TypeAliasType, resolved: Any = None) -> SharedTypePa
     replaces a base type that holds a quoted type.
     """
     base, use = _shared_base(alias)
-    if resolved is not None and _holds_string(base):
+    is_quoted = resolved is not None and _holds_string(base)
+    if is_quoted:
         base = resolved
     options = use.levels[-1].own_options()
     # A shared type built from one with a converter needs that converter to
@@ -3775,6 +3785,9 @@ def read_shared_type(alias: TypeAliasType, resolved: Any = None) -> SharedTypePa
         _FieldDeclaration(_UNSET, None, {**conversion, **options}),
         base,
     )
+    if not is_quoted:
+        # A resolved type already holds the options of its item's shared type.
+        spec._item_spec = _item_spec_from_shared_use(alias.__name__, "value", use)
     inner = use.levels[-2].alias if len(use.levels) > 1 else None
     item = use.item_levels[-1].alias if use.item_levels and inner is None else None
     return SharedTypeParts(spec, options, inner, item)

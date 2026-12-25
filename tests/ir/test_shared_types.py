@@ -613,6 +613,22 @@ type ConverterOnly = Annotated[CouponCode, field(converter=make_coupon)]
 type LayeredCoupon = Annotated[ConverterOnly, field(serializer=dump_coupon_number)]
 
 
+type NumberedCoupon = Annotated[
+    CouponCode, field(converter=make_coupon, serializer=dump_coupon_number)
+]
+type Coupons = list[NumberedCoupon]
+type CouponSet = set[NumberedCoupon]
+type CouponsByName = dict[str, NumberedCoupon]
+type DescribedCoupons = Annotated[Coupons, field(description="Codes in use")]
+
+
+class CouponCollections(Aggregate):
+    codes: Coupons
+    distinct: CouponSet
+    by_name: CouponsByName
+    described: DescribedCoupons
+
+
 class ConverterOnlyOrder(Aggregate):
     coupon: ConverterOnly = field(serializer=dump_coupon_number)
 
@@ -651,6 +667,24 @@ class TestConvertedSharedType:
             "serializer": "dump_coupon_number",
             "shared_type": fqn(ConverterOnly),
         }
+        validate(instance=ir, schema=load_schema())
+
+    def test_a_shared_collection_names_the_stored_type_of_its_items(self):
+        ir = build_ir(CouponCollections)
+        for alias in (Coupons, CouponSet, CouponsByName):
+            assert ir["shared_types"][fqn(alias)]["content_type"] == "Integer", alias
+        # It equals the entry of ``Coupons``, which this one names.
+        assert "content_type" not in ir["shared_types"][fqn(DescribedCoupons)]
+        assert ir["shared_types"][fqn(Coupons)] == {
+            "name": "Coupons",
+            "targets": [],
+            "type": "List",
+            "content_type": "Integer",
+            "content_shared_type": fqn(NumberedCoupon),
+        }
+        (cluster,) = ir["clusters"].values()
+        for name in ("codes", "distinct", "by_name", "described"):
+            assert "content_type" not in cluster["aggregate"]["fields"][name]
         validate(instance=ir, schema=load_schema())
 
     def test_the_entry_holds_the_type_and_both_names(self):

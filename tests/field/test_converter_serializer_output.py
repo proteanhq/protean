@@ -83,6 +83,9 @@ def dump_either(held: Held) -> dict[str, Any] | list[Any]:
 
 type Parts = Annotated[Held, field(converter=hold, serializer=dump_list)]
 type Document = Annotated[Held, field(converter=hold, serializer=dump_dict)]
+type PairedDocument = Annotated[
+    LetterPair, field(converter=read_pair, serializer=dump_pair_document)
+]
 type Rows = Annotated[Held, field(converter=hold, serializer=dump_rows)]
 type Either = Annotated[Held, field(converter=hold, serializer=dump_either)]
 type Coupon = Annotated[
@@ -100,6 +103,14 @@ class LetterPair(NamedTuple):
 
 def make_pair(value: str) -> LetterPair:
     return LetterPair(*value.split("-"))
+
+
+def read_pair(value: dict[str, Any]) -> LetterPair:
+    return LetterPair(*sorted(value, key=value.__getitem__))
+
+
+def dump_pair_document(pair: LetterPair) -> dict[str, Any]:
+    return {letter: index for index, letter in enumerate(pair)}
 
 
 def dump_pair(pair: LetterPair) -> str:
@@ -373,6 +384,32 @@ class TestJsonItems:
         repo.add(saved)
         assert repo.get(saved.id).item == [Held(stored)]
         assert saved.to_dict()["item"] == [stored]
+
+    @pytest.mark.parametrize("lookup", ["exact", "in"])
+    def test_a_set_filter_ignores_the_key_order_of_an_item(
+        self, test_domain, box, lookup
+    ):
+        cls = box(set[PairedDocument])
+        repo = test_domain.repository_for(cls)
+        saved = {LetterPair("z", "a"), LetterPair("m", "n")}
+        repo.add(cls(item=saved))
+        repo.add(cls(item={LetterPair("m", "n")}))
+        for wanted in (
+            saved,
+            [{"z": 0, "a": 1}, {"m": 0, "n": 1}],
+            [{"a": 1, "z": 0}, {"n": 1, "m": 0}],
+        ):
+            value = [wanted] if lookup == "in" else wanted
+            found = repo.query.filter(**{f"item__{lookup}": value}).all().items
+            assert [row.item for row in found] == [saved], wanted
+
+    def test_a_set_filter_with_an_item_outside_json_matches_nothing(
+        self, test_domain, box
+    ):
+        cls = box(set[PairedDocument])
+        repo = test_domain.repository_for(cls)
+        repo.add(cls(item={LetterPair("z", "a")}))
+        assert repo.query.filter(item=[{"z": NOON}]).all().items == []
 
     @pytest.mark.parametrize("item", [Parts, Document, Rows, Either])
     @pytest.mark.parametrize(

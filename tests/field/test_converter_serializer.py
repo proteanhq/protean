@@ -148,12 +148,23 @@ class AwaitedDumper:
         return "SAVE10"
 
 
+class YieldingDumper:
+    def __call__(self, value: Any) -> Iterator[str]:
+        yield "SAVE10"
+
+
 # Each function by its test id, with the name its message shows.
 DEFERRED = {
     "awaited": (awaited, "awaited"),
     "yielding": (yielding, "yielding"),
     "AwaitedDumper()": (AwaitedDumper(), "AwaitedDumper"),
+    "YieldingDumper()": (YieldingDumper(), "YieldingDumper"),
     "partial": (functools.partial(awaited), "awaited"),
+    "partial(AwaitedDumper())": (functools.partial(AwaitedDumper()), "AwaitedDumper"),
+    "partial(YieldingDumper())": (
+        functools.partial(YieldingDumper()),
+        "YieldingDumper",
+    ),
 }
 
 
@@ -223,9 +234,7 @@ class TestRefusals:
         assert f"declares `{option}` as {value!r}, which is not callable" in message
 
     @pytest.mark.parametrize("option", ["converter", "serializer"])
-    @pytest.mark.parametrize(
-        "function", ["awaited", "yielding", "AwaitedDumper()", "partial"]
-    )
+    @pytest.mark.parametrize("function", DEFERRED)
     def test_a_function_that_returns_no_value_is_refused(self, option, function):
         value, name = DEFERRED[function]
         options = {"converter": make_coupon, "serializer": dump_coupon, option: value}
@@ -586,6 +595,22 @@ class TestBounds:
             assert list(exc.value.messages) == ["coupon"]
             assert str(next(iter(bounds.values()))) in exc.value.messages["coupon"][0]
 
+    @pytest.mark.parametrize("mode", ["validation", "serialization"])
+    @pytest.mark.parametrize(
+        "bounds",
+        [{"min_value": 1, "max_value": 5}, {"greater_than": 1, "less_than": 5}],
+    )
+    def test_the_json_schema_holds_the_bounds_of_a_plain_field(self, mode, bounds):
+        def shown(annotation: Any, **options: Any) -> Any:
+            cls = declare(annotation, field(**options, **bounds))
+            return cls.model_json_schema(mode=mode)["properties"]["coupon"]
+
+        converted = shown(
+            CouponCode, converter=make_coupon, serializer=dump_coupon_number
+        )
+        assert converted == shown(int)
+        assert 5 in converted.values()
+
     def test_an_infinite_bound_is_keyed_by_the_option(self):
         def dump_amount(coupon: CouponCode) -> Decimal:
             return Decimal(coupon.number)
@@ -778,6 +803,21 @@ class TestSharedTypes:
         ):
             found = repo.query.filter(**filters).all().items
             assert [item.codes for item in found] == [[CouponCode("SAVE10")]], filters
+
+    @pytest.mark.parametrize("wrap", [dict, Q], ids=["keyword", "Q"])
+    @pytest.mark.parametrize("value", [CouponCode("SAVE10"), "SAVE10"])
+    def test_in_takes_whole_dicts(self, test_domain, wrap, value):
+        test_domain.register(Bundle)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Bundle)
+        repo.add(Bundle(codes=["SAVE10"], by_name={"a": "SAVE10"}))
+        repo.add(Bundle(codes=["SAVE30"], by_name={"a": "SAVE30"}))
+        predicate = wrap(by_name__in=[{"a": value}])
+        query = repo.query
+        found = query.filter(**predicate) if wrap is dict else query.filter(predicate)
+        assert [item.by_name for item in found.all().items] == [
+            {"a": CouponCode("SAVE10")}
+        ]
 
 
 class TestKeys:

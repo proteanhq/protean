@@ -13,6 +13,7 @@ Every other annotation raises with a message that names the form to write.
 import dataclasses
 import datetime as _dt
 import decimal
+import functools
 import inspect
 import re
 import types
@@ -159,12 +160,15 @@ def check_conversion_callable(owner: str, name: str, option: str, value: Any) ->
             f"{subject} as {value!r}, which is not callable. Pass a function that "
             f"takes one value and returns one."
         )
+    called = value
+    while isinstance(called, functools.partial):
+        called = called.func
     # ``inspect`` reads the flags of a function, and a callable object keeps its
     # function in the ``__call__`` of its class.
-    call_method = inspect.getattr_static(type(value), "__call__")
+    call_method = inspect.getattr_static(type(called), "__call__")
     if any(
         is_kind(function)
-        for function in (value, call_method)
+        for function in (called, call_method)
         for is_kind in _DEFERRED_FUNCTIONS
     ):
         raise IncorrectUsageError(
