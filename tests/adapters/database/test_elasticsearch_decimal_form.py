@@ -31,6 +31,10 @@ class Discount(ValueObject):
     steps: list[Decimal] = field(default_factory=list)
 
 
+class Terms(ValueObject):
+    discount = ValueObjectField(Discount)
+
+
 class Instalment(Entity):
     amount: Decimal
 
@@ -45,6 +49,9 @@ class Invoice(Aggregate):
     taxes: dict[str, Decimal] = field(default_factory=dict)
     vat = DecimalField(choices=[Decimal("1.50"), Decimal(20)])
     discount = ValueObjectField(Discount)
+    terms = ValueObjectField(Terms)
+    past_discounts: list[Discount] = field(default_factory=list)
+    discounts_by_code: dict[str, Discount] = field(default_factory=dict)
     instalments = HasMany(Instalment)
     tags: list[str] = field(default_factory=list)
     weights: list[float] = field(default_factory=list)
@@ -62,6 +69,7 @@ def daos() -> Iterator[dict[type, ElasticsearchDAO]]:
     domain.register(Invoice)
     domain.register(Instalment, part_of=Invoice)
     domain.register(Discount)
+    domain.register(Terms)
     domain.init(traverse=False)
     config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
     provider = ESDatabase("default", domain, config)
@@ -161,6 +169,33 @@ def test_a_field_of_no_declared_decimal_stores_the_text():
     value = {"net": Decimal("1.10"), "parts": [Decimal("2.0")]}
 
     assert _es_stored_field_value(None, value) == {"net": "1.1", "parts": ["2"]}
+
+
+def test_a_nested_value_object_stores_the_text_of_str(daos):
+    discount = Discount(rate=Decimal("1.10"), steps=[Decimal("1E+25")])
+    model = daos[Invoice].database_model_cls
+    document = model.from_entity(
+        Invoice(
+            number=Decimal(1),
+            discount=discount,
+            terms=Terms(discount=discount),
+            past_discounts=[discount],
+            discounts_by_code={"SPRING": discount},
+        )
+    ).to_dict()
+
+    nested = {"rate": "1.10", "steps": ["1E+25"]}
+    assert document["terms_discount"] == nested
+    assert document["past_discounts"] == [nested]
+    assert document["discounts_by_code"] == {"SPRING": nested}
+    assert document["discount_rate"] == "1.1"
+    assert document["discount_steps"] == ["10000000000000000000000000"]
+
+
+def test_a_string_is_used_as_written(build, invoice_field):
+    assert build(amount="1.50") == {"term": {"amount": "1.50"}}
+    assert build(amount__in=["1.50"]) == {"terms": {"amount": ["1.50"]}}
+    assert _es_stored_field_value(invoice_field["amount"], "1.50") == "1.50"
 
 
 def test_a_link_to_a_decimal_identifier_stores_and_loads_the_same_way(daos):

@@ -148,10 +148,18 @@ maps to `keyword`.
 A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
 loaded value has no trailing zeros after the point, so `Decimal("1.10")` loads as
 `Decimal("1.1")`. The two are equal. A field with `choices` loads the choice as
-you declared it, such as `Decimal("1.50")`. `exact` and `in` on a field match equal
-values, so `amount=Decimal("1.1")` finds a document saved with `1.10`. `any`,
+you declared it, such as `Decimal("1.50")`.
+
+A value object inside a list, a set, a dict or another value object is stored as
+a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
+`1.10` or `1E+25`, and loads as you saved it.
+
+`exact` and `in` on a field match equal `Decimal` values, so
+`amount=Decimal("1.1")` finds a document saved with `Decimal("1.10")`. `any`,
 `overlap` and `contains` on a list or set do the same. These limits apply:
 
+- Filters and `update_all()` use a `str` as you wrote it, so
+  `filter(amount="1.50")` misses the stored `1.5`. Pass a `Decimal`.
 - `gt`, `gte`, `lt`, `lte` and `order_by` compare the text, so `10` sorts before
   `9`. To compare numbers, map the field to `Double` in a
   [custom model](#custom-elasticsearch-model). `Double` compares about 16

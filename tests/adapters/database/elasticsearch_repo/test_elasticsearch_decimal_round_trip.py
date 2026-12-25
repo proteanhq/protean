@@ -51,6 +51,11 @@ class LedgerBalance(Projection):
     amount: Decimal
 
 
+class LedgerCounter(Projection):
+    number: int = field(identifier=True)
+    amount: Decimal
+
+
 class LedgerPrice(Aggregate):
     amount: Decimal
     history: list[Decimal] = field(default_factory=list)
@@ -68,6 +73,7 @@ def domain(test_domain):
     test_domain.register(LedgerRate)
     test_domain.register(LedgerTier, part_of=LedgerRate)
     test_domain.register(LedgerBalance)
+    test_domain.register(LedgerCounter)
     test_domain.register(LedgerPrice)
     test_domain.register(LedgerPriceModel)
     test_domain.init(traverse=False)
@@ -280,14 +286,14 @@ def old_document(repo, client):
     return invoice.id
 
 
-def _save_again(repository, identifier: str = "id") -> None:
+def _save_again(repository, identifier: str = "id", page_size: int = 1000) -> None:
     """Run the steps of the 0.19 migration guide."""
     last_id = ""
     while True:
         page = (
             repository.query.filter(**{f"{identifier}__gt": last_id})
             .order_by(identifier)
-            .limit(1000)
+            .limit(page_size)
             .all()
         ).items
         if not page:
@@ -337,6 +343,23 @@ class TestAnIndexWithJsonNumbers:
 
         found = balances.query.filter(amount=Decimal(2)).all().items
         assert sorted(balance.account_number for balance in found) == ["A-1", "A-2"]
+
+    def test_every_integer_identifier_is_saved_again(self, domain, client):
+        """The index orders integers as text, so ``10`` comes before ``9``."""
+        counters = domain.repository_for(LedgerCounter)
+        numbers = [-6, -5, 0, 9, 10, 100]
+        for number in numbers:
+            client.index(
+                index=_index(counters),
+                id=str(number),
+                document={"number": number, "amount": 2.0},
+                refresh=True,
+            )
+
+        _save_again(counters, "number", page_size=1)
+
+        found = counters.query.filter(amount=Decimal(2)).all().items
+        assert sorted(counter.number for counter in found) == numbers
 
     def test_a_list_first_mapped_as_float_matches_old_and_new_items(
         self, repo, client, old_document
