@@ -1,13 +1,15 @@
 import datetime
+import json
 from decimal import Decimal
 from enum import Enum, StrEnum
 from typing import Any, Literal, NewType
 
 import pytest
 
-from protean import Aggregate, ValueObject
+from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
+    Date,
     DateTime,
     Dict,
     Integer,
@@ -319,3 +321,231 @@ class TestChoicesForm:
         message = str(exc.value)
         assert "`tags`" in message
         assert f"`{item_form}`" in message
+
+
+class Slot(Aggregate):
+    opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
+    day: datetime.date = field(
+        choices=[datetime.date(2024, 5, 1), datetime.date(2024, 6, 1)]
+    )
+    length: datetime.timedelta = field(
+        choices=[datetime.timedelta(hours=1), datetime.timedelta(hours=2)]
+    )
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+
+
+class OptionalSlot(Aggregate):
+    opens: datetime.time | None = field(choices=[datetime.time(9), datetime.time(11)])
+    day: datetime.date | None = field(
+        choices=[datetime.date(2024, 5, 1), datetime.date(2024, 6, 1)]
+    )
+    length: datetime.timedelta | None = field(
+        choices=[datetime.timedelta(hours=1), datetime.timedelta(hours=2)]
+    )
+    price: Decimal | None = field(choices=[Decimal("1.50"), Decimal("2.00")])
+
+
+class SlotLine(Entity):
+    opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
+    day: datetime.date = field(choices=[datetime.date(2024, 6, 1)])
+    length: datetime.timedelta = field(choices=[datetime.timedelta(hours=2)])
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+
+
+class SlotTerms(ValueObject):
+    opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
+    day: datetime.date = field(choices=[datetime.date(2024, 6, 1)])
+    length: datetime.timedelta = field(choices=[datetime.timedelta(hours=2)])
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+
+
+class OpenSlot(Command):
+    opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
+    day: datetime.date = field(choices=[datetime.date(2024, 6, 1)])
+    length: datetime.timedelta = field(choices=[datetime.timedelta(hours=2)])
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+
+
+class SlotOpened(Event):
+    opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
+    day: datetime.date = field(choices=[datetime.date(2024, 6, 1)])
+    length: datetime.timedelta = field(choices=[datetime.timedelta(hours=2)])
+    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+
+
+SLOT = {
+    "opens": datetime.time(11),
+    "day": datetime.date(2024, 6, 1),
+    "length": datetime.timedelta(hours=2),
+    "price": Decimal("2.00"),
+}
+SLOT_JSON = {
+    "opens": "11:00:00",
+    "day": "2024-06-01",
+    "length": "PT2H",
+    "price": "2.00",
+}
+
+
+class TestChoicesReadTheTextOfTheFieldType:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(Slot)
+        test_domain.register(OptionalSlot)
+        test_domain.register(SlotLine, part_of=Slot)
+        test_domain.register(SlotTerms)
+        test_domain.register(OpenSlot, part_of=Slot)
+        test_domain.register(SlotOpened, part_of=Slot)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize("name", SLOT)
+    @pytest.mark.parametrize(
+        "element_cls",
+        [Slot, OptionalSlot, SlotLine, SlotTerms, OpenSlot, SlotOpened],
+    )
+    def test_an_element_rebuilds_from_its_own_json(self, element_cls, name):
+        payload = json.loads(json.dumps(element_cls(**SLOT).to_dict()))
+        payload.pop("_metadata", None)
+        assert payload[name] == SLOT_JSON[name]
+
+        # Only the field under test carries text, so each type fails alone.
+        rebuilt = element_cls(**{**payload, **SLOT, name: payload[name]})
+
+        assert getattr(rebuilt, name) == SLOT[name]
+        assert type(getattr(rebuilt, name)) is type(SLOT[name])
+
+    def test_an_aggregate_rebuilds_from_its_whole_json(self):
+        slot = Slot(**SLOT)
+
+        assert Slot(**json.loads(json.dumps(slot.to_dict()))).to_dict() == (
+            slot.to_dict()
+        )
+
+    def test_raise_accepts_an_event_with_choices(self):
+        slot = Slot(**SLOT)
+
+        slot.raise_(SlotOpened(**SLOT))
+
+        [event] = slot._events
+        assert {name: getattr(event, name) for name in SLOT} == SLOT
+
+    @pytest.mark.parametrize("name", SLOT)
+    @pytest.mark.parametrize("element_cls", [Slot, OptionalSlot])
+    def test_assigning_the_json_form_holds_the_choice(self, element_cls, name):
+        other = {
+            "opens": datetime.time(9),
+            "day": datetime.date(2024, 5, 1),
+            "length": datetime.timedelta(hours=1),
+            "price": Decimal("1.50"),
+        }
+        slot = element_cls(**other)
+
+        setattr(slot, name, SLOT_JSON[name])
+
+        assert getattr(slot, name) == SLOT[name]
+        assert type(getattr(slot, name)) is type(SLOT[name])
+
+    @pytest.mark.parametrize("name", SLOT)
+    def test_an_optional_field_still_accepts_none(self, name):
+        assert getattr(OptionalSlot(**{**SLOT, name: None}), name) is None
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [
+            ("opens", "11:00"),
+            ("day", "2024-06-01T00:00:00"),
+            ("length", "PT120M"),
+            ("price", "2.0"),
+            ("price", "2"),
+        ],
+    )
+    def test_another_text_of_the_value_gives_the_declared_choice(self, name, text):
+        value = getattr(Slot(**{**SLOT, name: text}), name)
+
+        assert value == SLOT[name]
+        assert str(value) == str(SLOT[name])
+
+    def test_a_number_equal_to_a_decimal_choice_gives_the_choice(self):
+        assert str(Slot(**{**SLOT, "price": 2}).price) == "2.00"
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [
+            ("opens", "noon"),
+            ("opens", "10:00:00"),
+            ("opens", "11:00:00Z"),
+            ("day", "June"),
+            ("day", "2024-07-01"),
+            ("day", "2024-06-01T10:00:00"),
+            ("length", "long"),
+            ("length", "PT3H"),
+            ("price", "cheap"),
+            ("price", "3.00"),
+        ],
+    )
+    def test_text_of_no_choice_raises_on_the_field(self, name, text):
+        with pytest.raises(ValidationError) as exc:
+            Slot(**{**SLOT, name: text})
+        assert list(exc.value.messages) == [name]
+
+        slot = Slot(**SLOT)
+        with pytest.raises(ValidationError) as exc:
+            setattr(slot, name, text)
+        assert list(exc.value.messages) == [name]
+        assert getattr(slot, name) == SLOT[name]
+
+    @pytest.mark.parametrize(
+        ("name", "number"),
+        [("opens", 39600), ("day", 1717200000), ("length", 7200)],
+    )
+    def test_a_number_raises_on_the_field(self, name, number):
+        with pytest.raises(ValidationError) as exc:
+            Slot(**{**SLOT, name: number})
+        assert list(exc.value.messages) == [name]
+
+    @pytest.mark.parametrize(
+        ("annotation", "choice", "outside", "unreadable"),
+        [
+            (datetime.time, datetime.time(11), "10:00:00", "noon"),
+            (datetime.date, datetime.date(2024, 6, 1), "2024-07-01", "June"),
+            (datetime.timedelta, datetime.timedelta(hours=2), "PT3H", "long"),
+            (Decimal, Decimal("2.00"), "3.00", "cheap"),
+        ],
+        ids=["time", "date", "timedelta", "decimal"],
+    )
+    def test_error_messages_tell_a_wrong_type_from_a_value_outside_the_choices(
+        self, annotation, choice, outside, unreadable
+    ):
+        terms = type(
+            "Terms",
+            (ValueObject,),
+            {
+                "__module__": __name__,
+                "__annotations__": {"value": annotation},
+                "value": field(
+                    choices=[choice],
+                    error_messages={"choices": "not offered", "type": "not readable"},
+                ),
+            },
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            terms(value=outside)
+        assert exc.value.messages == {"value": ["not offered"]}
+
+        with pytest.raises(ValidationError) as exc:
+            terms(value=unreadable)
+        assert exc.value.messages == {"value": ["not readable"]}
+
+    def test_a_field_function_over_an_enum_of_dates_reads_text(self):
+        class Holiday(Enum):
+            NEW_YEAR = datetime.date(2024, 1, 1)
+            LABOUR_DAY = datetime.date(2024, 5, 1)
+
+        class Closure(ValueObject):
+            day = Date(choices=Holiday)
+
+        assert Closure(day="2024-05-01").day == datetime.date(2024, 5, 1)
+        with pytest.raises(ValidationError) as exc:
+            Closure(day="2024-05-02")
+        assert list(exc.value.messages) == ["day"]
