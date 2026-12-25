@@ -2,17 +2,20 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 import pytest
 
+from protean.upgrade_rewrite.findings import TITLES
 from tests.support.upgrade_roles import (
     FUNCTION,
     INTEGER,
     ROLES,
     STRING,
     UUID,
+    outcome,
     project,
     run,
     upgrade,
@@ -26,6 +29,15 @@ CHANGED = "FIELD_GENERATOR_CHANGED"
 MAY_HOLD = "FIELD_MAY_HOLD_IDENTITY"
 FROM_EVENTS = "FIELD_TIME_FROM_EVENTS"
 NOW_FILLED = "FIELD_TIME_NOW_FILLED"
+ROLE_TITLES = {
+    NO_LONGER: "Identifier no longer generates a value",
+    HOLDS_UUID: "Field now holds a UUID object",
+    HOLDS_INT: "Field now holds an int",
+    CHANGED: "Field now generates from the domain's identity settings",
+    MAY_HOLD: "Field may hold another aggregate's identity",
+    FROM_EVENTS: "Time field now set from events",
+    NOW_FILLED: "Time field now filled at construction",
+}
 
 
 def assert_rewrites(result, expected: dict[str, tuple[str, set[str]]]) -> None:
@@ -127,6 +139,10 @@ class TestIdentifiersByKind:
                     "order_id: int = field(identifier=True)",
                     {NO_LONGER, HOLDS_INT},
                 ),
+                "FindOrder.order_id": (
+                    "order_id: int = field(identifier=True)",
+                    {NO_LONGER, HOLDS_INT},
+                ),
                 "Order.ref": ("ref: int = auto()", {CHANGED, HOLDS_INT}),
                 "Order.customer_id": ("customer_id: str | None = None", {MAY_HOLD}),
             },
@@ -136,6 +152,14 @@ class TestIdentifiersByKind:
         )
         assert "from text to `int`" in result.fix("Order.order_id", HOLDS_INT)
         assert "`int`" in result.fix("Order.customer_id", MAY_HOLD)
+
+    def test_function_strategy_changes_the_generator(self, tmp_path):
+        result = run(tmp_path, "identifiers.py", config=FUNCTION + UUID)
+        assert_rewrites(
+            result,
+            {"Order.ref": ("ref: uuid.UUID = auto()", {CHANGED, HOLDS_UUID})},
+        )
+        assert "`function` strategy and `uuid` type" in result.fix("Order.ref", CHANGED)
 
     def test_value_object_identifiers_are_left(self, tmp_path):
         result = run(tmp_path, "identifiers.py")
@@ -186,6 +210,27 @@ class TestIdentifiersByKind:
                 ),
             },
         )
+
+    @pytest.mark.parametrize(
+        "name, function, codes",
+        [
+            ("PlaceOrder.key", "field", {NO_LONGER}),
+            ("CancelOrder.other_key", "field", {NO_LONGER}),
+            ("Mixed.key", "auto", set()),
+        ],
+    )
+    def test_kind_of_a_base_class(self, tmp_path, name, function, codes):
+        result = run(tmp_path, "inherited.py")
+        target = name.split(".")[1]
+        assert_rewrites(
+            result, {name: (f"{target}: str = {function}(identifier=True)", codes)}
+        )
+
+    def test_base_class_with_no_kind(self, tmp_path):
+        result = run(tmp_path, "inherited.py")
+        for name in ("Plain.key", "Base.key"):
+            assert result.left(name), name
+            assert "does not state the element kind" in result.fix(name)
 
 
 class TestOwnFunction:
@@ -310,7 +355,7 @@ class TestArguments:
             ("UnreadType.order_id", "no `identity_type`"),
             ("Constant.order_id", "no constant default"),
             ("NoDefault.order_id", "no constant default"),
-            ("Unsorted.order_id", "no constant default"),
+            ("Unsorted.order_id", "cannot sort this default"),
             ("EnumKey.order_id", "cannot resolve this Enum"),
             ("LocalEnumKey.order_id", "takes no Enum `choices`"),
             ("Plain.unique_code", "max_length"),
@@ -350,6 +395,110 @@ class TestArguments:
         result = run(tmp_path, "arguments.py", config=INTEGER)
         assert result.left(name)
         assert f"takes no `{option}`" in result.fix(name)
+
+    @pytest.mark.parametrize(
+        "name, text",
+        [
+            ("UniqueRef.ref", "auto(max_length=..., unique=True)"),
+            ("IndexedRef.ref", "auto(max_length=..., unique=True)"),
+            ("UniqueRefCommand.ref", "auto(max_length=..., unique=True)"),
+            ("Listed.key", "a stored identifier with `choices` needs a length"),
+            ("Incremented.key", "`field(identifier=True, default_factory=...)`"),
+            ("EnumText.key", "takes no Enum `choices`"),
+            ("Numbered.key", "`str`, the domain's identity type, takes no `min_value`"),
+            ("Precise.key", "`str`, the domain's identity type, takes no `precision`"),
+            ("Surrogate.ref", "takes no `min_value`"),
+            ("HiddenCommand.key", "`init=False` stops the caller"),
+            ("HiddenText.key", "`init=False` stops the caller"),
+            ("UnsortedText.key", "cannot sort this default"),
+            ("OtherSurrogate.typed", "no `identity_type`"),
+            ("OtherSurrogate.planned", "no `identity_strategy`"),
+        ],
+    )
+    def test_forms_that_the_new_field_refuses(self, tmp_path, name, text):
+        result = run(tmp_path, "refused.py", config=STRING)
+        assert result.left(name)
+        assert text in result.fix(name)
+
+    def test_forms_that_the_new_field_accepts(self, tmp_path):
+        result = run(tmp_path, "refused.py", config=STRING)
+        assert_rewrites(
+            result,
+            {
+                "UniqueRef.bounded": (
+                    "bounded: str = auto(unique=True, max_length=40)",
+                    set(),
+                ),
+                "IndexedRef.other": ("other: str = auto()", set()),
+                "ListedBounded.key": (
+                    'key: str = auto(identifier=True, choices=["a", "b"], max_length=3)',
+                    set(),
+                ),
+                "ListedCommand.key": (
+                    'key: str = field(identifier=True, choices=["a", "b"])',
+                    {NO_LONGER},
+                ),
+                "NoneLimit.key": (
+                    "key: str = auto(identifier=True, max_length=None, min_value=None)",
+                    set(),
+                ),
+                "HiddenAggregate.key": (
+                    "key: str = auto(identifier=True, init=False)",
+                    set(),
+                ),
+                "HiddenNumber.key": (
+                    "key: int = field(identifier=True, init=False, default_factory=make_number)",
+                    set(),
+                ),
+                "OpenCommand.key": (
+                    "key: str = field(identifier=True, init=True)",
+                    {NO_LONGER},
+                ),
+            },
+        )
+
+    def test_number_options_on_an_integer_domain(self, tmp_path):
+        result = run(tmp_path, "refused.py", config=INTEGER)
+        assert_rewrites(
+            result,
+            {
+                "Numbered.key": (
+                    "key: int = auto(identifier=True, min_value=1)",
+                    {HOLDS_INT},
+                ),
+                "UniqueRef.ref": (
+                    "ref: int = auto(unique=True)",
+                    {CHANGED, HOLDS_INT},
+                ),
+            },
+        )
+        assert result.left("Precise.key")
+        assert "`int`, the domain's identity type, takes no `precision`" in result.fix(
+            "Precise.key"
+        )
+
+    @pytest.mark.parametrize("option", ["min_value", "precision"])
+    def test_number_options_on_a_uuid_domain(self, tmp_path, option):
+        result = run(tmp_path, "refused.py", config=UUID)
+        name = {"min_value": "Numbered.key", "precision": "Precise.key"}[option]
+        assert result.left(name)
+        assert f"`uuid.UUID`, the domain's identity type, takes no `{option}`" in (
+            result.fix(name)
+        )
+
+    @pytest.mark.parametrize(
+        "name, statement",
+        [
+            ("References.optional", "`optional: str | None = None`"),
+            ("References.not_required", "`not_required: str | None = None`"),
+            ("References.needed", "`needed: str`"),
+            ("References.defaulted", "`defaulted: str`"),
+        ],
+    )
+    def test_reference_with_unreadable_settings(self, tmp_path, name, statement):
+        result = run(tmp_path, "refused.py", config="identity_type = 5\n")
+        assert result.left(name)
+        assert f"Write {statement} by hand" in result.fix(name)
 
     def test_choices_on_an_integer_domain(self, tmp_path):
         result = run(tmp_path, "arguments.py", config=INTEGER)
@@ -404,7 +553,48 @@ class TestScalarIdentifiers:
                 "FindProduct.sku": ("sku: str = field(identifier=True)", set()),
             },
         )
-        assert '"required": "Give a code"' in result.line("Named.code")
+        assert " ".join(result.line("Named.code").split()) == (
+            "code: str = field(identifier=True, max_length=20, "
+            'error_messages={"required": "Give a code", "unique": "Taken"})'
+        )
+
+    @pytest.mark.parametrize(
+        "name, old",
+        [
+            ("DateTimeKey.key", "DateTime"),
+            ("CreatedKey.key", "DateTime"),
+            ("DateKey.key", "Date"),
+            ("FloatKey.key", "Float"),
+            ("DecimalKey.key", "Decimal"),
+            ("BooleanKey.key", "Boolean"),
+        ],
+    )
+    def test_type_that_an_identifier_cannot_hold(self, tmp_path, name, old):
+        result = run(tmp_path, "refused.py")
+        assert result.left(name)
+        assert (
+            f"an identifier is `str`, `int` or `uuid.UUID`, and `{old}` holds another type"
+            in result.fix(name)
+        )
+
+    @pytest.mark.parametrize(
+        "cls",
+        [
+            *("InAggregate", "InEntity", "InCommand", "InEvent"),
+            *("InProjection", "InQuery", "InProcessManager", "InValueObject"),
+        ],
+    )
+    def test_every_element_kind(self, tmp_path, cls):
+        result = run(tmp_path, "scalar_kinds.py")
+        assert_rewrites(
+            result,
+            {
+                f"{cls}.key": (
+                    "key: str = field(identifier=True, max_length=20)",
+                    set(),
+                )
+            },
+        )
 
     @pytest.mark.parametrize(
         "name, text",
@@ -455,6 +645,131 @@ class TestTimeRoles:
         assert "drops the default `utc_now`" in result.fix(
             "Order.defaulted_at", NOW_FILLED
         )
+
+    @pytest.mark.parametrize(
+        "name, fix",
+        [
+            (
+                "Times.changed_at",
+                "The rewrite drops the default `datetime.now`. The field now holds the construction time.",
+            ),
+            ("Sourced.placed_at", "The rewrite drops the default `datetime.now`."),
+            (
+                "Fulfilment.opened_at",
+                "The rewrite drops the default `datetime.now`. The field now holds the construction time. The field now holds a time where each stored instance holds none.",
+            ),
+        ],
+    )
+    def test_dropped_default_fix(self, tmp_path, name, fix):
+        result = run(tmp_path, "refused.py")
+        assert result.fix(name, NOW_FILLED) == fix
+
+    def test_construction_time_is_stated_once(self, tmp_path):
+        result = run(tmp_path, "refused.py")
+        fix = result.fix("SentWithDefault.sent_at", NOW_FILLED)
+        assert fix.startswith("The rewrite drops the default `datetime.now`. ")
+        assert fix.count("The field now holds the construction time.") == 1
+
+    @pytest.mark.parametrize(
+        "name, option",
+        [
+            ("Times.long_at", "max_length"),
+            ("Times.least_at", "min_value"),
+            ("Times.clean_at", "sanitize"),
+        ],
+    )
+    def test_option_that_timestamp_refuses(self, tmp_path, name, option):
+        result = run(tmp_path, "refused.py")
+        assert result.left(name)
+        assert f"`timestamp()` takes no `{option}`" in result.fix(name)
+
+    def test_option_set_to_none_is_kept(self, tmp_path):
+        result = run(tmp_path, "refused.py")
+        assert_rewrites(
+            result,
+            {
+                "Times.none_at": (
+                    'none_at: datetime = timestamp(on="save", max_length=None)',
+                    set(),
+                )
+            },
+        )
+
+    def test_event_of_an_event_sourced_aggregate(self, tmp_path):
+        result = run(tmp_path, "refused.py")
+        assert result.codes("SourcedPlaced.placed_at") == {NOW_FILLED}
+
+    @pytest.mark.parametrize(
+        "name, codes",
+        [
+            ("SourcedBase.placed_at", {FROM_EVENTS}),
+            ("SourcedChild.created_at", set()),
+            ("ByKeywords.placed_at", {FROM_EVENTS}),
+            ("ByDecorator.placed_at", {FROM_EVENTS}),
+            ("ByFalse.placed_at", set()),
+            ("ViewByKeywords.seen_at", {NOW_FILLED}),
+            ("ViewByDecorator.seen_at", {NOW_FILLED}),
+            ("ViewByCall.seen_at", {NOW_FILLED}),
+            ("ViewUncached.seen_at", set()),
+        ],
+    )
+    def test_each_source_of_an_option(self, tmp_path, name, codes):
+        result = run(tmp_path, "inherited.py")
+        assert "OLD_FIELD_FUNCTION" in result.findings[name]
+        assert result.codes(name) == codes
+
+    @pytest.mark.parametrize(
+        "name, codes",
+        [
+            ("Account.opened_at", {FROM_EVENTS}),
+            ("Entry.updated_at", {FROM_EVENTS}),
+            ("Ledger.opened_at", set()),
+            ("Balance.seen_at", {NOW_FILLED}),
+        ],
+    )
+    def test_option_from_a_call_in_another_module(self, tmp_path, name, codes):
+        root = project(tmp_path, "registered.py", "registrations.py")
+        result = outcome(root / "registered.py", root)
+        assert "OLD_FIELD_FUNCTION" in result.findings[name]
+        assert result.codes(name) == codes
+
+    def test_call_in_another_module_names_no_local_class(self, tmp_path):
+        root = project(tmp_path, "registered.py", "registrations.py")
+        lines = (root / "registered.py").read_text().splitlines()
+        local = lines.index("        opened_at = DateTime(auto_now_add=True)") + 1
+        entries = json.loads(upgrade("--check", root, "--format", "json").stdout)
+        found = [e["code"] for e in entries if e["element"].endswith(f"d.py:{local}")]
+        assert found == ["OLD_FIELD_FUNCTION"]
+
+    @pytest.mark.parametrize(
+        "name, codes",
+        [
+            ("ByRelative", {FROM_EVENTS}),
+            ("ByRelativePlain", set()),
+            ("ByDotted", {FROM_EVENTS}),
+        ],
+    )
+    def test_event_sourced_parent_in_a_package(self, tmp_path, name, codes):
+        root = project(tmp_path, "package_children.py", "sourced.py")
+        (root / "__init__.py").touch()
+        package = root.rename(tmp_path / "shop")
+        result = outcome(package / "package_children.py", tmp_path)
+        assert "OLD_FIELD_FUNCTION" in result.findings[f"{name}.updated_at"]
+        assert result.codes(f"{name}.updated_at") == codes
+
+    @pytest.mark.parametrize(
+        "name, codes",
+        [
+            ("ByAlias", {FROM_EVENTS}),
+            ("ByReusedName", set()),
+            ("ByAliasAttribute", {FROM_EVENTS}),
+            ("ByAliasPath", {FROM_EVENTS}),
+        ],
+    )
+    def test_event_sourced_parent_under_an_alias(self, tmp_path, name, codes):
+        result = run(tmp_path, "reexport_children.py", "reexports.py", "sourced.py")
+        assert "OLD_FIELD_FUNCTION" in result.findings[f"{name}.updated_at"]
+        assert result.codes(f"{name}.updated_at") == codes
 
     def test_false_options_leave_a_plain_field(self, tmp_path):
         result = run(tmp_path, "times.py")
@@ -548,6 +863,25 @@ class TestNames:
         assert result.left(name)
         assert f"already binds `{function}`" in result.fix(name)
 
+    def test_enum_star_import_binds_auto(self, tmp_path):
+        result = run(tmp_path, "enum_star.py")
+        assert result.left("Order.order_id")
+        assert "already binds `auto`" in result.fix("Order.order_id")
+        assert_rewrites(
+            result,
+            {
+                "Order.placed_at": (
+                    'placed_at: datetime.datetime = timestamp(on="create")',
+                    set(),
+                )
+            },
+        )
+
+    def test_vendor_class_with_a_protean_name(self, tmp_path):
+        result = run(tmp_path, "vendor_names.py")
+        assert result.left("Order.key")
+        assert "does not state the element kind" in result.fix("Order.key")
+
     def test_module_that_binds_uuid(self, tmp_path):
         result = run(tmp_path, "module_uuid.py", config=UUID)
         assert result.line("Order.order_id") == (
@@ -573,6 +907,48 @@ class TestRewrittenCode:
             "placed_at": "datetime",
             "updated_at": "datetime",
         }
+
+    @pytest.mark.parametrize(
+        "module, config, others, raising",
+        [
+            ("identifiers.py", STRING, (), {"Money"}),
+            ("identifiers.py", INTEGER, (), {"Money"}),
+            ("identifiers.py", UUID, (), {"Money"}),
+            ("functions.py", FUNCTION + INTEGER, (), set()),
+            ("arguments.py", STRING, (), {"Order", "EnumKey"}),
+            ("kinds.py", STRING, (), set()),
+            ("inherited.py", STRING, (), set()),
+            ("names.py", UUID, (), {"Kept"}),
+            ("module_uuid.py", UUID, (), set()),
+            ("enum_star.py", STRING, (), set()),
+            ("refused.py", STRING, (), {"Incremented"}),
+            ("refused.py", INTEGER, (), {"Incremented"}),
+            ("sourced.py", STRING, (), set()),
+            ("sourced_children.py", STRING, ("sourced.py",), set()),
+            ("reexport_children.py", STRING, ("reexports.py", "sourced.py"), set()),
+            ("registrations.py", STRING, ("registered.py",), set()),
+            ("times.py", STRING, (), {"Order", "OrderPlaced"}),
+            ("scalars.py", STRING, (), {"Barcode"}),
+            ("scalar_kinds.py", STRING, (), {"InValueObject"}),
+            ("order.py", UUID, (), set()),
+        ],
+    )
+    def test_rewritten_module_builds_its_classes(
+        self, tmp_path, module, config, others, raising
+    ):
+        """``raising`` holds each class that the framework refuses.
+
+        ``OrderPlaced`` raises on its rewritten field. The others raise on the
+        old form too.
+        """
+        root = project(tmp_path, module, *others, config=config)
+        before = snapshot(root)
+        upgrade(root)
+        assert snapshot(root) != before
+        shutil.copy(ROLES / "vendor_stub.py", root / "vendor.py")
+        built = script("build_classes.py", root, module.removesuffix(".py"))
+        assert built.returncode == 0, built.stderr
+        assert set(json.loads(built.stdout)) == raising
 
     def test_date_role_raises_on_import(self, tmp_path):
         result = run(tmp_path, "date_role.py")
@@ -633,3 +1009,7 @@ class TestRewrittenCode:
             assert line in text.stdout.splitlines()
             assert line in second.stdout.splitlines()
         assert snapshot(root) == after
+
+
+def test_titles():
+    assert {code: TITLES.get(code) for code in ROLE_TITLES} == ROLE_TITLES

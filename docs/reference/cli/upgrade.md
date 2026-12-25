@@ -205,7 +205,8 @@ unchanged and explains the manual fix in these cases:
 - A `String`, a `Text`, or an `Identifier` without `identifier=True` has no
   maximum, and it has `unique=True`, appears in an `Index`, or has an `indexes`
   value the pass cannot read. Add `field(max_length=..., unique=True)` after
-  choosing the length.
+  choosing the length. The same rule covers an `Auto` without `identifier=True`
+  on a `string` domain, which takes `auto(max_length=..., unique=True)`.
 - Another class-body or module-level binding already owns the name the new
   statement would need for `field()`, `auto()` or `timestamp()`.
 - The class or module rebinds a builtin name that the new statement needs, such
@@ -215,7 +216,8 @@ unchanged and explains the manual fix in these cases:
 
 The field pass rewrites `Auto` and `Identifier` by the element kind of the
 class. It reads the kind from a decorator, a call such as
-`domain.aggregate(Order)` in the same module, or a Protean base class.
+`domain.aggregate(Order)` in the same module, or a Protean base class. A class
+with none of these takes the kind of a base class in the same module.
 
 ```python
 import datetime
@@ -239,10 +241,10 @@ class PlaceOrder(Command, part_of=Order):
 |-----------|-------|-----------|
 | `Auto(identifier=True)` or `Identifier(identifier=True)` | Aggregate, entity, projection, process manager | `auto(identifier=True)` |
 | `Auto(identifier=True)` or `Identifier(identifier=True)` | Command, event, query | `field(identifier=True)` |
-| `Auto(identifier=True)` or `Identifier(identifier=True)` with its own function | Each of these kinds | `field(identifier=True, default_factory=...)` |
+| `Auto(identifier=True)` or `Identifier(identifier=True)` with its own function | Each of these kinds, except an aggregate, entity or projection on a `string` domain | `field(identifier=True, default_factory=...)` |
 | `Auto()` with no Enum in `choices` | Every class except a value object | `auto()` |
 | `Identifier()` | Every class | The same as `String()`, on `str` |
-| `String(identifier=True, max_length=20)`, and the other scalars | Every class | `field(identifier=True, max_length=20)` |
+| `String`, `Text` or `Integer` with `identifier=True` | Every class | `field(identifier=True)` with the other options of the call |
 | `DateTime(auto_now_add=True)` or `Date(auto_now_add=True)` | Every class | `timestamp(on="create")` |
 | `DateTime(auto_now=True)` or `Date(auto_now=True)` | Every class | `timestamp(on="save")` |
 
@@ -264,6 +266,12 @@ without `cache`, an old time field with no default had no value until the first
 save. The new field takes its value at construction. The command reports no
 finding for this change.
 
+The command reads `event_sourced` and `cache` from the class statement, a
+decorator, or a call such as `domain.register(Order, event_sourced=True)` in any
+module it reads. A value that is not a constant counts as set. So does an
+option that `**options` can hold. A class does not take these options from its
+base class.
+
 ### Identity settings
 
 The domain's `identity_type` gives the annotation of each rewritten `Auto`, and
@@ -282,15 +290,24 @@ search order is the one [`Domain` uses](../configuration/index.md). With no
 config file, the defaults apply.
 
 For a module in a domain's folder, a dictionary passed as `Domain(config=...)`
-replaces the config file, and the defaults fill its missing keys. The command
-ignores the dictionary of a domain that owns no folder. Such a domain passes
-`**options` or a `root_path` other than `None` or `__file__`, or a module calls
-`init(traverse=False)` on it. Its modules take their settings from a config file,
-or from the domain whose folder holds them. When the dictionary sets another
-`identity_type`, correct the annotations by hand. The section that `PROTEAN_ENV` names applies in
-both places. In a config file, the command replaces `${VAR}` in the two identity
-values only. When such a variable is unset and has no default, the run stops
-with an error before it writes a file.
+replaces the config file, and the defaults fill its missing keys.
+
+A domain owns no folder when it passes `**options` or a `root_path` other than
+`None` or `__file__`, or when a module calls `init(traverse=False)` on it. Its
+modules take their settings from a config file, or from the domain whose folder
+holds them. When no domain's folder holds a module, the command compares the
+config file with the `config=` of each such domain at or above the module. It
+leaves the identifiers unchanged when the identity settings differ. It does not
+see a `config` that `**options` holds.
+
+When `<path>` is one file and no `pyproject.toml` sits at or above it, the command
+reads a domain file only from the folder of `<path>` and the folders below. To use
+a `config=` in another domain file, pass the folder that holds that file.
+
+The section that `PROTEAN_ENV` names applies in a dictionary and in a config file.
+In a config file, the command replaces `${VAR}` in the two identity values only.
+When such a variable is unset and has no default, the run stops with an error
+before it writes a file.
 
 ### Identifiers and time fields left unchanged
 
@@ -298,12 +315,16 @@ with an error before it writes a file.
   `Auto(identifier=True)` or `Identifier(identifier=True)`.
 - The command cannot read the identity settings. `config=` is not a dictionary
   with literal identity values, the config file is not valid, a value is not one
-  Protean defines, or the domains of one folder disagree.
-- `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`.
+  Protean defines, or the domains of one folder disagree. A domain that owns no
+  folder passes a `config=` whose identity settings differ from the config file.
+- `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`,
+  or `field(identifier=True, default_factory=...)` for an identifier.
 - `identity_strategy` or `identity_type` on the call differs from the domain's
   setting.
 - An identifier has a constant default, a `None` default, or a default the pass
   cannot sort.
+- An identifier sets `init=False`, and the new form is a `field()` with no
+  factory. Nothing would set its value.
 - `Auto()` without `identifier=True` has a default.
 - `Auto()` without `identifier=True` sets `identity_function` on a domain with
   the `function` strategy. Write `field(default_factory=...)` with the function.
@@ -315,11 +336,21 @@ with an error before it writes a file.
   aggregate, an entity, a projection or a class of unknown kind. On another
   kind, the pass leaves the call only when it also has `unique=True`, appears in
   an `Index`, or has an `indexes` value the pass cannot read.
-- On an `integer` or `uuid` domain, an `Auto`, or an `Identifier` with
-  `identifier=True`, sets `choices`, `max_length`, `min_length`, `pattern` or
-  `sanitize`.
-- An `Auto`, or an `Identifier` with `identifier=True`, sets `choices` to an
-  Enum.
+- An `Auto`, or an `Identifier` with `identifier=True`, sets an option that the
+  domain's identity type refuses. Every type refuses `precision`, `scale` and
+  `transitions`. `str` and `uuid.UUID` refuse `min_value`, `max_value`,
+  `greater_than` and `less_than`. `int` and `uuid.UUID` refuse `max_length`,
+  `min_length`, `pattern` and `sanitize`.
+- An `Auto`, or an `Identifier` with `identifier=True`, sets `choices` on an
+  `integer` or `uuid` domain.
+- An `Auto` or `Identifier` with `identifier=True` sets `choices` with no
+  `max_length`, on an aggregate, an entity or a projection. Add `max_length=`.
+- An identifier or an `Auto` sets `choices` to an Enum.
+- A `Date`, `DateTime`, `Float`, `Decimal` or `Boolean` sets `identifier=True`. An
+  identifier is `str`, `int` or `uuid.UUID`.
+- A call with `auto_now` or `auto_now_add` sets an option that `timestamp()`
+  refuses: `max_length`, `min_length`, `pattern`, `sanitize`, `min_value`,
+  `max_value`, `greater_than`, `less_than`, `precision`, `scale` or `transitions`.
 - A value object declares `Auto()`, or an `Auto` or `Identifier` with
   `identifier=True`.
 - A call sets both `auto_now` and `auto_now_add`, or sets one on a field that

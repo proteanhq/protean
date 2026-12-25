@@ -12,10 +12,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from protean.upgrade_rewrite.source import SourceFile, read_source
 from protean.utils import folders
+
+if TYPE_CHECKING:
+    from protean.upgrade_rewrite.forms import Form
 
 
 class FolderStatus(Enum):
@@ -66,6 +69,9 @@ class Project:
     unreadable: list[tuple[Path, OSError]] = field(default_factory=list)
     # Each file of the project that parses.
     sources: list[SourceFile] = field(default_factory=list)
+    # The calls on a class of another module, by the file and name of that class.
+    # ``None`` until ``elements`` collects them.
+    calls_elsewhere: dict[tuple[Path, str], list[Form]] | None = None
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
     _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
 
@@ -160,12 +166,28 @@ class Project:
             return None
         return self.find_domain(*origin, seen | {key})
 
-    def class_file(
-        self, file: Path, name: str, seen: frozenset[tuple[Path, str]] = frozenset()
-    ) -> Path | None:
-        """Return the file whose module-level class statement declares ``name``, through the re-exports of ``file``.
+    def unowned_domains(self, file: Path) -> list[DomainInfo]:
+        """Return the domains that own no folder and whose domain file sits at or above ``file``."""
+        directory = file.resolve().parent
+        return [
+            info
+            for info in self.domains
+            if info.status in (FolderStatus.NONE, FolderStatus.UNSETTLED)
+            and _contains(info.folder, directory)
+        ]
 
-        ``None`` means the command cannot find that class statement.
+    def class_file(self, file: Path, name: str) -> Path | None:
+        """Return the file that declares the class ``name`` of ``file``, as ``class_origin`` finds it."""
+        origin = self.class_origin(file, name)
+        return origin[0] if origin is not None else None
+
+    def class_origin(
+        self, file: Path, name: str, seen: frozenset[tuple[Path, str]] = frozenset()
+    ) -> tuple[Path, str] | None:
+        """Return the file and the name of the module-level class statement that ``name`` stands for in ``file``.
+
+        The lookup follows re-exports, and an alias leads to the name in the class
+        statement. ``None`` means the command cannot find that class statement.
         """
         key = (file.resolve(), name)
         source = self.parse(file).source
@@ -174,11 +196,11 @@ class Project:
         if any(
             isinstance(s, ast.ClassDef) and s.name == name for s in source.tree.body
         ):
-            return key[0]
+            return key
         origin = self._imported_from(file, name)
         if origin is None:
             return None
-        return self.class_file(*origin, seen | {key})
+        return self.class_origin(*origin, seen | {key})
 
     def _imported_from(self, file: Path, name: str) -> tuple[Path, str] | None:
         """Return the module and the name that a module-level ``from`` import binds to ``name``."""

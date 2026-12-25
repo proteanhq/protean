@@ -6,8 +6,9 @@ import ast
 from functools import cached_property
 from pathlib import Path
 
-from protean.upgrade_rewrite.forms import KINDS, collect
+from protean.upgrade_rewrite.forms import KINDS, Form, collect
 from protean.upgrade_rewrite.imports import BASE_NAMES
+from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import Scope, dotted
 
 
@@ -83,22 +84,34 @@ class Elements:
         self.bases = BaseNames(scope)
         self.forms = collect(scope).by_class
 
-    def kind(self, cls: ast.ClassDef) -> str | None:
+    def kind(
+        self, cls: ast.ClassDef, seen: frozenset[ast.ClassDef] = frozenset()
+    ) -> str | None:
         """Return the element kind of ``cls``, such as ``Aggregate``.
 
         The kind comes from a decorator, a ``d.kind(X)`` call or a Protean base
-        class. ``None`` means this module states none of them.
+        class, on ``cls`` or on a class of this module that it extends. ``None``
+        means this module states none of them.
         """
+        if cls in seen:
+            return None
         for form in self.forms.get(cls, []):
             if form.kind is not None:
                 return form.kind
-        for base in cls.bases:
-            short = self.bases.short(base)
-            # An import inside a function leaves the old name in ``short``.
-            short = BASE_NAMES.get(short or "", short)
-            if short in KINDS.values():
-                return short
-        return None
+        kinds = (self._base_kind(base, cls, seen | {cls}) for base in cls.bases)
+        return next((kind for kind in kinds if kind is not None), None)
+
+    def _base_kind(
+        self, base: ast.expr, cls: ast.ClassDef, seen: frozenset[ast.ClassDef]
+    ) -> str | None:
+        if isinstance(base, ast.Name):
+            parent = self.scope.find_class(base.id, cls)
+            if parent is not None:
+                return self.kind(parent, seen)
+        short = self.bases.short(base)
+        # An import inside a function leaves the old name in ``short``.
+        short = BASE_NAMES.get(short or "", short)
+        return short if short in KINDS.values() else None
 
     def option(self, cls: ast.ClassDef, *names: str) -> ast.expr | None:
         """Return the value that ``cls`` or a form that names it gives an option.
@@ -107,7 +120,7 @@ class Elements:
         counts as absent.
         """
         keywords = list(cls.keywords)
-        for form in self.forms.get(cls, []):
+        for form in self._declarations(cls):
             keywords.extend(form.options)
         for keyword in keywords:
             value = keyword.value
@@ -117,30 +130,48 @@ class Elements:
                 return value
         return None
 
+    def sets(self, cls: ast.ClassDef, *names: str) -> bool:
+        """Return whether ``cls`` turns on the option that ``names`` spells.
+
+        An option whose value is not a constant counts as on. So does an option
+        that ``**`` or a positional argument can hold.
+        """
+        value = self.option(cls, *names)
+        if value is not None:
+            return not isinstance(value, ast.Constant) or bool(value.value)
+        return any(keyword.arg is None for keyword in cls.keywords) or any(
+            form.unpacked for form in self._declarations(cls)
+        )
+
+    def _declarations(self, cls: ast.ClassDef) -> list[Form]:
+        """Return each form that names ``cls``, the calls in other modules included."""
+        forms = list(self.forms.get(cls, []))
+        if cls in self.scope.source.tree.body:
+            elsewhere = _calls_elsewhere(self.scope.project)
+            forms.extend(elsewhere.get(self._key(cls), []))
+        return forms
+
+    def _key(self, cls: ast.ClassDef) -> tuple[Path, str]:
+        return self.scope.source.path.resolve(), cls.name
+
     def event_sourced(
         self, cls: ast.ClassDef, seen: frozenset[tuple[Path, str]] = frozenset()
     ) -> bool:
-        """Return whether ``cls`` is an event-sourced aggregate or an entity inside one.
-
-        An option whose value is not a constant counts as set.
-        """
+        """Return whether ``cls`` is an event-sourced aggregate or an entity inside one."""
         kind = self.kind(cls)
         if kind == "Aggregate":
-            value = self.option(cls, "event_sourced", "is_event_sourced")
-            return value is not None and not (
-                isinstance(value, ast.Constant) and not value.value
-            )
-        key = (self.scope.source.path.resolve(), cls.name)
+            return self.sets(cls, "event_sourced", "is_event_sourced")
+        key = self._key(cls)
         parent = self.option(cls, "part_of")
         if kind != "Entity" or parent is None or key in seen:
             return False
-        found = self._class(parent, cls)
+        found = self.find(parent, cls)
         return found is not None and found[0].event_sourced(found[1], seen | {key})
 
-    def _class(
-        self, expression: ast.expr, at: ast.ClassDef
+    def find(
+        self, expression: ast.expr, at: ast.AST
     ) -> tuple[Elements, ast.ClassDef] | None:
-        """Return the class that a ``part_of`` value names, with the elements of its module."""
+        """Return the class that ``expression`` or a dotted path names, with the elements of its module."""
         if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
             parts = expression.value.split(".")
             if len(parts) > 1:
@@ -163,17 +194,29 @@ class Elements:
     ) -> tuple[Elements, ast.ClassDef] | None:
         project = self.scope.project
         file = project.resolve_import(self.scope.source.path, module, level)
-        origin = project.class_file(file, name) if file is not None else None
-        source = project.parse(origin).source if origin is not None else None
-        if source is None:
+        origin = project.class_origin(file, name) if file is not None else None
+        if origin is None:
             return None
-        elements = Elements(Scope(source, project))
-        cls = next(
-            s
-            for s in source.tree.body
-            if isinstance(s, ast.ClassDef) and s.name == name
-        )
-        return elements, cls
+        source = project.parse(origin[0]).source
+        assert source is not None
+        statements = [s for s in source.tree.body if isinstance(s, ast.ClassDef)]
+        cls = [s for s in statements if s.name == origin[1]][-1]
+        return Elements(Scope(source, project)), cls
+
+
+def _calls_elsewhere(project: Project) -> dict[tuple[Path, str], list[Form]]:
+    """Return the calls that name a class of another module, reading the project once."""
+    if project.calls_elsewhere is None:
+        project.calls_elsewhere = {}
+        for source in project.sources:
+            scope = Scope(source, project)
+            for form in collect(scope).unmatched:
+                assert isinstance(form.call, ast.Call)
+                found = Elements(scope).find(form.call.args[0], form.node)
+                if found is not None:
+                    key = found[0]._key(found[1])
+                    project.calls_elsewhere.setdefault(key, []).append(form)
+    return project.calls_elsewhere
 
 
 def _is_protean(module: str | None) -> bool:

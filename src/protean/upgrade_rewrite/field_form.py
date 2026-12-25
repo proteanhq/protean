@@ -25,6 +25,8 @@ from protean.upgrade_rewrite.field_roles import (
     surrogate_role,
     time_role,
     unreadable_reference_settings,
+    unset_identifier_reason,
+    unsorted_identifier_default_reason,
 )
 from protean.upgrade_rewrite.field_types import (
     EnumInfo,
@@ -50,8 +52,10 @@ SCALARS = {
     "DateTime",
 }
 IDENTITY_FIELDS = {"Auto", "Identifier"}
+# Scalars whose new type an identifier accepts.
+IDENTIFIER_SCALARS = {"String", "Text", "Integer"}
 SUPPORTED = {*SCALARS, *IDENTITY_FIELDS, "Status", "List", "Dict"}
-# Field functions whose old form holds text.
+# Field functions that the pass writes on ``str``. ``Auto`` takes its type from its role.
 TEXT_FIELDS = {"String", "Text", "Identifier"}
 OTHER_FIELDS = {
     "Custom",
@@ -321,6 +325,10 @@ class _Rewriter:
             or function in scope.modules
         ):
             return None
+        if function == "auto" and any(
+            module == "enum" and not level for module, level, _ in scope.star_imports
+        ):
+            return None
         if any(
             module == "protean.fields" and not level and not conditional
             for module, level, conditional in scope.star_imports
@@ -500,9 +508,16 @@ class _Statement:
     def _set_role(self) -> str | None:
         """Choose the new form of an identifier, a surrogate key or a time field."""
         if "increment" in self.flags:
-            return "Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write `field(default_factory=..., unique=True)` by hand, with a function that returns the next number."
+            form = (
+                "field(identifier=True, default_factory=...)"
+                if self.identifier
+                else "field(default_factory=..., unique=True)"
+            )
+            return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write `{form}` by hand, with a function that returns the next number."
         if self.site.kind in IDENTITY_FIELDS:
             return self._set_identity_role()
+        if self.identifier and self.site.kind in SCALARS - IDENTIFIER_SCALARS:
+            return f"Left unchanged: an identifier is `str`, `int` or `uuid.UUID`, and `{self.site.kind}` holds another type. Choose one of these types, then write `field(identifier=True)` on it by hand."
         times = self.flags & {"auto_now", "auto_now_add"}
         if times:
             return self._set_time_role(times)
@@ -520,7 +535,7 @@ class _Statement:
         if self.site.kind == "Auto":
             return self._take(surrogate_role(site, settings))
         if settings is None:
-            return unreadable_reference_settings(site.target)
+            return unreadable_reference_settings(site)
         self.identity_findings = may_hold_identity(settings)
         return None
 
@@ -577,14 +592,37 @@ class _Statement:
         unbounded = maximum is None or (
             isinstance(maximum, ast.Constant) and maximum.value is None
         )
-        if self.role is None and self.site.kind in TEXT_FIELDS and unbounded:
-            return self._unbounded_text()
+        if not unbounded:
+            return None
+        if self.role is not None:
+            return self._unbounded_generated_text()
+        return self._unbounded_text() if self.site.kind in TEXT_FIELDS else None
+
+    def _unbounded_generated_text(self) -> str | None:
+        """Return why generated text with no length must stay, if a stored key needs one."""
+        assert self.role is not None and self.site.cls is not None
+        if self.role.identity_type != "string":
+            return None
+        if not self.identifier:
+            if self._unique_or_indexed():
+                return "Left unchanged: add `auto(max_length=..., unique=True)` and choose the length."
+            return None
+        if self.elements.kind(self.site.cls) in STORED and isinstance(
+            self.by_name.get("choices"), (ast.List, ast.Tuple)
+        ):
+            return "Left unchanged: a stored identifier with `choices` needs a length. Add `max_length=` to the call, then run the command again."
         return None
+
+    def _unique_or_indexed(self) -> bool:
+        """Return whether the field is unique, or an index names it or may name it."""
+        unique = self.by_name.get("unique")
+        return (
+            isinstance(unique, ast.Constant) and unique.value is True
+        ) or self._indexed() is not False
 
     def _unbounded_text(self) -> str | None:
         """Return why a text field with no length must stay, if a stored key needs one."""
         assert self.site.cls is not None
-        unique = self.by_name.get("unique")
         if self.identifier:
             element = self.elements.kind(self.site.cls)
             required = element is None or element in STORED
@@ -592,11 +630,7 @@ class _Statement:
         else:
             required = False
             fix = "Left unchanged: add `field(max_length=..., unique=True)` and choose the length."
-        if not (
-            required
-            or (isinstance(unique, ast.Constant) and unique.value is True)
-            or self._indexed() is not False
-        ):
+        if not required and not self._unique_or_indexed():
             return None
         if self.site.kind == "String":
             fix += " The stored column holds 255 characters on the old form."
@@ -644,9 +678,9 @@ class _Statement:
 
     def _set_annotation(self) -> str | None:
         identity_type = self.role.identity_type if self.role is not None else None
+        if self.enum is not None and (self.identifier or identity_type is not None):
+            return "Left unchanged: an identifier or a generated value takes no Enum `choices`. Write `choices=` as a list of values or remove it, then run the command again."
         if identity_type is not None:
-            if self.enum is not None:
-                return "Left unchanged: a generated value takes no Enum `choices`. Remove `choices=`, then run the command again."
             self.annotation = self.types.identity(identity_type)
             return None
         if self.enum is not None:
@@ -741,19 +775,33 @@ class _Statement:
         if self.role is not None:
             self.default_text = self.role.factory
             self.has_default = self.default_factory = self.role.factory is not None
-            return None
+            return self._unset_identifier()
         reason = self._read_default()
         if reason:
             return reason
         if self.identifier:
             constant = self.has_default and not self.default_factory
-            return identifier_default_reason() if constant else None
+            return identifier_default_reason() if constant else self._unset_identifier()
         if self.required and self._empty_text_default():
             return 'Left unchanged: the old field is required and refuses its own default `""`. Remove `default=` to keep the field required, or remove `required=True` to allow an empty value.'
         if self._optional(self.by_name.get("default")) and (
             self.has_default or self.site.kind not in {"List", "Dict"}
         ):
             self.annotation += " | None"
+        return None
+
+    def _unset_identifier(self) -> str | None:
+        """Return why an ``init=False`` identifier must stay, if nothing would fill it."""
+        generated = self.role is not None and self.role.function == "auto"
+        init = self.by_name.get("init")
+        if (
+            self.identifier
+            and not generated
+            and not self.has_default
+            and isinstance(init, ast.Constant)
+            and init.value is False
+        ):
+            return unset_identifier_reason()
         return None
 
     def _read_default(self) -> str | None:
@@ -766,6 +814,8 @@ class _Statement:
         if default is not None:
             sorted_default = self.defaults.sort(default, self.enum)
             if sorted_default is None:
+                if self.identifier:
+                    return unsorted_identifier_default_reason()
                 return "Left unchanged: the pass cannot sort this default. Choose `default=` for a value or `default_factory=` for a function."
             self.default_text, self.default_factory = sorted_default
         elif factory is not None:

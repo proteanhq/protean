@@ -32,7 +32,9 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
     folder. The defaults apply when there is no config file. ``None`` means the
     source does not settle the values: a ``config=`` or a config file the pass
     cannot read, a value Protean does not define, or domains that share a folder
-    and disagree.
+    and disagree. A file outside every domain folder also gets ``None`` when a
+    domain above it owns no folder and passes a ``config=`` that differs from the
+    config file.
 
     Raises:
         ConfigurationError: An identity value names an unset environment
@@ -40,7 +42,13 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
     """
     domains = project.folder_domains(file)
     if not domains:
-        return _from_file(project, file.resolve().parent)
+        settings = _from_file(project, file.resolve().parent)
+        passed = {
+            _domain_settings(project, info)
+            for info in project.unowned_domains(file)
+            if _config_argument(info.call) is not None
+        }
+        return settings if passed <= {settings} else None
     found = {_domain_settings(project, info) for info in domains}
     return found.pop() if len(found) == 1 else None
 
@@ -49,24 +57,36 @@ def _domain_settings(project: Project, info: DomainInfo) -> IdentitySettings | N
     call = info.call
     if any(isinstance(argument, ast.Starred) for argument in call.args):
         return None
-    config = next((k.value for k in call.keywords if k.arg == "config"), None)
-    if config is None and len(call.args) > _CONFIG_POSITION:
-        config = call.args[_CONFIG_POSITION]
-    if config is None or (isinstance(config, ast.Constant) and config.value is None):
+    config = _config_argument(call)
+    if config is None:
         return _from_file(project, info.folder)
     values = _literal_config(config, os.environ.get("PROTEAN_ENV") or None)
     return _settings(Config2._normalize_config(values)) if values is not None else None
+
+
+def _config_argument(call: ast.Call) -> ast.expr | None:
+    """Return the value that ``call`` passes as ``config``, or ``None`` for an absent or ``None`` one."""
+    config = next((k.value for k in call.keywords if k.arg == "config"), None)
+    if config is None and len(call.args) > _CONFIG_POSITION:
+        config = call.args[_CONFIG_POSITION]
+    if isinstance(config, ast.Constant) and config.value is None:
+        return None
+    return config
 
 
 def _from_file(project: Project, folder: Path) -> IdentitySettings | None:
     path = _find_config_file(str(folder))
     if path is None:
         return _settings(Config2._normalize_config({}))
-    tables = project.config(Path(path))
-    if tables is None:
-        return None
+    tables: Any = project.config(Path(path))
     if Path(path).name == "pyproject.toml":
-        tables = tables.get("tool", {}).get("protean", {})
+        for section in ("tool", "protean"):
+            tables = tables.get(section, {}) if isinstance(tables, dict) else None
+    if not isinstance(tables, dict):
+        return None
+    environment = os.environ.get("PROTEAN_ENV")
+    if environment and not isinstance(tables.get(environment, {}), dict):
+        return None
     config = Config2._normalize_config(tables)
     # Another key may name a variable that only the running application sets.
     for key in _KEYS:

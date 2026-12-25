@@ -12,13 +12,21 @@ from protean.upgrade_rewrite.identity import IdentitySettings
 
 # Kinds whose identifier Protean generates.
 _GENERATING = {"Aggregate", "Entity", "ProcessManager", "Projection"}
-# Kinds that store a text identifier, which needs a ``max_length``.
+# Kinds where the pass leaves ``String(identifier=True)`` with no ``max_length``.
 STORED = {"Aggregate", "Entity", "Projection"}
 _MESSAGES = {"Command", "Event", "Query"}
 _TYPE_NAMES = {"string": "str", "integer": "int", "uuid": "uuid.UUID"}
 _UNREADABLE = "Left unchanged: the pass cannot read this domain's `identity_strategy` and `identity_type`."
-# Options that an ``int`` or ``uuid.UUID`` field refuses.
 _TEXT_OPTIONS = ("max_length", "min_length", "pattern", "sanitize")
+_NUMBER_OPTIONS = ("greater_than", "less_than", "max_value", "min_value")
+_OTHER_OPTIONS = ("precision", "scale", "transitions")
+# The options that a field of each identity type refuses.
+_REFUSED_OPTIONS = {
+    "string": (*_NUMBER_OPTIONS, *_OTHER_OPTIONS),
+    "integer": (*_TEXT_OPTIONS, *_OTHER_OPTIONS),
+    "uuid": (*_TEXT_OPTIONS, *_NUMBER_OPTIONS, *_OTHER_OPTIONS),
+}
+_HOLDS_CONSTRUCTION_TIME = "The field now holds the construction time."
 
 
 @dataclass
@@ -91,7 +99,8 @@ def identifier_role(site: FieldSite, settings: IdentitySettings | None) -> Role 
     function = "auto" if element in _GENERATING else "field"
     if settings is None:
         return _unreadable_settings(site.target, f"{function}(identifier=True)")
-    reason = _own_settings(site, settings) or _text_options(site, settings)
+    by_hand = "field(identifier=True, default_factory=...)"
+    reason = _own_settings(site, settings, by_hand) or _refused_options(site, settings)
     if reason:
         return reason
     factory, reason = _own_function(site, settings)
@@ -126,7 +135,8 @@ def surrogate_role(site: FieldSite, settings: IdentitySettings | None) -> Role |
         return _unreadable_settings(site.target, "auto()")
     if "default" in site.arguments or site.argument("default_factory") is not None:
         return "Left unchanged: `auto()` takes no default. Write `field(default=...)` for a value or `field(default_factory=...)` for a function by hand."
-    reason = _own_settings(site, settings) or _text_options(site, settings)
+    by_hand = "field(default_factory=...)"
+    reason = _own_settings(site, settings, by_hand) or _refused_options(site, settings)
     if reason:
         return reason
     if (
@@ -146,21 +156,27 @@ def surrogate_role(site: FieldSite, settings: IdentitySettings | None) -> Role |
     return role
 
 
-def time_role(site: FieldSite, on: str) -> Role:
-    """Return the ``timestamp`` form that sets a field on ``"create"`` or ``"save"``."""
+def time_role(site: FieldSite, on: str) -> Role | str:
+    """Return the ``timestamp`` form that sets a field on ``"create"`` or ``"save"``.
+
+    A string is the reason to leave the call unchanged.
+    """
+    for option in (*_TEXT_OPTIONS, *_NUMBER_OPTIONS, *_OTHER_OPTIONS):
+        if site.argument(option) is not None:
+            return f"Left unchanged: `timestamp()` takes no `{option}`. Remove `{option}`, then run the command again."
     role = Role("timestamp", f'on="{on}"')
-    if site.elements.event_sourced(site.cls):
+    event_sourced = site.elements.event_sourced(site.cls)
+    if event_sourced:
         role.behaviours.append(
             (
                 codes.FIELD_TIME_FROM_EVENTS,
                 "Protean sets the field from the event's `headers.time`. A time value passed to the constructor or assigned outside an `@apply` method raises.",
             )
         )
-    filled = [
-        text for text in (_dropped_default(site), _newly_filled(site, on)) if text
-    ]
+    filled = [*_dropped_default(site, event_sourced), *_newly_filled(site, on)]
     if filled:
-        role.behaviours.append((codes.FIELD_TIME_NOW_FILLED, " ".join(filled)))
+        fix = " ".join(dict.fromkeys(filled))
+        role.behaviours.append((codes.FIELD_TIME_NOW_FILLED, fix))
     return role
 
 
@@ -177,16 +193,28 @@ def may_hold_identity(settings: IdentitySettings) -> list[tuple[str, str]]:
     ]
 
 
-def unreadable_reference_settings(target: str) -> str:
+def unreadable_reference_settings(site: FieldSite) -> str:
     """Return the reason to leave an ``Identifier`` with no role when no settings are known."""
-    return f"{_UNREADABLE} Write `{target}: str` by hand as for a `String` field. When the field holds another aggregate's identity, write that aggregate's type instead: `str`, `int` or `uuid.UUID`."
+    optional = not any(
+        site.argument(name) is not None
+        and not (name == "required" and _is_false(site.arguments[name]))
+        for name in ("required", "default", "default_factory")
+    )
+    annotation = "str | None = None" if optional else "str"
+    return f"{_UNREADABLE} Write `{site.target}: {annotation}` by hand as for a `String` field. When the field holds another aggregate's identity, write that aggregate's type instead: `str`, `int` or `uuid.UUID`."
 
 
 def _unreadable_settings(target: str, value: str) -> str:
     return f"{_UNREADABLE} Write `{target}: str = {value}` by hand on a `string` domain, with `int` on an `integer` domain and `uuid.UUID` on a `uuid` domain."
 
 
-def _own_settings(site: FieldSite, settings: IdentitySettings) -> str | None:
+def _is_false(expression: ast.expr | None) -> bool:
+    return isinstance(expression, ast.Constant) and expression.value is False
+
+
+def _own_settings(
+    site: FieldSite, settings: IdentitySettings, by_hand: str
+) -> str | None:
     """Return why the call's own identity settings stop the rewrite, if they do."""
     for name, expected in (
         ("identity_strategy", settings.strategy),
@@ -196,18 +224,16 @@ def _own_settings(site: FieldSite, settings: IdentitySettings) -> str | None:
         if value is None:
             continue
         if not (isinstance(value, ast.Constant) and value.value == expected):
-            return f"Left unchanged: the new form has no `{name}`, and the pass cannot match this value to the domain's `{expected}`. Remove `{name}` to use the domain's setting, or write `field(default_factory=...)` on the type the field needs."
+            return f"Left unchanged: the new form has no `{name}`, and the pass cannot match this value to the domain's `{expected}`. Remove `{name}` to use the domain's setting, or write `{by_hand}` on the type the field needs."
     return None
 
 
-def _text_options(site: FieldSite, settings: IdentitySettings) -> str | None:
-    """Return why an option written for text stops the rewrite to another type."""
-    if settings.type == "string":
-        return None
+def _refused_options(site: FieldSite, settings: IdentitySettings) -> str | None:
+    """Return why an option that the domain's identity type refuses stops the rewrite."""
     name = _TYPE_NAMES[settings.type]
-    if site.argument("choices") is not None:
+    if settings.type != "string" and site.argument("choices") is not None:
         return f"Left unchanged: the old `choices` hold text, and the domain's identity type is `{name}`. Write the new field statement by hand, with `choices=` as a list of `{name}` values."
-    for option in _TEXT_OPTIONS:
+    for option in _REFUSED_OPTIONS[settings.type]:
         if site.argument(option) is not None:
             return f"Left unchanged: `{name}`, the domain's identity type, takes no `{option}`. Remove `{option}`, then run the command again."
     return None
@@ -222,10 +248,11 @@ def _own_function(
         return site.segment(factory), None
     default = site.arguments.get("default")
     if default is not None:
-        text, is_factory = site.defaults.sort(default, None) or ("", False)
-        if not is_factory:
-            return None, identifier_default_reason()
-        return text, None
+        found = site.defaults.sort(default, None)
+        if found is None:
+            return None, unsorted_identifier_default_reason()
+        text, is_factory = found
+        return (text, None) if is_factory else (None, identifier_default_reason())
     function = site.argument("identity_function")
     if function is None or settings.strategy != "function":
         return None, None
@@ -238,8 +265,18 @@ def _own_function(
 
 
 def identifier_default_reason() -> str:
-    """Return the reason to leave an identifier whose default is not a function."""
+    """Return the reason to leave an identifier whose default is a value."""
     return "Left unchanged: an identifier takes no constant default and no `None`. Remove `default=`, or write `field(identifier=True, default_factory=...)` with a function."
+
+
+def unsorted_identifier_default_reason() -> str:
+    """Return the reason to leave an identifier whose default can be a value or a function."""
+    return "Left unchanged: the pass cannot sort this default. When it is a function, write `field(identifier=True, default_factory=...)` by hand. When it is a value, remove `default=`, because an identifier takes no constant default."
+
+
+def unset_identifier_reason() -> str:
+    """Return the reason to leave an ``init=False`` identifier that nothing fills."""
+    return "Left unchanged: `init=False` stops the caller from passing this identifier, and the new form generates no value. Remove `init=False`, or write `field(identifier=True, init=False, default_factory=...)` by hand with a function."
 
 
 def _held_type(settings: IdentitySettings) -> list[tuple[str, str]]:
@@ -257,22 +294,27 @@ def _held_type(settings: IdentitySettings) -> list[tuple[str, str]]:
     ]
 
 
-def _dropped_default(site: FieldSite) -> str | None:
+def _dropped_default(site: FieldSite, event_sourced: bool) -> list[str]:
+    """Return what the rewrite does to the default of a time field, if it has one."""
     default = site.arguments.get("default")
     if default is None:
         default = site.argument("default_factory")
     if default is None:
-        return None
-    return f"The rewrite drops the default `{site.segment(default)}`. The field now holds the construction time."
+        return []
+    dropped = f"The rewrite drops the default `{site.segment(default)}`."
+    return [dropped] if event_sourced else [dropped, _HOLDS_CONSTRUCTION_TIME]
 
 
-def _newly_filled(site: FieldSite, on: str) -> str | None:
+def _newly_filled(site: FieldSite, on: str) -> list[str]:
     """Return the fix for a time field that the old form never filled, if this is one."""
     element = site.element
     if element in _MESSAGES | {"ValueObject"} and on == "create":
-        return "The field now holds the construction time. Two value objects built from the same arguments at different times no longer compare equal. A stored instance that holds no time raises on load until a data migration fills it."
+        return [
+            _HOLDS_CONSTRUCTION_TIME,
+            "Two value objects built from the same arguments at different times no longer compare equal. A stored instance that holds no time raises on load until a data migration fills it.",
+        ]
     if element == "ProcessManager" or (
-        element == "Projection" and site.elements.option(site.cls, "cache") is not None
+        element == "Projection" and site.elements.sets(site.cls, "cache")
     ):
-        return "The field now holds a time where each stored instance holds none."
-    return None
+        return ["The field now holds a time where each stored instance holds none."]
+    return []

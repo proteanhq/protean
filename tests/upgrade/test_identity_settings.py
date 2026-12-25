@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from protean.upgrade_rewrite.identity import IdentitySettings, identity_settings
 from protean.upgrade_rewrite.project import Project
 from tests.support.upgrade_roles import (
     INTEGER,
@@ -101,6 +102,12 @@ class TestConfigFile:
     def test_file_the_pass_cannot_use(self, tmp_path, config):
         _assert_unreadable(run(tmp_path, "order.py", config=config))
 
+    @pytest.mark.parametrize("config", ["tool = 5\n", "[tool]\nprotean = 5\n"])
+    def test_pyproject_section_that_is_no_table(self, tmp_path, config):
+        root = project(tmp_path, "order.py", "domain_plain.py")
+        (root / "pyproject.toml").write_text(config)
+        _assert_unreadable(outcome(root / "order.py", root))
+
     def test_unknown_strategy(self, tmp_path):
         config = 'identity_strategy = "random"\n'
         _assert_unreadable(run(tmp_path, "order.py", config=config))
@@ -113,6 +120,15 @@ class TestConfigFile:
         path.write_text(UUID)
         assert found.config(path) == {"identity_type": "integer"}
         assert Project(tmp_path, []).config(path) == {"identity_type": "uuid"}
+
+    def test_settings_come_from_the_first_read(self, tmp_path):
+        path = tmp_path / "domain.toml"
+        path.write_text(INTEGER)
+        found = Project(tmp_path, [])
+        first = identity_settings(found, tmp_path / "order.py")
+        path.write_text(UUID)
+        second = identity_settings(found, tmp_path / "invoice.py")
+        assert first == second == IdentitySettings("uuid", "integer")
 
 
 class TestDomainCall:
@@ -150,6 +166,30 @@ class TestDomainCall:
         root = project(tmp_path, "order.py", "domain_options.py", config=UUID)
         assert _annotation(outcome(root / "order.py", root)) == "uuid.UUID"
 
+    def test_strategy_from_the_dict(self, tmp_path):
+        root = project(tmp_path, "order.py", "domain_strategy.py", config=UUID)
+        result = outcome(root / "order.py", root)
+        assert _annotation(result) == "int"
+        assert "`function` strategy" in result.fix(
+            "Order.ref", "FIELD_GENERATOR_CHANGED"
+        )
+
+    def test_dict_of_a_domain_that_owns_no_folder(self, tmp_path):
+        root = project(tmp_path, "order.py", "domain_options_literal.py", config=UUID)
+        _assert_unreadable(outcome(root / "order.py", root))
+
+    def test_equal_dict_of_a_domain_that_owns_no_folder(self, tmp_path):
+        root = project(
+            tmp_path, "order.py", "domain_options_literal.py", config=INTEGER
+        )
+        assert _annotation(outcome(root / "order.py", root)) == "int"
+
+    def test_domain_that_owns_no_folder_in_another_folder(self, tmp_path):
+        path = _add(tmp_path / "orders", "order.py")
+        _add(tmp_path / "other", "domain_options_literal.py")
+        (tmp_path / "domain.toml").write_text(UUID)
+        assert _annotation(outcome(path, tmp_path)) == "uuid.UUID"
+
     def test_domains_that_disagree(self, tmp_path):
         root = project(tmp_path, "order.py", "domain_literal.py", "domain_other_key.py")
         _assert_unreadable(outcome(root / "order.py", root))
@@ -184,6 +224,20 @@ class TestEnvironment:
         assert result.exit_code != 0
         assert "SHOP_IDENTITY_TYPE" in result.output + str(result.exception)
         assert {path: path.read_bytes() for path in root.iterdir()} == before
+
+    def test_unset_variable_in_the_strategy(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("SHOP_STRATEGY", raising=False)
+        config = 'identity_strategy = "${SHOP_STRATEGY}"\n'
+        root = project(tmp_path, "order.py", config=config)
+        before = (root / "order.py").read_bytes()
+        result = upgrade(root)
+        assert result.exit_code != 0
+        assert "SHOP_STRATEGY" in result.output + str(result.exception)
+        assert (root / "order.py").read_bytes() == before
+
+    def test_section_that_is_no_table(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PROTEAN_ENV", "staging")
+        _assert_unreadable(run(tmp_path, "order.py", config="staging = 5\n"))
 
     @pytest.mark.parametrize(
         "value, annotation", [(None, "int"), ("uuid", "uuid.UUID")]
