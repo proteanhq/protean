@@ -7,13 +7,21 @@ attaches its correlation, OTel and redaction filters to each root handler as
 well as to the root logger.
 """
 
+import io
+import json
 import logging
 import logging.handlers
+import multiprocessing
 import queue
+import sys
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+import structlog
 from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 
 from protean.domain import Domain
@@ -26,6 +34,7 @@ from protean.server.supervisor import _build_queue_listener, _install_worker_log
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.globals import g
 from protean.utils.logging import (
+    _build_processor_formatter,
     _install_root_filter,
     _move_redaction_filter_last,
     configure_logging,
@@ -879,3 +888,293 @@ class TestRedactionRunsAfterContextFilters:
         _install_worker_log_queue(log_queue)  # type: ignore[arg-type]
 
         _assert_redaction_runs_last()
+
+
+def _protean_json_formatter() -> logging.Formatter:
+    return _build_processor_formatter("production", "json", [])
+
+
+def _structlog_json_formatter() -> logging.Formatter:
+    return structlog.stdlib.ProcessorFormatter(
+        processor=structlog.processors.JSONRenderer()
+    )
+
+
+def _plain_formatter() -> logging.Formatter:
+    return logging.Formatter("%(message)s")
+
+
+class _PrefixingQueueHandler(logging.handlers.QueueHandler):
+    def prepare(self, record: logging.LogRecord) -> logging.LogRecord:
+        prepared = super().prepare(record)
+        prepared.msg = f"own: {prepared.msg}"
+        return prepared
+
+
+class TestRedactionBehindAQueueHandler:
+    """A redaction filter behind a declared QueueHandler masks get_logger() events."""
+
+    IDS = ("password", "ssn", "correlation_id")
+
+    def _config(
+        self,
+        out: io.StringIO,
+        formatter: Callable[[], logging.Formatter] = _protean_json_formatter,
+        **queue_handler: Any,
+    ) -> dict[str, Any]:
+        return {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {"target": {"()": formatter}},
+            "filters": {
+                "red": {"()": lambda: ProteanRedactionFilter(["correlation_id", "ssn"])}
+            },
+            "handlers": {
+                "target": {
+                    "class": "logging.StreamHandler",
+                    "stream": out,
+                    "formatter": "target",
+                    "filters": ["red"],
+                },
+                "queue": {
+                    "class": "logging.handlers.QueueHandler",
+                    "handlers": ["target"],
+                    **queue_handler,
+                },
+            },
+            "root": {"handlers": ["queue"], "level": "DEBUG"},
+        }
+
+    def _queue_handler(self) -> logging.handlers.QueueHandler:
+        handler = logging.getHandlerByName("queue")
+        assert isinstance(handler, logging.handlers.QueueHandler)
+        return handler
+
+    @contextmanager
+    def _listening(
+        self, listener: logging.handlers.QueueListener | None = None
+    ) -> Iterator[None]:
+        """Run *listener*, or the declared one, and drain it on exit."""
+        listener = listener or self._queue_handler().listener
+        assert listener is not None
+        listener.start()
+        try:
+            yield
+        finally:
+            listener.stop()
+
+    def _log_event(self, domain: Domain, **extra: Any) -> None:
+        with domain.domain_context():
+            g.correlation_id = "CORR"
+            get_logger("app").info(
+                "order.placed", password="PW", ssn="SSN", order_id="o-1", **extra
+            )
+
+    def _event_record(self) -> logging.LogRecord:
+        """Return the record that a get_logger() call hands to the root handlers."""
+        records: list[logging.LogRecord] = []
+        root = logging.getLogger()
+        recorder = _Recorder(records)
+        root.addHandler(recorder)
+        try:
+            get_logger("app").info("order.placed", ssn="SSN")
+        finally:
+            root.removeHandler(recorder)
+        [record] = records
+        return record
+
+    @pytest.mark.parametrize(
+        "formatter", [_protean_json_formatter, _structlog_json_formatter]
+    )
+    def test_json_target_writes_one_flat_masked_line(self, test_domain, formatter):
+        out = io.StringIO()
+        configure_logging(dict_config=self._config(out, formatter))
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        [line] = out.getvalue().splitlines()
+        rendered = json.loads(line)
+        assert rendered["event"] == "order.placed"
+        assert rendered["order_id"] == "o-1"
+        assert {key: rendered[key] for key in self.IDS} == dict.fromkeys(
+            self.IDS, "[REDACTED]"
+        )
+
+    def test_plain_target_writes_one_masked_line(self, test_domain):
+        out = io.StringIO()
+        configure_logging(dict_config=self._config(out, _plain_formatter))
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        [line] = out.getvalue().splitlines()
+        for key in self.IDS:
+            assert f"'{key}': '[REDACTED]'" in line
+        assert "'order_id': 'o-1'" in line
+
+    def test_unfiltered_target_listed_first_writes_the_original_values(
+        self, test_domain
+    ):
+        open_out, masked_out = io.StringIO(), io.StringIO()
+        config = self._config(masked_out, handlers=["open", "target"])
+        config["handlers"]["open"] = {
+            "class": "logging.StreamHandler",
+            "stream": open_out,
+            "formatter": "target",
+        }
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        [open_line] = open_out.getvalue().splitlines()
+        [masked_line] = masked_out.getvalue().splitlines()
+        original, masked = json.loads(open_line), json.loads(masked_line)
+        assert [original[key] for key in self.IDS] == ["PW", "SSN", "CORR"]
+        assert [masked[key] for key in self.IDS] == ["[REDACTED]"] * 3
+
+    def test_filter_on_a_listener_built_in_code_masks(self, test_domain):
+        configure_logging(dict_config=self._config(io.StringIO()))
+        out = io.StringIO()
+        target = logging.StreamHandler(out)
+        target.setFormatter(_protean_json_formatter())
+        target.addFilter(ProteanRedactionFilter(["ssn"]))
+
+        with self._listening(
+            logging.handlers.QueueListener(self._queue_handler().queue, target)
+        ):
+            self._log_event(test_domain)
+
+        [line] = out.getvalue().splitlines()
+        rendered = json.loads(line)
+        assert rendered["password"] == "[REDACTED]"
+        assert rendered["ssn"] == "[REDACTED]"
+        assert rendered["correlation_id"] == "CORR"
+
+    def test_queue_handler_on_a_named_logger_masks(self, test_domain):
+        out = io.StringIO()
+        config = self._config(out)
+        config["root"]["handlers"] = []
+        config["loggers"] = {
+            "app": {"handlers": ["queue"], "level": "DEBUG", "propagate": False}
+        }
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        [line] = out.getvalue().splitlines()
+        rendered = json.loads(line)
+        assert [rendered[key] for key in self.IDS] == ["[REDACTED]"] * 3
+        assert rendered["order_id"] == "o-1"
+
+    def test_unpicklable_value_crosses_a_process_queue_as_its_repr(self, test_domain):
+        out = io.StringIO()
+        process_queue: Any = multiprocessing.Queue()
+        lock = threading.Lock()
+        try:
+            configure_logging(
+                dict_config=self._config(out, queue={"()": lambda: process_queue})
+            )
+            with self._listening():
+                self._log_event(test_domain, lock=lock)
+        finally:
+            process_queue.close()
+            process_queue.join_thread()
+
+        [line] = out.getvalue().splitlines()
+        rendered = json.loads(line)
+        assert rendered["event"] == "order.placed"
+        assert rendered["lock"] == repr(lock)
+        assert rendered["ssn"] == "[REDACTED]"
+
+    def test_second_configure_call_masks_and_writes_one_line(self, test_domain):
+        out = io.StringIO()
+        config = self._config(out)
+        configure_logging(dict_config=config)
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        [line] = out.getvalue().splitlines()
+        assert json.loads(line)["ssn"] == "[REDACTED]"
+
+    def test_root_handler_beside_the_queue_handler_gets_the_event_dict(
+        self, test_domain
+    ):
+        out, beside_out = io.StringIO(), io.StringIO()
+        config = self._config(out)
+        config["handlers"]["beside"] = {
+            "class": "logging.StreamHandler",
+            "stream": beside_out,
+            "formatter": "target",
+        }
+        config["root"]["handlers"] = ["queue", "beside"]
+        configure_logging(dict_config=config)
+
+        with self._listening():
+            self._log_event(test_domain)
+
+        [line] = out.getvalue().splitlines()
+        [beside_line] = beside_out.getvalue().splitlines()
+        assert json.loads(line)["ssn"] == "[REDACTED]"
+        assert json.loads(beside_line)["event"] == "order.placed"
+        assert json.loads(beside_line)["ssn"] == "SSN"
+
+    def test_subclass_with_its_own_prepare_is_left_alone(self):
+        config = self._config(io.StringIO())
+        config["handlers"]["queue"]["class"] = f"{__name__}._PrefixingQueueHandler"
+        configure_logging(dict_config=config)
+        record = self._event_record()
+
+        prepared = self._queue_handler().prepare(record)
+
+        expected = _PrefixingQueueHandler(queue.Queue()).prepare(record)
+        assert prepared.msg.startswith("own: {")
+        assert vars(prepared) == vars(expected)
+
+    @pytest.mark.parametrize("declared", [True, False])
+    def test_queue_handler_with_its_own_formatter_sends_its_text(self, declared):
+        config = self._config(io.StringIO())
+        config["formatters"]["own"] = {"format": "own %(message)s"}
+        if declared:
+            config["handlers"]["queue"]["formatter"] = "own"
+        configure_logging(dict_config=config)
+        handler = self._queue_handler()
+        if not declared:
+            handler.setFormatter(logging.Formatter("own %(message)s"))
+        record = self._event_record()
+
+        prepared = handler.prepare(record)
+
+        stock = logging.handlers.QueueHandler(queue.Queue())
+        stock.setFormatter(logging.Formatter("own %(message)s"))
+        assert prepared.msg.startswith("own {")
+        assert vars(prepared) == vars(stock.prepare(record))
+
+    @pytest.mark.parametrize("with_exception", [False, True])
+    def test_stdlib_record_is_prepared_as_the_stock_handler_does(self, with_exception):
+        configure_logging(dict_config=self._config(io.StringIO()))
+        exc_info = None
+        if with_exception:
+            try:
+                raise ValueError("boom")
+            except ValueError:
+                exc_info = sys.exc_info()
+        record = logging.LogRecord(
+            "app", logging.INFO, __file__, 1, "order %s", ("o-1",), exc_info
+        )
+
+        prepared = self._queue_handler().prepare(record)
+
+        expected = logging.handlers.QueueHandler(queue.Queue()).prepare(record)
+        assert prepared.msg.startswith("order o-1")
+        assert ("boom" in prepared.msg) is with_exception
+        assert vars(prepared) == vars(expected)
+
+    def test_dict_config_without_handlers_is_accepted(self):
+        configure_logging(dict_config={"version": 1, "disable_existing_loggers": False})
+
+        assert _count(logging.getLogger(), ProteanCorrelationFilter) == 1

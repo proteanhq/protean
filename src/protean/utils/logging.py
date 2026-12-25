@@ -1,5 +1,6 @@
 """Structured logging for Protean applications, built on structlog."""
 
+import copy
 import fnmatch
 import functools
 import logging
@@ -310,6 +311,7 @@ def _configure_from_dict(
     extra_processors: list[Any] | None,
 ) -> None:
     logging.config.dictConfig(dict_config)
+    _keep_event_dicts_on_declared_queue_handlers(dict_config)
     # A stdlib dictConfig leaves structlog unset, and get_logger() would print to
     # stdout past the dict's handlers. ProcessorFormatter skips foreign_pre_chain
     # for a get_logger() event, so the correlation ids that the filter below writes
@@ -342,6 +344,111 @@ def _copy_root_filters_to_handlers() -> None:
                 _add_redaction_filter_if_uncovered(handler, filter_)
         elif isinstance(filter_, _PROTEAN_ROOT_FILTERS):
             _install_root_filter(filter_)
+
+
+def _keep_event_dicts_on_declared_queue_handlers(dict_config: dict[str, Any]) -> None:
+    """Make each stock ``QueueHandler`` in *dict_config* queue the event dict.
+
+    A redaction filter behind the queue can then mask a ``get_logger()`` event by
+    key. A handler that has its own ``prepare()`` is left alone.
+    """
+    for name in dict_config.get("handlers", {}):
+        handler = logging.getHandlerByName(name)
+        if (
+            isinstance(handler, logging.handlers.QueueHandler)
+            and getattr(handler.prepare, "__func__", None)
+            is logging.handlers.QueueHandler.prepare
+        ):
+            setattr(
+                handler,
+                "prepare",
+                functools.partial(_prepare_for_queue, handler, handler.prepare),
+            )
+
+
+def _prepare_for_queue(
+    handler: logging.handlers.QueueHandler,
+    stock_prepare: Callable[[logging.LogRecord], Any],
+    record: logging.LogRecord,
+) -> Any:
+    # Checked per record because setFormatter() can run after configure_logging().
+    if handler.formatter is None:
+        event_record = _queueable_event_record(record)
+        if event_record is not None:
+            return event_record
+    return stock_prepare(record)
+
+
+def _queueable_event_record(record: logging.LogRecord) -> logging.LogRecord | None:
+    """Return a copy of a ``get_logger()`` record that can cross a process queue.
+
+    The copy keeps the event dict in ``msg``, rebuilt from builtin types. Any
+    other record gives ``None``.
+    """
+    # wrap_for_formatter sets _logger and _name, and leaves the event dict in
+    # msg. The stock prepare() would format msg to a string and keep those
+    # attributes, and ProcessorFormatter would then call .copy() on the string.
+    event_dict = record.msg
+    if not (hasattr(record, "_logger") and isinstance(event_dict, dict)):
+        return None
+    record = copy.copy(record)
+    record.msg = _transport_safe(event_dict)
+    record.args = None
+    record.exc_info = None
+    record.exc_text = None
+    record.stack_info = None
+    return record
+
+
+# Deep enough for the nested values a log call carries. Below this depth a value
+# becomes its ``repr()``.
+_TRANSPORT_MAX_DEPTH = 10
+
+# Values of these types unpickle in any process. Each converter also turns a
+# subclass, such as a str Enum from a domain module, into the base type, the
+# way ``json.dumps`` writes it. bool comes before int because bool subclasses int.
+_TRANSPORT_LEAF_TYPES: tuple[tuple[type, Any], ...] = (
+    (bool, bool),
+    (str, str.__str__),
+    (int, int.__int__),
+    (float, float.__float__),
+    (bytes, bytes.__bytes__),
+)
+
+
+def _transport_safe(value: Any, depth: int = 0) -> Any:
+    """Return *value* built only from types that any process can unpickle.
+
+    A ``dict``, ``list`` or ``tuple`` keeps its structure. ``None`` and a
+    ``str``, ``int``, ``float``, ``bool`` or ``bytes`` leaf stays a value of that
+    builtin type. Any other key or leaf becomes its ``repr()``, as the JSON and
+    console renderers would write it.
+    """
+    # The process that logs can import a class that the reading process cannot,
+    # such as one from a path that domain discovery added to a worker's sys.path.
+    # The reader would then fail to unpickle the record and lose the event.
+    if value is None:
+        return None
+    for leaf_type, convert in _TRANSPORT_LEAF_TYPES:
+        if isinstance(value, leaf_type):
+            return convert(value)
+    if depth < _TRANSPORT_MAX_DEPTH:
+        if isinstance(value, dict):
+            return {
+                _transport_safe(key, depth + 1): _transport_safe(item, depth + 1)
+                for key, item in value.items()
+            }
+        if isinstance(value, (list, tuple)):
+            items = [_transport_safe(item, depth + 1) for item in value]
+            return items if isinstance(value, list) else tuple(items)
+    return _safe_repr(value)
+
+
+def _safe_repr(value: Any) -> str:
+    try:
+        return repr(value)
+    except Exception:  # noqa: BLE001 - a user __repr__ can raise any type
+        return f"<unrepresentable {type(value).__qualname__}>"
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
