@@ -36,8 +36,10 @@ class TestFactory:
         assert building.status == BuildingStatus.DONE.value
 
     def test_that_build_runs_the_post_invariant_on_a_given_status(self):
+        building = Building.build(name="Foo", floors=4, status=BuildingStatus.WIP.value)
+
         with pytest.raises(ValidationError) as exc:
-            Building.build(name="Foo", floors=4, status=BuildingStatus.WIP.value)
+            Area(name="Downtown", buildings=[building])
 
         assert exc.value.messages == {
             "_entity": ["Building status should be DONE if floors are above 4"]
@@ -50,5 +52,11 @@ class TestInvariantValidation:
         test_domain.register(Building)
         test_domain.init(traverse=False)
 
-        with pytest.raises(ValidationError):
-            Building(name="Foo", floors=4, status=BuildingStatus.WIP.value)
+        building = Building(name="Foo", floors=4, status=BuildingStatus.WIP.value)
+
+        with pytest.raises(ValidationError) as exc:
+            Area(name="Downtown", buildings=[building])
+
+        assert exc.value.messages == {
+            "_entity": ["Building status should be DONE if floors are above 4"]
+        }

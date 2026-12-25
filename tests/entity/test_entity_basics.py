@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import field
+from protean.fields import HasMany, field
 
 
 class Warehouse(Aggregate):
@@ -13,6 +13,8 @@ class Warehouse(Aggregate):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     name: str = field(max_length=50)
+    products = HasMany("Product")
+    strict_products = HasMany("StrictProduct")
 
 
 class Product(Entity, part_of=Warehouse):
@@ -141,11 +143,14 @@ class TestEntityValidation:
         with pytest.raises(ValidationError):
             Product(name="Widget", price="not_a_number")
 
-    def test_post_invariant_on_init(self):
+    def test_post_invariant_waits_for_the_aggregate(self):
+        # A price of zero passes ge=0 and fails the post-invariant.
+        product = Product(name="Widget", price=0.0)
+        assert product.price == 0.0
+
         with pytest.raises(ValidationError) as exc_info:
-            # A price of zero passes ge=0 and fails the post-invariant.
-            Product(name="Widget", price=0.0)
-        assert "price" in exc_info.value.messages
+            Warehouse(name="North", products=[product])
+        assert exc_info.value.messages == {"price": ["Price must be positive"]}
 
 
 class TestEntityMutation:
@@ -166,18 +171,25 @@ class TestEntityMutation:
 
     def test_post_invariant_on_mutation(self):
         product = Product(name="Widget", price=10.0)
+        Warehouse(name="North", products=[product])
+
         with pytest.raises(ValidationError) as exc_info:
             # A price of zero passes ge=0 and fails the post-invariant.
             product.price = 0.0
-        assert "price" in exc_info.value.messages
+        assert exc_info.value.messages == {"price": ["Price must be positive"]}
+        assert product.price == 10.0
 
     def test_pre_invariant_on_mutation(self):
         sp = StrictProduct(name="Widget", price=10.0)
+        Warehouse(name="North", strict_products=[sp])
         sp.status = "discontinued"
 
         with pytest.raises(ValidationError) as exc_info:
             sp.price = 20.0
-        assert "_entity" in exc_info.value.messages
+        assert exc_info.value.messages == {
+            "_entity": ["Cannot modify a discontinued product"]
+        }
+        assert sp.price == 10.0
 
 
 class TestEntityState:

@@ -75,6 +75,12 @@ def is_linking_child(element: Any, attribute: str) -> bool:
     return link is not None and link[0] is element and link[1] == attribute
 
 
+def is_linked_now(element: Any) -> bool:
+    """Return whether an association is writing the link of ``element`` to its parent."""
+    link = _linking.get()
+    return link is not None and link[0] is element
+
+
 class _ReferenceField(Field):
     """Hold the identifier of a ``Reference`` target as a shadow attribute."""
 
@@ -560,7 +566,8 @@ class HasOne(Association):
     the parent changed. Assigning an unsaved child back keeps its pending ``ADDED``.
 
     The save that deletes a removed child also deletes the entities stored under
-    it. The aggregate checks its invariants after the assignment. Inside an
+    it. The aggregate checks its invariants after the assignment. A parent that
+    has not joined an aggregate checks only the rules of its child fields. Inside an
     ``@apply`` method of an event-sourced aggregate, an assigned child takes the
     event's time in its unset ``on="create"`` fields, and in its ``on="save"``
     fields unless the method assigned them in this run.
@@ -635,8 +642,9 @@ class _ChildList(list[Any]):
 
     ``append``, ``extend``, ``+=``, ``remove``, ``pop``, ``clear`` and ``del``
     record each added and removed child on the parent, link an added child to it
-    and run the aggregate's invariants. A call that raises leaves the list, the
-    record and the children as they were. ``remove`` finds a child by its
+    and run the aggregate's invariants. A parent that has not joined an aggregate
+    checks only the rules of its child fields. A call that raises leaves the list,
+    the record and the children as they were. ``remove`` finds a child by its
     identity.
 
     Raises:
@@ -879,7 +887,8 @@ class HasMany(Association):
         updated. The repository reads this record to decide what to persist. Each
         child's link field takes the parent's identity. An empty list removes every
         current child. The aggregate checks its invariants before and after the
-        change. Inside an ``@apply`` method of an event-sourced aggregate, each
+        change. A parent that has not joined an aggregate checks only the rules of
+        its child fields, after the change. Inside an ``@apply`` method of an event-sourced aggregate, each
         added child takes the event's time in its unset ``on="create"``
         fields, and in its ``on="save"`` fields unless the method assigned
         them in this run.
@@ -932,8 +941,9 @@ class HasMany(Association):
         Available on the parent as ``remove_<field name>``. The parent's
         ``_temp_cache`` records each removed child that was stored, and forgets an
         added child that was never stored. The save that deletes a removed
-        child also deletes the entities stored under it. The aggregate checks its invariants before and after the
-        change.
+        child also deletes the entities stored under it. The aggregate checks its
+        invariants before and after the change. A parent that has not joined an
+        aggregate checks only the rules of its child fields, after the change.
 
         Args:
             instance: The parent entity.
@@ -1059,8 +1069,10 @@ def _precheck_root(instance: Any) -> None:
 
 
 def _postcheck_root(instance: Any) -> None:
-    if instance._initialized and instance._root is not None:
-        instance._root._postcheck()
+    from protean.core.entity import check_after  # noqa: PLC0415
+
+    if instance._initialized:
+        check_after(instance._root if instance._root is not None else instance)
 
 
 def _wrong_type_error(field_name: "str | None", cls: type) -> ValidationError:
@@ -1144,7 +1156,8 @@ def _replace_children(
     ``edit`` takes a copy of the children in ``held``. Records and links each
     child that ``held`` gains, and records each child it loses. Moves each child
     in ``assigned`` under ``instance``. The aggregate runs its invariants once
-    before and once after.
+    before and once after. An ``instance`` that has not joined an aggregate checks
+    only the rules of its child fields, after the change.
     """
 
     def plan() -> tuple[list[Any], Callable[[], None]]:

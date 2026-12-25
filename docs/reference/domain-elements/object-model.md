@@ -80,10 +80,11 @@ order = Order.from_dict(
 ### Create mode
 
 `from_dict` builds the instance through the class constructor. Every field
-check, invariant, generated identity, default and create-time timestamp runs,
-as it does for `Order(...)`. `from_dict` also sets a field declared
-`frozen=True`. The method leaves the caller's dict unchanged, nested dicts
-included.
+check, generated identity, default and create-time timestamp runs, as it does
+for `Order(...)`. The `post` invariants of an aggregate or a value object run
+too. An entity's invariants wait until an aggregate holds the entity.
+`from_dict` also sets a field declared `frozen=True`. The method leaves the
+caller's dict unchanged, nested dicts included.
 
 ### Nested dicts
 
@@ -118,6 +119,15 @@ ValidationError: {
     'customer': ['is required']
 }
 ```
+
+A nested value object runs its `post` invariants when `from_dict` builds it, so
+the one error also holds their failures. When the input has no failed key,
+nested build or field check, an outer aggregate runs its `post` invariants and
+those of its nested entities. The `min_length`, `max_length` and `validators`
+rules of the aggregate's own child entity fields run with them, and one error
+holds both failures. An omitted required child entity field is reported with
+failed field checks too. An outer entity runs no invariants. A nested entity's
+invariant error keeps the key that the invariant raises.
 
 ### Refused input
 

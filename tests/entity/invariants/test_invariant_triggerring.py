@@ -188,9 +188,12 @@ class TestEntityInvariantsOnInitialization:
                 ],
             )
 
-        assert exc.value.messages["_entity"] == [
-            "Quantity must be a positive integer and the subtotal must be correctly calculated"
-        ]
+        # The aggregate's own total check fails in the same run.
+        assert set(exc.value.messages["_entity"]) == {
+            "Quantity must be a positive integer and the subtotal must be correctly calculated",
+            "Total should be sum of item prices",
+        }
+        assert exc.value.location == "Order"
 
     def test_when_subtotal_is_incorrect(self):
         with pytest.raises(ValidationError) as exc:
@@ -205,9 +208,12 @@ class TestEntityInvariantsOnInitialization:
                 ],
             )
 
-        assert exc.value.messages["_entity"] == [
-            "Quantity must be a positive integer and the subtotal must be correctly calculated"
-        ]
+        # The aggregate's own total check fails in the same run.
+        assert set(exc.value.messages["_entity"]) == {
+            "Quantity must be a positive integer and the subtotal must be correctly calculated",
+            "Total should be sum of item prices",
+        }
+        assert exc.value.location == "Order"
 
 
 @pytest.fixture
@@ -262,9 +268,12 @@ class TestEntityInvariantsOnAttributeChanges:
                 OrderItem(product_id="3", quantity=2, price=10.0, subtotal=40.0)
             )
 
-        assert exc.value.messages["_entity"] == [
-            "Quantity must be a positive integer and the subtotal must be correctly calculated"
-        ]
+        # The aggregate's own total check fails in the same run.
+        assert set(exc.value.messages["_entity"]) == {
+            "Quantity must be a positive integer and the subtotal must be correctly calculated",
+            "Total should be sum of item prices",
+        }
+        assert exc.value.location == "Order"
 
     def test_when_item_is_added_along_with_total_amount(self, order):
         try:
@@ -290,9 +299,12 @@ class TestEntityInvariantsOnAttributeChanges:
                 OrderItem(product_id="3", quantity=2, price=10.0, subtotal=40.0)
             )
 
-        assert exc.value.messages["_entity"] == [
-            "Quantity must be a positive integer and the subtotal must be correctly calculated"
-        ]
+        # The aggregate's own total check fails in the same run.
+        assert set(exc.value.messages["_entity"]) == {
+            "Quantity must be a positive integer and the subtotal must be correctly calculated",
+            "Total should be sum of item prices",
+        }
+        assert exc.value.location == "Order"
 
     def test_when_item_price_is_changed_to_negative(self, order):
         with pytest.raises(ValidationError) as exc:

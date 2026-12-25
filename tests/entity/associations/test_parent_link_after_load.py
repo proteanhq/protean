@@ -225,7 +225,10 @@ def test_a_failing_child_invariant_raises_on_load(test_domain, stored_post):
     with pytest.raises(ValidationError) as exc:
         test_domain.repository_for(Post).get(stored_post.id)
 
-    assert exc.value.messages == {"text": ["too long for this post"]}
+    assert exc.value.messages == {
+        "text": ["too long for this post", "summary too long for this post"]
+    }
+    assert exc.value.location == "Post"
 
 
 def test_a_child_read_outside_a_parent_load_fetches_its_parent(

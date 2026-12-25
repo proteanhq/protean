@@ -7,7 +7,7 @@ from enum import Enum
 import pytest
 
 from protean import Aggregate, Entity
-from protean.core.entity import invariant
+from protean.core.entity import filling_on_save, invariant
 from protean.exceptions import (
     IncorrectUsageError,
     InvalidOperationError,
@@ -86,11 +86,6 @@ class Signup(Aggregate):
 class StampedLine(Entity, part_of=Cart):
     added_at = DateTime(auto_now_add=True)
     channel: str = field(default="web", frozen=True)
-
-    @invariant.post
-    def switch_channel_once_added(self):
-        if self.added_at is not None and self.channel == "web":
-            self.channel = "store"
 
 
 @pytest.fixture(autouse=True)
@@ -301,13 +296,12 @@ class TestSavePath:
             loaded.created_at = None
         assert exc.value.messages == {"created_at": FROZEN}
 
-    def test_a_save_fill_lets_no_other_frozen_field_through(self, test_domain):
+    def test_a_save_fill_lets_no_other_frozen_field_through(self):
         line = StampedLine()
 
-        # An entity saved on its own runs its invariants inside the stamp's own
-        # write. A save of an aggregate runs them after the stamp.
-        with pytest.raises(ValidationError) as exc:
-            test_domain.repository_for(StampedLine)._dao.save(line)
+        with filling_on_save(line, "added_at"):
+            with pytest.raises(ValidationError) as exc:
+                line.channel = "store"
 
         assert exc.value.messages == {"channel": FROZEN}
         assert line.channel == "web"

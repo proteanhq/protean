@@ -5,11 +5,23 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Integer
+from protean.fields import HasMany, Integer
 
 
 class Order(Aggregate):
     pass
+
+
+class PostOverrideOrder(Aggregate):
+    lines = HasMany("LineWithPostOverride")
+
+
+class PreOverrideOrder(Aggregate):
+    lines = HasMany("LineWithPreOverride")
+
+
+class PlainOrder(Aggregate):
+    lines = HasMany("LineWithoutOverride")
 
 
 class BaseLine(Entity):
@@ -21,20 +33,20 @@ class BaseLine(Entity):
             raise ValidationError({"n": ["base: n must be at most 5"]})
 
 
-class LineWithPostOverride(BaseLine, part_of=Order):
+class LineWithPostOverride(BaseLine, part_of=PostOverrideOrder):
     @invariant.post
     def n_rule(self):
         if self.n is not None and self.n > 10:
             raise ValidationError({"n": ["child: n must be at most 10"]})
 
 
-class LineWithPreOverride(BaseLine, part_of=Order):
+class LineWithPreOverride(BaseLine, part_of=PreOverrideOrder):
     @invariant.pre
     def n_rule(self):
         pass
 
 
-class LineWithoutOverride(BaseLine, part_of=Order):
+class LineWithoutOverride(BaseLine, part_of=PlainOrder):
     pass
 
 
@@ -48,7 +60,8 @@ def register_order(test_domain):
     test_domain.register(Order)
 
 
-def test_post_override_replaces_the_base_invariant(test_domain, register_order):
+def test_post_override_replaces_the_base_invariant(test_domain):
+    test_domain.register(PostOverrideOrder)
     test_domain.register(LineWithPostOverride)
     test_domain.init(traverse=False)
 
@@ -57,14 +70,16 @@ def test_post_override_replaces_the_base_invariant(test_domain, register_order):
         LineWithPostOverride._invariants["post"]["n_rule"]
         is vars(LineWithPostOverride)["n_rule"]
     )
-    assert LineWithPostOverride(n=7).n == 7
+    order = PostOverrideOrder(lines=[LineWithPostOverride(n=7)])
+    assert order.lines[0].n == 7
 
     with pytest.raises(ValidationError) as exc:
-        LineWithPostOverride(n=11)
+        PostOverrideOrder(lines=[LineWithPostOverride(n=11)])
     assert exc.value.messages == {"n": ["child: n must be at most 10"]}
 
 
-def test_pre_override_replaces_the_base_post_invariant(test_domain, register_order):
+def test_pre_override_replaces_the_base_post_invariant(test_domain):
+    test_domain.register(PreOverrideOrder)
     test_domain.register(LineWithPreOverride)
     test_domain.init(traverse=False)
 
@@ -74,18 +89,18 @@ def test_pre_override_replaces_the_base_post_invariant(test_domain, register_ord
         is vars(LineWithPreOverride)["n_rule"]
     )
     assert "n_rule" not in LineWithPreOverride._invariants["post"]
-    assert LineWithPreOverride(n=7).n == 7
+    order = PreOverrideOrder(lines=[LineWithPreOverride(n=7)])
+    assert order.lines[0].n == 7
 
 
-def test_subclass_without_override_keeps_the_base_invariant(
-    test_domain, register_order
-):
+def test_subclass_without_override_keeps_the_base_invariant(test_domain):
+    test_domain.register(PlainOrder)
     test_domain.register(LineWithoutOverride)
     test_domain.init(traverse=False)
 
     assert LineWithoutOverride._invariants["post"]["n_rule"] is vars(BaseLine)["n_rule"]
     with pytest.raises(ValidationError) as exc:
-        LineWithoutOverride(n=7)
+        PlainOrder(lines=[LineWithoutOverride(n=7)])
     assert exc.value.messages == {"n": ["base: n must be at most 5"]}
 
 

@@ -101,10 +101,10 @@ outside an `@apply` method, before the identifier check runs.
 
 ### Child Entity Mutations
 
-When a child entity's attribute is changed, the **root aggregate's** invariants
-fire, not just the entity's own. As a result, Protean always enforces
-cross-entity business rules, including for mutations to nested entities in the
-aggregate cluster.
+When a child entity in an aggregate changes an attribute, the **root
+aggregate's** invariants fire, not just the entity's own. As a result, Protean
+always enforces cross-entity business rules, including for mutations to nested
+entities in the aggregate cluster.
 
 ## Event-Sourced Aggregates
 

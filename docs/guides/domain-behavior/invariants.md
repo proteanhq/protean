@@ -55,7 +55,9 @@ collected with other invariant violations.
 The `@invariant` decorator has two flavors, **`pre`** and **`post`**.
 
 **`post` invariants** are triggered after elements are constructed or updated.
-They ensure that the aggregate is in a valid state after the change.
+They ensure that the aggregate is in a valid state after the change. An entity
+runs its `pre` and `post` invariants once an aggregate holds it. See
+[Entities Built on Their Own](#entities-built-on-their-own).
 
 **`pre` invariants** are triggered before elements are updated. They are used
 to check whether a proposed change is allowed given the current state.
@@ -124,9 +126,9 @@ recursively: first on the aggregate, then on each enclosed entity.
 
 ### Post-Initialization
 
-Immediately after an object (aggregate or entity) is initialized, all
-**post-invariant** checks are triggered to ensure the aggregate starts in a
-valid state.
+Immediately after an aggregate is initialized, Protean runs its
+**post-invariant** checks and those of its entities. The aggregate therefore
+starts in a valid state.
 
 ```shell hl_lines="14"
 In [1]: from datetime import date
@@ -144,6 +146,30 @@ In [2]: Order(
 ...
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
+
+### Entities Built on Their Own
+
+You can build an `OrderItem` before any `Order` holds it. Until then, Protean
+runs the item's field checks and `Status` transition checks. Its `pre` and
+`post` invariants wait, because they can read the parent through `self.order`.
+
+The `post` invariants first run when the item joins the order. The item joins
+through the `Order` constructor, `add_items()`, a list call such as
+`order.items.append(item)` or an assignment. The `pre` invariants first run
+before the next change to the order. This example adds an item that fails a
+`post` invariant:
+
+```python
+--8<-- "guides/domain-behavior/invariants/002/domain.py:attach"
+```
+
+The error comes from the `Order`, so its `location` is `"Order"`. The message
+keeps the key that the invariant raised, `quantity`. The refused item stays out of `order.items`.
+
+An item refused on its first join still waits, and it can join another order.
+
+An entity held by another entity waits too. Its `post` invariants first run when
+the outermost entity joins the aggregate.
 
 ### Attribute Changes
 
@@ -178,8 +204,8 @@ for the complete mechanism.
 
 ### Entity-to-Root Delegation
 
-When a child entity's attribute is changed, invariants fire on the **root
-aggregate**, not just the entity itself. This ensures that cross-entity
+When a child entity in an aggregate changes an attribute, invariants fire on the
+**root aggregate**, not just the entity itself. This ensures that cross-entity
 business rules (defined on the aggregate) are always enforced, even when the
 mutation happens deep in the aggregate cluster.
 
@@ -313,8 +339,10 @@ class WholesaleOrder(Order):
 `WholesaleOrder(total=5000)` passes, and `Order(total=5000)` fails.
 
 A `pre` method can replace a `post` invariant, and the parent's `post` check
-then stops running. Protean does not run `pre` invariants when it creates an
-aggregate or an entity, so the rule no longer applies at creation. A value
+then stops running. Protean runs no `pre` invariant when it creates an
+aggregate, so the rule no longer applies there. Adding an entity to an aggregate
+runs the `pre` invariants of the aggregate and of the entities it already holds.
+It skips the `pre` methods of the entity that joins. A value
 object runs only `post` invariants, so a `pre` method in a value object
 subclass removes the inherited rule.
 

@@ -100,8 +100,9 @@ class DateRange(Aggregate):
 ```
 
 **When post invariants run**:
-- After object initialization
-- After any attribute change (on the aggregate root too, when a child entity changes)
+- After an aggregate is initialized
+- When an entity joins its aggregate (an entity built on its own runs field checks and `Status` transitions only)
+- After any attribute change on an aggregate, or on an entity that an aggregate holds (the aggregate root's invariants run too)
 - At the end of a `with atomic_change(obj):` block, when you group several changes
 
 `repository.add()` does not re-check them. A failed post invariant raises at the change and
@@ -132,7 +133,8 @@ class Account(Aggregate):
 ```
 
 **When pre invariants run**:
-- Before attribute changes (NOT during initialization)
+- Before attribute changes on an aggregate (NOT during initialization)
+- Before attribute changes on an entity, while an aggregate holds the entity
 - At the start of a `with atomic_change(obj):` block, when you group several changes
 
 ### Best Practices for Invariants

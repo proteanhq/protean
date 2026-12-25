@@ -50,22 +50,26 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-def test_entity_invariant_raises_error_on_initialization():
-    with pytest.raises(ValidationError) as exc:
-        Product(name="Widget", price=-10.0, quantity=5)
+def test_entity_invariant_raises_when_the_entity_joins_its_aggregate():
+    product = Product(name="Widget", price=-10.0, quantity=5)
+    assert product.price == -10.0
 
-    assert "price" in exc.value.messages
-    assert "must be positive" in exc.value.messages["price"][0]
+    inventory = Inventory(name="Store")
+    with pytest.raises(ValidationError) as exc:
+        inventory.add_products(product)
+
+    assert exc.value.messages == {"price": ["Price must be positive"]}
+    assert inventory.products == []
 
 
 class TestFieldValidationsBeforeInvariants:
     def test_field_validation_errors_prevent_invariant_checks(self):
-        # The negative price would fail the invariant, so its absence shows the invariant did not run.
-        with pytest.raises(ValidationError) as exc:
-            Product(name="this_name_is_way_too_long", price=-10.0, quantity=5)
+        product = Product(name="Widget", price=-10.0, quantity=5)
 
-        assert "name" in exc.value.messages
-        assert "price" not in exc.value.messages
+        with pytest.raises(ValidationError) as exc:
+            Inventory(name="n" * 51, products=[product])
+
+        assert list(exc.value.messages) == ["name"]
 
     def test_required_field_missing_prevents_invariant_checks(self):
         with pytest.raises(ValidationError) as exc:
@@ -84,10 +88,13 @@ class TestFieldValidationsBeforeInvariants:
 
     def test_invariants_run_when_field_validations_pass(self):
         with pytest.raises(ValidationError) as exc:
-            Product(name="Widget", price=-10.0, quantity=5)
+            Inventory(
+                name="Store",
+                products=[Product(name="Widget", price=-10.0, quantity=5)],
+            )
 
-        assert "price" in exc.value.messages
-        assert "must be positive" in exc.value.messages["price"][0]
+        assert exc.value.messages == {"price": ["Price must be positive"]}
+        assert exc.value.location == "Inventory"
 
     def test_multiple_field_errors_collected_before_invariant_check(self):
         with pytest.raises(ValidationError) as exc:

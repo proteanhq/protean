@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import field
+from protean.fields import HasMany, field
 
 
 class Person(Aggregate):
@@ -30,6 +30,7 @@ class Account(Aggregate):
     )
     name: str = field(max_length=50)
     balance: float = 0.0
+    items = HasMany("Item")
 
     @invariant.post
     def balance_must_not_be_negative(self):
@@ -322,5 +323,5 @@ class TestEntityInAggregate:
 
     def test_entity_post_invariant(self):
         with pytest.raises(ValidationError) as exc_info:
-            Item(name="Widget", price=0.0)
-        assert "price" in exc_info.value.messages
+            Account(name="Savings", items=[Item(name="Widget", price=0.0)])
+        assert exc_info.value.messages == {"price": ["Price must be positive"]}

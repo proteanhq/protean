@@ -3,7 +3,7 @@ from enum import Enum
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, HasOne, Integer, String
+from protean.fields import Auto, HasMany, HasOne, Integer, String
 
 
 class Account(Aggregate):
@@ -83,6 +83,7 @@ class BuildingStatus(Enum):
 
 class Area(Aggregate):
     name: String(max_length=50)
+    buildings = HasMany("Building")
 
 
 class Building(Entity, part_of=Area):

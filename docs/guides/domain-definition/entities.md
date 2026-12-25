@@ -115,10 +115,13 @@ Entities support the same invariant mechanism as aggregates. Use
 --8<-- "guides/domain-definition/entities/004/domain.py:invariant"
 ```
 
-Entity invariants are checked whenever entity state changes. They work
-alongside aggregate-level invariants. Both must pass for the aggregate cluster
-to be in a valid state. See the [Invariants](../domain-behavior/invariants.md)
-guide for details.
+Protean first checks an entity's `post` invariants when the entity joins its
+aggregate. While the aggregate holds the entity, it checks the entity's `pre`
+and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field
+checks and `Status` transitions only. Entity invariants work alongside aggregate-level invariants. Both
+must pass for the aggregate cluster to be in a valid state. See
+[Entities Built on Their Own](../domain-behavior/invariants.md#entities-built-on-their-own)
+for details.
 
 ## Defaults from other fields
 
@@ -215,7 +218,7 @@ For comprehensive relationship documentation, see [Expressing Relationships](./r
 | `IncorrectUsageError` | Entity defined without `part_of`; every entity must be associated with an aggregate. |
 | `IncorrectUsageError` | Entity's `part_of` names a class that is neither an aggregate nor an entity. |
 | `ValidationError` | Field validation fails during construction (e.g. missing `required` field). Contains a `messages` dict. |
-| `ValidationError` | An `@invariant.post` check on the entity raises a validation error. |
+| `ValidationError` | An `@invariant.post` check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate. |
 | `ConfigurationError` | An unknown option is passed as a class keyword on the `Entity` base, or the entity declares an inner `class Meta:`. |
 | `ConfigurationError` | Entity raises an event not associated with its aggregate root (`part_of` mismatch). |
 

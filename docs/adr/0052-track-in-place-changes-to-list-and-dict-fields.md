@@ -32,9 +32,9 @@ nested at any depth. A change to a nested value had the same faults.
    every way to change a field.
 2. Each in-place call is one change, checked as an assignment. It runs the
    field's type, limits, choices and validators, and the `frozen` flag. On an
-   aggregate or an entity it also runs the invariants. A projection has no
-   invariants. When a check fails, the call raises what the assignment raises
-   and the container keeps its value from before the call. The error appears on
+   aggregate, or an entity that an aggregate holds, it also runs the invariants.
+   A projection has no invariants. When a check fails, the call raises what the
+   assignment raises and the container keeps its value from before the call. The error appears on
    the line that made the change. Inside an `atomic_change` block, Protean runs
    the invariants when the block exits. `tags += [...]` is one change, checked
    once. `setdefault` with a key the dict already holds is the exception: it
