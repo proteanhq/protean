@@ -10,7 +10,7 @@ from enum import Enum
 from typing import Annotated, Any, Protocol, TypedDict
 
 import pytest
-from pydantic import HttpUrl
+from pydantic import VERSION, HttpUrl
 
 from protean import (
     Aggregate,
@@ -51,6 +51,8 @@ class Order(Aggregate):
 class Voucher(Aggregate):
     coupon: CouponCode = field(converter=make_coupon, serializer=dump_coupon)
 
+
+PYDANTIC = tuple(int(part) for part in VERSION.split(".")[:2])
 
 type Coupon = Annotated[
     CouponCode, field(converter=make_coupon, serializer=dump_coupon)
@@ -651,7 +653,19 @@ class TestInheritance:
         assert rush.to_dict()["coupon"] == "SAVE10"
 
     @pytest.mark.parametrize("base", ["Order", "Voucher", "Shipment"])
-    @pytest.mark.parametrize("default", ["RUSH10", CouponCode("RUSH10")])
+    @pytest.mark.parametrize(
+        "default",
+        [
+            "RUSH10",
+            pytest.param(
+                CouponCode("RUSH10"),
+                marks=pytest.mark.skipif(
+                    PYDANTIC < (2, 14),
+                    reason="Pydantic 2.13 or earlier refuses an instance with no annotation",
+                ),
+            ),
+        ],
+    )
     def test_a_subclass_that_replaces_the_default_keeps_both_options(
         self, held, base, default
     ):
@@ -663,6 +677,23 @@ class TestInheritance:
         assert rush(**values).coupon == CouponCode("RUSH10")
         assert rush(**values).to_dict()["coupon"] == "RUSH10"
         assert rush(**values, coupon="SAVE10").coupon == CouponCode("SAVE10")
+
+    @pytest.mark.parametrize("parent", [Order, Voucher])
+    def test_a_subclass_that_declares_the_field_again_takes_an_instance_default(
+        self, held, parent
+    ):
+        class Rush(parent):
+            coupon: CouponCode = field(
+                default=CouponCode("RUSH10"),
+                converter=make_coupon,
+                serializer=dump_coupon,
+            )
+
+        held(Rush)
+        values = {"number": "1"} if parent is Order else {}
+        assert Rush(**values).coupon == CouponCode("RUSH10")
+        assert Rush(**values).to_dict()["coupon"] == "RUSH10"
+        assert Rush(**values, coupon="SAVE10").coupon == CouponCode("SAVE10")
 
     def test_a_bare_annotation_over_a_mixin_field_is_refused(self):
         with pytest.raises(IncorrectUsageError) as exc:

@@ -151,9 +151,11 @@ itself:
   resolution order (`Memo.__mro__`).
 - A plain value with no annotation, such as `note = "yo"` on the element class,
   replaces the default of a `field()` or an `auto()`. The other options stay.
-  With Pydantic 2.13 or earlier, `None` or a `datetime` in the body of the
+  With Pydantic 2.13 or earlier, `None`, a `datetime` or an instance of a
+  [converted class](custom-fields.md#converter-and-serializer) in the body of the
   element class raises `PydanticUserError`. Annotate the field there, as in
-  `note: str | None = None`.
+  `note: str | None = None`. A converted field also needs its `converter` and
+  `serializer` again.
 - A plain value with no annotation raises `IncorrectUsageError` when the mixin
   declares the field with `timestamp()` or as an identifier. Protean fills a
   `timestamp()` field from the domain clock, and an identifier takes no default.

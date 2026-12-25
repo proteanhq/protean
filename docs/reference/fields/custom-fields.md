@@ -53,6 +53,12 @@ resolve yet, Protean checks them in `domain.init()`. Protean raises
 - a mixin sets a plain default for a field whose converter comes from another
   base class. Set that default in the class body.
 
+A subclass can replace the default of an inherited field with a plain value and no
+annotation, as in `coupon = "RUSH-10"`. The converter and the serializer stay. With
+Pydantic 2.13 or earlier, an instance of the class or `None` there raises
+`PydanticUserError`. Declare the field again in the subclass, with its annotation,
+both options and the new default.
+
 Protean refuses these classes on a field that sets both options:
 
 - an aggregate class or an entity class,
