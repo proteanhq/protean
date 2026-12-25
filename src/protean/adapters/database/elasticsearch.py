@@ -502,11 +502,12 @@ def _needs_wildcard_subfield(field_obj: _Any) -> bool:
 
 
 def _holds_text_items(field_obj: _Any) -> bool:
-    """Return whether a list or set field holds items stored as strings.
+    """Return whether a list or set field holds ``str``, ``uuid.UUID`` or ``str`` Enum items.
 
-    Such a field has no explicit mapping, so Elasticsearch maps a string item
-    as ``text`` with a ``keyword`` sub-field. A ``str``, ``uuid.UUID`` or
-    ``str`` Enum item, or an item with ``str`` choices, is stored as a string.
+    An item with ``str`` choices counts too. Such a field has no explicit
+    mapping, so Elasticsearch maps each item as ``text`` with a ``keyword``
+    sub-field. A list of ``Decimal`` gives ``False``, because
+    ``_decimal_items_query`` reads its items.
     """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj

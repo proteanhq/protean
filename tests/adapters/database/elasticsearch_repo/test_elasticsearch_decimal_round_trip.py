@@ -295,6 +295,14 @@ class TestFilters:
         assert _customers(repo, charges__contains=[Decimal(42)]) == ["short"]
         assert _customers(repo, charges__any=[Decimal("9" * 255)]) == []
 
+    def test_an_item_over_256_characters_is_not_found(self, repo):
+        long_item = Decimal("9" * 300)
+        repo.add(LedgerInvoice(customer="long", charges=[long_item]))
+
+        assert _customers(repo, charges__any=[long_item]) == []
+        assert _customers(repo, charges__overlap=[long_item]) == []
+        assert _customers(repo, charges__contains=[long_item]) == []
+
     def test_a_four_digit_item_maps_to_text(self, repo, client):
         """Elasticsearch must not take a number such as 2024 for a date."""
         repo.add(LedgerInvoice(customer="year", charges=[Decimal(2024)]))
@@ -635,3 +643,13 @@ class TestACustomModel:
         assert [price.amount for price in equal] == [Decimal("9.5")]
         listed = prices.query.filter(history__any=[Decimal("9.5")]).all().items
         assert [price.history for price in listed] == [[Decimal("9.5")]]
+
+    def test_a_list_mapped_to_keyword_finds_an_item_over_256_characters(self, domain):
+        prices = domain.repository_for(LedgerPrice)
+        long_item = Decimal("9" * 300)
+        prices.add(LedgerPrice(amount=Decimal(1), history=[long_item]))
+        prices.add(LedgerPrice(amount=Decimal(2), history=[Decimal(9)]))
+
+        for lookup in ("any", "overlap", "contains"):
+            found = prices.query.filter(**{f"history__{lookup}": [long_item]}).all()
+            assert [price.amount for price in found.items] == [Decimal(1)]

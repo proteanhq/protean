@@ -5,10 +5,12 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from elasticsearch.dsl import Text
 
-from protean import Aggregate, Domain, Entity, ValueObject
+from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.adapters.database.elasticsearch import (
     ElasticsearchDAO,
+    ElasticsearchModel,
     ESDatabase,
     _es_stored_field_value,
     _es_stored_value,
@@ -324,6 +326,36 @@ def test_a_list_query_reads_either_mapping(build, name, lookup):
 def test_the_keyword_name_of_a_list_gives_the_same_query(build):
     assert build(charges__any=(2.0, 3)) == _items_query("charges", ["2", "3"])
     assert build(**{"charges.keyword__any": [2.0]}) == _items_query("charges", ["2"])
+
+
+class Meter(Aggregate):
+    readings: list[Decimal] = field(default_factory=list)
+
+
+@pytest.mark.parametrize("base", [DatabaseModel, ElasticsearchModel])
+def test_a_list_a_custom_model_maps_to_text_reads_either_mapping(base):
+    class MeterModel(base, part_of=Meter, schema_name="meters"):
+        readings = Text()
+
+    domain = Domain(name="Elasticsearch custom decimal list")
+    domain.register(Meter)
+    domain.register(MeterModel)
+    domain.init(traverse=False)
+    config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
+    provider = ESDatabase("default", domain, config)
+    try:
+        with domain.domain_context():
+            dao = provider.dao_for(Meter, provider.model_for(Meter, MeterModel))
+            values = [Decimal("-3.10")]
+            items = _items_query("readings", ["-3.1"])
+
+            assert dao._build_filters(Q(readings__any=values)).to_dict() == items
+            assert dao._build_filters(Q(readings__overlap=values)).to_dict() == items
+            assert dao._build_filters(Q(readings__contains=values)).to_dict() == {
+                "bool": {"filter": [items]}
+            }
+    finally:
+        domain.close()
 
 
 def test_a_list_in_a_value_object_reads_either_mapping(build):

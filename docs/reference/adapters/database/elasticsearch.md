@@ -167,8 +167,10 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
   and compares about 16 significant digits.
 - `startswith` and the other text lookups read the stored text, so
   `startswith=Decimal("1.0")` finds every text that starts with `1`.
-- `any`, `overlap` and `contains` find no list or set item whose text is longer
-  than 256 characters.
+- By default, Elasticsearch gives the items of a list or set a `.keyword`
+  sub-field that leaves out a text longer than 256 characters. `any`, `overlap`
+  and `contains` do not find such an item. To find it, map the list or set to
+  `Keyword()` in a [custom model](#custom-elasticsearch-model).
 - An index that first stored the list or set as JSON numbers maps its items to
   `float`. `any`, `overlap` and `contains` compare about 7 significant digits
   there, until you recreate the index.
@@ -229,6 +231,10 @@ The index is named `articles`, from the database model's `schema_name` option.
     lookups match nothing. A `filter` drops the sort, and `delete_top` raises
     `DatabaseError`. A custom model that subclasses `ElasticsearchModel`
     reads each field itself.
+
+    A list or set of `Decimal` is an exception for `any`, `overlap` and
+    `contains`. In both kinds of model, these lookups read the `.keyword`
+    sub-field, and the field itself when it has no such sub-field.
 
 ## Limitations
 
