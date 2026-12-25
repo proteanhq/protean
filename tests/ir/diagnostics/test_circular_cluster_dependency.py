@@ -1,5 +1,9 @@
-from protean import Aggregate, Domain, Entity
-from protean.fields import Reference
+from typing import Annotated
+
+import pytest
+
+from protean import Aggregate, Domain, Entity, ValueObject
+from protean.fields import Reference, auto, field
 from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -302,3 +306,306 @@ class TestCircularClusterDependency:
             )
         finally:
             domain.close()
+
+
+type OrderId = str
+type ShipmentId = str
+type CarrierId = str
+type ShipmentRef = Annotated[ShipmentId, field(max_length=36)]
+type ShipmentIds = list[ShipmentId]
+
+# An assignment gives ``str`` a second name, and the IR sees only ``str``.
+PlainOrderId = str
+PlainShipmentId = str
+
+
+class Shipment(Aggregate):
+    shipment_id: ShipmentId = auto(identifier=True)
+    order_id: OrderId
+
+
+class OrderWithShipment(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    shipment_id: ShipmentId | None = None
+
+
+class OrderWithShipmentList(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    shipment_ids: list[ShipmentId] = field(default_factory=list)
+
+
+class OrderWithSharedListType(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    shipment_ids: ShipmentIds = field(default_factory=list)
+
+
+class OrderWithShipmentRef(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    shipment: ShipmentRef | None = None
+
+
+class OrderWithParcels(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+
+
+class Parcel(Entity, part_of=OrderWithParcels):
+    shipment_id: ShipmentId
+
+
+class Delivery(ValueObject):
+    shipment_id: ShipmentId
+
+
+type SharedDelivery = Delivery
+
+
+class OrderWithDelivery(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    delivery: Delivery | None = None
+
+
+class OrderWithDeliveryList(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    deliveries: list[Delivery] = field(default_factory=list)
+
+
+class OrderWithSharedDelivery(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    delivery: SharedDelivery
+
+
+class DeliveryPlan(ValueObject):
+    delivery: Delivery
+
+
+class OrderWithDeliveryPlan(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    plan: DeliveryPlan
+
+
+class ReturnWithDelivery(Aggregate):
+    return_id: OrderId = auto(identifier=True)
+    delivery: Delivery
+
+
+class AbstractOrder(Aggregate, abstract=True):
+    note: str | None = None
+
+
+class Dispatch(ValueObject, part_of=AbstractOrder):
+    shipment_id: ShipmentId
+
+
+class OrderFromAbstract(AbstractOrder):
+    order_id: OrderId = auto(identifier=True)
+    dispatch: Dispatch
+
+
+class OrderWithoutLinks(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+
+
+class PaymentWithoutLinks(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+
+
+class OrderWithParent(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    parent_order_id: OrderId | None = None
+
+
+class PaymentWithParent(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    refunded_order_id: OrderId | None = None
+
+
+class ShipmentWithReference(Aggregate):
+    shipment_id: ShipmentId = auto(identifier=True)
+    order = Reference(OrderWithShipment)
+
+
+class ShipmentWithCarrier(Aggregate):
+    shipment_id: ShipmentId = auto(identifier=True)
+    carrier_id: CarrierId
+
+
+class CarrierWithOrder(Aggregate):
+    carrier_id: CarrierId = auto(identifier=True)
+    order_id: OrderId
+
+
+class Carrier(Aggregate):
+    carrier_id: CarrierId = auto(identifier=True)
+
+
+class OrderWithBareStr(Aggregate):
+    order_id: str = auto(identifier=True)
+    shipment_id: str | None = None
+
+
+class ShipmentWithBareStr(Aggregate):
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+
+
+class OrderWithPlainAlias(Aggregate):
+    order_id: PlainOrderId = auto(identifier=True)
+    shipment_id: PlainShipmentId | None = None
+
+
+class ShipmentWithPlainAlias(Aggregate):
+    shipment_id: PlainShipmentId = auto(identifier=True)
+    order_id: PlainOrderId
+
+
+class Route(ValueObject):
+    shipment_id: ShipmentId
+    detour: "Route | None" = None
+
+
+class OrderWithRoute(Aggregate):
+    order_id: OrderId = auto(identifier=True)
+    route: Route
+
+
+class ShipmentWithSuppressChecks(
+    Aggregate, suppress_checks=["CIRCULAR_CLUSTER_DEPENDENCY"]
+):
+    shipment_id: ShipmentId = auto(identifier=True)
+    order_id: OrderId
+
+
+def _build(*classes: type) -> dict:
+    domain = Domain(name="SharedTypes", root_path=".")
+    try:
+        for cls in classes:
+            domain.register(cls)
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
+
+
+def _flagged(*classes: type) -> list[str]:
+    return [d["element"] for d in _circular_findings(_build(*classes))]
+
+
+class TestSharedIdentityTypes:
+    @pytest.mark.parametrize(
+        ("order", "others"),
+        [
+            pytest.param(OrderWithShipment, [], id="optional"),
+            pytest.param(OrderWithShipmentList, [], id="list"),
+            pytest.param(OrderWithSharedListType, [], id="shared-list-type"),
+            pytest.param(OrderWithShipmentRef, [], id="built-from-another"),
+            pytest.param(OrderWithParcels, [Parcel], id="child-entity"),
+            pytest.param(OrderWithDelivery, [Delivery], id="value-object"),
+            pytest.param(OrderWithDeliveryList, [Delivery], id="value-object-list"),
+            pytest.param(OrderWithSharedDelivery, [Delivery], id="shared-value-object"),
+            pytest.param(
+                OrderWithDeliveryPlan,
+                [Delivery, DeliveryPlan],
+                id="nested-value-object",
+            ),
+            pytest.param(OrderWithRoute, [Route], id="self-holding-value-object"),
+        ],
+    )
+    def test_cycle_flags_both_clusters(self, order, others):
+        findings = _circular_findings(_build(order, *others, Shipment))
+
+        assert [d["element"] for d in findings] == sorted([fqn(order), fqn(Shipment)])
+        for d in findings:
+            assert fqn(order) in d["message"]
+            assert fqn(Shipment) in d["message"]
+
+    def test_every_cluster_that_embeds_a_value_object_gets_its_edges(self):
+        """The IR lists the value object in one of the two clusters that embed it."""
+        ir = _build(OrderWithDelivery, ReturnWithDelivery, Delivery, Shipment)
+
+        holders = [
+            name
+            for name, cluster in ir["clusters"].items()
+            if fqn(Delivery) in cluster["value_objects"]
+        ]
+        assert len(holders) == 1
+        assert [d["element"] for d in _circular_findings(ir)] == sorted(
+            [fqn(OrderWithDelivery), fqn(ReturnWithDelivery), fqn(Shipment)]
+        )
+
+    def test_value_object_outside_every_cluster_gives_its_edges(self):
+        ir = _build(OrderFromAbstract, Dispatch, Shipment)
+
+        assert fqn(Dispatch) in ir["value_objects"]
+        assert [d["element"] for d in _circular_findings(ir)] == sorted(
+            [fqn(OrderFromAbstract), fqn(Shipment)]
+        )
+
+    def test_shared_type_one_way_and_reference_the_other(self):
+        assert _flagged(OrderWithShipment, ShipmentWithReference) == sorted(
+            [fqn(OrderWithShipment), fqn(ShipmentWithReference)]
+        )
+
+    def test_three_cluster_cycle_flags_all(self):
+        cycle = [OrderWithShipment, ShipmentWithCarrier, CarrierWithOrder]
+
+        assert _flagged(*cycle) == sorted(fqn(cls) for cls in cycle)
+
+    def test_links_between_aggregates_that_share_a_key_type(self):
+        assert _flagged(OrderWithParent, PaymentWithParent) == sorted(
+            [fqn(OrderWithParent), fqn(PaymentWithParent)]
+        )
+
+    @pytest.mark.parametrize(
+        "classes",
+        [
+            pytest.param([OrderWithoutLinks, PaymentWithoutLinks], id="shared-key"),
+            pytest.param([OrderWithoutLinks, Shipment], id="one-way"),
+            pytest.param(
+                [OrderWithShipment, ShipmentWithCarrier, Carrier], id="acyclic-chain"
+            ),
+            pytest.param([OrderWithBareStr, ShipmentWithBareStr], id="bare-str"),
+            pytest.param(
+                [OrderWithPlainAlias, ShipmentWithPlainAlias], id="plain-alias"
+            ),
+            pytest.param(
+                [OrderWithRoute, Route, ShipmentWithCarrier, Carrier],
+                id="self-holding-value-object",
+            ),
+        ],
+    )
+    def test_no_cycle_is_not_flagged(self, classes):
+        ir = _build(*classes)
+
+        assert len(ir["clusters"]) >= 2
+        assert _circular_findings(ir) == []
+
+    def test_field_of_the_clusters_own_identity_type_adds_no_edge(self):
+        ir = _build(OrderWithParent)
+
+        order = fqn(OrderWithParent)
+        # The type targets its own cluster, so only the self-edge rule drops it.
+        assert [t["targets"] for t in ir["shared_types"].values()] == [[order]]
+        assert _circular_findings(ir) == []
+        assert IRBuilder._cluster_adjacency(ir["clusters"], ir["shared_types"], {}) == {
+            order: []
+        }
+
+    def test_message_and_order_match_a_reference_cycle(self):
+        def messages(first: type, second: type) -> list[str]:
+            return [
+                d["message"]
+                .replace(fqn(first), "<first>")
+                .replace(fqn(second), "<second>")
+                for d in _circular_findings(_build(first, second))
+            ]
+
+        # ``Customer`` sorts before ``Order``, as ``OrderWithShipment`` does
+        # before ``Shipment``.
+        shared = messages(OrderWithShipment, Shipment)
+        assert len(shared) == 2
+        assert shared == messages(Customer, Order)
+
+    def test_per_element_suppression_removes_only_that_cluster(self):
+        assert _flagged(OrderWithShipment, ShipmentWithSuppressChecks) == [
+            fqn(OrderWithShipment)
+        ]

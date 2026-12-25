@@ -328,6 +328,24 @@ boundary.
 other, you cannot decompose, deploy, or event-source the
 aggregates independently.
 
+**What links two clusters.** The rule reads the fields of each cluster's
+aggregate and entities:
+
+- **Shared identity type:** A field such as `customer_id: CustomerId` links its
+  cluster to each other aggregate whose identifier has the type `CustomerId`.
+  An optional field, a list, a set or a dict of the type adds the same link.
+- **Shared type built from another:** The field also adds the links of the inner
+  type.
+- **Value object:** A field of a value object that the cluster embeds adds the
+  same link. The rule also reads the value objects nested inside it.
+- **`Reference`:** The field links its cluster to the aggregate it targets.
+- **Identifier:** An identifier field adds no link, so two aggregates can use one
+  shared type as their key.
+- **Bare `str` or `int`:** The field names no target and adds no link. Declare the
+  field with a [shared identity
+  type](../guides/domain-definition/identity.md#refer-to-another-aggregate-by-its-identity)
+  so the rule can read the link.
+
 **Fix.** Break the cycle by replacing one direction of the reference with a
 domain event or a process manager that coordinates the two aggregates
 asynchronously.
