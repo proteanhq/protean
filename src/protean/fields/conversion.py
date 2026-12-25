@@ -31,9 +31,9 @@ class Conversion:
         converter: Takes a passed value and returns a ``python_type`` instance.
         serializer: Takes a ``python_type`` instance and returns its stored value.
         stored_type: The serializer's return annotation.
-        stored_rule: Takes the serializer's output, and returns the value a plain
-            field of ``stored_type`` holds. It raises ``ValueError`` for a value
-            such a field refuses.
+        stored_rule: Takes output that is of ``stored_type``, and returns the
+            value to store. It raises ``ValueError`` for an aware ``time``, and
+            for free-form JSON that holds a value outside JSON.
         bounds: The field's ``min_value``, ``max_value``, ``greater_than`` and
             ``less_than``, by option name. The serializer's output must meet them.
     """
@@ -78,8 +78,9 @@ class Conversion:
         """Return the serializer's output for a ``python_type`` instance, and any other value unchanged.
 
         Raises:
-            IncorrectUsageError: The output is not of ``stored_type``, or a plain
-                field of that type refuses it.
+            IncorrectUsageError: The output does not fit ``stored_type``, or
+                ``stored_rule`` refuses it. An ``int`` and a ``Decimal`` fit
+                ``float``, and come back as a ``float``.
         """
         if not isinstance(value, self.python_type):
             return value

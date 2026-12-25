@@ -1581,8 +1581,8 @@ def field(
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
             ``default_factory`` is not callable, or ``default_factory`` has a
             positional or keyword-only parameter with no default. When the
-            class is created, or in ``Domain.init()`` for an annotation that
-            does not resolve before then: a
+            class is created, or in ``Domain.init()`` for an annotation quoted
+            as a whole that does not resolve before then: a
             rule keyword does not fit the annotated type, a bound is a ``bool``,
             ``min_value`` and ``greater_than`` are both set, ``max_value`` and
             ``less_than`` are both set, ``pattern`` is not a string, not a
@@ -1614,7 +1614,8 @@ def field(
             missing, does not evaluate, or is neither a scalar type nor a
             free-form JSON form.
         ValidationError: When the class is created, or in ``Domain.init()`` for
-            an annotation that does not resolve before then: a value bound is
+            an annotation quoted as a whole that does not resolve before then: a
+            value bound is
             NaN, infinite or too large for the IR to write.
     """
     _check_one_default(default, default_factory)
@@ -2948,7 +2949,11 @@ def _declared_conversion(
 
 
 def _stored_rule(stored_type: Any) -> Callable[[Any], Any]:
-    """Return the check a plain field annotated ``stored_type`` runs beside its type check."""
+    """Return the ``stored_rule`` of a conversion to ``stored_type``.
+
+    A ``datetime`` becomes UTC, a ``time`` must be naive, and free-form JSON must
+    hold JSON values only. Any other value comes back unchanged.
+    """
     if stored_type is _dt.datetime:
         return _utc_datetime
     if stored_type is _dt.time:

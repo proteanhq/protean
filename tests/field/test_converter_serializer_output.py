@@ -4,12 +4,12 @@ import datetime
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
-from enum import IntEnum, StrEnum
-from typing import Annotated, Any, NamedTuple
+from enum import Enum, IntEnum, StrEnum
+from typing import Annotated, Any, ForwardRef, NamedTuple
 
 import pytest
 
-from protean import Aggregate, Event, Q, ValueObject, apply
+from protean import Aggregate, Entity, Event, Q, ValueObject, apply
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import field
 from protean.fields.resolved import serialize_custom_value
@@ -189,6 +189,7 @@ class TestOutputCheck:
         ("serializer", "output", "stored"),
         [
             (dump_float, 5, 5.0),
+            (dump_float, Decimal("1.5"), 1.5),
             (dump_str, Level.HIGH, "high"),
             (dump_int, Rank.FIRST, 1),
         ],
@@ -211,6 +212,42 @@ class TestOutputCheck:
         cls = box(list[Parts])
         with pytest.raises(IncorrectUsageError, match="`dump_list` of `Held`"):
             cls(item=["text"]).to_dict()
+
+
+class Depot(Aggregate):
+    name: str
+
+
+class Shelf(Entity, part_of=Depot):
+    name: str
+
+
+class TestRefusedClasses:
+    @pytest.mark.parametrize(
+        ("held", "reason"),
+        [
+            (Depot, "names the aggregate `Depot`"),
+            (Shelf, "holds a child entity and declares `converter`"),
+            (tuple, "is annotated `tuple`, which is not a legal field type"),
+            (frozenset, "is annotated `frozenset`, which is not a legal field type"),
+        ],
+    )
+    def test_both_options_do_not_make_the_class_legal(self, held, reason):
+        options = field(converter=hold, serializer=dump_str)
+        with pytest.raises(IncorrectUsageError, match=f"`item` of `Box` {reason}"):
+            declare(held, options)
+
+    def test_a_quoted_name_in_an_unquoted_type_raises_at_class_creation(self):
+        options = field(converter=hold, serializer=dump_str)
+        with pytest.raises(
+            IncorrectUsageError, match="holds the quoted type `'Later'`"
+        ):
+            declare(ForwardRef("Later") | None, options)
+
+    def test_an_enum_of_another_value_type_is_refused(self):
+        options = field(converter=hold, serializer=dump_str)
+        with pytest.raises(IncorrectUsageError, match="The values of `Ratio` are"):
+            declare(Enum("Ratio", {"HALF": 0.5}), options)
 
 
 class TestTimes:
@@ -238,6 +275,19 @@ class TestStoredForms:
         item = cls(item=Held(stored))
         repo.add(item)
         assert repo.get(item.id).item == Held(stored)
+
+    @pytest.mark.parametrize(
+        ("serializer", "empty"), [(dump_str, ""), (dump_list, []), (dump_dict, {})]
+    )
+    def test_a_required_field_stores_an_empty_output(
+        self, test_domain, held_box, serializer, empty
+    ):
+        cls = held_box(serializer)
+        repo = test_domain.repository_for(cls)
+        item = cls(item=empty)
+        repo.add(item)
+        assert repo.get(item.id).item == Held(empty)
+        assert item.to_dict()["item"] == empty
 
     def test_a_uuid_saves_filters_and_refuses_a_text_lookup(
         self, test_domain, held_box

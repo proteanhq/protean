@@ -404,10 +404,10 @@ field's type is one of these:
 Each of these types is also legal as `T | None`. `Optional[int]` reads as
 `int | None`, and `typing.List[int]` reads as `list[int]`. A scalar type
 matches exactly, so a subclass of `str` that is not an Enum is a plain class.
-A plain class is a class that is not in this list and has no row of its own in
-the table of refused annotations below. A Pydantic type, a `TypedDict` and a
-`Protocol` without `@runtime_checkable` have their own rows, so they stay
-refused with both options. An aggregate class has its own row too.
+A plain class is a class that is not in this list and that no other row in the
+table of refused annotations below covers. Other rows cover a Pydantic type, an
+aggregate class, a `TypedDict`, a `Protocol` without `@runtime_checkable`, and an
+Enum outside this list, so Protean refuses each of them with both options too.
 
 A free-form JSON field holds any JSON value:
 
@@ -460,7 +460,7 @@ names the class, the field and the form to write:
 | `None` | the type of the value, with <code>&#124; None</code> when it may be empty |
 | `Final[T]` or `InitVar[T]` | `T` |
 | `Self` or another `typing` special form | the type the field holds |
-| an Enum with mixed member value types, with no members, or with `bool` or `float` values | an Enum whose values are all `str` or all `int` |
+| an Enum with no members, or whose values are not all `str` or all `int`, such as `float` values or a mix of `str` and `int` | an Enum whose values are all `str` or all `int` |
 
 Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and

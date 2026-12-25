@@ -39,21 +39,26 @@ The class needs both options. The field's own `field()` sets them, or its
 [shared type](defining-fields.md#shared-field-types) does, or each sets one of
 them.
 
-Protean checks the two options when it creates the class. When the field's
-annotation does not resolve at that point, Protean checks them in
-`domain.init()`. It raises `IncorrectUsageError` if:
+Protean checks the two options when it creates the class. When the whole
+annotation is in quotes, as in `"CouponCode | None"`, and a name in it does not
+resolve yet, Protean checks them in `domain.init()`. Protean raises
+`IncorrectUsageError` if:
 
 - only one of the two options is set,
 - either option is set on a legal field type,
 - either option is combined with `choices` or `identifier=True`,
 - either option is not callable, or is an `async def` or a generator function,
+- a quoted name inside an unquoted `Optional[...]` does not resolve, as in
+  `Optional["CouponCode"]`. Protean raises this error when it creates the class,
 - a mixin sets a plain default for a field whose converter comes from another
   base class. Set that default in the class body.
 
-These classes stay refused with both options:
+Protean refuses these classes on a field that sets both options:
 
+- an aggregate class or an entity class,
+- a built-in collection class, such as `tuple` or `frozenset`,
 - a [Pydantic type](defining-fields.md#legal-field-types), such as `HttpUrl`,
-- an Enum whose values are not all `str` or all `int`,
+- an Enum with no members, or whose values are not all `str` or all `int`,
 - a `TypedDict`, or a `Protocol` without `@runtime_checkable`.
 
 ### Converter
@@ -102,19 +107,27 @@ or names another type. Declare every type that the serializer's annotations name
 before the class that holds the field.
 
 Protean checks each value the serializer returns against the annotation, when it
-saves a record, writes an event or runs `to_dict()`. A value of another type
-raises `IncorrectUsageError`, which names the serializer. A `-> str` serializer
-that returns `None` raises it, and so does a `-> int` serializer that returns
-`"5"`. When the field sets `min_value`, `max_value`, `greater_than` or
-`less_than`, the check also runs when the field takes a value.
+saves a record, writes an event or runs `to_dict()`. A value that does not fit
+the annotation raises `IncorrectUsageError`, which names the serializer. A
+`-> str` serializer that returns `None` raises it, and so does a `-> int`
+serializer that returns `"5"`. A `-> float` serializer can return an `int` or a
+`Decimal`, and Protean stores it as a `float`. When the field sets `min_value`,
+`max_value`, `greater_than` or `less_than`, the check also runs when the field
+takes a value.
 
-The result follows the rules of a plain field of its type:
+Some return types have a further rule or limit:
 
 - **`datetime`:** Protean reads a naive value as UTC and converts an aware value
   to UTC.
 - **`time`:** Protean refuses a value with a UTC offset.
+- **Free-form JSON:** Protean refuses a value that JSON cannot hold, such as a
+  NaN.
 - **`bytes`:** the memory database, SQLite and Elasticsearch save and load it. A
   `bytes` field fails on PostgreSQL.
+
+A serializer can return an empty value, such as `""`, `[]` or `{}`. Protean
+stores the empty value, on a required field too. To refuse an empty value, raise
+`ValueError` in the converter.
 
 ### Other options
 
