@@ -63,7 +63,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.sql.compiler import SQLCompiler
-from sqlalchemy.sql.elements import Grouping
+from sqlalchemy.sql.elements import ClauseElement, Grouping
 from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
@@ -5154,11 +5154,11 @@ class Exact(DefaultLookup):
         )
 
     def _binds_value(self) -> bool:
-        """Return whether the target is a value, in place of ``None`` or another column."""
+        """Return whether the target is a value, in place of ``None`` or SQL."""
         return (
             self.target is not None
             and not isinstance(self.target, F)
-            and not hasattr(self.target, "__clause_element__")
+            and not _is_sql_expression(self.target)
         )
 
 
@@ -5284,6 +5284,11 @@ def _matches_no_value(column: typing.Any) -> typing.Any:
     one, as the negation of any other comparison does.
     """
     return and_(column.is_(None), _unknown())
+
+
+def _is_sql_expression(value: typing.Any) -> bool:
+    """Return whether ``value`` is SQL, such as a model attribute or a subquery."""
+    return isinstance(value, ClauseElement) or hasattr(value, "__clause_element__")
 
 
 def _has_json_text(value: typing.Any) -> bool:

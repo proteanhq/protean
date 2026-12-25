@@ -11,6 +11,7 @@ from sqlalchemy import (
     create_mock_engine,
     not_,
     orm,
+    select,
 )
 from sqlalchemy.dialects import mssql, mysql, postgresql, sqlite
 from sqlalchemy.dialects.mysql.mariadb import MariaDBDialect
@@ -170,10 +171,22 @@ class TestMySQL:
 
         assert _sql(expression, mysql.dialect()) == "article.tags IS NULL"
 
-    def test_exact_against_another_column_has_no_cast(self):
-        expression = _expression(MySQLExact, "tags", Row.copies)
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (Row.copies, "article.copies"),
+            (Row.__table__.c.copies, "article.copies"),
+            (
+                select(Row.copies).scalar_subquery(),
+                "(SELECT article.copies \nFROM article)",
+            ),
+        ],
+        ids=["attribute", "column", "subquery"],
+    )
+    def test_exact_against_sql_has_no_cast(self, value, expected):
+        expression = _expression(MySQLExact, "tags", value)
 
-        assert _sql(expression, mysql.dialect()) == "article.tags = article.copies"
+        assert _sql(expression, mysql.dialect()) == f"article.tags = {expected}"
 
     @pytest.mark.parametrize(
         ("lookup_cls", "value", "expected"),
@@ -344,9 +357,13 @@ class TestAColumnThatStoresJSONNull:
         [
             (None, "article.settings IS NULL"),
             (Row.copies, "article.settings = article.copies"),
+            (
+                select(Row.copies).scalar_subquery(),
+                "article.settings = (SELECT article.copies \nFROM article)",
+            ),
         ],
     )
-    def test_exact_against_none_or_a_column_adds_no_condition(self, value, expected):
+    def test_exact_against_none_or_sql_adds_no_condition(self, value, expected):
         assert _sql(_expression(Exact, "settings", value), sqlite.dialect()) == expected
 
 
