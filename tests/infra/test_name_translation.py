@@ -273,6 +273,32 @@ class TestStoredCriteria:
             test_domain.repository_for(Shipment).query.filter(criteria).all()
         assert str(err.value) == message
 
+    @pytest.mark.parametrize(
+        "value",
+        [
+            [[F("cap")]],
+            [("a", {F("cap")})],
+            {"a": F("cap")},
+            {"a": {"b": [F("cap")]}},
+            [{"a": F("cap")}],
+        ],
+        ids=["list", "tuple-set", "dict", "dict-dict-list", "list-dict"],
+    )
+    def test_an_f_at_any_depth_is_refused(self, test_domain, names, value):
+        criteria = Q(retries__in=value)
+        message = r"`retries__in` is a collection that holds `F\('cap'\)`"
+
+        with pytest.raises(IncorrectUsageError, match=message):
+            names.stored_criteria(criteria)
+        with pytest.raises(IncorrectUsageError, match=message):
+            test_domain.repository_for(Shipment).query.filter(criteria)
+
+    def test_a_nested_collection_with_no_f_is_kept(self, names):
+        criteria = Q(retries__in=[[1, {"a": [2]}], {"b": None}])
+
+        (leaf,) = names.stored_criteria(criteria).children
+        assert leaf[1] == [[1, {"a": [2]}], {"b": None}]
+
     def test_a_name_is_translated_once(self, names_of):
         names = names_of(Swapped)
 

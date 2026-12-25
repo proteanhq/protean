@@ -4,7 +4,7 @@ import copy
 import functools
 import inspect
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, override
 
 from protean.exceptions import IncorrectUsageError
@@ -181,10 +181,14 @@ class F:
 def refuse_f_in_collection(key: str, value: Any) -> None:
     """Raise when the value of the criterion ``key`` is a collection that holds an ``F``.
 
+    The check covers every level of a nested list, tuple, set or mapping.
+
     Raises:
         IncorrectUsageError: Naming ``key`` and the field the ``F`` names.
     """
-    if not isinstance(value, list | tuple | set | frozenset):
+    if isinstance(value, Mapping):
+        value = value.items()
+    elif not isinstance(value, list | tuple | set | frozenset):
         return
     for item in value:
         if isinstance(item, F):
@@ -193,6 +197,7 @@ def refuse_f_in_collection(key: str, value: Any) -> None:
                 "An `F` compares one field with another, so pass it as the "
                 "whole value of a lookup such as `gt`."
             )
+        refuse_f_in_collection(key, item)
 
 
 class Node:
