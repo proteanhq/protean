@@ -312,10 +312,12 @@ On a model with `strict=True`, `choices` make these types read text that they
 refuse without `choices`:
 
 - **`UUID`:** the field reads the text of a choice.
-- **An Enum with `str` values:** the field reads the value of a member.
-- **`datetime` as a set item or a dict value:** the item reads ISO 8601 text
-  that ends in `Z`, such as `"2025-01-01T09:00:00Z"`. With or without `choices`,
-  it reads the text that `isoformat()` writes.
+- **An Enum with `str` values:** the field reads the value of a choice.
+- **`datetime` as a set item or a dict value:** the item reads all the text that
+  a `datetime` field reads on a model without `strict=True`, such as
+  `"2025-01-01T09:00:00Z"`, `"2025-01-01 09:00:00"`, `"2025-01-01"` and the Unix
+  timestamp `"1735689600"`. Without `choices`, the item reads only the text that
+  `isoformat()` writes.
 
 A list item, a set item and a dict value follow the same rules. See
 [Items with `choices`](./container-fields.md#items-with-choices).

@@ -864,6 +864,51 @@ class TestItemsOfASharedTypeWithChoices:
         assert list(exc.value.messages) == [field_name]
 
 
+type StartsAt = Annotated[
+    datetime.datetime,
+    field(choices=[datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)]),
+]
+
+
+class TestDatetimeItemsOnAStrictModel:
+    @pytest.mark.parametrize(
+        ("text", "reads_without_choices"),
+        [
+            ("2025-01-01T00:00:00+00:00", True),
+            ("2025-01-01T00:00:00Z", False),
+            ("2025-01-01T00:00+00:00", False),
+            ("2025-01-01 00:00:00", False),
+            ("2025-01-01", False),
+            ("1735689600", False),
+        ],
+    )
+    def test_choices_read_text_that_isoformat_does_not_write(
+        self, text, reads_without_choices
+    ):
+        class Plain(ValueObject):
+            model_config = ConfigDict(strict=True)
+            starts: set[datetime.datetime] = field(default_factory=set)
+            by_name: dict[str, datetime.datetime] = field(default_factory=dict)
+
+        class Limited(ValueObject):
+            model_config = ConfigDict(strict=True)
+            starts: set[StartsAt] = field(default_factory=set)
+            by_name: dict[str, StartsAt] = field(default_factory=dict)
+
+        midnight = datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)
+
+        assert Limited(starts={text}).starts == {midnight}
+        assert Limited(by_name={"a": text}).by_name == {"a": midnight}
+        if reads_without_choices:
+            assert Plain(starts={text}).starts == {midnight}
+            assert Plain(by_name={"a": text}).by_name == {"a": midnight}
+        else:
+            for name, value in (("starts", {text}), ("by_name", {"a": text})):
+                with pytest.raises(ValidationError) as exc:
+                    Plain(**{name: value})
+                assert list(exc.value.messages) == [name]
+
+
 NEW_YEAR = datetime.date(2025, 1, 1)
 
 
@@ -953,6 +998,51 @@ class TestItemsOfAListFieldFunctionWithChoices:
 
         nested = _calendar(List(content_type=Date(choices=[NEW_YEAR])))
         assert nested(items=[make_input(["2025-01-01"])]).items == [[NEW_YEAR]]
+
+    def test_a_list_three_levels_deep_rebuilds_from_its_own_json(self):
+        content_type = List(content_type=List(content_type=Date(choices=[NEW_YEAR])))
+        calendar_cls = _calendar(content_type)
+        payload = json.loads(json.dumps(calendar_cls(items=[[[NEW_YEAR]]]).to_dict()))
+        assert payload["items"] == [[["2025-01-01"]]]
+
+        assert calendar_cls(**payload).items == [[[NEW_YEAR]]]
+
+    @pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+    def test_an_iterable_that_raises_gives_the_error_of_a_list_without_choices(
+        self, nested
+    ):
+        def failing():
+            yield "2025-01-01"
+            raise OSError("connection lost")
+
+        messages = []
+        for item_type in (Date(), Date(choices=[NEW_YEAR])):
+            content_type = List(content_type=item_type) if nested else item_type
+            with pytest.raises(ValidationError) as exc:
+                _calendar(content_type)(items=[failing()] if nested else failing())
+            messages.append(exc.value.messages)
+
+        assert messages[0] == messages[1]
+        assert "connection lost" in messages[1]["items"][0]
+
+    def test_a_generator_over_max_length_stops_as_a_list_without_choices(self):
+        read_counts = []
+        for item_type in (Date(), Date(choices=[NEW_YEAR])):
+            calendar_cls = type(
+                "Calendar",
+                (ValueObject,),
+                {
+                    "__module__": __name__,
+                    "items": List(content_type=item_type, max_length=2),
+                },
+            )
+            texts = iter(["2025-01-01"] * 1000)
+            with pytest.raises(ValidationError) as exc:
+                calendar_cls(items=(text for text in texts))
+            assert list(exc.value.messages) == ["items"]
+            read_counts.append(1000 - len(list(texts)))
+
+        assert read_counts[0] == read_counts[1] < 1000
 
     def test_assigning_a_list_of_text_holds_the_choices(self, test_domain):
         calendar_cls = _calendar(DecimalField(choices=[Decimal("2.00")]), Aggregate)

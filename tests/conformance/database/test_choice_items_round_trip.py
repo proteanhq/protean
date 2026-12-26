@@ -30,6 +30,11 @@ class Branch(Aggregate):
     fares_set: set[Fare] = field(default_factory=set)
     holidays = List(content_type=Date(choices=[date(2024, 12, 25), date(2025, 1, 1)]))
     prices = List(content_type=DecimalField(choices=[Decimal("2.00")]))
+    holiday_weeks = List(
+        content_type=List(
+            content_type=Date(choices=[date(2024, 12, 25), date(2025, 1, 1)])
+        )
+    )
 
 
 VALUES = {
@@ -66,3 +71,14 @@ def test_choice_items_load_equal(test_domain, db, name):
     assert type(loaded) is type(getattr(branch, name))
     assert {type(item) for item in loaded} == {type(item) for item in VALUES[name]}
     assert sorted(map(str, loaded)) == sorted(map(str, VALUES[name]))
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
+def test_choice_items_of_a_nested_list_load_equal(test_domain, db):
+    # PostgreSQL stores a nested list only when its inner lists have one length.
+    weeks = [[date(2024, 12, 25)], [date(2025, 1, 1)]]
+    repo = test_domain.repository_for(Branch)
+    branch = Branch(holiday_weeks=weeks)
+    repo.add(branch)
+
+    assert repo.get(branch.id).holiday_weeks == weeks

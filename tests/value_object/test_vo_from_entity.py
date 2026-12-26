@@ -696,3 +696,68 @@ class TestItemsWithChoices:
             branch_vo(**{**BRANCH, name: [text]})
 
         assert list(exc.value.messages) == [name]
+
+
+class Lamp(Enum):
+    OFF = 0
+    ON = 1
+
+
+class Term(Enum):
+    SPRING = datetime(2025, 3, 1, tzinfo=UTC)
+    AUTUMN = datetime(2025, 9, 1, tzinfo=UTC)
+
+
+class TestStatusItems:
+    @pytest.mark.parametrize(
+        ("name", "value", "text"),
+        [("lamps", [1], ["1"]), ("rows", [[1]], [["1"]])],
+        ids=["flat", "nested"],
+    )
+    def test_a_copy_refuses_the_text_that_the_aggregate_refuses(
+        self, test_domain, name, value, text
+    ):
+        class Panel(Aggregate):
+            lamps = List(content_type=Status(Lamp))
+            rows = List(content_type=List(content_type=Status(Lamp)))
+
+        class WallPanel(Panel):
+            wall: str | None = None
+
+        test_domain.register(Panel)
+        test_domain.register(WallPanel)
+        test_domain.init(traverse=False)
+        panel_vo, wall_panel_vo = (
+            value_object_from_entity(cls, exclude={"id"}) for cls in (Panel, WallPanel)
+        )
+
+        for element_cls in (Panel, panel_vo, WallPanel, wall_panel_vo):
+            assert getattr(element_cls(**{name: value}), name) == value
+            with pytest.raises(ValidationError) as exc:
+                element_cls(**{name: text})
+            assert list(exc.value.messages) == [name]
+
+    def test_a_copy_keeps_naive_datetimes(self, test_domain):
+        class Garden(Aggregate):
+            seasons = List(content_type=Status(Season))
+
+        test_domain.register(Garden)
+        test_domain.init(traverse=False)
+        garden_vo = value_object_from_entity(Garden, exclude={"id"})
+
+        assert garden_vo(seasons=[Season.SPRING.value]).seasons == [
+            datetime(2024, 3, 1)
+        ]
+
+    def test_a_copy_reads_the_text_of_aware_datetimes_as_the_aggregate_does(
+        self, test_domain
+    ):
+        class Course(Aggregate):
+            terms = List(content_type=Status(Term))
+
+        test_domain.register(Course)
+        test_domain.init(traverse=False)
+
+        for element_cls in (Course, value_object_from_entity(Course, exclude={"id"})):
+            course = element_cls(terms=["2025-09-01T00:00:00+00:00"])
+            assert course.terms == [Term.AUTUMN.value]

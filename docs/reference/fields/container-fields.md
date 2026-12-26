@@ -201,6 +201,11 @@ does not parse, and text of a value outside the choices, raises
 `ValidationError` keyed on the field. For a strict model, see
 [`choices`](./arguments.md#choices).
 
+A `List()` of [`Status`](./simple-fields.md#status) items refuses the text of an
+Enum value that is no `str`. `List(content_type=Status(Priority))`, where
+`Priority` has the values 1 and 2, refuses `"1"`. Items over UTC-aware
+`datetime` values are the exception, and read the text of a value.
+
 ### List of Value Objects
 
 A `List` field can even hold a list of `ValueObject` instances. Protean

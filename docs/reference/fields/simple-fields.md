@@ -680,7 +680,8 @@ only the text of these values:
 - **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that
   [skips the `time` checks](#time-and-timedelta) can hold it.
 - **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an
-  Enum whose values are dates gives such a field.
+  Enum whose values are dates gives such a field. A `List()` of `Status` items
+  over UTC-aware `datetime` values reads the text.
 
 | Python type | JSON form | Example |
 |---|---|---|

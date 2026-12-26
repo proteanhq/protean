@@ -5152,15 +5152,13 @@ def _item_choice_validators(spec: FieldSpec) -> list[Any]:
     """Return the before-validators that read the items of a ``List()`` whose ``content_type`` has ``choices``.
 
     A ``content_type`` nested in other ``List()`` fields counts too. A list of
-    ``Status`` items gets no reader, because a ``Status`` field refuses the text
-    of a value that is no ``str``.
+    ``Status`` or datetime items gets no reader here.
     """
-    content = spec.content_type
-    while isinstance(content, FieldSpec) and get_origin(content.python_type) is list:
-        content = content.content_type
+    content = _innermost_content(spec)
     if (
-        not isinstance(content, FieldSpec)
+        content is None
         or content.choices is None
+        # A ``Status`` field refuses the text of a value that is no ``str``.
         or content.field_kind == "status"
         # ``_datetime_validators`` adds the reader of these items.
         or _is_datetime_list(spec.python_type)
@@ -5172,22 +5170,47 @@ def _item_choice_validators(spec: FieldSpec) -> list[Any]:
     return [BeforeValidator(reader)] if reader else []
 
 
+def _innermost_content(spec: FieldSpec) -> FieldSpec | None:
+    """Return the field function that declares the items of a ``List()``, through nested ``List()`` fields."""
+    content = spec.content_type
+    while isinstance(content, FieldSpec) and get_origin(content.python_type) is list:
+        content = content.content_type
+    return content if isinstance(content, FieldSpec) else None
+
+
+def _status_items_refuse_text(spec: FieldSpec) -> bool:
+    """Return whether ``spec`` is a ``List()`` of ``Status`` items that takes no text for a value that is no ``str``.
+
+    Returns ``False`` for ``Status`` items over UTC-aware datetimes, because
+    ``_datetime_validators`` reads their text.
+    """
+    content = _innermost_content(spec)
+    if content is None or content.field_kind != "status":
+        return False
+    return not all(
+        isinstance(choice, _dt.datetime) and choice.utcoffset() is not None
+        for choice in _choice_values(content.choices, content.python_type)
+    )
+
+
 type _ChoiceReader = Callable[[Any, ValidationInfo], Any]
 
 
 def _literal_reader(annotation: Any) -> _ChoiceReader | None:
     """Return the reader that turns text or an Enum value into a choice of a ``Literal``.
 
-    ``annotation`` is the resolved type of a ``choices`` field, or a ``list``,
-    ``set`` or ``dict`` type whose items or values are one, each with or without
-    ``| None``. For a container, the reader reads each item or value. Returns
-    ``None`` for any other annotation, for choices of mixed types, and for a type
-    that needs no reader here, such as ``str`` or ``time``.
+    ``annotation`` is the resolved type of a ``choices`` field, or a ``list`` of
+    such a type at any depth, each with or without ``| None``. For a list, the
+    reader reads each item. Returns ``None`` for any other annotation, for
+    choices of mixed types, and for a type that needs no reader here, such as
+    ``str`` or ``time``.
     """
     tp = _split_optional(annotation)[0]
-    if walk := _container_walk(tp):
-        read = _literal_reader(get_args(tp)[-1])
-        return functools.partial(_read_items, walk, read) if read else None
+    if get_origin(tp) is list:
+        # A ``set`` or ``dict`` holds choices only through a shared type, and the
+        # shared type carries its own reader.
+        read = _literal_reader(get_args(tp)[0])
+        return functools.partial(_read_choice_items, read) if read else None
     if get_origin(tp) is not Literal:
         return None
     # The exact type, because a ``datetime`` is also a ``date``.
@@ -5195,13 +5218,27 @@ def _literal_reader(annotation: Any) -> _ChoiceReader | None:
     return _choice_reader(choice_types.pop()) if len(choice_types) == 1 else None
 
 
-def _read_items(
-    walk: Callable[[Callable[[Any], Any], Any], Any],
-    read: _ChoiceReader,
-    v: Any,
-    info: ValidationInfo,
-) -> Any:
-    return walk(lambda item: read(item, info), v)
+def _read_choice_items(read: _ChoiceReader, v: Any, info: ValidationInfo) -> Any:
+    """Apply ``read`` to each item of an iterable Pydantic accepts as a list.
+
+    The items of a list come back as a list, and those of any other iterable as
+    a generator. Any other value is returned unchanged.
+    """
+    if not _is_list_input(v):
+        return v
+    # A strict model refuses any iterable but a list for a ``list`` field.
+    if isinstance(v, list):
+        return [read(item, info) for item in v]
+    # Pydantic walks the generator, so it reports an error that the iterable
+    # raises and stops at ``max_length``.
+    return _each_choice_item(read, v, info)
+
+
+def _each_choice_item(
+    read: _ChoiceReader, items: Iterable[Any], info: ValidationInfo
+) -> Iterator[Any]:
+    for item in items:
+        yield read(item, info)
 
 
 def _choice_reader(choice_type: type) -> _ChoiceReader | None:
@@ -5303,24 +5340,18 @@ def _container_reader(
     Returns ``None`` when ``tp`` is another type, or ``reader_of`` gives no
     reader for its item type.
     """
-    walk = _container_walk(tp)
-    if walk is None:
-        return None
-    read = reader_of(get_args(tp)[-1])
-    return functools.partial(walk, read) if read else None
-
-
-def _container_walk(tp: Any) -> Callable[[Callable[[Any], Any], Any], Any] | None:
-    """Return the function that applies a reader to each item of a ``list`` or ``set``, or each value of a ``dict``."""
     args = get_args(tp)
     origin = get_origin(tp)
     if origin is list and len(args) == 1:
-        return _read_each
-    if origin is set and len(args) == 1:
-        return _read_set
-    if origin is dict and len(args) == 2:
-        return _read_values
-    return None
+        walk = _read_each
+    elif origin is set and len(args) == 1:
+        walk = _read_set
+    elif origin is dict and len(args) == 2:
+        walk = _read_values
+    else:
+        return None
+    read = reader_of(args[-1])
+    return functools.partial(walk, read) if read else None
 
 
 def _decode_base64(v: Any) -> Any:
