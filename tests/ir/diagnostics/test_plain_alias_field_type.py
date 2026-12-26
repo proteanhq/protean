@@ -389,6 +389,7 @@ class TestFieldsThatAreNotReported:
         "imports",
         [
             "from alias_shop.names import *",
+            "if True: from alias_shop.names import CustomerId",
             'CustomerId = "str"',
             "CustomerId, _ = str, int",
             "CustomerId: type[str] = str",
@@ -436,6 +437,7 @@ class TestFieldsThatAreNotReported:
             '"CustomerId is not valid("',
             "build().CustomerId",
             "Dict[CustomerId, int]",
+            "Items[str]",
         ],
     )
     def test_an_annotation_that_uses_no_alias_as_the_type(self, shop, annotation):
@@ -448,6 +450,7 @@ class TestFieldsThatAreNotReported:
                     from protean.fields import String
 
                     CustomerId = str
+                    Items = list
 
                     class build:
                         CustomerId = str
@@ -473,9 +476,10 @@ class TestFieldsThatAreNotReported:
             domain.close()
 
     def test_a_name_that_an_inner_scope_binds(self, shop):
-        """The class body and a function's parameter, body and type parameter each hide the module's alias."""
+        """The class body and a function's parameter, body, import and type parameter each hide the module's alias."""
         ir = shop(
             {
+                "names.py": "CustomerId = str\n",
                 "orders.py": """
                     from protean import Aggregate
                     from protean.fields import String
@@ -497,6 +501,12 @@ class TestFieldsThatAreNotReported:
                             customer_id: CustomerId
                         return LocalOrder
 
+                    def by_import():
+                        from alias_shop.names import CustomerId
+                        class ImportOrder(Aggregate):
+                            customer_id: CustomerId
+                        return ImportOrder
+
                     def by_type_parameter[CustomerId]():
                         class GenericOrder(Aggregate):
                             customer_id: CustomerId = String()
@@ -509,13 +519,15 @@ class TestFieldsThatAreNotReported:
 
                     Parameter = by_parameter(str)
                     Local = by_body()
+                    Imported = by_import()
                     Generic = by_type_parameter()
                     Open = unshadowed()
-                """
+                """,
             },
             "orders:BodyOrder",
             "orders:Parameter",
             "orders:Local",
+            "orders:Imported",
             "orders:Generic",
             "orders:Open",
         )

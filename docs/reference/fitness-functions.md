@@ -277,7 +277,7 @@ type CustomerId = str
 ```
 
 The check reads the fields of every element that has fields, inherited fields
-included. It reports an alias when both of these hold:
+included. It reports an alias only when both of these hold:
 
 - A module in the domain's folder assigns the alias, at any depth. A subfolder
   with its own `domain.toml`, `.domain.toml` or `pyproject.toml` belongs to
@@ -290,23 +290,32 @@ included. It reports an alias when both of these hold:
 The check reads the names written in the field's annotation and ignores the key of
 a `dict`. It does not read the value of a `type` statement that the annotation
 names. Annotations that it reports include `CustomerId | None`, `list[CustomerId]`,
-`dict[str, CustomerId]` and the union `Payload | Items`. It follows imports, so
-an alias that `__init__.py` re-exports is reported in the module that assigns it.
-A field that uses several plain aliases gets one finding that names each alias.
+`dict[str, CustomerId]` and the union `Payload | Items`. It follows an import that
+is a top-level statement of its module. When `__init__.py` re-exports an alias
+with such an import, the finding names the module that assigns the alias. A field
+that uses several plain aliases gets one finding that names each alias.
 
 The check reports nothing for an alias of an Enum, a value object, an entity or
 a custom class. It also reports nothing for these forms:
 
 - an alias that reaches the module through `from ... import *`,
-- an alias assigned inside `if` or `try`,
+- an alias assigned or imported inside another statement, such as `if` or `try`,
+- an alias whose name is also bound in the body of the class that declares the
+  field, or in a function around that class, such as an alias imported inside
+  that function,
+- an alias that the annotation subscripts, such as `Items[str]` for
+  `Items = list`,
+- an alias assigned by unpacking, such as `CustomerId, LineId = str, int`,
+- an alias annotated with anything except `TypeAlias`, such as
+  `CustomerId: type[str] = str`,
 - an alias whose value is a quoted string, such as `CustomerId = "str"`,
 - an alias or an element whose source file cannot be read or parsed.
 
 A `type` statement is legal in fewer positions than a plain alias.
 [Shared field types](./fields/defining-fields.md#shared-field-types) lists them.
-In any other position, Protean raises `IncorrectUsageError` for the `type`
-statement that the finding names. Put the field's whole type in one statement
-there, and annotate the field with its name:
+In any other position, a field declared by annotation alone or with `field()`
+raises `IncorrectUsageError` once the alias is a `type` statement. Put the
+field's whole type in one statement there, and annotate the field with its name:
 
 - For `list[CustomerId | None]`, write `type CustomerIds = list[str | None]`.
 - For `Payload | Items`, where the aliases hold `dict[str, Any]` and `list[Any]`,

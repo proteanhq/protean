@@ -138,7 +138,8 @@ reports `ENUM_COMPARED_WITH_RAW_VALUE` for a comparison with the raw value, such
 Name a type that several fields share with a `type` statement, such as
 `type CustomerId = str`. Python replaces a plain alias such as `CustomerId = str` with its
 value, so the IR records no name for the field's type. `protean check` reports
-`PLAIN_ALIAS_FIELD_TYPE` for a field that uses one.
+`PLAIN_ALIAS_FIELD_TYPE` for a field that uses a plain alias built only from simple types
+and `list`, `set` or `dict`, when a module in the domain's folder assigns the alias.
 
 ### Step 4: Choose validation layer
 

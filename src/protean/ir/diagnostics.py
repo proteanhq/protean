@@ -693,7 +693,10 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
     DiagnosticCode.PLAIN_ALIAS_FIELD_TYPE: CodeMeta(
         category="aggregate_design",
         level="warning",
-        meaning="A field uses a plain alias as its type.",
+        meaning=(
+            "A field's type uses a plain alias that the domain's folder assigns and "
+            "that is built only from simple types and collections."
+        ),
         rationale=(
             "Python replaces a plain alias such as `CustomerId = str` with its "
             "value. The field is then a `str`, and the IR cannot record that it "
