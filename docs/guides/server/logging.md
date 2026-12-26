@@ -44,7 +44,9 @@ rationale.
 ### What a wide event looks like
 
 When a command handler runs, Protean emits one wide event on the
-`protean.access` logger. Under `PROTEAN_ENV=production` the renderer writes
+`protean.access` logger, unless you
+[limit the scope](#which-processes-print-access-lines). Under
+`PROTEAN_ENV=production` the renderer writes
 [one JSON object](../../reference/logging.md#sample-rendered-output) with the
 handler, the aggregate, the events raised, the duration and the outcome.
 
@@ -77,8 +79,9 @@ for the full field list.
 
 When no environment is named and nothing else sets the log level, the level is
 `INFO`. Under the default scope, every process then prints one
-`access.handler_completed` line for each handler run that completes in time.
-That includes a script that calls `domain.process()`.
+`access.handler_completed` line each time a command handler, event handler,
+query handler or projector completes in time. That includes a script that calls
+`domain.process()`.
 
 To keep these lines out of scripts, set the scope to `"server"`:
 
@@ -86,9 +89,11 @@ To keep these lines out of scripts, set the scope to `"server"`:
 --8<-- "reference/logging/access.toml"
 ```
 
-`protean server` and requests through `DomainContextMiddleware` still print
-them. A slow run logs a `WARNING` line and a failed run logs an `ERROR` line in
-every process, whatever the scope is.
+Handlers that run in the [engine](../../concepts/async-processing/engine.md) or in
+a request through `DomainContextMiddleware` still print them. `protean server`
+runs its handlers in the engine, and so does a script that calls `drain()` from
+`protean.testing`. A slow run logs a `WARNING` line and a failed run logs an
+`ERROR` line in every process, whatever the scope is.
 
 ---
 
@@ -156,10 +161,11 @@ to do in tests to reset state.
 
 ## Enrich wide events with business context
 
-Protean emits one wide event per handled command, event, query, or
-projector on the `protean.access` logger. The framework fills in domain
-context automatically; application code adds business-specific fields
-with `bind_event_context()`:
+Under the default [scope](#which-processes-print-access-lines), Protean emits
+one wide event on the `protean.access` logger each time a command handler, event
+handler, query handler or projector runs. The framework fills in domain context
+automatically; application code adds business-specific fields with
+`bind_event_context()`:
 
 ```python
 --8<-- "guides/server/logging/003/domain.py:model"
@@ -197,10 +203,10 @@ For context that should appear on every record inside a scope, use
 
 ## Control wide event volume with tail sampling
 
-By default Protean emits one wide event per handled message. At scale (millions
-of messages per day) this can become expensive to store and query. **Tail
-sampling** keeps every error and slow request (the events that actually help
-you debug) and samples the happy path at a configurable rate.
+By default, Protean emits one wide event each time a command handler, event
+handler, query handler or projector runs. At scale (millions of messages per day)
+this can become expensive to store and query. **Tail sampling** keeps every error
+and slow request (the events that actually help you debug) and samples the happy path at a configurable rate.
 
 Enable it declaratively:
 

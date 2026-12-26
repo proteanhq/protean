@@ -150,18 +150,21 @@ framework drops any application key that collides with a framework-reserved
 name. The meaning of `handler` or `uow_outcome` therefore never depends on what
 the caller bound.
 
-### Which processes log a completed run
+### Which completed runs are logged
 
 An access line for a completed run helps the operator of a process that handles
 messages or requests. In a script, the same line mixes with the script's own
 output. The [`scope` key](../../reference/logging.md#loggingaccess) therefore
 separates the two cases.
 
-With no environment named, the log level is `INFO`. Under the default scope,
-`"always"`, every process prints one line for each handler run that completes in
-time. Under `"server"`, only `protean server` and requests through
-`DomainContextMiddleware` print it. Slow runs log at `WARNING` and failed runs
-at `ERROR` in every process, because both report a problem.
+When no environment is named and nothing else sets the log level, the level is
+`INFO`. Under the default scope, `"always"`, every process then prints one line
+each time a command handler, event handler, query handler or projector completes
+in time. Under `"server"`, only a run in the
+[engine](../async-processing/engine.md) or in a request through
+`DomainContextMiddleware` prints it. `protean server` runs its handlers in the
+engine. Slow runs log at `WARNING` and failed runs at `ERROR` in every process,
+because both report a problem.
 
 ---
 
@@ -329,7 +332,7 @@ loggers so operators can route them independently:
 
 | Logger | Answers | Emitted from |
 |--------|---------|-------------|
-| `protean.access` | *"What did my handler do?"*, aggregate, events raised, repo operations, UoW outcome. | Every command / event / query / projector handler dispatch. |
+| `protean.access` | *"What did my handler do?"*, aggregate, events raised, repo operations, UoW outcome. | Every command / event / query / projector handler dispatch, under the default [`scope`](../../reference/logging.md#loggingaccess). |
 | `protean.access.http` | *"What happened at the HTTP boundary?"*, method, path, status, duration, commands dispatched. | FastAPI requests routed through `DomainContextMiddleware`. |
 
 A single HTTP request that dispatches three commands produces **one**

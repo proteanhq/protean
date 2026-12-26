@@ -119,9 +119,9 @@ In async mode, Protean stores the command in the
 This script runs no server. Without the two lines, the command handler never
 runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
 
-Protean logs one access line for each handler run. The `scope` line limits the
-lines for completed runs to the Protean server and FastAPI requests, so this
-script prints none.
+By default, Protean logs one access line at `INFO` when a command handler, an
+event handler or a projector completes in time. The `scope` line turns off those
+`INFO` lines in this script. A slow or failed run still logs a line.
 
 Run it:
 
