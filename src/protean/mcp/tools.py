@@ -332,7 +332,15 @@ def _in_fresh_process(
     # callable in ``log_kwargs`` would import its module there, while stdout still
     # carries the MCP messages. As bytes, the arguments stay pickled until
     # ``_child_main`` has redirected stdout.
-    pickled_log_kwargs = pickle.dumps(log_kwargs)
+    try:
+        pickled_log_kwargs = pickle.dumps(log_kwargs)
+    except Exception as exc:
+        # The exception type varies with the value and the Python version: a local
+        # function, a lambda and an open stream do not all raise ``PicklingError``.
+        raise McpToolError(
+            "Error configuring logging: a setting cannot be pickled for the "
+            f"domain process: {exc}"
+        ) from exc
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
     process = context.Process(

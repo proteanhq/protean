@@ -1,6 +1,7 @@
 import asyncio
 import importlib.util
 import json
+import logging
 import os
 import py_compile
 import shutil
@@ -289,6 +290,26 @@ class TestReadToolsApplyTheServerLogging:
             ToolError, match=r"Error configuring logging: .*was never closed"
         ):
             asyncio.run(server.call_tool("check", {"domain": domain_path}))
+
+    @pytest.mark.parametrize("tool", ["check", "validate", "introspect"])
+    @pytest.mark.parametrize("setting", ["local factory", "open stream"])
+    def test_a_setting_that_cannot_be_pickled_is_a_tool_error(
+        self, setting, tool, domain_path
+    ):
+        def local_factory():
+            return logging.StreamHandler()
+
+        config = _dict_config()
+        if setting == "local factory":
+            config["handlers"]["console"] = {"()": local_factory}
+        else:
+            config["handlers"]["console"]["stream"] = sys.__stderr__
+        server = build_server({"dict_config": config})
+
+        with pytest.raises(
+            ToolError, match="Error configuring logging: a setting cannot be pickled"
+        ):
+            asyncio.run(server.call_tool(tool, {"domain": domain_path}))
 
     def test_a_same_size_edit_to_a_filter_module_is_seen(
         self, domain_path, filter_module, capfd

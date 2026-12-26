@@ -67,6 +67,8 @@ def build_server(log_kwargs: dict[str, Any] | None = None) -> MCPServer:
     [`configure_logging`][protean.utils.logging.configure_logging] arguments
     that ``validate``, ``check`` and ``introspect`` apply in the process each
     call starts. ``None`` applies ``configure_logging()`` with no arguments.
+    Each value must be picklable. With a local function, a lambda or an open
+    stream in it, those three tools return an error result.
     """
     server: MCPServer = MCPServer(
         name="protean",
