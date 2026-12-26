@@ -41,7 +41,8 @@ event from `_events`, and re-raises the error. That covers a failing event
 enricher as well as the `@apply` handler and the invariant checks around it.
 Events the handler raised itself are removed too. When an invariant check or the
 check for unset fields fails, the field changes the handler made are undone too.
-When the handler raises its own error, its field changes stay in place.
+When the handler raises its own error while it runs on the aggregate itself, its
+field changes stay in place.
 
 ```python
 # fragment
@@ -234,7 +235,8 @@ The final check has two steps:
    `post` invariant, child entities included.
 
 The copy holds the values of `to_dict()` and the links. It holds no events and no
-private attributes, and a child entity's invariant runs before the child has a parent.
+private attributes. A child entity's invariant runs while the child's `_root` is
+`None`.
 
 The check runs once per rebuild. A state in the middle of the stream may break a
 rule, because a later event can repair it. No `pre` invariant runs, because a `pre`

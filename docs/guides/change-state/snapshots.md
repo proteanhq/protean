@@ -36,7 +36,7 @@ or add a required one, the stored snapshot no longer matches the current
 schema. Protean can then no longer construct the aggregate from that snapshot.
 A snapshot whose values break a field check or a `post` invariant is discarded
 in the same way, and so is a snapshot with no `_version`. Protean also discards a
-snapshot that holds no value for a field with a `default_factory` other than `list`,
+snapshot that has no key for a field with a `default_factory` other than `list`,
 `set` or `dict`, because the factory could give another value on each load.
 
 Protean handles this on load. It reads the snapshot first. When the snapshot no
@@ -69,7 +69,7 @@ A snapshot holds the link of each `Reference` field, such as `customer_id`, on t
 aggregate and on its child entities. It leaves out a child entity's optional link to
 its parent, because the parent sets that link on load.
 
-A snapshot stores each link as text. When an `@apply` method sets a link to a `UUID`
+A snapshot stores a `UUID` link as text. When an `@apply` method sets a link to a `UUID`
 object, a replay of the events gives a `UUID`, and a load from a snapshot gives a
 `str`. Set the link to text in the `@apply` method to get a `str` on both paths.
 

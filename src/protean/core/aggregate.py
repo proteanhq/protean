@@ -391,7 +391,7 @@ class BaseAggregate(BaseEntity):
     _next_version: int = PrivateAttr(default=0)
     _event_position: int = PrivateAttr(default=-1)
 
-    # The identity from ``_create_new()``, held here while the first event's
+    # The identity from before the first event, held here while the first event's
     # handler runs with the identifier unset.
     _held_identity: Any = PrivateAttr(default=None)
 
@@ -624,12 +624,10 @@ class BaseAggregate(BaseEntity):
             _metadata=metadata,
         )
 
-        change = atomic_change(self)
+        change = _first_event_change(self) if is_first else atomic_change(self)
         if is_first:
             blank = type(self)._create_for_reconstitution()
-            if holds_starting_state(self, blank):
-                change = _first_event_change(self)
-            else:
+            if not holds_starting_state(self, blank):
                 blank._apply(event_with_metadata)
                 _refuse_unset_fields(blank, _UNSET_BY_FIRST_EVENT)
 
@@ -1571,7 +1569,7 @@ class _pre_persist_change(atomic_change):
 
 
 class _first_event_change(atomic_change):
-    """An ``atomic_change`` block for the first event on an aggregate that holds only its starting values.
+    """An ``atomic_change`` block for the first event on an aggregate.
 
     The identifier holds ``None`` until the handler assigns it, because a load
     runs the handler with no identifier. On exit, a field that refuses ``None``

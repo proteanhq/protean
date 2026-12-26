@@ -220,9 +220,12 @@ class TestIdentifierInTheCreationHandler:
             test_domain.register(element)
         test_domain.init(traverse=False)
 
-    def test_it_reads_as_none_until_the_handler_assigns_it(self):
+    @pytest.mark.parametrize("built_by", ["create_new", "constructor"])
+    def test_it_reads_as_none_until_the_handler_assigns_it(self, built_by):
         """The live handler sees what a load sees, so both give the same state."""
-        ticket = Ticket._create_new(id="1")
+        ticket = (
+            Ticket._create_new(id="1") if built_by == "create_new" else Ticket(id="1")
+        )
 
         ticket.raise_(SlugMade(ticket_id="1"))
 
@@ -238,8 +241,11 @@ class TestIdentifierInTheCreationHandler:
         assert len(streams) == 2
         assert set(streams) == {f"{Ticket.meta_.stream_category}-1"}
 
-    def test_another_identifier_is_refused_and_undone(self):
-        ticket = Ticket._create_new(id="1")
+    @pytest.mark.parametrize("built_by", ["create_new", "constructor"])
+    def test_another_identifier_is_refused_and_undone(self, built_by):
+        ticket = (
+            Ticket._create_new(id="1") if built_by == "create_new" else Ticket(id="1")
+        )
 
         with pytest.raises(InvalidOperationError, match="cannot be changed"):
             ticket.raise_(SlugMade(ticket_id="2"))

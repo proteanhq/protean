@@ -159,9 +159,9 @@ def _rebuild_snapshot(
 
     Raises:
         ValidationError: The data no longer validates, or it holds no value
-            for ``_version``, for a time field of the aggregate or of a child
-            entity, or for a field whose factory can give a different value on
-            each load.
+            for ``_version`` or for a time field of the aggregate or of a child
+            entity, or it lacks the key of a field whose factory can give a
+            different value on each load.
     """
     # The check runs first, because an invariant that reads a missing time
     # during construction raises ``IncorrectUsageError``.
