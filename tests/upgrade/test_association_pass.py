@@ -1254,6 +1254,45 @@ class TestReferences:
         assert result.has("at: datetime.datetime | None = None")
 
     @pytest.mark.parametrize(
+        ("name", "bound", "config", "other", "new"),
+        [
+            (
+                "date",
+                "datetime",
+                STRING,
+                "on = fields.Date()",
+                "on: date | None = None",
+            ),
+            (
+                "Decimal",
+                "decimal",
+                STRING,
+                "cost = fields.Decimal()",
+                "cost: Decimal | None = None",
+            ),
+            (
+                "UUID",
+                "uuid",
+                UUID,
+                "seller = Reference(Customer)",
+                "seller_id: UUID | None = None",
+            ),
+        ],
+    )
+    def test_a_type_name_that_a_new_annotation_can_import_is_left(
+        self, tmp_path, name, bound, config, other, new
+    ):
+        buyer = f"buyer = Reference(Customer, referenced_as={name!r})\n{other}"
+        shop = _case("reference.py", identifier=NAMED, buyer=buyer)
+        # The module's own name stops the pass from writing ``datetime.date``.
+        text = f"from protean import fields\n{shop}\n{bound} = 3\n"
+
+        result = _run(tmp_path, {"shop.py": text}, config)
+
+        assert f"takes the name `{name}`" in result.left("buyer = ")
+        assert result.has(new)
+
+    @pytest.mark.parametrize(
         "line", ["import datetime as dt", "from os import sep as dt"]
     )
     def test_a_name_that_the_module_imports_is_left(self, tmp_path, line):

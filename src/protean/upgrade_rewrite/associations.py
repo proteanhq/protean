@@ -49,8 +49,11 @@ Check = Callable[["Links", ModuleContext, FieldCall], str | None]
 # takes one hides it from the statements that follow.
 _WRITTEN_NAMES = {
     "Any",
+    "Decimal",
+    "UUID",
     "auto",
     "bool",
+    "date",
     "datetime",
     "decimal",
     "dict",
