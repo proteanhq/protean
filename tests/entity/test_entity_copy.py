@@ -1,0 +1,630 @@
+"""A shallow copy of a child entity has no aggregate, and a deep copy of a held child has a copied one."""
+
+import copy
+import threading
+from uuid import uuid4
+
+import pytest
+from pydantic import ConfigDict
+
+from protean import Aggregate, Entity
+from protean.core.aggregate import apply, atomic_change
+from protean.core.entity import invariant
+from protean.core.event import BaseEvent
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    ValidationError,
+)
+from protean.fields import (
+    Boolean,
+    HasMany,
+    HasOne,
+    Identifier,
+    Integer,
+    List,
+    String,
+)
+
+
+class OrderPacked(BaseEvent):
+    name = String()
+
+
+class Part(Entity):
+    code = String(max_length=10)
+
+    @invariant.post
+    def no_blank_code(self):
+        if self.code == "blank":
+            raise ValidationError({"code": ["must not be blank"]})
+
+
+class Item(Entity):
+    sku = String(max_length=10)
+    qty = Integer()
+    sealed = Boolean(default=False)
+    tags = List(content_type=String())
+    parts = HasMany(Part)
+
+    @invariant.pre
+    def no_change_once_sealed(self):
+        if self.sealed:
+            raise ValidationError({"sealed": ["must not change once sealed"]})
+
+    @invariant.post
+    def no_banned_tag(self):
+        if "banned" in (self.tags or []):
+            raise ValidationError({"tags": ["must not be banned"]})
+
+    @invariant.post
+    def no_negative_qty(self):
+        if (self.qty or 0) < 0:
+            raise ValidationError({"qty": ["must not be negative"]})
+
+
+class Order(Aggregate):
+    name = String(max_length=20)
+    items = HasMany(Item)
+
+    @invariant.post
+    def at_most_ten_units(self):
+        if sum(item.qty or 0 for item in self.items) > 10:
+            raise ValidationError({"items": ["more than ten units"]})
+
+    @invariant.post
+    def no_recalled_part(self):
+        if any(part.code == "recalled" for item in self.items for part in item.parts):
+            raise ValidationError({"items": ["holds a recalled part"]})
+
+
+class Note(Entity):
+    model_config = ConfigDict(extra="allow")
+
+    text = String(max_length=20)
+
+
+class ParcelOpened(BaseEvent):
+    parcel_id = Identifier(identifier=True)
+
+
+class BoxChanged(BaseEvent):
+    parcel_id = Identifier(identifier=True)
+
+
+class Label(Entity):
+    text = String(max_length=10)
+
+
+class Seal(Entity):
+    number = String(max_length=10)
+
+
+class Box(Entity):
+    low = Integer()
+    high = Integer()
+    labels = HasMany(Label)
+    seal = HasOne(Seal)
+
+    @invariant.post
+    def low_is_at_most_high(self):
+        if self.low > self.high:
+            raise ValidationError({"low": ["must be at most high"]})
+
+
+class Parcel(Aggregate):
+    parcel_id = Identifier(identifier=True)
+    boxes = HasMany(Box)
+
+    @apply
+    def opened(self, event: ParcelOpened):
+        self.parcel_id = event.parcel_id
+        self.add_boxes(Box(low=1, high=2, labels=[Label(text="a")]))
+
+    @apply
+    def box_changed(self, event: BoxChanged):
+        BOX_CHANGE["run"](self)
+
+
+# What the ``BoxChanged`` handler does. Each test sets it.
+BOX_CHANGE: dict = {}
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Order)
+    test_domain.register(Item, part_of=Order)
+    test_domain.register(Part, part_of=Item)
+    test_domain.register(OrderPacked, part_of=Order)
+    test_domain.register(Note, part_of=Order)
+    test_domain.register(Parcel, event_sourced=True)
+    test_domain.register(Box, part_of=Parcel)
+    test_domain.register(Label, part_of=Box)
+    test_domain.register(Seal, part_of=Box)
+    test_domain.register(ParcelOpened, part_of=Parcel)
+    test_domain.register(BoxChanged, part_of=Parcel)
+    test_domain.init(traverse=False)
+
+
+@pytest.fixture(
+    params=[copy.copy, lambda source: source.model_copy()],
+    ids=["copy.copy", "model_copy"],
+)
+def shallow_copy(request):
+    return request.param
+
+
+@pytest.fixture
+def order():
+    """Return an order that holds one item with one part, with everything marked saved."""
+    order = Order(name="a", items=[Item(sku="s", qty=2, parts=[Part(code="p")])])
+    item = order.items[0]
+    for entity in (order, item, item.parts[0]):
+        for changes in entity._temp_cache.values():
+            changes.clear()
+        entity.state_.mark_saved()
+    return order
+
+
+@pytest.fixture
+def source(order):
+    return order.items[0]
+
+
+def _assert_refuses_a_negative_qty(item):
+    before = item.qty
+    with pytest.raises(ValidationError) as exc:
+        item.qty = -1
+    assert exc.value.messages == {"qty": ["must not be negative"]}
+    assert item.qty == before
+
+
+class TestShallowCopy:
+    def test_the_copy_has_no_root_or_owner(self, source, shallow_copy):
+        copy_ = shallow_copy(source)
+
+        assert copy_._root is None
+        assert copy_._owner is None
+
+    def test_an_invalid_write_on_the_copy_raises(self, source, shallow_copy):
+        copy_ = shallow_copy(source)
+
+        _assert_refuses_a_negative_qty(copy_)
+
+        assert source.qty == 2
+
+    def test_a_copy_of_an_item_that_never_joined_an_order_skips_its_invariants(
+        self, shallow_copy
+    ):
+        copy_ = shallow_copy(Item(sku="s", qty=1))
+
+        copy_.qty = -1
+
+        assert copy_.qty == -1
+
+    def test_a_refused_change_in_place_on_the_copy_leaves_its_list_unchanged(
+        self, source, shallow_copy
+    ):
+        source.tags = ["rush"]
+        copy_ = shallow_copy(source)
+
+        with pytest.raises(ValidationError) as exc:
+            copy_.tags.append("banned")
+
+        assert exc.value.messages == {"tags": ["must not be banned"]}
+        assert copy_.tags == ["rush"]
+
+    def test_a_change_in_place_on_a_copy_of_an_item_that_never_joined_an_order_passes(
+        self, shallow_copy
+    ):
+        copy_ = shallow_copy(Item(sku="s", tags=["rush"]))
+
+        copy_.tags.append("banned")
+
+        assert copy_.tags == ["rush", "banned"]
+
+    @pytest.mark.parametrize("mark", ["mark_new", "mark_saved"])
+    def test_the_copy_has_its_own_state_with_an_equal_persisted_flag(
+        self, source, shallow_copy, mark
+    ):
+        getattr(source.state_, mark)()
+
+        copy_ = shallow_copy(source)
+
+        assert copy_._state is not source._state
+        assert copy_._state.is_persisted is (mark == "mark_saved")
+
+    def test_a_valid_write_marks_only_the_copy_changed(
+        self, order, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+
+        copy_.qty = 5
+
+        assert copy_._state.is_changed is True
+        assert source.qty == 2
+        assert source._state.is_changed is False
+        assert order._state.is_changed is False
+
+    def test_a_write_on_the_copy_does_not_run_the_invariants_of_the_order(
+        self, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+
+        copy_.qty = 11
+
+        assert copy_.qty == 11
+
+    def test_the_source_stays_in_its_order(self, order, source, shallow_copy):
+        shallow_copy(source)
+
+        assert source._root is order
+        assert source._owner is order
+        with pytest.raises(ValidationError) as exc:
+            source.qty = 11
+        assert exc.value.messages == {"items": ["more than ten units"]}
+
+    def test_a_shared_child_keeps_its_root_and_owner(self, order, source, shallow_copy):
+        copy_ = shallow_copy(source)
+
+        part = source.parts[0]
+        assert copy_.parts[0] is part
+        assert part._root is order
+        assert part._owner is source
+
+    def test_adding_the_copy_to_an_order_sets_its_root_and_owner(
+        self, order, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+
+        order.add_items(copy_)
+
+        assert copy_._root is order
+        assert copy_._owner is order
+
+    def test_a_changed_copy_added_to_the_order_replaces_the_source(
+        self, order, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+        copy_.qty = 5
+
+        order.add_items(copy_)
+
+        assert len(order.items) == 1
+        assert order.items[0] is copy_
+        _assert_refuses_a_negative_qty(copy_)
+        with pytest.raises(ValidationError) as exc:
+            copy_.qty = 11
+        assert exc.value.messages == {"items": ["more than ten units"]}
+
+    def test_an_event_raised_on_the_copy_is_refused(self, order, source, shallow_copy):
+        copy_ = shallow_copy(source)
+
+        with pytest.raises(ConfigurationError):
+            copy_.raise_(OrderPacked(name="on copy"))
+
+        assert order._events == []
+
+    def test_a_copy_with_an_update_has_no_root_or_owner(self, source):
+        copy_ = source.model_copy(update={"qty": 7})
+
+        assert copy_._root is None
+        assert copy_._owner is None
+        assert (copy_.qty, source.qty) == (7, 2)
+        _assert_refuses_a_negative_qty(copy_)
+
+    def test_a_copy_of_an_unsaved_item_is_detached(self, shallow_copy):
+        source = Order(name="a", items=[Item(sku="s", qty=2)]).items[0]
+
+        copy_ = shallow_copy(source)
+
+        assert source._state.is_new
+        assert (copy_._root, copy_._owner) == (None, None)
+        _assert_refuses_a_negative_qty(copy_)
+
+    def test_a_copy_of_a_nested_child_is_detached(self, source, shallow_copy):
+        copy_ = shallow_copy(source.parts[0])
+
+        assert (copy_._root, copy_._owner) == (None, None)
+        with pytest.raises(ValidationError) as exc:
+            copy_.code = "blank"
+        assert exc.value.messages == {"code": ["must not be blank"]}
+        assert copy_.code == "p"
+
+    def test_a_block_on_the_order_does_not_defer_the_checks_of_the_copy(
+        self, order, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+
+        with atomic_change(order):
+            _assert_refuses_a_negative_qty(copy_)
+
+    def test_a_shared_child_added_to_the_copy_leaves_the_checks_of_the_order(
+        self, order, source, shallow_copy
+    ):
+        part = source.parts[0]
+        with pytest.raises(ValidationError):
+            part.code = "recalled"
+        copy_ = shallow_copy(source)
+
+        copy_.add_parts(part)
+        part.code = "recalled"
+
+        assert order.items[0].parts[0].code == "recalled"
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda item: item.add_parts(Part(code="q")),
+            lambda item: item.add_parts(item.parts[0]),
+            lambda item: item.remove_parts(item.parts[0]),
+        ],
+        ids=["add", "add-shared", "remove"],
+    )
+    def test_a_pre_invariant_of_the_copy_refuses_an_add_or_remove_call(
+        self, order, source, shallow_copy, change
+    ):
+        source.sealed = True
+        part = source.parts[0]
+        copy_ = shallow_copy(source)
+
+        with pytest.raises(ValidationError) as exc:
+            change(copy_)
+
+        assert exc.value.messages == {"sealed": ["must not change once sealed"]}
+        assert copy_.parts == [part]
+        assert part._root is order
+        assert part._owner is source
+
+    def test_a_copy_of_an_item_that_never_joined_an_order_skips_its_pre_invariants(
+        self, shallow_copy
+    ):
+        copy_ = shallow_copy(Item(sku="s", sealed=True, parts=[Part(code="p")]))
+
+        copy_.add_parts(Part(code="q"))
+        copy_.remove_parts(copy_.parts[0])
+
+        assert [part.code for part in copy_.parts] == ["q"]
+
+    def test_the_copy_does_not_take_the_open_checks_state_of_its_source(
+        self, source, shallow_copy
+    ):
+        source._disable_invariant_checks = True
+        source._replaying = True
+
+        copy_ = shallow_copy(source)
+
+        _assert_refuses_a_negative_qty(copy_)
+        assert copy_._replaying is False
+        assert copy_._atomic_snapshots is not source._atomic_snapshots
+
+
+class TestDeepCopy:
+    @pytest.mark.parametrize(
+        ("deep_copy", "qty"),
+        [
+            (copy.deepcopy, 2),
+            (lambda source: source.model_copy(deep=True), 2),
+            (lambda source: source.model_copy(update={"qty": 7}, deep=True), 7),
+        ],
+        ids=["copy.deepcopy", "model_copy", "model_copy-update"],
+    )
+    def test_the_copy_belongs_to_a_copied_order(self, order, source, deep_copy, qty):
+        copy_ = deep_copy(source)
+
+        assert isinstance(copy_._root, Order)
+        assert copy_._root is not order
+        assert copy_._owner is copy_._root
+        assert copy_._root.items[0] is copy_
+        assert copy_.parts[0] is not source.parts[0]
+        assert copy_.parts[0]._owner is copy_
+        assert (copy_.qty, source.qty) == (qty, 2)
+        _assert_refuses_a_negative_qty(copy_)
+
+    def test_an_updated_field_counts_as_set(self):
+        source = Order(name="a", items=[Item(sku="s")]).items[0]
+
+        copy_ = source.model_copy(update={"qty": 7}, deep=True)
+
+        assert "qty" in copy_.model_fields_set
+        assert "qty" not in source.model_fields_set
+
+    def test_an_updated_list_is_checked_on_a_change_in_place(self, source):
+        copy_ = source.model_copy(update={"tags": ["new"]}, deep=True)
+
+        with pytest.raises(ValidationError) as exc:
+            copy_.tags.append("banned")
+
+        assert exc.value.messages == {"tags": ["must not be banned"]}
+        assert copy_.tags == ["new"]
+
+    def test_an_updated_value_is_not_copied(self, source):
+        # A lock refuses a deep copy.
+        source.__dict__["qty"] = threading.Lock()
+
+        copy_ = source.model_copy(update={"qty": 7}, deep=True)
+
+        assert copy_.qty == 7
+
+    def test_an_unknown_name_in_the_update_becomes_an_extra_value(self):
+        source = Note(text="a", color="red", size=1)
+
+        copy_ = source.model_copy(update={"color": "blue", "mood": "calm"}, deep=True)
+
+        assert copy_.model_extra == {"color": "blue", "size": 1, "mood": "calm"}
+        assert source.model_extra == {"color": "red", "size": 1}
+
+
+class TestEventSourcedChild:
+    @pytest.fixture
+    def parcel(self):
+        return self._open_parcel()
+
+    @staticmethod
+    def _open_parcel():
+        parcel = Parcel._create_new(parcel_id=str(uuid4()))
+        parcel.raise_(ParcelOpened(parcel_id=parcel.parcel_id))
+        return parcel
+
+    @staticmethod
+    def _change_box(parcel, change):
+        BOX_CHANGE["run"] = change
+        parcel.raise_(BoxChanged(parcel_id=parcel.parcel_id))
+
+    def test_a_write_on_the_copy_outside_apply_raises(self, parcel, shallow_copy):
+        copy_ = shallow_copy(parcel.boxes[0])
+
+        assert (copy_._root, copy_._owner) == (None, None)
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            copy_.low = 0
+        assert copy_.low == 1
+
+    def test_an_apply_method_runs_the_invariants_of_the_copy(
+        self, parcel, shallow_copy
+    ):
+        def raise_low_first(parcel):
+            copy_ = shallow_copy(parcel.boxes[0])
+            copy_.low = 10
+            copy_.high = 20
+
+        with pytest.raises(ValidationError) as exc:
+            self._change_box(parcel, raise_low_first)
+
+        assert exc.value.messages["low"] == ["must be at most high"]
+
+    def test_replay_runs_the_invariants_of_the_copy(self, parcel, shallow_copy):
+        def raise_low_first(parcel):
+            copy_ = shallow_copy(parcel.boxes[0])
+            copy_.low = 10
+            copy_.high = 20
+
+        self._change_box(parcel, lambda parcel: None)
+        BOX_CHANGE["run"] = raise_low_first
+
+        with pytest.raises(ValidationError) as exc:
+            Parcel.from_events(parcel._events)
+
+        assert exc.value.messages["low"] == ["must be at most high"]
+
+    def test_an_apply_method_passes_values_that_hold_together_in_one_update(
+        self, parcel
+    ):
+        def replace_box(parcel):
+            box = parcel.boxes[0]
+            copy_ = box.model_copy(update={"low": 10, "high": 20})
+            parcel.remove_boxes(box)
+            parcel.add_boxes(copy_)
+
+        self._change_box(parcel, replace_box)
+
+        for state in (parcel, Parcel.from_events(parcel._events)):
+            assert [(box.low, box.high) for box in state.boxes] == [(10, 20)]
+
+    def test_an_apply_method_cannot_take_the_children_of_a_copy(
+        self, parcel, shallow_copy
+    ):
+        other = self._open_parcel()
+        label = other.boxes[0].labels[0]
+        copy_ = shallow_copy(other.boxes[0])
+
+        with pytest.raises(
+            IncorrectUsageError, match="This `Label` belongs to an `Parcel`"
+        ):
+            self._change_box(parcel, lambda parcel: parcel.add_boxes(copy_))
+
+        assert label._root is other
+        assert label._owner is other.boxes[0]
+        assert copy_._root is None
+
+    def test_an_apply_method_cannot_take_the_has_one_child_of_a_copy(
+        self, parcel, shallow_copy
+    ):
+        other = self._open_parcel()
+        self._change_box(
+            other, lambda parcel: setattr(parcel.boxes[0], "seal", Seal(number="1"))
+        )
+        seal = other.boxes[0].seal
+        copy_ = shallow_copy(other.boxes[0])
+        # The labels would be refused first.
+        copy_.state_.fields_cache["labels"] = []
+
+        with pytest.raises(
+            IncorrectUsageError, match="This `Seal` belongs to an `Parcel`"
+        ):
+            self._change_box(parcel, lambda parcel: parcel.add_boxes(copy_))
+
+        assert seal._root is other
+
+    def test_an_apply_method_adds_a_copy_with_an_empty_has_one(
+        self, parcel, shallow_copy
+    ):
+        def replace_box(parcel):
+            box = parcel.boxes[0]
+            assert box.seal is None
+            copy_ = shallow_copy(box)
+            parcel.remove_boxes(box)
+            parcel.add_boxes(copy_)
+
+        self._change_box(parcel, replace_box)
+
+        assert parcel.boxes[0].seal is None
+        assert parcel.boxes[0]._root is parcel
+
+    def test_an_apply_method_adds_a_copy_from_its_own_aggregate(
+        self, parcel, shallow_copy
+    ):
+        def replace_box(parcel):
+            box = parcel.boxes[0]
+            copy_ = shallow_copy(box)
+            parcel.remove_boxes(box)
+            parcel.add_boxes(copy_)
+
+        self._change_box(parcel, replace_box)
+
+        box = parcel.boxes[0]
+        assert box._root is parcel
+        assert box.labels[0]._root is parcel
+        assert box.labels[0]._owner is box
+
+    def test_an_apply_method_cannot_add_a_shared_child_to_the_copy(
+        self, parcel, shallow_copy
+    ):
+        def share_label(parcel):
+            box = parcel.boxes[0]
+            shallow_copy(box).add_labels(box.labels[0])
+
+        with pytest.raises(IncorrectUsageError, match="This `Label` belongs to"):
+            self._change_box(parcel, share_label)
+
+
+class TestAddDuringConstruction:
+    def test_an_invariant_that_adds_a_child_in_the_constructor_skips_pre_invariants(
+        self, test_domain
+    ):
+        class Crate(Aggregate):
+            sealed = Boolean(default=False)
+            parts = HasMany("Bolt")
+
+            @invariant.pre
+            def no_change_once_sealed(self):
+                if self.sealed:
+                    raise ValidationError({"sealed": ["must not change once sealed"]})
+
+            @invariant.post
+            def has_a_part(self):
+                if not self.parts:
+                    self.add_parts(Bolt(code="spare"))
+
+        class Bolt(Entity):
+            code = String(max_length=10)
+
+        test_domain.register(Crate)
+        test_domain.register(Bolt, part_of=Crate)
+        test_domain.init(traverse=False)
+
+        crate = Crate(sealed=True)
+
+        assert [part.code for part in crate.parts] == ["spare"]
+        with pytest.raises(ValidationError) as exc:
+            crate.add_parts(Bolt(code="extra"))
+        assert exc.value.messages == {"sealed": ["must not change once sealed"]}

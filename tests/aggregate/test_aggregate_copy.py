@@ -221,11 +221,11 @@ class TestLifecycleAttributes:
         assert copy_.get_one_from_items(sku="second") is second
         assert _skus(source) == ["first"]
 
-    def test_a_copied_child_entity_keeps_its_root(self, source, shallow_copy):
+    def test_a_copied_child_entity_has_no_root(self, source, shallow_copy):
         child = shallow_copy(source.items[0])
 
-        assert child._root is source
-        assert child._owner is source
+        assert child._root is None
+        assert child._owner is None
 
 
 class TestEvents:

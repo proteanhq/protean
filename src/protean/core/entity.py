@@ -7,7 +7,7 @@ import inspect
 import logging
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Container, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -1239,10 +1239,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     ) -> None:
         """Run an ``add_<name>`` or ``remove_<name>`` call, undoing it on failure.
 
-        The association methods run the root's invariant checks themselves. An
-        entity with no root runs its child field checks. When one of them
-        fails, the field's children and pending changes go back to what they
-        were before the call.
+        The association methods run the root's invariant checks themselves. A
+        shallow copy of an entity that has joined an aggregate runs its own
+        invariants. Any other entity that has never joined an aggregate runs its
+        child field checks. When one of them fails, the field's children and
+        pending changes go back to what they were before the call.
         """
         self._refuse_child_change(name)
         target = self._root if self._root is not None else self
@@ -1268,8 +1269,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``plan`` returns every child the change adds, moves or removes, and the
         function that makes the change. It raises when the list cannot take the change.
         The root runs its invariant checks once before and once after the change.
-        An entity that has not joined an aggregate runs its child field checks
-        once after it.
+        A shallow copy of an entity that has joined an aggregate runs its own
+        invariants at the same two points. Any other entity that has never joined
+        an aggregate runs its child field checks once after the change.
         The constructor runs its own checks and undoes nothing.
         """
         children, change = plan()
@@ -1549,17 +1551,20 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         existing: BaseEntity | None = memo.get(id(self))
         if existing is not None:
             return existing
+        return self._deep_copy(memo)
 
+    def _deep_copy(self, memo: dict[int, Any], skip: Container[str] = ()) -> Self:
+        """Return a deep copy that leaves out the values of the fields named in ``skip``."""
         cls = type(self)
         new_obj = cls.__new__(cls)
         memo[id(self)] = new_obj
 
-        object.__setattr__(new_obj, "__dict__", copy.deepcopy(self.__dict__, memo))
-        object.__setattr__(
-            new_obj,
-            "__pydantic_extra__",
-            copy.deepcopy(self.__pydantic_extra__, memo),
-        )
+        values = {k: v for k, v in self.__dict__.items() if k not in skip}
+        extra = self.__pydantic_extra__
+        if extra is not None:
+            extra = {k: v for k, v in extra.items() if k not in skip}
+        object.__setattr__(new_obj, "__dict__", copy.deepcopy(values, memo))
+        object.__setattr__(new_obj, "__pydantic_extra__", copy.deepcopy(extra, memo))
         object.__setattr__(
             new_obj,
             "__pydantic_fields_set__",
@@ -1581,8 +1586,19 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @override
     def __copy__(self) -> Self:
-        """Return a shallow copy with its own state that holds the same child entities."""
+        """Return a shallow copy with its own state and no root or owner.
+
+        The copy holds the same child entities, which keep their root and owner.
+        """
         copied = super().__copy__()
+        # ``_set_root_and_owner`` would also detach the shared children.
+        copied._root = None
+        copied._owner = None
+        copied._atomic_snapshots = []
+        # Event replay and an open ``atomic_change`` block reset these flags on
+        # the source only.
+        copied._disable_invariant_checks = False
+        copied._replaying = False
         copied._state = self._state.copy()
         copied._temp_cache = AssociationCache(
             {name: changes.copy() for name, changes in self._temp_cache.items()}
@@ -1603,7 +1619,13 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         for name in update or ():
             if _is_field_name(self, name):
                 refuse_event_sourced_assignment(self, name)
-        copied = super().model_copy(update=update, deep=deep)
+        if deep and update and self._root is not self:
+            # Pydantic builds this copy from ``__copy__``, which leaves out the
+            # root and owner. A deep copy keeps a copy of each.
+            copied = self._deep_copy({}, skip=update)
+            _write_copy_update(copied, update)
+        else:
+            copied = super().model_copy(update=update, deep=deep)
         bind_fields(copied)
         return copied
 
@@ -2095,6 +2117,17 @@ def _attach_association_methods(entity: BaseEntity) -> None:
         getattr(entity, field_name)  # Reading the attribute loads the association.
 
     _bind_association_methods(entity)
+
+
+def _write_copy_update(copied: BaseEntity, update: Mapping[str, Any]) -> None:
+    """Write ``update`` into ``copied`` without validation, as Pydantic's ``model_copy`` does."""
+    allows_extra = copied.model_config.get("extra") == "allow"
+    for name, value in update.items():
+        if allows_extra and name not in type(copied).model_fields:
+            cast(dict[str, Any], copied.__pydantic_extra__)[name] = value
+        else:
+            copied.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
+    copied.__pydantic_fields_set__.update(update)
 
 
 def _bind_association_methods(entity: BaseEntity) -> None:
@@ -2721,17 +2754,32 @@ def unset_time_roles(entity_cls: type, values: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(unset))
 
 
+def _loaded_children(entity: BaseEntity) -> Iterator[BaseEntity]:
+    """Yield each child entity that ``entity`` holds in memory."""
+    for descriptor in association_fields(entity).values():
+        value = cast(Association, descriptor).get_cached_value(entity, None)
+        for child in value if isinstance(value, list) else [value]:
+            if child is not None:
+                yield child
+
+
 def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
     """Raise ``IncorrectUsageError`` when ``child`` belongs to another event-sourced aggregate.
 
-    A child with no root, or already under the root of ``parent``, passes. A
-    child removed from its aggregate still counts as held by it, and so does a
-    child under an entity that no aggregate holds yet.
+    A child already under the root of ``parent`` passes. A child with no root
+    passes when every child below it does. A child removed from its aggregate
+    still counts as held by it, and so does a child under an entity that no
+    aggregate holds yet.
     """
     owner = child._root
-    if owner is None or owner is parent._root:
+    if owner is not None and owner is parent._root:
         return
     if not _in_event_sourced_cluster(type(child)):
+        return
+    if owner is None:
+        # A shallow copy has no root, and the children it shares keep theirs.
+        for grandchild in _loaded_children(child):
+            refuse_moving_child(grandchild, parent)
         return
     name = type(child).__name__
     aggregate = type(owner).__name__

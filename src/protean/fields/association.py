@@ -565,11 +565,12 @@ class HasOne(Association):
     the parent changed. Assigning an unsaved child back keeps its pending ``ADDED``.
 
     The save that deletes a removed child also deletes the entities stored under
-    it. The aggregate checks its invariants after the assignment. A parent that
-    has not joined an aggregate checks only the rules of its child fields. Inside an
-    ``@apply`` method of an event-sourced aggregate, an assigned child takes the
-    event's time in its unset ``on="create"`` fields, and in its ``on="save"``
-    fields unless the method assigned them in this run.
+    it. The aggregate checks its invariants after the assignment. A shallow copy of
+    an entity that has joined an aggregate checks its own invariants. Any other
+    parent that has never joined an aggregate checks only the rules of its child
+    fields. Inside an ``@apply`` method of an event-sourced aggregate, an assigned
+    child takes the event's time in its unset ``on="create"`` fields, and in its
+    ``on="save"`` fields unless the method assigned them in this run.
 
     Args:
         to_cls: The target entity class, or its name.
@@ -641,10 +642,11 @@ class _ChildList(list[Any]):
 
     ``append``, ``extend``, ``+=``, ``remove``, ``pop``, ``clear`` and ``del``
     record each added and removed child on the parent, link an added child to it
-    and run the aggregate's invariants. A parent that has not joined an aggregate
-    checks only the rules of its child fields. A call that raises leaves the list,
-    the record and the children as they were. ``remove`` finds a child by its
-    identity.
+    and run the aggregate's invariants. On a shallow copy of an entity that has
+    joined an aggregate, they run the invariants of the copy. Any other parent that
+    has never joined an aggregate checks only the rules of its child fields. A call
+    that raises leaves the list, the record and the children as they were.
+    ``remove`` finds a child by its identity.
 
     Raises:
         IncorrectUsageError: An added child is in the list, or another object
@@ -886,8 +888,10 @@ class HasMany(Association):
         updated. The repository reads this record to decide what to persist. Each
         child's link field takes the parent's identity. An empty list removes every
         current child. The aggregate checks its invariants before and after the
-        change. A parent that has not joined an aggregate checks only the rules of
-        its child fields, after the change. Inside an ``@apply`` method of an event-sourced aggregate, each
+        change. A shallow copy of an entity that has joined an aggregate checks its
+        own invariants at the same two points. Any other parent that has never
+        joined an aggregate checks only the rules of its child fields, after the
+        change. Inside an ``@apply`` method of an event-sourced aggregate, each
         added child takes the event's time in its unset ``on="create"``
         fields, and in its ``on="save"`` fields unless the method assigned
         them in this run.
@@ -941,8 +945,10 @@ class HasMany(Association):
         ``_temp_cache`` records each removed child that was stored, and forgets an
         added child that was never stored. The save that deletes a removed
         child also deletes the entities stored under it. The aggregate checks its
-        invariants before and after the change. A parent that has not joined an
-        aggregate checks only the rules of its child fields, after the change.
+        invariants before and after the change. A shallow copy of an entity that has
+        joined an aggregate checks its own invariants at the same two points. Any
+        other parent that has never joined an aggregate checks only the rules of its
+        child fields, after the change.
 
         Args:
             instance: The parent entity.
@@ -1063,8 +1069,10 @@ class HasMany(Association):
 # A subclass could override a private name on an association field. The helpers
 # below are module functions for that reason.
 def _precheck_root(instance: Any) -> None:
-    if instance._initialized and instance._root is not None:
-        instance._root._precheck()
+    from protean.core.entity import check_before  # noqa: PLC0415
+
+    if instance._initialized:
+        check_before(instance._root if instance._root is not None else instance)
 
 
 def _postcheck_root(instance: Any) -> None:
@@ -1155,8 +1163,10 @@ def _replace_children(
     ``edit`` takes a copy of the children in ``held``. Records and links each
     child that ``held`` gains, and records each child it loses. Moves each child
     in ``assigned`` under ``instance``. The aggregate runs its invariants once
-    before and once after. An ``instance`` that has not joined an aggregate checks
-    only the rules of its child fields, after the change.
+    before and once after. A shallow copy of an entity that has joined an aggregate
+    runs its own invariants at the same two points. Any other ``instance`` that has
+    never joined an aggregate checks only the rules of its child fields, after the
+    change.
     """
 
     def plan() -> tuple[list[Any], Callable[[], None]]:

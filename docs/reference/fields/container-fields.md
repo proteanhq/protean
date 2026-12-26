@@ -306,10 +306,11 @@ every kind of element. A list taken from a field of a value object, an event, a
 command or a query stays read-only inside the tuple. A field of an aggregate, an
 entity or a projection assigned the value shares the object.
 
-On an aggregate, an entity or a projection, when a field rule or an invariant
-refuses the change, the call raises `ValidationError` and the field keeps its
-value from before the call. An entity runs its invariants on such a change only
-while an aggregate holds it:
+A shallow copy of an entity that has joined an aggregate runs its invariants on
+an in-place change. Any other entity that has never joined an aggregate skips
+them. On an aggregate, an entity or a projection, when a field rule or an
+invariant refuses the change, the call raises `ValidationError` and the field
+keeps its value from before the call:
 
 ```python
 # fragment

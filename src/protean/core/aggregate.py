@@ -428,11 +428,6 @@ class BaseAggregate(BaseEntity):
         copied._root = copied
         copied._owner = copied
         copied._events = list(self._events)
-        copied._atomic_snapshots = []
-        # Event replay and an open ``atomic_change`` block reset these flags on
-        # this aggregate only.
-        copied._disable_invariant_checks = False
-        copied._replaying = False
         return copied
 
     @override
