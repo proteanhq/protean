@@ -2,11 +2,13 @@
 
 import ast
 import glob
+import importlib.util
 import logging
 import os
 import re
 import sys
 import traceback
+from pathlib import Path
 from types import ModuleType
 
 from protean import Domain
@@ -248,6 +250,49 @@ def locate_domain(
         return find_domain_by_string(module, domain_name)
 
 
+def _import_target(domain_path: str | None) -> tuple[str, str | None] | None:
+    """Return the module to import and the domain name in it, or None with no path.
+
+    ``PROTEAN_DOMAIN`` comes before *domain_path*. The function also puts the import
+    root of the path on ``sys.path``.
+    """
+    domain_import_path = os.environ.get("PROTEAN_DOMAIN") or domain_path
+    if not domain_import_path:
+        return None
+
+    logger.debug("Deriving domain from %s...", domain_import_path)
+    parts = re.split(r":(?![\\/])", domain_import_path, maxsplit=1)
+    name = parts[1] if len(parts) > 1 else None
+    return prepare_import(parts[0]), name
+
+
+def _find_source_roots(domain_path: str) -> list[Path]:
+    """Return the resolved source roots of the domain that `derive_domain` would load.
+
+    The root is the folder of the top-level package that holds the domain module, or
+    the file of a top-level module. A namespace package has one root per folder. The
+    list is empty when the module cannot be found. The function imports no module.
+    """
+    try:
+        target = _import_target(domain_path)
+        if target is None:
+            return []
+        # ``find_spec`` imports the parent of a dotted name, so it gets only the
+        # first part.
+        spec = importlib.util.find_spec(target[0].partition(".")[0])
+        if spec is None:
+            return []
+        if spec.submodule_search_locations is not None:
+            locations = list(spec.submodule_search_locations)
+        else:
+            locations = [spec.origin] if spec.has_location and spec.origin else []
+        return [Path(location).resolve() for location in locations]
+    except Exception:
+        # ``derive_domain`` repeats these steps and reports the error to the user.
+        logger.debug("Found no source root for %s", domain_path, exc_info=True)
+        return []
+
+
 def derive_domain(domain_path: str | None = None) -> Domain | None:
     """Return the domain that ``PROTEAN_DOMAIN`` or *domain_path* names.
 
@@ -274,19 +319,12 @@ def derive_domain(domain_path: str | None = None) -> Domain | None:
         NoDomainException: When more than one ``src/*/domain.py`` matches, or, with
             no ``src/*/domain.py``, more than one ``src/*/subdomain.py``.
     """
-    domain_import_path = os.environ.get("PROTEAN_DOMAIN") or domain_path
+    target = _import_target(domain_path)
+    if target is None:
+        return _derive_default_domain()
 
-    if domain_import_path:
-        logger.debug("Deriving domain from %s...", domain_import_path)
-        parts = re.split(r":(?![\\/])", domain_import_path, maxsplit=1)
-        path = parts[0]
-        name = parts[1] if len(parts) > 1 else None
-        import_name = prepare_import(path)
-        domain = locate_domain(import_name, name)
-    else:
-        domain = _derive_default_domain()
-
-    return domain
+    import_name, name = target
+    return locate_domain(import_name, name)
 
 
 def _derive_default_domain() -> Domain | None:

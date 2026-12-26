@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 # so it imports and unit-tests without the ``mcp`` extra.
 from protean.cli.result import stdout_to_stderr
 from protean.exceptions import NoDomainException
-from protean.utils.domain_discovery import derive_domain
+from protean.utils.domain_discovery import _find_source_roots, derive_domain
 
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
@@ -154,16 +154,8 @@ def _introspect_in_process(domain: str) -> dict[str, Any]:
         raise McpToolError(f"Error introspecting Protean domain: {exc}") from exc
 
 
-def _import_sources_without_bytecode_cache() -> None:
-    """Make later imports compile project modules from source.
-
-    CPython accepts a ``.pyc`` when the source's size and whole-second mtime
-    match. An edit that keeps the size and lands in the same second as the
-    last write would then load the old code. Modules in the standard library,
-    the site-packages directories and the ``protean`` package keep their
-    cache: they change only on an install, and compiling them from source
-    costs about a second per call.
-    """
+def _cached_roots() -> list[Path]:
+    """Return the resolved folders whose modules load from the bytecode cache."""
     paths = sysconfig.get_paths()
     library_dirs = [
         paths["stdlib"],
@@ -172,10 +164,32 @@ def _import_sources_without_bytecode_cache() -> None:
         paths["platlib"],
         *site.getsitepackages(),
     ]
-    cached_roots = tuple(
-        Path(root).resolve()
-        for root in [*library_dirs, str(Path(__file__).parent.parent)]
-    )
+    protean_dir = str(Path(__file__).parent.parent)
+    return [Path(root).resolve() for root in [*library_dirs, protean_dir]]
+
+
+def _is_under(path: Path, roots: list[Path]) -> bool:
+    return any(path.is_relative_to(root) for root in roots)
+
+
+def _import_sources_without_bytecode_cache(domain: str) -> None:
+    """Make later imports compile project modules from source.
+
+    CPython accepts a ``.pyc`` when the source's size and whole-second mtime
+    match. An edit that keeps the size and lands in the same second as the
+    last write would then load the old code. Modules in the standard library,
+    the site-packages directories and the ``protean`` package keep their
+    cache: they change only on an install, and compiling them from source
+    costs about a second per call. The package that holds ``domain`` compiles
+    from source even when it is installed in one of those directories.
+    """
+    cached_roots = _cached_roots()
+    # A project folder can contain the virtual environment. Such a root lies
+    # outside every cached root, and keeping it would compile every installed
+    # library from source.
+    source_roots = [
+        root for root in _find_source_roots(domain) if _is_under(root, cached_roots)
+    ]
     loader = importlib.machinery.SourceFileLoader
     load_cached = loader.get_code
 
@@ -183,7 +197,8 @@ def _import_sources_without_bytecode_cache() -> None:
         self: importlib.machinery.SourceFileLoader, fullname: str
     ) -> CodeType | None:
         path = self.get_filename(fullname)
-        if any(Path(path).resolve().is_relative_to(root) for root in cached_roots):
+        resolved = Path(path).resolve()
+        if _is_under(resolved, cached_roots) and not _is_under(resolved, source_roots):
             return load_cached(self, fullname)
         return self.source_to_code(self.get_data(path), path)
 
@@ -210,7 +225,7 @@ def _child_main(
     # Pointing file descriptor 1 at stderr for the child's whole life keeps
     # every write off that channel, including one from an ``atexit`` callback.
     os.dup2(2, 1)
-    _import_sources_without_bytecode_cache()
+    _import_sources_without_bytecode_cache(domain)
     message = _child_result(operation, domain)
     conn.send(message)
     conn.close()

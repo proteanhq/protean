@@ -5,11 +5,13 @@ tests run them on a real fixture domain and on a scaffolded temporary project,
 which are the same paths the server takes.
 """
 
+import importlib.machinery
 import os
 import py_compile
 import re
 import shutil
 import sys
+import sysconfig
 import time
 from pathlib import Path
 
@@ -553,6 +555,141 @@ class TestReadToolsSeeEdits:
         )
         assert "new process" in guide
         assert "restart" not in guide.lower()
+
+
+def _edit_behind_the_cache(module: Path, new_source: bytes) -> None:
+    """Compile *module*, then replace its source and keep its size and mtime."""
+    # A timestamp ``.pyc`` stays valid after the edit. The default mode becomes a
+    # hash check when ``SOURCE_DATE_EPOCH`` is set.
+    py_compile.compile(
+        str(module),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+    )
+    written = module.stat()
+    module.write_bytes(new_source)
+    os.utime(module, ns=(written.st_atime_ns, written.st_mtime_ns))
+    assert module.stat().st_size == written.st_size
+    assert module.stat().st_mtime_ns == written.st_mtime_ns
+
+
+@pytest.fixture
+def install_package():
+    """Return a function that creates a package in ``site-packages``.
+
+    The fixture removes every package it created when the test ends.
+    """
+    created: list[Path] = []
+
+    def install(name: str, domain_source: str | None = None) -> Path:
+        package = Path(sysconfig.get_paths()["purelib"]) / name
+        package.mkdir()
+        created.append(package)
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        if domain_source is not None:
+            shutil.copyfile(DOMAINS / domain_source, package / "domain.py")
+        return package
+
+    yield install
+
+    for package in created:
+        shutil.rmtree(package)
+
+
+@pytest.mark.no_test_domain
+class TestReadToolsSeeEditsToAnInstalledDomain:
+    """The selected domain's package compiles from source inside ``site-packages``."""
+
+    @pytest.fixture(autouse=True)
+    def no_protean_domain(self, monkeypatch):
+        monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
+
+    def test_an_edit_is_seen_through_the_file_path(self, install_package):
+        package = install_package("mcp_installed_path_2860", "edited_account.py")
+        module = package / "domain.py"
+        _edit_behind_the_cache(
+            module, (DOMAINS / "edited_invoice_same_size.py").read_bytes()
+        )
+
+        assert _aggregate_names(tools.introspect(f"{module}:domain")) == {"Invoice"}
+
+    def test_an_edit_is_seen_through_the_module_string(self, install_package):
+        package = install_package("mcp_installed_string_2860", "edited_account.py")
+        _edit_behind_the_cache(
+            package / "domain.py",
+            (DOMAINS / "edited_invoice_same_size.py").read_bytes(),
+        )
+
+        ir = tools.introspect("mcp_installed_string_2860.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_to_a_traversed_module_is_seen(self, install_package):
+        package = install_package("mcp_installed_traversed_2860", "traversed_domain.py")
+        models = package / "models.py"
+        shutil.copyfile(DOMAINS / "traversed_account.py", models)
+        _edit_behind_the_cache(
+            models, (DOMAINS / "traversed_invoice_same_size.py").read_bytes()
+        )
+
+        ir = tools.introspect(f"{package / 'domain.py'}:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_another_installed_package_keeps_its_bytecode_cache(self, install_package):
+        library = install_package("mcp_installed_library_2860")
+        limits = library / "limits.py"
+        limits.write_text("NAME_LENGTH = 50\n", encoding="utf-8")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        package = install_package(
+            "mcp_installed_consumer_2860", "imports_installed_library.py"
+        )
+
+        ir = tools.introspect(f"{package / 'domain.py'}:domain")
+
+        (cluster,) = ir["clusters"].values()
+        assert cluster["aggregate"]["fields"]["name"]["max_length"] == 50
+
+    def test_protean_domain_selects_the_package_that_compiles_from_source(
+        self, install_package, monkeypatch
+    ):
+        package = install_package("mcp_installed_env_2860", "edited_account.py")
+        _edit_behind_the_cache(
+            package / "domain.py",
+            (DOMAINS / "edited_invoice_same_size.py").read_bytes(),
+        )
+        monkeypatch.setenv("PROTEAN_DOMAIN", "mcp_installed_env_2860.domain:domain")
+
+        assert _aggregate_names(tools.introspect(CLEAN_DOMAIN)) == {"Invoice"}
+
+    def test_a_missing_installed_module_raises_a_clean_error(self):
+        with pytest.raises(tools.McpToolError, match="Could not import"):
+            tools.introspect("mcp_not_installed_2860.domain:domain")
+
+    def test_libraries_inside_the_project_folder_keep_their_bytecode_cache(
+        self, tmp_path, monkeypatch
+    ):
+        # The project is a package, so its folder is the domain's source root,
+        # and that folder contains the virtual environment.
+        project = tmp_path / "mcp_project_with_venv_2860"
+        libraries = project / ".venv" / "site-packages"
+        libraries.mkdir(parents=True)
+        (project / "__init__.py").write_text("", encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_account.py", project / "domain.py")
+        limits = libraries / "limits.py"
+        limits.write_text("NAME_LENGTH = 50\n", encoding="utf-8")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+
+        loader_class = importlib.machinery.SourceFileLoader
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        monkeypatch.setattr(tools, "_cached_roots", lambda: [libraries.resolve()])
+        # This call restores the loader's own ``get_code`` when the test ends.
+        monkeypatch.setattr(loader_class, "get_code", loader_class.get_code)
+        tools._import_sources_without_bytecode_cache(f"{project / 'domain.py'}:domain")
+
+        code = loader_class("limits", str(limits)).get_code("limits")
+        assert 50 in code.co_consts
+        assert 90 not in code.co_consts
 
 
 @pytest.mark.no_test_domain
