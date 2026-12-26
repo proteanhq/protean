@@ -436,6 +436,7 @@ class TestAssociations:
             ("a = HasOne(Item, required=True)", "a: Item | None = None"),
             ("a = HasOne(Item, via=None)", "a: Item | None = None"),
             ("a = HasOne(Item, referenced_as='ref')", "a: Item | None = None"),
+            ("a = HasOne(Item, referenced_as=d)", "a: Item | None = None"),
             (
                 "a = HasMany(Item, referenced_as='ref')",
                 "a: list[Item] = field(default_factory=list)",
@@ -625,6 +626,47 @@ class TestAssociations:
 
         assert reason in result.left("items = ")
         assert "`Item` is a child of `Order`" in result.left(f"{name} = ")
+
+    @pytest.mark.parametrize(
+        ("via", "statement", "name"),
+        [
+            ("oref", "def oref(self): ...", "oref"),
+            ("oref", "def order(self): ...", "order"),
+            ("oref", "def order_id(self): ...", "order_id"),
+            ("oref", "oref = String(max_length=5)", "oref"),
+        ],
+    )
+    def test_a_name_in_a_base_of_the_child_keeps_the_parent_field(
+        self, tmp_path, via, statement, name
+    ):
+        text = _case("link_in_base.py", link=statement).replace(
+            'HasMany("Item")', f'HasMany("Item", via="{via}")'
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert f"Rename `Linked.{name}`" in result.left("items = ")
+        again = upgrade(tmp_path / "project")
+        assert again.exit_code == 1
+        assert (tmp_path / "project/shop.py").read_text() == result.after["shop.py"]
+
+    def test_an_index_of_a_class_that_extends_the_child_keeps_the_link(self, tmp_path):
+        text = _case("special_item.py").replace(
+            "specials = HasMany",
+            'items_too = HasMany("Item", via="oref")\n    specials = HasMany',
+        )
+        text = text.replace(
+            "sku = String", "oref = String(max_length=5)\n    sku = String", 1
+        )
+        text = text.replace(
+            "@d.entity(part_of=Order)\nclass Special",
+            '@d.entity(part_of=Order, indexes=[Index("oref")])\nclass Special',
+        ).replace("import Domain", "import Domain, Index")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert "Name `order_id` in the index" in result.left("oref = ")
+        assert "changes together with `Item.oref`" in result.left("items_too = ")
 
     def test_a_link_to_an_unsettled_identifier_is_left(self, tmp_path):
         result = _shop(tmp_path, "identifier_unsettled.py")

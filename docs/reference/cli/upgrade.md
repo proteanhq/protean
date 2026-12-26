@@ -553,10 +553,12 @@ such field raises when Protean builds it. A value object from
   value object.
 - The call sets an option that the new field does not take, such as `default` on
   `HasMany` or `choices` on `ValueObject`.
-- `via` or `referenced_as` is not a string literal, or the new form refuses the
-  name in `via`. It refuses a name with `__`, the name of the parent object, a
-  name that is not a Python identifier, and the name of an attribute that every
-  entity has, such as `to_dict`.
+- The `via` of a `HasMany` or `HasOne` is neither a string literal nor `None`, or the
+  new form refuses the name in it. The new form refuses a name with `__`, the name of
+  the parent object, a name that is not a Python identifier, and the name of an
+  attribute that every entity has, such as `to_dict`.
+- The `referenced_as` of a `Reference`, or of a link field that the rewrite would
+  delete, is neither a string literal nor `None`.
 - The source does not settle the parent's identifier, and a link takes its name
   from that identifier. One example is a base class from a package other than
   Protean and the standard library. Others are a base class from a star import of a
@@ -571,21 +573,24 @@ such field raises when Protean builds it. A value object from
   pass cannot rewrite counts too, such as one inside an `if` block.
 - The child's `Reference` to its parent has a name other than the parent's class
   name in snake case, or stores its link under a name the parent does not read.
-- The link is the child's own identifier, or a base class of the child declares it.
+- The link is the child's own identifier.
 - The child declares the link or the parent object, and another statement of its
   class body reads that name, as `other = order_id` does.
 - The child's link field stores its value under another name with `referenced_as=`.
 - An index of the child names a link field that the rewrite would delete, or the
-  command cannot read `indexes`. This rule excludes a link field with the name that a
+  command cannot read `indexes`. The indexes of each project class that extends the
+  child count too. This rule excludes a link field with the name that a
   query gives the link: the parent's class name in snake case, followed by the
   parent's identifier, such as `order_id` or `book_isbn`.
-- A `Reference` of the child to another aggregate stores its identifier under the
-  name of the link, the name of the parent object or the name that a query gives the
-  link. A `Reference` counts too when the source does not settle whether it does.
-- Another statement of the child, such as a method, has one of these three names.
-- The source does not settle the parent's identifier, and a name in the child starts
-  with the parent's class name in snake case, followed by `_`. The name of the link
-  itself does not count.
+- A statement that the rewrite keeps, such as a method, has the name of the link, the
+  name of the parent object or the name that a query gives the link. The command
+  checks the body of the child and of each project class that the child extends.
+- A `Reference` to another aggregate, in one of these class bodies, stores its
+  identifier under one of these three names. A `Reference` counts too when the source
+  does not settle whether it does.
+- The source does not settle the parent's identifier, and a name in one of these class
+  bodies starts with the parent's class name in snake case, followed by `_`. The name
+  of the link itself does not count.
 - Another statement of the class body reads the name of the `Reference`, as
   `alias = buyer` does.
 - The target's identifier is a `field()` or an `auto()` with an annotation other than
@@ -594,7 +599,8 @@ such field raises when Protean builds it. A value object from
   This rule excludes a child entity's `Reference` to its parent.
 - A `Reference` on a child entity names a parent that declares no field for the
   child.
-- A child entity takes a `Reference` to its parent from a base class.
+- A child entity takes a `Reference` to its parent from a base class, and no field of
+  the parent holds that base class. The parent's field for the child stays too.
 - An entity declares the `Reference` or takes it from a base class, and the command
   cannot resolve the `part_of` of that entity. An entity with no `part_of` counts
   too. This rule excludes a `Reference` that the command
