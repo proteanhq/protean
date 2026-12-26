@@ -285,8 +285,8 @@ class Reference(FieldCacheMixin, Field):
         return self._first_link(instance.__dict__)
 
     def _first_link(self, values: Mapping[str, Any]) -> Any:
-        # A child held by another field of the parent holds only that field's
-        # link.
+        # The own link can be empty while another field of the parent holds the
+        # child.
         names = (self.get_attribute_name(), *self.extra_links)
         return next((value for name in names if (value := values.get(name))), None)
 

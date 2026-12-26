@@ -302,7 +302,7 @@ By default, association fields name the foreign key `<aggregate_name>_<identifie
 --8<-- "guides/domain-definition/fields/association-fields/005/domain.py:via"
 ```
 
-When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier. When no other field of the parent holds the child, the child's `Reference` to its parent reads and writes the `via` field. The child gets no `<aggregate_name>_<identifier_name>` field (`product_id` here) unless another field of the same parent holds the child without `via`.
+When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier. When no other field of the parent holds the child, the child's `Reference` to its parent reads and writes the `via` field. The child gets no `<aggregate_name>_<identifier_name>` field (`product_id` here) unless another field of the same parent links through that name.
 
 The child of a `HasMany` or `HasOne` field declares the `via` field, and the declared options apply to it. For a child entity annotation, Protean adds the `via` field, and a child that also declares it raises `IncorrectUsageError`. When the declared `via` field is the only link and takes no `None`, assigning `None` to the `Reference` raises `ValidationError`.
 
