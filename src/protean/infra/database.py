@@ -12,7 +12,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from importlib import metadata
-from typing import TYPE_CHECKING, Any, Protocol, cast, override, runtime_checkable
+from typing import TYPE_CHECKING, Any, cast, override
 
 from protean.core.repository import BaseRepository, repository_factory
 from protean.exceptions import ConfigurationError, NotSupportedError
@@ -48,20 +48,6 @@ _CAPABILITY_PORTS: dict[DatabaseCapabilities, type[object]] = {
     DatabaseCapabilities.RAW_QUERIES: RawQueryDatabasePort,
     DatabaseCapabilities.SCHEMA_MIGRATIONS: SchemaMigrationDatabasePort,
 }
-
-
-@runtime_checkable
-class _FlushesWithoutHold(Protocol):
-    """An adapter whose flush holds a lock until commit, with a check that holds none.
-
-    The check looks the method up on the adapter's class. An adapter that wraps
-    another and forwards calls through ``__getattr__`` matches only when it
-    defines ``_flush_without_hold`` itself.
-    """
-
-    def _flush_without_hold(self, session: SessionProtocol) -> None:
-        """Run the flush checks on ``session`` and take no hold of the lock."""
-        ...  # pragma: no cover
 
 
 def owns(domain: "Domain", provider_name: str, element_cls: type[Any]) -> bool:
@@ -226,18 +212,7 @@ class Database:
         self._adapter.flush(session)
 
     def _flush_early(self, session: SessionProtocol) -> None:
-        """Flush ``session`` before the session commits.
-
-        On an adapter with a flush check that takes no hold, such as the memory
-        adapter, the flush takes no hold of the provider lock. Other adapters
-        run their ``flush``.
-        """
-        # A lock held until commit would let two Units of Work that flush two
-        # memory providers early, in opposite orders, deadlock.
-        if isinstance(self._adapter, _FlushesWithoutHold):
-            self._adapter._flush_without_hold(session)
-        else:
-            self._adapter.flush(session)
+        self._adapter.flush_early(session)
 
     def _commit(self, session: SessionProtocol) -> None:
         self._adapter.commit(session)

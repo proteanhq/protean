@@ -46,6 +46,15 @@ nothing. Override `flush` when the database runs a session's writes before
 the commit. Override `close` when the provider holds connections. Override
 `create_schema` and `drop_schema` when the database keeps tables or indices.
 
+`flush_early` calls `flush` by default. The Unit of Work calls `flush` during
+its commit, before it appends events. `DAO.flush()` calls `flush_early`, and a
+save that writes an aggregate with child entities calls `DAO.flush()`. Override
+`flush_early` when the adapter's `flush` holds a lock of its own until the
+session commits. The override flushes and takes no lock that lasts past its
+return. Without the override, two Units of Work that flush two databases early,
+in opposite orders, can deadlock. An adapter that wraps another adapter
+forwards both members.
+
 The provider class also sets `database_type`, a short name for the database,
 such as `"postgresql"`. A repository or a database model that a user
 registers with `database_type="..."` serves only the providers with that

@@ -333,6 +333,24 @@ class DatabasePort(Protocol):
         # Without this return, every provider would have to implement `flush`.
         return None  # noqa: RET501
 
+    def flush_early(self, session: SessionProtocol) -> None:
+        """Run `session`'s pending writes for `DAO.flush()`, without committing.
+
+        A save that writes an aggregate with child entities calls `DAO.flush()`.
+        Calls `flush` by default.
+
+        Override it when the adapter's `flush` holds a lock of the adapter's own
+        until the session commits. The override flushes and takes no hold that
+        lasts past its return. Without the override, two Units of Work that
+        flush two databases early, in opposite orders, can deadlock. An adapter
+        that wraps another adapter forwards both members.
+
+        Raises:
+            ExpectedVersionError: A version-checked write in the session found
+                a newer stored version.
+        """
+        self.flush(session)
+
     @abstractmethod
     def get_connection(self) -> object:
         """Return the adapter's native handle.

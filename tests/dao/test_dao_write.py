@@ -83,14 +83,7 @@ class TestPublicWriteMethods:
 
     def test_flush_flushes_the_unit_of_work_session(self, dao, monkeypatch):
         flushed = []
-        adapter = dao.provider._adapter
-        # The memory adapter checks without holding its lock past the flush.
-        member = (
-            "_flush_without_hold"
-            if hasattr(adapter, "_flush_without_hold")
-            else "flush"
-        )
-        monkeypatch.setattr(adapter, member, flushed.append)
+        monkeypatch.setattr(dao.provider._adapter, "flush_early", flushed.append)
 
         with UnitOfWork():
             dao.flush()

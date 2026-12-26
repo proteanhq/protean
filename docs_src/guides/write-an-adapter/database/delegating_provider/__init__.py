@@ -58,6 +58,9 @@ class DelegatingDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     def flush(self, session: SessionProtocol) -> None:
         self._delegate.flush(session)
 
+    def flush_early(self, session: SessionProtocol) -> None:
+        self._delegate.flush_early(session)
+
     # Connection and health
     def get_connection(self) -> object:
         return self._delegate.get_connection()

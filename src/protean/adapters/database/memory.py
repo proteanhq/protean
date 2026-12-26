@@ -507,7 +507,7 @@ class MemorySession:
         :meth:`close`. Changes nothing in the store. A Unit of Work calls it
         before it appends events. A stale write then fails before any event is
         durable. No other session can commit between this check and
-        :meth:`commit`. ``DAO.flush`` calls :meth:`_flush_without_hold`, which
+        :meth:`commit`. ``DAO.flush`` calls :meth:`flush_early`, which
         takes no hold.
 
         A ``*_if_absent`` row whose unique key another session committed first
@@ -535,7 +535,7 @@ class MemorySession:
             lock.release()
         self._db["flush_held"] = True
 
-    def _flush_without_hold(self) -> None:
+    def flush_early(self) -> None:
         """Run :meth:`flush`'s checks under the provider lock and release it on return.
 
         A hold an earlier :meth:`flush` took stays held, pass or fail.
@@ -690,7 +690,7 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
 
         The lock stays held until the session commits, rolls back or closes.
         The Unit of Work's flush before commit calls it. ``DAO.flush`` calls
-        :meth:`_flush_without_hold`, which takes no hold.
+        :meth:`flush_early`, which takes no hold.
 
         Raises:
             ExpectedVersionError: A recorded version is stale, another
@@ -700,12 +700,13 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
         """
         typing.cast(MemorySession, session).flush()
 
-    def _flush_without_hold(self, session: SessionProtocol) -> None:
+    @override
+    def flush_early(self, session: SessionProtocol) -> None:
         """Run :meth:`flush`'s checks on ``session`` and take no hold of the provider lock.
 
         A hold an earlier :meth:`flush` took stays held.
         """
-        typing.cast(MemorySession, session)._flush_without_hold()
+        typing.cast(MemorySession, session).flush_early()
 
     @override
     def ping(self) -> bool:

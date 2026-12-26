@@ -432,6 +432,50 @@ def test_adds_with_has_many_children_to_two_providers_in_opposite_orders_commit(
     assert sorted(len(rack.bins) for rack in racks) == [1, 1]
 
 
+def test_an_early_flush_runs_flush_early_and_leaves_the_lock_free(
+    test_domain, monkeypatch
+):
+    repo = test_domain.repository_for(Counter)
+    adapter = provider_adapter(test_domain, "default")
+    flush_early = adapter.flush_early
+    flushed = []
+
+    def record(session):
+        flushed.append(session)
+        flush_early(session)
+
+    monkeypatch.setattr(adapter, "flush_early", record)
+
+    with UnitOfWork() as uow:
+        repo.add(Counter(value=1))
+        repo._dao.flush()
+
+        session = uow._sessions["default"]
+        assert flushed == [session]
+        assert not _lock_is_held_elsewhere(session)
+
+
+def test_an_early_flush_waits_for_the_provider_lock(test_domain):
+    adapter = provider_adapter(test_domain, "default")
+
+    with UnitOfWork() as uow:
+        test_domain.repository_for(Counter).add(Counter(value=1))
+        session = uow._sessions["default"]
+
+        def flush_early():
+            adapter.flush_early(session)
+            return True
+
+        with session._db["lock"]:
+            other, result = _start_thread(test_domain, flush_early)
+            other.join(timeout=0.5)
+            assert other.is_alive()
+            assert result == []
+
+        other.join(timeout=10)
+        assert result == [True]
+
+
 def test_an_early_flush_lets_another_thread_commit_before_this_commit(test_domain):
     identifier = _seed(test_domain)
     other = _seed(test_domain)
