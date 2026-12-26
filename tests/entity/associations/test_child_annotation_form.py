@@ -397,6 +397,7 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
         assert order.shipment.order_id == order.id
         assert order.shipment.order is order
 
+    @pytest.mark.database
     def test_a_loaded_child_links_to_the_loaded_parent(self, test_domain, elements):
         Order, OrderItem, Shipment = elements
         order = Order(items=[OrderItem(sku="A1")], shipment=Shipment(sku="B2"))
@@ -419,8 +420,68 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
         assert fields(OrderItem) == before
         assert fields(OrderItem)["order"] is before["order"]
 
+    def test_a_child_in_two_parent_fields_links_through_each(
+        self, test_domain, other_order
+    ):
+        @test_domain.entity(part_of="Order")
+        class OrderItem(Entity):
+            sku = String()
+            source = Reference(other_order)
+
+        @test_domain.aggregate
+        class Order(Aggregate):
+            items = HasMany(OrderItem)
+            extras: list[OrderItem] = field(default_factory=list, via="extra_of")
+
+        test_domain.init(traverse=False)
+        order = Order(items=[OrderItem(sku="A1")], extras=[OrderItem(sku="B2")])
+
+        assert order.items[0].order_id == order.id
+        assert order.items[0].extra_of is None
+        assert order.extras[0].extra_of == order.id
+        assert order.extras[0].order_id is None
+
+    def test_a_child_of_an_entity_links_to_its_parent(self, test_domain):
+        other_item = type("Item", (Aggregate,), {"__module__": "tests.elsewhere"})
+
+        @test_domain.aggregate
+        class Order(Aggregate):
+            items = HasMany("Item")
+
+        @test_domain.entity(part_of=Order)
+        class Item(Entity):
+            notes = HasMany("Note")
+
+        @test_domain.entity(part_of="Item")
+        class Note(Entity):
+            text = String()
+            source = Reference(other_item)
+
+        test_domain.init(traverse=False)
+        order = Order(items=[Item(notes=[Note(text="Fragile")])])
+
+        item = order.items[0]
+        assert fields(Note)["item"].to_cls is Item
+        assert item.notes[0].item_id == item.id
+
+    def test_a_child_that_no_parent_field_holds_gets_the_reference(
+        self, test_domain, other_order
+    ):
+        @test_domain.aggregate
+        class Order(Aggregate):
+            name = String()
+
+        @test_domain.entity(part_of="Order")
+        class OrderItem(Entity):
+            source = Reference(other_order)
+
+        test_domain.init(traverse=False)
+
+        assert fields(OrderItem)["order"].to_cls is Order
+        assert "order_id" in attributes(OrderItem)
+
     def test_a_reference_to_the_parent_class_adds_no_second_reference(
-        self, test_domain
+        self, test_domain, other_order
     ):
         @test_domain.aggregate
         class Order(Aggregate):
@@ -429,10 +490,12 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
         @test_domain.entity(part_of="Order")
         class OrderItem(Entity):
             owner = Reference(Order)
+            source = Reference(other_order)
 
         test_domain.init(traverse=False)
 
         assert fields(OrderItem)["owner"].to_cls is Order
+        assert fields(OrderItem)["source"].to_cls is other_order
         assert "order" not in fields(OrderItem)
 
 
