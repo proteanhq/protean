@@ -807,8 +807,9 @@ def _check_rename_conflicts(
 
     Raises:
         IncorrectUsageError: ``referenced_as``, or ``via`` on the parent's
-            field, already names a renamed attribute, or a stored name holds a
-            second attribute or the version.
+            field, already gives a renamed attribute a stored name other than
+            its default, or a stored name holds a second attribute or the
+            version.
     """
     _refuse_replaced_link_renames(model_cls, renames)
     part_of = model_cls.meta_.part_of

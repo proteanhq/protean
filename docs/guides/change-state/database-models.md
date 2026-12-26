@@ -136,9 +136,11 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - Registration raises `IncorrectUsageError` when a model renames an attribute
   and leaves `database_type` unset.
 - Registration raises `IncorrectUsageError` when a model renames a field that
-  sets `referenced_as` or a link that `via` names, gives two attributes one
-  stored name, or renames an attribute to an empty name. `domain.init()` runs
-  the check again once each child entity has its links.
+  sets `referenced_as`, gives two attributes one stored name, or renames an
+  attribute to an empty name. It also raises when a model renames the only link
+  of a `Reference` and Protean added that link under a `via` name.
+  `domain.init()` runs the check again once each child entity has its links.
+  A model can rename a `via` field that the child declares.
 - Registration raises `IncorrectUsageError` when a model renames a field that
   stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference`
   field, or a value object field. Rename the attribute the field stores, such

@@ -163,7 +163,7 @@ it:
 The check reads the name only from a database model of the child. When neither
 IR has a database model for the child, the check reports no change to the link
 of the `Reference`. A `via` field that `Item` declares is also a field of
-`Item`, so renaming it reports a breaking `field_removed`.
+`Item`, so a rename of it follows the rows above for a renamed field.
 The IR also records a `via` on the parent's field, and `ir diff` lists a changed
 `via` as a changed attribute that is neither safe nor breaking.
 When only one IR has a model, the check compares it with the name

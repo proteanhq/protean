@@ -1171,3 +1171,26 @@ class TestAnnotationBeforeDescriptors:
         assert _titles(loaded.loose) == ["l"]
         assert _titles(loaded.rare) == ["r"]
         assert _titles(loaded.sorted_in) == ["s"]
+
+
+class Leaflet(Entity, part_of="Rack"):
+    title: String()
+
+
+class Rack(Aggregate):
+    drafts: list[Leaflet] = field(via="draft_rack", default_factory=list)
+    printed: list[Leaflet] = field(default_factory=list)
+
+
+class TestTwoAnnotatedFields:
+    def test_the_parent_is_written_to_the_link_of_the_first_field(self, test_domain):
+        test_domain.register(Rack)
+        test_domain.register(Leaflet)
+        test_domain.init(traverse=False)
+        rack = Rack()
+        leaflet = Leaflet(title="l")
+
+        leaflet.rack = rack
+
+        assert leaflet.draft_rack == rack.id
+        assert getattr(leaflet, "rack_id", None) is None

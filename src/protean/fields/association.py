@@ -89,7 +89,7 @@ def _holds_identifier(value: Any) -> bool:
 
 
 def _is_still_first(held: str, before: list[Any], after: list[Any]) -> bool:
-    """Return whether a read that resolved ``held`` from ``before`` resolves it from ``after`` too."""
+    """Return whether ``after`` holds ``held``, with no identifier ahead of it that was not ahead in ``before``."""
     # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
     old = [str(value) for value in before]
     new = [str(value) for value in after]
@@ -306,10 +306,11 @@ class Reference(FieldCacheMixin, Field):
         return list(identifiers.values())
 
     def drop_parent_if_moved(self, instance: Any, before: list[Any]) -> None:
-        """Drop the linked object of ``instance`` when a read no longer resolves it.
+        """Drop the linked object of ``instance`` when its links moved from ``before``.
 
         ``before`` is what ``link_identifiers`` returned before the change. The
-        next read resolves the links again.
+        object stays while a link holds its identifier and no new identifier comes
+        ahead of it. The next read after a drop resolves the links again.
         """
         self._drop_unless_first(instance, before, self.link_identifiers(instance))
 
@@ -429,8 +430,9 @@ class Reference(FieldCacheMixin, Field):
     ) -> None:
         """Drop the linked object of ``instance`` when its link ``name`` moved from ``before`` to ``after``.
 
-        With more than one link, the object stays while a read still resolves its
-        identifier. The next read resolves the links from the stored foreign keys.
+        With more than one link, the object stays while a link holds its identifier
+        and no new identifier comes ahead of it. The next read after a drop resolves
+        the links from the stored foreign keys.
         """
         if before is None and not self.extra_links:
             return
