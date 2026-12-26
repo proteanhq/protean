@@ -133,6 +133,7 @@ class TestOneArgument:
 
         _assert_names(exc, "Product", "prices", missing)
 
+    @pytest.mark.no_test_domain
     def test_a_type_that_resolves_at_domain_init_raises_there(self):
         domain = Domain(name="Late")
         try:
@@ -231,6 +232,7 @@ class TestAcceptedDeclarations:
         price = declared_fields(product)["price"]
         assert (price.precision, price.scale) == (19, 4)
 
+    @pytest.mark.no_test_domain
     def test_the_ir_builds_for_a_combined_declaration(self):
         domain = Domain(name="Combined")
         try:
