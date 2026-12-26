@@ -166,6 +166,7 @@ class Notes(Aggregate):
     declared: Dict()
     typed: dict[str, Any] | None = None
     either: dict[str, Any] | list[Any] | None = None
+    untyped: List()
 
 
 @pytest.fixture(autouse=True)
@@ -480,6 +481,37 @@ def test_a_free_form_field_takes_a_dict(name):
 
     setattr(notes, name, {"city": "Rome"})
     assert getattr(notes, name) == {"city": "Rome"}
+
+
+ADD_AN_ITEM = pytest.mark.parametrize(
+    "add",
+    [
+        lambda items, item: items.append(item),
+        lambda items, item: items.extend([item]),
+        lambda items, item: items.__iadd__([item]),
+    ],
+    ids=["append", "extend", "iadd"],
+)
+
+
+@ADD_AN_ITEM
+def test_an_untyped_list_takes_a_dict_added_in_place(add):
+    notes = Notes(untyped=[])
+
+    add(notes.untyped, OSLO)
+
+    assert notes.untyped == [OSLO]
+
+
+@ADD_AN_ITEM
+@pytest.mark.parametrize("name", ["items", "list_field"])
+def test_a_list_of_value_objects_refuses_a_dict_added_in_place(name, add):
+    forms = Forms(**{name: [Address(city="Pune")]})
+
+    assert messages_of(lambda: add(getattr(forms, name), OSLO)) == {
+        name: [f"item 1: {ADDRESS_MESSAGE}"]
+    }
+    assert getattr(forms, name) == [Address(city="Pune")]
 
 
 LATER_MESSAGE = (
