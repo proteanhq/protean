@@ -177,7 +177,13 @@ def value_object_from_entity(
             finfo = model_field_info.get(key)
             if finfo:
                 _project_resolved_field(
-                    key, value, finfo, annotations, namespace, key in time_roles
+                    entity_cls,
+                    key,
+                    value,
+                    finfo,
+                    annotations,
+                    namespace,
+                    key in time_roles,
                 )
 
     _make_identity_fields_optional(entity_cls, annotations, namespace)

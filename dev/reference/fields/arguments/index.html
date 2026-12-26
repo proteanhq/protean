@@ -6783,9 +6783,9 @@ names the field and the first such choice. The check refuses these declarations:
 <code>content_type</code>, such as <code>List(content_type=String(choices=Priority))</code>. It skips
 <a href="../simple-fields/#status"><code>Status</code></a>, which takes the values of its Enum of any
 type.</p>
-<p>A field with <code>choices</code> reads the same text as the field without them, except in
-the items of a <code>List()</code>. The field compares the parsed value with each choice
-and holds the choice that is equal:</p>
+<p>Unless the model sets <code>strict=True</code> in its <code>model_config</code>, a field with
+<code>choices</code> reads the same text as the field without them. The field compares the
+parsed value with each choice and holds the choice that is equal:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Ticket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1.50"</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"2.00"</span><span class="p">)])</span>
@@ -6794,9 +6794,20 @@ and holds the choice that is equal:</p>
 text of a value outside the choices, raises <code>ValidationError</code>. A number for a
 <code>time</code>, <code>date</code>, <code>datetime</code> or <code>timedelta</code> field with <code>choices</code> also raises
 <code>ValidationError</code>.</p>
-<p>A <code>List()</code> field raises <code>ValidationError</code> for the text of an item when its
-<code>content_type</code> is an <code>Integer</code>, <code>Float</code>, <code>Boolean</code>, <code>Date</code> or <code>Decimal</code> field
-function with <code>choices</code>, such as <code>List(content_type=Date(choices=[...]))</code>.</p>
+<p>On a model with <code>strict=True</code>, <code>choices</code> make these types read text that they
+refuse without <code>choices</code>:</p>
+<ul>
+<li><strong><code>UUID</code>:</strong> the field reads the text of a choice.</li>
+<li><strong>An Enum with <code>str</code> values:</strong> the field reads the value of a choice.</li>
+<li><strong><code>datetime</code> as a set item, a dict value or an item of a
+  <code>list[datetime | None]</code>:</strong> the item reads all the text that a <code>datetime</code> field
+  reads on a model without <code>strict=True</code>, such as
+  <code>"2025-01-01T09:00:00Z"</code>, <code>"2025-01-01 09:00:00"</code>, <code>"2025-01-01"</code> and the Unix
+  timestamp <code>"1735689600"</code>. Without <code>choices</code>, the item reads only the text that
+  <code>isoformat()</code> writes.</li>
+</ul>
+<p>A list item, a set item and a dict value follow the same rules. See
+<a href="../container-fields/#items-with-choices">Items with <code>choices</code></a>.</p>
 <p><code>field()</code> refuses three more forms of <code>choices</code> with <code>IncorrectUsageError</code>:</p>
 <ul>
 <li><strong>An <code>Enum</code> class:</strong> annotate the field with the Enum instead, as in

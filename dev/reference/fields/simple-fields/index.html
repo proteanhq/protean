@@ -7167,10 +7167,9 @@ only the text of these values:</p>
 <ul>
 <li><strong>A <code>time</code> with a UTC offset in seconds, such as <code>+00:00:30</code>:</strong> a field that
   <a href="#time-and-timedelta">skips the <code>time</code> checks</a> can hold it.</li>
-<li><strong>An item of a <code>List()</code> whose <code>content_type</code> is a <code>Date</code> or <code>Decimal</code> with
-  <code>choices</code>:</strong> see <a href="../arguments/#choices"><code>choices</code></a>.</li>
 <li><strong>A <a href="#status"><code>Status</code></a> value that is no <code>str</code>, <code>int</code>, <code>float</code> or <code>bool</code>:</strong> an
-  Enum whose values are dates gives such a field.</li>
+  Enum whose values are dates gives such a field. A <code>List()</code> of <code>Status</code> items
+  over UTC-aware <code>datetime</code> values reads the text.</li>
 </ul>
 <table>
 <thead>
