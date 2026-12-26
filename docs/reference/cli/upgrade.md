@@ -561,7 +561,8 @@ such field raises when Protean builds it. A value object from
 - A child entity takes a `Reference` to its parent from a base class.
 - An entity declares the `Reference` or takes it from a base class, and the command
   cannot resolve the `part_of` of that entity. An entity with no `part_of` counts
-  too.
+  too. This rule excludes a `Reference` that the command
+  [deletes](#the-link-of-a-child) because a field of the parent holds the entity.
 - The class, or a project class above or below it, already has the name of the new
   field, or another `Reference` there takes the same name.
 - The name in `referenced_as` is the name of the `Reference` itself, is not a Python

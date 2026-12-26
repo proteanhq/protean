@@ -1438,6 +1438,16 @@ class TestReferences:
         reason = result.left(f"{name.lower()}_buyer = ")
         assert f"cannot find the parent of `{name}Item`" in reason
 
+    def test_a_held_entity_with_no_known_parent_loses_its_reference(self, tmp_path):
+        result = _shop(tmp_path, "reference_orphan_held.py")
+
+        for line in ("order = Reference(Order)", 'order = Reference("Order")'):
+            fix = result.at(line)["OLD_FIELD_FUNCTION"]
+            assert fix.startswith("Delete this line. ")
+            assert not result.has(line)
+        assert result.has('items: list["Item"] = field(default_factory=list)')
+        assert result.has('bill: "Bill | None" = None')
+
     def test_a_child_can_reference_another_aggregate(self, tmp_path):
         result = _shop(tmp_path, "pair_and_customer.py", items=ITEMS, link=BUYER)
 
