@@ -2533,8 +2533,8 @@ def _write_declared_link(entity: BaseEntity, name: str, value: Any) -> None:
 
 
 def _clear_declared_link(entity: BaseEntity, name: str) -> None:
-    """Set the declared link field ``name`` to ``None``, unless the field takes no ``None``."""
-    if _takes_none(type(entity), name):
+    """Set the declared link field ``name`` to ``None``, unless the field is frozen or takes no ``None``."""
+    if _takes_none(type(entity), name) and not _is_frozen_now(entity, name):
         # An assignment would run the invariants halfway through the change.
         _set_shadow_field(entity, name, None)
 
@@ -2741,22 +2741,29 @@ def refuse_frozen_child_change(entity: BaseEntity, field_name: str) -> None:
     raise ValidationError({field_name: [text]})
 
 
-def refuse_frozen_assignment(element: Any, field_name: str) -> None:
-    """Raise ``ValidationError`` when ``field_name`` is frozen.
+def _is_frozen_now(element: Any, field_name: str) -> bool:
+    """Return whether ``field_name`` is frozen and no exception lets a write through.
 
     A write passes inside an ``@apply`` handler of the aggregate that holds the
     element, and inside a ``filling_on_save`` block for this element and field.
+    """
+    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
+    if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
+        return False
+    fill = _filling_on_save.get()
+    if fill is not None and fill[0] is element and fill[1] == field_name:
+        return False
+    return not _applying_to(element)
+
+
+def refuse_frozen_assignment(element: Any, field_name: str) -> None:
+    """Raise ``ValidationError`` when ``_is_frozen_now`` holds for ``field_name``.
+
     The caller runs it on a model field write or delete after the element is
     built, and after ``refuse_event_sourced_assignment``, so the field keeps its
     value.
     """
-    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
-    if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
-        return
-    fill = _filling_on_save.get()
-    if fill is not None and fill[0] is element and fill[1] == field_name:
-        return
-    if _applying_to(element):
+    if not _is_frozen_now(element, field_name):
         return
     text = field_text(type(element), field_name, "frozen")
     if text is None:

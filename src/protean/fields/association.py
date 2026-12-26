@@ -468,6 +468,22 @@ class Reference(FieldCacheMixin, Field):
         self._reset_values(instance)
 
     def _reset_values(self, instance: Any) -> None:
+        from protean.core.entity import (  # noqa: PLC0415
+            _snapshot_entity,
+            _undo_on_failure,
+        )
+
+        # A declared link can refuse ``None`` after another link is cleared.
+        snapshots = (
+            [_snapshot_entity(instance, copy_containers=False)]
+            if instance._initialized and self._declared_links
+            else []
+        )
+        with _undo_on_failure(snapshots):
+            self._clear_links(instance)
+            self._set_own_value(instance, None)
+
+    def _clear_links(self, instance: Any) -> None:
         self._set_relation_value(instance, None)
         # A read would resolve the old parent from any link left in place.
         for name in self.extra_links:
@@ -479,7 +495,6 @@ class Reference(FieldCacheMixin, Field):
                 _write_declared_link(instance, name, None)
             else:
                 instance.__dict__[name] = None
-        self._set_own_value(instance, None)
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
@@ -1430,7 +1445,8 @@ def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
 def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> None:
     """Clear the link of ``field`` on a removed ``child`` that another field of the parent can hold.
 
-    A link that the child declares as a field stays when that field takes no ``None``.
+    A link that the child declares as a field stays when that field is frozen or
+    takes no ``None``.
     """
     reference = fields(child).get(field._linked_reference(type(instance)))
     if not isinstance(reference, Reference) or not reference.extra_links:
@@ -1445,7 +1461,7 @@ def _clear_other_links(field: Association, instance: Any, child: Any) -> None:
 
     A child built with its parent object, or taken from another parent, can hold
     the link of a field it is not in. A link that the child declares as a field
-    stays when that field takes no ``None``.
+    stays when that field is frozen or takes no ``None``.
     """
     owner = type(instance)
     reference = fields(child).get(field._linked_reference(owner))

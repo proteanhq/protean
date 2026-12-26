@@ -1,9 +1,11 @@
 """A child that names its foreign key with ``via`` stores one identifier per association (#2863)."""
 
+from contextlib import nullcontext
+
 import pytest
 
 from protean import Aggregate, Entity, invariant
-from protean.core.aggregate import apply
+from protean.core.aggregate import apply, atomic_change
 from protean.core.event import BaseEvent as Event
 from protean.exceptions import (
     IncorrectUsageError,
@@ -496,10 +498,38 @@ class Exhibit(Entity, part_of=Museum):
     museum_ref: String(required=True, max_length=77)
 
 
+class Archive(Aggregate):
+    name: String()
+    papers = HasMany("Scroll")
+    seal = HasOne("Scroll", via="sealed_in")
+
+
+class Scroll(Entity, part_of=Archive):
+    title: String()
+    sealed_in: String(frozen=True)
+
+
+def _assign_none(film):
+    film.studio = None
+
+
+def _delete_parent(film):
+    del film.studio
+
+
 class TestDeclaredFieldChecks:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        for element in (Studio, Film, Gallery, Painting, Museum, Exhibit):
+        for element in (
+            Studio,
+            Film,
+            Gallery,
+            Painting,
+            Museum,
+            Exhibit,
+            Archive,
+            Scroll,
+        ):
             test_domain.register(element)
         test_domain.init(traverse=False)
 
@@ -541,6 +571,41 @@ class TestDeclaredFieldChecks:
         assert exc.value.messages == {"studio_ref": ["Input should be a valid string"]}
         assert film.studio_ref == studio.id
         assert film.studio is studio
+
+    @pytest.mark.parametrize("unlink", [_assign_none, _delete_parent])
+    @pytest.mark.parametrize("in_block", [False, True], ids=["alone", "atomic_change"])
+    def test_a_refused_unlink_leaves_every_link_of_the_child(self, unlink, in_block):
+        studio = Studio(name="s", films=[Film(title="f", studio_ref="none yet")])
+        film = studio.films[0]
+        studio.add_drafts(film)
+
+        with atomic_change(studio) if in_block else nullcontext():
+            with pytest.raises(ValidationError) as exc:
+                unlink(film)
+
+            assert exc.value.messages == {
+                "studio_ref": ["Input should be a valid string"]
+            }
+            assert (film.studio_id, film.studio_ref) == (studio.id, studio.id)
+            assert film.studio is studio
+
+    def test_adding_to_another_field_keeps_a_frozen_link(self):
+        archive = Archive(name="a")
+        scroll = Scroll(title="s", sealed_in="elsewhere")
+
+        archive.add_papers(scroll)
+
+        assert (scroll.archive_id, scroll.sealed_in) == (archive.id, "elsewhere")
+
+    def test_removal_keeps_a_frozen_link(self):
+        archive = Archive(name="a")
+        scroll = Scroll(title="s", sealed_in=archive.id)
+        archive.seal = scroll
+
+        archive.seal = None
+
+        assert archive.seal is None
+        assert scroll.sealed_in == archive.id
 
     def test_the_constructor_keeps_a_required_link_given_no_parent(self):
         exhibit = Exhibit(title="e", museum=None, museum_ref="m-1")
