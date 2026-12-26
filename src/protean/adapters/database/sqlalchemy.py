@@ -2582,6 +2582,8 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
         if origin is types.UnionType or origin is typing.Union:
             ct_type = typing.get_args(ct_type)[0]
         return _array_item_sa_type(ct_type)
+    elif typing.get_origin(content_type) is typing.Literal:
+        return _array_item_sa_type(_literal_value_type(content_type))
     elif content_type is not None and isinstance(content_type, type):
         return _array_item_sa_type(content_type)
     else:

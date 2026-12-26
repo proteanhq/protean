@@ -3,6 +3,7 @@ import decimal
 import enum
 import pathlib
 import uuid
+from typing import Annotated
 
 import pytest
 from sqlalchemy import text
@@ -12,7 +13,15 @@ from sqlalchemy.exc import InvalidRequestError, ProgrammingError
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import List, String, field
+from protean.fields import (
+    Boolean,
+    Date,
+    Decimal,
+    Integer,
+    List,
+    String,
+    field,
+)
 from tests.shared import POSTGRES_URI, provider_adapter
 
 pytest.importorskip("alembic")
@@ -48,6 +57,74 @@ class Color(enum.Enum):
 class Money(ValueObject):
     currency: str
     amount: int
+
+
+TWO_DAYS_TWO_HOURS = datetime.timedelta(days=2, hours=2)
+MINUS_ONE_HOUR = datetime.timedelta(hours=-1)
+NEW_YEAR = datetime.date(2026, 1, 1)
+NINE_IN_CAIRO = datetime.datetime(
+    2026, 1, 1, 9, tzinfo=datetime.timezone(datetime.timedelta(hours=2))
+)
+
+type CountChoice = Annotated[int, field(choices=[2, 10])]
+type OptionalCountChoice = Annotated[int | None, field(choices=[2, 10])]
+type RatioChoice = Annotated[float, field(choices=[1.5, 2.5])]
+type FlagChoice = Annotated[bool, field(choices=[True])]
+type TimeChoice = Annotated[
+    datetime.time, field(choices=[datetime.time(9, 30), datetime.time(17)])
+]
+type DateChoice = Annotated[
+    datetime.date, field(choices=[NEW_YEAR, datetime.date(2026, 5, 1)])
+]
+type MomentChoice = Annotated[
+    datetime.datetime,
+    field(
+        choices=[NINE_IN_CAIRO, datetime.datetime(2026, 5, 1, 9, tzinfo=datetime.UTC)]
+    ),
+]
+type DurationChoice = Annotated[
+    datetime.timedelta, field(choices=[TWO_DAYS_TWO_HOURS, MINUS_ONE_HOUR])
+]
+type RateChoice = Annotated[
+    decimal.Decimal, field(choices=[decimal.Decimal("1.50"), decimal.Decimal("2.25")])
+]
+type LabelChoice = Annotated[str, field(choices=["urgent", "late"])]
+type TokenChoice = Annotated[
+    uuid.UUID, field(choices=[uuid.UUID(int=1), uuid.UUID(int=2)])
+]
+type DigestChoice = Annotated[bytes, field(choices=[b"ab", b"cd"])]
+type SizeChoice = Annotated[Size, field(choices=[Size.SMALL, Size.LARGE])]
+
+
+class ChosenItems(Aggregate):
+    counts: list[CountChoice] | None = None
+    unique_counts: set[CountChoice] | None = None
+    optional_counts: list[OptionalCountChoice] | None = None
+    ratios: list[RatioChoice] | None = None
+    unique_ratios: set[RatioChoice] | None = None
+    flags: list[FlagChoice] | None = None
+    unique_flags: set[FlagChoice] | None = None
+    times: list[TimeChoice] | None = None
+    unique_times: set[TimeChoice] | None = None
+    dates: list[DateChoice] | None = None
+    unique_dates: set[DateChoice] | None = None
+    moments: list[MomentChoice] | None = None
+    unique_moments: set[MomentChoice] | None = None
+    durations: list[DurationChoice] | None = None
+    unique_durations: set[DurationChoice] | None = None
+    rates: list[RateChoice] | None = None
+    unique_rates: set[RateChoice] | None = None
+    labels: list[LabelChoice] | None = None
+    unique_labels: set[LabelChoice] | None = None
+    tokens: list[TokenChoice] | None = None
+    unique_tokens: set[TokenChoice] | None = None
+    digests: list[DigestChoice] | None = None
+    unique_digests: set[DigestChoice] | None = None
+    sizes: list[SizeChoice] | None = None
+    unique_sizes: set[SizeChoice] | None = None
+    integers = List(content_type=Integer(choices=[2, 10]))
+    days = List(content_type=Date(choices=[NEW_YEAR]))
+    decimals = List(content_type=Decimal(choices=[decimal.Decimal("1.50")]))
 
 
 class OptionalItems(Aggregate):
@@ -86,6 +163,18 @@ class Shift(Aggregate):
     prices: list[Money | None] | None = None
     openings: list[datetime.time] | None = None
     pauses: list[datetime.timedelta] | None = None
+    crew_sizes: list[CountChoice] | None = None
+    zones: set[CountChoice] | None = None
+    rests: list[DurationChoice] | None = None
+    handovers: list[MomentChoice] | None = None
+    start_times: list[TimeChoice] | None = None
+    multipliers: list[RatioChoice] | None = None
+    pay_rates: list[RateChoice] | None = None
+    uniforms: list[SizeChoice] | None = None
+    notes: set[LabelChoice] | None = None
+    stations = List(content_type=Integer(choices=[2, 10]))
+    approvals = List(content_type=Boolean(choices=[True]))
+    holidays = List(content_type=Date(choices=[NEW_YEAR]))
 
 
 MIGRATION_GUIDE = (
@@ -176,6 +265,7 @@ def domain():
     domain.register(TypedTagHolder)
     domain.register(TypedScoreHolder)
     domain.register(OptionalItems)
+    domain.register(ChosenItems)
     domain.register(Reading)
     domain.register(Shift)
     domain.init(traverse=False)
@@ -254,6 +344,101 @@ class TestOptionalItems:
         assert repo.get(reading.id).values == [1.5]
 
 
+class TestItemsWithChoices:
+    CASES = [
+        ("counts", "integer[]", [2, 10]),
+        ("optional_counts", "integer[]", [2, None]),
+        ("ratios", "double precision[]", [1.5, 2.5]),
+        ("flags", "boolean[]", [True]),
+        (
+            "times",
+            "time without time zone[]",
+            [datetime.time(9, 30), datetime.time(17)],
+        ),
+        ("dates", "date[]", [NEW_YEAR]),
+        ("moments", "timestamp without time zone[]", [NINE_IN_CAIRO]),
+        ("durations", "interval[]", [TWO_DAYS_TWO_HOURS, MINUS_ONE_HOUR]),
+        ("rates", "numeric[]", [decimal.Decimal("1.50")]),
+        ("labels", "character varying[]", ["urgent", "late"]),
+        ("tokens", "character varying[]", [uuid.UUID(int=1)]),
+        ("digests", "character varying[]", [b"ab", b"cd"]),
+        ("sizes", "integer[]", [Size.SMALL, Size.LARGE]),
+        ("integers", "integer[]", [2, 10]),
+        ("days", "date[]", [NEW_YEAR]),
+        ("decimals", "numeric[]", [decimal.Decimal("1.50")]),
+    ]
+
+    @pytest.mark.parametrize(
+        ("attribute", "column_type", "items"),
+        [
+            *CASES,
+            *[
+                (f"unique_{attribute}", column_type, set(items))
+                for attribute, column_type, items in CASES
+                if f"unique_{attribute}" in ChosenItems.__annotations__
+            ],
+        ],
+    )
+    def test_the_items_load_back(self, domain, attribute, column_type, items):
+        repo = domain.repository_for(ChosenItems)
+        saved = ChosenItems(**{attribute: items})
+        repo.add(saved)
+
+        assert column_type_of(domain, "chosen_items", attribute) == column_type
+        assert getattr(repo.get(saved.id), attribute) == items
+
+    def test_an_update_of_a_loaded_aggregate_loads_back(self, domain):
+        repo = domain.repository_for(ChosenItems)
+        saved = ChosenItems(
+            integers=[2],
+            durations=[TWO_DAYS_TWO_HOURS],
+            moments=[NINE_IN_CAIRO],
+            unique_rates={decimal.Decimal("1.50")},
+        )
+        repo.add(saved)
+
+        loaded = repo.get(saved.id)
+        loaded.integers = [10]
+        loaded.durations = [MINUS_ONE_HOUR]
+        loaded.moments = [datetime.datetime(2026, 5, 1, 9, tzinfo=datetime.UTC)]
+        loaded.unique_rates = {decimal.Decimal("2.25")}
+        repo.add(loaded)
+
+        updated = repo.get(saved.id)
+        assert updated.integers == [10]
+        assert updated.durations == [MINUS_ONE_HOUR]
+        assert updated.moments == [
+            datetime.datetime(2026, 5, 1, 9, tzinfo=datetime.UTC)
+        ]
+        assert updated.unique_rates == {decimal.Decimal("2.25")}
+
+    @pytest.mark.parametrize("lookup", ["", "__contains"], ids=["exact", "contains"])
+    @pytest.mark.parametrize(
+        ("attribute", "items", "other"),
+        [
+            ("integers", [2], [10]),
+            (
+                "moments",
+                [NINE_IN_CAIRO],
+                [datetime.datetime(2026, 5, 1, 9, tzinfo=datetime.UTC)],
+            ),
+            ("durations", [MINUS_ONE_HOUR], [TWO_DAYS_TWO_HOURS]),
+        ],
+        ids=["int", "datetime", "timedelta"],
+    )
+    def test_a_filter_finds_the_matching_row(
+        self, domain, attribute, items, other, lookup
+    ):
+        repo = domain.repository_for(ChosenItems)
+        match = ChosenItems(**{attribute: items})
+        repo.add(match)
+        repo.add(ChosenItems(**{attribute: other}))
+
+        found = repo._dao.query.filter(**{f"{attribute}{lookup}": items}).all()
+
+        assert [item.id for item in found.items] == [match.id]
+
+
 class TestConvertingATextColumn:
     """The statements in the 0.19 migration guide convert the text columns of 0.18."""
 
@@ -288,6 +473,33 @@ class TestConvertingATextColumn:
 
         assert column_type_of(domain, "shift", "headcounts") == "integer[]"
         assert items == [2, None, 10]
+
+    @pytest.mark.parametrize("attribute", ["crew_sizes", "stations"])
+    def test_int_items_with_choices(self, domain, attribute):
+        statement = cast_statement(attribute, "integer[]")
+
+        items = self.convert(domain, attribute, ["2", "10"], statement)
+
+        assert column_type_of(domain, "shift", attribute) == "integer[]"
+        assert items == [2, 10]
+
+    def test_a_set_of_int_items_with_choices(self, domain):
+        statements = CONVERT_SET.replace("badges", "zones") + cast_statement(
+            "zones", "integer[]"
+        )
+
+        items = self.convert(domain, "zones", "{2,10}", statements, "varchar")
+
+        assert column_type_of(domain, "shift", "zones") == "integer[]"
+        assert items == {2, 10}
+
+    def test_timedelta_items_with_choices(self, domain):
+        statements = CONVERT_TIMEDELTA.replace("breaks", "rests")
+
+        items = self.convert(domain, "rests", ["P2DT2H", "-PT1H"], statements)
+
+        assert column_type_of(domain, "shift", "rests") == "interval[]"
+        assert items == [TWO_DAYS_TWO_HOURS, MINUS_ONE_HOUR]
 
     def test_enum_items_with_int_values(self, domain):
         statement = cast_statement("sizes", "integer[]")
@@ -409,7 +621,9 @@ class TestConvertingATextColumn:
 class TestBeforeConversion:
     """The 0.19 migration guide lists what fails on an unconverted text column."""
 
-    @pytest.mark.parametrize("attribute", ["ratios", "rates"])
+    @pytest.mark.parametrize(
+        "attribute", ["ratios", "rates", "multipliers", "pay_rates"]
+    )
     @pytest.mark.parametrize("stored", [["1.5"], [], None])
     def test_a_numeric_list_fails_to_load(self, domain, attribute, stored):
         shift_id = store_as_text(domain, attribute, stored)
@@ -424,6 +638,12 @@ class TestBeforeConversion:
             ("prices", '{"currency": "USD", "amount": 10}'),
             ("breaks", "-1 days +23:00:00"),
             ("opens", "09:30:00+00"),
+            ("uniforms", "2"),
+            ("rests", "-1 days +23:00:00"),
+            ("start_times", "09:30:00+00"),
+            ("stations", "2"),
+            ("approvals", "true"),
+            ("holidays", "2026-01-01"),
         ],
     )
     def test_an_item_fails_to_load(self, domain, attribute, stored):
@@ -452,13 +672,18 @@ class TestBeforeConversion:
     def test_a_new_datetime_item_loads_naive_in_utc(self, domain):
         store_as_text(domain, "checkins", None)
         repo = domain.repository_for(Shift)
-        nine_in_cairo = datetime.datetime(
-            2026, 1, 1, 9, tzinfo=datetime.timezone(datetime.timedelta(hours=2))
-        )
-        shift = Shift(checkins=[nine_in_cairo])
+        shift = Shift(checkins=[NINE_IN_CAIRO])
         repo.add(shift)
 
         assert repo.get(shift.id).checkins == [datetime.datetime(2026, 1, 1, 7)]
+
+    def test_a_new_datetime_item_with_choices_loads_in_utc(self, domain):
+        store_as_text(domain, "handovers", None)
+        repo = domain.repository_for(Shift)
+        shift = Shift(handovers=[NINE_IN_CAIRO])
+        repo.add(shift)
+
+        assert repo.get(shift.id).handovers == [NINE_IN_CAIRO]
 
     @pytest.mark.parametrize(
         "criteria",
@@ -511,6 +736,8 @@ class TestGeneratedMigration:
             "prices",
             "openings",
             "pauses",
+            "crew_sizes",
+            "stations",
         ],
     )
     def test_it_alters_a_list_column(self, domain, attribute):
@@ -523,7 +750,9 @@ class TestGeneratedMigration:
 
         assert self.differences(domain) == ["modify_type shift.badges"]
 
-    @pytest.mark.parametrize("attribute", ["labels", "digests", "tokens", "colors"])
+    @pytest.mark.parametrize(
+        "attribute", ["labels", "digests", "tokens", "colors", "notes"]
+    )
     def test_it_leaves_out_a_set_column_with_text_items(self, domain, attribute):
         assert column_type_of(domain, "shift", attribute) == "character varying[]"
         store_as_text(domain, attribute, None, "varchar")
