@@ -40,7 +40,7 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
-from tests.shared import POSTGRES_URI
+from tests.shared import MSSQL_URI, POSTGRES_URI
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
 from tests.support.migrations import fresh_database
 
@@ -978,6 +978,62 @@ class TestTextIdentityOnTheFrameworkTables:
                         )
                     ).all()
                 assert lengths == [36, 36]
+            finally:
+                engine.dispose()
+
+    @pytest.mark.mssql
+    @pytest.mark.parametrize(
+        ("id_type", "old_ids", "new_ids"),
+        [
+            ("INTEGER IDENTITY", None, ["1", "2"]),
+            (
+                "UNIQUEIDENTIFIER",
+                ["5F3B1C2E-8A4D-4C6B-9E2F-1A2B3C4D5E6F"],
+                ["5f3b1c2e-8a4d-4c6b-9e2f-1a2b3c4d5e6f"],
+            ),
+            ("VARCHAR(255)", ["MarkerA", "markera"], ["MarkerA", "markera"]),
+        ],
+    )
+    def test_the_sql_server_statements_convert_the_ids(self, id_type, old_ids, new_ids):
+        """Ids that differ only in case stay distinct on a case-sensitive database."""
+        script = self._tab_sql(self.SECTION, "SQL Server")
+        with fresh_database(MSSQL_URI) as uri:
+            engine = create_engine(uri, isolation_level="AUTOCOMMIT")
+            try:
+                with engine.connect() as connection:
+                    connection.execute(
+                        text(
+                            "ALTER DATABASE CURRENT COLLATE SQL_Latin1_General_CP1_CS_AS"
+                        )
+                    )
+                    for table in ("outbox", "processed_message"):
+                        connection.execute(
+                            text(
+                                f"CREATE TABLE {table} (id {id_type} NOT NULL, note INT,"
+                                f" CONSTRAINT pk_{table} PRIMARY KEY (id),"
+                                f" CONSTRAINT uq_{table} UNIQUE (id))"
+                            )
+                        )
+                        for old_id in old_ids or [None] * len(new_ids):
+                            columns, value = (
+                                ("note", "0")
+                                if old_id is None
+                                else ("id", f"'{old_id}'")
+                            )
+                            connection.execute(
+                                text(
+                                    f"INSERT INTO {table} ({columns}) VALUES ({value})"
+                                )
+                            )
+                        statements = (
+                            script.replace("outbox", table)
+                            .replace("<primary_key_name>", f"pk_{table}")
+                            .replace("<unique_name>", f"uq_{table}")
+                        )
+                        for batch in re.split(r"^GO$", statements, flags=re.MULTILINE):
+                            connection.execute(text(batch))
+                        stored = connection.scalars(text(f"SELECT id FROM {table}"))
+                        assert sorted(stored) == sorted(new_ids)
             finally:
                 engine.dispose()
 
