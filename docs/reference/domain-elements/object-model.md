@@ -91,16 +91,17 @@ caller's dict unchanged, nested dicts included.
 `from_dict` builds a nested dict through the `from_dict` method of the class
 the field names. This covers a `ValueObject` field, a field annotated with a
 value object class, a `HasOne` field, each item of a `HasMany` field, each item
-of a list or set of value objects and each value of a dict of value objects. In the
-example, `from_dict` builds `shipping_address` as an `Address` and each item as
-a `LineItem`. `from_dict` passes an object that is already built through
-unchanged.
+of a list or set of value objects, each item of a `ValueObjectList` of value
+objects and each value of a dict of value objects. In the example, `from_dict`
+builds `shipping_address` as an `Address` and each item as a `LineItem`.
+`from_dict` passes an object that is already built through unchanged.
 
 ### One error for the whole tree
 
 `from_dict` collects the failures of every nested build and of the outer
 class into one `ValidationError`. Each failure keeps the key the constructor
-gives it:
+gives it, except a failed item of a `ValueObjectList` declared on an aggregate
+or entity:
 
 ```python
 # fragment
@@ -119,6 +120,10 @@ ValidationError: {
     'customer': ['is required']
 }
 ```
+
+For that `ValueObjectList`, `from_dict` keys the failure under the item's own
+field, such as `city`. The constructor reports one `Invalid value` message
+under the name of the list field.
 
 A nested value object runs its `post` invariants when `from_dict` builds it, so
 the one error also holds their failures. When the input has no failed key,
