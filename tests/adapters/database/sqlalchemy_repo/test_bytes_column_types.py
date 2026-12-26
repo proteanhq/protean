@@ -367,10 +367,14 @@ class TestDeclaredIndexes:
                 aggregate_cls.meta_.indexes, aggregate_cls, lambda name: column
             )
 
-    def test_mysql_accepts_an_index_over_a_sized_varbinary_column(self):
+    @on(["mysql", "mariadb", "mssql"])
+    def test_an_index_over_a_sized_varbinary_column_is_accepted(self, dialect):
         aggregate_cls = bytes_index_aggregate("payload")
+        database_type = "mssql" if dialect == "mssql" else "mysql"
 
-        class ScanModel(DatabaseModel, part_of=aggregate_cls, database_type="mysql"):
+        class ScanModel(
+            DatabaseModel, part_of=aggregate_cls, database_type=database_type
+        ):
             payload = sqlalchemy.Column(sqlalchemy.VARBINARY(64))
             name = sqlalchemy.Column(sqlalchemy.String(20))
 
@@ -378,7 +382,7 @@ class TestDeclaredIndexes:
         try:
             with domain.domain_context():
                 table = (
-                    provider_for("mysql", domain)
+                    provider_for(dialect, domain)
                     .model_for(aggregate_cls, ScanModel)
                     .__table__
                 )
