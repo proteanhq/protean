@@ -128,8 +128,8 @@ On SQL providers the field maps to `NUMERIC(precision, scale)`. When a stored fi
 sets neither, the result depends on the database:
 
 - **PostgreSQL**: The column is `NUMERIC`, which keeps every digit.
-- **SQLite**: The column is `NUMERIC`, and a value reads back rounded to 10 digits
-  after the point. A value with more than 15 digits in total can also change.
+- **SQLite**: The column is `NUMERIC`, and a value can change when it is read back.
+  A saved `12345678.1` loads as `12345678.0999999996`.
 - **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` when it
   builds the table's model, because the database would round each value to a
   whole number. A

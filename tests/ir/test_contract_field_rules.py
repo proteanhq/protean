@@ -87,7 +87,7 @@ def _build(
             for cluster in ir["clusters"].values()
         ]
         for entry in entries:
-            entry[without_precision].pop("precision", None)
+            entry[without_precision].pop("precision")
     return ir
 
 

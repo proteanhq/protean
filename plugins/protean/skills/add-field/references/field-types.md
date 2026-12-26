@@ -67,10 +67,14 @@ rating: Integer(required=True, min_value=1, max_value=5)
 for any value where binary floating-point rounding is not acceptable.
 
 **Parameters**:
-- `precision`: Total number of digits
-- `scale`: Digits after the decimal point
+- `precision`: Total number of digits. Needs `scale`.
+- `scale`: Digits after the decimal point. Needs `precision`.
 - `min_value`: Minimum allowed value
 - `max_value`: Maximum allowed value
+
+A field that sets only one of `precision` and `scale` raises `IncorrectUsageError`. MySQL,
+MariaDB and SQL Server also refuse a stored field that sets neither, so declare both on a field
+of an aggregate, an entity, a projection or an embedded value object.
 
 **Examples**:
 ```python

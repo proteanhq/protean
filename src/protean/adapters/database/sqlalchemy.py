@@ -87,7 +87,11 @@ from protean.exceptions import (
 )
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject, _ShadowField
+from protean.fields.embedded import (
+    ValueObject,
+    _ShadowField,
+    embedded_value_object_cls,
+)
 from protean.fields.resolved import (
     ResolvedField,
     enum_value_type,
@@ -2801,12 +2805,37 @@ def _refuse_mssql_unbounded_key(
         )
 
 
+def _unsized_decimal_fix(type_field: ResolvedField, declaring_cls: type) -> str:
+    """Return the sentence that tells the author how to size a ``Decimal`` column."""
+    name, owner = type_field.field_name, declaring_cls.__name__
+    if _is_multi_type_union(type_field._python_type):
+        return (
+            f"The field '{name}' of '{owner}' holds several types, so it takes "
+            f"neither number. Declare the column's type in a custom database model."
+        )
+    if type_field._conversion is not None:
+        return (
+            f"The field '{name}' of '{owner}' has a serializer, so it takes "
+            f"neither number. Declare the column's type in a custom database model."
+        )
+    if vars(declaring_cls).get(FRAMEWORK_BUILT):
+        return (
+            f"value_object_from_entity() built '{owner}' and copies neither number. "
+            f"Write that value object by hand, and declare both on its field "
+            f"'{name}' (e.g. precision=19, scale=4)."
+        )
+    return (
+        f"Declare both on the field '{name}' of '{owner}' (e.g. precision=19, scale=4)."
+    )
+
+
 def _refuse_unsized_decimal(
     field_obj: typing.Any,
     resolved_type: type[typing.Any] | None,
     *,
     attribute_name: str,
-    owner_name: str,
+    entity_cls: type,
+    declaring_cls: type,
     dialect_name: str,
 ) -> None:
     """Refuse a ``Decimal`` column with no ``precision`` and ``scale`` where the database keeps only whole numbers.
@@ -2821,18 +2850,19 @@ def _refuse_unsized_decimal(
     type_field = _column_type_field(field_obj)
     if type_field.precision is not None and type_field.scale is not None:
         return
-    # A link column and a value object column take their type from a field of
-    # another class, so the message names the field to change.
+    if type_field is not field_obj:
+        # A link column takes its type from the identifier of its target.
+        declaring_cls = field_obj.reference.to_cls
     source = (
         ""
-        if type_field.field_name == attribute_name
-        else f", which takes its type from the field '{type_field.field_name}',"
+        if declaring_cls is entity_cls and type_field.field_name == attribute_name
+        else f", which takes its type from the field '{type_field.field_name}' "
+        f"of '{declaring_cls.__name__}',"
     )
     raise IncorrectUsageError(
-        f"Field '{attribute_name}' on '{owner_name}'{source} is a Decimal with no "
-        f"precision and scale. {database} would round its value to a whole "
-        f"number. Declare both on the field '{type_field.field_name}' "
-        f"(e.g. precision=19, scale=4)."
+        f"Field '{attribute_name}' on '{entity_cls.__name__}'{source} is a Decimal "
+        f"with no precision and scale. {database} would round its value to a whole "
+        f"number. {_unsized_decimal_fix(type_field, declaring_cls)}"
     )
 
 
@@ -2842,11 +2872,13 @@ def _derived_column_type(
     attribute_name: str,
     entity_cls: typing.Any,
     dialect_name: str,
+    declaring_cls: type,
 ) -> typing.Any:
     """Return the column type ``dialect_name`` stores ``field_obj`` in.
 
     ``col_args`` holds the ``primary_key``, ``nullable`` and ``unique`` of the
-    column.
+    column. ``declaring_cls`` is the class that declares ``field_obj``, which an
+    error names.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -2858,7 +2890,8 @@ def _derived_column_type(
         field_obj,
         resolved_type,
         attribute_name=attribute_name,
-        owner_name=entity_cls.__name__,
+        entity_cls=entity_cls,
+        declaring_cls=declaring_cls,
         dialect_name=dialect_name,
     )
 
@@ -2934,6 +2967,7 @@ def _build_column(
     dialect_name: str,
     required: bool,
     declared: Column[typing.Any] | None = None,
+    declaring_cls: type | None = None,
 ) -> Column[typing.Any]:
     """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
 
@@ -2941,7 +2975,8 @@ def _build_column(
     ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
     The column is NOT NULL when ``required`` is true or the field is the
     identifier. The type, ``nullable`` and ``unique`` that ``declared`` states
-    replace the ones the field would give.
+    replace the ones the field would give. ``declaring_cls`` is the value object
+    class of a value object column, and ``None`` for a field of ``entity_cls``.
 
     Raises:
         IncorrectUsageError: ``declared`` states no type, and the dialect
@@ -2969,7 +3004,12 @@ def _build_column(
             return Column(declared.type, **col_args)
 
     column_type = _derived_column_type(
-        field_obj, col_args, attribute_name, entity_cls, dialect_name
+        field_obj,
+        col_args,
+        attribute_name,
+        entity_cls,
+        dialect_name,
+        declaring_cls or entity_cls,
     )
     return Column(column_type, **col_args)
 
@@ -2994,13 +3034,21 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
             continue
 
         required = field_obj.required
+        declaring_cls = None
         if isinstance(field_obj, _ShadowField):
             required = field_obj.stored_required
+            declaring_cls = embedded_value_object_cls(field_obj.owner)
             field_obj = field_obj.field_obj
         if declared is not None:
             declared = _declared_column(declared)
         column = _build_column(
-            field_obj, attribute_name, entity_cls, dialect_name, required, declared
+            field_obj,
+            attribute_name,
+            entity_cls,
+            dialect_name,
+            required,
+            declared,
+            declaring_cls,
         )
         if declared is None:
             setattr(model_cls, attribute_name, column)

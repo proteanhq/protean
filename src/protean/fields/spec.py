@@ -876,7 +876,7 @@ def _add_decimal_precision(
 ) -> None:
     # ``ResolvedField`` reads precision and scale back from ``json_extra`` for the
     # SQLAlchemy ``NUMERIC(p, s)`` mapping.
-    if spec.python_type is not decimal.Decimal:
+    if _split_optional(spec.python_type)[0] is not decimal.Decimal:
         return
     if spec.precision is not None:
         kwargs["max_digits"] = spec.precision
@@ -1587,17 +1587,17 @@ def field(
             ``default_factory`` is not callable, or ``default_factory`` has a
             positional or keyword-only parameter with no default. When the
             class is created, or in ``Domain.init()`` for an annotation quoted
-            as a whole that does not resolve before then: a
-            rule keyword does not fit the annotated type, a bound is a ``bool``,
-            ``min_value`` and ``greater_than`` are both set, ``max_value`` and
-            ``less_than`` are both set, ``pattern`` is not a string, not a
-            valid regular expression or opens with a global flag such as
-            ``(?i)``, ``max_length`` or ``min_length`` is not an ``int`` of
-            zero or more, ``min_length`` is above ``max_length``, only one of
-            ``precision`` and ``scale`` is set, or ``choices`` is not a
-            non-empty list, is set on a ``list``, ``set`` or ``dict`` field,
-            a union, ``Any``, a ``Literal`` or a ``NewType``, or holds a value of another type than the annotated
-            type. ``transitions`` is set and the annotation is not
+            as a whole that does not resolve before then: a rule keyword does
+            not fit the annotated type, a bound is a ``bool``, ``min_value``
+            and ``greater_than`` are both set, ``max_value`` and ``less_than``
+            are both set, ``pattern`` is not a string, not a valid regular
+            expression or opens with a global flag such as ``(?i)``,
+            ``max_length`` or ``min_length`` is not an ``int`` of zero or more,
+            ``min_length`` is above ``max_length``, only one of ``precision``
+            and ``scale`` is set, or ``choices`` is not a non-empty list, is
+            set on a ``list``, ``set`` or ``dict`` field, a union, ``Any``, a
+            ``Literal`` or a ``NewType``, or holds a value of another type than
+            the annotated type. ``transitions`` is set and the annotation is not
             an Enum class, alone or with ``| None``, the map is not a mapping
             from each state to a list of states, or a state in the map is not
             a member of that Enum. ``transitions`` is set on a value object, a
@@ -1994,6 +1994,12 @@ def _check_counts(owner: str, name: str, spec: FieldSpec) -> None:
         _check_implicit_floor(owner, name, spec)
 
 
+def _holds_decimal(python_type: Any) -> bool:
+    """Return whether the type is ``Decimal`` or a union with ``Decimal`` in it."""
+    arms = get_args(python_type) if _is_union(python_type) else (python_type,)
+    return _is_one_of(decimal.Decimal, arms)
+
+
 def _check_decimal_digits(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a ``Decimal`` field, or its item spec, sets only one of its digit counts.
 
@@ -2004,8 +2010,8 @@ def _check_decimal_digits(owner: str, name: str, spec: FieldSpec) -> None:
         IncorrectUsageError: ``precision`` is set with no ``scale``, or
             ``scale`` with no ``precision``.
     """
-    if spec.python_type is decimal.Decimal and (spec.precision is None) != (
-        spec.scale is None
+    if (spec.precision is None) != (spec.scale is None) and _holds_decimal(
+        spec.python_type
     ):
         declared, missing = (
             ("precision", "scale") if spec.scale is None else ("scale", "precision")

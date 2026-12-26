@@ -6,8 +6,8 @@ from typing import Annotated, Any
 import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Projection, ValueObject
-from protean.exceptions import IncorrectUsageError
-from protean.fields import Decimal, Identifier, List, field
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import Custom, Decimal, FieldSpec, Identifier, List, field
 from protean.ir.builder import IRBuilder
 from protean.utils.reflection import declared_fields
 
@@ -74,6 +74,21 @@ class TestOneArgument:
                 {"price": decimal.Decimal | None},
                 price=field(default=None, **declared),
             )
+
+        _assert_names(exc, "Product", "price", missing)
+
+    @pytest.mark.parametrize("builder", [FieldSpec, Custom])
+    @pytest.mark.parametrize(
+        "python_type",
+        [decimal.Decimal, decimal.Decimal | None, decimal.Decimal | int],
+        ids=["decimal", "or-none", "or-int"],
+    )
+    @ONE_ARGUMENT
+    def test_a_builder_that_takes_the_type_raises(
+        self, builder, python_type, declared, missing
+    ):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(Aggregate, price=builder(python_type, **declared))
 
         _assert_names(exc, "Product", "price", missing)
 
@@ -160,6 +175,19 @@ class TestAcceptedDeclarations:
 
         price = declared_fields(product)["price"]
         assert (price.precision, price.scale) == (19, 0)
+
+    @pytest.mark.parametrize("builder", [FieldSpec, Custom])
+    def test_a_type_that_accepts_none_keeps_both_numbers(self, builder):
+        product = _declare(
+            Aggregate,
+            price=builder(decimal.Decimal | None, precision=5, scale=2),
+        )
+
+        price = declared_fields(product)["price"]
+        assert (price.precision, price.scale) == (5, 2)
+        with pytest.raises(ValidationError) as exc:
+            product(price=decimal.Decimal("1.234"))
+        assert list(exc.value.messages) == ["price"]
 
     @pytest.mark.parametrize("base", ELEMENTS)
     def test_neither_argument_builds_on_every_element(self, base):

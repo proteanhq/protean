@@ -1246,6 +1246,34 @@ def test_calls_the_pass_cannot_bind_are_left(tmp_path, line, reason):
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    ("line", "missing"),
+    [(6, "scale"), (7, "precision"), (8, "scale"), (9, "scale")],
+    ids=["precision-only", "scale-only", "positional", "scale-none"],
+)
+def test_a_decimal_with_one_digit_count_is_left(tmp_path, line, missing):
+    path = _case(tmp_path, "decimal_digits.py")
+    before = path.read_text().splitlines()[line - 1]
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    (report,) = _lines_at(result, line)
+    assert "OLD_FIELD_FUNCTION Left unchanged" in report
+    assert f"this call has no `{missing}`. Add `{missing}=`" in report
+    assert before in path.read_text().splitlines()
+
+
+def test_a_decimal_with_both_digit_counts_or_neither_is_rewritten(tmp_path):
+    path = _case(tmp_path, "decimal_digits.py")
+
+    _upgrade(path)
+
+    text = path.read_text()
+    assert "    total: decimal.Decimal = field(precision=19, scale=0)\n" in text
+    assert "    rate: decimal.Decimal\n" in text
+
+
 def test_a_module_alias_of_protean_fields_is_rewritten(tmp_path):
     path = _case(tmp_path, "call_edges.py")
 

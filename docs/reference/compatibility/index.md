@@ -353,8 +353,10 @@ A `Decimal` field that stays `Decimal` is compared on its `precision` and
 
 An IR built before Protean 0.19 can hold a `Decimal` field with only `precision`
 or only `scale`. When the newer IR adds the missing one, the check reports a
-breaking `field_type_changed`. When the older IR has only `precision` and the
-newer one has neither, the check reports a safe `field_precision_widened`.
+breaking `field_type_changed`. When the newer IR has neither, the result depends on
+the older one. An older IR with only `precision` gets a safe
+`field_precision_widened`, and one with only `scale` gets a breaking
+`field_type_changed`.
 
 Widening is safe because every old value still fits, both in a JSON payload and
 in a wider `NUMERIC(p, s)` column. The same rules apply to a field renamed with

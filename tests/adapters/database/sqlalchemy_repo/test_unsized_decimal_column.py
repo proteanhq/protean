@@ -27,7 +27,15 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Decimal, HasMany, Identifier, Reference, String, field
+from protean.fields import (
+    Custom,
+    Decimal,
+    HasMany,
+    Identifier,
+    Reference,
+    String,
+    field,
+)
 from protean.fields import ValueObject as ValueObjectField
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
 
@@ -94,6 +102,35 @@ class Rate(Aggregate):
 
 class Quote(Aggregate):
     rate = Reference(Rate)
+
+
+class RenamedLinkQuote(Aggregate):
+    rate = Reference(Rate, referenced_as="value")
+
+
+class SizedPair(Aggregate):
+    price = Custom(decimal.Decimal | None, precision=19, scale=4)
+
+
+class SeveralTypes(Aggregate):
+    price = Custom(decimal.Decimal | int)
+
+
+class Weight:
+    def __init__(self, grams):
+        self.grams = grams
+
+
+def dump_weight(weight: Weight) -> decimal.Decimal:
+    return decimal.Decimal(weight.grams)
+
+
+class Parcel(Aggregate):
+    weight: Weight = field(converter=Weight, serializer=dump_weight)
+
+
+class TypedParcelModel(DatabaseModel, part_of=Parcel):
+    weight = Column(Numeric(12, 3))
 
 
 class Basket(Aggregate):
@@ -164,6 +201,7 @@ class TestRefusal:
             (PriceList, (), "price"),
             (Invoice, (), "total_amount"),
             (Shipment, (), "item_amount"),
+            (Rate, (), "value"),
         ],
         ids=[
             "aggregate",
@@ -173,6 +211,7 @@ class TestRefusal:
             "projection",
             "value-object",
             "value-object-from-entity",
+            "identifier",
         ],
     )
     def test_a_stored_decimal_with_neither_raises(
@@ -197,14 +236,18 @@ class TestRefusal:
         assert str(exc.value) == (
             "Field 'price' on 'Product' is a Decimal with no precision and scale. "
             f"{database} would round its value to a whole number. Declare both on "
-            "the field 'price' (e.g. precision=19, scale=4)."
+            "the field 'price' of 'Product' (e.g. precision=19, scale=4)."
         )
 
     @on(ROUNDING)
     @pytest.mark.parametrize(
         ("element", "others", "source"),
-        [(Invoice, (), "amount"), (Quote, (Rate,), "value")],
-        ids=["value-object", "link"],
+        [
+            (Invoice, (), "'amount' of 'Money'"),
+            (Quote, (Rate,), "'value' of 'Rate'"),
+            (RenamedLinkQuote, (Rate,), "'value' of 'Rate'"),
+        ],
+        ids=["value-object", "link", "link-with-the-name-of-its-target"],
     )
     def test_the_message_names_the_field_that_gives_the_type(
         self, dialect, element, others, source
@@ -212,7 +255,37 @@ class TestRefusal:
         with pytest.raises(IncorrectUsageError) as exc:
             column_types(dialect, element, *others)
 
-        assert f"Declare both on the field '{source}'" in str(exc.value)
+        message = str(exc.value)
+        assert f"which takes its type from the field {source}, is a Decimal" in message
+        assert f"Declare both on the field {source}" in message
+
+    @on(ROUNDING)
+    def test_a_generated_value_object_is_written_by_hand(self, dialect):
+        with pytest.raises(IncorrectUsageError) as exc:
+            column_types(dialect, Shipment)
+
+        message = str(exc.value)
+        assert (
+            "value_object_from_entity() built 'WholeAmountValueObject' and copies "
+            "neither number. Write that value object by hand" in message
+        )
+
+    @on(ROUNDING)
+    @pytest.mark.parametrize(
+        ("element", "reason"),
+        [(SeveralTypes, "holds several types"), (Parcel, "has a serializer")],
+        ids=["several-types", "serializer"],
+    )
+    def test_a_field_that_takes_neither_number_needs_a_custom_model(
+        self, dialect, element, reason
+    ):
+        with pytest.raises(IncorrectUsageError) as exc:
+            column_types(dialect, element)
+
+        message = str(exc.value)
+        assert reason in message
+        assert "Declare the column's type in a custom database model." in message
+        assert "Declare both" not in message
 
     @on(ROUNDING)
     def test_a_model_that_only_renames_the_column_raises(self, dialect):
@@ -237,6 +310,10 @@ class TestAcceptedDeclarations:
         assert column_types(dialect, WholeAmount)["amount"] == "NUMERIC(19, 0)"
 
     @on(list(PROVIDERS))
+    def test_a_type_that_accepts_none_keeps_both_numbers(self, dialect):
+        assert column_types(dialect, SizedPair)["price"] == "NUMERIC(19, 4)"
+
+    @on(list(PROVIDERS))
     def test_collection_items_and_messages_need_neither(self, dialect):
         types = column_types(dialect, Basket, SetPrice, PriceSet)
 
@@ -247,3 +324,9 @@ class TestAcceptedDeclarations:
         types = column_types(dialect, Product, model=TypedProductModel)
 
         assert types["price"] == "NUMERIC(30, 10)"
+
+    @on(ROUNDING)
+    def test_a_model_that_types_a_serialized_decimal_builds(self, dialect):
+        types = column_types(dialect, Parcel, model=TypedParcelModel)
+
+        assert types["weight"] == "NUMERIC(12, 3)"

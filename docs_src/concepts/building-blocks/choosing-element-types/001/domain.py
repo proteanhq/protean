@@ -33,7 +33,7 @@ class OrderItem(Entity, part_of=Order):
 
 # --8<-- [start:money]
 class Money(ValueObject):
-    amount = Decimal(required=True, min_value=0)
+    amount = Decimal(required=True, precision=19, scale=4, min_value=0)
     currency: String(max_length=3, required=True)
 
     def add(self, other):

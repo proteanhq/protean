@@ -300,7 +300,9 @@ parsed value with each choice and holds the choice that is equal:
 ```python
 # fragment
 class Ticket(Aggregate):
-    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+    price: Decimal = field(
+        precision=19, scale=4, choices=[Decimal("1.50"), Decimal("2.00")]
+    )
 ```
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and

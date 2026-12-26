@@ -217,7 +217,7 @@
   "mariadb/index_widths/UnsizedDecimalKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. MariaDB would round its value to a whole number. Declare both on the field 'amount' (e.g. precision=19, scale=4)."
+      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. MariaDB would round its value to a whole number. Declare both on the field 'amount' of 'UnsizedDecimalKey' (e.g. precision=19, scale=4)."
     },
     "rendered": [
       "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
@@ -690,7 +690,7 @@
   "mssql/index_widths/UnsizedDecimalKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. SQL Server would round its value to a whole number. Declare both on the field 'amount' (e.g. precision=19, scale=4)."
+      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. SQL Server would round its value to a whole number. Declare both on the field 'amount' of 'UnsizedDecimalKey' (e.g. precision=19, scale=4)."
     },
     "rendered": [
       "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
@@ -1167,7 +1167,7 @@
   "mysql/index_widths/UnsizedDecimalKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. MySQL would round its value to a whole number. Declare both on the field 'amount' (e.g. precision=19, scale=4)."
+      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. MySQL would round its value to a whole number. Declare both on the field 'amount' of 'UnsizedDecimalKey' (e.g. precision=19, scale=4)."
     },
     "rendered": [
       "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
