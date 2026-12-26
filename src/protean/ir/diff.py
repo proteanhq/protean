@@ -113,6 +113,41 @@ class _VersionRules:
             read["max_length"] = length
         return read
 
+    def left_cluster(self, left: dict[str, Any]) -> dict[str, Any]:
+        """Return the cluster *left* with its fact event's copy of the identifier read as an identifier.
+
+        The copy never holds ``None``. A copy of the ``id`` Protean adds has the
+        type that ``identity_type`` gives. A *left* that is not older than the
+        right IR comes back as it is.
+        """
+        if self.left_records_stored_form or not self.right_records_stored_form:
+            return left
+        fields = left.get("aggregate", {}).get("fields", {})
+        name = next((n for n, f in fields.items() if f.get("identifier")), None)
+        if name is None:
+            return left
+        added = bool(fields[name].get("auto_generated"))
+        events = {
+            fqn: self._read_fact_event(event, name, added)
+            if event.get("is_fact_event")
+            else event
+            for fqn, event in left.get("events", {}).items()
+        }
+        return {**left, "events": events}
+
+    def _read_fact_event(
+        self, event: dict[str, Any], identifier: str, added: bool
+    ) -> dict[str, Any]:
+        fields = event.get("fields", {})
+        if identifier not in fields:
+            return event
+        # The older IR gives the copy no ``identifier`` flag. Without one, the
+        # copy reads as an optional field.
+        copied = {**fields[identifier], "required": True}
+        if added and copied.get("type") == "String":
+            copied["type"] = IDENTITY_IR_TYPES.get(self.identity_type, "String")
+        return {**event, "fields": {**fields, identifier: copied}}
+
     def _stored_form_type(self, field: dict[str, Any]) -> Any:
         recorded = field.get("type")
         # The flag that marks a type whose value follows ``identity_type``.
@@ -124,10 +159,14 @@ class _VersionRules:
         return _STORED_FORM_TYPES.get(recorded or "", recorded)
 
     def _held_generated_uuid_text(self, field: dict[str, Any]) -> bool:
-        """Return whether *field* is an ``Auto`` identifier with no length on a domain of UUID text."""
+        """Return whether *field* is an ``Auto`` identifier with no length on a domain of UUID text.
+
+        An ``increment`` identifier held an integer, so it is none.
+        """
         return (
             field.get("type") == "Auto"
             and bool(field.get("identifier"))
+            and not field.get("increment")
             and "max_length" not in field
             and self.identity_type == "string"
             and self.identity_strategy == "uuid"
@@ -2172,7 +2211,8 @@ def _classify_clusters(
     changed = clusters_diff.get("changed", {})
     for fqn in sorted(comparison.left_clusters.keys() & comparison.right_clusters):
         delta = changed.get(fqn, {})
-        left, right = comparison.left_clusters[fqn], comparison.right_clusters[fqn]
+        left = comparison.rules.left_cluster(comparison.left_clusters[fqn])
+        right = comparison.right_clusters[fqn]
         # An event-sourced aggregate saves events, so no stored name applies.
         saved = not (_is_event_sourced(left) or _is_event_sourced(right))
         _classify_element(

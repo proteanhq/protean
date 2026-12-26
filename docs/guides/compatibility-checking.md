@@ -374,8 +374,8 @@ A baseline from before IR schema v0.5.0 holds no stored names, so the command
 cannot report a changed column against it. The command compares no validators
 against it either. On an aggregate, an entity, a value object or an event, a
 length, bound, `pattern`, `choices` or `unique` that the old baseline does not
-record counts as a stricter check. An example is the `max_length` of 36 on a
-generated identifier. Regenerate the baseline before you rename a field or change
+record counts as a stricter check. An example is the `max_length` of 36 on an
+`Identifier(identifier=True)` field. Regenerate the baseline before you rename a field or change
 a field check. The reference lists
 [what the command compares with an older IR](../reference/compatibility/index.md#comparing-with-an-older-ir).
 

@@ -16,7 +16,7 @@ import jsonschema
 import pytest
 from typer.testing import CliRunner
 
-from protean import Aggregate, Domain, Event, Index
+from protean import Aggregate, Domain, Entity, Event, Index, Projection
 from protean.cli import app
 from protean.cli.ir import EXIT_DIFF_NON_BREAKING
 from protean.fields import Auto, String, auto
@@ -67,8 +67,40 @@ class Shipment(Aggregate):
     shipment_id = Auto(identifier=True, identity_type="integer")
 
 
+class Sensor(Aggregate):
+    trace: uuid.UUID = auto()
+
+
 class Invoice(Aggregate, indexes=[Index("reference")]):
     reference = Auto()
+
+
+class Receipt(Aggregate, indexes=[Index("receipt_id")]):
+    receipt_id = Auto(identifier=True)
+
+
+class Address(Entity, part_of=Customer):
+    city = String()
+
+
+class CustomerCounted(Event, part_of=Customer):
+    number: int = auto()
+
+
+class CustomerView(Projection):
+    name = String()
+
+
+class CustomerCount(Projection):
+    count_id: int = auto(identifier=True)
+
+
+class Member(Aggregate, fact_events=True):
+    name = String()
+
+
+class Badge(Aggregate, fact_events=True):
+    id = Auto(identifier=True)
 
 
 class CustomerJoined(Event, part_of=Customer, published=True):
@@ -118,7 +150,7 @@ def _proto_lines(ir: dict, cls: type) -> dict[str, str]:
     name = cls.__name__
     with tempfile.TemporaryDirectory() as output_dir:
         write_schemas(ir, output_dir, fmt="protobuf")
-        path = Path(output_dir, "schemas", name, "aggregates", f"{name}.v1.proto")
+        (path,) = Path(output_dir).rglob(f"{name}.v1.proto")
         lines = path.read_text(encoding="utf-8").splitlines()
     declared = [line.strip().split(" = ")[0] for line in lines if line.endswith(";")]
     return {
@@ -137,6 +169,7 @@ def _proto_lines(ir: dict, cls: type) -> dict[str, str]:
         ("integer", Account, {"account_id": "Integer", "seq": "Integer"}),
         ("string", Ticket, {"ticket_id": "String", "tracking": "String"}),
         ("uuid", Device, {"device_id": "UUID", "label": "String"}),
+        ("uuid", Sensor, {"id": "UUID", "trace": "UUID"}),
         ("integer", Parcel, {"parcel_id": "String", "tracking_id": "String"}),
         ("string", Shipment, {"shipment_id": "String"}),
     ],
@@ -182,6 +215,76 @@ class TestGeneratedSchemas:
         proto = _proto_lines(ir, Account)
         assert proto["account_id"] == "int64"
         assert proto["seq"] == "optional int64"
+
+    @pytest.mark.parametrize(
+        ("cls", "name", "json_type", "avro_type", "proto_type"),
+        [
+            (Address, "id", {"type": "integer"}, "long", "int64"),
+            (CustomerView, "id", {"type": "integer"}, "long", "int64"),
+            (CustomerCount, "count_id", {"type": "integer"}, "long", "int64"),
+            (
+                CustomerCounted,
+                "number",
+                {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+                ["null", "long"],
+                "optional int64",
+            ),
+        ],
+    )
+    def test_an_element_other_than_an_aggregate_has_an_integer(
+        self, cls, name, json_type, avro_type, proto_type
+    ):
+        ir = _ir(
+            "integer", Customer, Address, CustomerCounted, CustomerView, CustomerCount
+        )
+
+        assert _json_types(ir, cls)[name] == json_type
+        assert _avro_types(ir, cls)[name] == avro_type
+        assert _proto_lines(ir, cls)[name] == proto_type
+        jsonschema.validate(ir, load_schema())
+
+    def test_a_uuid_auto_field_that_is_no_identifier(self):
+        ir = _ir("uuid", Sensor)
+
+        assert _json_types(ir, Sensor)["trace"] == {
+            "anyOf": [{"format": "uuid", "type": "string"}, {"type": "null"}]
+        }
+        assert _avro_types(ir, Sensor)["trace"] == [
+            "null",
+            {"logicalType": "uuid", "type": "string"},
+        ]
+        assert _proto_lines(ir, Sensor)["trace"] == "optional string"
+
+    @pytest.mark.parametrize(
+        ("identity_type", "json_type", "avro_type", "proto_type"),
+        [
+            ("integer", {"type": "integer"}, "long", "optional int64"),
+            ("string", {"type": "string"}, "string", "optional string"),
+            (
+                "uuid",
+                {"format": "uuid", "type": "string"},
+                {"logicalType": "uuid", "type": "string"},
+                "optional string",
+            ),
+        ],
+    )
+    def test_a_fact_event_types_its_copy_of_the_added_id(
+        self, identity_type, json_type, avro_type, proto_type
+    ):
+        with _domain(identity_type, Member) as domain:
+            ir = domain.to_ir()
+            with domain.domain_context():
+                member = Member(name="a")
+                fact = Member._fact_event_cls(id=member.id, name=member.name)
+                payload = fact.payload
+        fact_cls = type(fact)
+
+        assert _json_types(ir, fact_cls)["id"] == {
+            "anyOf": [json_type, {"type": "null"}]
+        }
+        assert _avro_types(ir, fact_cls)["id"] == ["null", avro_type]
+        assert _proto_lines(ir, fact_cls)["id"] == proto_type
+        jsonschema.validate(payload, generate_schemas(ir)[fqn(fact_cls)])
 
     @pytest.mark.parametrize("cls", [Customer, Account])
     def test_the_json_schema_accepts_the_payload(self, cls):
@@ -298,6 +401,7 @@ ADDED_ID = {
 }
 AUTO_IDENTIFIER = {"identifier": True, "kind": "auto", "type": "Auto"}
 AUTO_FIELD = {"kind": "auto", "type": "Auto"}
+INCREMENT_IDENTIFIER = {**AUTO_IDENTIFIER, "increment": True}
 
 
 def _as_0_18(ir: dict, cls: type, entries: dict[str, dict]) -> dict:
@@ -310,6 +414,12 @@ def _as_0_18(ir: dict, cls: type, entries: dict[str, dict]) -> dict:
     for entry in fields.values():
         entry.pop("nullable", None)
     return older
+
+
+def _fact_event_fields(ir: dict, cls: type) -> dict[str, Any]:
+    (event,) = ir["clusters"][fqn(cls)]["events"].values()
+    assert event["is_fact_event"] is True
+    return event["fields"]
 
 
 def _changes(left: dict, right: dict) -> list[tuple[str, str | None]]:
@@ -385,6 +495,68 @@ class TestDiffWithAnOlderIR:
 
         assert _changes(left, right) == [("field_check_tightened", "parcel_id")]
 
+    @pytest.mark.parametrize(
+        ("older", "expected"),
+        [
+            (INCREMENT_IDENTIFIER, "field_check_tightened"),
+            ({**AUTO_IDENTIFIER, "max_length": 20}, "field_check_loosened"),
+        ],
+    )
+    def test_an_identifier_that_held_no_36_characters_reports_the_length(
+        self, older, expected
+    ):
+        right = _ir("string", Parcel)
+        left = _as_0_18(right, Parcel, {"parcel_id": older, "tracking_id": AUTO_FIELD})
+
+        assert _changes(left, right) == [(expected, "parcel_id")]
+
+    @pytest.mark.parametrize("identity_type", ["string", "integer", "uuid"])
+    def test_the_unchanged_copy_in_a_fact_event_reports_nothing(self, identity_type):
+        right = _ir(identity_type, Member)
+        left = _as_0_18(right, Member, {"id": ADDED_ID})
+        _fact_event_fields(left, Member)["id"]["type"] = "String"
+
+        assert _changes(left, right) == []
+
+    def test_the_unchanged_copy_of_a_declared_identifier_reports_nothing(self):
+        right = _ir("integer", Badge)
+        left = _as_0_18(right, Badge, {"id": AUTO_IDENTIFIER})
+
+        assert _changes(left, right) == []
+
+    def test_a_fact_event_field_that_is_no_identifier_still_reports_none(self):
+        right = _ir("string", Member)
+        left = _as_0_18(right, Member, {"id": ADDED_ID})
+        del _fact_event_fields(right, Member)["name"]["nullable"]
+
+        assert _changes(left, right) == [("field_made_non_nullable", "name")]
+
+    def test_a_changed_identity_type_is_breaking_on_the_fact_event(self):
+        left = _as_0_18(_ir("string", Member), Member, {"id": ADDED_ID})
+        right = _ir("integer", Member)
+
+        assert _changes(left, right) == [("field_type_changed", "id")] * 2
+
+    def test_a_declared_id_that_becomes_an_integer_is_breaking_on_the_fact_event(self):
+        right = _ir("integer", Badge)
+        left = _as_0_18(right, Badge, {"id": AUTO_IDENTIFIER})
+        _fact_event_fields(right, Badge)["id"]["type"] = "Integer"
+
+        assert _changes(left, right) == [("field_type_changed", "id")]
+
+    def test_two_current_irs_compare_the_fact_event_as_recorded(self):
+        right = _ir("integer", Member)
+        left = copy.deepcopy(right)
+        _fact_event_fields(left, Member)["id"]["type"] = "String"
+
+        assert _changes(left, right) == [("field_type_changed", "id")]
+
+    def test_an_older_ir_on_the_right_compares_the_recorded_type(self):
+        left = _ir("string", Customer)
+        right = _as_0_18(left, Customer, {"id": ADDED_ID})
+
+        assert ("field_type_changed", "id") in _changes(left, right)
+
     def test_a_length_of_36_on_a_field_that_is_no_identifier_is_breaking(self):
         right = _ir("string", Parcel)
         left = _as_0_18(
@@ -438,14 +610,18 @@ class TestDiffWithAnOlderIR:
             app, ["ir", "diff", "--left", str(paths[0]), "--right", str(paths[1])]
         )
 
-        assert "field_type_changed" not in result.output
-        assert "field_check_tightened" not in result.output
         # The diff still lists the changed keys, and rates none as breaking.
         assert result.exit_code == EXIT_DIFF_NON_BREAKING, result.output
 
 
-def test_an_indexed_auto_field_is_no_unbounded_string():
-    ir = _ir("string", Invoice)
+@pytest.mark.parametrize(
+    ("identity_type", "cls", "name"),
+    [("string", Invoice, "reference"), ("uuid", Receipt, "receipt_id")],
+)
+def test_an_indexed_auto_field_is_no_unbounded_string(identity_type, cls, name):
+    ir = _ir(identity_type, cls)
 
-    assert _fields(ir, Invoice)["reference"]["type"] == "String"
+    field = _fields(ir, cls)[name]
+    assert field["type"] == "String"
+    assert "max_length" not in field
     assert "UNBOUNDED_INDEXED_STRING" not in {d["code"] for d in ir["diagnostics"]}

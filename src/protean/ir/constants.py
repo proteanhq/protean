@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-#: The IR type of the ``id`` Protean adds, by the domain's ``identity_type``.
+#: The IR type of an identity value, by the domain's ``identity_type``.
 IDENTITY_IR_TYPES: Mapping[str, str] = MappingProxyType(
     {"string": "String", "integer": "Integer", "uuid": "UUID"}
 )

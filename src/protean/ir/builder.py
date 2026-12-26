@@ -20,6 +20,7 @@ from datetime import datetime
 from enum import Enum
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, cast
+from uuid import UUID
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
@@ -1775,12 +1776,14 @@ class IRBuilder:
         """
         # ``__init_subclass__`` injects an auto-generated identifier with
         # ``field_kind="standard"``. The IR gives it the kind ``auto``, as it
-        # gives an authored ``Auto()`` field. The annotation of the injected
-        # identifier allows each identity type, so the domain's setting names it.
+        # gives an authored ``Auto()`` field.
         if field._auto_generated and field.identifier:
-            identity_type = self._domain.config["identity_type"]
-            return {"kind": "auto", "type": IDENTITY_IR_TYPES[identity_type]}
+            return {"kind": "auto", "type": self._identity_ir_type()}
         stored = field._stored_type
+        # A fact event, or a value object built from an entity, copies the
+        # annotation of the injected identifier without its flags.
+        if self._is_added_id_annotation(stored):
+            return {"kind": "standard", "type": self._identity_ir_type()}
         # The class of a field with a serializer is no IR type, so the entry
         # names the type the serializer returns.
         origin = self._collection_origin(stored)
@@ -1790,6 +1793,19 @@ class IRBuilder:
             "kind": "auto" if field.field_kind == "auto" else "standard",
             "type": ir_mapping.value_type_name(self._unwrap_type(stored)),
         }
+
+    def _identity_ir_type(self) -> str:
+        """Return the IR type that the domain's ``identity_type`` gives."""
+        return IDENTITY_IR_TYPES[self._domain.config["identity_type"]]
+
+    @staticmethod
+    def _is_added_id_annotation(python_type: Any) -> bool:
+        """Return whether ``python_type`` is the annotation of the ``id`` Protean adds, with or without ``None``."""
+        # The union names every identity type, so only the domain's setting
+        # says which one a value has. An authored field cannot have this union,
+        # because Protean refuses it at class creation.
+        members = set(typing.get_args(python_type)) - {type(None)}
+        return members == {str, int, UUID}
 
     @staticmethod
     def _add_nullable(field: Any, entry: dict[str, Any]) -> None:

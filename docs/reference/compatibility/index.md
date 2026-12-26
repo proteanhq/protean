@@ -307,6 +307,9 @@ applies these rules:
   whose domain has the `identity_strategy` `uuid` and the `identity_type`
   `string`. The older IR does not record an `identity_strategy` or
   `identity_type` that the field sets itself.
+- A fact event's copy of the aggregate's identifier never accepts `None`. When it
+  copies the `id` that Protean adds, it compares as the type that the domain's
+  `identity_type` gives.
 - A field accepts `None` in the older IR when it is optional and has no default.
   An identifier, a `HasMany` field and a `Reference` field never do. The check
   compares the result with the newer IR.
@@ -331,6 +334,11 @@ applies these rules:
   [refuses an empty value](../migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
+- An older IR records the `id` of a value object built with
+  `value_object_from_entity()` as a `String` on every domain. In a domain whose
+  `identity_type` is `integer` or `uuid`, the newer IR records the `id` as an
+  `Integer` or a `UUID` when the entity has an `id` that Protean adds. So the
+  unchanged value object reports a breaking `field_type_changed`.
 - An older IR records a field annotated with an `Enum` of `int` values as a
   `String`, and the newer IR records it as an `Integer`. So the unchanged field
   reports a breaking `field_type_changed` and no `field_check_tightened`.
@@ -342,8 +350,11 @@ applies these rules:
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 
-When the right IR is older than v0.5.0, the check compares no stored names,
-no table names, no `None` changes and no validators.
+When only the right IR is older than v0.5.0, the check compares no stored names,
+no table names, no `None` changes and no validators. It compares each type as
+recorded, so an unchanged field that the older IR records as `Auto`, `Text`,
+`Status` or `Identifier` reports a breaking `field_type_changed`. Pass the older
+IR as the left one.
 
 ### Decimal precision and scale
 

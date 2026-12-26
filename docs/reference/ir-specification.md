@@ -443,7 +443,7 @@ rules govern field representation:
 | `kind` | Source | Description |
 |--------|--------|-------------|
 | `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List` and `Dict` over plain values, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type. A field leaves `type` out when its [shared type](#shared-types) supplies it |
-| `"auto"` | `Auto`, `auto()`, or the `id` that Protean adds | Generated value. `type` names the type of that value: `String`, `Integer` or `UUID` (`Auto` before v0.5.0). A fact event's copy of the field has the kind `standard`. A field leaves `type` out when its [shared type](#shared-types) supplies it |
+| `"auto"` | `Auto`, `auto()`, or the `id` that Protean adds | Generated value. `type` names the type of that value: `String`, `Integer` or `UUID` (`Auto` before v0.5.0). A fact event's copy of the field has the kind `standard` and the same `type`. A field leaves `type` out when its [shared type](#shared-types) supplies it |
 | `"value_object"` | `ValueObject(SomeVO)`, or a `SomeVO` annotation | Embedded value object |
 | `"value_object_list"` | `List(content_type=ValueObject(SomeVO))`, or a `list[SomeVO]` annotation. The framework-internal `ValueObjectList` gives the same kind | List of embedded value objects |
 | `"value_object_set"` | A `set[SomeVO]` annotation | Set of embedded value objects |
@@ -560,10 +560,9 @@ Data fields use these type names: `String`, `Integer`, `Float`, `Decimal`,
 `Boolean`, `Date`, `DateTime`, `Time`, `Duration`, `UUID`, `Bytes`, `List`,
 `Set` and `Dict`. An `auto()` field has the type of its annotation: `int` gives
 `Integer`, `str` gives `String` and `uuid.UUID` gives `UUID`. The `id` that
-Protean adds to an aggregate or an entity has the type of the domain's
-`identity_type`: `Integer` for `integer`, `String` for `string` and `UUID` for
-`uuid`. A fact event's copy of that `id` has the type `String` on every domain,
-also when the value is an integer. An `Auto()` field has the type `String` on
+Protean adds to an aggregate, an entity or a projection has the type of the
+domain's `identity_type`: `Integer` for `integer`, `String` for `string` and
+`UUID` for `uuid`. A fact event's copy of that `id` has the same type. An `Auto()` field has the type `String` on
 every domain. A `Text`, `Identifier` or `Status` field has the type of the value
 it holds, such as `String`. An `Enum` field has the type of its values, so an
 enum with integer values gives `Integer`. `Decimal` was added in v0.3.0. Earlier versions recorded a `Decimal`

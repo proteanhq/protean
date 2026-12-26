@@ -14,7 +14,11 @@ from protean import (
     Query,
     ValueObject,
 )
-from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    ValidationError,
+)
 from protean.fields import Auto, String, auto, field
 from protean.utils.reflection import fields
 
@@ -311,3 +315,30 @@ def test_auto_validates_a_caller_value_against_its_annotation(test_domain):
         Customer(key=7)
 
     assert "key" in exc.value.messages
+
+
+@pytest.mark.parametrize("annotation", [bool, float, list[str]])
+def test_init_refuses_an_abstract_auto_field_of_no_identity_type(
+    test_domain, annotation
+):
+    class Base(Aggregate):
+        key: annotation = auto()
+
+    test_domain.register(Base, abstract=True)
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    message = str(exc.value)
+    assert "`Base.key` uses `auto()`" in message
+    assert "Use `str`, `int` or `UUID`" in message
+
+
+@pytest.mark.parametrize("annotation", [str, int, uuid.UUID])
+def test_an_abstract_auto_field_may_have_any_identity_type(test_domain, annotation):
+    class Base(Aggregate):
+        key: annotation = auto()
+
+    test_domain.register(Base, abstract=True)
+    test_domain.init(traverse=False)
+
+    assert fields(Base)["key"]._python_type is annotation
