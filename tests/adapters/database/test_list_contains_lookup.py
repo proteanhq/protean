@@ -295,15 +295,13 @@ class TestEveryEntryPointRefusesAScalar:
         with pytest.raises(IncorrectUsageError, match="`labels` takes a list"):
             repo.query.filter(Q(labels__contains="a"))
 
-    def test_message_suggests_the_fixes(self, repo):
-        with pytest.raises(
-            IncorrectUsageError, match=r"Pass `\['a'\]`, or use `tags__any`"
-        ):
+    def test_message_shows_the_list_to_pass(self, repo):
+        with pytest.raises(IncorrectUsageError, match=r"Pass `\['a'\]`\.$"):
             repo.query.filter(tags__contains="a")
 
     @pytest.mark.parametrize("value", [None, {"a"}])
     def test_message_asks_for_a_list_when_the_value_is_no_item(self, repo, value):
-        with pytest.raises(IncorrectUsageError, match="Pass a list, or use"):
+        with pytest.raises(IncorrectUsageError, match=r"Pass a list\.$"):
             repo.query.filter(tags__contains=value)
 
 

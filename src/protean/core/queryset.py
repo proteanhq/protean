@@ -113,13 +113,13 @@ def _check_whole_collection(
         return
     if value is None or isinstance(value, F):
         return
-    hint = f"To match one item, use `{name}__any`."
+    hint = f"To match one item, use `{name}__contains` with a one-item list."
     if holds_json_items(field_obj):
         hint = "No lookup matches one item, because its serializer returns a dict or a list."
     elif is_free_form_list(field_obj):
         hint = (
             f"To match one item, declare the item type, such as `list[str]`, and "
-            f"use `{name}__any`."
+            f"use `{name}__contains` with a one-item list."
         )
     if lookup_name == "exact":
         if not is_whole_collection(field_obj, value):
@@ -158,8 +158,7 @@ def _check_contains_value(field_obj: Any, name: str, value: Any) -> None:
     if not isinstance(value, (list, tuple)):
         raise IncorrectUsageError(
             f"`contains` on `{name}` takes a list and matches records whose "
-            f"`{name}` holds every item. Pass {_list_hint(value)}, or use "
-            f"`{name}__any`."
+            f"`{name}` holds every item. Pass {_list_hint(value)}."
         )
     if not value:
         # Elasticsearch cannot tell an empty list from a missing one, so an
