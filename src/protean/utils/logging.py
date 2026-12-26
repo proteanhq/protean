@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
-from typing import Any, cast, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 import structlog
 
@@ -31,6 +31,9 @@ from protean.integrations.logging import (
     protean_correlation_processor,
 )
 from protean.utils.globals import current_domain, g
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 
 def _detect_env() -> str:
@@ -706,17 +709,35 @@ def _read_access_log_counters() -> tuple[list[str], dict[str, int], str]:
     )
 
 
+# ``Domain.dispatch()`` runs a query handler without pushing a domain context.
+_dispatching_domain: ContextVar["Domain | None"] = ContextVar(
+    "protean_dispatching_domain", default=None
+)
+
+
+@contextmanager
+def _use_logging_config_of(domain: "Domain") -> Iterator[None]:
+    """Read ``[logging]`` from *domain* in the block when no domain context is active."""
+    token = _dispatching_domain.set(domain)
+    try:
+        yield
+    finally:
+        _dispatching_domain.reset(token)
+
+
 def get_logging_config_value[T](key: str, default: T) -> T:
     """Return a value from the ``[logging]`` config section of the current domain.
 
-    Returns ``default`` when no domain is bound to the current context or the key is
-    absent. Outside a domain context it returns before ``current_domain`` can emit
-    its warning. A ``[logging]`` value that is not a table also gives ``default``,
-    with no warning. Callers such as per-query instrumentation run on a hot path.
+    Outside a domain context, a query handler that ``Domain.dispatch()`` runs gets
+    the value of the dispatching domain. Any other caller there gets ``default``,
+    with no warning from ``current_domain``. An absent key, or a ``[logging]`` value
+    that is not a table, also gives ``default`` with no warning. Callers such as
+    per-query instrumentation run on a hot path.
     """
-    if not has_domain_context():
+    domain = current_domain if has_domain_context() else _dispatching_domain.get()
+    if domain is None:
         return default
-    section = current_domain.config.get("logging", {})
+    section = domain.config.get("logging", {})
     if not isinstance(section, dict):
         return default
     return cast(T, section.get(key, default))

@@ -13,6 +13,7 @@ from protean import (
     Aggregate,
     Command,
     CommandHandler,
+    Domain,
     Event,
     EventHandler,
     Projection,
@@ -22,11 +23,13 @@ from protean import (
     Subscriber,
 )
 from protean.core.projector import on
+from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.server import Engine
 from protean.utils.globals import current_domain
+from protean.utils.logging import _mark_serving, get_logging_config_value
 from protean.utils.mixins import handle, read
 
 
@@ -94,10 +97,18 @@ class GetOrder(Query, part_of=OrderSummary):
     order_id = Identifier(required=True)
 
 
+class AuditSummary(Query, part_of=OrderSummary):
+    order_id = Identifier(required=True)
+
+
 class OrderQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrder)
     def get(self, query: GetOrder) -> str:
         return query.order_id
+
+    @read(AuditSummary)
+    def audit(self, query: AuditSummary) -> None:
+        time.sleep(0.02)
 
 
 class CartSubscriber(Subscriber, stream="carts"):
@@ -121,6 +132,7 @@ ELEMENTS = (
     OrderSummary,
     OrderSummaryProjector,
     GetOrder,
+    AuditSummary,
     OrderQueryHandler,
     CartSubscriber,
     RejectingSubscriber,
@@ -216,6 +228,61 @@ class TestScript:
             ("protean.access", logging.WARNING, "access.handler_completed"),
             ("protean.perf", logging.WARNING, "slow_handler"),
         ]
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.filterwarnings("ignore:Working outside of domain context")
+class TestQueryOutsideADomainContext:
+    @pytest.fixture
+    def domain(self):
+        assert not has_domain_context()
+        domain = Domain(name="Orders")
+        domain.config["logging"]["access"]["scope"] = "server"
+        for element in ELEMENTS:
+            domain.register(element)
+        domain.init(traverse=False)
+        yield domain
+        domain.close()
+
+    def test_server_scope_logs_no_completed_query(self, domain, caplog):
+        assert domain.dispatch(GetOrder(order_id="order-1")) == "order-1"
+
+        assert _completed_handlers(caplog) == []
+
+    def test_always_logs_the_completed_query(self, domain, caplog):
+        domain.config["logging"]["access"]["scope"] = "always"
+
+        domain.dispatch(GetOrder(order_id="order-1"))
+
+        assert _completed_handlers(caplog) == ["OrderQueryHandler.get"]
+
+    def test_a_serving_process_logs_the_completed_query(self, domain, caplog):
+        with _mark_serving():
+            domain.dispatch(GetOrder(order_id="order-1"))
+
+        assert _completed_handlers(caplog) == ["OrderQueryHandler.get"]
+
+    def test_server_scope_keeps_the_slow_query(self, domain, caplog):
+        domain.config["logging"]["slow_handler_threshold_ms"] = 5
+
+        domain.dispatch(AuditSummary(order_id="order-1"))
+
+        lines = [
+            (r.name, r.levelno, r.getMessage())
+            for r in caplog.records
+            if r.name in ("protean.access", "protean.perf")
+        ]
+        assert lines == [
+            ("protean.access", logging.WARNING, "access.handler_completed"),
+            ("protean.perf", logging.WARNING, "slow_handler"),
+        ]
+
+    def test_the_config_is_not_read_after_the_dispatch(self, domain):
+        domain.config["logging"]["slow_handler_threshold_ms"] = 5
+
+        domain.dispatch(GetOrder(order_id="order-1"))
+
+        assert get_logging_config_value("slow_handler_threshold_ms", 500) == 500
 
 
 class TestEngine:
