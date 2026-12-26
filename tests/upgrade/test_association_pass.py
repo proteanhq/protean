@@ -1376,6 +1376,15 @@ class TestReferences:
 
         assert "cannot find the parent of `Item`" in result.left("buyer = ")
 
+    @pytest.mark.parametrize("name", ["Absent", "Unknown"])
+    def test_a_base_class_of_an_entity_with_no_known_parent_keeps_its_reference(
+        self, tmp_path, name
+    ):
+        result = _shop(tmp_path, "reference_orphan_base.py")
+
+        reason = result.left(f"{name.lower()}_buyer = ")
+        assert f"cannot find the parent of `{name}Item`" in reason
+
     def test_a_child_can_reference_another_aggregate(self, tmp_path):
         result = _shop(tmp_path, "pair_and_customer.py", items=ITEMS, link=BUYER)
 

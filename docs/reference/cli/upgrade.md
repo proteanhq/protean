@@ -555,7 +555,9 @@ such field raises when Protean builds it. A value object from
 - A `Reference` on a child entity names a parent that declares no field for the
   child.
 - A child entity takes a `Reference` to its parent from a base class.
-- A `Reference` is on an entity whose `part_of` the command cannot resolve.
+- An entity declares the `Reference` or takes it from a base class, and the command
+  cannot resolve the `part_of` of that entity. An entity with no `part_of` counts
+  too.
 - The class, or a project class above or below it, already has the name of the new
   field, or another `Reference` there takes the same name.
 - The name in `referenced_as` is the name of the `Reference` itself, is not a Python
