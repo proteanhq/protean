@@ -109,23 +109,41 @@ as the IR does.
 
 An exact decimal number, represented in Python by a `decimal.Decimal` instance.
 Prefer this over `Float` for money and other values where binary floating-point
-rounding is unacceptable. With `precision`/`scale` it is fixed-precision;
-without them it is arbitrary-precision where the backend supports it.
+rounding is unacceptable.
 
 ```python
 --8<-- "guides/domain-definition/fields/simple-fields/009/domain.py:decimal"
 ```
 
-On SQL providers the field maps to `NUMERIC(precision, scale)`. Values are
-string-encoded in JSON and event payloads, so they never round-trip through a
-binary float and never lose precision.
+Declare `precision` and `scale` together, or neither. A field that sets only one
+raises `IncorrectUsageError` at class creation, on every element and every
+database. The rule also covers an item of a list or a set and a value of a dict.
+Protean checks the combined declaration, so a
+[shared type](./defining-fields.md#shared-field-types) can set `precision` and
+the field can add `scale`.
+
+On SQL providers the field maps to `NUMERIC(precision, scale)`. A field that sets
+neither depends on the database:
+
+- **PostgreSQL**: The column is `NUMERIC`, which keeps every digit.
+- **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` when it
+  builds the table's model, because the database would round each value to a
+  whole number. A
+  [custom database model](../../guides/change-state/database-models.md) that
+  declares the column's type avoids the error.
+
+The field of a command or an event, and the items of a list, set or dict, need
+neither on any database.
+
+Values are string-encoded in JSON and event payloads, so they never round-trip
+through a binary float and never lose precision.
 
 **Optional Arguments**
 
 - **`precision`**: Total number of digits. Maps to `NUMERIC` precision and
-  Pydantic `max_digits`.
+  Pydantic `max_digits`. Needs `scale`.
 - **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC`
-  scale and Pydantic `decimal_places`.
+  scale and Pydantic `decimal_places`. Needs `precision`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 

@@ -177,8 +177,10 @@ class FieldSpec:
             bound itself fails.
         less_than: A value the field's value must be less than. The bound
             itself fails.
-        precision: The total number of digits of a ``Decimal``.
+        precision: The total number of digits of a ``Decimal``. It needs a
+            ``scale``.
         scale: The number of digits after the decimal point of a ``Decimal``.
+            It needs a ``precision``.
         content_type: The item type of a ``List``, or the value type of a ``Dict``.
         sanitize: For a string or text field, as on
             [`String`][protean.fields.simple.String].
@@ -1507,8 +1509,10 @@ def field(
         max_value: The highest value allowed.
         greater_than: A value the field's value must be greater than.
         less_than: A value the field's value must be less than.
-        precision: The total number of digits of a ``Decimal``.
+        precision: The total number of digits of a ``Decimal``. It needs a
+            ``scale``.
         scale: The number of digits after the decimal point of a ``Decimal``.
+            It needs a ``precision``.
         pattern: A regular expression, as a string, that the whole value must
             match. The check runs after ``sanitize``. A ``None`` value skips it,
             and an empty string is checked. A value that does not match raises
@@ -1589,9 +1593,9 @@ def field(
             ``less_than`` are both set, ``pattern`` is not a string, not a
             valid regular expression or opens with a global flag such as
             ``(?i)``, ``max_length`` or ``min_length`` is not an ``int`` of
-            zero or more, ``min_length`` is above ``max_length``, or
-            ``choices`` is not a non-empty list, is set on a ``list``,
-            ``set`` or ``dict`` field, a union, ``Any``, a ``Literal`` or a
+            zero or more, ``min_length`` is above ``max_length``, only one of
+            ``precision`` and ``scale`` is set, or ``choices`` is not a
+            non-empty list, is set on a ``list``, ``set`` or ``dict`` field, a union, ``Any``, a ``Literal`` or a
             ``NewType``, or holds a value of another type than the annotated
             type. ``transitions`` is set and the annotation is not
             an Enum class, alone or with ``| None``, the map is not a mapping
@@ -1988,6 +1992,30 @@ def _check_counts(owner: str, name: str, spec: FieldSpec) -> None:
         and _effective_min_length(spec)
     ):
         _check_implicit_floor(owner, name, spec)
+
+
+def _check_decimal_digits(owner: str, name: str, spec: FieldSpec) -> None:
+    """Raise when a ``Decimal`` field, or its item spec, sets only one of its digit counts.
+
+    A spec passed as ``content_type``, such as the item spec of a legacy
+    ``List``, is checked under the field's name.
+
+    Raises:
+        IncorrectUsageError: ``precision`` is set with no ``scale``, or
+            ``scale`` with no ``precision``.
+    """
+    if spec.python_type is decimal.Decimal and (spec.precision is None) != (
+        spec.scale is None
+    ):
+        declared, missing = (
+            ("precision", "scale") if spec.scale is None else ("scale", "precision")
+        )
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `{declared}` and no "
+            f"`{missing}`. Declare both, as in `precision=19, scale=4`, or neither."
+        )
+    if isinstance(spec.content_type, FieldSpec):
+        _check_decimal_digits(owner, name, spec.content_type)
 
 
 def _check_implicit_floor(owner: str, name: str, spec: FieldSpec) -> None:
@@ -3178,6 +3206,7 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     spec = _spec_from_declaration(owner, name, declaration, annotation)
     _check_transition_states(owner, name, spec)
     _check_counts(owner, name, spec)
+    _check_decimal_digits(owner, name, spec)
     _check_choice_types(owner, name, spec)
     _check_error_messages(owner, name, spec)
     _check_spec_default(cls, name, spec, annotation)
@@ -3671,6 +3700,7 @@ def _spec_from_shared_use(
     item_spec = _item_spec_from_shared_use(owner, name, use)
     if item_spec is not None:
         _check_counts(owner, name, item_spec)
+        _check_decimal_digits(owner, name, item_spec)
         _check_choice_types(owner, name, item_spec)
         _check_error_messages(owner, name, item_spec)
         spec._item_spec = item_spec
@@ -5167,7 +5197,9 @@ def resolve_fieldspecs(
             states, or a state in it that is not a member of the field's
             Enum, or, on a ``Status`` field, the value of a member. A
             ``max_length`` or ``min_length`` that is not an ``int`` of zero
-            or more, or a ``min_length`` above ``max_length``. In any field
+            or more, or a ``min_length`` above ``max_length``. A ``Decimal``
+            field or collection item that sets only one of ``precision`` and
+            ``scale``. In any field
             but a status field, ``choices`` on a type no value has exactly,
             such as a collection, a union or ``Any``, a choice whose type
             is not exactly the field's type, or a ``time`` choice with a
@@ -5233,6 +5265,7 @@ def resolve_fieldspecs(
     for name, spec in field_meta.items():
         _check_transition_states(cls.__name__, name, spec)
         _check_counts(cls.__name__, name, spec)
+        _check_decimal_digits(cls.__name__, name, spec)
         _check_choice_types(cls.__name__, name, spec)
         _check_error_messages(cls.__name__, name, spec)
     body_names = set(vars(cls))

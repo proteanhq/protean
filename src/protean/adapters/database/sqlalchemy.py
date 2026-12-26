@@ -793,6 +793,14 @@ _INCLUDE_INDEX_DIALECTS = frozenset({"postgresql", "mssql"})
 # off the dialect name has to accept both, so they are named once here.
 _MYSQL_DIALECTS = frozenset({"mysql", "mariadb"})
 
+# The databases that read a ``NUMERIC`` with no precision as one with scale 0,
+# by dialect name.
+_DECIMAL_ROUNDING_DATABASES = {
+    "mysql": "MySQL",
+    "mariadb": "MariaDB",
+    "mssql": "SQL Server",
+}
+
 # Protean pins the charset, because it stores 4-byte characters and a narrower
 # charset silently truncates or raises on them. The collation is
 # configurable through the ``collation`` config key, and must be one of this
@@ -2729,8 +2737,8 @@ def _column_type_kwargs(
     elif resolved_type is decimal.Decimal and isinstance(
         type_field := _column_type_field(field_obj), ResolvedField
     ):
-        # Without precision and scale, NUMERIC is arbitrary-precision
-        # (lossless) on backends that support it.
+        # Without precision and scale, PostgreSQL's NUMERIC holds every digit.
+        # ``_refuse_unsized_decimal`` covers the databases that would round.
         if type_field.precision is not None:
             type_kwargs["precision"] = type_field.precision
         if type_field.scale is not None:
@@ -2792,6 +2800,41 @@ def _refuse_mssql_unbounded_key(
         )
 
 
+def _refuse_unsized_decimal(
+    field_obj: typing.Any,
+    resolved_type: type[typing.Any] | None,
+    *,
+    attribute_name: str,
+    owner_name: str,
+    dialect_name: str,
+) -> None:
+    """Refuse a ``Decimal`` column with no ``precision`` and ``scale`` where the database rounds it.
+
+    Raises:
+        IncorrectUsageError: The database is MySQL, MariaDB or SQL Server, and
+            the field that gives the column its type lacks either number.
+    """
+    database = _DECIMAL_ROUNDING_DATABASES.get(dialect_name)
+    if database is None or resolved_type is not decimal.Decimal:
+        return
+    type_field = _column_type_field(field_obj)
+    if type_field.precision is not None and type_field.scale is not None:
+        return
+    # A link column and a value object column take their type from a field of
+    # another class, so the message names the field to change.
+    source = (
+        ""
+        if type_field.field_name == attribute_name
+        else f", which takes its type from the field '{type_field.field_name}',"
+    )
+    raise IncorrectUsageError(
+        f"Field '{attribute_name}' on '{owner_name}'{source} is a Decimal with no "
+        f"precision and scale. {database} would round its value to a whole "
+        f"number. Declare both on the field '{type_field.field_name}' "
+        f"(e.g. precision=19, scale=4)."
+    )
+
+
 def _derived_column_type(
     field_obj: typing.Any,
     col_args: dict[str, typing.Any],
@@ -2806,9 +2849,17 @@ def _derived_column_type(
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
-            column.
+            column, or would round a ``Decimal`` with no ``precision`` and
+            ``scale``.
     """
     resolved_type = _column_resolved_type(field_obj)
+    _refuse_unsized_decimal(
+        field_obj,
+        resolved_type,
+        attribute_name=attribute_name,
+        owner_name=entity_cls.__name__,
+        dialect_name=dialect_name,
+    )
 
     sa_type_cls, type_args = _dialect_column_type(
         _field_mapping_for(field_obj),
@@ -2892,8 +2943,9 @@ def _build_column(
     replace the ones the field would give.
 
     Raises:
-        IncorrectUsageError: The dialect cannot store the field as a key
-            column, and ``declared`` states no type.
+        IncorrectUsageError: ``declared`` states no type, and the dialect
+            cannot store the field as a key column, or would round a
+            ``Decimal`` with no ``precision`` and ``scale``.
     """
     col_args: dict[str, typing.Any] = {
         "primary_key": field_obj.identifier,

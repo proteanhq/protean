@@ -4,13 +4,13 @@ from decimal import Decimal
 
 from protean import ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import String, field
 
 
 class Money(ValueObject):
     """Value object representing monetary values."""
 
-    amount: Decimal
+    amount: Decimal = field(precision=19, scale=4)
     currency: str | None = String(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":

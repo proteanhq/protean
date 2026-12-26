@@ -705,7 +705,8 @@ Schema writes them as `exclusiveMinimum` and `exclusiveMaximum`, except on a
 ### `precision` and `scale`
 
 The total number of digits of a `Decimal` value, and the number of digits after
-the decimal point. They behave as they do on [`Decimal`](./simple-fields.md#decimal).
+the decimal point. Declare both or neither. They behave as they do on
+[`Decimal`](./simple-fields.md#decimal).
 
 ### `pattern`
 

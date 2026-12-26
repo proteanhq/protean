@@ -26,8 +26,8 @@ Protean classifies changes to persisted domain elements using these rules:
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
-| Raise or remove a `Decimal` field's `precision`, same `scale` | Safe (`field_precision_widened`) |
-| Lower or add a `Decimal` field's `precision`, or change its `scale` | **Breaking** (`field_type_changed`) |
+| Raise a `Decimal` field's `precision`, same `scale` | Safe (`field_precision_widened`) |
+| Lower a `Decimal` field's `precision`, change its `scale`, or add or remove both | **Breaking** (`field_type_changed`) |
 | Add a value type to a `List`, `Set` or `Dict` field | **Breaking** (`field_type_changed`) |
 | Change the value type of a `List`, `Set` or `Dict` field or a value-object collection | **Breaking** (`field_type_changed`) |
 | Remove a `List`, `Set` or `Dict` field's value type | **Breaking** (`field_type_changed`) |
@@ -346,10 +346,14 @@ A `Decimal` field that stays `Decimal` is compared on its `precision` and
 | From | To | Classification |
 |------|----|----------------|
 | `Decimal(precision=10, scale=2)` | `Decimal(precision=19, scale=2)` | Safe (`field_precision_widened`) |
-| `Decimal(precision=10, scale=2)` | `Decimal(scale=2)` | Safe (`field_precision_widened`) |
 | `Decimal(precision=19, scale=2)` | `Decimal(precision=10, scale=2)` | **Breaking** (`field_type_changed`) |
-| `Decimal(scale=2)` | `Decimal(precision=19, scale=2)` | **Breaking** (`field_type_changed`) |
 | `Decimal(precision=19, scale=2)` | `Decimal(precision=19, scale=4)` | **Breaking** (`field_type_changed`) |
+| `Decimal()` | `Decimal(precision=19, scale=2)` | **Breaking** (`field_type_changed`) |
+| `Decimal(precision=19, scale=2)` | `Decimal()` | **Breaking** (`field_type_changed`) |
+
+An IR built before Protean 0.19 can hold a `Decimal` field with only `precision`
+or only `scale`. When the newer IR adds the missing one, the check reports a
+breaking `field_type_changed`.
 
 Widening is safe because every old value still fits, both in a JSON payload and
 in a wider `NUMERIC(p, s)` column. The same rules apply to a field renamed with

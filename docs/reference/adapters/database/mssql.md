@@ -142,6 +142,19 @@ refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns. An `IMAGE` column
 stores and loads a `bytes` field, and an `exact` or `in` filter on the column
 fails with SQL Server's error 402.
 
+## Decimal columns
+
+A `Decimal` field maps to `NUMERIC(precision, scale)`. SQL Server reads a
+`NUMERIC` column with no precision as `NUMERIC(18, 0)` and rounds each value to a
+whole number. So Protean raises `IncorrectUsageError` when it builds the model of
+an element with a [`Decimal`](../../fields/simple-fields.md#decimal) field that
+sets neither `precision` nor `scale`. The check covers an embedded value object's
+field and a link to a `Decimal` identifier.
+
+A list, set or dict of `Decimal` values is stored as `NVARCHAR(max)` and needs
+neither. A [custom database model](../../../guides/change-state/database-models.md)
+that declares the column's type keeps that type.
+
 ## Date and time columns
 
 | Field                          | Column      |

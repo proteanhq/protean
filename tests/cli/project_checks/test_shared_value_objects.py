@@ -6,6 +6,7 @@ import pytest
 from scaffolded.shared.value_objects import EmailAddress, Money
 
 from protean.exceptions import ValidationError
+from protean.utils.reflection import declared_fields
 
 
 def test_email_without_at_sign_is_rejected() -> None:
@@ -48,3 +49,9 @@ def test_mixed_currencies_raise_validation_error(operation: str) -> None:
         getattr(usd, operation)(eur)
 
     assert "currency" in exc.value.messages
+
+
+def test_money_declares_the_digits_a_sql_column_needs() -> None:
+    amount = declared_fields(Money)["amount"]
+
+    assert (amount.precision, amount.scale) == (19, 4)

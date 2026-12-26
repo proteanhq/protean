@@ -1,0 +1,177 @@
+"""``precision`` and ``scale`` of a ``Decimal`` are declared together or not at all."""
+
+import decimal
+from typing import Annotated, Any
+
+import pytest
+
+from protean import Aggregate, Command, Domain, Entity, Event, Projection, ValueObject
+from protean.exceptions import IncorrectUsageError
+from protean.fields import Decimal, Identifier, List, field
+from protean.ir.builder import IRBuilder
+from protean.utils.reflection import declared_fields
+
+from . import decimal_declared_late
+
+type Precise = Annotated[decimal.Decimal, field(precision=19)]
+type Scaled = Annotated[decimal.Decimal, field(scale=4)]
+type PreciseAndScaled = Annotated[Precise, field(scale=4)]
+type Unsized = Annotated[decimal.Decimal, field(min_value=0)]
+
+ELEMENTS = [Aggregate, Entity, ValueObject, Projection, Command, Event]
+ONE_ARGUMENT = pytest.mark.parametrize(
+    ("declared", "missing"),
+    [({"precision": 19}, "scale"), ({"scale": 0}, "precision")],
+    ids=["precision-only", "scale-only"],
+)
+ONE_ARGUMENT_TYPE = pytest.mark.parametrize(
+    ("item", "missing"),
+    [(Precise, "scale"), (Scaled, "precision")],
+    ids=["precision-only", "scale-only"],
+)
+
+
+def _declare(
+    base: type, annotations: dict[str, Any] | None = None, **values: Any
+) -> type:
+    """Create a class ``Product`` of ``base`` with the given annotations and values."""
+    namespace: dict[str, Any] = {"__module__": __name__, **values}
+    if base is Projection:
+        namespace["id"] = Identifier(identifier=True)
+    if annotations:
+        namespace["__annotations__"] = annotations
+    return type("Product", (base,), namespace)
+
+
+def _assert_names(exc: pytest.ExceptionInfo, owner: str, name: str, missing: str):
+    message = str(exc.value)
+    assert f"Field `{name}` of `{owner}`" in message
+    assert f"and no `{missing}`" in message
+
+
+class TestOneArgument:
+    @pytest.mark.parametrize("base", ELEMENTS)
+    @ONE_ARGUMENT
+    def test_field_raises_on_every_element(self, base, declared, missing):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(base, {"price": decimal.Decimal}, price=field(**declared))
+
+        _assert_names(exc, "Product", "price", missing)
+
+    @pytest.mark.parametrize("base", ELEMENTS)
+    @ONE_ARGUMENT
+    def test_the_field_function_raises_on_every_element(self, base, declared, missing):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(base, price=Decimal(**declared))
+
+        _assert_names(exc, "Product", "price", missing)
+
+    @ONE_ARGUMENT
+    def test_an_optional_field_raises(self, declared, missing):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(
+                Aggregate,
+                {"price": decimal.Decimal | None},
+                price=field(default=None, **declared),
+            )
+
+        _assert_names(exc, "Product", "price", missing)
+
+    @ONE_ARGUMENT_TYPE
+    def test_a_field_of_a_shared_type_raises(self, item, missing):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(Aggregate, {"price": item})
+
+        _assert_names(exc, "Product", "price", missing)
+
+    @pytest.mark.parametrize(
+        "collection",
+        [lambda x: list[x], lambda x: set[x], lambda x: dict[str, x]],
+        ids=["list", "set", "dict"],
+    )
+    @ONE_ARGUMENT_TYPE
+    def test_a_collection_item_of_a_shared_type_raises(self, collection, item, missing):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(Aggregate, {"prices": collection(item)})
+
+        _assert_names(exc, "Product", "prices", missing)
+
+    @pytest.mark.parametrize("nested", [False, True], ids=["list", "nested-list"])
+    @ONE_ARGUMENT
+    def test_a_content_type_raises(self, nested, declared, missing):
+        content_type = Decimal(**declared)
+        if nested:
+            content_type = List(content_type=content_type)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(Aggregate, prices=List(content_type=content_type))
+
+        _assert_names(exc, "Product", "prices", missing)
+
+    def test_a_type_that_resolves_at_domain_init_raises_there(self):
+        domain = Domain(name="Late")
+        try:
+            domain.register(decimal_declared_late.LatePrice)
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain.init(traverse=False)
+        finally:
+            domain.close()
+
+        _assert_names(exc, "LatePrice", "amount", "scale")
+
+    def test_another_type_keeps_its_own_message(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(Aggregate, {"name": str}, name=field(precision=19))
+
+        assert "`precision` fits only" in str(exc.value)
+
+
+class TestAcceptedDeclarations:
+    def test_the_field_adds_the_argument_its_shared_type_leaves_out(self):
+        product = _declare(Aggregate, {"price": Precise}, price=field(scale=4))
+
+        price = declared_fields(product)["price"]
+        assert (price.precision, price.scale) == (19, 4)
+
+    def test_the_ir_builds_for_a_combined_declaration(self):
+        domain = Domain(name="Combined")
+        try:
+            domain.register(
+                _declare(Aggregate, {"price": Precise}, price=field(scale=4))
+            )
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+        finally:
+            domain.close()
+
+        (cluster,) = ir["clusters"].values()
+        assert cluster["aggregate"]["fields"]["price"]["scale"] == 4
+
+    def test_nested_shared_types_that_set_one_argument_each_build(self):
+        product = _declare(Aggregate, {"price": PreciseAndScaled})
+
+        price = declared_fields(product)["price"]
+        assert (price.precision, price.scale) == (19, 4)
+
+    def test_a_scale_of_zero_counts_as_declared(self):
+        product = _declare(
+            Aggregate, {"price": decimal.Decimal}, price=field(precision=19, scale=0)
+        )
+
+        price = declared_fields(product)["price"]
+        assert (price.precision, price.scale) == (19, 0)
+
+    @pytest.mark.parametrize("base", ELEMENTS)
+    def test_neither_argument_builds_on_every_element(self, base):
+        product = _declare(
+            base,
+            {
+                "price": decimal.Decimal,
+                "prices": list[decimal.Decimal],
+                "floors": list[Unsized],
+            },
+        )
+
+        price = declared_fields(product)["price"]
+        assert (price.precision, price.scale) == (None, None)
+        assert {"prices", "floors"} <= set(declared_fields(product))
