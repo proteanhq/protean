@@ -1377,7 +1377,7 @@ def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
 def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> None:
     """Clear the link of ``field`` on a removed ``child`` that another field of the parent can hold.
 
-    A link the child declares as a field that takes no ``None`` stays.
+    A link that the child declares as a field stays when that field takes no ``None``.
     """
     reference = fields(child).get(field._linked_reference(type(instance)))
     if not isinstance(reference, Reference) or not reference.extra_links:
@@ -1385,7 +1385,7 @@ def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> 
     # Moved to another field, the child would otherwise keep this link and
     # load in both fields.
     link = field._linked_attribute(type(instance))
-    if link in reference._declared_links:
+    if link in type(child).model_fields:
         from protean.core.entity import _clear_declared_link  # noqa: PLC0415
 
         _clear_declared_link(child, link)

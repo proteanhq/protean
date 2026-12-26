@@ -154,7 +154,9 @@ that field is stored under one of these names, unless a database model renames
 it:
 
 - With `items = HasMany(Item)`, the name is `<parent>_<identifier>`, such as
-  `order_code`. A `via` does not change it.
+  `order_code`.
+- With `items = HasMany(Item, via="parent_ref")`, the name is `parent_ref`, a
+  field that `Item` declares.
 - With `items: list[Item]` as the only field that holds the child, the name is
   the field's `via`. With no `via`, it is `<parent>_id`, such as `order_id`.
 

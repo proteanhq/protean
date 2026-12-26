@@ -777,9 +777,11 @@ def wire_child_links(domain: Domain) -> None:
     """Give each child entity the link and the parent object that its parent's field reads.
 
     The child's generated ``Reference`` holds one link per name its parent's
-    fields read. Its own link is the one of the field with no ``via``, or of the
-    first field when each sets ``via``, and descriptor fields go before fields
-    built from an annotation. Each other name is an extra link. The ``via`` of a
+    fields read. When a descriptor field sets a ``via`` that the child declares,
+    the own link is the one of the first field with no ``via``, or of the first
+    descriptor field when each sets ``via``. Otherwise the own link is the one of
+    the first field, and descriptor fields go before fields built from an
+    annotation. Each other name is an extra link. The ``via`` of a
     descriptor field that the child does not declare gets no link. Running it
     again changes nothing.
 

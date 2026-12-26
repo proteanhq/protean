@@ -470,6 +470,18 @@ class Film(Entity, part_of=Studio):
     studio_ref: String(required=True, unique=True, max_length=77)
 
 
+class Gallery(Aggregate):
+    name: String()
+    shown = HasMany("Painting")
+    stored = HasMany("Painting", via="store_ref")
+
+
+class Painting(Entity, part_of=Gallery):
+    title: String()
+    gallery_id: String(default="none yet")
+    store_ref: String()
+
+
 class Museum(Aggregate):
     name: String()
     exhibits = HasMany("Exhibit", via="museum_ref")
@@ -483,7 +495,7 @@ class Exhibit(Entity, part_of=Museum):
 class TestDeclaredFieldChecks:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        for element in (Studio, Film, Museum, Exhibit):
+        for element in (Studio, Film, Gallery, Painting, Museum, Exhibit):
             test_domain.register(element)
         test_domain.init(traverse=False)
 
@@ -528,6 +540,15 @@ class TestDeclaredFieldChecks:
 
         assert studio.films == []
         assert film.studio_ref == studio.id
+
+    def test_removal_leaves_a_declared_default_link_that_takes_no_none(self):
+        gallery = Gallery(name="g", shown=[Painting(title="p")])
+        painting = gallery.shown[0]
+
+        gallery.remove_shown(painting)
+
+        assert gallery.shown == []
+        assert painting.gallery_id == gallery.id
 
 
 class LedgerOpened(Event):

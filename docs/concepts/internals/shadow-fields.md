@@ -48,9 +48,12 @@ per link name. A field with no `via` keeps the default link, such as
 link share it. When the `Reference` holds more than one link, a query names each
 link by its own name, such as `lead_id` and `backup_id`.
 
-The child of a `HasMany` or `HasOne` field with `via` declares the link as a
-field of its own. `attributes()` returns that declared field for the link, so
-its column keeps the declared type, length and constraints.
+With `posts = HasMany("Post", via="writer_uuid")`, `Post` declares
+`writer_uuid` as a field of its own. `attributes()` returns that declared field
+for the link, so its column keeps the declared type, length and constraints.
+With the annotation `posts: list[Post] = field(via="writer_uuid")`, Protean adds
+`writer_uuid` to `Post`. If `Post` declares it too, Protean raises
+`IncorrectUsageError`.
 
 If the target aggregate uses a custom identifier (e.g., `email` with
 `identifier=True`), the shadow field name of a `Reference`, `HasMany` or
