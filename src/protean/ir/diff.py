@@ -18,6 +18,7 @@ from functools import partial
 from typing import Any, Literal, Self
 
 from protean.exceptions import ConfigurationError
+from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.shared_types import resolve_shared_types
@@ -40,8 +41,8 @@ AvroVerdict = Literal["FULL", "BACKWARD", "FORWARD", "NONE"]
 # The runtime registers each upcaster chain under the base.
 _VERSION_SUFFIX = re.compile(r"\.v\d+$")
 
-# The first schema version whose IR records ``nullable``, stored names and the
-# type of a field's annotation. It never moves with ``SCHEMA_VERSION``.
+# The first schema version whose IR records ``nullable``, stored names, field
+# validators and the type of a field's annotation. It never moves with ``SCHEMA_VERSION``.
 _STORED_FORM_VERSION = (0, 5, 0)
 
 # The type that an IR from ``_STORED_FORM_VERSION`` on records for a field that
@@ -73,6 +74,11 @@ class _VersionRules:
     @property
     def compare_stored_names(self) -> bool:
         """Return whether both IRs record stored names."""
+        return self.left_records_stored_form and self.right_records_stored_form
+
+    @property
+    def compare_validators(self) -> bool:
+        """Return whether both IRs record field validators."""
         return self.left_records_stored_form and self.right_records_stored_form
 
     def left_field(self, left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
@@ -849,25 +855,22 @@ def _diff_contract_event(
     }
     contract_renames = _detect_field_renames(added_fields, removed_fields)
     for old_name, new_name in contract_renames.items():
+        new_field = right_fields[new_name]
+        old_field = rules.left_field(left_fields[old_name], new_field)
         _classify_contract_rename(
-            event_fqn,
-            left_type,
-            old_name,
-            new_name,
-            rules.left_field(left_fields[old_name], right_fields[new_name]),
-            right_fields[new_name],
-            changes,
+            event_fqn, left_type, old_name, new_name, old_field, new_field, changes
         )
+        pair = _FieldPair(old_name, new_name, old_field, new_field)
+        _classify_contract_field_checks(event_fqn, left_type, pair, rules, changes)
 
     for field_name in sorted(left_fields.keys() & right_fields.keys()):
+        new_field = right_fields[field_name]
+        old_field = rules.left_field(left_fields[field_name], new_field)
         _classify_contract_field_change(
-            event_fqn,
-            left_type,
-            field_name,
-            rules.left_field(left_fields[field_name], right_fields[field_name]),
-            right_fields[field_name],
-            changes,
+            event_fqn, left_type, field_name, old_field, new_field, changes
         )
+        pair = _FieldPair(field_name, field_name, old_field, new_field)
+        _classify_contract_field_checks(event_fqn, left_type, pair, rules, changes)
 
     renamed_new = set(contract_renames.values())
     for field_name, field_dict in added_fields.items():
@@ -1030,6 +1033,88 @@ def _classify_contract_field_change(
             ),
         }
     )
+
+
+@dataclass(frozen=True)
+class _FieldPair:
+    """One field on both sides, with its old entry read by ``_VersionRules.left_field``."""
+
+    old_name: str
+    new_name: str
+    old: dict[str, Any]
+    new: dict[str, Any]
+
+    def changed_checks(self, rules: _VersionRules) -> list[FieldCheck]:
+        """Return the field's stricter and looser checks, or none when its type changed.
+
+        A check on the old type says nothing about the new one.
+        """
+        if _field_change_kind(self.old, self.new) == "type":
+            return []
+        return compare_field_checks(
+            self.old, self.new, compare_validators=rules.compare_validators
+        )
+
+    def check_message(self, check: FieldCheck, place: str) -> str:
+        """Say what *check* changes on the field. *place* names the element."""
+        renamed = (
+            f" (renamed from '{self.old_name}')"
+            if self.old_name != self.new_name
+            else ""
+        )
+        return (
+            f"Field '{self.new_name}'{renamed} {check.detail} in {place}"
+            f"{self._shared_type_note()}"
+        )
+
+    def _shared_type_note(self) -> str:
+        old, new = self.old.get("shared_type"), self.new.get("shared_type")
+        if old == new:
+            return f" (shared type '{new}')" if new else ""
+        if old and new:
+            return f" (shared type changed from '{old}' to '{new}')"
+        if new:
+            return f" (now uses shared type '{new}')"
+        return f" (no longer uses shared type '{old}')"
+
+
+_STORED_DATA_FIX = "Stored data that breaks the new rule needs a data migration"
+_PRE_INVARIANT_EFFECT = (
+    "Stored data that breaks the new rule still loads, and its next change is refused"
+)
+_STORED_EVENT_FIX = (
+    "Stored events that break the new rule need a data migration, which is an "
+    "upcaster to a new `__version__`"
+)
+_STORED_FACT_EVENT_FIX = (
+    "No upcaster can correct stored fact events, because their `__version__` cannot "
+    "be raised. Keep the old rule while a handler or a projection rebuild still reads "
+    "fact events that break the new one"
+)
+
+
+def _classify_contract_field_checks(
+    event_fqn: str,
+    left_type: str,
+    pair: _FieldPair,
+    rules: _VersionRules,
+    changes: _ContractChanges,
+) -> None:
+    """Record each stricter check of a field as breaking. A looser one gets no entry."""
+    for check in pair.changed_checks(rules):
+        if not check.tightened:
+            continue
+        message = pair.check_message(check, f"published event '{left_type}'")
+        changes.breaking.append(
+            {
+                "type": "contract_field_check_tightened",
+                "fqn": event_fqn,
+                "field": pair.new_name,
+                "left": check.left,
+                "right": check.right,
+                "message": f"{message}. {_STORED_EVENT_FIX}",
+            }
+        )
 
 
 def _classify_contract_field_removal(
@@ -1201,9 +1286,12 @@ class CompatibilityChange:
     # The field the entry is about. Only the change types about one field set
     # it: ``field_removed``, ``field_type_changed``, ``field_made_nullable``,
     # ``field_made_non_nullable`` and ``stored_name_changed`` (the old name, for
-    # a rename), ``required_field_added`` and ``reservation_removed``. A
+    # a rename), ``required_field_added``, ``reservation_removed``, and
+    # ``field_check_tightened``, ``field_check_loosened`` and
+    # ``field_validator_changed`` (the new name, for a rename). A
     # ``stored_name_changed`` about a table name leaves it ``None``, as does
-    # every other change type. A per-field mitigation uses it to match one
+    # every other change type, ``invariant_added``, ``invariant_changed`` and
+    # ``invariant_removed`` included. A per-field mitigation uses it to match one
     # removal when an element removes several fields and reserves only some. The
     # text output uses it to match a report change to the published-contract
     # entry for the same field.
@@ -1263,6 +1351,14 @@ _AVRO_CHANGE_SAFETY: dict[str, tuple[bool, bool]] = {
     # A Protobuf field number is not part of an Avro schema, so moving one
     # leaves Avro bytes unchanged.
     "field_number_changed": (True, True),
+    # An Avro schema holds no length, bound, pattern, choice, uniqueness,
+    # validator or invariant.
+    "field_check_tightened": (True, True),
+    "field_check_loosened": (True, True),
+    "field_validator_changed": (True, True),
+    "invariant_added": (True, True),
+    "invariant_changed": (True, True),
+    "invariant_removed": (True, True),
 }
 
 
@@ -1426,12 +1522,15 @@ def classify_changes(
     return report
 
 
-# The report change type that names the same break as each contract field entry.
-_CONTRACT_TO_REPORT_CHANGE: dict[str, str] = {
-    "contract_field_made_non_nullable": "field_made_non_nullable",
-    "contract_field_type_changed": "field_type_changed",
-    "contract_required_field_added": "required_field_added",
-    "contract_field_removed": "field_removed",
+# The report change types that name the same break as each contract field entry.
+_CONTRACT_TO_REPORT_CHANGE: dict[str, frozenset[str]] = {
+    "contract_field_check_tightened": frozenset(
+        {"field_check_tightened", "field_validator_changed"}
+    ),
+    "contract_field_made_non_nullable": frozenset({"field_made_non_nullable"}),
+    "contract_field_type_changed": frozenset({"field_type_changed"}),
+    "contract_required_field_added": frozenset({"required_field_added"}),
+    "contract_field_removed": frozenset({"field_removed"}),
 }
 
 
@@ -1453,9 +1552,9 @@ def breaking_change_messages(
 
     seen = set(messages)
     contract_keys = {
-        (bc.get("fqn"), bc.get("field"), _CONTRACT_TO_REPORT_CHANGE[bc["type"]])
+        (bc.get("fqn"), bc.get("field"), change_type)
         for bc in contract_breaks
-        if bc.get("type") in _CONTRACT_TO_REPORT_CHANGE
+        for change_type in _CONTRACT_TO_REPORT_CHANGE.get(bc.get("type"), ())
     }
     messages += [
         change.message
@@ -1488,14 +1587,17 @@ def _type_string_base(entry: dict[str, Any]) -> str:
     return _VERSION_SUFFIX.sub("", str(entry.get("__type__") or ""))
 
 
-# Change types that alter the payload shape. An upcaster can transform an old
-# payload across them. An upcaster cannot cover a change that only comes with the
-# version bump, such as a visibility flip or the removal of the element.
+# Change types that alter the payload shape or the values a field accepts. An
+# upcaster can transform an old payload across them. An upcaster cannot cover a
+# change that only comes with the version bump, such as a visibility flip or the
+# removal of the element.
 _UPCASTER_MITIGATABLE = frozenset(
     {
+        "field_check_tightened",
         "field_made_non_nullable",
         "field_removed",
         "field_type_changed",
+        "field_validator_changed",
         "required_field_added",
         "type_string_changed",
     }
@@ -1512,9 +1614,9 @@ def _apply_upcaster_mitigation(
     An upcaster chain covers the bump when it reaches the event's new
     ``__version__`` from every prior version. The chain then transforms stored
     old-version payloads to the new shape. The payload changes in that bump are
-    then safe: field removals, type changes, dropped ``None`` values,
-    required-field additions and the
-    ``__type__`` version-string bump. Only those change types are
+    then safe: field removals, type changes, dropped ``None`` values, stricter
+    field checks, added or changed field validators, required-field additions
+    and the ``__type__`` version-string bump. Only those change types are
     downgraded. An unrelated change such as a public-to-internal visibility flip
     stays breaking. Each downgraded change moves to ``safe_changes`` with
     ``mitigated_by`` set to the covering upcaster.
@@ -2086,7 +2188,12 @@ def _classify_section(
         _classify_element(
             changed.get(fqn, {}),
             (left[fqn], right[fqn]),
-            _Subject(fqn, element_type, saved),
+            _Subject(
+                fqn,
+                element_type,
+                saved,
+                is_fact_event=right[fqn].get("is_fact_event", False),
+            ),
             report,
             comparison,
         )
@@ -2155,6 +2262,14 @@ class _Subject:
     element_type: str
     # Whether a repository saves the element as a record.
     saved: bool
+    is_fact_event: bool = False
+
+    @property
+    def stored_data_fix(self) -> str:
+        """Return what to do about stored data that breaks a stricter field check."""
+        if self.is_fact_event:
+            return _STORED_FACT_EVENT_FIX
+        return _STORED_EVENT_FIX if self.element_type == "EVENT" else _STORED_DATA_FIX
 
 
 def _classify_element(
@@ -2182,6 +2297,8 @@ def _classify_element(
             change = _attribute_change(attribute, stored, subject, comparison)
             if change is not None:
                 _record_change(report, change)
+            _classify_attribute_checks(attribute, subject, report, comparison)
+    _classify_invariants(element_delta.get("invariants", {}), subject, report)
     _classify_attribute_changes(
         element_delta.get("attributes", {}), subject.fqn, report
     )
@@ -2245,30 +2362,11 @@ def _classify_field_changes(
     fqn, element_type = subject.fqn, subject.element_type
     added = {n: right_fields[n] for n in sorted(right_fields.keys() - left_fields)}
     removed = {n: left_fields[n] for n in sorted(left_fields.keys() - right_fields)}
+    renames = _classify_renamed_fields(
+        added, removed, subject, stored, report, comparison
+    )
 
-    # The alias covers old payloads, so a declared rename on a message is safe.
-    # A saved record is read by its stored name, so ``stored`` decides there.
-    # The classifier skips the removal and the addition that the diff holds for
-    # the old and new names. The classifier rates the renamed pair with
-    # ``_field_change_kind``, as it rates a field that keeps its name. So a rename
-    # can still give a breaking entry for a changed type.
-    if stored is None:
-        renames = _detect_field_renames(added, removed)
-    else:
-        renames = {old: rename.new_name for old, rename in stored.renames.items()}
     renamed_new = set(renames.values())
-    for old_name, new_name in renames.items():
-        new_field = added[new_name]
-        old_field = comparison.rules.left_field(removed[old_name], new_field)
-        if stored is not None and stored.renames[old_name].stored:
-            _classify_stored_rename(
-                stored.renames[old_name], old_field, new_field, subject, report
-            )
-            continue
-        _classify_field_rename(
-            old_name, new_name, old_field, new_field, fqn, element_type, report
-        )
-
     for field_name, field_dict in added.items():
         if field_name in renamed_new:
             continue
@@ -2290,17 +2388,182 @@ def _classify_field_changes(
             ),
         )
 
+    _classify_common_fields(fields, subject, stored, report, comparison)
+
+
+def _classify_renamed_fields(
+    added: dict[str, Any],
+    removed: dict[str, Any],
+    subject: _Subject,
+    stored: StoredNameDiff | None,
+    report: CompatibilityReport,
+    comparison: _Comparison,
+) -> dict[str, str]:
+    """Classify each renamed field, and return the renames as ``{old_name: new_name}``."""
+    # The alias covers old payloads, so a declared rename on a message is safe.
+    # A saved record is read by its stored name, so ``stored`` decides there.
+    # The classifier skips the removal and the addition that the diff holds for
+    # the old and new names. The classifier rates the renamed pair with
+    # ``_field_change_kind``, as it rates a field that keeps its name. So a rename
+    # can still give a breaking entry for a changed type.
+    if stored is None:
+        renames = _detect_field_renames(added, removed)
+    else:
+        renames = {old: rename.new_name for old, rename in stored.renames.items()}
+    for old_name, new_name in renames.items():
+        new_field = added[new_name]
+        old_field = comparison.rules.left_field(removed[old_name], new_field)
+        if stored is not None and stored.renames[old_name].stored:
+            _classify_stored_rename(
+                stored.renames[old_name], old_field, new_field, subject, report
+            )
+        else:
+            _classify_field_rename(
+                old_name,
+                new_name,
+                old_field,
+                new_field,
+                subject.fqn,
+                subject.element_type,
+                report,
+            )
+        pair = _FieldPair(old_name, new_name, old_field, new_field)
+        _classify_field_checks(pair, subject, report, comparison)
+    return renames
+
+
+def _classify_common_fields(
+    fields: tuple[dict[str, Any], dict[str, Any]],
+    subject: _Subject,
+    stored: StoredNameDiff | None,
+    report: CompatibilityReport,
+    comparison: _Comparison,
+) -> None:
+    """Classify the fields whose name is on both sides."""
+    left_fields, right_fields = fields
+    # Fields that swap names hold each other's data, so the check of one name
+    # compares unrelated data. ``attribute_changes`` pairs them by their data.
+    swapped = {
+        change.taken_over_by
+        for change in (stored.attribute_changes if stored else ())
+        if change.taken_over_by is not None
+    }
     for field_name in sorted(left_fields.keys() & right_fields.keys()):
         new_field = right_fields[field_name]
+        old_field = comparison.rules.left_field(left_fields[field_name], new_field)
         change = _field_shape_change(
-            field_name,
-            comparison.rules.left_field(left_fields[field_name], new_field),
-            new_field,
-            fqn,
-            element_type,
+            field_name, old_field, new_field, subject.fqn, subject.element_type
         )
         if change is not None:
             _record_change(report, change)
+        if field_name not in swapped:
+            pair = _FieldPair(field_name, field_name, old_field, new_field)
+            _classify_field_checks(pair, subject, report, comparison)
+
+
+# A projection is left out because it is rebuilt from events.
+_CHECKED_ELEMENT_TYPES = frozenset({"AGGREGATE", "ENTITY", "VALUE_OBJECT", "EVENT"})
+
+_INVARIANT_ELEMENT_TYPES = frozenset({"AGGREGATE", "ENTITY", "VALUE_OBJECT"})
+
+
+def _classify_field_checks(
+    pair: _FieldPair,
+    subject: _Subject,
+    report: CompatibilityReport,
+    comparison: _Comparison,
+) -> None:
+    """Record each stricter check of a field as breaking, and each looser one as safe.
+
+    An element type outside ``_CHECKED_ELEMENT_TYPES`` gets no entry.
+    """
+    if subject.element_type not in _CHECKED_ELEMENT_TYPES:
+        return
+    for check in pair.changed_checks(comparison.rules):
+        message = pair.check_message(check, f"{subject.element_type} '{subject.fqn}'")
+        _record_change(
+            report,
+            CompatibilityChange(
+                severity="breaking" if check.tightened else "safe",
+                element_fqn=subject.fqn,
+                change_type=_check_change_type(check),
+                message=f"{message}. {subject.stored_data_fix}"
+                if check.tightened
+                else message,
+                field_name=pair.new_name,
+            ),
+        )
+
+
+def _check_change_type(check: FieldCheck) -> str:
+    if not check.tightened:
+        return "field_check_loosened"
+    return "field_validator_changed" if check.is_validator else "field_check_tightened"
+
+
+def _classify_attribute_checks(
+    attribute: AttributeChange,
+    subject: _Subject,
+    report: CompatibilityReport,
+    comparison: _Comparison,
+) -> None:
+    """Rate the checks of an attribute that both sides record."""
+    if attribute.old is None or attribute.new is None or attribute.new_path is None:
+        return
+    pair = _FieldPair(
+        attribute.path, attribute.new_path, dict(attribute.old), dict(attribute.new)
+    )
+    _classify_field_checks(pair, subject, report, comparison)
+
+
+def _classify_invariants(
+    invariants_delta: dict[str, Any], subject: _Subject, report: CompatibilityReport
+) -> None:
+    """Record each added or changed invariant as breaking, and each removed one as safe.
+
+    An element type outside ``_INVARIANT_ELEMENT_TYPES`` gets no entry.
+    """
+    if subject.element_type not in _INVARIANT_ELEMENT_TYPES:
+        return
+    for category, delta in invariants_delta.items():
+        for kind in _INVARIANT_VERBS:
+            for name in delta.get(kind, ()):
+                _record_change(report, _invariant_change(name, category, kind, subject))
+
+
+_INVARIANT_VERBS = {
+    "added": "was added to",
+    "changed": "changed in",
+    "removed": "was removed from",
+}
+
+
+def _invariant_change(
+    name: str, category: str, kind: str, subject: _Subject
+) -> CompatibilityChange:
+    """Return the entry of one added, changed or removed invariant."""
+    is_safe = kind == "removed"
+    message = (
+        f"Invariant '{name}' ({category}) {_INVARIANT_VERBS[kind]} "
+        f"{subject.element_type} '{subject.fqn}'"
+    )
+    advice = "" if is_safe else _invariant_advice(category, subject)
+    return CompatibilityChange(
+        severity="safe" if is_safe else "breaking",
+        element_fqn=subject.fqn,
+        change_type=f"invariant_{kind}",
+        message=f"{message}. {advice}" if advice else message,
+    )
+
+
+def _invariant_advice(category: str, subject: _Subject) -> str:
+    """Return what an added or changed invariant means for stored data.
+
+    The text is empty for a ``pre`` invariant of a value object, which never runs.
+    """
+    if category == "post":
+        return _STORED_DATA_FIX
+    return "" if subject.element_type == "VALUE_OBJECT" else _PRE_INVARIANT_EFFECT
 
 
 def _classify_stored_rename(

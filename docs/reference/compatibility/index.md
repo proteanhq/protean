@@ -20,8 +20,8 @@ Protean classifies changes to persisted domain elements using these rules:
 | Remove field from any persisted element | **Breaking** |
 | Remove a field deprecated past its removal version | Safe (expected removal), unless it moves an event's Protobuf field number (see the `field_number_changed` row) |
 | Remove a field from an event-sourced aggregate that declares the name `reserved` | Safe (`reserved`) |
-| Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, stops a field other than a `Reference`, or the items of a collection field, from accepting `None` with no change to its `Decimal` shape (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
-| Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`) |
+| Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, makes a field check stricter or adds or changes a validator on any of these elements except a command, stops a field other than a `Reference`, or the items of a collection field, from accepting `None` with no change to its `Decimal` shape (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
+| Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
@@ -33,6 +33,12 @@ Protean classifies changes to persisted domain elements using these rules:
 | Remove a `List`, `Set` or `Dict` field's value type | **Breaking** (`field_type_changed`) |
 | Make a field, or the items of a collection field, accept `None` | Safe (`field_made_nullable`) |
 | Stop a field other than a `Reference`, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape | **Breaking** (`field_made_non_nullable`) |
+| Make a [field check](#field-checks-validators-and-invariants) stricter: a length, bound, `pattern`, `choices` or `unique` | **Breaking** (`field_check_tightened`) |
+| Make a field check looser, or remove a field's validator | Safe (`field_check_loosened`) |
+| Add a validator to a field, or change its arguments or source | **Breaking** (`field_validator_changed`) |
+| Add an invariant | **Breaking** (`invariant_added`) |
+| Change an invariant's source | **Breaking** (`invariant_changed`) |
+| Remove an invariant | Safe (`invariant_removed`) |
 | Remove an element | **Breaking** |
 | Add a new element | Safe |
 | Visibility public to internal | **Breaking** |
@@ -49,7 +55,9 @@ Protean classifies changes to persisted domain elements using these rules:
 Most of these rules apply to every persisted element: aggregates, entities,
 value objects, commands, events, database models, and projections. Some rows
 are the exception. The three rows on stored names and table names are checked
-on [saved elements](#stored-names) only. The five rows above the last one, and
+on [saved elements](#stored-names) only. The rows on field checks and validators
+are checked on aggregates, entities, value objects and events. The rows on
+invariants are checked on aggregates, entities and value objects. The five rows above the last one, and
 the `reserved` field-removal row, read attributes only an aggregate has, so they
 are checked on event-sourced aggregates and nowhere else. The last row, `field_number_changed`,
 is checked on events only, and only on an event's own fields. A field change
@@ -100,8 +108,14 @@ that their stored names changed.
 When a single value object field gets another value object class, the check
 compares the attributes of the two classes on the element. It reports a lost attribute as a breaking
 `field_removed`, such as `address__zip`. It rates an added attribute, or one that
-changes its type, as it rates a field. A renamed field that loses an attribute
-this way gets no safe `field_renamed`.
+changes its type or a [field check](#field-checks-validators-and-invariants), as
+it rates a field. A renamed field that loses an attribute this way gets no safe
+`field_renamed`.
+
+The check compares the two classes on saved elements only. On an event, a
+command, a value object or an event-sourced aggregate, it reports no attribute
+that the new class drops or changes. So an attribute with a lower `max_length` in
+the new class gives no entry there.
 
 When a list, set or dict of value objects gets a class with another class name,
 the check reports a breaking `field_type_changed` for the field. The check
@@ -170,10 +184,87 @@ field accepts `None`, so the check reports no `None` change for it.
 | <code>scores: list[int &#124; None]</code> | `scores: list[int]` | **Breaking** (`field_made_non_nullable`) |
 
 When the same field also changes its type, its value type or its `Decimal`
-shape, the check reports that change alone. So a `Decimal` field that gains
+shape, the check reports no `None` change for it. So a `Decimal` field that gains
 precision and stops accepting `None` gets only the safe
 `field_precision_widened`, although a stored `None` no longer loads. The Avro verdict is `BACKWARD` for
 `field_made_nullable` and `FORWARD` for `field_made_non_nullable`.
+
+### Field checks, validators and invariants
+
+When a repository loads a stored record, Protean runs the field checks and the
+`@invariant.post` methods again. When Protean reads a stored event, it runs the
+event's field checks again. A stored record or event that breaks one of these
+rules no longer loads. When a snapshot breaks one, Protean discards the snapshot
+and replays the aggregate's events. When
+[`protean eventstore prune`](../cli/data/eventstore.md#protean-eventstore-prune)
+has deleted some of those events, the load raises `ObjectNotFoundError`.
+
+Two rules do not stop a load, and the check still reports a stricter one as
+breaking:
+
+- Protean does not check `unique` when it loads a record. Two stored records with
+  the same value in a `unique` field still load.
+- The `@invariant.pre` methods of an aggregate or an entity run before a change.
+  A stored record that breaks one loads, and Protean refuses the next change to
+  it. A value object never runs an `@invariant.pre` method.
+
+A replay of an event-sourced aggregate runs a field's checks each time an
+`@apply` handler assigns that field. A value that breaks a stricter check stops
+the replay. The replay does not run the aggregate's own invariants, and the
+check still reports an added or changed one as breaking.
+
+| From | To | Classification |
+|------|----|----------------|
+| `max_length=100` | `max_length=50` | **Breaking** (`field_check_tightened`) |
+| `max_length=50` | `max_length=100`, or no `max_length` | Safe (`field_check_loosened`) |
+| no `min_length` | `min_length=1` | **Breaking** (`field_check_tightened`) |
+| `min_value=0` | `min_value=1` | **Breaking** (`field_check_tightened`) |
+| `min_value=0` | `greater_than=0` | **Breaking** (`field_check_tightened`) |
+| `less_than=10` | `max_value=10` | Safe (`field_check_loosened`) |
+| no `pattern`, or another `pattern` | `pattern="[A-Z]+"` | **Breaking** (`field_check_tightened`) |
+| `choices=["S", "M"]` | `choices=["S", "M", "L"]`, or no `choices` | Safe (`field_check_loosened`) |
+| `choices=["S", "M"]` | `choices=["S", "L"]`, or `choices=["S"]` | **Breaking** (`field_check_tightened`) |
+| `unique=False` | `unique=True` | **Breaking** (`field_check_tightened`) |
+| `unique=False` | `identifier=True` | **Breaking** (`field_check_tightened`) |
+
+The check applies these rules:
+
+- `min_value` and `greater_than` count as one lower bound, and `max_value` and
+  `less_than` as one upper bound. When a field has both, the check compares the
+  tighter one.
+- A changed bound that the check cannot order counts as stricter, such as a
+  `DateTime` bound that gains a time zone.
+- The order of `choices` does not matter.
+- An identifier counts as `unique`.
+- Each changed length, bound, `pattern`, `choices` or `unique` gives its own
+  entry. A change from `less_than=10` to `max_value=9` is one changed bound.
+- When the field's type changes, the check reports the type change alone.
+- A string field that declares no `min_length` can carry `min_length` 1 in the
+  IR. When such a field is declared as `note: str`, with or without a default or a
+  `field()` call, it always carries that value. When it is declared with a field
+  function, such as `note = String()` or `note: str = String()`, it carries that
+  value only if it is required. So a change from
+  <code>note: str &#124; None</code> to `note: str` reports a breaking
+  `field_check_tightened` beside the breaking `field_made_non_nullable`.
+- A renamed field is compared with the old field whose data it holds. The entry
+  names the new field.
+
+The check matches validators by name, arguments and
+[source hash](../ir-specification.md#source-hash). Their order does not matter.
+When either side has no hash for a validator or an invariant, the check does not
+compare its source. A validator that gets another name reports a breaking
+`field_validator_changed` for the new name and a safe `field_check_loosened` for
+the old one. The hash covers the source of a validator function or an invariant
+method. For a validator object, it covers the class and its base classes outside
+the standard library. An edit to any other function that a validator or an
+invariant calls does not change the hash, so the check does not report it.
+
+The check does not compare the options of a collection's item type. So it
+reports nothing when `Size` loses a member and a field is declared as
+`sizes: list[Size]`.
+
+These entries do not lower the Avro verdict, because an Avro schema holds no
+field checks and no invariants.
 
 ### Fields that use a shared type
 
@@ -190,7 +281,11 @@ A change inside a shared type is classified on each field that takes the changed
 key from it. When `OrderId` changes from `str` to `int`, an `order_id: OrderId`
 field of kind `standard` reports a breaking `field_type_changed`. A field of kind
 `auto`, such as `order_id: OrderId = auto(identifier=True)`, keeps the type `Auto`
-and reports no type change.
+and reports no type change. When the `max_length` of `OrderId` changes from 8 to
+6, each `order_id: OrderId` field of an aggregate, an entity, a value object or an
+event reports a breaking `field_check_tightened`, and the message names the shared
+type. A field that sets its own `max_length` does not take that option from
+`OrderId`, so it reports nothing.
 
 The check does not compare the options of a collection's item type. When
 `CustomerId` gets a longer `max_length`, a `customer_ids: list[CustomerId]` field
@@ -218,9 +313,29 @@ applies these rules:
   every collection. The check reports no `None` change for them.
 - The check compares no stored names and no table names. A rename with
   `renamed_from` follows the rule for a command or an event on every element.
+- An option that the older IR does not record counts as added, so an unchanged
+  field can report a breaking `field_check_tightened`. This happens for the
+  `max_length` of 36 on a generated identifier, the `choices` of a field
+  annotated with an `Enum` of `str` values, and the lengths of a `has_many` field.
+  It also happens for the `min_length` of 1 on an annotated field such as
+  `note: str` or `tags: list[str]`, and on a required string of a fact event.
+  Since 0.19, such an annotated field
+  [refuses an empty value](../migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
+  so correct stored empty values first. Then regenerate the baseline to clear
+  these entries.
+- An older IR records a field annotated with an `Enum` of `int` values as a
+  `String`, and the newer IR records it as an `Integer`. So the unchanged field
+  reports a breaking `field_type_changed` and no `field_check_tightened`.
+- Protean 0.18 recorded each value of a `choices` list as text, such as
+  `["1", "2"]` for `Integer(choices=[1, 2])`. The newer IR records `[1, 2]`. When
+  the two forms differ, an unchanged field reports a breaking
+  `field_check_tightened`. This happens, for example, on an `Integer`, `Float`,
+  `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
+- The check compares no validators. It reports an added or removed invariant by
+  its name, and does not report a changed one.
 
 When the right IR is older than v0.5.0, the check compares no stored names,
-no table names and no `None` changes.
+no table names, no `None` changes and no validators.
 
 ### Decimal precision and scale
 
@@ -294,7 +409,8 @@ lists the breaks in `contracts.breaking_changes`. `diff_ir()` sets
 applies the same field rules as the compatibility report: a field type change,
 a collection value type change, a breaking `Decimal` precision or scale
 change, a field or item that [stops accepting `None`](#fields-that-accept-none),
-and a required field added without a default. So for a published
+a [stricter field check, an added validator or a changed
+validator](#field-checks-validators-and-invariants), and a required field added without a default. So for a published
 event's fields, the two lists flag the same field breaks, with these
 exceptions:
 
@@ -320,10 +436,11 @@ names the key under `contracts` that holds each entry:
 |--------------|------|------|------|
 | `contract_field_type_changed` | `breaking_changes` | A field's type changes, a collection field's value type changes, or a `Decimal` field's shape changes in a breaking way. A field renamed with `renamed_from` carries `renamed_to`; a field that keeps its name does not. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
 | `contract_field_made_non_nullable` | `breaking_changes` | A field, or the items of a collection field, stops accepting `None`, and the type, value type and `Decimal` shape stay the same. A field renamed with `renamed_from` carries `renamed_to`. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
+| `contract_field_check_tightened` | `breaking_changes` | A field check gets stricter, or a validator is added or changed, and the field's type stays the same. Each changed length, bound, `pattern`, `choices`, `unique` or validator gives its own entry. `field` holds the new name of a renamed field. `left` and `right` each hold the option, such as `{"max_length": 100}` or `{"identifier": true}`, or the validator's IR entry, and `null` when that side has none. | `fqn`, `field`, `left`, `right`, `message` |
 | `contract_required_field_added` | `breaking_changes` | A required field without a default is added | `fqn`, `field`, `message` |
 | `contract_field_removed` | `breaking_changes` | A field is removed, no rename claims it, and the next row does not apply | `fqn`, `field`, `classification`, `message`, and `deprecated` when the field was deprecated |
 | `contract_field_removed` | `expected_removals` | A deprecated field is removed at or after its removal version, and the caller passed `current_version` to `diff_ir()`. This is not a break. `protean ir diff` and the `protean-check-compat` hook do not pass `current_version`, so there the removal is a `premature_removal` in `breaking_changes`. | `fqn`, `field`, `classification` (always `expected_removal`), `deprecated`, `message` |
-| `contract_field_renamed` | `renamed_fields` | A field is renamed with `renamed_from`, and the rename gives neither `contract_field_type_changed` nor `contract_field_made_non_nullable`. This is not a break. | `fqn`, `field`, `renamed_to`, `message` |
+| `contract_field_renamed` | `renamed_fields` | A field is renamed with `renamed_from`, and the rename gives neither `contract_field_type_changed` nor `contract_field_made_non_nullable`. This is not a break. A rename that also makes a field check stricter gives this entry and a `contract_field_check_tightened`. | `fqn`, `field`, `renamed_to`, `message` |
 
 `protean ir diff` prints the report's breaking changes and
 `contracts.breaking_changes` under "Breaking Changes". When the report and
@@ -403,8 +520,8 @@ The checker understands three evolution mechanisms:
   [upcaster](../../patterns/event-versioning-and-evolution.md) chain covers the
   old→new version path, the schema-transformation changes that make up that
   bump, field removals, type changes, fields that stop accepting `None`,
-  required-field additions, and the `__type__`
-  version-string change, are downgraded from breaking to safe, each citing the
+  stricter field checks, added or changed validators, required-field additions,
+  and the `__type__` version-string change, are downgraded from breaking to safe, each citing the
   mitigating upcaster. Two cases stay breaking: an unrelated change made in the
   same bump (for example a public→internal visibility flip), and a version bump
   with an upcaster *gap* (a prior version with no path to the new one).

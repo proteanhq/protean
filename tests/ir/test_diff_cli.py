@@ -744,6 +744,41 @@ class TestDiffReportsStoredDataBreaks:
         assert "No changes detected" not in output
         assert "Field 'note' no longer accepts None in AGGREGATE 'app.Order'" in output
 
+    def _diff_field(self, tmp_path, left: dict, right: dict):
+        def build(options: dict) -> dict:
+            fields = {"code": {"kind": "standard", "type": "String", **options}}
+            return _minimal_ir(
+                clusters={"app.Order": _make_cluster("Order", fields=fields)}
+            )
+
+        return self._diff(tmp_path, build(left), build(right))
+
+    def test_a_stricter_check_exits_1_and_prints_its_message(self, tmp_path):
+        code, output = self._diff_field(
+            tmp_path, {"max_length": 100}, {"max_length": 50}
+        )
+        assert code == 1
+        assert (
+            "! Field 'code' changes max_length from 100 to 50 in AGGREGATE "
+            "'app.Order'. Stored data that breaks the new rule needs a data migration"
+        ) in output
+
+    def test_a_looser_check_exits_3(self, tmp_path):
+        code, output = self._diff_field(
+            tmp_path, {"max_length": 100}, {"max_length": 200}
+        )
+        assert code == 3
+        assert "Breaking Changes" not in output
+
+    @pytest.mark.parametrize("pattern", ["[a-z]+", "[/a]+", "^:x:[a-z]+$"])
+    def test_a_pattern_with_markup_or_an_emoji_code_prints_as_declared(
+        self, tmp_path, pattern
+    ):
+        code, output = self._diff_field(tmp_path, {}, {"pattern": pattern})
+        assert code == 1
+        assert f"! Field 'code' adds pattern '{pattern}' in AGGREGATE" in output
+        assert f"~ field code.pattern: None → {pattern}" in output
+
     def test_an_item_type_that_drops_none_exits_1(self, tmp_path):
         code, output = self._diff(
             tmp_path, _tags_ir(list[str | None]), _tags_ir(list[str])
