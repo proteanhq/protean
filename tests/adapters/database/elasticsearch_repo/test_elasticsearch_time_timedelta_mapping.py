@@ -1,4 +1,4 @@
-"""A ``time`` maps to ``keyword``, a ``timedelta`` to ``long``, and a ``set`` keeps the dynamic mapping.
+"""A ``time`` maps to ``keyword``, a ``timedelta`` to ``long``, and a set of them stays dynamic.
 
 These tests build mappings and stored values in memory. The folder's
 ``setup_db`` fixture still creates the schema on a server, so they carry the
@@ -33,7 +33,6 @@ class Slot(Aggregate):
     opens: time | None = None
     length: timedelta | None = None
     seats: int | None = None
-    tags: set[str] = field(default_factory=set)
     gaps: set[timedelta] = field(default_factory=set)
     starts: dict[str, time] = field(default_factory=dict)
     notes: list[Any] = field(default_factory=list)
@@ -54,8 +53,8 @@ class TestMapping:
     def test_a_shadow_field_of_a_timedelta_maps_to_long(self):
         assert mapping_of("window_length") == {"type": "long"}
 
-    def test_a_set_keeps_the_dynamic_mapping(self):
-        assert _es_field_mapping_for(attributes(Slot)["tags"]) is None
+    def test_a_set_of_timedeltas_keeps_the_dynamic_mapping(self):
+        assert _es_field_mapping_for(attributes(Slot)["gaps"]) is None
 
 
 class TestStoredValue:

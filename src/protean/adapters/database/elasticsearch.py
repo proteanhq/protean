@@ -423,6 +423,11 @@ def _wildcard_field_class() -> type[elasticsearch_dsl.Field]:
     return type("Wildcard", (elasticsearch_dsl.Field,), {"name": "wildcard"})
 
 
+def _text_with_wildcard_subfield() -> Text:
+    """Return a ``text`` field with a ``wildcard`` sub-field named ``keyword``."""
+    return Text(fields={"keyword": _wildcard_field_class()()})
+
+
 def _core_annotation(field_obj: ResolvedField) -> _Any:
     """Return a field's stored annotation without its optional unions and ``Annotated`` wrappers."""
     # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
@@ -522,10 +527,9 @@ def _needs_wildcard_subfield(field_obj: _Any) -> bool:
 def _holds_text_items(field_obj: _Any) -> bool:
     """Return whether a list or set field holds ``str``, ``uuid.UUID`` or ``str`` Enum items.
 
-    An item with ``str`` choices counts too. Such a field has no explicit
-    mapping, so Elasticsearch maps each item as ``text`` with a ``keyword``
-    sub-field. A list of ``Decimal`` gives ``False``, because
-    ``_decimal_items_query`` reads its items.
+    An item with ``str`` choices counts too. Such a field maps to ``text`` with
+    a ``wildcard`` sub-field named ``keyword``. A list of ``Decimal`` gives
+    ``False``, because ``_decimal_items_query`` reads its items.
     """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
@@ -575,7 +579,12 @@ def _es_resolved_field_mapping(
         return ESInteger()
 
     if _needs_wildcard_subfield(field_obj):
-        return Text(fields={"keyword": _wildcard_field_class()()})
+        return _text_with_wildcard_subfield()
+
+    # Dynamic mapping would make a date-shaped first item turn the field into a
+    # ``date``, and would leave a long item out of the ``keyword`` sub-field.
+    if _holds_text_items(field_obj):
+        return _text_with_wildcard_subfield()
 
     if python_type in (_datetime, _date):
         return ESDate()
@@ -591,8 +600,8 @@ def _es_resolved_field_mapping(
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     """Return the Elasticsearch field for a Protean field.
 
-    A list, set or dict field returns ``None``, and Elasticsearch maps it
-    dynamically.
+    A dict field, and a list or set field whose items are not stored as
+    strings, return ``None``, and Elasticsearch maps them dynamically.
     """
     if isinstance(field_obj, _ShadowField):
         inner = field_obj.field_obj

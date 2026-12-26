@@ -3,28 +3,79 @@
 These tests build mappings in memory and need no Elasticsearch server.
 """
 
+import uuid
+from decimal import Decimal
+from enum import Enum
+
+import pytest
 from elasticsearch import dsl as elasticsearch_dsl
 
-from protean import Aggregate
+from protean import Aggregate, ValueObject
 from protean.adapters.database.elasticsearch import (
     _es_field_mapping_for,
+    _holds_text_items,
     _wildcard_field_class,
 )
-from protean.fields import String
+from protean.fields import List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
+
+TEXT_WITH_WILDCARD = {"type": "text", "fields": {"keyword": {"type": "wildcard"}}}
 
 
 class Note(Aggregate):
     body = String(max_length=None)
 
 
+class Level(Enum):
+    LOW = "low"
+    HIGH = "high"
+
+
+class Rank(Enum):
+    FIRST = 1
+    SECOND = 2
+
+
+class Labels(ValueObject):
+    names: list[str] | None = None
+
+
+class Catalog(Aggregate):
+    tags: list[str] | None = None
+    marks: set[str] | None = None
+    refs: list[uuid.UUID] | None = None
+    levels: list[Level] | None = None
+    names = List(content_type=String())
+    days = List(content_type=String(choices=["2026-01-01", "alpha"]))
+    labels = ValueObjectField(Labels)
+    counts: list[int] | None = None
+    anything = List()
+    prices: list[Decimal] | None = None
+    ranks: list[Rank] | None = None
+    notes: dict[str, str] | None = None
+
+
 def test_an_unbounded_string_maps_to_text_with_a_wildcard_subfield():
     mapping = _es_field_mapping_for(attributes(Note)["body"])
 
-    assert mapping.to_dict() == {
-        "type": "text",
-        "fields": {"keyword": {"type": "wildcard"}},
-    }
+    assert mapping.to_dict() == TEXT_WITH_WILDCARD
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["tags", "marks", "refs", "levels", "names", "days", "labels_names"],
+)
+def test_a_list_or_set_of_text_items_maps_to_text_with_a_wildcard_subfield(name):
+    field_obj = attributes(Catalog)[name]
+
+    assert _es_field_mapping_for(field_obj).to_dict() == TEXT_WITH_WILDCARD
+    assert _holds_text_items(field_obj) is True
+
+
+@pytest.mark.parametrize("name", ["counts", "anything", "prices", "ranks", "notes"])
+def test_any_other_collection_keeps_the_dynamic_mapping(name):
+    assert _es_field_mapping_for(attributes(Catalog)[name]) is None
 
 
 def test_the_fallback_class_maps_to_wildcard_without_the_library_class(monkeypatch):
