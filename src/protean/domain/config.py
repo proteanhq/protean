@@ -397,7 +397,8 @@ class Config2(dict[str, Any]):
 
         Raises:
             ConfigurationError: The result has a malformed ``[field_defaults]``
-                section.
+                section, or ``obj`` is a dict and the key that ``PROTEAN_ENV``
+                names holds a value that is not a table.
         """
         if isinstance(obj, dict):
             self.update(self._normalize_config(obj))
@@ -417,7 +418,8 @@ class Config2(dict[str, Any]):
 
         Raises:
             ConfigurationError: The result has a malformed ``[field_defaults]``
-                section.
+                section, or the key that ``PROTEAN_ENV`` names holds a value
+                that is not a table.
         """
         if config is None:
             config = _default_config()

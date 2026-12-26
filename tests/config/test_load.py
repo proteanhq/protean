@@ -194,6 +194,13 @@ class TestASectionThatIsNotATable:
         with pytest.raises(ConfigurationError, match=r"\[prod\] must be a table"):
             Config2.load_from_path(str(tmp_path))
 
+    @pytest.mark.parametrize("load", [Config2.load_from_dict, Config2().from_object])
+    def test_an_environment_section_in_a_dict_raises(self, monkeypatch, load):
+        monkeypatch.setenv("PROTEAN_ENV", "prod")
+
+        with pytest.raises(ConfigurationError, match=r"\[prod\] must be a table"):
+            load({"prod": "x"})
+
     def test_an_environment_section_of_another_environment_is_not_read(
         self, tmp_path, monkeypatch
     ):

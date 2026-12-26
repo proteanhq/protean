@@ -348,9 +348,11 @@ referenced by name; the `fields` maps are unordered):
 
 The field-entry shape is what `IRBuilder` emits: the `String` with `max_length` matches
 `customer_name` in `ir/examples/ordering-ir.json`.
-`protean add aggregate Order` generates `order_id: OrderId` on the event and
+On a domain with `identity_type = "string"`, `protean add aggregate Order`
+generates `order_id: OrderId` on the event and
 `order_id: OrderId = field(identifier=True, max_length=36)` on the projection,
-where `OrderId` is the shared identity type
+where `OrderId` is the shared identity type. On the other identity types, the
+projection key has no `max_length`
 (`scaffold/add_plan.py`, ADR-0030, ADR-0035). A hand-written aggregate in
 `ordering-ir.json` instead carries its event reference as an `Identifier`.
 When the generator promotes this fragment, the result is the default slice that
