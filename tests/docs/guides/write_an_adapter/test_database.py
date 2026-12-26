@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import tomllib
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -28,10 +29,11 @@ if str(_EXAMPLE) not in sys.path:
 
 import delegating_provider
 
-from protean import Aggregate
+from protean import Aggregate, Entity
 from protean.adapters.database.memory import MemoryDatabase
+from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
-from protean.fields import String
+from protean.fields import HasMany, String
 from protean.infra.registry import databases
 from protean.port.dao import REQUIRED_LOOKUPS
 from protean.port.database import (
@@ -163,6 +165,24 @@ class Customer(Aggregate):
     name = String(max_length=50, required=True)
 
 
+class Order(Aggregate):
+    number = String(max_length=50)
+    items = HasMany("OrderItem")
+
+
+class OrderItem(Entity, part_of=Order):
+    sku = String(max_length=50)
+
+
+class Shipment(Aggregate, database="secondary"):
+    carrier = String(max_length=50)
+    parcels = HasMany("Parcel")
+
+
+class Parcel(Entity, part_of=Shipment):
+    label = String(max_length=50)
+
+
 @pytest.fixture(autouse=True, scope="module")
 def registered_example() -> Iterator[None]:
     delegating_provider.register()
@@ -188,6 +208,21 @@ def domain(tmp_path) -> Iterator[Domain]:
     finally:
         # Customer belongs to one live domain at a time, so a failed init must
         # release it too
+        domain.close()
+
+
+@pytest.fixture
+def two_database_domain(tmp_path) -> Iterator[Domain]:
+    domain = domain_from_config(
+        "guides/write-an-adapter/database/domain.toml", tmp_path
+    )
+    domain.config["databases"]["secondary"] = {"provider": "delegating_memory"}
+    for element in (Order, OrderItem, Shipment, Parcel):
+        domain.register(element)
+    try:
+        domain.init(traverse=False)
+        yield domain
+    finally:
         domain.close()
 
 
@@ -319,6 +354,7 @@ _MEMBER_CALLS: dict[str, Callable[[Any, MemoryDatabase], object]] = {
     "commit": lambda adapter, memory: adapter.commit(memory.new_session()),
     "rollback": lambda adapter, memory: adapter.rollback(memory.new_session()),
     "flush": lambda adapter, memory: adapter.flush(memory.new_session()),
+    "flush_early": lambda adapter, memory: adapter.flush_early(memory.new_session()),
     "get_connection": lambda adapter, _: adapter.get_connection(),
     "ping": lambda adapter, _: adapter.ping(),
     "health": lambda adapter, _: adapter.health(),
@@ -367,6 +403,95 @@ def test_example_forwards_the_member_to_the_delegate(domain, monkeypatch, member
     _MEMBER_CALLS[member](adapter, memory)
 
     assert recorder.calls == [member]
+
+
+def _commit_in_opposite_orders(
+    domain: Domain, first: Callable[[], object], second: Callable[[], object]
+) -> list[bool]:
+    """Run two Units of Work on two threads, one ``first`` then ``second``, one reversed.
+
+    Each thread waits for the other after both databases are enlisted, and
+    again between its two steps. A thread that cannot finish its second step
+    never commits.
+
+    Returns:
+        A ``True`` per Unit of Work that committed within 5 s.
+    """
+    both_enlisted = threading.Barrier(2)
+    both_took_one_step = threading.Barrier(2)
+    committed: list[bool] = []
+
+    def in_order(*steps: Callable[[], object]) -> threading.Thread:
+        def run() -> None:
+            with domain.domain_context(), UnitOfWork() as uow:
+                # A new session copies the store under the provider lock, so
+                # both threads open both sessions before either flushes.
+                uow.get_session("default")
+                uow.get_session("secondary")
+                both_enlisted.wait(timeout=5)
+                steps[0]()
+                both_took_one_step.wait(timeout=5)
+                steps[1]()
+            committed.append(True)
+
+        # A daemon thread, so a deadlock fails the test without hanging pytest.
+        return threading.Thread(target=run, daemon=True)
+
+    threads = [in_order(first, second), in_order(second, first)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+    return committed
+
+
+def test_early_flushes_of_two_example_databases_in_opposite_orders_commit(
+    two_database_domain,
+):
+    domain = two_database_domain
+
+    def flush_orders():
+        repo = domain.repository_for(Order)
+        repo._dao.flush()
+
+    def flush_shipments():
+        repo = domain.repository_for(Shipment)
+        repo._dao.flush()
+
+    committed = _commit_in_opposite_orders(domain, flush_orders, flush_shipments)
+
+    assert committed == [True, True]
+
+
+def test_adds_with_children_to_two_example_databases_in_opposite_orders_commit(
+    two_database_domain,
+):
+    domain = two_database_domain
+
+    def add_order():
+        domain.repository_for(Order).add(
+            Order(number="O-1", items=[OrderItem(sku="pen"), OrderItem(sku="ink")])
+        )
+
+    def add_shipment():
+        domain.repository_for(Shipment).add(
+            Shipment(carrier="Post", parcels=[Parcel(label="A"), Parcel(label="B")])
+        )
+
+    committed = _commit_in_opposite_orders(domain, add_order, add_shipment)
+
+    assert committed == [True, True]
+    with domain.domain_context():
+        orders = domain.repository_for(Order)._dao.query.all().items
+        shipments = domain.repository_for(Shipment)._dao.query.all().items
+        assert [sorted(item.sku for item in order.items) for order in orders] == [
+            ["ink", "pen"],
+            ["ink", "pen"],
+        ]
+        assert [
+            sorted(parcel.label for parcel in shipment.parcels)
+            for shipment in shipments
+        ] == [["A", "B"], ["A", "B"]]
 
 
 def test_saved_aggregate_is_stored_in_the_delegate(domain):

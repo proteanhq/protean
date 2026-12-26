@@ -61,12 +61,6 @@ class TestFlushBeforeCommit:
         self, test_domain, monkeypatch
     ):
         adapter_cls = type(test_domain.repository_for(Person)._dao.provider._adapter)
-        # The memory adapter flushes early through its own method.
-        methods = [
-            name
-            for name in ("flush", "_flush_without_hold")
-            if hasattr(adapter_cls, name)
-        ]
         flushes = []
 
         def recording(name, original):
@@ -76,7 +70,7 @@ class TestFlushBeforeCommit:
 
             return record
 
-        for name in methods:
+        for name in ("flush", "flush_early"):
             monkeypatch.setattr(
                 adapter_cls, name, recording(name, getattr(adapter_cls, name))
             )

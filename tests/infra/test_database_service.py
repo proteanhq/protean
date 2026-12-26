@@ -5,6 +5,7 @@ import pytest
 
 from protean import Aggregate
 from protean.adapters.database.memory import MemoryDatabase, MemoryModel
+from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import String
@@ -46,6 +47,29 @@ class PlainAdapter(DatabasePort):
     get_connection = ping = health = clear = _unused
     dao_for = model_for = get_lookup = _unused
     get_lookups = classmethod(_unused)
+
+
+class FlushOnlyAdapter(PlainAdapter):
+    """Stores rows in a memory database and records each ``flush``."""
+
+    database_type = "memory"
+
+    def __init__(self, name, domain, config):
+        self.name = name
+        self.domain = domain
+        self.config = config
+        self.flushed = []
+        memory = MemoryDatabase(name, domain, config)
+        self.get_session = memory.get_session
+        self.commit = memory.commit
+        self.rollback = memory.rollback
+        self.clear = memory.clear
+        self.dao_for = memory.dao_for
+        self.model_for = memory.model_for
+        self.get_lookup = memory.get_lookup
+
+    def flush(self, session):
+        self.flushed.append(session)
 
 
 class RawFlagAdapter(PlainAdapter):
@@ -252,7 +276,7 @@ FORWARDED = [
     ("_get_session", "get_session", ()),
     ("_new_session", "new_session", ()),
     ("_flush", "flush", ("session",)),
-    ("_flush_early", "_flush_without_hold", ("session",)),
+    ("_flush_early", "flush_early", ("session",)),
     ("_commit", "commit", ("session",)),
     ("_rollback", "rollback", ("session",)),
     ("_create_schema", "create_schema", ()),
@@ -284,24 +308,23 @@ class TestForwarding:
         assert calls == [args]
         assert result is (RESULT if member not in _RETURNS_NONE else None)
 
-    def test_an_early_flush_calls_flush_on_an_adapter_with_no_check_without_hold(
+    def test_an_early_flush_runs_the_flush_of_an_adapter_that_implements_only_flush(
         self, test_domain
     ):
-        calls = []
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+        adapter = FlushOnlyAdapter("default", test_domain, {})
+        test_domain.databases["default"] = Database(test_domain, "default", adapter)
+        repo = test_domain.repository_for(Note)
 
-        class FlushingAdapter(RawFlagAdapter):
-            flags = DatabaseCapabilities.BASIC_STORAGE
+        with UnitOfWork() as uow:
+            repo.add(Note(text="a"))
+            assert adapter.flushed == []
 
-            def flush(self, session):
-                calls.append(session)
+            repo._dao.flush()
 
-        database = Database(
-            test_domain, "default", FlushingAdapter("default", test_domain, {})
-        )
-
-        database._flush_early("session")
-
-        assert calls == ["session"]
+            # The commit calls ``flush`` too, so the list is read before it.
+            assert adapter.flushed == [uow._sessions["default"]]
 
     def test_database_type_reads_the_adapter(self, test_domain):
         database = Database(test_domain, "default", _memory_adapter(test_domain))
