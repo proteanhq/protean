@@ -7197,7 +7197,7 @@ and the message names the class, the field, the keyword and the type. Each keywo
 </tr>
 <tr>
 <td><code>min_value</code>, <code>max_value</code>, <code>greater_than</code>, <code>less_than</code></td>
-<td><code>int</code>, <code>float</code>, <code>Decimal</code></td>
+<td><code>int</code>, <code>float</code>, <code>Decimal</code>, and a class whose serializer returns one of them</td>
 </tr>
 <tr>
 <td><code>precision</code>, <code>scale</code></td>
@@ -7208,7 +7208,15 @@ and the message names the class, the field, the keyword and the type. Each keywo
 <td>An Enum class</td>
 </tr>
 <tr>
-<td><code>default</code>, <code>default_factory</code>, <code>unique</code>, <code>identifier</code></td>
+<td><code>converter</code>, <code>serializer</code></td>
+<td>A <a href="../defining-fields/#legal-field-types">plain class</a>, which needs both. See <a href="../custom-fields/#converter-and-serializer">Converter and serializer</a></td>
+</tr>
+<tr>
+<td><code>identifier</code></td>
+<td><code>str</code>, <code>int</code>, <code>UUID</code></td>
+</tr>
+<tr>
+<td><code>default</code>, <code>default_factory</code>, <code>unique</code></td>
 <td>Any type except a child entity, which takes the narrower set below</td>
 </tr>
 <tr>
@@ -7217,7 +7225,7 @@ and the message names the class, the field, the keyword and the type. Each keywo
 </tr>
 <tr>
 <td><a href="#choices"><code>choices</code></a></td>
-<td>One type. It refuses <code>list</code>, <code>set</code>, <code>dict</code>, a union, <code>Any</code>, a <code>Literal</code> and a <code>NewType</code></td>
+<td>One type. It refuses <code>list</code>, <code>set</code>, <code>dict</code>, a union, <code>Any</code>, a <code>Literal</code>, a <code>NewType</code> and a class with a <code>converter</code> and a <code>serializer</code></td>
 </tr>
 </tbody>
 </table>

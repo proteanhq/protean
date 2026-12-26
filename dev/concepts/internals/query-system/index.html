@@ -4331,8 +4331,13 @@ MySQL lookups cast the value to <code>JSON</code>. Elasticsearch indexes the ite
 array and keeps neither their order nor their duplicates, so the Elasticsearch
 adapter raises <code>NotImplementedError</code> for <code>exact</code> and <code>in</code> with any other value
 on a list or set field.</p>
-<p>On a list or set that declares its item type, such as <code>list[str]</code>, <code>contains</code>
-takes a non-empty list of single values. It matches a row whose field holds
+<p>The query layer raises <code>NotImplementedError</code> for <code>any</code>, <code>overlap</code> and
+<code>contains</code> on a list or set field whose
+<a href="../../../reference/fields/custom-fields/#collections">serializer</a> returns a
+<code>dict</code> or a <code>list</code> for each item. PostgreSQL stores that field in a <code>JSON</code>
+column.</p>
+<p>On any other list or set that declares its item type, such as <code>list[str]</code>,
+<code>contains</code> takes a non-empty list of single values. It matches a row whose field holds
 every item in the given list. The query layer also accepts a tuple or an <code>F</code>
 column reference. It raises <code>IncorrectUsageError</code> for any other value, and for
 a list, tuple or set on a <code>str</code> field. PostgreSQL runs <code>contains</code> as <code>@&gt;</code>.

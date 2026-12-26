@@ -6087,9 +6087,10 @@ disappears.</p>
 <li><strong><code>protean.fields</code></strong>: The field factories, <code>field()</code>, the association fields,
   and the <code>validators</code> module. Not every name in <code>protean.fields.__all__</code> is Stable:
   see the index.</li>
-<li><strong><code>Custom</code></strong>, the factory for a field over a custom Python type. It is the
-  supported extension point for a type Protean has no built-in factory for; see
-  the <a href="../fields/custom-fields/">custom fields reference</a>.</li>
+<li><strong><code>Custom</code></strong>: The factory that builds a field over a custom Python type from
+  Pydantic validators and serializers. <code>field(converter=..., serializer=...)</code>
+  also declares a field over such a type. The
+  <a href="../fields/custom-fields/">custom fields reference</a> covers both.</li>
 <li><strong><code>protean.exceptions</code></strong>: Every exception and warning class.</li>
 <li><strong><code>protean.testing</code></strong>: The public testing DSL.</li>
 <li><strong><code>protean.integrations.*</code> public names</strong>, including the FastAPI helpers and

@@ -3587,7 +3587,7 @@
 unbounded string. <code>protean check</code> reports one finding per flagged field per
 index occurrence.</p>
 <p>The rule flags a field whose IR type is <code>String</code> or <code>Bytes</code> and that carries no
-<code>max_length</code>. These declarations give such a field:</p>
+<code>max_length</code>. Each declaration in this list gives such a field:</p>
 <ul>
 <li>a field annotated with an enum that has string values</li>
 <li><code>Text()</code></li>
@@ -3599,6 +3599,7 @@ index occurrence.</p>
 <li><code>String(max_length=None)</code></li>
 <li><code>payload: bytes</code>, which the SQLAlchemy adapter stores as an unbounded string
   column</li>
+<li><code>field(converter=..., serializer=...)</code> when the serializer returns <code>bytes</code></li>
 </ul>
 <p>On a concrete element, <code>Domain.init()</code> raises <code>IncorrectUsageError</code> for an index
 key field annotated <code>str</code> with no <code>max_length</code>, such as <code>name: str</code> or

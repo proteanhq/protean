@@ -1471,6 +1471,78 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#converter-and-serializer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Converter and serializer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Converter and serializer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#converter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Converter
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#serializer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serializer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other options
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Collections
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#custom" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#signature" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5876,6 +5948,78 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#converter-and-serializer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Converter and serializer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Converter and serializer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#converter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Converter
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#serializer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serializer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other options
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#collections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Collections
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#custom" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#signature" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6003,15 +6147,205 @@
 <div class="admonition abstract">
 <p class="admonition-title">Applies to: DDD · CQRS · Event Sourcing</p>
 </div>
-<p><code>Custom</code> builds a field over a Python type that Protean has no built-in factory
-for. Use it when the type still needs Protean's field support: <code>required</code>, a
-default, constraints, or adapter mapping. You supply the type and the Pydantic
-objects that parse a raw value into it and render it back. Protean then adds
-those objects to the field pipeline that every built-in field uses.</p>
-<p>A plain annotation of a type outside the
-<a href="../defining-fields/#legal-field-types">legal field types</a> raises
-<code>IncorrectUsageError</code>, so a field over such a type needs <code>Custom</code> or a value
-object.</p>
+<p>A field can hold a class that is not one of the
+<a href="../defining-fields/#legal-field-types">legal field types</a>. There are two ways to
+declare it:</p>
+<ul>
+<li><strong><code>field(converter=..., serializer=...)</code></strong>: you annotate the field with the
+  class and pass two functions. One builds an instance, and the other returns
+  the value Protean stores.</li>
+<li><strong><code>Custom</code></strong>: you pass the class with Pydantic validators and serializers.</li>
+</ul>
+<p>A plain annotation of such a class, with neither option, raises
+<code>IncorrectUsageError</code>. When the class only groups several values, declare a
+<a href="../../../concepts/building-blocks/value-objects/">value object</a> in its place.</p>
+<h2 id="converter-and-serializer">Converter and serializer</h2>
+<p><code>CouponCode</code> is a plain dataclass. <code>parse_coupon</code> builds one from text, and
+<code>format_coupon</code> returns its text:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">CouponCode</span><span class="p">:</span>
+    <span class="n">campaign</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">percent</span><span class="p">:</span> <span class="nb">int</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">parse_coupon</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CouponCode</span><span class="p">:</span>
+    <span class="n">campaign</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">percent</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"-"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">percent</span><span class="o">.</span><span class="n">isdigit</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2"> is not a coupon code such as 'SPRING-10'"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">CouponCode</span><span class="p">(</span><span class="n">campaign</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">percent</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">format_coupon</span><span class="p">(</span><span class="n">coupon</span><span class="p">:</span> <span class="n">CouponCode</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">coupon</span><span class="o">.</span><span class="n">campaign</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">coupon</span><span class="o">.</span><span class="n">percent</span><span class="si">}</span><span class="s2">"</span>
+</code></pre></div>
+<p><code>field()</code> takes the two functions:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">coupon</span><span class="p">:</span> <span class="n">CouponCode</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">converter</span><span class="o">=</span><span class="n">parse_coupon</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">format_coupon</span>
+    <span class="p">)</span>
+</code></pre></div>
+<p><code>Order(coupon="SPRING-10")</code> holds <code>CouponCode("SPRING", 10)</code>. The database column
+holds the text <code>SPRING-10</code>, and so do <code>to_dict()</code>, events and other messages. Both
+<code>filter(coupon=CouponCode("SPRING", 10))</code> and <code>filter(coupon="SPRING-10")</code> find
+the order.</p>
+<p>The class needs both options. The field's own <code>field()</code> sets them, or its
+<a href="../defining-fields/#shared-field-types">shared type</a> does, or each sets one of
+them.</p>
+<p>Protean checks the two options when it creates the class. When the whole
+annotation is in quotes, as in <code>"CouponCode | None"</code>, and a name in it does not
+resolve yet, Protean checks them in <code>domain.init()</code>. Protean raises
+<code>IncorrectUsageError</code> if:</p>
+<ul>
+<li>only one of the two options is set,</li>
+<li>either option is set on a legal field type,</li>
+<li>either option is combined with <code>choices</code> or <code>identifier=True</code>,</li>
+<li>either option is not callable, or is an <code>async def</code> or a generator function,</li>
+<li>a quoted name inside an unquoted <code>Optional[...]</code> does not resolve, as in
+  <code>Optional["CouponCode"]</code>. Protean raises this error when it creates the class,</li>
+<li>a mixin sets a plain default for a field whose converter comes from another
+  base class. Set that default in the class body.</li>
+</ul>
+<p>A subclass can replace the default of an inherited field with a plain value and no
+annotation, as in <code>coupon = "RUSH-10"</code>. The converter and the serializer stay. With
+Pydantic 2.13 or earlier, an instance of the class or <code>None</code> there raises
+<code>PydanticUserError</code>. Declare the field again in the subclass, with its annotation,
+both options and the new default.</p>
+<p>Protean refuses these classes on a field that sets both options:</p>
+<ul>
+<li>an aggregate class or an entity class,</li>
+<li><code>list</code>, <code>set</code>, <code>dict</code>, <code>tuple</code> or <code>frozenset</code>,</li>
+<li>a <a href="../defining-fields/#legal-field-types">Pydantic type</a>, such as <code>HttpUrl</code>,</li>
+<li>an Enum with no members, or whose values are not all <code>str</code> or all <code>int</code>,</li>
+<li>a <code>TypedDict</code>, or a <code>Protocol</code> without <code>@runtime_checkable</code>.</li>
+</ul>
+<h3 id="converter">Converter</h3>
+<p>Protean calls the converter with a value that is not an instance of the class.
+An instance passes through unchanged. The converter never receives <code>None</code>: a
+<code>CouponCode | None</code> field keeps it, and a <code>CouponCode</code> field raises
+<code>ValidationError</code>.</p>
+<ul>
+<li><strong>Refused value:</strong> raise <code>ValueError</code> in the converter. Protean raises
+  <code>ValidationError</code> with the message under the field's name. It does the same
+  when the converter returns an instance of another class.</li>
+<li><strong><code>TypeError</code>:</strong> Protean does not catch a <code>TypeError</code> from the converter.</li>
+<li><strong>Stored value:</strong> Protean also calls the converter when it loads a record or
+  reads an event. The converter must accept the stored type and its
+  <a href="../simple-fields/#json-forms">JSON form</a>. The two forms differ for <code>Decimal</code>,
+  <code>date</code>, <code>datetime</code>, <code>time</code>, <code>timedelta</code>, <code>bytes</code> and <code>UUID</code>.</li>
+</ul>
+<p>The database and the position of the value set the form the converter receives.
+For a serializer that returns a <code>date</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Where the value is held</th>
+<th>Form the converter receives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A field on PostgreSQL or SQLite</td>
+<td>a <code>date</code></td>
+</tr>
+<tr>
+<td>A field on Elasticsearch</td>
+<td>the text <code>"2026-01-31"</code></td>
+</tr>
+<tr>
+<td>A <code>dict</code> value on SQLite</td>
+<td>the text <code>"2026-01-31"</code></td>
+</tr>
+<tr>
+<td>A <code>list</code> or <code>set</code> item on SQLite</td>
+<td>the text <code>"2026-01-31"</code></td>
+</tr>
+<tr>
+<td>A field of a value object in a <code>list[ValueObject]</code> on SQLite</td>
+<td>the text <code>"2026-01-31"</code></td>
+</tr>
+<tr>
+<td>An event or another message</td>
+<td>the text <code>"2026-01-31"</code></td>
+</tr>
+</tbody>
+</table>
+<p>The memory database returns a <code>UUID</code> as text.</p>
+<h3 id="serializer">Serializer</h3>
+<p>The serializer takes an instance and returns the value to store. Its return
+annotation names the stored type, and Protean creates the column and the IR type
+from it. The annotation is one of these:</p>
+<ul>
+<li>a scalar type: <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>Decimal</code>, <code>date</code>, <code>datetime</code>,
+  <code>time</code>, <code>timedelta</code>, <code>bytes</code> or <code>UUID</code>,</li>
+<li>a free-form JSON form: <code>dict[str, Any]</code>, <code>list[Any]</code>, <code>list[dict[str, Any]]</code>
+  or <code>dict[str, Any] | list[Any]</code>.</li>
+</ul>
+<p>Protean raises <code>IncorrectUsageError</code> if the serializer has no return annotation
+or names another type. Declare every type that the serializer's annotations name
+before the class that holds the field.</p>
+<p>Protean checks each value the serializer returns against the annotation, when it
+saves a record, writes an event or runs <code>to_dict()</code>. A value that does not fit
+the annotation raises <code>IncorrectUsageError</code>, which names the serializer. A
+<code>-&gt; str</code> serializer that returns <code>None</code> raises it, and so does a <code>-&gt; int</code>
+serializer that returns <code>"5"</code>. A <code>-&gt; float</code> serializer can return an <code>int</code> or a
+<code>Decimal</code>, and Protean stores it as a <code>float</code>. When the field sets <code>min_value</code>,
+<code>max_value</code>, <code>greater_than</code> or <code>less_than</code>, the check also runs when the field
+takes a value.</p>
+<p>Some return types have a further rule or limit:</p>
+<ul>
+<li><strong><code>datetime</code>:</strong> Protean reads a naive value as UTC and converts an aware value
+  to UTC.</li>
+<li><strong><code>time</code>:</strong> Protean refuses a value with a UTC offset.</li>
+<li><strong>Free-form JSON:</strong> Protean refuses a value that JSON cannot hold, such as a
+  NaN.</li>
+<li><strong><code>bytes</code>:</strong> the memory database, SQLite and Elasticsearch save and load it. A
+  <code>bytes</code> field fails on PostgreSQL.</li>
+</ul>
+<p>A serializer can return an empty value, such as <code>""</code>, <code>[]</code> or <code>{}</code>. Protean
+stores the empty value, on a required field too. To refuse an empty value, raise
+<code>ValueError</code> in the converter.</p>
+<h3 id="other-options">Other options</h3>
+<p><code>min_value</code>, <code>max_value</code>, <code>greater_than</code> and <code>less_than</code> limit the value the
+serializer returns, when it returns an <code>int</code>, a <code>float</code> or a <code>Decimal</code>. The field
+refuses <code>max_length</code>, <code>min_length</code>, <code>pattern</code>, <code>sanitize</code>, <code>precision</code> and
+<code>scale</code>. Check those rules in the converter.</p>
+<p>On a concrete aggregate, entity or projection, a field whose serializer returns
+<code>str</code> raises <code>IncorrectUsageError</code> when it sets <code>unique=True</code> or is a key field of
+an <code>Index</code>. Hold the key in a separate <code>str</code> field with a <code>max_length</code>. The
+<a href="../../domain-elements/indexes/"><code>include</code></a> option of an <code>Index</code> accepts the
+converted field.</p>
+<h3 id="collections">Collections</h3>
+<p>A <a href="../defining-fields/#shared-field-types">shared field type</a> that sets both
+options is legal alone, as the item of a <code>list</code> or <code>set</code>, and as the value of a
+<code>dict</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
+
+<span class="nb">type</span> <span class="n">Coupon</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span>
+    <span class="n">CouponCode</span><span class="p">,</span> <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_coupon</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">format_coupon</span><span class="p">)</span>
+<span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">welcome_coupon</span><span class="p">:</span> <span class="n">Coupon</span>
+    <span class="n">unused_coupons</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Coupon</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+<p><code>Customer(welcome_coupon="HELLO-5", unused_coupons=["SPRING-10"])</code> holds a
+<code>CouponCode</code> in each place. <code>list[CouponCode]</code> raises <code>IncorrectUsageError</code>,
+because the options of the collection's own <code>field()</code> do not reach its items.</p>
+<p>The class of a <code>set</code> item must be hashable, as a frozen dataclass is. When the
+serializer returns the same value for two items of a <code>set</code>, <code>to_dict()</code> lists
+that value once.</p>
+<p>When the serializer of a <code>list</code> or <code>set</code> item returns a <code>dict</code> or a <code>list</code>,
+PostgreSQL holds the field in a <code>JSON</code> column. The <code>any</code>, <code>overlap</code> and
+<code>contains</code> lookups on that field then raise <code>NotImplementedError</code> on every
+database. Return a scalar, such as <code>str</code>, to filter by item.</p>
+<h2 id="custom"><code>Custom</code></h2>
+<p><code>Custom</code> builds a field from a class and the Pydantic objects that parse a raw
+value into it and render it back. Protean adds those objects to the field
+pipeline that every built-in field uses.</p>
 <h2 id="signature">Signature</h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">Custom</span><span class="p">(</span><span class="n">python_type</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">validators</span><span class="o">=</span><span class="p">(),</span> <span class="n">serializers</span><span class="o">=</span><span class="p">(),</span> <span class="o">**</span><span class="n">constraints</span><span class="p">)</span>

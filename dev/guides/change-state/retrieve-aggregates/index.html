@@ -5845,9 +5845,12 @@ them.</p>
   still raises <code>IncorrectUsageError</code>.</li>
 </ul>
 <p>On a list with no item type, such as <code>List()</code> or <code>list[Any]</code>, <code>any</code>, <code>overlap</code>
-and <code>contains</code> raise <code>NotImplementedError</code> on every adapter. On a list that
-declares its item type, such as <code>list[str]</code>, the memory, PostgreSQL and
-Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server
+and <code>contains</code> raise <code>NotImplementedError</code> on every adapter. They also raise it
+on a list or set whose
+<a href="../../../reference/fields/custom-fields/#collections">serializer</a> returns a
+<code>dict</code> or a <code>list</code> for each item. On any other list that declares its item type,
+such as <code>list[str]</code>, the memory, PostgreSQL and Elasticsearch adapters compare
+the items. SQLite, MySQL, MariaDB and SQL Server
 store a list or set as JSON text. On these databases, <code>contains</code>, <code>any</code> and
 <code>overlap</code> on a list or set field raise <code>NotImplementedError</code>.</p>
 <p><code>tags__contains=["a", "b"]</code> matches a row whose <code>tags</code> holds both <code>"a"</code> and

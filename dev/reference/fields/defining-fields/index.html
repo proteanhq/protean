@@ -6353,9 +6353,11 @@ itself:</p>
   resolution order (<code>Memo.__mro__</code>).</li>
 <li>A plain value with no annotation, such as <code>note = "yo"</code> on the element class,
   replaces the default of a <code>field()</code> or an <code>auto()</code>. The other options stay.
-  With Pydantic 2.13 or earlier, <code>None</code> or a <code>datetime</code> in the body of the
+  With Pydantic 2.13 or earlier, <code>None</code>, a <code>datetime</code> or an instance of a
+  <a href="../custom-fields/#converter-and-serializer">converted class</a> in the body of the
   element class raises <code>PydanticUserError</code>. Annotate the field there, as in
-  <code>note: str | None = None</code>.</li>
+  <code>note: str | None = None</code>. A converted field also needs its <code>converter</code> and
+  <code>serializer</code> again.</li>
 <li>A plain value with no annotation raises <code>IncorrectUsageError</code> when the mixin
   declares the field with <code>timestamp()</code> or as an identifier. Protean fills a
   <code>timestamp()</code> field from the domain clock, and an identifier takes no default.</li>
@@ -6614,6 +6616,8 @@ field's type is one of these:</p>
 <li>an Enum whose member values are all <code>str</code> or all <code>int</code>,</li>
 <li>a value object class,</li>
 <li>an entity class,</li>
+<li>a plain class, with both <code>converter</code> and <code>serializer</code> in its <code>field()</code>. See
+  <a href="../custom-fields/#converter-and-serializer">Converter and serializer</a>,</li>
 <li><code>list[T]</code>, <code>set[T]</code> or <code>dict[str, T]</code>, with an item type that follows the
   item rules below,</li>
 <li>a shared type, in the positions that
@@ -6623,7 +6627,11 @@ field's type is one of these:</p>
 </ul>
 <p>Each of these types is also legal as <code>T | None</code>. <code>Optional[int]</code> reads as
 <code>int | None</code>, and <code>typing.List[int]</code> reads as <code>list[int]</code>. A scalar type
-matches exactly, so a subclass of <code>str</code> that is not an Enum is a plain class.</p>
+matches exactly, so a subclass of <code>str</code> that is not an Enum is a plain class.
+A plain class is a class that is not in this list and that no other row in the
+table of refused annotations below covers. Other rows cover a Pydantic type, an
+aggregate class, a <code>TypedDict</code>, a <code>Protocol</code> without <code>@runtime_checkable</code>, and an
+Enum outside this list, so Protean refuses each of them with both options too.</p>
 <p>A free-form JSON field holds any JSON value:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
@@ -6640,10 +6648,13 @@ matches exactly, so a subclass of <code>str</code> that is not an Enum is a plai
 </span></code></pre></div>
 <p>The items of a collection follow these rules:</p>
 <ul>
-<li>A <code>list</code> or a <code>set</code> holds a scalar type, an Enum or a value object.</li>
+<li>A <code>list</code> or a <code>set</code> holds a scalar type, an Enum, a value object or a
+  converted class.</li>
+<li>A converted class is a plain class in a shared type that sets <code>converter</code> and
+  <code>serializer</code>. It is an item or a <code>dict</code> value only through that shared type.</li>
 <li>A <code>list</code> also holds a child entity, as in <code>items: list[LineItem]</code>.</li>
-<li>A <code>dict</code> has <code>str</code> keys. Its values are a scalar type, an Enum or a value
-  object.</li>
+<li>A <code>dict</code> has <code>str</code> keys. Its values are a scalar type, an Enum, a value
+  object or a converted class.</li>
 <li>A scalar, Enum or value object item may be <code>| None</code>, as in
   <code>list[str | None]</code>.</li>
 <li>A child entity item is never <code>| None</code>.</li>
@@ -6693,12 +6704,20 @@ names the class, the field and the form to write:</p>
 <td><code>str</code></td>
 </tr>
 <tr>
+<td>an aggregate class</td>
+<td>a field that holds the aggregate's identifier, or a value object on a command, event, value object, projection or query</td>
+</tr>
+<tr>
+<td>a <code>TypedDict</code>, or a <code>Protocol</code> without <code>@runtime_checkable</code></td>
+<td>a value object</td>
+</tr>
+<tr>
 <td><code>NewType("Sku", str)</code></td>
 <td>the base type, <code>str</code></td>
 </tr>
 <tr>
 <td>a plain class</td>
-<td>a value object</td>
+<td>a value object, or the class with <a href="../custom-fields/#converter-and-serializer"><code>field(converter=..., serializer=...)</code></a></td>
 </tr>
 <tr>
 <td>a generic <code>type</code> statement alias, such as <code>type Many[T] = list[T]</code></td>
@@ -6753,7 +6772,7 @@ names the class, the field and the form to write:</p>
 <td>the type the field holds</td>
 </tr>
 <tr>
-<td>an Enum with mixed member value types, with no members, or with <code>bool</code> or <code>float</code> values</td>
+<td>an Enum with no members, or whose values are not all <code>str</code> or all <code>int</code>, such as <code>float</code> values or a mix of <code>str</code> and <code>int</code></td>
 <td>an Enum whose values are all <code>str</code> or all <code>int</code></td>
 </tr>
 </tbody>

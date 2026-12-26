@@ -91,7 +91,7 @@ Commands, events, entities, projections, queries and process managers take the s
 `Order.shipping_address` has a type annotation that names undefined `Addres`
 ```
 
-`domain.init()` also raises `ConfigurationError` when two registered value objects share the name. A quoted name of a registered event, command or other element that is not a value object raises `IncorrectUsageError`, because the class is not a legal field type. A quoted name that holds a value other than a type, such as a module constant, also raises `IncorrectUsageError`:
+`domain.init()` also raises `ConfigurationError` when two registered value objects share the name. A quoted name of a registered event, command or other element that is not a value object raises `IncorrectUsageError` on a field with no `converter` and `serializer`, because the class alone is not a legal field type. A quoted name that holds a value other than a type, such as a module constant, also raises `IncorrectUsageError`:
 
 ```
 Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, which does not evaluate to a type.
@@ -331,13 +331,13 @@ Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field ac
 
 A database stores the set as a list, in the column a `list[T]` field takes:
 
-| Database         | Column                   |
-| ---------------- | ------------------------ |
-| PostgreSQL       | `ARRAY` of the item type |
-| SQLite and MySQL | `JSON`                   |
-| MariaDB          | `LONGTEXT` holding JSON  |
-| SQL Server       | `NVARCHAR` holding JSON  |
-| Elasticsearch    | the dynamic mapping      |
+| Database         | Column                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL       | `ARRAY` of the item type, or `JSON` when the item's [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` |
+| SQLite and MySQL | `JSON`                                                                                                                                                                    |
+| MariaDB          | `LONGTEXT` holding JSON                                                                                                                                                   |
+| SQL Server       | `NVARCHAR` holding JSON                                                                                                                                                   |
+| Elasticsearch    | the dynamic mapping                                                                                                                                                       |
 
 The stored list holds the items in sorted order, whatever order the set was built in. Items that do not compare with each other are sorted by their `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field loads the list back as a `set`.
 

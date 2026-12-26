@@ -8011,11 +8011,11 @@ and the field function give the same kind. A list over a plain type, such as
 </tr>
 <tr>
 <td><code>max_value</code>, <code>min_value</code></td>
-<td>Value bounds. A <code>decimal.Decimal</code> bound on a field whose <code>type</code> is <code>Decimal</code> (a <code>Decimal</code> field, or a <code>Custom</code> field over <code>decimal.Decimal</code>) is written as a decimal string (<code>"0.01"</code>). An <code>Integer</code> field writes an integral <code>decimal.Decimal</code> or numeric-string bound as an integer. Any other <code>decimal.Decimal</code> bound, and a numeric-string bound on a <code>Float</code> field, is written as a float. An <code>int</code> or <code>float</code> bound stays a number. A field raises <code>ValidationError</code> when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text</td>
+<td>Value bounds. A <code>decimal.Decimal</code> bound on a field whose <code>type</code> is <code>Decimal</code> (a <code>Decimal</code> field, a <code>Custom</code> field over <code>decimal.Decimal</code>, or a field whose <code>serializer</code> returns <code>Decimal</code>) is written as a decimal string (<code>"0.01"</code>). An <code>Integer</code> field writes an integral <code>decimal.Decimal</code> or numeric-string bound as an integer. Any other <code>decimal.Decimal</code> bound, and a numeric-string bound on a <code>Float</code> field, is written as a float. An <code>int</code> or <code>float</code> bound stays a number. A field raises <code>ValidationError</code> when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text</td>
 </tr>
 <tr>
 <td><code>greater_than</code>, <code>less_than</code></td>
-<td>Exclusive value bounds: the bound itself fails. The builder writes them by the rule for <code>max_value</code> and <code>min_value</code>, so a <code>decimal.Decimal</code> bound on a <code>Decimal</code> field is a decimal string (added in v0.4.0)</td>
+<td>Exclusive value bounds: the bound itself fails. The builder writes them by the rule for <code>max_value</code> and <code>min_value</code>, so a <code>decimal.Decimal</code> bound on a field whose <code>type</code> is <code>Decimal</code> is a decimal string (added in v0.4.0)</td>
 </tr>
 <tr>
 <td><code>pattern</code></td>
@@ -8080,6 +8080,10 @@ and the field function give the same kind. A list over a plain type, such as
 <tr>
 <td><code>content_shared_type</code></td>
 <td>FQN of the <a href="#shared-types">shared type</a> of a collection's items or values, such as <code>CustomerId</code> in <code>list[CustomerId]</code>. The key sits beside <code>content_type</code> (added in v0.5.0)</td>
+</tr>
+<tr>
+<td><code>converter</code>, <code>serializer</code></td>
+<td>The names of the two functions that <code>field(converter=..., serializer=...)</code> declares on a <a href="../fields/custom-fields/#converter-and-serializer">custom class</a>. A <code>functools.partial</code> gives the name of the function it wraps, and a callable object gives the name of its class. The field's <code>type</code> is the IR type of the serializer's return annotation (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>transitions</code></td>
@@ -8182,6 +8186,10 @@ change to the arguments of either one leaves its entry unchanged.</p>
 <tr>
 <td>Callable (<code>datetime.now</code>)</td>
 <td><code>"default": "&lt;callable&gt;"</code></td>
+</tr>
+<tr>
+<td>Default of a field with a <code>converter</code> and a <code>serializer</code></td>
+<td>The serializer's output for the converted default: <code>10</code> for <code>"SAVE10"</code> when the serializer returns the number of the code</td>
 </tr>
 </tbody>
 </table>
@@ -8520,6 +8528,10 @@ its name. The section was added in v0.5.0.</p>
 <tr>
 <td><code>max_length</code>, <code>description</code>, <code>validators</code> and the other options</td>
 <td>The options that the shared type's own <code>field()</code> sets</td>
+</tr>
+<tr>
+<td><code>converter</code>, <code>serializer</code></td>
+<td>The function names. Each key appears when this shared type's own <code>field()</code> sets the option. When the shared type and the ones it is built from set both options, <code>type</code> is the IR type of the serializer's return annotation. When they set only one, <code>type</code> is <code>String</code>. A field or a shared type that adds the other option records its stored <code>type</code>, and leaves <code>type</code> out when that is <code>String</code> too. A field leaves out each of the two keys that its shared type holds (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>shared_type</code></td>

@@ -104,7 +104,12 @@ The JSON query has no placeholders, so `raw(query, data)` raises `NotSupportedEr
 
 ## List lookups
 
-`any`, `overlap` and `contains` compare the items of a list or set field that declares its item type, such as `list[str]`. `contains` takes a list and matches a field that holds every item in it. An empty list raises `IncorrectUsageError`. So does a value that is not a list, a tuple or an `F` column reference. On a list with no item type, such as `List()` or `list[Any]`, the three lookups raise `NotImplementedError`, as they do on every adapter.
+`any`, `overlap` and `contains` compare the items of a list or set field that holds single values of a declared type, such as `list[str]`. `contains` takes a list and matches a field that holds every item in it. An empty list raises `IncorrectUsageError`. So does a value that is not a list, a tuple or an `F` column reference.
+
+The three lookups raise `NotImplementedError` on these fields, as they do on every adapter:
+
+- a list with no item type, such as `List()` or `list[Any]`
+- a list or set whose [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` for each item
 
 ## Limitations
 

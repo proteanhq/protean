@@ -41,6 +41,7 @@ Declaring `required=True` together with a default emits a warning: the field kee
 | `init`            | False marks a field that the class's own methods set. **TYPE:** `bool` **DEFAULT:** `True`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `frozen`          | True refuses every assignment to the field after the element is built, except from an @apply handler of the element's own aggregate. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `time_role`       | "create" or "save" for a field declared with timestamp(on=...), and None for any other field. Protean fills a time-role field from the domain clock when the constructor gets no value for it, and refreshes a "save" field before each save. **TYPE:** \`TimeRole                                                                                                                                                                                                                                                                                                                            |
+| `conversion`      | The converter, the serializer and the stored type of a field declared with field(converter=..., serializer=...). **TYPE:** \`Conversion                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -84,8 +85,10 @@ def __init__(
     init: bool = True,
     frozen: bool = False,
     time_role: TimeRole | None = None,
+    conversion: Conversion | None = None,
 ) -> None:
     self.python_type = python_type
+    self.conversion = conversion
     self.field_kind = field_kind
     self.required = required
     _check_one_default(default, default_factory)
@@ -202,6 +205,9 @@ def resolve_type(self) -> Any:
     custom_metadata = getattr(self, "_custom_metadata", ())
     if custom_metadata:
         resolved = Annotated[(resolved, *custom_metadata)]
+    # Inside ``| None``, so a field that accepts ``None`` keeps it.
+    if self.conversion is not None:
+        resolved = Annotated[resolved, self.conversion]
 
     accepts_none = self._accepts_none
     if accepts_none is None:

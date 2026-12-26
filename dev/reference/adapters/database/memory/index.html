@@ -6471,12 +6471,17 @@ datetime on either side is read as UTC. <code>contains</code>, <code>startswith<
 string.</p>
 <h2 id="list-lookups">List lookups</h2>
 <p><code>any</code>, <code>overlap</code> and <code>contains</code> compare the items of a list or set field that
-declares its item type, such as <code>list[str]</code>. <code>contains</code> takes a list and
+holds single values of a declared type, such as <code>list[str]</code>. <code>contains</code> takes a list and
 matches a field that holds every item in it. An empty list raises
 <code>IncorrectUsageError</code>. So does a value that is not a list, a tuple or an <code>F</code>
-column reference. On a list with no item type, such as <code>List()</code> or
-<code>list[Any]</code>, the three lookups raise <code>NotImplementedError</code>, as they do on every
-adapter.</p>
+column reference.</p>
+<p>The three lookups raise <code>NotImplementedError</code> on these fields, as they do on
+every adapter:</p>
+<ul>
+<li>a list with no item type, such as <code>List()</code> or <code>list[Any]</code></li>
+<li>a list or set whose <a href="../../../fields/custom-fields/#collections">serializer</a>
+  returns a <code>dict</code> or a <code>list</code> for each item</li>
+</ul>
 <h2 id="limitations">Limitations</h2>
 <ul>
 <li><strong>No Persistence</strong>: Data is lost on process restart. The Memory provider

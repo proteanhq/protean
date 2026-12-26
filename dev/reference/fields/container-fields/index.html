@@ -6213,8 +6213,9 @@ same quoted names. When no class has the name, <code>domain.init()</code> raises
 </code></pre></div>
 <p><code>domain.init()</code> also raises <code>ConfigurationError</code> when two registered value
 objects share the name. A quoted name of a registered event, command or other
-element that is not a value object raises <code>IncorrectUsageError</code>, because the
-class is not a legal field type. A quoted name that holds a value other than a
+element that is not a value object raises <code>IncorrectUsageError</code> on a field
+with no <code>converter</code> and <code>serializer</code>, because the class alone is not a legal
+field type. A quoted name that holds a value other than a
 type, such as a module constant, also raises <code>IncorrectUsageError</code>:</p>
 <div class="highlight"><pre><span></span><code>Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, which does not evaluate to a type.
 </code></pre></div>
@@ -6534,7 +6535,7 @@ field writes them unchanged.</p>
 <tbody>
 <tr>
 <td>PostgreSQL</td>
-<td><code>ARRAY</code> of the item type</td>
+<td><code>ARRAY</code> of the item type, or <code>JSON</code> when the item's <a href="../custom-fields/#collections">serializer</a> returns a <code>dict</code> or a <code>list</code></td>
 </tr>
 <tr>
 <td>SQLite and MySQL</td>
