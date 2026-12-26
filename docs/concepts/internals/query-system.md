@@ -423,8 +423,8 @@ On any other list or set that declares its item type, such as `list[str]`,
 every item in the given list. The query layer also accepts a tuple or an `F`
 column reference. It raises `IncorrectUsageError` for any other value, and for
 a list, tuple or set on a `str` field. PostgreSQL runs `contains` as `@>`.
-Elasticsearch runs one `term` query per item on the `.keyword` sub-field of a
-string item. For a `Decimal` item, it runs the combined query that `any` uses.
+Elasticsearch runs one query per item on the `.keyword` sub-field of a string
+item. For a `Decimal` item, it runs the combined query that `any` uses.
 The in-memory store compares items by equality. Every SQL database
 except PostgreSQL stores a list or set as JSON text. On these databases the
 SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and

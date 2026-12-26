@@ -507,8 +507,8 @@ def _exact_as_float32(value: float) -> bool:
 def _needs_wildcard_subfield(field_obj: _Any) -> bool:
     """Return whether a string field can hold a value too long for a ``keyword`` field.
 
-    This holds for a string field that is not an identifier and has no
-    ``max_length``, or a ``max_length`` over 8191.
+    This holds for a string field with no ``choices`` that is not an identifier
+    and has no ``max_length``, or a ``max_length`` over 8191.
     """
     if isinstance(field_obj, _ShadowField):
         return _needs_wildcard_subfield(field_obj.field_obj)
@@ -981,8 +981,8 @@ def _refuse_whole_collection(
         return
     name = _shown_name(dao.database_model_cls, stored_name)
     hint = (
-        f"Use `{name}__any` or `{name}__overlap` to match items, and "
-        f"`{name}__isnull` to match a missing value."
+        f"Use `{name}__contains` to match items, and `{name}__isnull` to match a "
+        f"missing value."
     )
     if holds_json_items(field_obj):
         hint = (
@@ -991,8 +991,8 @@ def _refuse_whole_collection(
         )
     elif is_free_form_list(field_obj):
         hint = (
-            f"Declare its item type, such as `list[str]`, and use `{name}__any` or "
-            f"`{name}__overlap` to match items, and `{name}__isnull` to match a "
+            f"Declare its item type, such as `list[str]`, and use "
+            f"`{name}__contains` to match items, and `{name}__isnull` to match a "
             f"missing value."
         )
     elif _holds_value_objects(field_obj):
