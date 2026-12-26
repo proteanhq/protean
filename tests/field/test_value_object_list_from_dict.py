@@ -25,9 +25,9 @@ class Depot(Aggregate):
     tags = ValueObjectList(content_type=str)
 
 
-class Route(Aggregate):
+class Bay(Entity):
     name: String(required=True)
-    stops = ValueObjectList(content_type=ValueObjectField(Addr), required=True)
+    addrs = ValueObjectList(content_type=ValueObjectField(Addr))
 
 
 class NamedDepot(Aggregate):
@@ -48,7 +48,7 @@ class Order(Aggregate, fact_events=True):
 def register_elements(test_domain):
     test_domain.register(Addr)
     test_domain.register(Depot)
-    test_domain.register(Route)
+    test_domain.register(Bay, part_of=Depot)
     test_domain.register(NamedDepot)
     test_domain.register(Order)
     test_domain.register(Item, part_of=Order)
@@ -99,8 +99,16 @@ class TestDeclaredList:
             "city": ["is required"],
         }
 
-    def test_a_failed_item_does_not_report_a_required_list_as_missing(self):
-        assert messages_from(Route, {"name": "a", "stops": [{}]}) == {
+    def test_reports_an_item_error_with_the_outer_errors_on_an_entity(self):
+        data = {"addrs": [{"city": "P", "ref": "R"}]}
+
+        assert messages_from(Bay, data) == {
+            "ref": [INIT_FALSE_KEY_MESSAGE],
+            "name": ["is required"],
+        }
+
+    def test_a_failed_dict_item_leaves_a_non_dict_item_unreported(self):
+        assert messages_from(Depot, {"name": "a", "addrs": [{}, 3]}) == {
             "city": ["is required"]
         }
 
@@ -113,9 +121,12 @@ class TestDeclaredList:
         assert data == before
 
     def test_keeps_an_item_that_is_already_built(self):
-        depot = Depot.from_dict({"name": "a", "addrs": [Addr(city="P"), {"city": "Q"}]})
+        built = Addr(city="P")
 
-        assert depot.addrs == [Addr(city="P"), Addr(city="Q")]
+        depot = Depot.from_dict({"name": "a", "addrs": [built, {"city": "Q"}]})
+
+        assert depot.addrs == [built, Addr(city="Q")]
+        assert depot.addrs[0] is built
 
     @pytest.mark.parametrize(
         "addrs, message",
@@ -136,7 +147,9 @@ class TestDeclaredList:
         }
 
     def test_builds_a_list_of_primitive_values(self):
-        assert Depot.from_dict({"name": "a", "tags": ["x"]}).tags == ["x"]
+        depot = Depot.from_dict({"name": "a", "tags": ["x", {"a": 1}]})
+
+        assert depot.tags == ["x", "{'a': 1}"]
 
 
 class TestValueObjectGivenByName:

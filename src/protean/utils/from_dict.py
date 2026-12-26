@@ -43,6 +43,8 @@ class _Nested(NamedTuple):
     shape: _Shape
     # The constructor keys a nested error under the field name, as in
     # ``addr.city``, for a value object descriptor and a ``HasOne`` field.
+    # A ``ValueObjectList`` item's error keeps the item's own key, though an
+    # aggregate's or entity's constructor keys it under the field name.
     prefixed: bool
 
 
