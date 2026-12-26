@@ -904,6 +904,42 @@ class TestDiffWithAnOlderIR:
         assert ("Avro compatibility: NONE" in result.output) is not excluded
         assert ("breaks BACKWARD: Field 'id'" in result.output) is not excluded
 
+    @pytest.mark.parametrize("excluded", [False, True])
+    def test_the_json_output_lists_the_avro_type_change(self, excluded, tmp_path):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"content_type": "Integer", "required": True, "type": "Dict"}
+        _fields(left, Customer)["scores"] = {**entry, "kind": "dict"}
+        _fields(right, Customer)["scores"] = {**entry, "kind": "standard"}
+        paths = [tmp_path / "left.json", tmp_path / "right.json"]
+        for path, ir in zip(paths, (left, right), strict=True):
+            path.write_text(json.dumps(ir), encoding="utf-8")
+        if excluded:
+            (tmp_path / "config.toml").write_text(
+                f'[compatibility]\nexclude = ["{fqn(Customer)}"]\n', encoding="utf-8"
+            )
+
+        args = ["ir", "diff", "--left", str(paths[0]), "--right", str(paths[1])]
+        result = CliRunner().invoke(
+            app, [*args, "--dir", str(tmp_path), "--format", "json"]
+        )
+
+        compatibility = json.loads(result.output)["compatibility"]
+        assert compatibility["breaking_changes"] == []
+        assert compatibility["safe_changes"] == []
+        if excluded:
+            assert compatibility["avro_verdict"] == "FULL"
+            assert compatibility["avro_type_changes"] == []
+            return
+        assert compatibility["avro_verdict"] == "NONE"
+        (change,) = compatibility["avro_type_changes"]
+        assert change["element_fqn"] == fqn(Customer)
+        assert change["field_name"] == "scores"
+        assert (
+            'from \'{"type": "map", "values": "string"}\' '
+            'to \'{"type": "map", "values": "long"}\''
+        ) in change["message"]
+
 
 @pytest.mark.parametrize(
     ("identity_type", "cls", "name"),

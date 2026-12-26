@@ -446,8 +446,11 @@ def _compatibility_block(report: CompatibilityReport) -> dict[str, Any]:
     gives it per element, because Avro compatibility is per subject.
     ``breaking_changes`` and ``safe_changes`` are the classified report
     entries, separate from the contract diff's ``contracts.breaking_changes``.
+    ``avro_type_changes`` lists the fields that count only toward the Avro
+    verdicts.
     """
     return {
+        "avro_type_changes": [asdict(c) for c in report.avro_type_changes],
         "avro_verdict": report.avro_verdict,
         "avro_verdicts": report.avro_verdicts_by_element(),
         "breaking_changes": [asdict(c) for c in report.breaking_changes],
