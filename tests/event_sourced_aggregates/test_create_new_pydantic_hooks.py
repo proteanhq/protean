@@ -1,4 +1,4 @@
-"""``_create_new()`` raises when a Pydantic validator or ``model_config`` applies to the identifier."""
+"""``_create_new()`` raises for a Pydantic validator on the identifier and for a ``model_config`` that differs from Protean's."""
 
 import pytest
 from pydantic import ConfigDict, field_validator, validator

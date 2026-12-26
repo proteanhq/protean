@@ -109,7 +109,7 @@ def _identity_validator(
 def _refuse_pydantic_hooks_on_identity(
     cls: type["BaseAggregate"], id_field_name: str
 ) -> None:
-    """Raise when a Pydantic validator or ``model_config`` setting of *cls* applies to its identifier.
+    """Raise when *cls* has a Pydantic validator on its identifier, or a ``model_config`` that differs from Protean's.
 
     Raises:
         IncorrectUsageError: A ``@field_validator`` or ``@validator`` of *cls*
@@ -118,13 +118,12 @@ def _refuse_pydantic_hooks_on_identity(
     """
     decorators = cls.__pydantic_decorators__
     # Pydantic records ``@validator`` in ``validators`` only.
-    hooks = [*decorators.field_validators.items(), *decorators.validators.items()]
+    targets = [
+        *((name, d.info.fields) for name, d in decorators.field_validators.items()),
+        *((name, d.info.fields) for name, d in decorators.validators.items()),
+    ]
     validator = next(
-        (
-            name
-            for name, decorator in hooks
-            if id_field_name in decorator.info.fields or "*" in decorator.info.fields
-        ),
+        (name for name, names in targets if id_field_name in names or "*" in names),
         None,
     )
     if validator is not None:
@@ -796,9 +795,9 @@ class BaseAggregate(BaseEntity):
 
         Raises:
             IncorrectUsageError: A Pydantic ``@field_validator`` or
-                ``@validator`` applies to the identifier, or the class has a
-                ``model_config`` that differs from the one Protean sets. This
-                method runs neither on the identity.
+                ``@validator`` names the identifier or ``"*"``, or the class
+                has a ``model_config`` that differs from the one Protean sets.
+                This method runs neither on the identity.
             ValidationError: The identity fails the identifier field's
                 validation, or it runs past 36 characters on an identifier
                 that Protean sizes to 36.
