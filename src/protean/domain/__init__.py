@@ -631,7 +631,8 @@ class Domain:
         self._check_for_unresolved_references()
 
         # A class name can match two classes, so this step waits for resolved
-        # classes. ``wire_child_links`` checks and renames the links it adds.
+        # classes. It runs before ``wire_child_links``, which looks up the parent
+        # ``Reference`` of each child that a parent field holds.
         self._add_parent_references()
 
         # A child's link takes its name from the parent's field, so every
