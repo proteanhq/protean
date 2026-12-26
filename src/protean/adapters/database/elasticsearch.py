@@ -120,8 +120,8 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     str: Keyword,
     int: ESInteger,
     float: ESFloat,
-    # A string keeps a decimal's exact value, which a float loses. A custom
-    # model can map the field for range queries.
+    # A decimal is stored as text, which keeps every digit. A custom model can
+    # map the field to a numeric type for range queries.
     decimal.Decimal: Keyword,
     bool: ESBoolean,
     # Elasticsearch has no time or duration type. A time is stored as its ISO
@@ -132,16 +132,93 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
 
 _ONE_MICROSECOND = _timedelta(microseconds=1)
 
+# Lucene indexes a term of at most 32766 bytes, so a ``keyword`` field refuses a
+# longer text.
+_KEYWORD_MAX_BYTES = 32766
+
+
+def _decimal_text(value: decimal.Decimal) -> str:
+    """Return the one text that stands for ``value`` in a document.
+
+    Equal values give the same text: no exponent, no trailing zeros after the
+    point, and ``0`` for every zero.
+
+    Raises:
+        DatabaseError: The text is longer than a ``keyword`` field can index.
+    """
+    # ``== 0`` raises on a signaling NaN.
+    if value.is_zero():
+        return "0"
+    # A short value such as ``1E+500000000`` would fill the memory with zeros, so
+    # its exponent is checked before the text is built.
+    if not _has_huge_exponent(value):
+        # A subclass can format itself in another way. ``normalize()`` rounds to
+        # the context's precision, so the zeros are stripped from the text.
+        text = decimal.Decimal.__format__(value, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        # Each character of the text is one byte in UTF-8.
+        if len(text) <= _KEYWORD_MAX_BYTES:
+            return text
+    _, digits, exponent = value.as_tuple()
+    raise DatabaseError(
+        f"Elasticsearch cannot hold a Decimal with {len(digits)} digits and the "
+        f"exponent {exponent}: its text is longer than {_KEYWORD_MAX_BYTES} characters."
+    )
+
+
+def _has_huge_exponent(value: decimal.Decimal) -> bool:
+    """Return whether the exponent of ``value`` alone makes its text too long to index."""
+    exponent = value.as_tuple().exponent
+    return isinstance(exponent, int) and (
+        exponent > _KEYWORD_MAX_BYTES or value.adjusted() < -_KEYWORD_MAX_BYTES
+    )
+
+
+def _refuse_non_finite(value: _Any) -> None:
+    """Raise ``DatabaseError`` when ``value`` is a ``Decimal`` that is no finite number.
+
+    Each item of a list or tuple and each value of a dict is checked too.
+    """
+    if isinstance(value, decimal.Decimal) and not value.is_finite():
+        raise DatabaseError(
+            f"Elasticsearch cannot store the Decimal {value}: it is no finite number."
+        )
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _refuse_non_finite(item)
+
+
+def _numbers_as_decimals(value: _Any) -> _Any:
+    """Return ``value`` with each ``int`` and ``float`` as a ``Decimal``.
+
+    A number alone, in a list or tuple, or as a dict value is converted. A
+    ``bool`` and any other value come back unchanged.
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        # ``str()`` gives the shortest digits of a float, such as ``0.1``.
+        return decimal.Decimal(str(value))
+    if isinstance(value, (list, tuple)):
+        return [_numbers_as_decimals(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _numbers_as_decimals(item) for key, item in value.items()}
+    return value
+
 
 def _es_stored_value(value: _Any) -> _Any:
     """Return ``value`` in the form an Elasticsearch document holds it.
 
     A ``time`` gives its ISO 8601 text and a ``timedelta`` its whole number of
-    microseconds. ``bytes`` give their base64 text. Each item of a list or tuple
-    is converted the same way. Any other value comes back unchanged.
+    microseconds. A ``Decimal`` gives its exact text and ``bytes`` give their
+    base64 text. Each item of a list or tuple is converted the same way. Any
+    other value comes back unchanged.
     """
     if isinstance(value, bytes):
         return json_form(value)
+    if isinstance(value, decimal.Decimal):
+        return _decimal_text(value)
     if isinstance(value, _time):
         return value.isoformat()
     if isinstance(value, _timedelta):
@@ -158,7 +235,8 @@ def _held_value_type(field_obj: _Any) -> _Any:
     The field holds a value alone, as the item of a list or set, or as the
     value of a dict, each of which can be Optional. A field with ``choices``
     holds the one type its choices share, or ``None`` when they share none. A
-    shadow field answers for the field it stands for.
+    shadow field answers for the field it stands for, and a link for the
+    identifier it holds.
     """
     held = _held_annotation(field_obj)
     if typing.get_origin(held) is typing.Literal:
@@ -170,6 +248,8 @@ def _held_annotation(field_obj: _Any) -> _Any:
     """Return the annotation of the values ``field_obj`` holds, such as a ``Literal``, or ``None``."""
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
+    if isinstance(field_obj, _ReferenceField):
+        field_obj = _linked_identifier(field_obj)
     if not isinstance(field_obj, ResolvedField):
         return None
     python_type = _resolve_python_type(field_obj)
@@ -180,6 +260,15 @@ def _held_annotation(field_obj: _Any) -> _Any:
     return python_type
 
 
+def _linked_identifier(link: _ReferenceField) -> _Any:
+    """Return the identifier field of the entity ``link`` points to, or ``None``.
+
+    The target is unknown while it is still a class name.
+    """
+    to_cls = link.reference.to_cls
+    return None if isinstance(to_cls, str) else id_field(to_cls)
+
+
 def _held_time_type(field_obj: _Any) -> type | None:
     """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``."""
     python_type = _held_value_type(field_obj)
@@ -187,13 +276,16 @@ def _held_time_type(field_obj: _Any) -> type | None:
 
 
 def _client_json_form(value: _Any) -> _Any:
-    """Return ``value`` with each value object and ``bytes`` in its JSON form.
+    """Return ``value`` with each value object, ``bytes`` and ``Decimal`` in a form JSON holds.
 
-    The Elasticsearch client serializes neither. A value alone, in a list or
-    tuple, or in a dict is converted.
+    The Elasticsearch client serializes no value object and no ``bytes``, and
+    writes a ``Decimal`` as a float. A value alone, in a list or tuple, or in a
+    dict is converted.
     """
     if isinstance(value, (BaseValueObject, bytes)):
         return json_form(value)
+    if isinstance(value, decimal.Decimal):
+        return _decimal_text(value)
     if isinstance(value, (list, tuple)):
         return [_client_json_form(item) for item in value]
     if isinstance(value, dict):
@@ -207,9 +299,25 @@ def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
     Only a field that holds a ``time`` or a ``timedelta`` has those values
     converted, so ``_loaded_value`` can turn every converted value back. A dict
     field has each of its values converted. In any other field, a value object
-    becomes its ``to_dict()`` object, ``bytes`` become base64 text, and any other
-    value comes back unchanged.
+    becomes its ``to_dict()`` object, ``bytes`` become base64 text, a ``Decimal``
+    becomes its exact text, and any other value comes back unchanged. In a field
+    that holds a ``Decimal``, an ``int`` or ``float`` becomes that text too. In a
+    field that holds an ``int`` or ``float``, every value comes back unchanged.
+
+    Raises:
+        DatabaseError: ``value`` is a ``Decimal`` that is no finite number, or
+            holds one in a list, tuple or dict. A field that holds no ``int`` or
+            ``float`` also refuses a ``Decimal`` whose text is longer than a
+            ``keyword`` field can index. Neither check reads a ``Decimal``
+            inside a value object.
     """
+    held = _held_value_type(field_obj)
+    if held is decimal.Decimal:
+        value = _numbers_as_decimals(value)
+    _refuse_non_finite(value)
+    if held in (int, float):
+        # The client writes a ``Decimal`` as the JSON number these fields load.
+        return value
     if _held_time_type(field_obj) is None:
         return _client_json_form(value)
     if isinstance(value, dict):
@@ -217,14 +325,41 @@ def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
     return _es_stored_value(value)
 
 
-def _loaded_scalar(time_type: type, value: _Any) -> _Any:
-    if time_type is _timedelta and isinstance(value, int):
+def _loaded_scalar(value_type: type, value: _Any) -> _Any:
+    if value_type is _timedelta and isinstance(value, int):
         return _timedelta(microseconds=value)
-    if time_type is _time and isinstance(value, str):
+    if value_type is _time and isinstance(value, str):
         return _time.fromisoformat(value)
-    if time_type is _date:
+    if value_type is _date:
         return _loaded_date(value)
+    if value_type is decimal.Decimal:
+        return _loaded_decimal(value)
     return value
+
+
+def _loaded_decimal(value: _Any) -> _Any:
+    """Return stored text or a stored number as a ``Decimal``, or ``value`` unchanged when it holds none.
+
+    An index can hold JSON numbers in documents that no save has rewritten.
+    """
+    if isinstance(value, str):
+        try:
+            return decimal.Decimal(value)
+        except decimal.InvalidOperation:
+            # Text that holds no number reaches the field's own validation.
+            return value
+        except ValueError:
+            # A Python built without the C ``_decimal`` module applies its limit on
+            # integer text to a ``Decimal`` too. The limit skips a tuple of digits.
+            return _decimal_from_digits(value)
+    return _numbers_as_decimals(value)
+
+
+def _decimal_from_digits(text: str) -> decimal.Decimal:
+    """Return the ``Decimal`` for text in the form ``_decimal_text`` gives."""
+    whole, _, fraction = text.removeprefix("-").partition(".")
+    digits = tuple(int(digit) for digit in whole + fraction)
+    return decimal.Decimal((int(text.startswith("-")), digits, -len(fraction)))
 
 
 def _loaded_date(value: _Any) -> _Any:
@@ -248,28 +383,30 @@ def _loaded_value(field_obj: _Any, value: _Any) -> _Any:
     back as a ``timedelta``, because the field reads a bare number as seconds.
     A field that holds a ``time`` gets each ISO 8601 text back as a ``time``.
     A field with ``date`` choices gets each ISO 8601 text back as a ``date``.
+    A field that holds a ``Decimal`` gets each text or number back as a
+    ``Decimal``.
     Items of a list and values of a dict are converted the same way.
     """
-    time_type = _held_value_type(field_obj)
-    if time_type not in (_time, _timedelta, _date):
+    value_type = _held_value_type(field_obj)
+    if value_type not in (_time, _timedelta, _date, decimal.Decimal):
         return value
     # A plain ``date`` field parses ISO text itself, and ``only()`` returns
     # its value as stored.
     if (
-        time_type is _date
+        value_type is _date
         and typing.get_origin(_held_annotation(field_obj)) is not typing.Literal
     ):
         return value
     if isinstance(value, list):
-        return [_loaded_scalar(time_type, item) for item in value]
+        return [_loaded_scalar(value_type, item) for item in value]
     if isinstance(value, dict):
-        return {key: _loaded_scalar(time_type, item) for key, item in value.items()}
-    return _loaded_scalar(time_type, value)
+        return {key: _loaded_scalar(value_type, item) for key, item in value.items()}
+    return _loaded_scalar(value_type, value)
 
 
-# Lucene indexes a term of at most 32766 bytes, and a UTF-8 character takes up
-# to 4 bytes, so a longer string can overflow a ``keyword`` field.
-_KEYWORD_MAX_CHARS = 8191
+# A UTF-8 character takes up to 4 bytes, so a longer string can overflow a
+# ``keyword`` field.
+_KEYWORD_MAX_CHARS = _KEYWORD_MAX_BYTES // 4
 
 
 @functools.cache
@@ -381,11 +518,12 @@ def _needs_wildcard_subfield(field_obj: _Any) -> bool:
 
 
 def _holds_text_items(field_obj: _Any) -> bool:
-    """Return whether a list or set field holds items stored as strings.
+    """Return whether a list or set field holds ``str``, ``uuid.UUID`` or ``str`` Enum items.
 
-    Such a field has no explicit mapping, so Elasticsearch maps a string item
-    as ``text`` with a ``keyword`` sub-field. A ``str``, ``uuid.UUID`` or
-    ``str`` Enum item, or an item with ``str`` choices, is stored as a string.
+    An item with ``str`` choices counts too. Such a field has no explicit
+    mapping, so Elasticsearch maps each item as ``text`` with a ``keyword``
+    sub-field. A list of ``Decimal`` gives ``False``, because
+    ``_decimal_items_query`` reads its items.
     """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
@@ -674,12 +812,14 @@ class ElasticsearchModel(
         """Return ``meta_id``, which Elasticsearch holds as text, as the entity's identity.
 
         ``identity_value`` converts the text, so the added ``id`` on a ``uuid``
-        domain gets a ``UUID``. A subclass for another identity form overrides
-        this method.
+        domain gets a ``UUID``. A ``Decimal`` identifier gets a ``Decimal``. A
+        subclass for another identity form overrides this method.
         """
         id_field_obj = id_field(cls.meta_.part_of)
         if id_field_obj is None:
             return meta_id
+        if _held_value_type(id_field_obj) is decimal.Decimal:
+            return _loaded_decimal(meta_id)
         return identity_value(id_field_obj, meta_id)
 
     @classmethod
@@ -857,6 +997,13 @@ def _lookup_expression(
     """Return the query expression for one ``(lookup key, value)`` criterion."""
     stripped_key, lookup_name = split_lookup_key(child[0])
     _refuse_whole_collection(dao, stripped_key, lookup_name)
+    target = child[1]
+    field_obj = _stored_field(
+        dao.database_model_cls, stripped_key.removesuffix(".keyword")
+    )
+    if _held_value_type(field_obj) is decimal.Decimal:
+        # The index holds the decimal's text, which a JSON number misses.
+        target = _numbers_as_decimals(target)
     # Every lookup registered on ``ESDatabase`` is a ``DefaultLookup``, which
     # declares ``as_expression``; ``get_lookup`` returns the wider type.
     lookup_class = typing.cast(
@@ -864,7 +1011,7 @@ def _lookup_expression(
     )
     lookup = lookup_class(
         stripped_key,
-        child[1],
+        target,
         database_model_cls=dao.database_model_cls,
     )
     expression = lookup.as_expression()
@@ -1650,8 +1797,9 @@ class DefaultLookup(LookupPort):
     def process_target(self) -> _Any:
         """Return the target in the form a document holds it.
 
-        A ``UUID`` becomes a string, a ``time`` its ISO 8601 text and a
-        ``timedelta`` its whole number of microseconds.
+        A ``UUID`` becomes a string, a ``time`` its ISO 8601 text, a
+        ``timedelta`` its whole number of microseconds and a ``Decimal`` its
+        exact text.
 
         Raises:
             NotImplementedError: The target is an :class:`~protean.utils.query.F`
@@ -1692,12 +1840,73 @@ class DefaultLookup(LookupPort):
             return f"{field_name}.keyword"
         return field_name
 
+    def _source_field(self) -> _Any:
+        """Return the entity field the query compares, or ``None`` when it is unknown."""
+        source: str = self.process_source()
+        return _stored_field(self.database_model_cls, source.removesuffix(".keyword"))
+
+    def _reads_decimal_items(self) -> bool:
+        """Return whether the query compares the items of a list or set of ``Decimal``."""
+        field_obj = self._source_field()
+        return (
+            is_list_or_set_field(field_obj)
+            and _held_value_type(field_obj) is decimal.Decimal
+        )
+
+    def _decimal_items_query(self, texts: list[_Any]) -> _Any:
+        """Return a query that matches documents whose list field holds one of ``texts``.
+
+        A field the model declares as analyzed text matches on its ``.keyword``
+        sub-field alone, and matches nothing without one.
+        """
+        field_name: str = self.process_source().removesuffix(".keyword")
+        model_cls: _Any = self.database_model_cls
+        declared = model_cls._index.resolve_field(field_name)
+        if getattr(declared, "name", None) in _ANALYZED_TEXT_TYPES:
+            # The analyzer drops a minus sign, so the field itself matches
+            # ``3.1`` for a stored ``-3.1``.
+            return query.Q("terms", **{f"{field_name}.keyword": texts})
+        return _decimal_items_query(field_name, texts)
+
     def _reads_wildcard_subfield(self, field_name: str) -> bool:
         """Return whether ``field_name`` is the ``wildcard`` sub-field of a field Protean built."""
         base_name = field_name.removesuffix(".keyword")
         return base_name != field_name and base_name in getattr(
             self.database_model_cls, "_wildcard_fields", ()
         )
+
+
+# The Elasticsearch types whose analyzer changes the text a query compares.
+_ANALYZED_TEXT_TYPES = frozenset({"text", "match_only_text", "search_as_you_type"})
+
+
+def _decimal_items_query(field_name: str, texts: list[_Any]) -> _Any:
+    """Return a query that matches documents whose list ``field_name`` holds one of ``texts``.
+
+    Elasticsearch maps the items by the first document it indexes. Text items
+    map to ``text``, whose analyzer drops a minus sign, so the query reads the
+    ``keyword`` sub-field. An index first written with JSON numbers maps them to
+    ``float`` with no sub-field, so the query reads the field itself. A text over
+    the ``ignore_above`` limit of the sub-field matches nothing.
+    """
+    keyword_name = f"{field_name}.keyword"
+    return query.Q(
+        "bool",
+        should=[
+            query.Q("terms", **{keyword_name: texts}),
+            query.Q(
+                "bool",
+                filter=[query.Q("terms", **{field_name: texts})],
+                must_not=[
+                    query.Q("exists", field=keyword_name),
+                    # The analyzer splits a text the sub-field ignored for its
+                    # length, and a part of it can equal a target.
+                    query.Q("term", _ignored=keyword_name),
+                ],
+            ),
+        ],
+        minimum_should_match=1,
+    )
 
 
 def _empty_string_query(field_name: str) -> _Any:
@@ -1782,7 +1991,8 @@ class Any(In):
     """A ``terms`` query for a field that holds any of the given values.
 
     An Elasticsearch field holds many values natively. The query is the one
-    :class:`In` builds. A scalar target becomes a one-element list.
+    :class:`In` builds, except on a list or set of ``Decimal``. A scalar target
+    becomes a one-element list.
     """
 
     lookup_name = "any"
@@ -1799,10 +2009,16 @@ class Any(In):
             return self.target
         return super().process_target()
 
+    @override
+    def as_expression(self) -> _Any:
+        if self._reads_decimal_items():
+            return self._decimal_items_query(self.process_target())
+        return super().as_expression()
+
 
 @ESDatabase.register_lookup
 class Overlap(Any):
-    """A ``terms`` query for a field that shares a value with the given list."""
+    """The query :class:`Any` builds, for a field that shares a value with the given list."""
 
     lookup_name = "overlap"
 
@@ -1856,8 +2072,7 @@ class Contains(DefaultLookup):
     """A case-sensitive ``wildcard`` query for values that contain the target.
 
     On a list or set field the target is a list, and the query has one
-    ``term`` filter per item, so it matches a document whose field holds every
-    item.
+    filter per item, so it matches a document whose field holds every item.
 
     Raises:
         IncorrectUsageError: The target on a list or set field is not a list
@@ -1866,19 +2081,13 @@ class Contains(DefaultLookup):
 
     lookup_name = "contains"
 
-    def _is_list_source(self) -> bool:
-        source: str = self.process_source()
-        field_obj = _stored_field(
-            self.database_model_cls, source.removesuffix(".keyword")
-        )
-        return is_list_or_set_field(field_obj)
-
     @override
     def as_expression(self) -> _Any:
         field_name = self._query_field()
-        if self._is_list_source():
-            # Only ``contains`` matches string items on the ``.keyword``
-            # sub-field. Other lookups and sorts read the field itself.
+        if is_list_or_set_field(self._source_field()):
+            # Only ``contains`` matches ``str`` items on the ``.keyword``
+            # sub-field. On a list of ``str``, other lookups and sorts read the
+            # field itself.
             if field_name in getattr(self.database_model_cls, "_text_item_fields", ()):
                 field_name = f"{field_name}.keyword"
             items = self.process_target()
@@ -1887,6 +2096,11 @@ class Contains(DefaultLookup):
                 source_name = _shown_name(self.database_model_cls, self.source)
                 raise IncorrectUsageError(
                     f"`contains` on `{source_name}` takes a list, not {items!r}."
+                )
+            if self._reads_decimal_items():
+                return query.Q(
+                    "bool",
+                    filter=[self._decimal_items_query([item]) for item in items],
                 )
             return query.Q(
                 "bool",

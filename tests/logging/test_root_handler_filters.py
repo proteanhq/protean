@@ -1229,6 +1229,8 @@ class TestRedactionBehindAQueueHandler:
     def test_every_declared_queue_handler_keeps_the_event_dict(self):
         config = self._config(io.StringIO())
         config["handlers"]["second"] = dict(config["handlers"]["queue"])
+        # logging keeps only a weak reference to a handler that no logger uses
+        config["root"]["handlers"].append("second")
         configure_logging(dict_config=config)
         record = self._event_record()
 
