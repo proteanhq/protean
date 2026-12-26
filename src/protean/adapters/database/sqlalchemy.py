@@ -5654,7 +5654,18 @@ class MSSQLStringLookupMixin:
         return source_col
 
 
-def _compares_length(column: typing.Any) -> bool:
+def _declared_type(column: typing.Any, dialect: typing.Any) -> typing.Any:
+    """Return the type or variant ``column`` declares for the database of ``dialect``.
+
+    A ``TypeDecorator`` stays, where ``_database_type`` returns the type it wraps.
+    """
+    column_type = getattr(column, "type", None)
+    if column_type is None or dialect is None:
+        return column_type
+    return column_type.dialect_impl(dialect)
+
+
+def _compares_length(column: typing.Any, dialect: typing.Any) -> bool:
     """Return whether ``exact`` and ``in`` compare the length of ``column`` too.
 
     SQL Server ignores trailing zero bytes when it compares two binary values.
@@ -5664,11 +5675,19 @@ def _compares_length(column: typing.Any) -> bool:
     bytes, and the check for a stored duplicate has to match the index.
     """
     if not isinstance(
-        getattr(column, "type", None), (sa_types.LargeBinary, sa_types.VARBINARY)
+        _declared_type(column, dialect), (sa_types.LargeBinary, sa_types.VARBINARY)
     ):
         return False
     return not (
         getattr(column, "primary_key", False) or getattr(column, "unique", False)
+    )
+
+
+def _holds_binary(column: typing.Any, dialect: typing.Any) -> bool:
+    """Return whether ``column`` is a binary column on the database of ``dialect``."""
+    return isinstance(
+        _database_type(getattr(column, "type", None), dialect),
+        (sa_types.LargeBinary, sa_types.VARBINARY, sa_types.BINARY),
     )
 
 
@@ -5677,11 +5696,27 @@ def _compares_length(column: typing.Any) -> bool:
 _MSSQL_MAX_BOUND_VARBINARY = 8000
 
 
-def _mssql_comparable(value: typing.Any) -> typing.Any:
-    """Return ``value`` in a form that SQL Server compares with a binary column."""
-    if isinstance(value, bytes) and len(value) > _MSSQL_MAX_BOUND_VARBINARY:
+def _as_bytes(value: typing.Any) -> typing.Any:
+    """Return a ``bytearray`` or ``memoryview`` as ``bytes``, and any other value as is."""
+    return bytes(value) if isinstance(value, (bytearray, memoryview)) else value
+
+
+def _mssql_comparable(
+    column: typing.Any, value: typing.Any, dialect: typing.Any
+) -> typing.Any:
+    """Return ``value`` in a form that SQL Server compares with ``column``.
+
+    On a binary column, a value that can bind as more than 8,000 bytes is
+    converted to ``VARBINARY(max)``. It still binds through the column's type.
+    """
+    if value is None or _is_sql_expression(value) or not _holds_binary(column, dialect):
+        return value
+    # A ``TypeDecorator`` can bind more bytes than ``value`` has.
+    if isinstance(_declared_type(column, dialect), TypeDecorator) or (
+        isinstance(value, bytes) and len(value) > _MSSQL_MAX_BOUND_VARBINARY
+    ):
         return func.convert(
-            literal_column("VARBINARY(max)"), literal(value, sa_types.LargeBinary)
+            literal_column("VARBINARY(max)"), literal(value, column.type)
         )
     return value
 
@@ -5701,11 +5736,10 @@ class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
 
     @override
     def as_expression(self) -> typing.Any:
-        source, target = self.process_source(), self.process_target()
-        if isinstance(target, bytearray):
-            target = bytes(target)
-        condition = source == _mssql_comparable(target)
-        if not _compares_length(source):
+        source, target = self.process_source(), _as_bytes(self.process_target())
+        dialect = _dialect_of(self.database_model_cls)
+        condition = source == _mssql_comparable(source, target, dialect)
+        if not _compares_length(source, dialect):
             return condition
         if isinstance(target, bytes):
             return and_(condition, _mssql_has_length(source, len(target)))
@@ -5731,23 +5765,23 @@ class MSSQLIn(MSSQLStringLookupMixin, In):
     @override
     def as_expression(self) -> typing.Any:
         source = self.process_source()
-        if not isinstance(
-            getattr(source, "type", None), (sa_types.LargeBinary, sa_types.VARBINARY)
-        ):
+        dialect = _dialect_of(self.database_model_cls)
+        if not _holds_binary(source, dialect):
             return super().as_expression()
 
-        values = [
-            bytes(value) if isinstance(value, bytearray) else value
-            for value in self.process_target()
-        ]
-        if not _compares_length(source):
-            return source.in_([_mssql_comparable(value) for value in values])
+        values = [_as_bytes(value) for value in self.process_target()]
+        if not _compares_length(source, dialect):
+            return source.in_(
+                [_mssql_comparable(source, value, dialect) for value in values]
+            )
 
         by_length: dict[int, list[typing.Any]] = {}
         others = []
         for value in values:
             if isinstance(value, bytes):
-                by_length.setdefault(len(value), []).append(_mssql_comparable(value))
+                by_length.setdefault(len(value), []).append(
+                    _mssql_comparable(source, value, dialect)
+                )
             else:
                 others.append(value)
         conditions = [

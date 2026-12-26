@@ -201,9 +201,20 @@ class TestFilters:
         assert contents(repo, content=value) == [value]
         assert contents(repo, content__in=[value, b"hi"]) == [b"hi", value]
 
-    def test_a_bytearray_filters_as_bytes(self, repo):
-        assert contents(repo, content=bytearray(b"\x00")) == [b"\x00"]
-        assert contents(repo, content__in=[bytearray(b"\x00")]) == [b"\x00"]
+    @pytest.mark.parametrize("buffer", [bytearray, memoryview])
+    def test_a_bytes_like_value_filters_as_bytes(self, repo, buffer):
+        repo.add(Attachment(content=LONGER_THAN_8000))
+
+        # The first filter of a query is deep-copied, and a ``memoryview`` refuses
+        # the copy, so the value goes in a second filter.
+        query = repo._dao.query.filter(kind=RAW)
+
+        for value in (b"\x00", LONGER_THAN_8000):
+            exact = query.filter(content=buffer(value)).all().items
+            listed = query.filter(content__in=[buffer(value)]).all().items
+
+            assert [item.content for item in exact] == [value]
+            assert [item.content for item in listed] == [value]
 
     def test_in_a_list_of_many_lengths_returns_each_listed_value(self, repo):
         # SQL Server takes at most 2,100 parameters.
