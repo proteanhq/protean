@@ -123,7 +123,10 @@ its own `Reference` to that parent raises.
 
 ### Shadow Fields
 
-Reference fields automatically create shadow fields (foreign key attributes) that store the actual identifier values:
+A `Reference` stores the parent's identifier in a foreign key attribute. Protean adds
+this attribute as a shadow field, unless the child declares the field that
+[`via`](#the-via-parameter) names. `Comment` declares no such field, so it gets a
+shadow field:
 
 - `Reference` field: `comment.post` → Contains the Post object
 - Shadow field: `comment.post_id` → Contains the Post's ID value

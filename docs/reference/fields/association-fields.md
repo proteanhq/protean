@@ -313,6 +313,12 @@ When two fields of one parent hold the same child type through different links:
 - Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.
 - Removing the child from a field clears that field's link.
 - In both cases, a link that the child declares as a field keeps its value when that field takes no `None`. A child that keeps the identifier of its parent in both links loads in both fields.
-- Assigning a parent object to the `Reference` writes one link. When both fields are annotations, it is the link of the field declared first, even if that field sets `via`. When at least one field is a `HasMany` or `HasOne`, it is the link of the field with no `via`. If both fields set `via`, it is the link of the `HasMany` or `HasOne` field declared first. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
+- Assigning a parent object to the `Reference` writes one link. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
+
+When both fields are annotations, assigning a parent object writes the link of the field declared first, even if that field sets `via`. When at least one field is a `HasMany` or `HasOne`, the assignment writes the link of the first match in this order:
+
+1. A `HasMany` or `HasOne` field with no `via`
+2. An annotated field with no `via`
+3. The `HasMany` or `HasOne` field declared first
 
 Assigning `None` to the `Reference` clears each link that holds an identifier. The assignment raises `ValidationError` when one of those links is a declared field that takes no `None`. It also raises when the link that a parent assignment writes is such a field.

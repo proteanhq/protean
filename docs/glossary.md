@@ -325,7 +325,7 @@ A unique identifier that distinguishes one entity or aggregate instance from all
 
 ### Shadow Field
 
-A hidden field automatically created alongside a `Reference` association field. The shadow field stores the actual identifier value (the foreign key) linking a child entity to its parent aggregate. Shadow fields are named with a `_id` suffix by convention.
+A field that Protean adds to store the identifier (the foreign key) of a `Reference`, such as `order_id` for the `order` of a child entity. When the child declares the field that `via` names, the `Reference` stores the identifier in that declared field, and that link has no shadow field.
 
 [Learn more →](guides/domain-definition/relationships.md) | **See also**: [Association Field](#association-field), [Identity](#identity)
 
