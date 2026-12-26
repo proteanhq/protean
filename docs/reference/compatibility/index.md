@@ -305,8 +305,8 @@ applies these rules:
 - An identifier of type `Auto` with no `max_length` compares as one with a
   `max_length` of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the `identity_strategy` `uuid` and the `identity_type`
-  `string`, and an identifier with no `increment` option. The older IR does not record an `identity_strategy` or
-  `identity_type` that the field sets itself.
+  `string`, and an identifier with no `increment` option. The older IR does not
+  record an `identity_strategy` or `identity_type` that the field sets itself.
 - A fact event's copy of the aggregate's identifier never accepts `None`. When it
   copies the `id` that Protean adds, it compares as the type that the domain's
   `identity_type` gives.
@@ -322,8 +322,8 @@ applies these rules:
   every collection. The check reports no `None` change for them.
 - The check compares no stored names and no table names. A rename with
   `renamed_from` follows the rule for a command or an event on every element.
-- An option that the older IR does not record counts as added, so an unchanged
-  field can report a breaking `field_check_tightened`. This happens for the
+- Any other option that the older IR does not record counts as added, so an
+  unchanged field can report a breaking `field_check_tightened`. This happens for the
   `max_length` of 36 on an identifier of type `Identifier`, the `choices` of a field
   annotated with an `Enum` of `str` values, and the lengths of a `has_many` field.
   It also happens for the `max_length` of 36 on an `Auto` identifier that sets its
