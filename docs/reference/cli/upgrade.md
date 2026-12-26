@@ -551,12 +551,15 @@ such field raises when Protean builds it. A value object from
 - `HasMany` or `HasOne` names a class that the source does not declare as an
   entity, or `ValueObject` names a class that the source does not declare as a
   value object.
+- `HasMany` or `HasOne` names an entity with `abstract=True`, or one whose options do
+  not settle `abstract`. The new form holds only a concrete entity.
 - The call sets an option that the new field does not take, such as `default` on
   `HasMany` or `choices` on `ValueObject`.
 - The `via` of a `HasMany` or `HasOne` is neither a string literal nor `None`, or the
   new form refuses the name in it. The new form refuses a name with `__`, the name of
   the parent object, a name that is not a Python identifier, and the name of an
-  attribute that every entity has, such as `to_dict`.
+  attribute that every entity has, such as `to_dict`. The same rule covers a link
+  name that the pass would write as `via=`, such as `order_code__raw`.
 - The `referenced_as` of a `Reference`, or of a link field that the rewrite would
   delete, is neither a string literal nor `None`.
 - The source does not settle the parent's identifier, and a link takes its name

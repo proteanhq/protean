@@ -35,9 +35,8 @@ from protean.upgrade_rewrite.field_names import (
     field_calls,
     field_value,
     quoted_expression,
-    resolve_new,
 )
-from protean.upgrade_rewrite.field_values import FieldValue
+from protean.upgrade_rewrite.field_values import FieldValue, Other, Reading
 from protean.upgrade_rewrite.findings import display_path
 from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.project import Project
@@ -377,12 +376,10 @@ class Links:
             return
         if self.classes.kind(ClassRef(module, cls)) not in {"Aggregate", "Entity"}:
             return
-        via: str | None = ""
-        value = statement.value
-        if isinstance(value, ast.Call) and resolve_new(module, value.func) == "field":
-            arguments = {k.arg: k.value for k in value.keywords}
-            via = None if None in arguments else literal_name(arguments.get("via"))
-        self._add(module, cls, child, statement, None, via)
+        value = self.classes.fields.statement(module, statement)
+        if isinstance(value, FieldValue) and value.kind in ASSOCIATIONS:
+            return  # An old field behind a name, which adds no link to the child.
+        self._add(module, cls, child, statement, None, _new_via(value))
 
     def _add(
         self,
@@ -490,29 +487,41 @@ class Links:
             reason = self._check(self, module, association.call)
             if reason:
                 return reason
-            reason = self._link_reason(association)
+            reason = self._abstract_reason(association) or self._link_reason(
+                association
+            )
             if reason:
                 return reason
         return self._shared_link_reason(group, association) or self._clash_reason(
             group, association
         )
 
+    def _abstract_reason(self, association: Association) -> str | None:
+        """Return why the new form cannot hold the child of an old association."""
+        child = association.child
+        if not self.classes.abstract(child):
+            return None
+        return f"Left unchanged: `{child.name}` is abstract, or its options leave that open, and the new form holds only a concrete entity. Name a concrete entity here, then run the command again."
+
     def _link_reason(self, association: Association) -> str | None:
         """Return why the new form cannot keep the link of an old association."""
-        parent = association.parent
         if association.via is None:
             return _unsettled_option("via")
-        if association.via:
-            objects = {underscore(owner.name) for owner in association.links}
-            via = association.via
-            if (
-                not via.isidentifier()
-                or "__" in via
-                or via in objects
-                or _reserved(via)
-            ):
-                return f"Left unchanged: the new form refuses `{via}` as `via`. It takes a name with no `__` that differs from the parent object's name and from each name that Protean gives an entity. Rename the link and its stored column, then write the new field statement by hand."
+        if not association.via:
+            reason = self._derived_link_reason(association)
+            if reason:
+                return reason
+        via = association.via or self.via(association)
+        if via is None:
             return None
+        objects = {underscore(owner.name) for owner in association.links}
+        if not via.isidentifier() or "__" in via or via in objects or _reserved(via):
+            return f"Left unchanged: the new form refuses `{via}` as `via`. It takes a name with no `__` that differs from the parent object's name and from each name that Protean gives an entity. Rename the link and its stored column, then write the new field statement by hand."
+        return None
+
+    def _derived_link_reason(self, association: Association) -> str | None:
+        """Return why the identifiers of the parent and its subclasses give no single link."""
+        parent = association.parent
         for owner, link in association.links.items():
             if link is None:
                 return _unsettled_identifier(owner)
@@ -906,6 +915,14 @@ def _kept_names(ref: ClassRef, deleted: set[ast.stmt]) -> set[str]:
         if statement not in deleted
         for name in bound
     }
+
+
+def _new_via(value: Reading) -> str | None:
+    """Return the literal ``via`` of a field in the new form, ``""`` for none and ``None`` when unsettled."""
+    if not isinstance(value, FieldValue):
+        return "" if value is Other.NO_FIELD else None
+    arguments = {keyword.arg: keyword.value for keyword in value.call.keywords}
+    return None if None in arguments else literal_name(arguments.get("via"))
 
 
 def _child_annotation(annotation: ast.expr) -> ast.expr | None:

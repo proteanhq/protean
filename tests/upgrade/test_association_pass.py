@@ -780,6 +780,70 @@ class TestAssociations:
         assert "`Line` is abstract" in reason
         assert "Delete this line" in reason
 
+    @pytest.mark.parametrize("abstract", ["abstract=True", "abstract=FLAG", "**{}"])
+    @pytest.mark.parametrize("kind", ["HasMany", "HasOne"])
+    def test_a_field_that_names_an_abstract_child_is_left(
+        self, tmp_path, kind, abstract
+    ):
+        items = f'items = {kind}("Item")'
+        text = _case("pair.py", items=items, link="order = Reference(Order)")
+        text = text.replace("part_of=Order", f"part_of=Order, {abstract}")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert "Name a concrete entity here" in result.left("items = ")
+        assert "changes together with `Order.items`" in result.left("order = ")
+
+    def test_a_child_with_a_false_abstract_option_is_rewritten(self, tmp_path):
+        text = _case("pair.py", items=ITEMS, link="order = Reference(Order)")
+        text = text.replace("part_of=Order", "part_of=Order, abstract=False")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.exit_code == 0, result.output
+        assert result.has('items: list["Item"] = field(default_factory=list)')
+
+    @pytest.mark.parametrize("stored", ["code__raw", "code-raw"])
+    def test_a_derived_link_that_the_new_form_refuses_is_left(self, tmp_path, stored):
+        text = _case("identifier_renamed.py").replace('"code"', f'"{stored}"')
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert f"refuses `http_route_{stored}` as `via`" in result.left("hops = ")
+        assert "changes together with" in result.left("http_route = ")
+
+    def test_an_old_field_behind_a_name_keeps_the_reference(self, tmp_path):
+        result = _shop(tmp_path, "aliased_field.py", field='ITEMS = HasMany("Item")')
+
+        assert result.has('items: list["Item"] = ITEMS')
+        assert "finds no field of `Order`" in result.left("order = ")
+
+    def test_an_old_field_behind_a_name_shares_its_link(self, tmp_path):
+        result = _shop(
+            tmp_path,
+            "second_field.py",
+            second='main: "Item | None" = MAIN',
+        )
+
+        assert "read the same link `order_id`" in result.left("items = ")
+        assert "changes together with" in result.left("order = ")
+
+    @pytest.mark.parametrize("value", ["field(default_factory=list)", "make()"])
+    def test_a_new_field_behind_a_name_is_followed(self, tmp_path, value):
+        result = _shop(tmp_path, "aliased_field.py", field=f"ITEMS = {value}")
+
+        settled = value != "make()"
+        assert result.has("order = Reference(Order)") is not settled
+        if not settled:
+            assert "`Order` reads another name" in result.left("order = ")
+
+    def test_the_via_of_a_new_field_behind_a_name_is_read(self, tmp_path):
+        value = 'field(via="order_ref", default_factory=list)'
+
+        result = _shop(tmp_path, "aliased_field.py", field=f"ITEMS = {value}")
+
+        assert "`Order` reads `order_ref`" in result.left("order = ")
+
     def test_a_via_that_subclasses_share_is_kept(self, tmp_path):
         result = _shop(tmp_path, "base_via.py")
 
@@ -1261,6 +1325,8 @@ class TestIdentifiers:
             "sizes: list[int]",
             "@property\ndef code(self): return 1",
             "code = property(lambda self: 1)",
+            "code = str(String(identifier=True, max_length=5))",
+            "code: str = str(LOCAL)",
             "code = LOCAL if d else String()\ncode = String()",
         ],
     )

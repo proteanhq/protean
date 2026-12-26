@@ -204,6 +204,8 @@ class FieldReader:
             return FieldValue(module, name, call)
         if not _makes_plain_value(path, name):
             return Other.UNSETTLED
+        if path == "builtins":  # A builtin class makes a value of its own.
+            return Other.NO_FIELD
         # A call such as ``cast(Any, CODE)`` returns its argument.
         arguments = [*call.args, *(keyword.value for keyword in call.keywords)]
         return _combine(self._value(module, each, at, seen) for each in arguments)
