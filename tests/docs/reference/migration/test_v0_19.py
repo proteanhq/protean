@@ -1,10 +1,14 @@
+import contextlib
 import functools
 import importlib
 import json
 import pathlib
 import re
+import sqlite3
+import textwrap
 import types
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 
@@ -15,6 +19,8 @@ from protean import (
     Event,
     EventHandler,
     Projection,
+    Projector,
+    on,
 )
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
@@ -772,6 +778,141 @@ class TestEveryOldAnchorResolves:
             for row_id in row_ids
             if (match := repeat.fullmatch(row_id)) and match.group(1) in heading_slugs
         ] == []
+
+
+class TestTextIdentityOnTheFrameworkTables:
+    """The SQLite statements rebuild tables that an `integer` domain created."""
+
+    SECTION = "### Convert the `id` columns"
+
+    def _sqlite_scripts(self) -> list[str]:
+        tab = _section(self.SECTION).split('=== "SQLite"')[1]
+        return [
+            textwrap.dedent(body)
+            for body in re.findall(
+                r"^ *```sql\n(.*?)^ *```$", tab, re.DOTALL | re.MULTILINE
+            )
+        ]
+
+    @staticmethod
+    def _domain(path: pathlib.Path) -> Domain:
+        class Account(Aggregate):
+            name: str = field(max_length=20)
+
+        class Opened(Event):
+            name: str = field(max_length=20)
+
+        class AccountView(Projection):
+            name: str = field(identifier=True, max_length=20)
+
+        class AccountProjector(Projector):
+            @on(Opened)
+            def on_opened(self, event: Opened) -> None: ...
+
+        domain = Domain(name="Rebuilt")
+        domain.config["databases"]["default"] = {
+            "provider": "sqlite",
+            "database_uri": f"sqlite:///{path}",
+        }
+        domain.config["enable_outbox"] = True
+        domain.config["server"]["default_subscription_type"] = "stream"
+        domain.register(Account)
+        domain.register(Opened, part_of=Account)
+        domain.register(AccountView)
+        domain.register(
+            AccountProjector,
+            projector_for=AccountView,
+            aggregates=[Account],
+            idempotent=True,
+        )
+        domain.init(traverse=False)
+        return domain
+
+    @staticmethod
+    def _outbox_row() -> Outbox:
+        return Outbox.create_message(
+            message_id=f"m-{uuid4()}",
+            stream_name="account",
+            message_type="Opened",
+            data={"name": "a"},
+            metadata=Metadata(headers=MessageHeaders(id="m", type="Opened")),
+        )
+
+    @staticmethod
+    def _give_integer_ids(connection: sqlite3.Connection, table: str) -> None:
+        """Recreate *table* with the `INTEGER` id column of 0.18, keeping its rows."""
+        (ddl,) = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+        ).fetchone()
+        assert "id VARCHAR(36)" in ddl
+        columns = [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
+        rows = connection.execute(f"SELECT * FROM {table}").fetchall()
+        indexes = [
+            sql
+            for (sql,) in connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'index' "
+                "AND tbl_name = ? AND sql IS NOT NULL",
+                (table,),
+            )
+        ]
+        connection.execute(f"DROP TABLE {table}")
+        connection.execute(ddl.replace("id VARCHAR(36)", "id INTEGER"))
+        for sql in indexes:
+            connection.execute(sql)
+        id_at = columns.index("id")
+        marks = ", ".join("?" * len(columns))
+        for number, row in enumerate(rows, start=1):
+            values = [*row[:id_at], number, *row[id_at + 1 :]]
+            connection.execute(f"INSERT INTO {table} VALUES ({marks})", values)
+
+    def test_the_sqlite_statements_keep_the_rows(self, tmp_path):
+        path = tmp_path / "old.db"
+        domain = self._domain(path)
+        with domain.domain_context():
+            domain.setup_database()
+            domain._get_outbox_repo("default").add(self._outbox_row())
+        with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+            connection.execute(
+                "INSERT INTO processed_message (id, message_id, handler) "
+                "VALUES ('x', 'm-1', 'h')"
+            )
+            for table in ("outbox", "processed_message"):
+                self._give_integer_ids(connection, table)
+
+        before, after = self._sqlite_scripts()
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(before)
+        domain = self._domain(path)
+        with domain.domain_context():
+            domain.setup_database()
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(after)
+            markers = connection.execute(
+                "SELECT id, message_id FROM processed_message"
+            ).fetchall()
+            tables = {
+                name
+                for (name,) in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+
+        assert markers == [("1", "m-1")]
+        assert not {"outbox_old", "processed_message_old"} & tables
+        with domain.domain_context():
+            repo = domain._get_outbox_repo("default")
+            repo.add(self._outbox_row())
+            ids = [row.id for row in repo._dao.query.all().items]
+        assert len(ids) == 2
+        assert "1" in ids
+
+    def test_the_fill_statement_sets_the_default_broker(self):
+        fill = _section("### Fill `target_broker`")
+
+        assert (
+            "UPDATE outbox SET target_broker = 'default' WHERE target_broker IS NULL;"
+            in fill
+        )
 
 
 class TestPageShape:

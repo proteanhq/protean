@@ -3,14 +3,14 @@ from __future__ import annotations
 import subprocess
 import sys
 import textwrap
-from dataclasses import replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 from typer.testing import CliRunner
 
 from protean.cli import app
-from protean.scaffold import CreateFileOperation
+from protean.scaffold import ChangePlan, CreateFileOperation
 from protean.scaffold.add_plan import plan_add_slice
 from protean.scaffold.model_parser import parse_model
 from protean.scaffold.slice_generator import (
@@ -62,6 +62,12 @@ def _content_for(plan, suffix: str) -> str:
     return op.content
 
 
+def _plan(fragment: SliceFragment, package: str = "myproj") -> ChangePlan:
+    """Plan the slice for a project with no config file, so the defaults apply."""
+    with TemporaryDirectory() as project_root:
+        return generate_slice_plan(fragment, package, project_root=project_root)
+
+
 def _valid_fragment() -> SliceFragment:
     """Return the grammar ADR's Order slice (ADR-0041) with the read side left out."""
     return SliceFragment(
@@ -83,10 +89,7 @@ def _aligned_fragment(fields) -> SliceFragment:
         command=SliceElement("CreateOrder", dict(fields)),
         event=SliceElement(
             "OrderCreated",
-            {
-                "order_id": _STR_PLAIN,
-                **{name: entry for name, entry in fields.items() if name != "id"},
-            },
+            {"order_id": _STR_PLAIN, **fields},
         ),
     )
 
@@ -104,7 +107,7 @@ def test_default_fragment_reproduces_plan_add_slice(tmp_path):
     )
 
     via_add = plan_add_slice(str(tmp_path / "proj"), "aggregate", "Order")
-    via_generator = generate_slice_plan(_valid_fragment(), "myproj")
+    via_generator = _plan(_valid_fragment())
 
     assert via_add.description == via_generator.description
     assert [(op.path, op.content, op.ownership) for op in via_add.operations] == [
@@ -115,7 +118,7 @@ def test_default_fragment_reproduces_plan_add_slice(tmp_path):
 def test_generate_slice_plan_touches_no_files(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    plan = generate_slice_plan(_valid_fragment(), "myproj")
+    plan = generate_slice_plan(_valid_fragment(), "myproj", project_root=tmp_path)
 
     assert plan.operations
     assert list(tmp_path.iterdir()) == []
@@ -138,10 +141,10 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
         event=SliceElement("ArticleCreated", event_fields),
     )
 
-    plan = generate_slice_plan(fragment, "blog")
+    plan = _plan(fragment, "blog")
 
     base = _content_for(plan, "aggregate_base.py")
-    assert "title: str = String(max_length=200, required=True)" in base
+    assert "title: str = field(max_length=200)" in base
     assert "views: int" in base
     assert "rating: float" in base
     assert "published: bool" in base
@@ -150,19 +153,17 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
     assert "from datetime import date, datetime" in base
     assert "from typing import Self" in base
     assert "from pydantic import Field" not in base
-    assert "from protean.fields import String" in base
+    assert "from protean.fields import auto, field" in base
 
     # The create factory parameter reads ``title: str``. The field declaration
-    # itself uses ``String``.
+    # itself uses ``field``.
     assert "views: int" in base
     assert "title: str" in base
-    assert "article_id=article.id," in base
+    assert "article_id=article.article_id," in base
     assert "title=article.title," in base
 
-    assert "title: str = String(max_length=200, required=True)" in _content_for(
-        plan, "commands.py"
-    )
-    assert "article_id: str" in _content_for(plan, "events.py")
+    assert "title: str = field(max_length=200)" in _content_for(plan, "commands.py")
+    assert "article_id: ArticleId\n" in _content_for(plan, "events.py")
 
     handler = _content_for(plan, "command_handlers.py")
     assert "Article.create(" in handler
@@ -180,13 +181,13 @@ def test_write_side_only_fragment_derives_the_default_read_side(tmp_path):
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     projection = _content_for(plan, "projection.py")
     assert "class OrderSummary(Projection):" in projection
     # The surfaced id is the projection's identity key.
-    assert "order_id: Identifier(identifier=True)" in projection
-    assert "name: str = String(max_length=100, required=True)" in projection
+    assert "order_id: OrderId = field(identifier=True, max_length=36)" in projection
+    assert "name: str = field(max_length=100)" in projection
 
     projectors = _content_for(plan, "projectors.py")
     assert (
@@ -217,7 +218,7 @@ def test_explicit_read_side_is_honored(tmp_path):
         ),
     )
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert "class OrderView(Projection):" in _content_for(plan, "projection.py")
     projectors = _content_for(plan, "projectors.py")
@@ -266,7 +267,7 @@ def _fragment_named(name: str) -> SliceFragment:
     ],
 )
 def test_projector_header_too_long_for_one_line_wraps_its_bases(name, header):
-    plan = generate_slice_plan(_fragment_named(name), "myproj")
+    plan = _plan(_fragment_named(name))
 
     assert header in _content_for(plan, "projectors.py")
 
@@ -275,10 +276,11 @@ def test_projector_header_too_long_for_one_line_wraps_its_bases(name, header):
 def test_generated_modules_are_already_formatted(name):
     """``ruff format`` leaves every generated module unchanged.
 
-    ``WarehouseShipment`` is long enough to wrap the projector's class statement.
+    ``WarehouseShipment`` is long enough to wrap the projector's class statement and
+    the handler's signature.
     """
     pytest.importorskip("ruff")
-    plan = generate_slice_plan(_fragment_named(name), "myproj")
+    plan = _plan(_fragment_named(name))
 
     assert plan.operations
     for op in plan.operations:
@@ -304,7 +306,7 @@ def test_unsupported_field_type_raises(tmp_path):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     message = str(exc_info.value)
     assert "Decimal" in message and "price" in message
@@ -322,7 +324,7 @@ def test_field_type_that_is_not_a_string_raises(field_type):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "price" in str(exc_info.value)
 
@@ -340,7 +342,7 @@ def test_command_missing_an_aggregate_field_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "'code'" in str(exc_info.value)
 
@@ -358,7 +360,7 @@ def test_command_field_the_aggregate_does_not_declare_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "'coupon'" in str(exc_info.value)
 
@@ -379,7 +381,7 @@ def test_event_field_the_aggregate_does_not_declare_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "'total'" in str(exc_info.value)
 
@@ -391,9 +393,9 @@ def test_event_carrying_fewer_fields_than_the_aggregate_is_accepted():
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN}),
     )
 
-    base = _content_for(generate_slice_plan(fragment, "myproj"), "aggregate_base.py")
+    base = _content_for(_plan(fragment), "aggregate_base.py")
 
-    assert "order_id=order.id," in base
+    assert "order_id=order.order_id," in base
     assert "code=order.code" not in base
 
 
@@ -406,7 +408,7 @@ def test_event_without_surfaced_id_raises(tmp_path):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "order_id" in str(exc_info.value)
 
@@ -455,7 +457,7 @@ def test_reserved_field_name_raises(field_name, role):
     }[role]
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(_fragment_with(**{role: element}), "myproj")
+        _plan(_fragment_with(**{role: element}))
 
     assert field_name in str(exc_info.value)
     assert "reserved" in str(exc_info.value)
@@ -466,7 +468,7 @@ def test_underscore_field_name_raises():
     fragment = _fragment_with(aggregate=SliceElement("Order", {"_name": _STR_100}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "_name" in str(exc_info.value)
 
@@ -480,7 +482,7 @@ def test_unusable_field_name_raises(bad_name):
     fragment = _fragment_with(aggregate=SliceElement("Order", {bad_name: _STR_100}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "usable Python name" in str(exc_info.value)
 
@@ -490,7 +492,7 @@ def test_unusable_element_name_raises():
     fragment = _fragment_with(command=SliceElement("Create-Order", {"name": _STR_100}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "Create-Order" in str(exc_info.value)
 
@@ -507,7 +509,7 @@ def test_duplicate_class_name_raises(clashing_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert clashing_name in str(exc_info.value)
 
@@ -531,7 +533,7 @@ def test_event_id_that_cannot_hold_the_aggregate_id_raises(id_field):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert (
         "Declare 'order_id' as a string with no max_length or a max_length of 36 "
@@ -557,33 +559,9 @@ def test_event_id_as_a_string_long_enough_for_the_id_is_accepted():
         ),
     )
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
-    assert "order_id: str = String(max_length=36, required=True)" in _content_for(
-        plan, "events.py"
-    )
-
-
-def test_bounded_event_id_with_an_authored_aggregate_id_raises():
-    """A bound that fits the 36-character identity default fits nothing else.
-
-    An aggregate that declares its own ``id`` renders ``create(cls, id: str, ...)``, so
-    the caller supplies the id. ``CreateOrder(id="x" * 37)`` builds the aggregate and
-    then fails when the create factory raises the event. The generator rejects the
-    pair, because the slice would work for some ids and fail for others.
-    """
-    bounded_id = IRField(kind="standard", type="String", required=True, max_length=36)
-    fragment = SliceFragment(
-        aggregate=SliceElement("Order", {"id": _STR_PLAIN, "name": _STR_100}),
-        command=SliceElement("CreateOrder", {"id": _STR_PLAIN, "name": _STR_100}),
-        event=SliceElement("OrderCreated", {"order_id": bounded_id, "name": _STR_100}),
-    )
-
-    with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
-
-    assert "order_id" in str(exc_info.value)
-    assert "'id'" in str(exc_info.value)
+    assert "order_id: OrderId = field(max_length=36)" in _content_for(plan, "events.py")
 
 
 @pytest.mark.parametrize(
@@ -620,7 +598,7 @@ def test_explicit_projection_without_the_surfaced_key_raises(projection_fields, 
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "OrderView" in str(exc_info.value), reason
 
@@ -639,18 +617,18 @@ def _fragment_keyed_on(key: IRField) -> SliceFragment:
     [
         (
             IRField(kind="standard", type="String", identifier=True),
-            "order_id: Identifier(identifier=True)",
+            "order_id: OrderId = field(identifier=True, max_length=36)",
         ),
         (
             IRField(kind="standard", type="String", identifier=True, max_length=36),
-            "order_id: Identifier(identifier=True, max_length=36)",
+            "order_id: OrderId = field(identifier=True, max_length=36)",
         ),
     ],
     ids=["string-unbounded", "string-bound-36"],
 )
 def test_projection_key_that_holds_the_aggregate_id_is_accepted(key, declaration):
     """A flagged ``String`` key that fits a UUID renders as the projection's identifier."""
-    plan = generate_slice_plan(_fragment_keyed_on(key), "myproj")
+    plan = _plan(_fragment_keyed_on(key))
 
     assert declaration in _content_for(plan, "projection.py")
 
@@ -659,7 +637,7 @@ def test_projection_key_too_short_for_the_aggregate_id_raises():
     key = IRField(kind="standard", type="String", identifier=True, max_length=35)
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(_fragment_keyed_on(key), "myproj")
+        _plan(_fragment_keyed_on(key))
 
     message = str(exc_info.value)
     assert "cannot hold the aggregate's id" in message
@@ -673,7 +651,7 @@ def test_projection_key_without_the_flag_raises():
     key = IRField(kind="standard", type="String", required=True)
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(_fragment_keyed_on(key), "myproj")
+        _plan(_fragment_keyed_on(key))
 
     assert "marks none" in str(exc_info.value)
 
@@ -687,8 +665,8 @@ def test_derived_projection_key_is_a_flagged_string():
     assert projection.fields["order_id"] == IRField(
         kind="standard", type="String", identifier=True
     )
-    rendered = _content_for(generate_slice_plan(fragment, "myproj"), "projection.py")
-    assert "order_id: Identifier(identifier=True)" in rendered
+    rendered = _content_for(_plan(fragment), "projection.py")
+    assert "order_id: OrderId = field(identifier=True, max_length=36)" in rendered
 
 
 def test_slug_that_is_not_a_usable_name_raises():
@@ -704,7 +682,7 @@ def test_slug_that_is_not_a_usable_name_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "usable Python name" in str(exc_info.value)
 
@@ -730,7 +708,7 @@ def test_slug_colliding_with_a_handler_local_raises(aggregate_name, slug):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert repr(slug) in str(exc_info.value)
 
@@ -749,20 +727,30 @@ def test_clash_with_a_derived_read_side_name_raises(clashing_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert clashing_name in str(exc_info.value)
 
 
 @pytest.mark.parametrize(
     "clashing_name",
-    ["Aggregate", "Self", "String", "on", "Event", "Projector", "current_domain"],
+    [
+        "Aggregate",
+        "Self",
+        "auto",
+        "field",
+        "OrderId",
+        "on",
+        "Event",
+        "Projector",
+        "current_domain",
+    ],
 )
 def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
     """When a module imports a symbol and defines a class of that name, the class rebinds the name.
 
-    ``aggregate_base.py`` imports the event alongside ``Aggregate``, ``Self`` and,
-    for a bounded String field, ``String``. ``events.py`` imports ``Event``, and
+    ``aggregate_base.py`` imports the event alongside ``Aggregate``, ``Self``,
+    ``auto``, the shared type ``OrderId`` and, for a bounded string, ``field``. ``events.py`` imports ``Event``, and
     ``projectors.py`` imports the event alongside ``Projector`` and ``on``. An event
     named ``Aggregate`` makes ``class OrderBase(Aggregate)`` inherit the event in
     place of the aggregate base, and the create path then lacks ``raise_``.
@@ -772,7 +760,7 @@ def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert clashing_name in str(exc_info.value)
 
@@ -790,7 +778,7 @@ def test_command_named_current_domain_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "'current_domain'" in str(exc_info.value)
     assert "command_handlers.py" in str(exc_info.value)
@@ -843,7 +831,7 @@ def test_element_named_for_its_own_base_class_raises(role, clashing_name):
         )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert clashing_name in str(exc_info.value)
 
@@ -855,7 +843,17 @@ def test_generate_slice_plan_takes_no_domain_variable():
     assert list(inspect.signature(generate_slice_plan).parameters) == [
         "fragment",
         "package",
+        "project_root",
     ]
+
+
+def test_a_third_positional_argument_raises(tmp_path):
+    """A call that still passes the domain variable third fails.
+
+    The value would otherwise arrive as the project root.
+    """
+    with pytest.raises(TypeError):
+        generate_slice_plan(_valid_fragment(), "myproj", "myproj")
 
 
 def test_event_named_for_a_builtin_the_generated_base_reads_raises():
@@ -872,7 +870,7 @@ def test_event_named_for_a_builtin_the_generated_base_reads_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "classmethod" in str(exc_info.value)
     assert "aggregate_base.py" in str(exc_info.value)
@@ -886,7 +884,7 @@ def test_command_named_for_a_builtin_only_the_base_reads_is_allowed():
     """
     fragment = _fragment_with(command=SliceElement("classmethod", {"name": _STR_100}))
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert 'class classmethod(Command, part_of="Order"):' in _content_for(
         plan, "commands.py"
@@ -905,7 +903,7 @@ def test_name_clashing_with_another_module_only_is_allowed():
     """
     fragment = _fragment_with(command=SliceElement("Aggregate", {"name": _STR_100}))
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert 'class Aggregate(Command, part_of="Order"):' in _content_for(
         plan, "commands.py"
@@ -933,7 +931,7 @@ def test_field_type_imports_are_per_module():
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert "from datetime import date" in _content_for(plan, "aggregate_base.py")
     assert "from datetime import date" in _content_for(plan, "commands.py")
@@ -960,7 +958,7 @@ def test_projection_named_for_the_projector_local_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "summary" in str(exc_info.value)
 
@@ -985,7 +983,7 @@ def test_projection_field_the_event_does_not_carry_raises():
     fragment = _explicit_read_side({"order_id": _PROJECTION_KEY, "extra": _STR_100})
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "extra" in str(exc_info.value)
 
@@ -1003,45 +1001,9 @@ def test_projection_field_shaped_differently_from_the_event_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "name" in str(exc_info.value)
-
-
-def test_aggregate_field_named_id_is_accepted():
-    """``id`` on an aggregate is not a collision.
-
-    The generator writes the field on the generated base as the identifier, which the
-    framework requires of a field named ``id``. The generated ``{slug}.id`` resolves.
-    ``test_slice_whose_fields_take_framework_names_verifies_green`` runs the slice to
-    prove it.
-    """
-    fragment = _aligned_fragment({"id": _STR_PLAIN, "name": _STR_100})
-
-    plan = generate_slice_plan(fragment, "myproj")
-
-    assert "    id: String(identifier=True)" in _content_for(plan, "aggregate_base.py")
-
-
-@pytest.mark.parametrize("explicit", [False, True], ids=["derived", "explicit"])
-def test_projection_key_holds_the_length_of_an_authored_aggregate_id(explicit):
-    """The caller chooses an authored ``id``, so it can run past the 36 characters of a UUID."""
-    fragment = _aligned_fragment({"id": _STR_PLAIN, "name": _STR_100})
-    if explicit:
-        key = IRField(kind="standard", type="String", identifier=True)
-        fragment = replace(
-            fragment,
-            projection=SliceElement("OrderView", {"order_id": key, "name": _STR_100}),
-            projector=SliceProjector(
-                name="OrderViewProjector", for_="OrderView", consumes="OrderCreated"
-            ),
-        )
-
-    plan = generate_slice_plan(fragment, "myproj")
-
-    assert "order_id: Identifier(identifier=True, max_length=255)" in _content_for(
-        plan, "projection.py"
-    )
 
 
 def test_aggregate_named_as_its_own_slug_raises():
@@ -1060,7 +1022,7 @@ def test_aggregate_named_as_its_own_slug_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "OrderItem" in str(exc_info.value)
 
@@ -1086,7 +1048,7 @@ def test_projection_named_for_a_projector_local_raises(projection_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert projection_name in str(exc_info.value)
 
@@ -1109,7 +1071,7 @@ def test_aggregate_named_for_a_handler_local_raises(aggregate_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert aggregate_name in str(exc_info.value)
 
@@ -1127,7 +1089,7 @@ def test_event_field_reserved_on_the_derived_projection_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "state_" in str(exc_info.value)
 
@@ -1144,7 +1106,7 @@ def test_event_named_for_a_create_factory_local_raises(event_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert event_name in str(exc_info.value)
 
@@ -1166,7 +1128,7 @@ def test_element_named_for_a_field_annotation_raises(clashing_name, field_type):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert clashing_name in str(exc_info.value)
 
@@ -1174,32 +1136,36 @@ def test_element_named_for_a_field_annotation_raises(clashing_name, field_type):
 _QTY = IRField(kind="standard", type="Integer", required=True)
 
 
-def test_command_named_str_raises():
-    """``command_handlers.py`` imports the command by name.
+@pytest.mark.parametrize(
+    ("command_name", "modules"),
+    [("OrderId", ["command_handlers.py"]), ("int", ["commands.py"])],
+)
+def test_command_named_for_an_annotation_raises(command_name, modules):
+    """A command cannot take a name that a module holding it reads as an annotation.
 
-    A command named ``str`` then takes over the handler's return annotation.
+    ``command_handlers.py`` imports the command, and its handler returns
+    ``OrderId``. ``commands.py`` defines the command and annotates a field with
+    ``int``.
     """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"qty": _QTY}),
-        command=SliceElement("str", {"qty": _QTY}),
+        command=SliceElement(command_name, {"qty": _QTY}),
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "qty": _QTY}),
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     message = str(exc_info.value)
-    assert "str" in message
-    assert "command_handlers.py" in message
+    assert repr(command_name) in message
+    assert [module for module in modules if module not in message] == []
 
 
 def test_identity_key_leaves_str_free_in_its_own_module():
-    """The identity key renders through ``Identifier(...)``, with no plain annotation.
+    """The identity key is annotated with the shared identity type.
 
-    ``projection.py`` here declares the key and an ``int`` and carries no other
-    ``str``, so a projection named ``str`` renders. Only the modules that write the
-    name reject a class of that name: the aggregate base's create parameters and the
-    handler's return annotation. Neither module carries the projection.
+    ``projection.py`` here declares the key and an ``int`` and never reads ``str``,
+    so a projection named ``str`` renders.
     """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"qty": _QTY}),
@@ -1217,7 +1183,7 @@ def test_identity_key_leaves_str_free_in_its_own_module():
         ),
     )
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert "class str(Projection):" in _content_for(plan, "projection.py")
     assert "projector_for=str" in _content_for(plan, "projectors.py")
@@ -1226,95 +1192,36 @@ def test_identity_key_leaves_str_free_in_its_own_module():
         compile(op.content, op.path, "exec")
 
 
-def test_aggregate_declaring_the_surfaced_id_raises():
-    """The create factory raises the event with ``<slug>_id=<slug>.id``.
-
-    An aggregate field of that name would be set on the aggregate and then dropped when
-    the event is built, so the generator rejects it.
-    """
-    fragment = _fragment_with(
-        aggregate=SliceElement("Order", {"order_id": _STR_PLAIN, "name": _STR_100}),
-    )
-
-    with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
-
-    assert "order_id" in str(exc_info.value)
-
-
+@pytest.mark.parametrize("field_name", ["id", "order_id"])
 @pytest.mark.parametrize(
     "ir_field",
     [
+        _STR_PLAIN,
+        _STR_100,
+        IRField(kind="standard", type="Integer", required=True),
         IRField(kind="standard", type="Date", required=True),
-        IRField(kind="standard", type="DateTime", required=True),
-        IRField(kind="standard", type="Float", required=True),
-        IRField(kind="standard", type="Boolean", required=True),
     ],
+    ids=["string", "bounded-string", "integer", "date"],
 )
-def test_aggregate_id_the_framework_identity_cannot_hold_raises(ir_field):
-    """``id`` is the aggregate's identity, and the framework supplies its field.
+def test_aggregate_declaring_its_own_identifier_raises(field_name, ir_field):
+    """The generator writes the aggregate's identifier, so the model declares none.
 
-    The registered subclass replaces the generated base's ``id`` declaration with an
-    identity field. That field holds a string, an integer or a UUID. A ``Date`` id
-    renders a create factory with a date ``id`` parameter. The aggregate rejects that
-    value when it is built.
+    The refusal is the same for every type, and names the line the generator writes.
     """
-    fragment = _aligned_fragment({"id": ir_field, "name": _STR_100})
+    fields = {field_name: ir_field, "name": _STR_100}
+    fragment = _fragment_with(
+        aggregate=SliceElement("Order", dict(fields)),
+        command=SliceElement("CreateOrder", dict(fields)),
+    )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
-    assert "'id'" in str(exc_info.value)
-    assert ir_field.type in str(exc_info.value)
-
-
-def test_aggregate_id_declared_as_an_integer_raises():
-    """The create factory passes the id into the event's ``order_id``, which holds a string.
-
-    The framework identity holds an integer. Under the event model grammar
-    (ADR-0041), the surfaced ``order_id`` is a String. An ``id: Integer`` renders a
-    factory that asks for an ``int``, and a String reference rejects that value.
-    """
-    integer_id = IRField(kind="standard", type="Integer", required=True)
-    fragment = _aligned_fragment({"id": integer_id, "name": _STR_100})
-
-    with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
-
-    assert "'id'" in str(exc_info.value)
-    assert "Integer" in str(exc_info.value)
-
-
-def test_aggregate_id_with_a_bound_raises():
-    """The generated base declares ``id`` as the identifier with no bound.
-
-    A bounded ``id`` would render a slice that silently accepts a value past the bound.
-    """
-    fragment = _aligned_fragment({"id": _STR_100, "name": _STR_100})
-
-    with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
-
-    assert "100" in str(exc_info.value)
-
-
-@pytest.mark.parametrize(
-    ("ir_field", "declaration"),
-    [
-        (_STR_PLAIN, "    id: String(identifier=True)"),
-    ],
-)
-def test_aggregate_id_in_an_identity_shape_is_accepted(ir_field, declaration):
-    """The String shape renders as the identifier and reaches the event's surfaced reference.
-
-    An authored ``id`` lets a caller supply the identity in place of the generated
-    one. ``test_slice_whose_fields_take_framework_names_runs`` drives it end to end.
-    """
-    fragment = _aligned_fragment({"id": ir_field, "name": _STR_100})
-
-    base = _content_for(generate_slice_plan(fragment, "myproj"), "aggregate_base.py")
-
-    assert declaration in base
+    assert str(exc_info.value) == (
+        f"The aggregate 'Order' declares {field_name!r}. The generator writes the "
+        "aggregate's identifier as order_id: OrderId = auto(identifier=True). Drop "
+        f"{field_name!r} from the model."
+    )
 
 
 @pytest.mark.parametrize("role", ["aggregate", "command", "event"])
@@ -1334,7 +1241,7 @@ def test_identity_key_marked_outside_a_projection_raises(role):
     }[role]
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(_fragment_with(**{role: element}), "myproj")
+        _plan(_fragment_with(**{role: element}))
 
     assert "user_id" in str(exc_info.value)
 
@@ -1343,8 +1250,7 @@ def test_identity_key_marked_outside_a_projection_raises(role):
 def test_optional_authored_field_raises(role):
     """Under the event model grammar (ADR-0041), every authored field is required.
 
-    The generator renders a bounded ``String`` as ``String(..., required=True)`` for
-    any fragment. The slice would silently make an optional field required.
+    The generator renders every field with no default, which makes it required. The slice would silently make an optional field required.
     """
     optional = IRField(kind="standard", type="String", required=False, max_length=50)
     element = {
@@ -1356,7 +1262,7 @@ def test_optional_authored_field_raises(role):
     }[role]
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(_fragment_with(**{role: element}), "myproj")
+        _plan(_fragment_with(**{role: element}))
 
     assert "note" in str(exc_info.value)
 
@@ -1364,9 +1270,8 @@ def test_optional_authored_field_raises(role):
 def test_projection_key_marked_required_raises():
     """Under the event model grammar (ADR-0041), the projection's identity key has no required flag.
 
-    The key takes the framework identity default. It renders as
-    ``Identifier(identifier=True)`` with no required flag, so the slice would drop a
-    required flag on the key.
+    The key takes the framework identity default, so the slice would drop a required
+    flag on it.
     """
     fragment = _explicit_read_side(
         {
@@ -1378,32 +1283,31 @@ def test_projection_key_marked_required_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "order_id" in str(exc_info.value)
 
 
-def test_field_named_for_an_imported_field_factory_is_accepted():
+def test_unbounded_field_named_for_an_imported_field_factory_is_accepted():
     """A bare annotation does not bind its field name in the class body.
 
-    ``String`` is an imported factory. The generator does not reserve the name,
-    because a plain field named ``String`` next to a bounded ``String`` field declares
-    and constructs without error.
+    ``field`` is an imported factory. An unbounded field of that name next to a
+    bounded one declares and constructs without error.
     """
     fragment = _aligned_fragment(
         {
-            "String": _STR_PLAIN,
+            "field": _STR_PLAIN,
             "note": IRField(
                 kind="standard", type="String", required=True, max_length=50
             ),
         }
     )
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     events = _content_for(plan, "events.py")
-    assert "String: str" in events
-    assert "note: str = String(max_length=50, required=True)" in events
+    assert "field: str\n" in events
+    assert "note: str = field(max_length=50)" in events
 
 
 def test_element_clashing_with_the_generated_handler_name_raises():
@@ -1413,7 +1317,7 @@ def test_element_clashing_with_the_generated_handler_name_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "OrderCommandHandler" in str(exc_info.value)
 
@@ -1435,7 +1339,7 @@ def test_mismatched_kind_and_type_raises(ir_field):
     fragment = _fragment_with(aggregate=SliceElement("Order", {"ref": ir_field}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert f"pairs kind {ir_field.kind!r} with type {ir_field.type!r}" in str(
         exc_info.value
@@ -1456,7 +1360,7 @@ def test_removed_types_from_a_mapping_are_unsupported(kind, type_name):
     fragment = SliceFragment.from_mapping(mapping)
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert f"has unsupported type {type_name!r}" in str(exc_info.value)
 
@@ -1479,7 +1383,7 @@ def test_max_length_on_a_type_that_takes_no_bound_raises(field_type):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "max_length" in str(exc_info.value)
 
@@ -1494,7 +1398,7 @@ def test_projector_handler_is_named_after_the_event():
         event=SliceElement("OrderPlaced", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
 
-    projectors = _content_for(generate_slice_plan(fragment, "myproj"), "projectors.py")
+    projectors = _content_for(_plan(fragment), "projectors.py")
 
     assert "def on_order_placed(self, event: OrderPlaced)" in projectors
     assert "on_order_created" not in projectors
@@ -1502,9 +1406,7 @@ def test_projector_handler_is_named_after_the_event():
 
 
 def test_projector_handler_name_is_unchanged_for_the_default_event():
-    projectors = _content_for(
-        generate_slice_plan(_fragment_with(), "myproj"), "projectors.py"
-    )
+    projectors = _content_for(_plan(_fragment_with()), "projectors.py")
 
     assert "def on_order_created(self, event: OrderCreated)" in projectors
     assert "Create a OrderSummary when a Order is created." in projectors
@@ -1524,7 +1426,7 @@ def test_default_event_handler_is_named_for_the_slug_not_the_event():
         slug="a_b",
     )
 
-    projectors = _content_for(generate_slice_plan(fragment, "myproj"), "projectors.py")
+    projectors = _content_for(_plan(fragment), "projectors.py")
 
     assert "def on_a_b_created(self, event: ABCreated)" in projectors
 
@@ -1537,22 +1439,20 @@ def test_command_handler_method_is_named_after_the_command():
     """
     fragment = _fragment_with(command=SliceElement("PlaceOrder", {"name": _STR_100}))
 
-    handlers = _content_for(
-        generate_slice_plan(fragment, "myproj"), "command_handlers.py"
-    )
+    handlers = _content_for(_plan(fragment), "command_handlers.py")
 
-    assert "def handle_place_order(self, command: PlaceOrder) -> str:" in handlers
+    assert "def handle_place_order(self, command: PlaceOrder) -> OrderId:" in handlers
     assert "handle_create_order" not in handlers
     assert "Create a Order from PlaceOrder and persist it." in handlers
 
 
 def test_command_handler_method_is_unchanged_for_the_default_command():
     handlers = _content_for(
-        generate_slice_plan(_fragment_with(), "myproj"),
+        _plan(_fragment_with()),
         "command_handlers.py",
     )
 
-    assert "def handle_create_order(self, command: CreateOrder) -> str:" in handlers
+    assert "def handle_create_order(self, command: CreateOrder) -> OrderId:" in handlers
     assert "Create a Order from the command and persist it." in handlers
 
 
@@ -1570,26 +1470,22 @@ def test_default_command_handler_method_is_named_for_the_slug_not_the_command():
         slug="a_b",
     )
 
-    handlers = _content_for(
-        generate_slice_plan(fragment, "myproj"), "command_handlers.py"
-    )
+    handlers = _content_for(_plan(fragment), "command_handlers.py")
 
-    assert "def handle_create_a_b(self, command: CreateAB) -> str:" in handlers
+    assert "def handle_create_a_b(self, command: CreateAB) -> ABId:" in handlers
 
 
 def test_command_docstring_is_accurate_for_a_non_creation_command():
     fragment = _fragment_with(command=SliceElement("PlaceOrder", {"name": _STR_100}))
 
-    commands = _content_for(generate_slice_plan(fragment, "myproj"), "commands.py")
+    commands = _content_for(_plan(fragment), "commands.py")
 
     assert '"""Command for the Order aggregate."""' in commands
     assert "create a new" not in commands
 
 
 def test_command_docstring_is_unchanged_for_the_default_command():
-    commands = _content_for(
-        generate_slice_plan(_fragment_with(), "myproj"), "commands.py"
-    )
+    commands = _content_for(_plan(_fragment_with()), "commands.py")
 
     assert '"""Command to create a new Order."""' in commands
 
@@ -1609,7 +1505,7 @@ def test_explicitly_empty_slug_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "usable Python name" in str(exc_info.value)
 
@@ -1627,7 +1523,7 @@ def test_element_name_with_two_underscores_raises(bad_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert bad_name in str(exc_info.value)
 
@@ -1657,7 +1553,7 @@ def test_element_name_with_two_underscores_raises(bad_name):
 )
 def test_single_underscore_names_are_accepted(fragment, filename, statement):
     """One leading underscore marks an ordinary private name, which Python does not mangle."""
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert statement in _content_for(plan, filename)
     for op in plan.operations:
@@ -1680,7 +1576,7 @@ def test_event_named_for_an_overridden_slug_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "custom" in str(exc_info.value)
 
@@ -1697,7 +1593,7 @@ def test_package_that_is_not_a_usable_name_raises(bad_package):
     ``src/my.proj/order/``, a folder Python cannot import as a package.
     """
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(_fragment_with(), bad_package)
+        _plan(_fragment_with(), bad_package)
 
     assert "package" in str(exc_info.value)
 
@@ -1725,7 +1621,7 @@ def test_input_that_is_not_a_string_raises(package, slug, aggregate_name):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, package)
+        _plan(fragment, package)
 
     assert "is not a string" in str(exc_info.value)
 
@@ -1745,7 +1641,7 @@ def test_command_field_shaped_differently_from_the_aggregate_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "'name'" in str(exc_info.value)
 
@@ -1768,7 +1664,7 @@ def test_command_field_bounded_differently_from_the_aggregate_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "'name'" in str(exc_info.value)
 
@@ -1790,7 +1686,7 @@ def test_event_field_shaped_differently_from_the_aggregate_raises():
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "'name'" in str(exc_info.value)
 
@@ -1816,7 +1712,7 @@ def test_max_length_that_is_not_a_positive_integer_raises(bound):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "max_length" in str(exc_info.value)
 
@@ -1845,7 +1741,7 @@ def test_field_flag_that_is_not_a_boolean_raises(flag_name, value):
     fragment = _fragment_with(aggregate=SliceElement("Order", {"name": field}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert flag_name in str(exc_info.value)
 
@@ -1855,22 +1751,22 @@ def test_event_docstring_is_accurate_for_a_non_creation_event():
         event=SliceElement("OrderPlaced", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
 
-    events = _content_for(generate_slice_plan(fragment, "myproj"), "events.py")
+    events = _content_for(_plan(fragment), "events.py")
 
     assert '"""Event emitted by the Order aggregate."""' in events
     assert "is created" not in events
 
 
 def test_event_docstring_is_unchanged_for_the_default_event():
-    events = _content_for(generate_slice_plan(_fragment_with(), "myproj"), "events.py")
+    events = _content_for(_plan(_fragment_with()), "events.py")
 
     assert '"""Event emitted when a Order is created."""' in events
 
 
 def test_required_strings_keep_the_plain_annotation_form():
-    """A required ``String`` renders as a bare annotation or as ``str = String(max_length=N, required=True)``.
+    """A required string renders as a bare annotation or as ``str = field(max_length=N)``.
 
-    Both forms build a required ``String`` with the ``min_length=1`` floor, so
+    Both forms build a required string field with the ``min_length=1`` floor, so
     each refuses ``""``.
     """
     fragment = _aligned_fragment(
@@ -1880,10 +1776,10 @@ def test_required_strings_keep_the_plain_annotation_form():
         }
     )
 
-    base = _content_for(generate_slice_plan(fragment, "myproj"), "aggregate_base.py")
+    base = _content_for(_plan(fragment), "aggregate_base.py")
 
-    assert "code: str" in base
-    assert "name: str = String(max_length=100, required=True)" in base
+    assert "code: str\n" in base
+    assert "name: str = field(max_length=100)" in base
 
 
 def test_fragment_slug_overrides_the_name_derived_one():
@@ -1902,10 +1798,10 @@ def test_fragment_slug_overrides_the_name_derived_one():
         slug="a_b",
     )
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert plan.operations[0].path == "src/myproj/a_b/__init__.py"
-    assert "a_b_id=a_b.id" in _content_for(plan, "aggregate_base.py")
+    assert "a_b_id=a_b.a_b_id" in _content_for(plan, "aggregate_base.py")
 
 
 def test_half_present_read_side_raises(tmp_path):
@@ -1920,7 +1816,7 @@ def test_half_present_read_side_raises(tmp_path):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "read side" in str(exc_info.value)
 
@@ -1936,7 +1832,7 @@ def test_projector_without_projection_raises(tmp_path):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "read side" in str(exc_info.value)
 
@@ -1957,7 +1853,7 @@ def test_projector_wired_to_the_wrong_participant_raises(tmp_path):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "WrongName" in str(exc_info.value)
 
@@ -1977,7 +1873,7 @@ def test_projector_consuming_the_wrong_event_raises(tmp_path):
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
+        _plan(fragment)
 
     assert "OrderUpdated" in str(exc_info.value)
 
@@ -2011,7 +1907,7 @@ def _parsed_with_key(key: str) -> SliceFragment:
 
 def test_parsed_key_bounded_below_the_id_raises():
     with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(_parsed_with_key("string(key, max_length=20)"), "myproj")
+        _plan(_parsed_with_key("string(key, max_length=20)"))
 
     message = str(exc_info.value)
     assert "cannot hold the aggregate's id" in message
@@ -2019,9 +1915,9 @@ def test_parsed_key_bounded_below_the_id_raises():
 
 
 def test_parsed_key_bounded_at_the_id_length_renders_the_bound():
-    plan = generate_slice_plan(_parsed_with_key("string(key, max_length=36)"), "myproj")
+    plan = _plan(_parsed_with_key("string(key, max_length=36)"))
 
-    assert "order_id: Identifier(identifier=True, max_length=36)" in _content_for(
+    assert "order_id: OrderId = field(identifier=True, max_length=36)" in _content_for(
         plan, "projection.py"
     )
 
@@ -2038,12 +1934,13 @@ def test_parsed_model_promotes_to_a_plan():
     assert fragment.projector.for_ == "OrderSummary"
     assert fragment.projector.consumes == "OrderCreated"
 
-    plan = generate_slice_plan(fragment, "myproj")
+    plan = _plan(fragment)
 
     assert [op.path for op in plan.operations] == [
         f"src/myproj/order/{filename}"
         for filename in (
             "__init__.py",
+            "identity.py",
             "aggregate_base.py",
             "aggregate.py",
             "commands.py",
@@ -2053,11 +1950,11 @@ def test_parsed_model_promotes_to_a_plan():
             "projectors.py",
         )
     ]
-    assert "name: str = String(max_length=100, required=True)" in _content_for(
+    assert "name: str = field(max_length=100)" in _content_for(
         plan, "aggregate_base.py"
     )
     assert "class OrderProjector" in _content_for(plan, "projectors.py")
-    assert "order_id: Identifier(identifier=True)" in _content_for(
+    assert "order_id: OrderId = field(identifier=True, max_length=36)" in _content_for(
         plan, "projection.py"
     )
 
@@ -2069,9 +1966,7 @@ def test_parsed_write_side_only_model_derives_its_read_side():
 
     assert fragment.projection is None
     assert fragment.projector is None
-    assert "class OrderSummary" in _content_for(
-        generate_slice_plan(fragment, "myproj"), "projection.py"
-    )
+    assert "class OrderSummary" in _content_for(_plan(fragment), "projection.py")
 
 
 def test_parser_and_generator_derive_the_same_slug():
@@ -2093,10 +1988,12 @@ def test_parser_and_generator_derive_the_same_slug():
         "    field name: string\n"
     )
 
-    plan = generate_slice_plan(SliceFragment.from_mapping(parse_model(model)), "myproj")
+    plan = _plan(SliceFragment.from_mapping(parse_model(model)))
 
     assert plan.operations[0].path == "src/myproj/order_item/__init__.py"
-    assert "order_item_id=order_item.id" in _content_for(plan, "aggregate_base.py")
+    assert "order_item_id=order_item.order_item_id" in _content_for(
+        plan, "aggregate_base.py"
+    )
 
 
 @pytest.mark.parametrize(
@@ -2342,7 +2239,7 @@ def test_fragment_driven_slice_verifies_green(tmp_path):
         command=SliceElement("CreateItem", dict(fields)),
         event=SliceElement("ItemCreated", {"item_id": _STR_PLAIN, **fields}),
     )
-    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE)
+    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE, project_root=project)
     _materialize(project, plan)
 
     # Without the slice on disk, a pass would cover only the base project.
@@ -2402,7 +2299,7 @@ def test_parsed_model_slice_verifies_green(tmp_path):
     )
 
     fragment = SliceFragment.from_mapping(parse_model(model))
-    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE)
+    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE, project_root=project)
     _materialize(project, plan)
 
     assert (project / "src/scaffolded/item/projectors.py").is_file()
@@ -2433,19 +2330,17 @@ def test_parsed_model_slice_verifies_green(tmp_path):
 
 
 def test_slice_whose_fields_take_framework_names_runs(tmp_path):
-    """The generator leaves the field names ``id`` and ``String`` unreserved.
+    """The generator leaves the name ``field`` free for an unbounded field.
 
-    An ``id`` field on the generated base renders as the identifier. ``String`` is an
-    imported field factory. A plain field declaration is a bare annotation with no
-    ``=``. It does not bind the name in the class body, so the next declaration still
-    reads the factory.
+    ``field`` is an imported factory. An unbounded field renders as a bare annotation
+    with no ``=``. It does not bind the name in the class body, so the next declaration
+    still reads the factory.
     """
     project = _generate_project(tmp_path)
 
     fields = {
-        "id": _STR_PLAIN,
         "name": _STR_100,
-        "String": _STR_PLAIN,
+        "field": _STR_PLAIN,
         "note": IRField(kind="standard", type="String", required=True, max_length=50),
     }
     fragment = SliceFragment(
@@ -2453,16 +2348,15 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
         command=SliceElement("CreateThing", dict(fields)),
         event=SliceElement(
             "ThingCreated",
-            {"thing_id": _STR_PLAIN, **{k: v for k, v in fields.items() if k != "id"}},
+            {"thing_id": _STR_PLAIN, **fields},
         ),
     )
-    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE)
+    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE, project_root=project)
     _materialize(project, plan)
 
     base = (project / "src/scaffolded/thing/aggregate_base.py").read_text()
-    assert "    id: String(identifier=True)" in base
-    assert "String: str" in base
-    assert "note: str = String(max_length=50, required=True)" in base
+    assert "    thing_id: ThingId = auto(identifier=True)\n    field: str\n" in base
+    assert "note: str = field(max_length=50)" in base
 
     completed = subprocess.run(
         [
@@ -2488,7 +2382,7 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
     )
 
     # ``verify`` shows the elements register. Driving the command shows the
-    # aggregate tracks its authored identity.
+    # aggregate is stored with every field.
     driven = run_tests_in(
         project, [_CHECKS / "test_framework_named_fields.py"], "tests/scaffolded"
     )
@@ -2512,7 +2406,7 @@ def test_slice_whose_command_takes_a_framework_import_name_runs(tmp_path):
         command=SliceElement("Aggregate", dict(fields)),
         event=SliceElement("CrateCreated", {"crate_id": _STR_PLAIN, **fields}),
     )
-    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE)
+    plan = generate_slice_plan(fragment, _VERIFY_PACKAGE, project_root=project)
     _materialize(project, plan)
 
     assert (

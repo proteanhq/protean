@@ -3,13 +3,15 @@
 from datetime import datetime
 
 from protean import Event
-from protean.fields import String
+from protean.fields import field
+
+from .identity import ExampleId
 
 
 class ExampleCreated(Event, part_of="Example"):
     """Event emitted when an Example is created."""
 
-    example_id: str
-    name: str = String(max_length=100, required=True)
-    description: str | None = String(max_length=500, default=None)
+    example_id: ExampleId
+    name: str = field(max_length=100)
+    description: str | None = field(max_length=500, default=None)
     created_at: datetime

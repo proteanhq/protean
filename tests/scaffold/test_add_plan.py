@@ -47,6 +47,7 @@ def test_plans_the_slice_at_canonical_paths(tmp_path):
     # The expected paths follow the canonical project layout ADR (ADR-0030).
     assert paths == [
         "src/myproj/order/__init__.py",
+        "src/myproj/order/identity.py",
         "src/myproj/order/aggregate_base.py",
         "src/myproj/order/aggregate.py",
         "src/myproj/order/commands.py",
@@ -118,7 +119,7 @@ def test_names_follow_the_example_slice(tmp_path):
 
     base = _content_for(plan, "aggregate_base.py")
     assert "class OrderBase(Aggregate, abstract=True):" in base
-    assert "name: str = String(max_length=100, required=True)" in base
+    assert "name: str = field(max_length=100)" in base
     assert "def create(cls, name: str)" in base
 
     assert 'class CreateOrder(Command, part_of="Order"):' in _content_for(
@@ -165,6 +166,7 @@ def test_only_the_aggregate_base_is_generated_the_rest_is_hand_owned(tmp_path):
     ownership = {op.path.rsplit("/", 1)[-1]: op.ownership for op in plan.operations}
     assert ownership == {
         "__init__.py": "hand_owned",
+        "identity.py": "hand_owned",
         "aggregate_base.py": "generated",
         "aggregate.py": "hand_owned",
         "commands.py": "hand_owned",
@@ -190,7 +192,7 @@ def test_generated_base_is_abstract_and_the_subclass_is_concrete(tmp_path):
 
     # The subclass inherits the field from the base and does not declare it again.
     assert "class Order(OrderBase):" in subclass.content
-    assert "String(max_length=100" not in subclass.content
+    assert "field(max_length=100" not in subclass.content
 
 
 def test_lowercase_name_still_yields_pascal_case_class_and_lowercase_slug(tmp_path):
@@ -212,6 +214,7 @@ def test_multi_word_name_yields_pascal_case_class_and_snake_case_slug(tmp_path, 
     paths = [op.path for op in plan.operations]
     assert paths == [
         "src/myproj/order_item/__init__.py",
+        "src/myproj/order_item/identity.py",
         "src/myproj/order_item/aggregate_base.py",
         "src/myproj/order_item/aggregate.py",
         "src/myproj/order_item/commands.py",
@@ -243,7 +246,7 @@ def test_multi_word_name_yields_pascal_case_class_and_snake_case_slug(tmp_path, 
     # The slug names the local variable in the base's ``create`` factory and prefixes
     # the id field.
     assert "order_item = cls(name=name)" in _content_for(plan, "aggregate_base.py")
-    assert "order_item_id: str" in _content_for(plan, "events.py")
+    assert "order_item_id: OrderItemId" in _content_for(plan, "events.py")
     assert "def handle_create_order_item(" in _content_for(plan, "command_handlers.py")
     assert "def on_order_item_created(" in _content_for(plan, "projectors.py")
 

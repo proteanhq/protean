@@ -5,6 +5,10 @@ Modules are discovered independently by ``domain.init()``. Keep this
 package initializer side-effect free so relative imports during
 traversal cannot create partially initialized-module cycles.
 """
+===== src/myproj/order/identity.py =====
+"""The identity type of the Order aggregate."""
+
+type OrderId = str
 ===== src/myproj/order/aggregate_base.py =====
 """Generated base for the Order aggregate.
 
@@ -16,15 +20,17 @@ Put your invariants and behavior in ``aggregate.py``, the hand-owned subclass
 from typing import Self
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import auto, field
 
 from .events import OrderCreated
+from .identity import OrderId
 
 
 class OrderBase(Aggregate, abstract=True):
     """Generated structure and wiring for Order. Edit the subclass, not this."""
 
-    name: str = String(max_length=100, required=True)
+    order_id: OrderId = auto(identifier=True)
+    name: str = field(max_length=100)
 
     @classmethod
     def create(cls, name: str) -> Self:
@@ -33,7 +39,7 @@ class OrderBase(Aggregate, abstract=True):
 
         order.raise_(
             OrderCreated(
-                order_id=order.id,
+                order_id=order.order_id,
                 name=order.name,
             )
         )
@@ -57,25 +63,27 @@ class Order(OrderBase):
 """Commands for the Order aggregate."""
 
 from protean import Command
-from protean.fields import String
+from protean.fields import field
 
 
 class CreateOrder(Command, part_of="Order"):
     """Command to create a new Order."""
 
-    name: str = String(max_length=100, required=True)
+    name: str = field(max_length=100)
 ===== src/myproj/order/events.py =====
 """Events emitted by the Order aggregate."""
 
 from protean import Event
-from protean.fields import String
+from protean.fields import field
+
+from .identity import OrderId
 
 
 class OrderCreated(Event, part_of="Order"):
     """Event emitted when a Order is created."""
 
-    order_id: str
-    name: str = String(max_length=100, required=True)
+    order_id: OrderId
+    name: str = field(max_length=100)
 ===== src/myproj/order/command_handlers.py =====
 """Command handlers for the Order aggregate."""
 
@@ -83,13 +91,14 @@ from protean import CommandHandler, current_domain, handle
 
 from .aggregate import Order
 from .commands import CreateOrder
+from .identity import OrderId
 
 
 class OrderCommandHandler(CommandHandler, part_of="Order"):
     """Handle commands for the Order aggregate."""
 
     @handle(CreateOrder)
-    def handle_create_order(self, command: CreateOrder) -> str:
+    def handle_create_order(self, command: CreateOrder) -> OrderId:
         """Create a Order from the command and persist it.
 
         Returns the new aggregate's id so a synchronous caller can look it up
@@ -100,19 +109,21 @@ class OrderCommandHandler(CommandHandler, part_of="Order"):
         repo = current_domain.repository_for(Order)
         repo.add(order)
 
-        return order.id
+        return order.order_id
 ===== src/myproj/order/projection.py =====
 """Read-model projection for the Order aggregate."""
 
 from protean import Projection
-from protean.fields import Identifier, String
+from protean.fields import field
+
+from .identity import OrderId
 
 
 class OrderSummary(Projection):
     """A read-optimized view of Order aggregates."""
 
-    order_id: Identifier(identifier=True)
-    name: str = String(max_length=100, required=True)
+    order_id: OrderId = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
 ===== src/myproj/order/projectors.py =====
 """Projector that keeps OrderSummary up to date."""
 

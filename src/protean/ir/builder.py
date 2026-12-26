@@ -1776,7 +1776,7 @@ class IRBuilder:
         """
         # ``__init_subclass__`` injects an auto-generated identifier with
         # ``field_kind="standard"``. The IR gives it the kind ``auto``, as it
-        # gives an authored ``Auto()`` field.
+        # gives an authored ``auto()`` field.
         if field._auto_generated and field.identifier:
             return {"kind": "auto", "type": self._identity_ir_type()}
         stored = field._stored_type
@@ -4263,12 +4263,11 @@ class IRBuilder:
 
         The rule checks the aggregate fields a declared index includes. A
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
-        unbounded. ``String(max_length=None)``, ``Text()``, ``bytes`` and an
-        ``Identifier()`` that holds no generated UUID text declare such a
-        field. A plain ``String()`` has ``max_length=255`` by default. The rule
-        skips a field of kind ``auto``. An index on an unbounded field produces
-        DDL that fails on SQL Server, needs a prefix length on MySQL, and is
-        inefficient on PostgreSQL.
+        unbounded. A ``bytes`` field is always unbounded, and so is a ``str``
+        field that sets no ``max_length`` and holds no generated UUID text. The
+        rule skips a field of kind ``auto``. An index on an unbounded field
+        produces DDL that fails on SQL Server, needs a prefix length on MySQL,
+        and is inefficient on PostgreSQL.
 
         The rule emits one finding per flagged field per index. A field in two
         indexes yields two findings. A composite index over one bounded and one
@@ -4328,7 +4327,7 @@ class IRBuilder:
                     f"prefix length"
                 )
                 suggestion = (
-                    f"{field_name} = String(max_length=255)  "
+                    f"{field_name}: str = field(max_length=255)  "
                     f"# size to the field's domain"
                 )
 

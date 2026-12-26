@@ -6,6 +6,7 @@ from {{ package_name }}.shared.logging import get_logger
 
 from .aggregate import Example
 from .commands import CreateExample
+from .identity import ExampleId
 
 logger = get_logger(__name__)
 
@@ -14,7 +15,7 @@ class ExampleCommandHandler(CommandHandler, part_of="Example"):
     """Handle commands for the Example aggregate."""
 
     @handle(CreateExample)
-    def handle_create_example(self, command: CreateExample) -> str:
+    def handle_create_example(self, command: CreateExample) -> ExampleId:
         """Handle creation of a new Example.
 
         Returns the new aggregate's id so a synchronous caller can look up
@@ -32,6 +33,6 @@ class ExampleCommandHandler(CommandHandler, part_of="Example"):
         repo = current_domain.repository_for(Example)
         repo.add(example)
 
-        logger.info("Example created successfully", example_id=str(example.id), name=example.name)
+        logger.info("Example created successfully", example_id=example.example_id, name=example.name)
 
-        return example.id
+        return example.example_id

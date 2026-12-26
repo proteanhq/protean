@@ -10,9 +10,8 @@ from dataclasses import field as dataclass_field
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from functools import partial
-from typing import TYPE_CHECKING, Annotated, Any, cast
-
-from pydantic import BeforeValidator, Field
+from typing import TYPE_CHECKING, Any, cast
+from uuid import uuid4
 
 if TYPE_CHECKING:
     from protean.core.event import BaseEvent
@@ -26,13 +25,11 @@ from protean.exceptions import (
     DeserializationError,
     ValidationError,
 )
-from protean.fields import Auto, field
+from protean.fields import field
 from protean.infra.dao import _earlier_than
 from protean.port.dao import HoldBack
 from protean.utils import (
     DomainObjects,
-    OptionalStdlibDatetime,
-    StdlibDatetime,
     ensure_utc_aware,
     fqn,
     outbox_trace,
@@ -100,17 +97,6 @@ def invalid_partition_key_reason(
             "'__name__' sentinel form"
         )
     return None
-
-
-def _coerce_target_broker(value: Any) -> Any:
-    """Coerce a NULL ``target_broker`` to the default broker name.
-
-    The column is NOT NULL, but outbox rows written before the field was
-    populated may hold NULL. Coercing on read lets those legacy rows load
-    while keeping the (message_id, target_broker) unique guarantee intact for
-    new rows.
-    """
-    return DEFAULT_TARGET_BROKER if value is None else value
 
 
 # Each numeric ``[outbox.retry]`` key, with its lowest and highest value.
@@ -277,7 +263,15 @@ class Outbox(BaseAggregate):
     # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
-    id = Auto(identifier=True)
+    # One column holds the metadata, so the table keeps its layout when a field is
+    # added to ``Metadata``.
+    __protean_stored_whole__ = frozenset({"metadata_"})
+
+    # The framework states the identifier's type and length, so the table is the
+    # same for every ``identity_type`` and ``identity_strategy`` of the domain.
+    id: str = field(
+        identifier=True, max_length=36, default_factory=lambda: str(uuid4())
+    )
 
     # String fields declare ``max_length`` so SQL providers emit ``VARCHAR(N)``
     # instead of ``TEXT`` / ``VARCHAR(MAX)``. Unbounded columns cannot be
@@ -291,40 +285,42 @@ class Outbox(BaseAggregate):
     # needs the same 255 ceiling as ``stream_name``. ``causation_id`` holds a
     # parent message id. ``correlation_id`` holds a tracing string that the
     # caller often supplies. Both get the same ceiling.
-    message_id: Annotated[str, Field(max_length=255)]
-    stream_name: Annotated[str, Field(max_length=255)]
-    type: Annotated[str, Field(max_length=255)]
+    message_id: str = field(max_length=255)
+    stream_name: str = field(max_length=255)
+    type: str = field(max_length=255)
     # An event with no fields writes ``{}``.
     data: dict[str, Any] = field(min_length=0)
-    metadata_: Annotated[Metadata, Field(json_schema_extra={"_stored_whole": True})]
+    metadata_: Metadata
     # The creation timestamp takes real UTC and not the injectable clock. A
     # default_factory runs at field-definition time with no ``now`` argument and
     # no reliable domain context. The timestamp belongs to aggregate identity. No
     # deadline or lock boundary depends on it.
-    created_at: StdlibDatetime = Field(default_factory=lambda: datetime.now(UTC))
-    published_at: OptionalStdlibDatetime = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # A datetime written as ``field()`` is converted to UTC. Protean leaves the bare
+    # annotations of a framework-built class to Pydantic, which converts nothing.
+    published_at: datetime | None = field(default=None)
     retry_count: int = 0
 
-    last_processed_at: OptionalStdlibDatetime = None
+    last_processed_at: datetime | None = field(default=None)
     last_error: dict[str, Any] | None = None
 
-    status: Annotated[str, Field(max_length=32)] = OutboxStatus.PENDING.value
+    status: str = field(default=OutboxStatus.PENDING.value, max_length=32)
 
     max_retries: int = 3
 
-    next_retry_at: OptionalStdlibDatetime = None
+    next_retry_at: datetime | None = field(default=None)
 
     # The lock stops a second worker from processing the row.
-    locked_until: OptionalStdlibDatetime = None
-    locked_by: Annotated[str | None, Field(max_length=128)] = None
+    locked_until: datetime | None = field(default=None)
+    locked_by: str | None = field(default=None, max_length=128)
 
     # The event's position within its Unit of Work commit (0, 1, 2, ...),
     # written by the Unit of Work. Breaks ties on ``created_at`` so rows of one
     # commit claim in event order. ``None`` on rows written before it was set.
     sequence_number: int | None = None
 
-    correlation_id: Annotated[str | None, Field(max_length=255)] = None
-    causation_id: Annotated[str | None, Field(max_length=255)] = None
+    correlation_id: str | None = field(default=None, max_length=255)
+    causation_id: str | None = field(default=None, max_length=255)
 
     # Partition key for per-key sequential routing (ADR-0028). For a handler
     # category that declares ``sequential_by``, the row takes the key from the
@@ -336,28 +332,22 @@ class Outbox(BaseAggregate):
     # colon or a reserved token. The outbox processor checks a directly
     # constructed row (tests, legacy data) again at publish and abandons it when
     # its key is invalid.
-    partition_key: Annotated[str | None, Field(max_length=MAX_PARTITION_KEY_LENGTH)] = (
-        None
-    )
+    partition_key: str | None = field(default=None, max_length=MAX_PARTITION_KEY_LENGTH)
 
     # The stream category the row publishes to, copied from
     # ``metadata.domain.stream_category`` when the row is written. The claim
     # groups partitioned rows by it, so a key's later rows wait for its earlier
     # ones (ADR-0028). It is ``None`` on rows written before it was set. Such a
     # row is claimed as if it had no partition key.
-    stream_category: Annotated[str | None, Field(max_length=255)] = None
+    stream_category: str | None = field(default=None, max_length=255)
 
     priority: int = 0  # A higher value is claimed first.
 
     # The framework writes the internal or an external broker name on every row.
     # The composite (message_id, target_broker) unique index depends on a
-    # non-NULL value, so the column is NOT NULL. Rows written before the field was
-    # populated can hold NULL. ``_coerce_target_broker`` turns a NULL into the
-    # default broker name on read. The field is required and must not be given a
-    # default.
-    target_broker: Annotated[
-        str, BeforeValidator(_coerce_target_broker), Field(max_length=128)
-    ]
+    # non-NULL value, so the column is NOT NULL. The field is required and must not
+    # be given a default.
+    target_broker: str = field(max_length=128)
 
     @classmethod
     def create_message(
@@ -1331,10 +1321,7 @@ class OutboxRepository(BaseRepository):
                 ``OutboxProcessor`` applies the same filter when
                 ``outbox.external_brokers`` is set. A caller then sees each
                 processor's own backlog. ``None`` counts every row. A single
-                processor owns every row, so it passes ``None``. A filter on the
-                column would miss the NULL in rows written before the field was
-                populated. ``_coerce_target_broker`` coerces those rows on read in
-                Python and not in the query.
+                processor owns every row, so it passes ``None``.
         """
         return {
             status.value: (
@@ -1828,9 +1815,7 @@ def _existing_brokers_by_message(
             .items
         )
         for row in rows:
-            # A projected record skips the model's validators, so a legacy row
-            # holding NULL is coerced here as it is on a full read.
-            existing[row.message_id].add(_coerce_target_broker(row.target_broker))
+            existing[row.message_id].add(row.target_broker)
     return existing
 
 

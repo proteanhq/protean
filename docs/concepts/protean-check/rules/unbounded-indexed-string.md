@@ -87,7 +87,7 @@ out of every index:
 
 ## How to fix
 
-- Give the field a bounded length (`String(max_length=N)`) sized to its domain,
+- Give the field a bounded length (`field(max_length=N)`) sized to its domain,
   or
 - remove it from the index if it does not need to be indexed.
 

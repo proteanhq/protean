@@ -12,7 +12,7 @@ import logging
 import re
 import types
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 from enum import Enum, StrEnum
 from typing import (
     TYPE_CHECKING,
@@ -29,10 +29,9 @@ from typing import (
 )
 from uuid import UUID, uuid4
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator
+from pydantic import BaseModel, BeforeValidator
 from pydantic import Field as PydanticField
 from pydantic.fields import FieldInfo
-from pydantic_core import TzInfo
 
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils.container import Options, OptionsMixin
@@ -76,32 +75,6 @@ def ensure_utc_aware(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt
-
-
-def _stdlib_timezone(v: Any) -> Any:
-    """Swap pydantic-core's ``TzInfo`` on a parsed datetime for ``datetime.timezone``.
-
-    Pydantic parses an offset string such as ``"...+05:30"`` or ``"...Z"`` into a
-    datetime whose ``tzinfo`` is pydantic-core's own ``TzInfo``. On Python 3.11,
-    the process can crash with SIGSEGV inside pydantic-core when it frees one of
-    those during interpreter shutdown. A domain held in a module global keeps its
-    stored messages alive until then. A ``datetime.timezone`` with the same offset
-    is the same instant and has no such cleanup.
-    """
-    if isinstance(v, datetime) and isinstance(v.tzinfo, TzInfo):
-        return v.replace(tzinfo=timezone(cast(timedelta, v.utcoffset())))
-    return v
-
-
-StdlibDatetime = Annotated[datetime, AfterValidator(_stdlib_timezone)]
-"""A ``datetime`` field type whose parsed values carry a stdlib ``timezone``."""
-
-# The validator sits outside the ``| None`` union on purpose. Pydantic strips an
-# outer ``Annotated`` from the field type, so adapters still see
-# ``datetime | None``. ``StdlibDatetime | None`` would leave the ``Annotated``
-# inside the union, and the SQL adapter would map the column to a string.
-OptionalStdlibDatetime = Annotated[datetime | None, AfterValidator(_stdlib_timezone)]
-"""A nullable ``datetime`` field type whose parsed values carry a stdlib ``timezone``."""
 
 
 def _utc_datetime(v: Any) -> Any:

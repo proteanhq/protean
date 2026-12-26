@@ -18,9 +18,9 @@ import weakref
 from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, cast
+from typing import Any, cast
+from uuid import uuid4
 
-from pydantic import Field
 from pydantic_core import to_json
 
 from protean.core.aggregate import BaseAggregate
@@ -28,8 +28,8 @@ from protean.core.index import Index
 from protean.core.repository import BaseRepository
 from protean.core.unit_of_work import UnitOfWork, _uow_stack
 from protean.exceptions import InsufficientDataError
-from protean.fields import Auto
-from protean.utils import StdlibDatetime, fqn
+from protean.fields import field
+from protean.utils import fqn
 from protean.utils.class_form import check_not_pending
 from protean.utils.globals import current_domain
 from protean.utils.query import Q
@@ -76,17 +76,21 @@ class ProcessedMessage(BaseAggregate):
     # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
-    id = Auto(identifier=True)
+    # The framework states the identifier's type and length, so the table is the
+    # same for every ``identity_type`` and ``identity_strategy`` of the domain.
+    id: str = field(
+        identifier=True, max_length=36, default_factory=lambda: str(uuid4())
+    )
 
     # A Protean message id (``headers.id``) is composite, such as
     # ``testdomain::order-<aggregate-id>-3``, and longer than a bare UUID. The
     # (message_id, handler) index needs the same 255-character limit as the outbox.
-    message_id: Annotated[str, Field(max_length=MESSAGE_ID_MAX_LENGTH)]
-    handler: Annotated[str, Field(max_length=255)]
+    message_id: str = field(max_length=MESSAGE_ID_MAX_LENGTH)
+    handler: str = field(max_length=255)
     # ``mark()`` sets this from the domain clock, which ``cleanup_old_markers`` also
     # reads. The default factory serves direct construction only. It gets no domain
     # and may run with no domain context, so it uses real UTC.
-    processed_at: StdlibDatetime = Field(default_factory=lambda: datetime.now(UTC))
+    processed_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     unsent_messages: list[dict[str, Any]] | None = None
 
 

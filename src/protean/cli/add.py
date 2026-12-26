@@ -54,9 +54,10 @@ def add(
     """Scaffold a new element slice, or preview the plan with ``--dry-run``.
 
     Only ``aggregate`` is supported. The slice holds the package
-    ``__init__.py``, the aggregate, its create command, its created event and
-    the command handler. It also holds a projector and a projection that
-    consume the created event. ``protean verify`` passes on the new slice.
+    ``__init__.py``, the aggregate and its identity type, its create command,
+    its created event and the command handler. It also holds a projector and a
+    projection that consume the created event. ``protean verify`` passes on the
+    new slice.
 
     The command does not overwrite an existing file. When a target exists, the
     command exits 1. When a write fails partway, the command removes what it

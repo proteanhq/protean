@@ -1,11 +1,11 @@
 """Commands for the Example aggregate."""
 
 from protean import Command
-from protean.fields import String
+from protean.fields import field
 
 
 class CreateExample(Command, part_of="Example"):
     """Command to create a new Example."""
 
-    name: str = String(max_length=100, required=True)
-    description: str | None = String(max_length=500, default=None)
+    name: str = field(max_length=100)
+    description: str | None = field(max_length=500, default=None)

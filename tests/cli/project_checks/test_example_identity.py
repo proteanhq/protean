@@ -1,0 +1,39 @@
+"""Runs inside a project that ``protean new`` generates, under its own ``conftest.py``."""
+
+from datetime import timedelta
+
+from scaffolded.domain import scaffolded as domain
+from scaffolded.example.aggregate import Example
+from scaffolded.example.commands import CreateExample
+
+_EXAMPLE = "scaffolded.example.aggregate.Example"
+_EXAMPLE_ID = "scaffolded.example.identity.ExampleId"
+
+
+def test_the_shared_type_identifies_the_example() -> None:
+    assert domain.to_ir()["shared_types"][_EXAMPLE_ID]["targets"] == [_EXAMPLE]
+
+
+def test_each_element_declares_the_shared_type() -> None:
+    ir = domain.to_ir()
+    cluster = ir["clusters"][_EXAMPLE]
+    event = cluster["events"]["scaffolded.example.events.ExampleCreated"]
+    summary = ir["projections"]["scaffolded.example.projection.ExampleSummary"]
+
+    assert [
+        element["fields"]["example_id"]["shared_type"]
+        for element in (cluster["aggregate"], event, summary["projection"])
+    ] == [_EXAMPLE_ID] * 3
+
+
+def test_the_command_returns_the_stored_identity() -> None:
+    example_id = domain.process(CreateExample(name="Widget"), asynchronous=False)
+
+    assert domain.repository_for(Example).get(example_id).example_id == example_id
+
+
+def test_the_creation_time_carries_the_utc_offset() -> None:
+    example = Example.create(name="Widget")
+
+    assert example.created_at.utcoffset() == timedelta(0)
+    assert example._events[0].created_at == example.created_at

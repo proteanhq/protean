@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import keyword
+import os
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
 from protean import Aggregate, Command, Event, Projection
+from protean.domain.config import Config2
+from protean.exceptions import ConfigurationError
 from protean.scaffold.change_plan import (
     OWNERSHIP_GENERATED,
     OWNERSHIP_HAND_OWNED,
     ChangePlan,
     CreateFileOperation,
 )
+from protean.utils import IdentityStrategy, IdentityType
 
 __all__ = [
     "IRField",
@@ -29,8 +33,8 @@ __all__ = [
 # The keys are the grammar's full primitive-type vocabulary (ADR-0041's vocabulary
 # table), and ``_validate_field_type`` uses this dict as the list of supported types.
 # The generated ``create`` factory annotates its parameters with the values. A field
-# with no rendered constraint, such as a plain ``String`` ``<slug>_id`` on the event,
-# declares itself with one directly.
+# with no rendered constraint, such as a plain ``String``, declares itself with one
+# directly.
 _BASE_ANNOTATION: dict[str, str] = {
     "String": "str",
     "Integer": "int",
@@ -97,25 +101,17 @@ _KIND_FOR_TYPE: dict[str, str] = {
 # drop it on any other type.
 _BOUNDED_TYPES = frozenset({"String"})
 
-# An authored ``id`` on the aggregate may take only this ``(kind, type)`` pair.
-# The generated base declares an authored ``id`` as ``String(identifier=True)``, and
-# the registered subclass in ``aggregate.py`` inherits it. The create factory passes
-# that ``id`` to the event, and the event field holds a string. Only a string ``id``
-# reaches the event as the value the aggregate holds.
-#
-# ``Integer`` is left out, although the identity field holds an integer. The create
-# factory passes the id into the event's surfaced ``<slug>_id``. The v1 string-id
-# profile makes that field a String (ADR-0041, see ``_carries_aggregate_id``), and a
-# String rejects an ``int`` outright.
-_IDENTITY_SHAPE = ("standard", "String")
-
-# The create factory assigns the event's surfaced reference a UUID4 string, the
-# identity default of ADR-0041's v1. A bounded String holds it only from this bound up.
+# The length of the UUID text that the ``uuid`` strategy generates under the
+# ``string`` identity type. A bounded string holds it only from this bound up.
 _IDENTITY_LENGTH = 36
 
-# The generated base declares an authored ``id`` as ``String(identifier=True)``, which
-# takes the default length of ``String``.
-_AUTHORED_ID_LENGTH = 255
+# The type that the generated ``identity.py`` gives the aggregate's shared identity
+# type, for each ``identity_type`` in ``domain.toml``.
+_IDENTITY_ANNOTATION: dict[str, str] = {
+    IdentityType.STRING.value: "str",
+    IdentityType.INTEGER.value: "int",
+    IdentityType.UUID.value: "uuid.UUID",
+}
 
 
 class SliceGeneratorError(Exception):
@@ -176,7 +172,7 @@ class SliceFragment:
 
     A fragment carries both the projection and the projector, or neither. When the
     fragment omits them, the generator derives a projection that mirrors the event.
-    The surfaced ``<slug>_id`` becomes its ``Identifier`` key. The generator also
+    The surfaced ``<slug>_id`` becomes its identifier. The generator also
     derives a projector that consumes the event.
     """
 
@@ -372,11 +368,94 @@ def _projector_from_mapping(data: object) -> SliceProjector:
     )
 
 
-def generate_slice_plan(fragment: SliceFragment, package: str) -> ChangePlan:
+@dataclass(frozen=True)
+class _Identity:
+    """Describe the aggregate's identifier and the shared type every module names.
+
+    Attributes:
+        field_name: The identifier's name, ``<slug>_id``.
+        type_name: The shared identity type's name, ``<Name>Id``.
+        identity_type: The project's ``identity_type``.
+    """
+
+    field_name: str
+    type_name: str
+    identity_type: str
+
+    @property
+    def holds_text(self) -> bool:
+        return self.identity_type == IdentityType.STRING.value
+
+    @property
+    def declaration(self) -> str:
+        """The identifier's line in the generated aggregate base."""
+        return f"{self.field_name}: {self.type_name} = auto(identifier=True)"
+
+    def key_length(self, stated: int | None) -> int | None:
+        """Return the ``max_length`` of the projection key, given the one the model states."""
+        if not self.holds_text:
+            return None
+        return _IDENTITY_LENGTH if stated is None else stated
+
+
+def _read_identity(
+    project_root: str | os.PathLike[str], package: str, name: str, slug: str
+) -> _Identity:
+    """Return the identity the project's configuration gives the aggregate.
+
+    A project with no config file takes the framework defaults.
+
+    Raises:
+        SliceGeneratorError: The config file cannot be read, names an unknown
+            identity type or strategy, or generates string identities with an
+            ``identity_function``.
+    """
+    config_folder = os.path.join(project_root, "src", package)
+    try:
+        config = Config2.load_from_path(config_folder)
+    # ``tomllib`` raises ``TOMLDecodeError`` and ``UnicodeDecodeError``, which are
+    # both ``ValueError``.
+    except (ConfigurationError, OSError, ValueError) as exc:
+        raise SliceGeneratorError(
+            f"The generator reads the identity settings from the configuration of "
+            f"{config_folder!r}, and it could not be loaded: {exc}"
+        ) from exc
+
+    strategy = config["identity_strategy"]
+    identity_type = config["identity_type"]
+    for key, value, known in (
+        ("identity_strategy", strategy, [item.value for item in IdentityStrategy]),
+        ("identity_type", identity_type, [item.value for item in IdentityType]),
+    ):
+        if value not in known:
+            raise SliceGeneratorError(
+                f"The project's configuration sets {key} to {value!r}. It takes "
+                f"{', '.join(repr(item) for item in known)}."
+            )
+
+    identity = _Identity(
+        field_name=f"{slug}_id", type_name=f"{name}Id", identity_type=identity_type
+    )
+    if strategy == IdentityStrategy.FUNCTION.value and identity.holds_text:
+        raise SliceGeneratorError(
+            "The project generates string identities with an identity_function, and "
+            "only you know how long they are. The generator cannot give the "
+            f"identifier of {name!r} the max_length it needs. Write the slice by "
+            f"hand and declare the identifier as {identity.field_name}: "
+            f"{identity.type_name} = field(identifier=True, max_length=N, "
+            "default_factory=...)."
+        )
+    return identity
+
+
+def generate_slice_plan(
+    fragment: SliceFragment, package: str, *, project_root: str | os.PathLike[str]
+) -> ChangePlan:
     """Promote *fragment* to a create-only :class:`ChangePlan` for one slice.
 
-    The slice holds the aggregate, its create command, its created event, the command
-    handler, a projector and its read-model projection. The aggregate follows the
+    The slice holds the aggregate's shared identity type, the aggregate, its create
+    command, its created event, the command handler, a projector and its read-model
+    projection. The aggregate follows the
     generation-gap pattern: a generated base class and a hand-owned subclass
     (ADR-0035). ``protean verify`` passes on the applied slice. ``protean add`` also
     builds a default fragment and calls this function. Both authoring tools therefore
@@ -388,10 +467,15 @@ def generate_slice_plan(fragment: SliceFragment, package: str) -> ChangePlan:
     generator sorts fields by name and puts the surfaced ``<slug>_id`` first where it
     appears. Field order is not part of the contract (ADR-0041).
 
+    The project's ``identity_type`` and ``identity_strategy`` decide the type of the
+    aggregate's identifier and the length of the projection's key.
+
     Args:
         fragment: The slice-shaped IR fragment, from a parsed event model or from
             ``protean add``.
         package: The project's import-root package.
+        project_root: The folder that holds ``src/<package>/``. The generator reads
+            the project's configuration from there.
 
     Returns:
         A plan of :class:`CreateFileOperation` entries under
@@ -408,15 +492,25 @@ def generate_slice_plan(fragment: SliceFragment, package: str) -> ChangePlan:
             - a name collides with a symbol that its module imports, or with a
               local that the generated methods read;
             - a field takes a name that the framework or the generated code
-              reserves.
+              reserves, or a bounded field takes a name that its own class body
+              reads.
+
+            Or the project's configuration does not give a usable identity:
+
+            - it cannot be loaded, or names an unknown identity type or strategy;
+            - the ``function`` strategy generates ``string`` identities, whose
+              length the generator does not know.
 
             Or the fragment does not line up:
 
             - a field has an unsupported type;
             - a field's required flag differs from ADR-0041, which makes every
               authored field required and the projection's key optional;
-            - the aggregate declares an ``id`` field in a shape that cannot reach
-              the event's surfaced reference;
+            - the aggregate declares ``id`` or ``<slug>_id``, because the generator
+              writes the identifier;
+            - the event or the projection bounds ``<slug>_id`` below the length of
+              a generated identity, or bounds it at all under an ``integer`` or
+              ``uuid`` identity type;
             - the event lacks a surfaced ``<slug>_id`` field that can hold the
               aggregate's id;
             - the command's fields differ from the aggregate's;
@@ -436,18 +530,24 @@ def generate_slice_plan(fragment: SliceFragment, package: str) -> ChangePlan:
     # An empty override fails validation instead of asking for a derived slug,
     # because the slug goes into paths, locals and field names.
     slug = _slug_for(name) if fragment.slug is None else fragment.slug
-    _validate(fragment, slug, package)
+    _validate_package(package)
+    _validate_slug(fragment, slug)
+    identity = _read_identity(project_root, package, name, slug)
+    _validate(fragment, slug, identity)
 
-    projection = _projection_of(fragment, name, slug)
+    projection = fragment.projection or _derive_projection(fragment.event, name, slug)
     projector = fragment.projector or _derive_projector(
         name, projection.name, fragment.event.name
     )
 
     files: tuple[tuple[str, str, str], ...] = (
         ("__init__.py", _render_init(name), OWNERSHIP_HAND_OWNED),
+        ("identity.py", _render_identity(name, identity), OWNERSHIP_HAND_OWNED),
         (
             "aggregate_base.py",
-            _render_aggregate_base(name, slug, fragment.aggregate, fragment.event),
+            _render_aggregate_base(
+                name, slug, fragment.aggregate, fragment.event, identity
+            ),
             OWNERSHIP_GENERATED,
         ),
         (
@@ -457,22 +557,24 @@ def generate_slice_plan(fragment: SliceFragment, package: str) -> ChangePlan:
         ),
         (
             "commands.py",
-            _render_commands(name, slug, fragment.command),
+            _render_commands(name, fragment.command, identity),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "events.py",
-            _render_events(name, slug, fragment.event),
+            _render_events(name, fragment.event, identity),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "command_handlers.py",
-            _render_command_handlers(name, slug, fragment.aggregate, fragment.command),
+            _render_command_handlers(
+                name, slug, fragment.aggregate, fragment.command, identity
+            ),
             OWNERSHIP_HAND_OWNED,
         ),
         (
             "projection.py",
-            _render_projection(name, slug, projection),
+            _render_projection(name, projection, identity),
             OWNERSHIP_HAND_OWNED,
         ),
         (
@@ -588,28 +690,41 @@ def _is_positive_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 1
 
 
-def _carries_aggregate_id(ir_field: IRField) -> bool:
-    """Return whether *ir_field* can hold the aggregate's id.
+def _check_identity_length(
+    ir_field: IRField, owner: str, form: str, identity: _Identity
+) -> None:
+    """Reject a ``<slug>_id`` whose shape cannot hold the aggregate's identity.
 
-    The generated create factory assigns the aggregate's id, a UUID string under the
-    identity default of ADR-0041's v1. A ``String`` with no ``max_length`` or a
-    bound that fits the id holds it. Any other type rejects a string outright.
+    Args:
+        ir_field: The ``<slug>_id`` field to check.
+        owner: The element as the error message names it, such as
+            ``"The event 'OrderCreated'"``.
+        form: The grammar form the message tells the author to write.
+        identity: The aggregate's identity.
     """
-    if ir_field.type != "String":
-        return False
-    return ir_field.max_length is None or ir_field.max_length >= _IDENTITY_LENGTH
+    bound = ir_field.max_length
+    if bound is not None and not identity.holds_text:
+        raise SliceGeneratorError(
+            f"{owner} sets max_length on {identity.field_name!r}. The project's "
+            f"identity_type is {identity.identity_type!r}, which takes no length. "
+            "Drop max_length."
+        )
+    if ir_field.type != "String" or (bound is not None and bound < _IDENTITY_LENGTH):
+        raise SliceGeneratorError(
+            f"{owner} declares {identity.field_name!r} as a field that cannot hold "
+            f"the aggregate's id. Declare {identity.field_name!r} as {form} with no "
+            f"max_length or a max_length of {_IDENTITY_LENGTH} or more."
+        )
 
 
-def _validate(fragment: SliceFragment, slug: str, package: str) -> None:
+def _validate(fragment: SliceFragment, slug: str, identity: _Identity) -> None:
     """Reject a fragment that would render code that does not compile or verify."""
-    id_name = f"{slug}_id"
-
-    _validate_package(package)
-    _validate_slug(fragment, slug)
+    id_name = identity.field_name
 
     elements = _slice_elements(fragment)
     for role, element, label in _field_checks(fragment, elements):
         _validate_element_fields(role, element, label)
+        _validate_rebound_names(role, element, label, identity)
 
     if (fragment.projection is None) != (fragment.projector is None):
         raise SliceGeneratorError(
@@ -618,13 +733,13 @@ def _validate(fragment: SliceFragment, slug: str, package: str) -> None:
             "derives the default read side from the event."
         )
 
-    modules = _generated_modules(fragment, slug)
+    modules = _generated_modules(fragment, slug, identity)
     _validate_names(fragment, elements, modules, slug)
 
-    _validate_aggregate_id(fragment, slug, id_name)
-    _validate_event_id(fragment, id_name)
+    _validate_aggregate_id(fragment, identity)
+    _validate_event_id(fragment, identity)
     _validate_write_side(fragment, id_name)
-    _validate_read_side(fragment, id_name)
+    _validate_read_side(fragment, identity)
 
 
 def _validate_slug(fragment: SliceFragment, slug: str) -> None:
@@ -710,6 +825,27 @@ def _validate_field_name(
         )
 
 
+def _validate_rebound_names(
+    role: str, element: SliceElement, label: str, identity: _Identity
+) -> None:
+    """Reject a bounded field named like something its class body reads.
+
+    A bounded field renders as an assignment, ``field: str = field(max_length=50)``,
+    which rebinds its name for the rest of the class body. A field with no bound
+    renders as a bare annotation and rebinds nothing.
+    """
+    names = _field_level_names(role, element.fields, identity)
+    if role == "aggregate":
+        names |= _create_factory_names(element.fields)
+    for field_name, ir_field in element.fields.items():
+        if ir_field.max_length is not None and field_name in names:
+            raise SliceGeneratorError(
+                f"Field {field_name!r} on {element.name!r} is a reserved name: the "
+                f"{label} reads {field_name!r} to declare its fields, and a field "
+                "with a max_length takes the name over. Rename the field."
+            )
+
+
 def _validate_field_flags(
     field_name: str, ir_field: IRField, element: SliceElement, role: str
 ) -> None:
@@ -788,41 +924,20 @@ def _validate_field_type(
         )
 
 
-def _validate_aggregate_id(fragment: SliceFragment, slug: str, id_name: str) -> None:
-    """Reject aggregate fields that clash with the identity the factory passes on."""
-    if id_name in fragment.aggregate.fields:
-        raise SliceGeneratorError(
-            f"The aggregate {fragment.aggregate.name!r} declares {id_name!r}, which "
-            "is the name the event uses for the aggregate's own id. The generated "
-            f"create factory raises the event with {id_name}={slug}.id, so the "
-            "authored field's value would be dropped with no error. Rename the "
-            "field, or drop it and let the framework identity stand."
-        )
-
-    aggregate_id = fragment.aggregate.fields.get("id")
-    if aggregate_id is not None:
-        if (aggregate_id.kind, aggregate_id.type) != _IDENTITY_SHAPE:
+def _validate_aggregate_id(fragment: SliceFragment, identity: _Identity) -> None:
+    """Reject an aggregate that declares the identifier the generator writes."""
+    for field_name in ("id", identity.field_name):
+        if field_name in fragment.aggregate.fields:
             raise SliceGeneratorError(
-                f"The aggregate {fragment.aggregate.name!r} declares 'id' as a "
-                f"{aggregate_id.type}. 'id' is the aggregate's own identity, and the "
-                "generated create factory passes it straight to the event's "
-                f"{id_name!r}, which holds a string (ADR-0041). A Date, Float or "
-                "Integer id does not reach the event as the value the aggregate "
-                "holds. Declare 'id' as a String, "
-                "or drop it and let the framework identity stand."
-            )
-        if aggregate_id.max_length is not None:
-            raise SliceGeneratorError(
-                f"The aggregate {fragment.aggregate.name!r} bounds its 'id' field at "
-                f"{aggregate_id.max_length}. The generated base declares 'id' as the "
-                "identifier with no bound, so the bound would be dropped with no "
-                "error. Drop the bound."
+                f"The aggregate {fragment.aggregate.name!r} declares {field_name!r}. "
+                "The generator writes the aggregate's identifier as "
+                f"{identity.declaration}. Drop {field_name!r} from the model."
             )
 
 
-def _validate_event_id(fragment: SliceFragment, id_name: str) -> None:
+def _validate_event_id(fragment: SliceFragment, identity: _Identity) -> None:
     """Reject an event whose id field cannot carry the aggregate's identity."""
-    aggregate_id = fragment.aggregate.fields.get("id")
+    id_name = identity.field_name
     event_id_field = fragment.event.fields.get(id_name)
     if event_id_field is None:
         raise SliceGeneratorError(
@@ -830,28 +945,9 @@ def _validate_event_id(fragment: SliceFragment, id_name: str) -> None:
             "that carries the aggregate's identity, so the generated create factory "
             f"can set it from the aggregate's id. Add a {id_name!r} field to the event."
         )
-    if not _carries_aggregate_id(event_id_field):
-        raise SliceGeneratorError(
-            f"The event {fragment.event.name!r} declares {id_name!r} as a field that "
-            "cannot hold the aggregate's id, which the generated create factory "
-            f"assigns to it. Declare {id_name!r} as a string with no max_length or "
-            f"a max_length of {_IDENTITY_LENGTH} or more."
-        )
-    # The check above allows any bound that fits the identity default, a UUID string
-    # (ADR-0041, v1). When the aggregate declares its own ``id``, the create factory
-    # takes the id from its caller. The aggregate then accepts an id past the bound.
-    # The event rejects that id when the factory raises the event.
-    if aggregate_id is not None and event_id_field.max_length is not None:
-        raise SliceGeneratorError(
-            f"The event {fragment.event.name!r} bounds {id_name!r} at "
-            f"{event_id_field.max_length}, and the aggregate "
-            f"{fragment.aggregate.name!r} declares its own 'id', so the id comes "
-            "from whoever calls the generated create factory rather than from the "
-            "framework identity. An id longer than the bound is built onto the "
-            f"aggregate and then rejected when the event is raised. Drop the bound "
-            f"on {id_name!r}, or drop the aggregate's 'id' and let the framework "
-            "identity stand."
-        )
+    _check_identity_length(
+        event_id_field, f"The event {fragment.event.name!r}", "a string", identity
+    )
 
 
 def _validate_write_side(fragment: SliceFragment, id_name: str) -> None:
@@ -912,11 +1008,13 @@ def _validate_write_side(fragment: SliceFragment, id_name: str) -> None:
     )
 
 
-def _validate_read_side(fragment: SliceFragment, id_name: str) -> None:
+def _validate_read_side(fragment: SliceFragment, identity: _Identity) -> None:
     """Reject an authored projection and projector that do not fit the slice."""
     if fragment.projector is not None and fragment.projection is not None:
-        _validate_projection_key(fragment.projection, id_name)
-        _validate_projection_fields(fragment.projection, fragment.event, id_name)
+        _validate_projection_key(fragment.projection, identity)
+        _validate_projection_fields(
+            fragment.projection, fragment.event, identity.field_name
+        )
         if fragment.projector.for_ != fragment.projection.name:
             raise SliceGeneratorError(
                 f"The projector's 'for' names {fragment.projector.for_!r}, but the "
@@ -946,37 +1044,39 @@ class _GeneratedModule:
     classes: tuple[tuple[str, str], ...]
 
 
-def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
-    """Return the names a module imports or reads to declare *fields*.
+def _field_level_names(
+    role: str, fields: Mapping[str, IRField], identity: _Identity
+) -> frozenset[str]:
+    """Return the names a module imports or reads to declare the fields of *role*.
 
-    Each field adds only the names its own form in :func:`_declare` writes. The
-    identity key renders ``Identifier(...)`` and reads no plain annotation. A module
-    whose fields are all identity keys never mentions ``str`` and leaves that name
+    Each field adds only the names its own form in :func:`_declare` writes. A module
+    whose only field is ``<slug>_id`` never mentions ``str`` and leaves that name
     free.
     """
     names: set[str] = set()
-    for ir_field in fields.values():
-        if ir_field.identifier:
-            names.add("Identifier")
-        elif ir_field.type == "String" and ir_field.max_length is not None:
-            names.update({"String", "str"})
+    if role == "aggregate":
+        names.update({"auto", identity.type_name})
+    for field_name, ir_field in fields.items():
+        if field_name == identity.field_name:
+            names.add(identity.type_name)
         else:
             names.add(_BASE_ANNOTATION[ir_field.type])
+        if ir_field.max_length is not None or ir_field.identifier:
+            names.add("field")
     return frozenset(names)
 
 
-def _create_parameter_names(fields: Mapping[str, IRField]) -> frozenset[str]:
-    """Return the annotations the generated ``create`` factory's parameters read.
+def _create_factory_names(fields: Mapping[str, IRField]) -> frozenset[str]:
+    """Return the names the class body reads to define the ``create`` factory.
 
-    The factory takes every field as a plain value with its base annotation. An
-    authored ``id``, for example, declares ``String(identifier=True)`` but arrives as
-    ``str``.
+    The factory takes every field as a plain value with its base annotation.
     """
-    return frozenset(_BASE_ANNOTATION[ir_field.type] for ir_field in fields.values())
+    annotations = {_BASE_ANNOTATION[ir_field.type] for ir_field in fields.values()}
+    return frozenset({"Self", "classmethod"} | annotations)
 
 
 def _generated_modules(
-    fragment: SliceFragment, slug: str
+    fragment: SliceFragment, slug: str, identity: _Identity
 ) -> tuple[_GeneratedModule, ...]:
     """Return the slice's modules and the names each one binds.
 
@@ -989,7 +1089,7 @@ def _generated_modules(
     ``date``, so an event named ``date`` renders.
     """
     name = fragment.aggregate.name
-    projection = _projection_of(fragment, name, slug)
+    projection = fragment.projection or _derive_projection(fragment.event, name, slug)
     aggregate_entry = ("aggregate", name)
     base_entry = ("aggregate base", f"{name}Base")
     command_entry = ("command", fragment.command.name)
@@ -1012,10 +1112,9 @@ def _generated_modules(
             # the create factory. ``from .events import classmethod`` would rebind
             # the name. ``@classmethod`` would then call the event class, and
             # importing the generated base would raise.
-            frozenset({"Aggregate", "Self", "classmethod"})
-            | _field_level_names(fragment.aggregate.fields)
-            | _aggregate_id_factory(fragment.aggregate.fields)
-            | _create_parameter_names(fragment.aggregate.fields),
+            frozenset({"Aggregate"})
+            | _field_level_names("aggregate", fragment.aggregate.fields, identity)
+            | _create_factory_names(fragment.aggregate.fields),
             (base_entry, event_entry),
         ),
         _GeneratedModule(
@@ -1025,24 +1124,27 @@ def _generated_modules(
         ),
         _GeneratedModule(
             "commands.py",
-            frozenset({"Command"}) | _field_level_names(fragment.command.fields),
+            frozenset({"Command"})
+            | _field_level_names("command", fragment.command.fields, identity),
             (command_entry,),
         ),
         _GeneratedModule(
             "events.py",
-            frozenset({"Event"}) | _field_level_names(fragment.event.fields),
+            frozenset({"Event"})
+            | _field_level_names("event", fragment.event.fields, identity),
             (event_entry,),
         ),
         _GeneratedModule(
             "command_handlers.py",
-            # The handler method annotates its return, the new aggregate's id, as
-            # ``str``, though the module declares no fields.
-            frozenset({"CommandHandler", _DOMAIN_PROXY, "handle", "str"}),
+            # The handler method annotates its return, the new aggregate's id, with
+            # the shared identity type.
+            frozenset({"CommandHandler", _DOMAIN_PROXY, "handle", identity.type_name}),
             (handler_entry, aggregate_entry, command_entry),
         ),
         _GeneratedModule(
             "projection.py",
-            frozenset({"Projection"}) | _field_level_names(projection.fields),
+            frozenset({"Projection"})
+            | _field_level_names("projection", projection.fields, identity),
             (projection_entry,),
         ),
         _GeneratedModule(
@@ -1244,12 +1346,13 @@ def _validate_projection_fields(
             )
 
 
-def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
+def _validate_projection_key(projection: SliceElement, identity: _Identity) -> None:
     """Reject a projection not keyed on exactly the surfaced ``<slug>_id`` (ADR-0041).
 
     The framework adds an ``id`` key to a projection that marks none. That key, or a
     key of any other name, keys the projection on the wrong field.
     """
+    id_name = identity.field_name
     keys = sorted(
         field_name
         for field_name, ir_field in projection.fields.items()
@@ -1266,14 +1369,12 @@ def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
             "by that 'id' or by the other key, which is the wrong field."
         )
 
-    key_field = projection.fields[id_name]
-    if not _carries_aggregate_id(key_field):
-        raise SliceGeneratorError(
-            f"The projection {projection.name!r} declares its {id_name!r} key as a "
-            "field that cannot hold the aggregate's id, which the projector copies "
-            f"from the event. Declare {id_name!r} as string(key) with no "
-            f"max_length or a max_length of {_IDENTITY_LENGTH} or more."
-        )
+    _check_identity_length(
+        projection.fields[id_name],
+        f"The projection {projection.name!r}",
+        "string(key)",
+        identity,
+    )
 
 
 def _derived_projection_name(aggregate_name: str) -> str:
@@ -1297,20 +1398,6 @@ def _derive_projection(event: SliceElement, name: str, slug: str) -> SliceElemen
     return SliceElement(name=_derived_projection_name(name), fields=fields)
 
 
-def _projection_of(fragment: SliceFragment, name: str, slug: str) -> SliceElement:
-    """Return the slice's projection, with a key that holds the aggregate's authored ``id``."""
-    projection = fragment.projection or _derive_projection(fragment.event, name, slug)
-    id_name = f"{slug}_id"
-    key = projection.fields.get(id_name)
-    if key is None or key.max_length is not None:
-        return projection
-    if "id" not in fragment.aggregate.fields:
-        return projection
-    # The rendered ``Identifier`` key would hold only generated UUID text.
-    widened = replace(key, max_length=_AUTHORED_ID_LENGTH)
-    return replace(projection, fields={**projection.fields, id_name: widened})
-
-
 def _derive_projector(
     name: str, projection_name: str, event_name: str
 ) -> SliceProjector:
@@ -1319,21 +1406,28 @@ def _derive_projector(
     )
 
 
-def _declare(ir_field: IRField) -> str:
-    """Return the declaration of one field in its per-field form (ADR-0041)."""
+def _declare(field_name: str, ir_field: IRField, identity: _Identity) -> str:
+    """Return the declaration of one field, as ``protean upgrade`` writes it.
+
+    A field with no default is required, so a required field states no option for it.
+    """
+    options: list[str] = []
+    max_length = ir_field.max_length
     if ir_field.identifier:
-        if ir_field.max_length is not None:
-            return f"Identifier(identifier=True, max_length={ir_field.max_length})"
-        return "Identifier(identifier=True)"
-    # Both generated forms, a bare ``str`` and a required ``String(max_length=N)``,
-    # refuse ``""``.
-    if ir_field.type == "String" and ir_field.max_length is not None:
-        return f"str = String(max_length={ir_field.max_length}, required=True)"
-    return _BASE_ANNOTATION[ir_field.type]
+        options.append("identifier=True")
+        max_length = identity.key_length(max_length)
+    if max_length is not None:
+        options.append(f"max_length={max_length}")
+
+    annotation = (
+        identity.type_name
+        if field_name == identity.field_name
+        else _BASE_ANNOTATION[ir_field.type]
+    )
+    return f"{annotation} = field({', '.join(options)})" if options else annotation
 
 
-def _ordered_names(fields: Mapping[str, IRField], slug: str) -> list[str]:
-    id_name = f"{slug}_id"
+def _ordered_names(fields: Mapping[str, IRField], id_name: str) -> list[str]:
     names = sorted(fields)
     if id_name in fields:
         names.remove(id_name)
@@ -1341,39 +1435,11 @@ def _ordered_names(fields: Mapping[str, IRField], slug: str) -> list[str]:
     return names
 
 
-def _field_block(fields: Mapping[str, IRField], slug: str) -> str:
+def _field_block(fields: Mapping[str, IRField], identity: _Identity) -> str:
     return "\n".join(
-        f"    {field_name}: {_declare(fields[field_name])}"
-        for field_name in _ordered_names(fields, slug)
+        f"    {field_name}: {_declare(field_name, fields[field_name], identity)}"
+        for field_name in _ordered_names(fields, identity.field_name)
     )
-
-
-def _aggregate_field_block(fields: Mapping[str, IRField], slug: str) -> str:
-    """Return the aggregate's field block, with an authored ``id`` as its identifier.
-
-    The framework refuses an aggregate field named ``id`` that is not the identifier.
-    ``_validate_aggregate_id`` allows only a ``String`` ``id``, and the declaration
-    names that factory.
-    """
-    return "\n".join(
-        f"    {field_name}: {fields[field_name].type}(identifier=True)"
-        if field_name == "id"
-        else f"    {field_name}: {_declare(fields[field_name])}"
-        for field_name in _ordered_names(fields, slug)
-    )
-
-
-def _aggregate_id_factory(fields: Mapping[str, IRField]) -> frozenset[str]:
-    """Return the field factory an authored aggregate ``id`` declares, if any."""
-    if "id" in fields:
-        return frozenset({fields["id"].type})
-    return frozenset()
-
-
-def _event_value(field_name: str, slug: str) -> str:
-    if field_name == f"{slug}_id":
-        return f"{slug}.id"
-    return f"{slug}.{field_name}"
 
 
 def _datetime_names(fields: Mapping[str, IRField]) -> list[str]:
@@ -1386,14 +1452,9 @@ def _datetime_names(fields: Mapping[str, IRField]) -> list[str]:
     return sorted(names)
 
 
-def _protean_field_names(fields: Mapping[str, IRField]) -> list[str]:
-    names: set[str] = set()
-    for f in fields.values():
-        if f.identifier:
-            names.add("Identifier")
-        elif f.type == "String" and f.max_length is not None:
-            names.add("String")
-    return sorted(names)
+def _reads_field(fields: Mapping[str, IRField]) -> bool:
+    """Return whether :func:`_declare` writes a ``field()`` call for any of *fields*."""
+    return any(f.identifier or f.max_length is not None for f in fields.values())
 
 
 def _join_groups(groups: list[list[str]]) -> str:
@@ -1413,24 +1474,41 @@ def _render_init(name: str) -> str:
     )
 
 
+def _render_identity(name: str, identity: _Identity) -> str:
+    annotation = _IDENTITY_ANNOTATION[identity.identity_type]
+    imports = "import uuid\n\n" if annotation == "uuid.UUID" else ""
+    return f'''"""The identity type of the {name} aggregate."""
+
+{imports}type {identity.type_name} = {annotation}
+'''
+
+
 def _render_aggregate_base(
-    name: str, slug: str, aggregate: SliceElement, event: SliceElement
+    name: str,
+    slug: str,
+    aggregate: SliceElement,
+    event: SliceElement,
+    identity: _Identity,
 ) -> str:
     # The generated base class is an ``Aggregate`` subclass with ``abstract=True``,
     # so ``init()`` registers nothing for it when discovery imports it. Only the
     # subclass in ``aggregate.py`` registers.
     agg_fields = aggregate.fields
-    ordered_agg = _ordered_names(agg_fields, slug)
+    ordered_agg = _ordered_names(agg_fields, identity.field_name)
 
-    field_lines = _aggregate_field_block(agg_fields, slug)
+    field_lines = "\n".join(
+        line
+        for line in (f"    {identity.declaration}", _field_block(agg_fields, identity))
+        if line
+    )
     params = ", ".join(
         f"{field_name}: {_BASE_ANNOTATION[agg_fields[field_name].type]}"
         for field_name in ordered_agg
     )
     ctor_args = ", ".join(f"{field_name}={field_name}" for field_name in ordered_agg)
     event_args = "\n".join(
-        f"                {field_name}={_event_value(field_name, slug)},"
-        for field_name in _ordered_names(event.fields, slug)
+        f"                {field_name}={slug}.{field_name},"
+        for field_name in _ordered_names(event.fields, identity.field_name)
     )
 
     stdlib: list[str] = []
@@ -1439,15 +1517,19 @@ def _render_aggregate_base(
         stdlib.append(f"from datetime import {', '.join(dt)}")
     stdlib.append("from typing import Self")
 
-    protean_group = ["from protean import Aggregate"]
-    protean_fields = sorted(
-        set(_protean_field_names(agg_fields)) | _aggregate_id_factory(agg_fields)
-    )
-    if protean_fields:
-        protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
-
+    factories = "auto, field" if _reads_field(agg_fields) else "auto"
     imports = _join_groups(
-        [stdlib, protean_group, [f"from .events import {event.name}"]]
+        [
+            stdlib,
+            [
+                "from protean import Aggregate",
+                f"from protean.fields import {factories}",
+            ],
+            [
+                f"from .events import {event.name}",
+                f"from .identity import {identity.type_name}",
+            ],
+        ]
     )
 
     return f'''"""Generated base for the {name} aggregate.
@@ -1501,9 +1583,9 @@ from .aggregate_base import {name}Base
 '''
 
 
-def _render_commands(name: str, slug: str, command: SliceElement) -> str:
-    field_lines = _field_block(command.fields, slug)
-    imports = _message_imports(command.fields, "Command")
+def _render_commands(name: str, command: SliceElement, identity: _Identity) -> str:
+    field_lines = _field_block(command.fields, identity)
+    imports = _element_imports(command.fields, "Command")
     # The grammar allows any command name. The renderer calls only the default
     # ``Create<Name>`` command a creation command.
     command_doc = (
@@ -1523,9 +1605,9 @@ def _render_commands(name: str, slug: str, command: SliceElement) -> str:
 '''
 
 
-def _render_events(name: str, slug: str, event: SliceElement) -> str:
-    field_lines = _field_block(event.fields, slug)
-    imports = _message_imports(event.fields, "Event")
+def _render_events(name: str, event: SliceElement, identity: _Identity) -> str:
+    field_lines = _field_block(event.fields, identity)
+    imports = _element_imports(event.fields, "Event", identity)
     # The grammar allows any event name. The renderer calls only the default
     # ``<Name>Created`` event a creation event.
     event_doc = (
@@ -1545,18 +1627,24 @@ def _render_events(name: str, slug: str, event: SliceElement) -> str:
 '''
 
 
-def _message_imports(fields: Mapping[str, IRField], base: str) -> str:
+def _element_imports(
+    fields: Mapping[str, IRField], base: str, identity: _Identity | None = None
+) -> str:
+    """Return the import block of a module that declares one element.
+
+    *identity* is given when the element carries the aggregate's identity.
+    """
     stdlib: list[str] = []
     dt = _datetime_names(fields)
     if dt:
         stdlib.append(f"from datetime import {', '.join(dt)}")
 
     protean_group = [f"from protean import {base}"]
-    protean_fields = _protean_field_names(fields)
-    if protean_fields:
-        protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
+    if _reads_field(fields):
+        protean_group.append("from protean.fields import field")
 
-    return _join_groups([stdlib, protean_group])
+    local = [] if identity is None else [f"from .identity import {identity.type_name}"]
+    return _join_groups([stdlib, protean_group, local])
 
 
 def _render_command_handlers(
@@ -1564,10 +1652,11 @@ def _render_command_handlers(
     slug: str,
     aggregate: SliceElement,
     command: SliceElement,
+    identity: _Identity,
 ) -> str:
     create_args = ", ".join(
         f"{field_name}=command.{field_name}"
-        for field_name in _ordered_names(aggregate.fields, slug)
+        for field_name in _ordered_names(aggregate.fields, identity.field_name)
     )
 
     # The handler method follows the ``handle_<command_slug>`` naming convention in
@@ -1586,19 +1675,25 @@ def _render_command_handlers(
         if creates_by_default
         else f"Create a {name} from {command.name} and persist it."
     )
+    signature = _wrapped(
+        f"    def {handler}(",
+        ("self", f"command: {command.name}"),
+        f") -> {identity.type_name}:",
+    )
     return f'''"""Command handlers for the {name} aggregate."""
 
 from protean import CommandHandler, current_domain, handle
 
 from .aggregate import {name}
 from .commands import {command.name}
+from .identity import {identity.type_name}
 
 
 {_class_statement(f"{name}CommandHandler", "CommandHandler", f'part_of="{name}"')}
     """Handle commands for the {name} aggregate."""
 
     @handle({command.name})
-    def {handler}(self, command: {command.name}) -> str:
+{signature}
         """{handler_doc}
 
         Returns the new aggregate's id so a synchronous caller can look it up
@@ -1609,13 +1704,13 @@ from .commands import {command.name}
         repo = current_domain.repository_for({name})
         repo.add({slug})
 
-        return {slug}.id
+        return {slug}.{identity.field_name}
 '''
 
 
-def _render_projection(name: str, slug: str, projection: SliceElement) -> str:
-    field_lines = _field_block(projection.fields, slug)
-    imports = _projection_imports(projection.fields)
+def _render_projection(name: str, projection: SliceElement, identity: _Identity) -> str:
+    field_lines = _field_block(projection.fields, identity)
+    imports = _element_imports(projection.fields, "Projection", identity)
     return f'''"""Read-model projection for the {name} aggregate."""
 
 {imports}
@@ -1628,38 +1723,30 @@ def _render_projection(name: str, slug: str, projection: SliceElement) -> str:
 '''
 
 
-def _projection_imports(fields: Mapping[str, IRField]) -> str:
-    """Return the import block for a projection."""
-    stdlib: list[str] = []
-    dt = _datetime_names(fields)
-    if dt:
-        stdlib.append(f"from datetime import {', '.join(dt)}")
-
-    middle = ["from protean import Projection"]
-    protean_fields = _protean_field_names(fields)
-    if protean_fields:
-        middle.append(f"from protean.fields import {', '.join(protean_fields)}")
-
-    return _join_groups([stdlib, middle])
-
-
 def _class_statement(name: str, *bases: str) -> str:
-    """Return a class statement, wrapped when it is longer than 88 characters.
+    """Return a class statement, wrapped when it is longer than 88 characters."""
+    return _wrapped(f"class {name}(", bases, "):")
 
-    The statement stays on one line when it fits. Otherwise the bases and
-    keywords move to an indented line of their own, or to one line each when
-    that line is too long as well. ``ruff format`` wraps a header the same way.
-    It also splits a list argument too long for its line, and it measures
-    display width where this function counts characters.
+
+def _wrapped(opening: str, items: tuple[str, ...], closing: str) -> str:
+    """Return a statement that wraps its *items* when it is longer than 88 characters.
+
+    The statement stays on one line when it fits. Otherwise the items move to an
+    indented line of their own, or to one line each when that line is too long as
+    well. ``ruff format`` wraps a header the same way. It also splits a list argument
+    too long for its line, and it measures display width where this function counts
+    characters.
     """
-    one_line = f"class {name}({', '.join(bases)}):"
+    joined = ", ".join(items)
+    one_line = f"{opening}{joined}{closing}"
     if len(one_line) <= 88:
         return one_line
-    joined = f"    {', '.join(bases)}"
-    if len(joined) <= 88:
-        return f"class {name}(\n{joined}\n):"
-    exploded = "".join(f"    {base},\n" for base in bases)
-    return f"class {name}(\n{exploded}):"
+    outer = " " * (len(opening) - len(opening.lstrip()))
+    inner = f"{outer}    "
+    if len(inner) + len(joined) <= 88:
+        return f"{opening}\n{inner}{joined}\n{outer}{closing}"
+    exploded = "".join(f"{inner}{item},\n" for item in items)
+    return f"{opening}\n{exploded}{outer}{closing}"
 
 
 def _render_projectors(
@@ -1671,7 +1758,7 @@ def _render_projectors(
 ) -> str:
     summary_args = "\n".join(
         f"            {field_name}=event.{field_name},"
-        for field_name in _ordered_names(projection.fields, slug)
+        for field_name in _ordered_names(projection.fields, f"{slug}_id")
     )
 
     # The handler method is named after the event it consumes, as in the framework's

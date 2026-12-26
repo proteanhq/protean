@@ -36,7 +36,7 @@ def test_aggregate_create_raises_event():
     event = example._events[0]
     assert isinstance(event, ExampleCreated)
     assert event.name == "Widget"
-    assert event.example_id == example.id
+    assert event.example_id == example.example_id
 
 
 def test_projection_reflects_created_example():

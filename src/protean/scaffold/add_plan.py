@@ -129,7 +129,7 @@ def plan_add_slice(project_path: str, element_type: str, name: str) -> ChangePla
     )
 
     try:
-        return generate_slice_plan(fragment, package)
+        return generate_slice_plan(fragment, package, project_root=project_path)
     except SliceGeneratorError as exc:
         # Callers catch ``AddPlanError`` and report a usage error, so a generator
         # rejection must arrive as one. The generator rejects an aggregate named

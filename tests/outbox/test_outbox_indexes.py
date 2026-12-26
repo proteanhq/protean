@@ -5,8 +5,8 @@ from sqlalchemy import inspect
 
 from protean.core.index import Index
 from protean.domain import Domain
+from protean.exceptions import ValidationError
 from protean.utils.outbox import (
-    DEFAULT_TARGET_BROKER,
     OUTBOX_INDEXES,
     Outbox,
     OutboxStatus,
@@ -166,7 +166,7 @@ class TestOutboxDualWriteUniqueness:
         from sqlalchemy.exc import IntegrityError
 
         from protean.core.unit_of_work import UnitOfWork
-        from protean.exceptions import TransactionError, ValidationError
+        from protean.exceptions import TransactionError
         from protean.utils.outbox import Outbox
 
         db_path = tmp_path / "idempotency.db"
@@ -226,18 +226,19 @@ class TestTargetBrokerNotNull:
             domain=DomainMeta(fqn="identity.X", kind="event", version="1.0"),
         )
 
-    def test_legacy_null_target_broker_coerced_to_default(self):
-        """Legacy rows come from before the framework populated ``target_broker``."""
-        row = Outbox(
-            message_id="m2",
-            stream_name="s",
-            type="T",
-            data={},
-            metadata_=self._metadata(),
-            status="pending",
-            target_broker=None,
-        )
-        assert row.target_broker == DEFAULT_TARGET_BROKER
+    def test_null_target_broker_is_refused(self):
+        """The v0.19 migration guide gives the ``UPDATE`` for a row that holds NULL."""
+        with pytest.raises(ValidationError) as error:
+            Outbox(
+                message_id="m2",
+                stream_name="s",
+                type="T",
+                data={},
+                metadata_=self._metadata(),
+                status="pending",
+                target_broker=None,
+            )
+        assert list(error.value.messages) == ["target_broker"]
 
     def test_target_broker_field_is_required(self):
         """A required field maps to a NOT NULL column in the SQL adapter."""
