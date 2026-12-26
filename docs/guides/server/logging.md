@@ -73,6 +73,23 @@ colored `ConsoleRenderer`, with the same fields inline as
 `key=value` pairs. See the [Logging reference](../../reference/logging.md#proteanaccess)
 for the full field list.
 
+### Which processes print access lines
+
+When no environment is named and nothing else sets the log level, the level is
+`INFO`. Under the default scope, every process then prints one
+`access.handler_completed` line for each handler run that completes in time.
+That includes a script that calls `domain.process()`.
+
+To keep these lines out of scripts, set the scope to `"server"`:
+
+```toml
+--8<-- "reference/logging/access.toml"
+```
+
+`protean server` and requests through `DomainContextMiddleware` still print
+them. A slow run logs a `WARNING` line and a failed run logs an `ERROR` line in
+every process, whatever the scope is.
+
 ---
 
 ## Configure via `domain.toml`

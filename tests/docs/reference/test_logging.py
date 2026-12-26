@@ -287,6 +287,40 @@ def test_sampling_leaves_other_loggers_alone(sampled_access):
     assert not hasattr(capture.records[0], "sampling_decision")
 
 
+def test_access_toml_limits_completed_runs_to_serving_processes(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="protean.access")
+    domain = _domain_from(tmp_path, "access.toml", name="Billing")
+    assert domain.config["logging"]["access"] == {"scope": "server"}
+
+    class Invoice(Aggregate):
+        number: String()
+
+    domain.register(Invoice)
+
+    class SendInvoice(Command, part_of=Invoice):
+        number: String()
+
+    domain.register(SendInvoice)
+
+    class InvoiceHandler(CommandHandler, part_of=Invoice):
+        @handle(SendInvoice)
+        def send(self, command):
+            return command.number
+
+    domain.register(InvoiceHandler)
+    domain.init(traverse=False)
+
+    def completed_runs():
+        with domain.domain_context():
+            assert domain.process(SendInvoice(number="7"), asynchronous=False) == "7"
+        return [r.handler for r in caplog.records if r.name == "protean.access"]
+
+    assert completed_runs() == []
+
+    domain.config["logging"]["access"]["scope"] = "always"
+    assert completed_runs() == ["InvoiceHandler.send"]
+
+
 def test_http_toml_reaches_the_domain_config(tmp_path):
     domain = _domain_from(tmp_path, "http.toml")
 

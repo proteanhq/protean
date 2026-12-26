@@ -12,6 +12,7 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any, cast, override
@@ -927,11 +928,35 @@ def _annotate_record(record: logging.LogRecord, rule: str, rate: float) -> None:
     record.sampling_rate = rate
 
 
+# A context variable reaches the child tasks and worker threads that run FastAPI
+# endpoints. A value on ``g`` would be lost in a nested ``domain_context()``.
+_serving: ContextVar[bool] = ContextVar("protean_serving", default=False)
+
+
+@contextmanager
+def _mark_serving() -> Iterator[None]:
+    """Mark the handlers that run in the block as run by a serving process."""
+    token = _serving.set(True)
+    try:
+        yield
+    finally:
+        _serving.reset(token)
+
+
+def _logs_completed_runs() -> bool:
+    """Return whether ``[logging.access] scope`` lets this run log its INFO line."""
+    access: dict[str, Any] = get_logging_config_value("access", {})
+    return access.get("scope", "always") != "server" or _serving.get()
+
+
 @contextmanager
 def access_log_handler(
     kind: str, item: Any, handler_cls: type, handler_method_name: str
 ) -> Iterator[None]:
-    """Time the handler in the block and emit one wide event on exit.
+    """Time the handler in the block and log its wide event on exit.
+
+    With ``[logging.access] scope = "server"``, a run that completes in time logs
+    nothing unless the engine or ``DomainContextMiddleware`` started it.
 
     The block starts with empty structlog contextvars. The outer context, such as
     request bindings from ``add_context()``, is saved on entry and restored on exit.
@@ -1066,7 +1091,8 @@ def _log_wide_event(
 ) -> None:
     """Log *wide_event* on the access logger at the level *status* calls for.
 
-    A slow handler's event also goes to the perf logger.
+    A slow handler's event also goes to the perf logger. ``[logging.access] scope``
+    applies only to a run that completes in time.
     """
     if error_info is not None:
         access_logger.error(
@@ -1082,7 +1108,7 @@ def _log_wide_event(
         access_logger.warning("access.handler_completed", extra=wide_event)
         # A separate logger lets slow-handler alerts route on their own.
         perf_logger.warning("slow_handler", extra=wide_event)
-    else:
+    elif _logs_completed_runs():
         access_logger.info("access.handler_completed", extra=wide_event)
 
 

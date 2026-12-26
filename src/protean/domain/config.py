@@ -269,6 +269,10 @@ def _default_config() -> dict[str, Any]:
                 "always_keep_slow": True,
                 "critical_streams": [],
             },
+            # Which processes log a handler run that completes in time.
+            "access": {
+                "scope": "always",  # Or "server".
+            },
             # Wide events for HTTP requests, on protean.access.http. When it is on,
             # each FastAPI request through DomainContextMiddleware emits one.
             "http": {

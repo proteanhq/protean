@@ -150,6 +150,19 @@ framework drops any application key that collides with a framework-reserved
 name. The meaning of `handler` or `uow_outcome` therefore never depends on what
 the caller bound.
 
+### Which processes log a completed run
+
+An access line for a completed run helps the operator of a process that handles
+messages or requests. In a script, the same line mixes with the script's own
+output. The [`scope` key](../../reference/logging.md#loggingaccess) therefore
+separates the two cases.
+
+With no environment named, the log level is `INFO`. Under the default scope,
+`"always"`, every process prints one line for each handler run that completes in
+time. Under `"server"`, only `protean server` and requests through
+`DomainContextMiddleware` print it. Slow runs log at `WARNING` and failed runs
+at `ERROR` in every process, because both report a problem.
+
 ---
 
 ## Query-oriented field design

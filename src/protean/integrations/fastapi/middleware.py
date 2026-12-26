@@ -18,7 +18,7 @@ from starlette.types import ASGIApp
 from protean.domain import Domain
 from protean.integrations.logging import LOG_RECORD_RESERVED_ATTRS
 from protean.utils.globals import g
-from protean.utils.logging import http_access_logger
+from protean.utils.logging import _mark_serving, http_access_logger
 
 _CORRELATION_HEADER = "X-Correlation-ID"
 _REQUEST_ID_HEADER = "X-Request-ID"
@@ -251,7 +251,7 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
         http_extras: dict[str, Any] = {}
 
         ctx = domain.domain_context() if domain is not None else nullcontext()
-        with ctx:
+        with _mark_serving(), ctx:
             if domain is not None:
                 if correlation_id is None:
                     correlation_id = uuid4().hex

@@ -113,6 +113,25 @@ and the logger's name determines which events are kept:
 | `protean.access`, `protean.access.http` | Always, when your code also sets `sampling_rule` and `sampling_rate`. Otherwise at level `ERROR` or above with `always_keep_errors` on, and at `default_rate` for the rest. |
 | Any other logger under `protean.access` | Always. |
 
+### `[logging.access]`
+
+Sets which processes log a handler run that completes in time.
+
+```toml
+--8<-- "reference/logging/access.toml"
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `scope` | str | `"always"` | `"always"` logs the INFO [`access.handler_completed`](#proteanaccess) event in every process. `"server"` logs it only for handlers that `protean server` runs or that run in a request through [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). |
+
+`scope` does not apply to slow runs, failed runs or the
+[`protean.access.http`](#proteanaccesshttp) events. When sampling is on, it
+applies to the events that `scope` lets through.
+
+`domain.init()` raises `ConfigurationError` for any other `scope` value, and when
+`access` is not a table.
+
 ### `[logging.http]`
 
 Controls HTTP-layer wide event emission by
@@ -370,7 +389,10 @@ One wide event per handled command, event, query, or projector invocation.
 
 #### `access.handler_completed`
 
-Emitted once per successful or slow handler execution.
+Emitted once per successful or slow handler execution. With
+[`[logging.access] scope = "server"`](#loggingaccess), a successful run that is
+not slow emits it only in `protean server` or in a request through
+`DomainContextMiddleware`.
 
 | Field | Type | Notes |
 |-------|------|-------|
