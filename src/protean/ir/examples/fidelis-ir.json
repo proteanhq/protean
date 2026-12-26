@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json",
-  "checksum": "sha256:b62ac3aa8ebc7b5deccbafd63ad0ed37cc690708f5d94805421f4e128713afe1",
+  "checksum": "sha256:56a31b2b686f635214b1afa61e084d3f859501b556b2b81f896b4a72f1d3050a",
   "clusters": {
     "banking.accounts.Account": {
       "aggregate": {
@@ -34,7 +34,7 @@
             "auto_generated": true,
             "identifier": true,
             "kind": "auto",
-            "type": "Auto",
+            "type": "String",
             "unique": true
           },
           "status": {

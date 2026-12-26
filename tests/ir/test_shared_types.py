@@ -294,7 +294,7 @@ class TestResolvedField:
             "type": "String",
         }
 
-    def test_an_auto_identifier_keeps_its_type_and_length(self):
+    def test_an_auto_identifier_takes_the_type_and_keeps_its_length(self):
         ir = order_ir(BareId, lambda: auto(identifier=True))
         assert value_field(ir)["max_length"] == 36
         assert ir["shared_types"][fqn(BareId)] == {
@@ -303,7 +303,7 @@ class TestResolvedField:
             "type": "String",
         }
         resolved = value_field(resolve_shared_types(ir))
-        assert resolved["type"] == "Auto"
+        assert resolved["type"] == "String"
         assert resolved["max_length"] == 36
 
     def test_an_items_shared_type_stays_as_written(self):

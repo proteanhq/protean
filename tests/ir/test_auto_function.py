@@ -25,9 +25,9 @@ def test_auto_fields_record_auto_kind_and_type_in_schema_valid_ir():
         fields = ir["clusters"][fqn(Customer)]["aggregate"]["fields"]
 
         assert fields["customer_id"]["kind"] == "auto"
-        assert fields["customer_id"]["type"] == "Auto"
+        assert fields["customer_id"]["type"] == "UUID"
         assert fields["account_key"]["kind"] == "auto"
-        assert fields["account_key"]["type"] == "Auto"
+        assert fields["account_key"]["type"] == "String"
         assert ir["ir_version"] == SCHEMA_VERSION
         jsonschema.validate(ir, load_schema())
     finally:

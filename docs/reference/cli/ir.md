@@ -219,6 +219,15 @@ can read `FULL` while the command exits 1. A
 changed stored name (`stored_name_changed`) lowers the verdict only when the
 field is also renamed, so it can leave the verdict `FULL` too.
 
+Against an IR older than schema v0.5.0, the verdict compares the Avro type that
+each side's schema holds. On a domain whose `identity_type` is `integer`, 0.18
+wrote the `id` that Protean adds as a `string`, and 0.19 writes it as a `long`.
+So an unchanged `id` gives the verdict `NONE`, with no breaking or safe change
+in the report. An unchanged `dict[str, int]` field gives `NONE` too, because 0.18
+wrote its values as `string`. An `Auto(identifier=True, increment=True)` field
+that becomes an `int` identifier is a breaking `field_type_changed` with the
+verdict `FULL`, because both schemas hold a `long`.
+
 One rule is **Protean-specific**: an upcaster that covers the version bump
 makes an otherwise-incompatible change `BACKWARD`, because Protean rewrites old
 payloads to the new shape at read time. A plain schema registry has no
@@ -229,8 +238,10 @@ not what a registry alone would conclude.
 The top-level verdict is the domain-wide intersection (the conservative worst
 case). In `--format json`, the `compatibility` block also carries
 `avro_verdicts` (a per-element breakdown, since Avro compatibility is
-per-subject) and the full classified report. The verdict covers the classified
-schema changes; it is informational. The exit code is still governed by
+per-subject), the full classified report, and `avro_type_changes` (each field
+whose Avro type changed with no `field_type_changed` in the classified report).
+The verdict covers the classified schema changes and `avro_type_changes`; it is
+informational. The exit code is still governed by
 `[compatibility] strictness` and the breaking-change classification.
 
 `protean ir diff` reads its settings from `.protean/config.toml`. See

@@ -667,7 +667,7 @@ class TestSharedTypesSection:
     def test_a_domain_with_no_shared_type_keeps_its_checksum(self):
         ir = IRBuilder(build_cluster_test_domain()).build()
         assert "shared_types" not in ir
-        # The checksum of the same domain before the IR had shared types.
+        # A new key on an entry with no shared type would change this value.
         assert ir["checksum"] == (
-            "sha256:0f3820eda5d53f2212417a0244b8a863fba937e9891133168f2e83093db7a9a5"
+            "sha256:6676826267c49b2e546f9bdefd0248bfaa1ce41e3ed19a0961456b0a16db05a9"
         )

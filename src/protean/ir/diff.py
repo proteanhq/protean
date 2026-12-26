@@ -11,6 +11,7 @@ Public API::
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -18,9 +19,12 @@ from functools import partial
 from typing import Any, Literal, Self
 
 from protean.exceptions import ConfigurationError
+from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
+from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
-from protean.ir.generators.avro import has_emittable_default
+from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
+from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
 from protean.ir.stored_names import (
     AttributeChange,
@@ -47,11 +51,12 @@ _STORED_FORM_VERSION = (0, 5, 0)
 
 # The type that an IR from ``_STORED_FORM_VERSION`` on records for a field that
 # an older IR gave the key's type.
-_STORED_FORM_TYPES = {"Text": "String", "Status": "String", "Identifier": "String"}
-
-# The type an identity of type ``Identifier`` is stored as, by the
-# ``identity_type`` of its domain.
-_IDENTITY_TYPES = {"string": "String", "integer": "Integer", "uuid": "UUID"}
+_STORED_FORM_TYPES = {
+    "Text": "String",
+    "Status": "String",
+    "Identifier": "String",
+    "Auto": "String",
+}
 
 
 @dataclass(frozen=True)
@@ -60,15 +65,18 @@ class _VersionRules:
 
     left_records_stored_form: bool
     right_records_stored_form: bool
-    identity_type: str | None
+    identity_type: str
+    identity_strategy: str
 
     @classmethod
     def between(cls, left: Mapping[str, Any], right: Mapping[str, Any]) -> Self:
         """Return the rules for comparing the *left* IR with the *right* one."""
+        domain = _as_mapping(left.get("domain"))
         return cls(
             left_records_stored_form=_records_stored_form(left),
             right_records_stored_form=_records_stored_form(right),
-            identity_type=_as_mapping(left.get("domain")).get("identity_type"),
+            identity_type=domain.get("identity_type") or "string",
+            identity_strategy=domain.get("identity_strategy") or "uuid",
         )
 
     @property
@@ -86,8 +94,11 @@ class _VersionRules:
 
         Two IRs on the same side of ``_STORED_FORM_VERSION`` compare as they
         are. Otherwise a nullability key takes the value *right* has, so it
-        compares equal. An older *left* gets its ``type`` as stored, and its
-        own ``nullable`` when its entry shows whether it accepts ``None``.
+        compares equal. An older *left* gets its ``type`` as stored, its own
+        ``nullable`` when its entry shows whether it accepts ``None``. When the
+        left domain's identity settings give UUID text, an older ``Auto``
+        identifier with no length, ``increment`` or default also gets the length
+        of that text if *right* records it.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left
@@ -97,15 +108,77 @@ class _VersionRules:
         if self.left_records_stored_form:
             return read
         read["type"] = self._stored_form_type(left)
-        if _nullability_is_known(left):
+        if "nullable" in left:
+            read["nullable"] = left["nullable"]
+        elif _nullability_is_known(left):
             read["nullable"] = _is_optional(left)
+        length = GENERATED_UUID_TEXT_LENGTH
+        if right.get("max_length") == length and self._held_generated_uuid_text(left):
+            read["max_length"] = length
         return read
+
+    def left_cluster(self, left: dict[str, Any]) -> dict[str, Any]:
+        """Return the cluster *left* with its fact event's copy of the identifier read as an identifier.
+
+        The copy never holds ``None``. A copy of the ``id`` Protean adds has the
+        type that ``identity_type`` gives. A *left* that is not older than the
+        right IR comes back as it is.
+        """
+        if self.left_records_stored_form or not self.right_records_stored_form:
+            return left
+        fields = left.get("aggregate", {}).get("fields", {})
+        name = next((n for n, f in fields.items() if f.get("identifier")), None)
+        if name is None:
+            return left
+        added = bool(fields[name].get("auto_generated"))
+        events = {
+            fqn: self._read_fact_event(event, name, added)
+            if event.get("is_fact_event")
+            else event
+            for fqn, event in left.get("events", {}).items()
+        }
+        return {**left, "events": events}
+
+    def _read_fact_event(
+        self, event: dict[str, Any], identifier: str, added: bool
+    ) -> dict[str, Any]:
+        fields = event.get("fields", {})
+        if identifier not in fields:
+            return event
+        # The older IR gives the copy no ``identifier`` flag. Without one, the
+        # copy reads as a field that accepts ``None``. ``required`` stays unset,
+        # because the older Avro schema gave the copy a ``null`` default, so an
+        # old reader accepts an event without it.
+        copied = {**fields[identifier], "nullable": False}
+        if added and copied.get("type") == "String":
+            copied["type"] = IDENTITY_IR_TYPES.get(self.identity_type, "String")
+        return {**event, "fields": {**fields, identifier: copied}}
 
     def _stored_form_type(self, field: dict[str, Any]) -> Any:
         recorded = field.get("type")
-        if recorded == "Identifier" and field.get("identifier"):
-            return _IDENTITY_TYPES.get(self.identity_type or "string", recorded)
+        # The flag that marks a type whose value follows ``identity_type``.
+        flag = {"Identifier": "identifier", "Auto": "auto_generated"}.get(
+            recorded or ""
+        )
+        if flag is not None and field.get(flag):
+            return IDENTITY_IR_TYPES.get(self.identity_type, recorded)
         return _STORED_FORM_TYPES.get(recorded or "", recorded)
+
+    def _held_generated_uuid_text(self, field: dict[str, Any]) -> bool:
+        """Return whether *field* is an ``Auto`` identifier with no length on a domain of UUID text.
+
+        An ``increment`` identifier held an integer, and one with a default held
+        a value of any length, so neither is one.
+        """
+        return (
+            field.get("type") == "Auto"
+            and bool(field.get("identifier"))
+            and not field.get("increment")
+            and "default" not in field
+            and "max_length" not in field
+            and self.identity_type == "string"
+            and self.identity_strategy == "uuid"
+        )
 
 
 def _records_stored_form(ir: Mapping[str, Any]) -> bool:
@@ -1404,6 +1477,13 @@ class CompatibilityReport:
 
     breaking_changes: list[CompatibilityChange] = field(default_factory=list)
     safe_changes: list[CompatibilityChange] = field(default_factory=list)
+    # Unchanged fields whose generated Avro type differs from the one an older
+    # Protean wrote. They count only toward the Avro verdicts.
+    avro_type_changes: list[CompatibilityChange] = field(default_factory=list)
+
+    @property
+    def _avro_changes(self) -> list[CompatibilityChange]:
+        return self.breaking_changes + self.safe_changes + self.avro_type_changes
 
     @property
     def is_breaking(self) -> bool:
@@ -1416,10 +1496,10 @@ class CompatibilityReport:
 
         The verdict is the intersection across all changes, breaking and safe
         alike, because a safe change such as a rename can still be
-        forward-incompatible. :meth:`avro_verdicts_by_element` gives the verdict
-        of each element.
+        forward-incompatible. It includes ``avro_type_changes``.
+        :meth:`avro_verdicts_by_element` gives the verdict of each element.
         """
-        return _avro_verdict(self.breaking_changes + self.safe_changes)
+        return _avro_verdict(self._avro_changes)
 
     def avro_verdicts_by_element(self) -> dict[str, AvroVerdict]:
         """Return the Avro verdict for each element that changed, keyed by FQN.
@@ -1429,7 +1509,7 @@ class CompatibilityReport:
         weaker verdict.
         """
         by_element: dict[str, list[CompatibilityChange]] = {}
-        for change in self.breaking_changes + self.safe_changes:
+        for change in self._avro_changes:
             by_element.setdefault(change.element_fqn, []).append(change)
         return {fqn: _avro_verdict(changes) for fqn, changes in by_element.items()}
 
@@ -1442,7 +1522,7 @@ class CompatibilityReport:
         list to explain a non-``FULL`` verdict.
         """
         breaks: list[tuple[Literal["BACKWARD", "FORWARD"], CompatibilityChange]] = []
-        for change in self.breaking_changes + self.safe_changes:
+        for change in self._avro_changes:
             backward, forward = _change_avro_safety(change)
             if not backward:
                 breaks.append(("BACKWARD", change))
@@ -1480,7 +1560,9 @@ def classify_changes(
 
     Returns:
         A report with every classified change in ``breaking_changes`` or
-        ``safe_changes``. A downgraded change carries ``mitigated_by``.
+        ``safe_changes``. A downgraded change carries ``mitigated_by``. An
+        unchanged field whose generated Avro type differs from the older one is
+        in ``avro_type_changes`` only.
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
@@ -1510,6 +1592,7 @@ def classify_changes(
     # at all. They also depend on what moved.
     _classify_replay_hazards(report, left_ir, right_ir)
     _classify_field_number_changes(report, left_ir, right_ir)
+    _rate_avro_types_of_older_ir(report, left_ir, right_ir, comparison.rules)
 
     _apply_upcaster_mitigation(report, left_ir, right_ir)
 
@@ -1641,6 +1724,8 @@ def _apply_upcaster_mitigation(
         return
 
     _downgrade_mitigated(report, partial(_upcaster_mitigation_for, mitigation))
+    for change in report.avro_type_changes:
+        change.mitigated_by = _upcaster_mitigation_for(mitigation, change)
 
 
 def _upcaster_mitigation_for(
@@ -1864,6 +1949,116 @@ def _classify_field_number_changes(
                     ),
                 )
             )
+
+
+def _rate_avro_types_of_older_ir(
+    report: CompatibilityReport,
+    left_ir: dict[str, Any],
+    right_ir: dict[str, Any],
+    rules: _VersionRules,
+) -> None:
+    """Rate each kept field by the Avro types in the older and the newer schema.
+
+    ``_VersionRules`` reads an older field in the form the newer IR records, so
+    the report can miss a changed Avro type, or hold a type change for a field
+    whose Avro type stays the same. A reported ``field_type_changed`` gets its
+    Avro safety from the two schemas. Any other field with another Avro type
+    goes in ``avro_type_changes``.
+    """
+    if rules.left_records_stored_form or not rules.right_records_stored_form:
+        return
+    reported = {
+        (change.element_fqn, change.field_name): change
+        for change in report.breaking_changes
+        if change.change_type == "field_type_changed"
+    }
+    left_elements = dict(iter_data_elements(_build_flat_elements(left_ir)))
+    for fqn, right in iter_data_elements(_build_flat_elements(right_ir)):
+        left_fields = left_elements.get(fqn, {}).get("fields", {})
+        for old_name, new_name in _kept_fields(left_fields, right["fields"]).items():
+            old, new = left_fields[old_name], right["fields"][new_name]
+            change = reported.get((fqn, old_name))
+            if change is None:
+                old_type, new_type = _older_avro_type(old), _avro_type(new)
+                # The report already rates a changed precision or scale.
+                if old_type == new_type or old.get("type") == "Decimal":
+                    continue
+                change = CompatibilityChange(
+                    severity="safe",
+                    element_fqn=fqn,
+                    change_type="field_type_changed",
+                    message=(
+                        f"Field '{new_name}' Avro type changed from "
+                        f"{_avro_type_text(old_type)} to "
+                        f"{_avro_type_text(new_type)} in "
+                        f"{right['element_type']} '{fqn}'"
+                    ),
+                    field_name=new_name,
+                )
+                report.avro_type_changes.append(change)
+            change.backward_safe, change.forward_safe = _older_field_avro_safety(
+                old, new, renamed=old_name != new_name
+            )
+
+
+def _older_field_avro_safety(
+    old: dict[str, Any], new: dict[str, Any], *, renamed: bool
+) -> tuple[bool, bool]:
+    """Return ``(backward_safe, forward_safe)`` for a field of an older IR and its newer form."""
+    same_type = _older_avro_type(old) == _avro_type(new)
+    old_required, new_required = _is_avro_required(old), _is_avro_required(new)
+    backward = same_type and (old_required or not new_required)
+    if renamed:
+        # An old reader finds no field of the old name, so it needs a default.
+        return backward, _absence_is_readable(old)
+    return backward, same_type and (new_required or not old_required)
+
+
+def _kept_fields(left: dict[str, Any], right: dict[str, Any]) -> dict[str, str]:
+    """Return ``{old_name: new_name}`` for each field kept by name or by a declared rename."""
+    added = {n: f for n, f in right.items() if n not in left}
+    removed = {n: f for n, f in left.items() if n not in right}
+    return {n: n for n in left if n in right} | _detect_field_renames(added, removed)
+
+
+def _avro_type(field: dict[str, Any]) -> Any:
+    """Return the Avro type that decides whether a reader can decode the field.
+
+    A reader ignores every logical type but ``decimal`` when it matches two types.
+    The type leaves out the ``null`` branch of an optional field.
+    """
+    return _without_logical_type(_field_to_avro_type(field, {}, set()))
+
+
+def _without_logical_type(avro_type: Any) -> Any:
+    if not isinstance(avro_type, dict) or avro_type.get("logicalType") == "decimal":
+        return avro_type
+    if "logicalType" in avro_type:
+        return avro_type["type"]
+    return {
+        key: _without_logical_type(value) if key in {"items", "values"} else value
+        for key, value in avro_type.items()
+    }
+
+
+def _older_avro_type(field: dict[str, Any]) -> Any:
+    """Return the ``_avro_type`` of a field in the schema that Protean 0.18 wrote."""
+    if field.get("type") == "Auto" and field.get("increment"):
+        return "long"
+    if field.get("kind") == "dict":
+        return {"type": "map", "values": "string"}
+    return _avro_type(field)
+
+
+def _avro_type_text(avro_type: Any) -> str:
+    if isinstance(avro_type, dict):
+        return f"'{json.dumps(avro_type)}'"
+    return f"'{avro_type}'"
+
+
+def _is_avro_required(field: Mapping[str, Any]) -> bool:
+    """Return whether the Avro type of *field* has no ``null`` branch."""
+    return bool(field.get("required") or field.get("identifier"))
 
 
 def _is_generated_event(entry: dict[str, Any]) -> bool:
@@ -2146,7 +2341,8 @@ def _classify_clusters(
     changed = clusters_diff.get("changed", {})
     for fqn in sorted(comparison.left_clusters.keys() & comparison.right_clusters):
         delta = changed.get(fqn, {})
-        left, right = comparison.left_clusters[fqn], comparison.right_clusters[fqn]
+        left = comparison.rules.left_cluster(comparison.left_clusters[fqn])
+        right = comparison.right_clusters[fqn]
         # An event-sourced aggregate saves events, so no stored name applies.
         saved = not (_is_event_sourced(left) or _is_event_sourced(right))
         _classify_element(
@@ -2346,8 +2542,7 @@ def _absence_is_readable(field: Mapping[str, Any]) -> bool:
     identifier fields as required (see ``generators/avro.py``). The function
     counts them as required too.
     """
-    is_required = field.get("required") or field.get("identifier")
-    return not is_required or _has_static_default(field)
+    return not _is_avro_required(field) or _has_static_default(field)
 
 
 def _classify_field_changes(

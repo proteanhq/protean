@@ -76,20 +76,14 @@ def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
     return False
 
 
-def _concrete_auto_fields(domain: Domain) -> Iterator[tuple[type, str, Any]]:
-    """Yield each concrete element's annotation-driven ``auto`` fields."""
+def _annotated_auto_fields(domain: Domain) -> Iterator[tuple[type, str, Any]]:
+    """Yield each element's annotation-driven ``auto`` fields."""
     for elements in domain.registry._elements.values():
         for record in elements.values():
-            element_cls = record.cls
-            meta = getattr(element_cls, "meta_", None)
-            # A concrete subclass checks the fields it inherits from an
-            # abstract element. Nothing instantiates the abstract element.
-            if meta is not None and meta.abstract:
-                continue
-            specs = getattr(element_cls, "__protean_field_meta__", {})
+            specs = getattr(record.cls, "__protean_field_meta__", {})
             for name, spec in specs.items():
                 if spec._annotated_auto:
-                    yield element_cls, name, spec
+                    yield record.cls, name, spec
 
 
 def _inherited_association_hint(owner_cls: type, field_name: str) -> str:
@@ -437,7 +431,13 @@ class DomainValidator:
             )
 
     def _validate_auto_identity_types(self) -> None:
-        """Check each ``auto`` field's resolved type against ``identity_type``."""
+        """Check each ``auto`` field's resolved type against ``identity_type``.
+
+        On an abstract element, the field may have the type of any
+        ``identity_type``. On a concrete element, the domain's ``identity_type``
+        decides: ``string`` accepts ``str``, ``integer`` accepts ``int``, and
+        ``uuid`` accepts ``UUID`` or ``str``.
+        """
         identity_type = self._domain.config["identity_type"]
         expected = {
             "string": (str,),
@@ -453,10 +453,22 @@ class DomainValidator:
                     )
                 }
             )
-        for element_cls, name, spec in _concrete_auto_fields(self._domain):
+        for element_cls, name, spec in _annotated_auto_fields(self._domain):
             python_type = unwrap_type(spec.python_type)
-            if python_type not in expected:
-                actual = getattr(python_type, "__name__", str(python_type))
+            actual = getattr(python_type, "__name__", str(python_type))
+            meta = getattr(element_cls, "meta_", None)
+            if meta is not None and meta.abstract:
+                if python_type not in (str, int, UUID):
+                    raise ConfigurationError(
+                        {
+                            "element": (
+                                f"`{element_cls.__name__}.{name}` uses `auto()` "
+                                f"with annotation `{actual}`. Use `str`, `int` or "
+                                "`UUID` for this field."
+                            )
+                        }
+                    )
+            elif python_type not in expected:
                 allowed = " or ".join(tp.__name__ for tp in expected)
                 raise ConfigurationError(
                     {

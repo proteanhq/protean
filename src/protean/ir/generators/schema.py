@@ -25,7 +25,6 @@ _TYPE_MAP: dict[str, dict[str, Any]] = {
     "Duration": {"type": "string"},
     "UUID": {"type": "string", "format": "uuid"},
     "Bytes": {"type": "string", "contentEncoding": "base64"},
-    "Auto": {"type": "string"},
 }
 
 
@@ -96,9 +95,6 @@ def _field_to_schema(
 
     if ir_type == "Dict":
         return _dict_schema(field, None)
-
-    if kind == "auto" or ir_type == "Auto":
-        return {"type": "string"}
 
     return _scalar_schema(field, ir_type)
 

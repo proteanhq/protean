@@ -21,9 +21,7 @@ _TYPE_MAP: dict[tuple[type, str], str] = {
     (str, "text"): "Text",
     (str, "identifier"): "Identifier",
     (str, "status"): "Status",
-    (str, "auto"): "Auto",
     (int, "standard"): "Integer",
-    (int, "auto"): "Auto",
     (float, "standard"): "Float",
     (decimal.Decimal, "standard"): "Decimal",
     (bool, "standard"): "Boolean",
@@ -96,13 +94,11 @@ def literal_type(literal_args: tuple[Any, ...]) -> type:
 
 def resolve_type_name(python_type: type | None, kind: str) -> str:
     """Return the IR type name of a Python type and field kind, else ``String``."""
-    if kind == "auto":
-        return "Auto"
     if python_type is not None:
         result = _TYPE_MAP.get((python_type, kind))
         if result:
             return result
-        if kind == "custom":
+        if kind in ("auto", "custom"):
             # A custom field over a primitive stores that primitive, because
             # ``as_dict`` returns the value unchanged. The IR names that
             # primitive type. The schema, Avro and Protobuf generators read
@@ -110,7 +106,8 @@ def resolve_type_name(python_type: type | None, kind: str) -> str:
             # persisted as an integer but published as a string. An
             # arbitrary class serializes through its own ``to_dict``, whose
             # shape the builder cannot know, so it keeps the String
-            # fallback.
+            # fallback. An ``auto`` field holds a ``str``, an ``int`` or a
+            # ``uuid.UUID``, each of which the lookup names.
             primitive = _TYPE_MAP.get((python_type, "standard"))
             if primitive:
                 return primitive

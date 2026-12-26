@@ -443,7 +443,7 @@ rules govern field representation:
 | `kind` | Source | Description |
 |--------|--------|-------------|
 | `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List` and `Dict` over plain values, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type. A field leaves `type` out when its [shared type](#shared-types) supplies it |
-| `"auto"` | `Auto` | Auto-generated identity |
+| `"auto"` | `Auto`, `auto()`, or the `id` that Protean adds | Generated value. `type` names the type of that value: `String`, `Integer` or `UUID` (`Auto` before v0.5.0). A fact event's copy of the field has the kind `standard` and the same `type`. A field leaves `type` out when its [shared type](#shared-types) supplies it |
 | `"value_object"` | `ValueObject(SomeVO)`, or a `SomeVO` annotation | Embedded value object |
 | `"value_object_list"` | `List(content_type=ValueObject(SomeVO))`, or a `list[SomeVO]` annotation. The framework-internal `ValueObjectList` gives the same kind | List of embedded value objects |
 | `"value_object_set"` | A `set[SomeVO]` annotation | Set of embedded value objects |
@@ -558,12 +558,17 @@ change to the arguments of either one leaves its entry unchanged.
 
 Data fields use these type names: `String`, `Integer`, `Float`, `Decimal`,
 `Boolean`, `Date`, `DateTime`, `Time`, `Duration`, `UUID`, `Bytes`, `List`,
-`Set` and `Dict`. An `auto` field has the type `Auto`. A `Text`, `Identifier`
-or `Status` field has the type of the value it holds, such as `String`. An
-`Enum` field has the type of its values, so an enum with integer values gives
-`Integer`. `Decimal` was added in v0.3.0. Earlier versions recorded a `Decimal`
+`Set` and `Dict`. An `auto()` field has the type of its annotation: `int` gives
+`Integer`, `str` gives `String` and `uuid.UUID` gives `UUID`. The `id` that
+Protean adds to an aggregate, an entity or a projection has the type of the
+domain's `identity_type`: `Integer` for `integer`, `String` for `string` and
+`UUID` for `uuid`. The copy of that `id` in a fact event, or in a value object
+built with `value_object_from_entity()`, has the same type. An `Auto()` field has
+the type `String` on every domain. A `Text`, `Identifier` or `Status` field has the type of the value
+it holds, such as `String`. An `Enum` field has the type of its values, so an
+enum with integer values gives `Integer`. `Decimal` was added in v0.3.0. Earlier versions recorded a `Decimal`
 field as `String`. v0.5.0 added `Time`, `Duration`, `UUID`, `Bytes` and `Set`,
-and removed `Text`, `Identifier` and `Status`.
+and removed `Text`, `Identifier`, `Status` and `Auto`.
 Association fields omit `type`, the `target` FQN provides type information.
 
 ---
@@ -919,7 +924,6 @@ A field annotated with a shared type names it in `shared_type`:
   collection with no default, when neither the field nor its shared type declares
   a `min_length`. A string accepts `None` when the field's annotation or the
   shared type holds `| None`. An Enum field gets no `min_length`
-- A field of kind `auto` keeps `"type": "Auto"`
 - A plain assignment (`CustomerId = str`) gives the type no name, so a field
   annotated with it records no `shared_type`
 - A field declared with a field function, such as `String()`, records no
@@ -939,12 +943,9 @@ A field annotated with a shared type names it in `shared_type`:
 A consumer that needs a field's type or options reads the field together with
 its shared type. `resolve_shared_types()` in `protean.ir.shared_types` returns a
 copy of an IR in which each field also carries the keys of its shared type, with
-two exceptions:
-
-- A field of kind `auto` keeps `"type": "Auto"`.
-- Only a value object field, or a collection of value objects, gets `target`. A
-  process manager field that holds a value object through a shared type keeps its
-  own `type` and gets no `target`.
+one exception. Only a value object field, or a collection of value objects, gets
+`target`. A process manager field that holds a value object through a shared type
+keeps its own `type` and gets no `target`.
 
 The function combines the keys in this order:
 

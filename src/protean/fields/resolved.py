@@ -99,6 +99,8 @@ class ResolvedField:
         self._validators = extra.get("_validators", [])
         self._error_messages = extra.get("_error_messages", {})
         self._auto_generated = extra.get("_auto_generated", False)
+        # A copy of the added ``id`` on a fact event or a projected value object.
+        self._added_id_copy: bool = extra.get("_added_id_copy", False)
         self._annotated_auto = extra.get("_annotated_auto", False)
         self._from_annotation: bool = extra.get("_from_annotation", False)
         # The ``identity_type`` an ``Auto`` field sets in place of the domain's.

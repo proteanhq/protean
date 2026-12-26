@@ -279,10 +279,9 @@ when `order_id: str = field(max_length=8)` becomes `order_id: OrderId`.
 
 A change inside a shared type is classified on each field that takes the changed
 key from it. When `OrderId` changes from `str` to `int`, an `order_id: OrderId`
-field of kind `standard` reports a breaking `field_type_changed`. A field of kind
-`auto`, such as `order_id: OrderId = auto(identifier=True)`, keeps the type `Auto`
-and reports no type change. When the `max_length` of `OrderId` changes from 8 to
-6, each `order_id: OrderId` field of an aggregate, an entity, a value object or an
+field reports a breaking `field_type_changed`. So does an
+`order_id: OrderId = auto(identifier=True)` field. When the `max_length` of
+`OrderId` changes from 8 to 6, each `order_id: OrderId` field of an aggregate, an entity, a value object or an
 event reports a breaking `field_check_tightened`, and the message names the shared
 type. A field that sets its own `max_length` does not take that option from
 `OrderId`, so it reports nothing.
@@ -301,6 +300,16 @@ applies these rules:
 - The types `Text` and `Status` compare as `String`.
 - The type `Identifier` compares as `String`. On an identifier field, it
   compares as the type that the domain's `identity_type` gives.
+- The type `Auto` compares as `String`. On the `id` that Protean adds, it compares
+  as the type that the domain's `identity_type` gives.
+- An identifier of type `Auto` with no `max_length` compares as one with a
+  `max_length` of 36 when the newer IR records 36. This rule needs an older IR
+  whose domain has the `identity_strategy` `uuid` and the `identity_type`
+  `string`, and an identifier with no `increment` option and no default. The older IR does not
+  record an `identity_strategy` or `identity_type` that the field sets itself.
+- A fact event's copy of the aggregate's identifier never accepts `None`. When it
+  copies the `id` that Protean adds, it compares as the type that the domain's
+  `identity_type` gives.
 - A field accepts `None` in the older IR when it is optional and has no default.
   An identifier, a `HasMany` field and a `Reference` field never do. The check
   compares the result with the newer IR.
@@ -313,16 +322,23 @@ applies these rules:
   every collection. The check reports no `None` change for them.
 - The check compares no stored names and no table names. A rename with
   `renamed_from` follows the rule for a command or an event on every element.
-- An option that the older IR does not record counts as added, so an unchanged
-  field can report a breaking `field_check_tightened`. This happens for the
-  `max_length` of 36 on a generated identifier, the `choices` of a field
+- Any other option that the older IR does not record counts as added, so an
+  unchanged field can report a breaking `field_check_tightened`. This happens for the
+  `max_length` of 36 on an identifier of type `Identifier`, the `choices` of a field
   annotated with an `Enum` of `str` values, and the lengths of a `has_many` field.
+  It also happens for the `max_length` of 36 on an `Auto` identifier that sets its
+  own `identity_strategy` or `identity_type`, when the domain's settings differ.
   It also happens for the `min_length` of 1 on an annotated field such as
   `note: str` or `tags: list[str]`, and on a required string of a fact event.
   Since 0.19, such an annotated field
   [refuses an empty value](../migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
+- An older IR records the `id` of a value object built with
+  `value_object_from_entity()` as a `String` on every domain. In a domain whose
+  `identity_type` is `integer` or `uuid`, the newer IR records the `id` as an
+  `Integer` or a `UUID` when the entity has an `id` that Protean adds. So the
+  unchanged value object reports a breaking `field_type_changed`.
 - An older IR records a field annotated with an `Enum` of `int` values as a
   `String`, and the newer IR records it as an `Integer`. So the unchanged field
   reports a breaking `field_type_changed` and no `field_check_tightened`.
@@ -334,8 +350,11 @@ applies these rules:
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 
-When the right IR is older than v0.5.0, the check compares no stored names,
-no table names, no `None` changes and no validators.
+When only the right IR is older than v0.5.0, the check compares no stored names,
+no table names, no `None` changes and no validators. It compares each type as
+recorded, so an unchanged field that the older IR records as `Auto`, `Text`,
+`Status` or `Identifier` reports a breaking `field_type_changed`. Pass the older
+IR as the left one.
 
 ### Decimal precision and scale
 

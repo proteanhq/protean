@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
+
+#: The IR type of an identity value, by the domain's ``identity_type``.
+IDENTITY_IR_TYPES: Mapping[str, str] = MappingProxyType(
+    {"string": "String", "integer": "Integer", "uuid": "UUID"}
+)
 
 #: Libraries whose use marks a call as reaching outside the process. The
 #: ``IO_INSIDE_UNIT_OF_WORK`` upgrade check and the
