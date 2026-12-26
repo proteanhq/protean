@@ -6415,9 +6415,33 @@ no length. That is fine on MSSQL as an ordinary column. Protean raises
 <code>IncorrectUsageError</code> when that column is <code>unique=True</code> or is a key column of a
 declared <code>Index</code>. An Enum field with <code>str</code> values takes no <code>max_length</code>, so it
 cannot be a key column.</p>
+<p>A <code>bytes</code> field maps to <code>VARBINARY(max)</code>, which SQL Server refuses as a key.
+Protean raises <code>IncorrectUsageError</code> for a <code>bytes</code> field with <code>unique=True</code>,
+unless a <a href="../../../../guides/change-state/database-models/">custom database model</a>
+declares the type of the field's column. No <code>max_length</code> fits a <code>bytes</code> field, so
+remove the constraint or declare a <code>VARBINARY(n)</code> column for it. The check skips a
+declared type of any kind. SQL Server itself refuses a declared <code>LargeBinary</code>
+column as a key.</p>
+<p>SQL Server ignores trailing zero bytes when it compares two binary values, so it
+counts <code>b"hi"</code> and <code>b"hi\x00"</code> as equal:</p>
+<ul>
+<li>On a <code>VARBINARY</code> column that is neither unique nor the primary key, an <code>exact</code>
+  or <code>in</code> filter compares the lengths too, and returns only the equal value. When
+  a custom database model declares the column as <code>BINARY(n)</code> or as a
+  <code>TypeDecorator</code>, the filter does not compare lengths.</li>
+<li>A unique or primary key column holds one of the two values. Protean raises
+  <code>ValidationError</code> for the second, and an <code>exact</code> or <code>in</code> filter on the column
+  finds the stored value for either.</li>
+<li>A unique <code>Index</code> over the column refuses the second value too. A filter on the
+  column still compares the lengths.</li>
+<li>The <code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code> filters and <code>order_by</code> treat the two values as
+  equal. These four filters fail with SQL Server's error 402 for a value longer
+  than 8,000 bytes.</li>
+</ul>
 <p>SQL Server refuses a <code>max</code> type as a key column of an index. A string field
 or <code>Text</code> field that has no <code>max_length</code> and is not the identifier maps to
-<code>VARCHAR(max)</code>, and a <code>Dict</code> or <code>List</code> field maps to <code>NVARCHAR(max)</code>. When a
+<code>VARCHAR(max)</code>, a <code>Dict</code> or <code>List</code> field maps to <code>NVARCHAR(max)</code>, and a <code>bytes</code>
+field maps to <code>VARBINARY(max)</code>. When a
 declared <code>Index</code> names such a field as a key column, Protean raises
 <code>IncorrectUsageError</code> with the index and the field. The model builder raises,
 and so does <code>protean schema render --indexes</code> for <code>mssql</code>. The model builder
@@ -6428,7 +6452,9 @@ column.</p>
 <p>With <code>deprecate_large_types: false</code> in the database config, SQLAlchemy emits
 <code>Text</code> as <code>TEXT</code> and <code>LargeBinary</code> as <code>IMAGE</code> at any length. Protean refuses
 those as key columns too, along with <code>NTEXT</code> and <code>XML</code>. SQL Server also
-refuses <code>TEXT</code>, <code>NTEXT</code> and <code>IMAGE</code> as <code>include=</code> columns.</p>
+refuses <code>TEXT</code>, <code>NTEXT</code> and <code>IMAGE</code> as <code>include=</code> columns. An <code>IMAGE</code> column
+stores and loads a <code>bytes</code> field, and an <code>exact</code> or <code>in</code> filter on the column
+fails with SQL Server's error 402.</p>
 <h2 id="date-and-time-columns">Date and time columns</h2>
 <table>
 <thead>

@@ -8,7 +8,7 @@
 
 ## What it flags
 
-An aggregate field that is **both** included in a declared index **and** an unbounded string. `protean check` reports one finding per flagged field per index occurrence.
+An aggregate field that is **both** included in a declared index **and** an unbounded string or `bytes` field. `protean check` reports one finding per flagged field per index occurrence.
 
 The rule flags a field whose IR type is `String` or `Bytes` and that carries no `max_length`. Each declaration in this list gives such a field:
 
@@ -18,8 +18,9 @@ The rule flags a field whose IR type is `String` or `Bytes` and that carries no 
 - `Status` over an enum with string values
 - `Custom(str)`
 - `String(max_length=None)`
-- `payload: bytes`, which the SQLAlchemy adapter stores as an unbounded string column
+- `payload: bytes`, which the SQLAlchemy adapter stores in a binary column with no length
 - `field(converter=..., serializer=...)` when the serializer returns `bytes`
+- `Custom(bytes)`, with or without a `max_length`, because the IR records it as `Bytes` with no `max_length`
 
 On a concrete element, `Domain.init()` raises `IncorrectUsageError` for an index key field annotated `str` with no `max_length`, such as `name: str` or `name: str | None`. `protean check` reports that error and skips the IR rules, so this rule never flags such a field. An `auto()` identifier annotated `str` on the `uuid` strategy raises nothing. The IR records `max_length: 36` for it, so this rule never flags it either.
 
@@ -38,11 +39,11 @@ The rule reads each aggregate root's own scalar fields and the indexes declared 
 
 An index over a genuinely unbounded string is not portable across the engines Protean supports:
 
-| Engine     | Behaviour on an unbounded indexed string                                                                                                                                                                                                                                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| SQL Server | **Rejects** the index; a key column cannot exceed the maximum key length, and an unbounded (`nvarchar(max)`) column cannot participate in a key. The SQL Server provider raises `IncorrectUsageError` naming the field.                                                                                                                                            |
-| MySQL      | Requires an **explicit prefix length** (`INDEX (col(191))`); without one the DDL fails, and a prefix silently indexes only a leading slice of the value. InnoDB caps an index key at 3072 bytes, which is 768 `utf8mb4` characters, so the MySQL provider raises `IncorrectUsageError` naming the field rather than emitting DDL that fails or silently truncates. |
-| PostgreSQL | Accepts it, but with **storage and performance overhead**, large values bloat the index and can exceed the B-tree row-size limit at runtime.                                                                                                                                                                                                                       |
+| Engine     | Behaviour on an unbounded indexed string                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SQL Server | **Rejects** the index; a key column cannot exceed the maximum key length, and an unbounded (`nvarchar(max)`) column cannot participate in a key. The SQL Server provider raises `IncorrectUsageError` naming the field, and raises it for a `bytes` field's `VARBINARY(max)` column too.                                                                                                                                                       |
+| MySQL      | Requires an **explicit prefix length** (`INDEX (col(191))`); without one the DDL fails, and a prefix silently indexes only a leading slice of the value. InnoDB caps an index key at 3072 bytes, which is 768 `utf8mb4` characters, so the MySQL provider raises `IncorrectUsageError` naming the field rather than emitting DDL that fails or silently truncates. The provider raises the same error for a `bytes` field's `LONGBLOB` column. |
+| PostgreSQL | Accepts it, but with **storage and performance overhead**, large values bloat the index and can exceed the B-tree row-size limit at runtime.                                                                                                                                                                                                                                                                                                   |
 
 Protean set `max_length` on the Outbox string fields (epic #941) for exactly this reason: most engines cannot create an index on an unbounded string. This rule detects the same mismatch mechanically, at build time, for every aggregate.
 
@@ -73,6 +74,8 @@ class Article(Aggregate, indexes=[Index("slug")]):
 
 - Give the field a bounded length (`String(max_length=N)`) sized to its domain, or
 - remove it from the index if it does not need to be indexed.
+
+A `bytes` field takes no `max_length`, so remove it from the index. To keep the index, declare a sized column for the field in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md), then suppress the rule. Declare `VARBINARY(n)` for a `payload: bytes` field. Declare `VARCHAR(n)` for a `Custom(bytes)` field, which stores base64 text.
 
 ## Suppressing
 

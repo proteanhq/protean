@@ -8138,12 +8138,14 @@ doubt, keep the external call out of any method that also persists. See
 </tr>
 </tbody>
 </table>
-<p><strong>Why.</strong> An index over an unbounded string field is unportable: the DDL fails on
-SQL Server, needs a prefix length on MySQL and MariaDB, and is inefficient on
-PostgreSQL. The SQL Server and MySQL providers raise <code>IncorrectUsageError</code> when
+<p><strong>Why.</strong> An index over an unbounded string or <code>bytes</code> field is unportable: the
+DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is
+inefficient on PostgreSQL. The SQL Server and MySQL providers raise <code>IncorrectUsageError</code> when
 they hit one, so this rule is the build-time warning for the same mismatch.</p>
 <p><strong>Fix.</strong> Give the field a bounded length (<code>String(max_length=N)</code>) sized to its
-domain, or remove it from the index if it does not need to be indexed.</p>
+domain, or remove it from the index if it does not need to be indexed. A <code>bytes</code>
+field takes no <code>max_length</code>, so remove it from the index or declare a sized
+column for it in a custom database model.</p>
 <p>See the <a href="../../concepts/protean-check/rules/unbounded-indexed-string/">UNBOUNDED_INDEXED_STRING reference</a>
 for the exact scope, limits, and per-engine behaviour.</p>
 <h3 id="unindexed-filter-path">UNINDEXED_FILTER_PATH</h3>

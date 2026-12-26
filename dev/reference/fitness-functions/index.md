@@ -559,9 +559,9 @@ The rule reads one method body at a time and reports only calls it can resolve s
 | **Category** | `persistence` |
 | **Level**    | `warning`     |
 
-**Why.** An index over an unbounded string field is unportable: the DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is inefficient on PostgreSQL. The SQL Server and MySQL providers raise `IncorrectUsageError` when they hit one, so this rule is the build-time warning for the same mismatch.
+**Why.** An index over an unbounded string or `bytes` field is unportable: the DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is inefficient on PostgreSQL. The SQL Server and MySQL providers raise `IncorrectUsageError` when they hit one, so this rule is the build-time warning for the same mismatch.
 
-**Fix.** Give the field a bounded length (`String(max_length=N)`) sized to its domain, or remove it from the index if it does not need to be indexed.
+**Fix.** Give the field a bounded length (`String(max_length=N)`) sized to its domain, or remove it from the index if it does not need to be indexed. A `bytes` field takes no `max_length`, so remove it from the index or declare a sized column for it in a custom database model.
 
 See the [UNBOUNDED_INDEXED_STRING reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/index.md) for the exact scope, limits, and per-engine behaviour.
 

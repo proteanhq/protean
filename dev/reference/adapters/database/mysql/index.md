@@ -128,7 +128,7 @@ class User(Aggregate):
     token: String(max_length=1000, unique=True)  # raises: past the key limit
 ```
 
-A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so `unique=True` on a `String` field with `max_length=None` raises the same error. `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`, which MySQL can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which cannot be a key column without a prefix length either, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column.
+A `String` field with `max_length=None` becomes a `TEXT` column, because MySQL cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key column without an index prefix length either, so `unique=True` on a `String` field with `max_length=None` raises the same error. `String(identifier=True, max_length=None)` becomes `VARCHAR(255)`, which MySQL can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which cannot be a key column without a prefix length either, so `unique=True` on one raises too. An Enum field with `str` values takes no `max_length`, so it becomes a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB` column, so `unique=True` on one raises, and so does an `Index` over one. No `max_length` fits a `bytes` field. To use one as a key, declare a `VARBINARY(n)` column for it in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md). The `unique=True` check skips a column whose type the model declares, whatever the type is. A model that only renames the column still raises.
 
 The cap applies to a declared [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) too, and InnoDB measures the whole key, so a composite index is the sum of its string columns:
 
@@ -145,7 +145,7 @@ Every column in the key counts, not only the strings. Only a string column is wi
 | Field                                                                                                                | Column                         | Bytes          |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------- |
 | `String(max_length=n)`                                                                                               | `VARCHAR(n)`                   | `4 * n`        |
-| a `TEXT` or `BLOB` column                                                                                            | not indexable without a prefix | raises         |
+| a `TEXT`, `BLOB` or `LONGBLOB` column                                                                                | not indexable without a prefix | raises         |
 | `Boolean`                                                                                                            | `TINYINT`                      | 1              |
 | `Date`                                                                                                               | `DATE`                         | 3              |
 | `Integer`                                                                                                            | `INT`                          | 4              |

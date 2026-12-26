@@ -6301,8 +6301,9 @@ takes a value.</p>
 <li><strong><code>time</code>:</strong> Protean refuses a value with a UTC offset.</li>
 <li><strong>Free-form JSON:</strong> Protean refuses a value that JSON cannot hold, such as a
   NaN.</li>
-<li><strong><code>bytes</code>:</strong> the memory database, SQLite and Elasticsearch save and load it. A
-  <code>bytes</code> field fails on PostgreSQL.</li>
+<li><strong><code>bytes</code>:</strong> a SQL database stores it in a
+  <a href="../simple-fields/#column-type-of-a-bytes-field">binary column</a>, which MySQL,
+  MariaDB and SQL Server refuse as a key.</li>
 </ul>
 <p>A serializer can return an empty value, such as <code>""</code>, <code>[]</code> or <code>{}</code>. Protean
 stores the empty value, on a required field too. To refuse an empty value, raise

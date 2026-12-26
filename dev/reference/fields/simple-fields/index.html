@@ -1714,6 +1714,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#column-type-of-a-bytes-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Column type of a bytes field
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6369,6 +6380,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#column-type-of-a-bytes-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Column type of a bytes field
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7279,6 +7301,45 @@ length.</p>
 </code></pre></div>
 <p>The error text after <code>Base64 decoding error:</code> is the reason Python's
 <code>base64.b64decode()</code> gives for the text.</p>
+<h3 id="column-type-of-a-bytes-field">Column type of a <code>bytes</code> field</h3>
+<p>A SQL database stores a <code>bytes</code> field in a binary column:</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Column</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td><code>BYTEA</code></td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td><code>BLOB</code></td>
+</tr>
+<tr>
+<td>MySQL and MariaDB</td>
+<td><code>LONGBLOB</code></td>
+</tr>
+<tr>
+<td>SQL Server</td>
+<td><code>VARBINARY(max)</code></td>
+</tr>
+</tbody>
+</table>
+<p>A <code>list</code>, <code>set</code> or <code>dict</code> stores its <code>bytes</code> items as base64 text. A
+<a href="../custom-fields/"><code>Custom(bytes)</code></a> field stores base64 text in a string
+column.</p>
+<p>MySQL, MariaDB and SQL Server cannot index the whole binary column. Protean
+raises <code>IncorrectUsageError</code> for a <code>bytes</code> field with <code>unique=True</code> when it
+builds the model for one of these databases. The check skips a field when a
+<a href="../../../guides/change-state/database-models/">custom database model</a> declares
+the type of its column. Declare a sized type, such as <code>VARBINARY(64)</code>. An <code>Index</code>
+over a <code>bytes</code> field raises the same error, unless the model declares a sized
+column for the field. PostgreSQL and SQLite accept a unique <code>bytes</code> field and an
+<code>Index</code> over one.</p>
 
 
 

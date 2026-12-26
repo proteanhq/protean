@@ -6634,7 +6634,13 @@ field with <code>max_length=None</code> raises the same error.
 can index. MySQL stores a <code>ValueObjectList(..., pickled=True)</code> as a BLOB, which
 cannot be a key column without a prefix length either, so <code>unique=True</code> on one
 raises too. An Enum field with <code>str</code> values takes no <code>max_length</code>, so it becomes
-a <code>TEXT</code> column and cannot be a key column.</p>
+a <code>TEXT</code> column and cannot be a key column. A <code>bytes</code> field becomes a <code>LONGBLOB</code>
+column, so <code>unique=True</code> on one raises, and so does an <code>Index</code> over one. No
+<code>max_length</code> fits a <code>bytes</code> field. To use one as a key, declare a <code>VARBINARY(n)</code>
+column for it in a
+<a href="../../../../guides/change-state/database-models/">custom database model</a>. The
+<code>unique=True</code> check skips a column whose type the model declares, whatever the
+type is. A model that only renames the column still raises.</p>
 <p>The cap applies to a declared <a href="../../../domain-elements/indexes/"><code>Index</code></a> too,
 and InnoDB measures the whole key, so a composite index is the sum of its string
 columns:</p>
@@ -6664,7 +6670,7 @@ measured against both servers:</p>
 <td style="text-align: right;"><code>4 * n</code></td>
 </tr>
 <tr>
-<td>a <code>TEXT</code> or <code>BLOB</code> column</td>
+<td>a <code>TEXT</code>, <code>BLOB</code> or <code>LONGBLOB</code> column</td>
 <td>not indexable without a prefix</td>
 <td style="text-align: right;">raises</td>
 </tr>

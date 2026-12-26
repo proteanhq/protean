@@ -3584,8 +3584,8 @@
 </table>
 <h2 id="what-it-flags">What it flags</h2>
 <p>An aggregate field that is <strong>both</strong> included in a declared index <strong>and</strong> an
-unbounded string. <code>protean check</code> reports one finding per flagged field per
-index occurrence.</p>
+unbounded string or <code>bytes</code> field. <code>protean check</code> reports one finding per
+flagged field per index occurrence.</p>
 <p>The rule flags a field whose IR type is <code>String</code> or <code>Bytes</code> and that carries no
 <code>max_length</code>. Each declaration in this list gives such a field:</p>
 <ul>
@@ -3597,9 +3597,11 @@ index occurrence.</p>
 <li><code>Status</code> over an enum with string values</li>
 <li><code>Custom(str)</code></li>
 <li><code>String(max_length=None)</code></li>
-<li><code>payload: bytes</code>, which the SQLAlchemy adapter stores as an unbounded string
-  column</li>
+<li><code>payload: bytes</code>, which the SQLAlchemy adapter stores in a binary column with
+  no length</li>
 <li><code>field(converter=..., serializer=...)</code> when the serializer returns <code>bytes</code></li>
+<li><code>Custom(bytes)</code>, with or without a <code>max_length</code>, because the IR records it as
+  <code>Bytes</code> with no <code>max_length</code></li>
 </ul>
 <p>On a concrete element, <code>Domain.init()</code> raises <code>IncorrectUsageError</code> for an index
 key field annotated <code>str</code> with no <code>max_length</code>, such as <code>name: str</code> or
@@ -3636,11 +3638,11 @@ Protean supports:</p>
 <tbody>
 <tr>
 <td>SQL Server</td>
-<td><strong>Rejects</strong> the index; a key column cannot exceed the maximum key length, and an unbounded (<code>nvarchar(max)</code>) column cannot participate in a key. The SQL Server provider raises <code>IncorrectUsageError</code> naming the field.</td>
+<td><strong>Rejects</strong> the index; a key column cannot exceed the maximum key length, and an unbounded (<code>nvarchar(max)</code>) column cannot participate in a key. The SQL Server provider raises <code>IncorrectUsageError</code> naming the field, and raises it for a <code>bytes</code> field's <code>VARBINARY(max)</code> column too.</td>
 </tr>
 <tr>
 <td>MySQL</td>
-<td>Requires an <strong>explicit prefix length</strong> (<code>INDEX (col(191))</code>); without one the DDL fails, and a prefix silently indexes only a leading slice of the value. InnoDB caps an index key at 3072 bytes, which is 768 <code>utf8mb4</code> characters, so the MySQL provider raises <code>IncorrectUsageError</code> naming the field rather than emitting DDL that fails or silently truncates.</td>
+<td>Requires an <strong>explicit prefix length</strong> (<code>INDEX (col(191))</code>); without one the DDL fails, and a prefix silently indexes only a leading slice of the value. InnoDB caps an index key at 3072 bytes, which is 768 <code>utf8mb4</code> characters, so the MySQL provider raises <code>IncorrectUsageError</code> naming the field rather than emitting DDL that fails or silently truncates. The provider raises the same error for a <code>bytes</code> field's <code>LONGBLOB</code> column.</td>
 </tr>
 <tr>
 <td>PostgreSQL</td>
@@ -3675,6 +3677,11 @@ out of every index:</p>
   or</li>
 <li>remove it from the index if it does not need to be indexed.</li>
 </ul>
+<p>A <code>bytes</code> field takes no <code>max_length</code>, so remove it from the index. To keep the
+index, declare a sized column for the field in a
+<a href="../../../../guides/change-state/database-models/">custom database model</a>, then
+suppress the rule. Declare <code>VARBINARY(n)</code> for a <code>payload: bytes</code> field. Declare
+<code>VARCHAR(n)</code> for a <code>Custom(bytes)</code> field, which stores base64 text.</p>
 <h2 id="suppressing">Suppressing</h2>
 <p>Suppress the rule for a single aggregate with <code>suppress_checks</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">(</span>
