@@ -15,6 +15,7 @@ import importlib.machinery
 import json
 import multiprocessing
 import os
+import pickle
 import site
 import sys
 import sysconfig
@@ -252,12 +253,12 @@ def _child_main(
     conn: Connection,
     operation: Callable[[str], dict[str, Any]],
     domain: str,
-    log_kwargs: dict[str, Any],
+    pickled_log_kwargs: bytes,
 ) -> None:
     """Run ``operation`` in the child and send ``("ok", json)`` or ``("error", message)`` to the parent.
 
-    The child calls ``configure_logging(**log_kwargs)`` before ``operation``
-    imports the domain.
+    The child calls ``configure_logging`` with the unpickled
+    ``pickled_log_kwargs`` before ``operation`` imports the domain.
 
     The result travels as JSON text, so the parent never unpickles an object
     whose class lives in a domain or lint rule module.
@@ -267,14 +268,14 @@ def _child_main(
     # every write off that channel, including one from an ``atexit`` callback
     # or from a dictConfig handler on ``ext://sys.stdout``.
     os.dup2(2, 1)
-    message = _child_result(operation, domain, log_kwargs)
+    message = _child_result(operation, domain, pickled_log_kwargs)
     conn.send(message)
     conn.close()
 
 
-def _configure_child_logging(log_kwargs: dict[str, Any]) -> None:
+def _configure_child_logging(pickled_log_kwargs: bytes) -> None:
     try:
-        configure_logging(**log_kwargs)
+        configure_logging(**pickle.loads(pickled_log_kwargs))
     except Exception as exc:
         # ``dictConfig`` raises a ``ValueError`` that names the failing entry and
         # keeps the reason, such as a broken filter module, in its cause.
@@ -289,15 +290,15 @@ def _configure_child_logging(log_kwargs: dict[str, Any]) -> None:
 def _child_result(
     operation: Callable[[str], dict[str, Any]],
     domain: str,
-    log_kwargs: dict[str, Any],
+    pickled_log_kwargs: bytes,
 ) -> tuple[str, str]:
     try:
         # The lookup of the domain can run an installed import finder, so an exit
-        # there is reported like one in the domain's code. A dictConfig can import
-        # a filter or handler class from the project, so the bytecode patch comes
-        # before the logging setup.
+        # there is reported like one in the domain's code. Unpickling the logging
+        # arguments, or applying a dictConfig, can import a project module, so the
+        # bytecode patch comes before the logging setup.
         _import_sources_without_bytecode_cache(domain)
-        _configure_child_logging(log_kwargs)
+        _configure_child_logging(pickled_log_kwargs)
         result = operation(domain)
     except McpToolError as exc:
         return ("error", str(exc))
@@ -327,10 +328,15 @@ def _in_fresh_process(
     own ``configure_logging`` call.
     """
     path = _resolve_path(domain, "domain")
+    # ``spawn`` unpickles the process arguments before ``_child_main`` runs. A
+    # callable in ``log_kwargs`` would import its module there, while stdout still
+    # carries the MCP messages. As bytes, the arguments stay pickled until
+    # ``_child_main`` has redirected stdout.
+    pickled_log_kwargs = pickle.dumps(log_kwargs)
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
     process = context.Process(
-        target=_child_main, args=(sender, operation, path, log_kwargs)
+        target=_child_main, args=(sender, operation, path, pickled_log_kwargs)
     )
     process.start()
     # The parent closes its copy of the sending end, so ``recv`` raises

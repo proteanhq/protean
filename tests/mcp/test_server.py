@@ -1,8 +1,10 @@
 import asyncio
+import importlib.util
 import json
 import os
 import py_compile
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -160,6 +162,20 @@ class TestReadToolsApplyTheServerLogging:
         config["handlers"]["console"]["filters"] = ["project"]
         return {"dict_config": config}
 
+    @pytest.fixture
+    def factory_config(self, filter_module, monkeypatch):
+        # The dictConfig holds the filter class itself, as a program that calls
+        # ``build_server`` can pass it.
+        shutil.copyfile(DOMAINS / "logging_filter.py", filter_module)
+        spec = importlib.util.spec_from_file_location(filter_module.stem, filter_module)
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, spec.name, module)
+        spec.loader.exec_module(module)
+
+        settings = self._filter_config()
+        settings["dict_config"]["filters"]["project"]["()"] = module.Tag
+        return settings
+
     def _stderr_lines(self, capfd, domain_path, settings, tool="check", **arguments):
         server = build_server(settings)
         capfd.readouterr()
@@ -253,6 +269,26 @@ class TestReadToolsApplyTheServerLogging:
 
         self._line_with(lines, "FILTER_IMPORT_2859")
         assert "TAG_A" in self._line_with(lines, STDLIB_WARNING)
+
+    def test_the_module_of_a_callable_setting_stays_off_stdout(
+        self, domain_path, factory_config, capfd
+    ):
+        # ``_stderr_lines`` asserts that stdout is empty.
+        lines = self._stderr_lines(capfd, domain_path, factory_config)
+
+        self._line_with(lines, "FILTER_IMPORT_2859")
+        assert "TAG_A" in self._line_with(lines, STDLIB_WARNING)
+
+    def test_a_callable_setting_whose_module_breaks_is_a_tool_error(
+        self, domain_path, filter_module, factory_config
+    ):
+        server = build_server(factory_config)
+        filter_module.write_text("this is not python(\n", encoding="utf-8")
+
+        with pytest.raises(
+            ToolError, match=r"Error configuring logging: .*was never closed"
+        ):
+            asyncio.run(server.call_tool("check", {"domain": domain_path}))
 
     def test_a_same_size_edit_to_a_filter_module_is_seen(
         self, domain_path, filter_module, capfd
