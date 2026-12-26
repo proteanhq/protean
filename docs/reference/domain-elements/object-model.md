@@ -194,7 +194,9 @@ runs. The field checks run, with these exceptions:
   [36-character limit](../migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
   on an identifier with no `max_length` does not apply.
 - **Time field that no event has set:** Rebuild mode accepts a stored `None` in a
-  `timestamp()` field of an event-sourced aggregate or its entity.
+  `timestamp()` field of an event-sourced aggregate or its entity. It also accepts
+  one in the copy of that field in a fact event or in a value object class made by
+  `value_object_from_entity()`.
 
 The object differs from its source, or the build raises, in these cases:
 
@@ -229,7 +231,7 @@ The kind of field decides what an absent key does:
 | --- | --- |
 | Identifier | `ValidationError` keyed by the field |
 | Time field, declared with `timestamp()` | `ValidationError` keyed by the field |
-| Time field of an event-sourced aggregate or its entity, and its copy in a fact event | The field stays unset, because an event sets it. A stored `None` also leaves it unset |
+| Time field of an event-sourced aggregate or its entity, and its copy in a fact event or in a value object class made by `value_object_from_entity()` | The field stays unset, because an event sets it. A stored `None` also leaves it unset |
 | Field declared with `auto()` | `ValidationError` keyed by the field |
 | Field declared with `Auto()` and no default | `None` |
 | Field with a default or a `default_factory` | The default |

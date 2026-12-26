@@ -312,6 +312,16 @@ class TestSubclassOfACopiedClass:
         assert (built.opened_at, built.noted_at) == (None, T1)
         assert _messages(ExtendedFact, data) == {"noted_at": ["is required"]}
 
+    @pytest.mark.parametrize("stored", [{}, {"opened_at": None}])
+    def test_a_value_object_copy_of_an_event_sourced_time_field_stays_unset(
+        self, stored
+    ):
+        copy_class = value_object_from_entity(Ledger)
+
+        built = copy_class.from_dict({"id": "l-1", "name": "L", **stored}, rebuild=True)
+
+        assert (built.id, built.opened_at) == ("l-1", None)
+
 
 class TestDefaultOfAnAutoField:
     def test_a_plain_default_over_an_inherited_auto_field_is_taken(self):
