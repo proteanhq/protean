@@ -926,6 +926,8 @@ class TestAssociations:
             ("uuid.UUID", True),
             ("list[str]", False),
             ("dict", False),
+            ("Set", False),
+            ("tuple", False),
             ("str | int", False),
             ("Customer", False),
             ("ClassVar", False),

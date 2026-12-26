@@ -190,8 +190,14 @@ class-body name rebinds, or the pass adds the needed import. A deleted
 declaration goes with the comment at the end of its line. Other comments and line
 endings outside a rewritten statement stay as they were.
 
-`OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. The pass leaves the call
-unchanged and explains the manual fix in these cases:
+`OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. A
+child's line that the command [deletes](#the-link-of-a-child) needs no new form. Of
+the rules below, it follows only those on several calls in one statement, on a
+conditional import, and on unpacked or too many positional arguments. The rules in
+[Associations and references left unchanged](#associations-and-references-left-unchanged)
+add others.
+
+The pass leaves the call unchanged and explains the manual fix in these cases:
 
 - The call sits outside a class field statement. A `ValueObject`, `HasMany`,
   `HasOne` or `Reference` there needs an annotation on each class that declares
@@ -211,8 +217,8 @@ unchanged and explains the manual fix in these cases:
   [needs both or neither](../migration/v0-19.md#a-decimal-field-declares-precision-and-scale-together).
   Add the missing one, then run the command again.
 - The `required` value is not one of the constants `True`, `False` and `None`.
-  This rule does not cover `HasMany`, `HasOne` or a deleted child `Reference`,
-  because the pass ignores their `required` value.
+  This rule does not cover `HasMany` or `HasOne`, because the pass ignores their
+  `required` value.
 - A `List` call declares `Status` as its item type. The call needs a shared
   field type.
 - Another item type has options or has no supported annotation. An
@@ -487,7 +493,8 @@ child field that has the link's name and holds one plain value. Such a field is 
 old scalar, `Auto` or `Identifier` call, or an annotation of one type, such as
 `str | None`. When another field has that name, the command leaves the parent's
 field. Examples are a `Status`, `List` or `Dict` call, a `ClassVar`, and an
-annotation that names a container or a class of the project.
+annotation that names a built-in container, such as `list` or `set`, or a class of
+the project.
 
 Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix says to delete the
 line. The fix also names each option that the line set, such as `unique` or

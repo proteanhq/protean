@@ -71,8 +71,8 @@ _WRITTEN_NAMES = {
 }
 
 
-# Annotations that name no type of one plain value.
-_NO_PLAIN_TYPES = {"ClassVar", "Dict", "List", "dict", "list"}
+# Annotations that name no type of one plain value, in lower case.
+_NO_PLAIN_TYPES = {"classvar", "dict", "frozenset", "list", "set", "tuple"}
 
 
 @dataclass(eq=False)
@@ -814,7 +814,9 @@ def _plain_annotation(annotation: ast.expr) -> ast.expr | None:
         inner = _wrapped_type(annotation)
     else:
         parts = dotted(annotation)
-        return annotation if parts and parts[-1] not in _NO_PLAIN_TYPES else None
+        return (
+            annotation if parts and parts[-1].lower() not in _NO_PLAIN_TYPES else None
+        )
     return _plain_annotation(inner) if inner is not None else None
 
 
