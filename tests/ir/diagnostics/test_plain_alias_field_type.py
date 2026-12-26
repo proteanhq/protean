@@ -1,19 +1,24 @@
 """Test the PLAIN_ALIAS_FIELD_TYPE rule of ``protean check``.
 
-The rule reads source, so the elements come from the package in
-:mod:`tests.ir.support.plain_alias_domain` or from a package that a test writes.
+The rule reads source, so the elements come from files: the packages
+:mod:`tests.ir.support.plain_alias_domain` and ``tests/ir/support/plain_alias_shop``,
+or a package that a test writes.
 """
 
 import importlib
 import json
 import sys
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from pathlib import Path
 from textwrap import dedent
 from typing import Annotated, Any, Literal, NewType
+from uuid import UUID
 
 import pytest
 
 from protean import Domain
+from protean.ir.analysis import plain_aliases
 from protean.ir.analysis.plain_aliases import _is_plain
 from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import DiagnosticCode
@@ -82,7 +87,7 @@ def shop(tmp_path, monkeypatch):
         return _build(*classes, root_path=str(root))
 
     yield build
-    for name in [n for n in sys.modules if n.split(".")[0] == "alias_shop"]:
+    for name in [n for n in sys.modules if n.startswith("alias_shop")]:
         del sys.modules[name]
 
 
@@ -186,11 +191,172 @@ class TestReportedFields:
             "Field `document` of `TwoAliasOrder` uses the plain alias `Payload` "
             f"from `{TYPES}`, and the plain alias `Items` from `{TYPES}`, so the "
             "IR records no name for its type. Declare "
-            "`type Payload = dict[str, Any]` and `type Items = list[Any]`."
+            "`type Document = dict[str, Any] | list[Any]`, and write the field in "
+            "`TwoAliasOrder` as `document: Document`."
         )
         assert finding["suggestion"] == (
-            "type Payload = dict[str, Any]\ntype Items = list[Any]"
+            "type Document = dict[str, Any] | list[Any]\ndocument: Document"
         )
+
+    def test_each_field_of_an_element_gets_its_own_finding(self, shop):
+        ir = shop(
+            {
+                "orders.py": """
+                    from protean import Aggregate
+
+                    CustomerId = str
+
+                    class Order(Aggregate):
+                        buyer_id: CustomerId | None
+                        guest_ids: list[CustomerId]
+                """
+            },
+            "orders:Order",
+        )
+
+        assert _fields(ir) == [("Order", "buyer_id"), ("Order", "guest_ids")]
+        assert [d["suggestion"] for d in _found(ir)] == ["type CustomerId = str"] * 2
+
+    @pytest.mark.parametrize(
+        "simple",
+        [
+            str,
+            int,
+            float,
+            bool,
+            Decimal,
+            date,
+            datetime,
+            time,
+            timedelta,
+            bytes,
+            UUID,
+        ],
+    )
+    def test_an_alias_of_each_simple_type_is_reported(self, shop, simple):
+        imports = (
+            ""
+            if simple.__module__ == "builtins"
+            else f"from {simple.__module__} import {simple.__name__}\n    "
+        )
+        ir = shop(
+            {"orders.py": _order(f"{imports}CustomerId = {simple.__name__}")},
+            "orders:Order",
+        )
+
+        assert [d["suggestion"] for d in _found(ir)] == [
+            f"type CustomerId = {simple.__name__}"
+        ]
+
+    def test_an_alias_under_a_symlinked_folder_is_reported(self, shop, tmp_path):
+        """The domain's root path goes through a link, and the modules' own paths do not."""
+        shop({"orders.py": _order("CustomerId = str")}, "orders:Order")
+        link = tmp_path / "link"
+        link.symlink_to(tmp_path, target_is_directory=True)
+        orders = importlib.import_module("alias_shop.orders")
+
+        ir = _build(orders.Order, root_path=str(link / "alias_shop"))
+
+        assert _fields(ir) == [("Order", "customer_id")]
+
+    @pytest.mark.parametrize(
+        ("imports", "annotation"),
+        [
+            (
+                "from typing import Dict as D\n    CustomerId = str",
+                "D[str, CustomerId]",
+            ),
+            (
+                "from typing import Dict\n    D = Dict\n    CustomerId = str",
+                "D[str, CustomerId]",
+            ),
+            (
+                "from typing import TypeAlias as TA\n    CustomerId: TA = str",
+                "CustomerId",
+            ),
+            (
+                "if False: from typing import TypeAlias\n    CustomerId: TypeAlias = str",
+                "CustomerId",
+            ),
+        ],
+    )
+    def test_a_typing_name_is_read_by_the_object_it_holds(
+        self, shop, imports, annotation
+    ):
+        source = "\n    from __future__ import annotations" + _order(
+            imports, annotation
+        )
+
+        assert _fields(shop({"orders.py": source}, "orders:Order")) == [
+            ("Order", "customer_id")
+        ]
+
+    def test_two_names_for_one_alias_are_one_alias(self, shop):
+        ir = shop(
+            {
+                "names.py": "CustomerId = str\n",
+                "orders.py": """
+                    from protean import Aggregate
+                    from protean.fields import String
+                    from alias_shop.names import CustomerId, CustomerId as BuyerId
+
+                    class Order(Aggregate):
+                        customer_id: CustomerId | BuyerId = String()
+                """,
+            },
+            "orders:Order",
+        )
+
+        (finding,) = _found(ir)
+        assert finding["message"] == _message(
+            "Order",
+            "customer_id",
+            "CustomerId",
+            "alias_shop.names",
+            "type CustomerId = str",
+        )
+        assert finding["suggestion"] == "type CustomerId = str"
+
+    def test_the_suggested_name_differs_from_a_type_inside_it(self, shop):
+        ir = shop(
+            {
+                "names.py": "from decimal import Decimal\nPrice = Decimal\n",
+                "orders.py": """
+                    from protean import Aggregate
+                    from alias_shop.names import Price
+
+                    class Order(Aggregate):
+                        decimal: list[Price | None]
+                """,
+            },
+            "orders:Order",
+        )
+
+        assert [d["suggestion"] for d in _found(ir)] == [
+            "type DecimalType = list[Decimal | None]\ndecimal: DecimalType"
+        ]
+
+    @pytest.mark.parametrize("value", ["String()", '"unknown"'])
+    def test_an_annotation_and_a_later_value_in_one_class_body(self, shop, value):
+        """Python joins ``x: T`` and a later ``x = v`` into one declaration."""
+        ir = shop(
+            {
+                "orders.py": f"""
+                    from protean import Aggregate
+                    from protean.fields import String
+
+                    CustomerId = str
+
+                    class Order(Aggregate):
+                        customer_id: CustomerId
+                        customer_id = {value}
+                """
+            },
+            "orders:Order",
+        )
+
+        assert _fields(ir) == [("Order", "customer_id")]
+        assert _found(ir)[0]["suggestion"] == "type CustomerId = str"
 
     def test_the_reported_domain_still_stores_the_aggregate(self):
         domain = Domain(name="PlainAliasRuns", root_path=ROOT)
@@ -243,6 +409,136 @@ class TestReportedFields:
 
         assert _fields(ir) == [("Order", "customer_id")]
         assert "from `alias_shop.names`" in _found(ir)[0]["message"]
+
+
+_TYPED_ORDER = """
+    from typing import Any, Optional, Union
+    from protean import Aggregate
+    from protean.fields import field
+
+    {statements}
+
+    class Base{base}:
+        {declaration}
+
+    class Order({bases}):
+        note: str
+"""
+
+_ALIASES = ("CustomerId = str", "Payload = dict[str, Any]", "Items = list[Any]")
+
+
+class TestTheSuggestedFix:
+    """Each test writes the suggested lines into the source and builds the result."""
+
+    def _fix_of(self, shop, declaration: str, *, mixin: bool = False) -> str:
+        """Return the suggestion, after a build that follows it records the type's name."""
+        shape = (
+            {"base": "", "bases": "Base, Aggregate"}
+            if mixin
+            else {"base": "(Aggregate)", "bases": "Base"}
+        )
+
+        def build(module: str, statements: list[str], written: str) -> dict:
+            source = _TYPED_ORDER.format(
+                statements="\n    ".join(statements), declaration=written, **shape
+            )
+            return shop({f"{module}.py": source}, f"{module}:Order")
+
+        (finding,) = _found(build("orders", list(_ALIASES), declaration))
+        lines = finding["suggestion"].split("\n")
+        statements = [line for line in lines if line.startswith("type ")]
+        fields = lines[len(statements) :]
+        assert finding["message"].endswith(
+            f", and write the field in `Base` as `{fields[0]}`."
+            if fields
+            else f" Declare `{statements[0]}`."
+        )
+
+        ir = build("fixed", statements, fields[0] if fields else declaration)
+        assert _found(ir) == []
+        assert [entry["name"] for entry in ir["shared_types"].values()] == [
+            statement.split()[1] for statement in statements
+        ]
+        return finding["suggestion"]
+
+    @pytest.mark.parametrize(
+        "declaration",
+        [
+            "x: CustomerId",
+            "x: CustomerId | None = None",
+            "x: Optional[CustomerId] = None",
+            "x: Optional[list[CustomerId]] = None",
+            "x: Union[CustomerId, None] = None",
+            "x: CustomerId | CustomerId",
+            "x: list[CustomerId] | None = None",
+            "x: dict[str, CustomerId]",
+            'x: "list[CustomerId]"',
+            'x: CustomerId = field(default="u")',
+        ],
+    )
+    def test_the_type_statement_alone(self, shop, declaration):
+        assert self._fix_of(shop, declaration) == "type CustomerId = str"
+
+    @pytest.mark.parametrize(
+        ("declaration", "statement", "field"),
+        [
+            (
+                "customer_ids: list[CustomerId | None]",
+                "type CustomerIds = list[str | None]",
+                "customer_ids: CustomerIds",
+            ),
+            (
+                "ids: list['CustomerId | None'] = field(default_factory=list)",
+                "type Ids = list[str | None]",
+                "ids: Ids = field(default_factory=list)",
+            ),
+            (
+                "document: Payload | Items",
+                "type Document = dict[str, Any] | list[Any]",
+                "document: Document",
+            ),
+            (
+                "document: Payload | list[Any] | None = None",
+                "type Document = dict[str, Any] | list[Any] | None",
+                "document: Document = None",
+            ),
+            (
+                "names: dict[CustomerId, CustomerId]",
+                "type Names = dict[str, str]",
+                "names: Names",
+            ),
+            (
+                "payload: Payload | Items",
+                "type PayloadType = dict[str, Any] | list[Any]",
+                "payload: PayloadType",
+            ),
+        ],
+    )
+    def test_one_statement_for_the_whole_type(
+        self, shop, declaration, statement, field
+    ):
+        """A ``type`` statement is not legal where these fields write the alias."""
+        assert self._fix_of(shop, declaration) == f"{statement}\n{field}"
+
+    @pytest.mark.parametrize(
+        ("declaration", "suggestion"),
+        [
+            ("x: CustomerId", "type CustomerId = str\nx: CustomerId = field()"),
+            (
+                'x: CustomerId = "u"',
+                "type CustomerId = str\nx: CustomerId = field(default='u')",
+            ),
+            ("x: list[CustomerId | None]", "type X = list[str | None]\nx: X = field()"),
+            ("x: CustomerId = field()", "type CustomerId = str"),
+            (
+                "x: list[CustomerId | None] = field()",
+                "type X = list[str | None]\nx: X = field()",
+            ),
+        ],
+    )
+    def test_a_field_of_a_mixin_needs_field(self, shop, declaration, suggestion):
+        assert self._fix_of(shop, declaration, mixin=True) == suggestion
 
 
 class TestInheritedFields:
@@ -322,6 +618,33 @@ class TestInheritedFields:
 
         assert _fields(ir) == [("Order", "customer_id")]
         assert "from `alias_shop.mixins`" in _found(ir)[0]["message"]
+
+    def test_an_annotated_field_beside_an_inherited_field_function(self, shop):
+        """A plain default in the subclass keeps the annotation of the parent."""
+        ir = shop(
+            {
+                "orders.py": """
+                    from protean import Aggregate
+                    from protean.fields import String
+
+                    CustomerId = str
+
+                    class Order(Aggregate):
+                        customer_id: CustomerId = String()
+
+                    class GuestOrder(Order):
+                        customer_id = "guest"
+                        note: str
+                """
+            },
+            "orders:Order",
+            "orders:GuestOrder",
+        )
+
+        assert _fields(ir) == [
+            ("GuestOrder", "customer_id"),
+            ("Order", "customer_id"),
+        ]
 
 
 class TestFieldsThatAreNotReported:
@@ -437,6 +760,7 @@ class TestFieldsThatAreNotReported:
             '"CustomerId is not valid("',
             "build().CustomerId",
             "Dict[CustomerId, int]",
+            '"Missing[CustomerId, int]"',
             "Items[str]",
         ],
     )
@@ -465,7 +789,90 @@ class TestFieldsThatAreNotReported:
 
         assert _fields(ir) == [("Order", "buyer_id")]
 
-    def test_a_domain_with_no_root_path_has_no_finding(self):
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "customer_id: CustomerId\n    customer_id: str",
+            "if True:\n        customer_id: CustomerId",
+            "customer_id: CustomerId.upper = String()",
+        ],
+        ids=["annotated_again", "inside_if", "attribute_of_the_alias"],
+    )
+    def test_a_class_body_the_rule_reports_nothing_for(self, shop, body):
+        source = (
+            "from protean import Aggregate\n"
+            "from protean.fields import String\n"
+            "CustomerId = str\n"
+            "class Order(Aggregate):\n"
+            f"    {body}\n"
+            "    buyer_id: CustomerId\n"
+        )
+
+        ir = shop({"orders.py": source}, "orders:Order")
+
+        assert _fields(ir) == [("Order", "buyer_id")]
+
+    @pytest.mark.parametrize(
+        "second", ["customer: str", 'customer = HasOne("Customer")']
+    )
+    def test_a_class_name_that_the_module_defines_twice(self, shop, second):
+        """The source cannot tell which of the two classes is the live one."""
+        ir = shop(
+            {
+                "orders.py": f"""
+                    from protean import Aggregate, Entity
+                    from protean.fields import HasOne
+
+                    CustomerId = str
+
+                    class Order(Aggregate):
+                        customer: CustomerId
+
+                    class LinkedOrder(Order):
+                        customer: CustomerId
+
+                    class LinkedOrder(Order):
+                        {second}
+
+                    class Customer(Entity, part_of=LinkedOrder):
+                        name: str
+                """
+            },
+            "orders:Order",
+            "orders:LinkedOrder",
+            "orders:Customer",
+        )
+
+        assert _fields(ir) == [("Order", "customer")]
+
+    def test_a_quoted_name_in_a_package_that_is_not_loaded(self, shop):
+        """The rule never imports a package to read an annotation."""
+        ir = shop(
+            {
+                "../alias_shop_vendor/__init__.py": "",
+                "../alias_shop_vendor/lazy/__init__.py": "",
+                "../alias_shop_vendor/lazy/names.py": "CustomerId = str\n",
+                "orders.py": """
+                    import alias_shop_vendor
+                    from protean import Aggregate
+                    from protean.fields import String
+
+                    BuyerId = str
+
+                    class Order(Aggregate):
+                        customer_id: "alias_shop_vendor.lazy.names.CustomerId" = String()
+                        buyer_id: BuyerId
+                """,
+            },
+            "orders:Order",
+        )
+
+        assert _fields(ir) == [("Order", "buyer_id")]
+        assert "alias_shop_vendor.lazy" not in sys.modules
+
+    def test_a_domain_with_no_root_path_has_no_finding(self, monkeypatch):
+        # An empty path must not be read as the current folder.
+        monkeypatch.chdir(ROOT)
         domain = Domain(name="PlainAliasNoRoot", root_path=ROOT)
         domain.register(reported.Order)
         domain.init(traverse=False)
@@ -535,7 +942,7 @@ class TestFieldsThatAreNotReported:
         assert _fields(ir) == [("OpenOrder", "customer_id")]
 
     def test_an_import_cycle_that_never_assigns_the_name_ends(self, shop):
-        """The source of two modules imports the name from each other after the load."""
+        """Each module's last statement for the name imports it from the other module."""
         ir = shop(
             {
                 "first.py": """
@@ -602,6 +1009,43 @@ class TestFailOpen:
         )
 
         ir = _build(generated, reported.Order)
+
+        assert _fields(ir) == [("Order", "customer_id")]
+
+
+class TestReadErrors:
+    def test_a_module_getattr_that_raises_does_not_stop_the_build(self, shop):
+        source = """
+            from protean import Aggregate
+            from protean.fields import String
+
+            CustomerId = str
+            BuyerId = str
+            del BuyerId
+
+            def __getattr__(name):
+                raise RuntimeError(name)
+
+            class Order(Aggregate):
+                buyer_id: "BuyerId" = String()
+                customer_id: CustomerId
+        """
+
+        assert _fields(shop({"orders.py": source}, "orders:Order")) == [
+            ("Order", "customer_id")
+        ]
+
+    @pytest.mark.parametrize("error", [RecursionError, MemoryError])
+    def test_source_too_deep_to_walk_has_no_finding(self, monkeypatch, error):
+        def is_plain(value: Any) -> bool:
+            if value is types.ProductId:
+                raise error
+            return _is_plain(value)
+
+        monkeypatch.setattr(plain_aliases, "_is_plain", is_plain)
+        monkeypatch.setattr(types, "ProductId", int)
+
+        ir = _build(reported.ProductOrder, reported.Order)
 
         assert _fields(ir) == [("Order", "customer_id")]
 

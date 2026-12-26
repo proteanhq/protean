@@ -26,7 +26,8 @@ AddressAlias = Address
 CustomerId = str
 
 
-@domain.aggregate
+# The alias of ``str`` is then the only warning, so it alone sets the exit code.
+@domain.aggregate(suppress_checks=["AGGREGATE_WITHOUT_COMMAND_HANDLER"])
 class Order:
     status: StatusAlias
     channel: ChannelAlias

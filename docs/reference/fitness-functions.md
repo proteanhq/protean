@@ -276,28 +276,80 @@ CustomerId = str
 type CustomerId = str
 ```
 
+The message and the suggestion hold the lines to write. Two kinds of field need a
+new declaration too.
+
+A `type` statement is legal in fewer positions than a plain alias.
+[Shared field types](./fields/defining-fields.md#shared-field-types) lists them.
+For a field declared by annotation alone or with `field()`, any other position
+needs one `type` statement for the field's whole type:
+
+```python
+# Reported
+CustomerId = str
+
+class Order(Aggregate):
+    customer_ids: list[CustomerId | None]
+
+# Fixed
+type CustomerIds = list[str | None]
+
+class Order(Aggregate):
+    customer_ids: CustomerIds
+```
+
+A field of a mixin, which is a plain class that elements inherit from, takes a
+`type` statement only with `field()` or a field function:
+
+```python
+# Reported
+CustomerId = str
+
+class HasCustomer:
+    customer_id: CustomerId
+
+# Fixed
+type CustomerId = str
+
+class HasCustomer:
+    customer_id: CustomerId = field()
+```
+
+The check does not read the key of a `dict`, and a key cannot be a `type`
+statement. When the alias is also a key, as in `dict[CustomerId, int]`, write the
+key as `str`.
+
+A field declared with a field function, such as
+`customer_id: CustomerId = String()`, gets the finding too. After the fix, the IR
+still records no name for that field. To record the name, declare the field with
+`field()` or with the annotation alone.
+
 The check reads the fields of every element that has fields, inherited fields
 included. It reports an alias only when both of these hold:
 
 - A module in the domain's folder assigns the alias, at any depth. A subfolder
   with its own `domain.toml`, `.domain.toml` or `pyproject.toml` belongs to
-  another domain, and the check reports no alias from it.
+  another domain, and the check reports no alias from it. The check also leaves
+  out each folder that `Domain.init()` skips: a hidden folder, `__pycache__`, a
+  symlinked folder, and a folder that holds `pyvenv.cfg`, `alembic.ini` or
+  `script.py.mako`.
 - The alias is built only from simple types, such as `str`, `int` or `Decimal`,
   and from `list`, `set` and `dict`. A collection can hold `Any` or another
   collection, and a union counts too. Examples are `list[dict[str, Any]]` and
   `dict[str, Any] | list[Any]`.
 
-The check reads the names written in the field's annotation and ignores the key of
-a `dict`. It does not read the value of a `type` statement that the annotation
-names. Annotations that it reports include `CustomerId | None`, `list[CustomerId]`,
-`dict[str, CustomerId]` and the union `Payload | Items`. It follows an import that
-is a top-level statement of its module. When `__init__.py` re-exports an alias
-with such an import, the finding names the module that assigns the alias. A field
-that uses several plain aliases gets one finding that names each alias.
+The check reads the names written in the field's annotation. It does not read the
+value of a `type` statement that the annotation names. Annotations that it reports
+include `CustomerId | None`, `list[CustomerId]`, `dict[str, CustomerId]` and the
+union `Payload | Items`. It follows an import that is a top-level statement of its
+module. When `__init__.py` re-exports an alias with such an import, the finding
+names the module that assigns the alias. A field that uses several plain aliases
+gets one finding that names each alias.
 
 The check reports nothing for an alias of an Enum, a value object, an entity or
-a custom class. It also reports nothing for these forms:
+a custom class. The other main forms it skips are:
 
+- an alias of `Any`, `Literal`, `Annotated` or `NewType`,
 - an alias that reaches the module through `from ... import *`,
 - an alias assigned or imported inside another statement, such as `if` or `try`,
 - an alias whose name is also bound in the body of the class that declares the
@@ -309,22 +361,10 @@ a custom class. It also reports nothing for these forms:
 - an alias annotated with anything except `TypeAlias`, such as
   `CustomerId: type[str] = str`,
 - an alias whose value is a quoted string, such as `CustomerId = "str"`,
+- a field annotated inside another statement of the class body, such as `if`,
+- a field of a class that shares its name with another class in the same scope of
+  the module,
 - an alias or an element whose source file cannot be read or parsed.
-
-A `type` statement is legal in fewer positions than a plain alias.
-[Shared field types](./fields/defining-fields.md#shared-field-types) lists them.
-In any other position, a field declared by annotation alone or with `field()`
-raises `IncorrectUsageError` once the alias is a `type` statement. Put the
-field's whole type in one statement there, and annotate the field with its name:
-
-- For `list[CustomerId | None]`, write `type CustomerIds = list[str | None]`.
-- For `Payload | Items`, where the aliases hold `dict[str, Any]` and `list[Any]`,
-  write `type Document = dict[str, Any] | list[Any]`.
-
-A field declared with a field function, such as
-`customer_id: CustomerId = String()`, gets the finding too. After the fix, the IR
-still records no name for that field. To record the name, declare the field with
-`field()` or with the annotation alone.
 
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
 

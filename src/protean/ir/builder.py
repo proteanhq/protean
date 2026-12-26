@@ -4638,22 +4638,30 @@ class IRBuilder:
 
         The rule reports an alias that the domain's own modules assign and whose
         value holds only simple types and collections. It emits one diagnostic
-        for each field and names every such alias in the field's annotation. It
-        skips a field whose source it cannot read.
+        for each field and names every such alias in the field's annotation. The
+        message and the suggestion hold the lines to write. The rule skips a
+        field whose source it cannot read.
         """
         finder = PlainAliasFinder(self._domain, self.source, self.index)
         for element_fqn, cls in self._registered_elements_by_key():
             if not has_fields(cls):
                 continue
             for field_name in element_fields(cls):
-                aliases = finder.aliases_of(cls, field_name)
-                if not aliases:
+                found = finder.aliases_of(cls, field_name)
+                if found is None:
                     continue
                 named = ", and ".join(
                     f"the plain alias `{alias.name}` from `{alias.module}`"
-                    for alias in aliases
+                    for alias in found.aliases
                 )
-                statements = " and ".join(f"`{a.type_statement}`" for a in aliases)
+                lines = list(found.type_statements)
+                fix = "Declare " + " and ".join(f"`{line}`" for line in lines)
+                if found.declaration is not None:
+                    fix += (
+                        f", and write the field in `{found.owner}` as "
+                        f"`{found.declaration}`"
+                    )
+                    lines.append(found.declaration)
                 self._diagnostics.append(
                     build_diagnostic(
                         DiagnosticCode.PLAIN_ALIAS_FIELD_TYPE,
@@ -4661,8 +4669,8 @@ class IRBuilder:
                         field=field_name,
                         message=f"Field `{field_name}` of `{cls.__name__}` uses "
                         f"{named}, so the IR records no name for its type. "
-                        f"Declare {statements}.",
-                        suggestion="\n".join(a.type_statement for a in aliases),
+                        f"{fix}.",
+                        suggestion="\n".join(lines),
                     )
                 )
 
