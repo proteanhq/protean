@@ -2686,6 +2686,13 @@ With snapshot:    load snapshot + replay e50001 → e50002 (2 events)
 <li>Snapshot: <code>fidelis::account:snapshot-{id}</code></li>
 </ul>
 <h2 id="configuring-the-threshold">Configuring the Threshold</h2>
+<p>Chapter 9 moved chapter 8's <code>domain.toml</code> out of the folder. The <code>protean</code>
+commands in this chapter run in a second process and read the events that
+<code>python fidelis.py</code> wrote, so they need the Message DB event store again. Move
+the file back and start chapter 8's containers:</p>
+<div class="highlight"><pre><span></span><code>mv<span class="w"> </span>domain.toml.ch08<span class="w"> </span>domain.toml
+docker<span class="w"> </span>start<span class="w"> </span>fidelis-redis<span class="w"> </span>fidelis-message-db
+</code></pre></div>
 <p>Add <code>snapshot_threshold</code> to your <code>domain.toml</code>. It is a top-level key, so
 put it above the first table:</p>
 <div class="highlight"><pre><span></span><code><span class="n">snapshot_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span>
@@ -2727,11 +2734,13 @@ All<span class="w"> </span>checks<span class="w"> </span>passed!
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--identifier<span class="o">=</span>1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776<span class="w"> </span>--domain<span class="o">=</span>fidelis
 Snapshot<span class="w"> </span>created<span class="w"> </span><span class="k">for</span><span class="w"> </span>Account<span class="w"> </span>with<span class="w"> </span>identifier<span class="w"> </span>1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776.
 </code></pre></div>
-<p>Snapshot every account:</p>
+<p>Snapshot every account. The command counts each account in the event store,
+so if you ran chapter 8's script, the count is above 1:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--domain<span class="o">=</span>fidelis
 Created<span class="w"> </span><span class="m">1</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span>Account.
 </code></pre></div>
-<p>Snapshot every event-sourced aggregate in the domain:</p>
+<p>Snapshot every event-sourced aggregate in the domain. These counts also cover
+each account in the event store:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>fidelis
 <span class="w">  </span>Account:<span class="w"> </span><span class="m">1</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span>
 Created<span class="w"> </span><span class="m">1</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">1</span><span class="w"> </span>aggregate<span class="o">(</span>s<span class="o">)</span>.

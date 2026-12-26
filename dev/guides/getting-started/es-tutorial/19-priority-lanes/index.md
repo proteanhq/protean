@@ -42,21 +42,7 @@ Priority lanes route the messages that a stream subscription reads. The outbox r
 domain.config["command_processing"] = "sync"
 ```
 
-The outbox lives in the default database. The in-memory database loses the outbox when `python fidelis.py` exits. The server then rebuilds the missing rows from the event store with the default priority, and every event lands on the primary stream. Give the outbox a database the server can read. Add this table to `domain.toml`:
-
-```
-[databases.default]
-provider = "sqlite"
-database_uri = "sqlite:///fidelis.db"
-```
-
-Install the SQLite adapter and create the tables:
-
-```
-$ pip install "protean[sqlite]"
-$ protean db setup --domain=fidelis
-Database tables created successfully.
-```
+The outbox lives in the default database. An in-memory database would lose the outbox when `python fidelis.py` exits. The server would then rebuild the missing rows from the event store with the default priority, and every event would land on the primary stream. The outbox needs a database the server can read. Since chapter 8, the `[databases.default]` table in `domain.toml` sets that database to a SQLite file, `fidelis.db`, and chapter 8's `protean db setup` created the outbox table in it.
 
 ## The Priority Enum
 

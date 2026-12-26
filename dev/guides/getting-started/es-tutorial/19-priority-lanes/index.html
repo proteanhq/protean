@@ -2748,20 +2748,13 @@ through the outbox. These lines before <code>domain.init()</code> set that:</p>
 <span class="c1"># Events go through the outbox to the server, which reads them by lane.</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 </code></pre></div>
-<p>The outbox lives in the default database. The in-memory database loses the
-outbox when <code>python fidelis.py</code> exits. The server then rebuilds the missing
-rows from the event store with the default priority, and every event lands on
-the primary stream. Give the outbox a database the server can read. Add this
-table to <code>domain.toml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite"</span>
-<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite:///fidelis.db"</span>
-</code></pre></div>
-<p>Install the SQLite adapter and create the tables:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[sqlite]"</span>
-$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="o">=</span>fidelis
-Database<span class="w"> </span>tables<span class="w"> </span>created<span class="w"> </span>successfully.
-</code></pre></div>
+<p>The outbox lives in the default database. An in-memory database would lose the
+outbox when <code>python fidelis.py</code> exits. The server would then rebuild the missing
+rows from the event store with the default priority, and every event would land
+on the primary stream. The outbox needs a database the server can read. Since
+chapter 8, the <code>[databases.default]</code> table in <code>domain.toml</code> sets that database
+to a SQLite file, <code>fidelis.db</code>, and chapter 8's <code>protean db setup</code> created the
+outbox table in it.</p>
 <h2 id="the-priority-enum">The Priority Enum</h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span><span class="p">,</span> <span class="n">processing_priority</span>

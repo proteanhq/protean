@@ -23,6 +23,13 @@ Snapshots are written to a separate stream in the event store:
 
 ## Configuring the Threshold
 
+Chapter 9 moved chapter 8's `domain.toml` out of the folder. The `protean` commands in this chapter run in a second process and read the events that `python fidelis.py` wrote, so they need the Message DB event store again. Move the file back and start chapter 8's containers:
+
+```
+mv domain.toml.ch08 domain.toml
+docker start fidelis-redis fidelis-message-db
+```
+
 Add `snapshot_threshold` to your `domain.toml`. It is a top-level key, so put it above the first table:
 
 ```
@@ -75,14 +82,14 @@ $ protean snapshot create --aggregate=Account --identifier=1ff2e7bd-dcd5-4c3c-87
 Snapshot created for Account with identifier 1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776.
 ```
 
-Snapshot every account:
+Snapshot every account. The command counts each account in the event store, so if you ran chapter 8's script, the count is above 1:
 
 ```
 $ protean snapshot create --aggregate=Account --domain=fidelis
 Created 1 snapshot(s) for Account.
 ```
 
-Snapshot every event-sourced aggregate in the domain:
+Snapshot every event-sourced aggregate in the domain. These counts also cover each account in the event store:
 
 ```
 $ protean snapshot create --domain=fidelis
