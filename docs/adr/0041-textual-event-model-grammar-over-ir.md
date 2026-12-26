@@ -180,7 +180,7 @@ not by FQN. It is not a schema-valid IR on its own.
 The generator promotes the fragment to a full IR and then to code (#1472). Promotion
 fills the derived keys the author never writes. These include the FQNs and `module`; each
 message's `__type__` and `__version__`; `part_of`; the aggregate's identifier
-(`<slug>_id`, IR kind `auto`, `auto_generated: true`) and its shared identity type
+(`<slug>_id`, IR kind `auto`) and its shared identity type
 `<Name>Id`; the aggregate and projection `options`
 and the aggregate's `stream_category`; the projector's `aggregates`,
 `stream_categories`, and `subscription` (a projector carries no `options`);
@@ -204,8 +204,9 @@ it. Promotion instead wires the generated `create` to set the field from the
 aggregate's id, so promotion validates the relationship. The read side is
 optional, and when the model omits it, the generator derives a default
 projection and projector. The default projection mirrors the event's fields
-(the `<slug>_id` becoming the key, `field(identifier=True)`), and the default projector
-consumes the event, so a write-side-only model still passes `protean verify`.
+(the `<slug>_id` becoming the key, `field(identifier=True)`, with `max_length=36`
+on a `string` domain), and the default projector consumes the event, so a
+write-side-only model still passes `protean verify`.
 The derived-code mechanics (the command handler, the generation-gap seam of
 ADR-0035, `Meta.stream_name`, and the per-field declaration forms the generator
 writes) are the generator's contract, and `protean verify` checks them.

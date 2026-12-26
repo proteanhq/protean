@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn, cast
 
 import typer
@@ -12,7 +11,6 @@ from rich.markup import escape
 
 from protean.cli._helpers import CTX_LOG_CONFIGURED, handle_cli_exceptions, load_domain
 from protean.cli.result import build_envelope, emit_usage_error, route_logs_to_stderr
-from protean.utils import IdentityType
 from protean.utils.outbox import HaltedKey, Outbox, OutboxRepository, reconcile_outbox
 
 if TYPE_CHECKING:
@@ -46,24 +44,8 @@ def _outbox_repo(
         )
 
 
-def _is_well_formed(derived_domain: Domain, row_id: str) -> bool:
-    # A SQL database with UUID or integer identity rejects a malformed id
-    # with a driver error, so check its shape before the lookup.
-    identity_type = derived_domain.config["identity_type"]
-    try:
-        if identity_type == IdentityType.UUID.value:
-            uuid.UUID(row_id)
-        elif identity_type == IdentityType.INTEGER.value:
-            int(row_id)
-    except ValueError:
-        return False
-    return True
-
-
-def _load_row(derived_domain: Domain, repo: OutboxRepository, row_id: str) -> Outbox:
-    row = None
-    if _is_well_formed(derived_domain, row_id):
-        row = cast(Outbox | None, repo.get_or_none(row_id))
+def _load_row(repo: OutboxRepository, row_id: str) -> Outbox:
+    row = cast(Outbox | None, repo.get_or_none(row_id))
     if row is None:
         print(f"No outbox row with id {escape(row_id)}.")
         raise typer.Abort()
@@ -234,7 +216,7 @@ def retry(
     with derived_domain.domain_context():
         _require_outbox(derived_domain)
         repo = _outbox_repo(derived_domain, provider)
-        row = _load_row(derived_domain, repo, row_id)
+        row = _load_row(repo, row_id)
         read_status, read_retry_count = row.status, row.retry_count
         if not row.reset_for_retry():
             _refuse(row_id, row)
@@ -271,7 +253,7 @@ def discard(
     with derived_domain.domain_context():
         _require_outbox(derived_domain)
         repo = _outbox_repo(derived_domain, provider)
-        row = _load_row(derived_domain, repo, row_id)
+        row = _load_row(repo, row_id)
         read_status, read_retry_count = row.status, row.retry_count
         if not row.discard(reason):
             _refuse(row_id, row)
