@@ -3587,7 +3587,8 @@
 unbounded string or <code>bytes</code> field. <code>protean check</code> reports one finding per
 flagged field per index occurrence.</p>
 <p>The rule flags a field whose IR type is <code>String</code> or <code>Bytes</code> and that carries no
-<code>max_length</code>. Each declaration in this list gives such a field:</p>
+<code>max_length</code>. It skips every field of kind <code>auto</code>, such as <code>reference = Auto()</code>.
+Each declaration in this list gives a field that the rule flags:</p>
 <ul>
 <li>a field annotated with an enum that has string values</li>
 <li><code>Text()</code></li>
@@ -3607,8 +3608,7 @@ flagged field per index occurrence.</p>
 key field annotated <code>str</code> with no <code>max_length</code>, such as <code>name: str</code> or
 <code>name: str | None</code>. <code>protean check</code> reports that error and skips the IR rules,
 so this rule never flags such a field. An <code>auto()</code> identifier annotated <code>str</code> on the <code>uuid</code>
-strategy raises nothing. The IR records <code>max_length: 36</code> for it, so this rule
-never flags it either.</p>
+strategy raises nothing. This rule skips it, because its kind is <code>auto</code>.</p>
 <p><code>String()</code> defaults to <code>max_length=255</code>, so the rule never flags it. The rule
 never flags a field of any other type, such as <code>Integer</code>, <code>Date</code>, or a <code>Status</code>
 over an enum with integer values.</p>

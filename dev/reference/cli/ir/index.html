@@ -6346,6 +6346,14 @@ elements each rule covers and the changes an upcaster makes safe. So the verdict
 can read <code>FULL</code> while the command exits 1. A
 changed stored name (<code>stored_name_changed</code>) lowers the verdict only when the
 field is also renamed, so it can leave the verdict <code>FULL</code> too.</p>
+<p>Against an IR older than schema v0.5.0, the verdict compares the Avro type that
+each side's schema holds. On a domain whose <code>identity_type</code> is <code>integer</code>, 0.18
+wrote the <code>id</code> that Protean adds as a <code>string</code>, and 0.19 writes it as a <code>long</code>.
+So an unchanged <code>id</code> gives the verdict <code>NONE</code>, with no breaking or safe change
+in the report. An unchanged <code>dict[str, int]</code> field gives <code>NONE</code> too, because 0.18
+wrote its values as <code>string</code>. An <code>Auto(identifier=True, increment=True)</code> field
+that becomes an <code>int</code> identifier is a breaking <code>field_type_changed</code> with the
+verdict <code>FULL</code>, because both schemas hold a <code>long</code>.</p>
 <p>One rule is <strong>Protean-specific</strong>: an upcaster that covers the version bump
 makes an otherwise-incompatible change <code>BACKWARD</code>, because Protean rewrites old
 payloads to the new shape at read time. A plain schema registry has no
@@ -6355,8 +6363,10 @@ not what a registry alone would conclude.</p>
 <p>The top-level verdict is the domain-wide intersection (the conservative worst
 case). In <code>--format json</code>, the <code>compatibility</code> block also carries
 <code>avro_verdicts</code> (a per-element breakdown, since Avro compatibility is
-per-subject) and the full classified report. The verdict covers the classified
-schema changes; it is informational. The exit code is still governed by
+per-subject), the full classified report, and <code>avro_type_changes</code> (each field
+whose Avro type changed with no <code>field_type_changed</code> in the classified report).
+The verdict covers the classified schema changes and <code>avro_type_changes</code>; it is
+informational. The exit code is still governed by
 <code>[compatibility] strictness</code> and the breaking-change classification.</p>
 <p><code>protean ir diff</code> reads its settings from <code>.protean/config.toml</code>. See
 <a href="../../../guides/compatibility-checking/">Compatibility Checking</a> for

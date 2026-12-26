@@ -7915,8 +7915,8 @@ rules govern field representation:</p>
 </tr>
 <tr>
 <td><code>"auto"</code></td>
-<td><code>Auto</code></td>
-<td>Auto-generated identity</td>
+<td><code>Auto</code>, <code>auto()</code>, or the <code>id</code> that Protean adds</td>
+<td>Generated value. <code>type</code> names the type of that value: <code>String</code>, <code>Integer</code> or <code>UUID</code> (<code>Auto</code> before v0.5.0). A fact event's copy of the field has the kind <code>standard</code> and the same <code>type</code>. A field leaves <code>type</code> out when its <a href="#shared-types">shared type</a> supplies it</td>
 </tr>
 <tr>
 <td><code>"value_object"</code></td>
@@ -8196,12 +8196,17 @@ change to the arguments of either one leaves its entry unchanged.</p>
 <h3 id="type-names">Type Names</h3>
 <p>Data fields use these type names: <code>String</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
 <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Time</code>, <code>Duration</code>, <code>UUID</code>, <code>Bytes</code>, <code>List</code>,
-<code>Set</code> and <code>Dict</code>. An <code>auto</code> field has the type <code>Auto</code>. A <code>Text</code>, <code>Identifier</code>
-or <code>Status</code> field has the type of the value it holds, such as <code>String</code>. An
-<code>Enum</code> field has the type of its values, so an enum with integer values gives
-<code>Integer</code>. <code>Decimal</code> was added in v0.3.0. Earlier versions recorded a <code>Decimal</code>
+<code>Set</code> and <code>Dict</code>. An <code>auto()</code> field has the type of its annotation: <code>int</code> gives
+<code>Integer</code>, <code>str</code> gives <code>String</code> and <code>uuid.UUID</code> gives <code>UUID</code>. The <code>id</code> that
+Protean adds to an aggregate, an entity or a projection has the type of the
+domain's <code>identity_type</code>: <code>Integer</code> for <code>integer</code>, <code>String</code> for <code>string</code> and
+<code>UUID</code> for <code>uuid</code>. The copy of that <code>id</code> in a fact event, or in a value object
+built with <code>value_object_from_entity()</code>, has the same type. An <code>Auto()</code> field has
+the type <code>String</code> on every domain. A <code>Text</code>, <code>Identifier</code> or <code>Status</code> field has the type of the value
+it holds, such as <code>String</code>. An <code>Enum</code> field has the type of its values, so an
+enum with integer values gives <code>Integer</code>. <code>Decimal</code> was added in v0.3.0. Earlier versions recorded a <code>Decimal</code>
 field as <code>String</code>. v0.5.0 added <code>Time</code>, <code>Duration</code>, <code>UUID</code>, <code>Bytes</code> and <code>Set</code>,
-and removed <code>Text</code>, <code>Identifier</code> and <code>Status</code>.
+and removed <code>Text</code>, <code>Identifier</code>, <code>Status</code> and <code>Auto</code>.
 Association fields omit <code>type</code>, the <code>target</code> FQN provides type information.</p>
 <hr />
 <h2 id="handler-wiring">Handler Wiring</h2>
@@ -8560,7 +8565,6 @@ its name. The section was added in v0.5.0.</p>
   collection with no default, when neither the field nor its shared type declares
   a <code>min_length</code>. A string accepts <code>None</code> when the field's annotation or the
   shared type holds <code>| None</code>. An Enum field gets no <code>min_length</code></li>
-<li>A field of kind <code>auto</code> keeps <code>"type": "Auto"</code></li>
 <li>A plain assignment (<code>CustomerId = str</code>) gives the type no name, so a field
   annotated with it records no <code>shared_type</code></li>
 <li>A field declared with a field function, such as <code>String()</code>, records no
@@ -8579,13 +8583,9 @@ its name. The section was added in v0.5.0.</p>
 <p>A consumer that needs a field's type or options reads the field together with
 its shared type. <code>resolve_shared_types()</code> in <code>protean.ir.shared_types</code> returns a
 copy of an IR in which each field also carries the keys of its shared type, with
-two exceptions:</p>
-<ul>
-<li>A field of kind <code>auto</code> keeps <code>"type": "Auto"</code>.</li>
-<li>Only a value object field, or a collection of value objects, gets <code>target</code>. A
-  process manager field that holds a value object through a shared type keeps its
-  own <code>type</code> and gets no <code>target</code>.</li>
-</ul>
+one exception. Only a value object field, or a collection of value objects, gets
+<code>target</code>. A process manager field that holds a value object through a shared type
+keeps its own <code>type</code> and gets no <code>target</code>.</p>
 <p>The function combines the keys in this order:</p>
 <ol>
 <li>It starts from the innermost shared type and adds each outer one, then the

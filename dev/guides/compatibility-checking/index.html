@@ -5457,9 +5457,14 @@ reads those events.</p>
 cannot report a changed column against it. The command compares no validators
 against it either. On an aggregate, an entity, a value object or an event, a
 length, bound, <code>pattern</code>, <code>choices</code> or <code>unique</code> that the old baseline does not
-record counts as a stricter check. An example is the <code>max_length</code> of 36 on a
-generated identifier. Regenerate the baseline before you rename a field or change
-a field check. The reference lists
+record counts as a stricter check. An example is the <code>max_length</code> of 36 on an
+<code>Identifier(identifier=True)</code> field. The exception is the <code>max_length</code> of 36 on
+an <code>Auto</code> identifier or on the <code>id</code> that Protean adds. It does not count when the
+old baseline's domain has the <code>identity_type</code> <code>string</code> and the
+<code>identity_strategy</code> <code>uuid</code>, and the baseline records no <code>increment</code> and no
+<code>default</code> on the field.
+Regenerate the baseline before you rename a field or change a field check. The
+reference lists
 <a href="../../reference/compatibility/#comparing-with-an-older-ir">what the command compares with an older IR</a>.</p>
 <p>For the full CLI reference, see <a href="../../reference/cli/ir/"><code>protean ir</code></a>.</p>
 <hr />

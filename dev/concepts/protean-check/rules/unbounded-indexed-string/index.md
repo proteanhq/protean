@@ -10,7 +10,7 @@
 
 An aggregate field that is **both** included in a declared index **and** an unbounded string or `bytes` field. `protean check` reports one finding per flagged field per index occurrence.
 
-The rule flags a field whose IR type is `String` or `Bytes` and that carries no `max_length`. Each declaration in this list gives such a field:
+The rule flags a field whose IR type is `String` or `Bytes` and that carries no `max_length`. It skips every field of kind `auto`, such as `reference = Auto()`. Each declaration in this list gives a field that the rule flags:
 
 - a field annotated with an enum that has string values
 - `Text()`
@@ -22,7 +22,7 @@ The rule flags a field whose IR type is `String` or `Bytes` and that carries no 
 - `field(converter=..., serializer=...)` when the serializer returns `bytes`
 - `Custom(bytes)`, with or without a `max_length`, because the IR records it as `Bytes` with no `max_length`
 
-On a concrete element, `Domain.init()` raises `IncorrectUsageError` for an index key field annotated `str` with no `max_length`, such as `name: str` or `name: str | None`. `protean check` reports that error and skips the IR rules, so this rule never flags such a field. An `auto()` identifier annotated `str` on the `uuid` strategy raises nothing. The IR records `max_length: 36` for it, so this rule never flags it either.
+On a concrete element, `Domain.init()` raises `IncorrectUsageError` for an index key field annotated `str` with no `max_length`, such as `name: str` or `name: str | None`. `protean check` reports that error and skips the IR rules, so this rule never flags such a field. An `auto()` identifier annotated `str` on the `uuid` strategy raises nothing. This rule skips it, because its kind is `auto`.
 
 `String()` defaults to `max_length=255`, so the rule never flags it. The rule never flags a field of any other type, such as `Integer`, `Date`, or a `Status` over an enum with integer values.
 

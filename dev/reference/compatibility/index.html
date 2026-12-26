@@ -6510,10 +6510,9 @@ when <code>order_id: str = field(max_length=8)</code> becomes <code>order_id: Or
 <code>OrderId</code> under <code>Shared Types</code>.</p>
 <p>A change inside a shared type is classified on each field that takes the changed
 key from it. When <code>OrderId</code> changes from <code>str</code> to <code>int</code>, an <code>order_id: OrderId</code>
-field of kind <code>standard</code> reports a breaking <code>field_type_changed</code>. A field of kind
-<code>auto</code>, such as <code>order_id: OrderId = auto(identifier=True)</code>, keeps the type <code>Auto</code>
-and reports no type change. When the <code>max_length</code> of <code>OrderId</code> changes from 8 to
-6, each <code>order_id: OrderId</code> field of an aggregate, an entity, a value object or an
+field reports a breaking <code>field_type_changed</code>. So does an
+<code>order_id: OrderId = auto(identifier=True)</code> field. When the <code>max_length</code> of
+<code>OrderId</code> changes from 8 to 6, each <code>order_id: OrderId</code> field of an aggregate, an entity, a value object or an
 event reports a breaking <code>field_check_tightened</code>, and the message names the shared
 type. A field that sets its own <code>max_length</code> does not take that option from
 <code>OrderId</code>, so it reports nothing.</p>
@@ -6529,6 +6528,16 @@ applies these rules:</p>
 <li>The types <code>Text</code> and <code>Status</code> compare as <code>String</code>.</li>
 <li>The type <code>Identifier</code> compares as <code>String</code>. On an identifier field, it
   compares as the type that the domain's <code>identity_type</code> gives.</li>
+<li>The type <code>Auto</code> compares as <code>String</code>. On the <code>id</code> that Protean adds, it compares
+  as the type that the domain's <code>identity_type</code> gives.</li>
+<li>An identifier of type <code>Auto</code> with no <code>max_length</code> compares as one with a
+  <code>max_length</code> of 36 when the newer IR records 36. This rule needs an older IR
+  whose domain has the <code>identity_strategy</code> <code>uuid</code> and the <code>identity_type</code>
+  <code>string</code>, and an identifier with no <code>increment</code> option and no default. The older IR does not
+  record an <code>identity_strategy</code> or <code>identity_type</code> that the field sets itself.</li>
+<li>A fact event's copy of the aggregate's identifier never accepts <code>None</code>. When it
+  copies the <code>id</code> that Protean adds, it compares as the type that the domain's
+  <code>identity_type</code> gives.</li>
 <li>A field accepts <code>None</code> in the older IR when it is optional and has no default.
   An identifier, a <code>HasMany</code> field and a <code>Reference</code> field never do. The check
   compares the result with the newer IR.</li>
@@ -6541,16 +6550,23 @@ applies these rules:</p>
   every collection. The check reports no <code>None</code> change for them.</li>
 <li>The check compares no stored names and no table names. A rename with
   <code>renamed_from</code> follows the rule for a command or an event on every element.</li>
-<li>An option that the older IR does not record counts as added, so an unchanged
-  field can report a breaking <code>field_check_tightened</code>. This happens for the
-  <code>max_length</code> of 36 on a generated identifier, the <code>choices</code> of a field
+<li>Any other option that the older IR does not record counts as added, so an
+  unchanged field can report a breaking <code>field_check_tightened</code>. This happens for the
+  <code>max_length</code> of 36 on an identifier of type <code>Identifier</code>, the <code>choices</code> of a field
   annotated with an <code>Enum</code> of <code>str</code> values, and the lengths of a <code>has_many</code> field.
+  It also happens for the <code>max_length</code> of 36 on an <code>Auto</code> identifier that sets its
+  own <code>identity_strategy</code> or <code>identity_type</code>, when the domain's settings differ.
   It also happens for the <code>min_length</code> of 1 on an annotated field such as
   <code>note: str</code> or <code>tags: list[str]</code>, and on a required string of a fact event.
   Since 0.19, such an annotated field
   <a href="../migration/v0-19/#a-str-or-collection-field-refuses-an-empty-value">refuses an empty value</a>,
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.</li>
+<li>An older IR records the <code>id</code> of a value object built with
+  <code>value_object_from_entity()</code> as a <code>String</code> on every domain. In a domain whose
+  <code>identity_type</code> is <code>integer</code> or <code>uuid</code>, the newer IR records the <code>id</code> as an
+  <code>Integer</code> or a <code>UUID</code> when the entity has an <code>id</code> that Protean adds. So the
+  unchanged value object reports a breaking <code>field_type_changed</code>.</li>
 <li>An older IR records a field annotated with an <code>Enum</code> of <code>int</code> values as a
   <code>String</code>, and the newer IR records it as an <code>Integer</code>. So the unchanged field
   reports a breaking <code>field_type_changed</code> and no <code>field_check_tightened</code>.</li>
@@ -6562,8 +6578,11 @@ applies these rules:</p>
 <li>The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.</li>
 </ul>
-<p>When the right IR is older than v0.5.0, the check compares no stored names,
-no table names, no <code>None</code> changes and no validators.</p>
+<p>When only the right IR is older than v0.5.0, the check compares no stored names,
+no table names, no <code>None</code> changes and no validators. It compares each type as
+recorded, so an unchanged field that the older IR records as <code>Auto</code>, <code>Text</code>,
+<code>Status</code> or <code>Identifier</code> reports a breaking <code>field_type_changed</code>. Pass the older
+IR as the left one.</p>
 <h3 id="decimal-precision-and-scale">Decimal precision and scale</h3>
 <p>A <code>Decimal</code> field that stays <code>Decimal</code> is compared on its <code>precision</code> and
 <code>scale</code>. A change from another type to <code>Decimal</code>, or back, is an ordinary

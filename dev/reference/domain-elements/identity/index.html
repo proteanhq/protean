@@ -6079,8 +6079,11 @@ under the <code>uuid</code> strategy.</p>
 </tr>
 </tbody>
 </table>
-<p><code>Domain.init()</code> accepts only the <code>auto()</code> annotations that the table lists for
-each type, and raises <code>ConfigurationError</code> for any other.</p>
+<p>On a concrete element, <code>Domain.init()</code> accepts only the <code>auto()</code> annotations that
+the table lists for the domain's type. On an abstract element, it accepts <code>str</code>,
+<code>int</code> and <code>uuid.UUID</code> under every type. Any other annotation raises
+<code>IncorrectUsageError</code> when Protean creates the class, or <code>ConfigurationError</code>
+from <code>Domain.init()</code>.</p>
 <p>Under the <code>function</code> strategy, the function has to return a value of the
 configured type. Under <code>string</code>, <code>Domain.init()</code> raises <code>ConfigurationError</code> for
 a concrete aggregate, entity or database-backed projection that relies on the

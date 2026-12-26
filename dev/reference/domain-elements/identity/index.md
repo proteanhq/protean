@@ -23,7 +23,7 @@ Every aggregate and entity has one identity field. [Creating Identities Early](h
 | `integer` | `int`       | `int`: `int`                          | `str` of digits              | A number for an `int`, text for a `str` |
 | `uuid`    | `uuid.UUID` | `uuid.UUID`: `uuid.UUID` `str`: `str` | `str`                        | Text                                    |
 
-`Domain.init()` accepts only the `auto()` annotations that the table lists for each type, and raises `ConfigurationError` for any other.
+On a concrete element, `Domain.init()` accepts only the `auto()` annotations that the table lists for the domain's type. On an abstract element, it accepts `str`, `int` and `uuid.UUID` under every type. Any other annotation raises `IncorrectUsageError` when Protean creates the class, or `ConfigurationError` from `Domain.init()`.
 
 Under the `function` strategy, the function has to return a value of the configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for a concrete aggregate, entity or database-backed projection that relies on the added `id`. In every other case, the added `id` treats the returned value as it treats [a passed `id`](#automatic-identity-field), so under `string` or `integer` a value of another type can stay as it is. Pydantic validates the value against the annotation of an `auto()` field, and an `Auto` or `Identifier` field holds it as text.
 
