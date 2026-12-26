@@ -220,8 +220,9 @@ the framework always sets it on write. The constraint fixes a weakness in the
 idempotency index above. A `UNIQUE` index treats NULLs as distinct on
 PostgreSQL and SQLite, so a row with a NULL `target_broker` passes the
 (`message_id`, `target_broker`) uniqueness check and lets the same message be
-published twice. Legacy rows with a NULL `target_broker` are coerced to the
-default broker name on read, so existing data keeps working.
+published twice. From 0.16.2 until 0.19, Protean reads a NULL `target_broker` as
+the default broker name. From 0.19, loading such a row raises `ValidationError`, so
+[fill `target_broker`](https://docs.proteanhq.com/dev/reference/migration/v0-19/#fill-target_broker) before you upgrade to 0.19.
 
 ### Who is affected
 

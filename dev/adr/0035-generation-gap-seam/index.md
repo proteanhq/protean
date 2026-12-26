@@ -34,7 +34,7 @@ The seam composes with the element model because the decorated subclass inherits
 - `"generated"`: the generator owns the file; a re-run may refresh it in place.
 - `"hand_owned"`: the developer owns the file; a re-run must never overwrite it.
 
-`ownership` defaults to `"hand_owned"` because that is the safer mistake. Wrongly preserving a file costs a stale generated file, and wrongly overwriting one costs a developer's lost work. So a file must opt in to being overwritten. In the aggregate slice only `aggregate_base.py` is `"generated"`; every other file (`aggregate.py`, `commands.py`, `events.py`, `command_handlers.py`, and the docstring-only `__init__.py`) is `"hand_owned"`, written once and then left alone.
+`ownership` defaults to `"hand_owned"` because that is the safer mistake. Wrongly preserving a file costs a stale generated file, and wrongly overwriting one costs a developer's lost work. So a file must opt in to being overwritten. In the aggregate slice only `aggregate_base.py` is `"generated"`; every other file, such as `aggregate.py`, `identity.py` and `projection.py`, is `"hand_owned"`, written once and then left alone.
 
 `add` itself still only previews; an applier that honors `ownership` on re-run is a later step. We define the seam now so that the applier can follow it later.
 

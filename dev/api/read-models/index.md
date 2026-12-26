@@ -47,11 +47,11 @@ Example::
 ```
 @domain.projection
 class OrderSummary(BaseProjection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    total_amount = Float()
-    status = String(max_length=20)
-    shipping_address = ValueObject(Address)
+    order_id: OrderId = field(identifier=True, max_length=36)
+    customer_name: str = field(max_length=100)
+    total_amount: float
+    status: str = field(max_length=20)
+    shipping_address: Address
 ```
 
 Source code in `src/protean/core/projection.py`

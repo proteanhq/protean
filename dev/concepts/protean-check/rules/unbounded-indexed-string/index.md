@@ -72,7 +72,7 @@ class Article(Aggregate, indexes=[Index("slug")]):
 
 ## How to fix
 
-- Give the field a bounded length (`String(max_length=N)`) sized to its domain, or
+- Give the field a bounded length (`field(max_length=N)`) sized to its domain, or
 - remove it from the index if it does not need to be indexed.
 
 A `bytes` field takes no `max_length`, so remove it from the index. To keep the index, declare a sized column for the field in a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md), then suppress the rule. Declare `VARBINARY(n)` for a `payload: bytes` field. Declare `VARCHAR(n)` for a `Custom(bytes)` field, which stores base64 text.

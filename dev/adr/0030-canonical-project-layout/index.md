@@ -40,6 +40,7 @@ myproj/                     # project root
 │       ├── domain.toml     # domain config, co-located with domain.py
 │       ├── example/        # one feature slice; generated only when include_example is on
 │       │   ├── __init__.py # side-effect free (docstring only)
+│       │   ├── identity.py # the slice's shared identity type
 │       │   ├── aggregate.py
 │       │   ├── commands.py
 │       │   ├── events.py

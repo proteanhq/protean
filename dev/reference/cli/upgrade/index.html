@@ -7052,9 +7052,10 @@ exit code by themselves.</p>
 <a href="../conventions/#the-result-envelope">result envelope</a>.</p>
 <h2 id="readiness-checks">Readiness checks</h2>
 <p>The readiness checks run under <code>--check</code> with <code>--domain</code>. They add up across
-releases, so the table spans 0.16 and 0.17, and each row names the release of
-its change. The checks write nothing: the command prints schema changes as SQL
-for you to review and run.</p>
+releases, so the table spans 0.16 to 0.19, and each row names the release of
+its change. The checks write nothing. For each <code>OUTBOX_*</code> finding, the command
+prints SQL for you to review and run. <code>TEXT_ID_NEEDS_CONVERSION</code> prints a link to
+the SQL in the migration guide.</p>
 <table>
 <thead>
 <tr>
@@ -7087,7 +7088,7 @@ for you to review and run.</p>
 <td><code>OUTBOX_NEEDS_ALTER</code></td>
 <td>warning</td>
 <td>Schema</td>
-<td>A live <code>outbox</code> table outside SQLite with a bounded column that is not a string, has no length or is longer than its bound; emits the exact backend <code>ALTER</code> to apply the new <code>VARCHAR(N)</code> bounds.</td>
+<td>A live <code>outbox</code> table outside SQLite with a bounded column other than <code>id</code> that is not a string, has no length or is longer than its bound; emits the exact backend <code>ALTER</code> to apply the new <code>VARCHAR(N)</code> bounds.</td>
 </tr>
 <tr>
 <td><code>NESTED_UNIT_OF_WORK</code></td>
@@ -7106,6 +7107,12 @@ for you to review and run.</p>
 <td>warning</td>
 <td>Source</td>
 <td>An HTTP call, broker publish or email send inside a <code>with UnitOfWork()</code> block, which now holds database locks for the length of the call.</td>
+</tr>
+<tr>
+<td><code>TEXT_ID_NEEDS_CONVERSION</code></td>
+<td>warning</td>
+<td>Schema</td>
+<td>A live <code>outbox</code> or <code>processed_message</code> table whose <code>id</code> column cannot hold a 36-character string, which 0.19 writes there. See <a href="../../migration/v0-19/#convert-the-id-columns">the conversion statements</a>.</td>
 </tr>
 <tr>
 <td><code>OUTBOX_TARGET_BROKER_NULLABLE</code></td>

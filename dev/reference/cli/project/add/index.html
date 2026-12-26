@@ -2052,6 +2052,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-identity-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The identity type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-generation-gap-seam" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6186,6 +6197,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-identity-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The identity type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-generation-gap-seam" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6410,8 +6432,12 @@ back what it wrote, and names anything it could not remove.</p>
 <ul>
 <li><code>__init__.py</code>: a docstring only, so the package initializer stays side-effect
   free (see <a href="../../../../adr/0030-canonical-project-layout/">ADR-0030</a>).</li>
+<li><code>identity.py</code>: the aggregate's shared identity type, <code>&lt;Name&gt;Id</code>, which follows
+  the project's <a href="#the-identity-type"><code>identity_type</code></a>. The aggregate, the event,
+  the projection and the command handler import it.</li>
 <li><code>aggregate_base.py</code>: the generated base, <code>class &lt;Name&gt;Base(Aggregate, abstract=True)</code>,
-  carrying the fields and a <code>create</code> factory that raises the created event.</li>
+  carrying the identifier <code>&lt;slug&gt;_id: &lt;Name&gt;Id = auto(identifier=True)</code>, the
+  other fields and a <code>create</code> factory that raises the created event.</li>
 <li><code>aggregate.py</code>: the hand-owned subclass, <code>class &lt;Name&gt;(&lt;Name&gt;Base)</code>, where
   you add invariants and behavior.</li>
 <li><code>commands.py</code>: the <code>Create&lt;Name&gt;</code> command, <code>class Create&lt;Name&gt;(Command, part_of="&lt;Name&gt;")</code>.</li>
@@ -6433,6 +6459,39 @@ The handler and the projector reach the repository through <code>current_domain<
 verify</code> (an event with no consumer would trip the framework's <code>UNHANDLED_EVENT</code>
 check). The slice sits exactly one directory below the domain root, so
 <code>domain.init(traverse=True)</code> discovers and registers it.</p>
+<h3 id="the-identity-type">The identity type</h3>
+<p><code>add</code> reads <code>identity_type</code> and <code>identity_strategy</code> from the project's
+<a href="../../../configuration/">configuration</a>, and applies <code>PROTEAN_ENV</code>. A
+project with no config file takes the defaults, <code>string</code> and <code>uuid</code>. <code>add</code> does
+not import the domain, so it does not see a setting that <code>domain.py</code> makes, such as
+<code>domain.config["identity_type"] = "integer"</code>. Put both settings in the
+configuration file.</p>
+<table>
+<thead>
+<tr>
+<th><code>identity_type</code></th>
+<th><code>identity.py</code></th>
+<th>Projection key</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td><code>type &lt;Name&gt;Id = str</code></td>
+<td><code>field(identifier=True, max_length=36)</code></td>
+</tr>
+<tr>
+<td><code>integer</code></td>
+<td><code>type &lt;Name&gt;Id = int</code></td>
+<td><code>field(identifier=True)</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td><code>type &lt;Name&gt;Id = uuid.UUID</code></td>
+<td><code>field(identifier=True)</code></td>
+</tr>
+</tbody>
+</table>
 <h3 id="the-generation-gap-seam">The generation-gap seam</h3>
 <p>The aggregate is split across two files so a later re-run of <code>add</code> cannot clobber
 your own code (see
@@ -6484,7 +6543,9 @@ and it refuses a file that constructs no <code>Domain</code>.</p>
     does not compile;</li>
 <li>a project the planner could not resolve: no <code>src/</code> directory, no
     <code>src/&lt;package&gt;/domain.py</code>, more than one such file, a <code>domain.py</code> that does
-    not parse, or a <code>domain.py</code> that constructs no <code>Domain</code>.</li>
+    not parse, or a <code>domain.py</code> that constructs no <code>Domain</code>;</li>
+<li>an identity configuration the generator cannot use, as
+    <a href="#what-the-slice-generator-refuses">the refusals below</a> list.</li>
 </ul>
 <h2 id="apply-is-create-only-and-all-or-nothing">Apply is create-only and all-or-nothing</h2>
 <p><code>add</code> only creates files; it never edits an existing one. Before writing, it
@@ -6519,7 +6580,8 @@ each refusal as a usage error (exit <code>2</code>). It refuses:</p>
   aggregate named <code>CommandHandler</code> is refused this way.</li>
 <li>A slug of <code>repo</code> or <code>current_domain</code>, which the generated handler and
   projector use as names.</li>
-<li>A field name the framework or the generated code already uses.</li>
+<li>A field name the framework or the generated code already uses. A field with a
+  <code>max_length</code> cannot take a name its own class body reads, such as <code>field</code>.</li>
 </ul>
 <p><strong>Fields it cannot render.</strong></p>
 <ul>
@@ -6532,14 +6594,21 @@ each refusal as a usage error (exit <code>2</code>). It refuses:</p>
 </ul>
 <p><strong>An identity that does not line up.</strong></p>
 <ul>
-<li>An event whose <code>&lt;slug&gt;_id</code> cannot hold the aggregate's id, or that bounds it
-  while the aggregate declares its own <code>id</code>. In that case the id comes from the
-  caller. An id longer than the bound is rejected when the event is raised.</li>
-<li>An aggregate that declares <code>&lt;slug&gt;_id</code>, the field the event takes from the
-  aggregate's id.</li>
-<li>An aggregate that declares <code>id</code> in a shape that cannot reach the event's
-  surfaced reference, which holds a string.</li>
-<li>An integer identity key marked outside a projection.</li>
+<li>An aggregate that declares <code>id</code>. The generator writes the identifier as
+  <code>&lt;slug&gt;_id</code>.</li>
+<li>An aggregate that declares <code>&lt;slug&gt;_id</code>, for the same reason.</li>
+<li>An event whose <code>&lt;slug&gt;_id</code>, or a projection whose key, has a type other than
+  <code>String</code>, on every <code>identity_type</code>. The generator writes the field as
+  <code>&lt;Name&gt;Id</code>.</li>
+<li>An event whose <code>&lt;slug&gt;_id</code>, or a projection whose key, has a <code>max_length</code>
+  below 36 on a <code>string</code> domain. A longer <code>max_length</code> is kept.</li>
+<li>A <code>max_length</code> on either of those fields on an <code>integer</code> or <code>uuid</code> domain.</li>
+<li>An identity key marked outside a projection.</li>
+<li>A project with <code>identity_strategy = "function"</code> and
+  <code>identity_type = "string"</code>. Only you know how long the function's identities
+  are, so write the slice by hand and state the identifier's <code>max_length</code>.</li>
+<li>A project whose configuration does not load, or that sets an unknown
+  <code>identity_type</code> or <code>identity_strategy</code>.</li>
 </ul>
 <p><strong>A write and read side that do not agree.</strong></p>
 <ul>

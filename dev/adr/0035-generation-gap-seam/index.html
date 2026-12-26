@@ -6044,8 +6044,7 @@ convention. Each <code>CreateFileOperation</code> carries an <code>ownership</co
 Wrongly preserving a file costs a stale generated file, and wrongly overwriting
 one costs a developer's lost work. So a file must opt in to being overwritten.
 In the aggregate slice only <code>aggregate_base.py</code> is <code>"generated"</code>; every other
-file (<code>aggregate.py</code>, <code>commands.py</code>, <code>events.py</code>, <code>command_handlers.py</code>, and
-the docstring-only <code>__init__.py</code>) is <code>"hand_owned"</code>, written once and then
+file, such as <code>aggregate.py</code>, <code>identity.py</code> and <code>projection.py</code>, is <code>"hand_owned"</code>, written once and then
 left alone.</p>
 <p><code>add</code> itself still only previews; an applier that honors <code>ownership</code> on re-run is a
 later step. We define the seam now so that the applier can follow it later.</p>

@@ -29,7 +29,8 @@ protean add [OPTIONS] ELEMENT_TYPE NAME
 For `aggregate`, `add` plans one complete vertical slice under `src/<package>/<slug>/`, one concept per module:
 
 - `__init__.py`: a docstring only, so the package initializer stays side-effect free (see [ADR-0030](https://docs.proteanhq.com/dev/adr/0030-canonical-project-layout/index.md)).
-- `aggregate_base.py`: the generated base, `class <Name>Base(Aggregate, abstract=True)`, carrying the fields and a `create` factory that raises the created event.
+- `identity.py`: the aggregate's shared identity type, `<Name>Id`, which follows the project's [`identity_type`](#the-identity-type). The aggregate, the event, the projection and the command handler import it.
+- `aggregate_base.py`: the generated base, `class <Name>Base(Aggregate, abstract=True)`, carrying the identifier `<slug>_id: <Name>Id = auto(identifier=True)`, the other fields and a `create` factory that raises the created event.
 - `aggregate.py`: the hand-owned subclass, `class <Name>(<Name>Base)`, where you add invariants and behavior.
 - `commands.py`: the `Create<Name>` command, `class Create<Name>(Command, part_of="<Name>")`.
 - `events.py`: the `<Name>Created` event, `class <Name>Created(Event, part_of="<Name>")`.
@@ -40,6 +41,16 @@ For `aggregate`, `add` plans one complete vertical slice under `src/<package>/<s
 Each class names its kind through a base class from `protean`, except the hand-owned aggregate, which inherits its kind from `<Name>Base`. A class with options sets them as class keywords. No generated module imports the domain. `domain.init()` registers each class because the class sits in the domain's folder (see [ADR-0051](https://docs.proteanhq.com/dev/adr/0051-declare-an-element-with-a-class-statement/index.md)). The handler and the projector reach the repository through `current_domain`.
 
 The projector consumes the created event, so the applied slice passes `protean verify` (an event with no consumer would trip the framework's `UNHANDLED_EVENT` check). The slice sits exactly one directory below the domain root, so `domain.init(traverse=True)` discovers and registers it.
+
+### The identity type
+
+`add` reads `identity_type` and `identity_strategy` from the project's [configuration](https://docs.proteanhq.com/dev/reference/configuration/index.md), and applies `PROTEAN_ENV`. A project with no config file takes the defaults, `string` and `uuid`. `add` does not import the domain, so it does not see a setting that `domain.py` makes, such as `domain.config["identity_type"] = "integer"`. Put both settings in the configuration file.
+
+| `identity_type` | `identity.py`               | Projection key                          |
+| --------------- | --------------------------- | --------------------------------------- |
+| `string`        | `type <Name>Id = str`       | `field(identifier=True, max_length=36)` |
+| `integer`       | `type <Name>Id = int`       | `field(identifier=True)`                |
+| `uuid`          | `type <Name>Id = uuid.UUID` | `field(identifier=True)`                |
 
 ### The generation-gap seam
 
@@ -81,7 +92,8 @@ protean add aggregate Order --path ./my-project
 - `--dry-run` and `--apply` together (they contradict each other);
 - an unsupported element type (only `aggregate` is supported today);
 - an invalid name. It is invalid if it is not a Python identifier, if it has no words in it (`_`), or if the class name and slug it derives are a Python keyword or not valid Python names. Each of those would produce a slice that does not compile;
-- a project the planner could not resolve: no `src/` directory, no `src/<package>/domain.py`, more than one such file, a `domain.py` that does not parse, or a `domain.py` that constructs no `Domain`.
+- a project the planner could not resolve: no `src/` directory, no `src/<package>/domain.py`, more than one such file, a `domain.py` that does not parse, or a `domain.py` that constructs no `Domain`;
+- an identity configuration the generator cannot use, as [the refusals below](#what-the-slice-generator-refuses) list.
 
 ## Apply is create-only and all-or-nothing
 
@@ -99,7 +111,7 @@ The generator refuses a fragment it cannot render correctly, and `add` reports e
 - Two of the slice's classes sharing a name, counting the read side the generator derives.
 - A name that collides with a symbol imported by a module that carries it, or with a local the generated methods read back. A command named `Command` or an aggregate named `CommandHandler` is refused this way.
 - A slug of `repo` or `current_domain`, which the generated handler and projector use as names.
-- A field name the framework or the generated code already uses.
+- A field name the framework or the generated code already uses. A field with a `max_length` cannot take a name its own class body reads, such as `field`.
 
 **Fields it cannot render.**
 
@@ -110,10 +122,14 @@ The generator refuses a fragment it cannot render correctly, and `add` reports e
 
 **An identity that does not line up.**
 
-- An event whose `<slug>_id` cannot hold the aggregate's id, or that bounds it while the aggregate declares its own `id`. In that case the id comes from the caller. An id longer than the bound is rejected when the event is raised.
-- An aggregate that declares `<slug>_id`, the field the event takes from the aggregate's id.
-- An aggregate that declares `id` in a shape that cannot reach the event's surfaced reference, which holds a string.
-- An integer identity key marked outside a projection.
+- An aggregate that declares `id`. The generator writes the identifier as `<slug>_id`.
+- An aggregate that declares `<slug>_id`, for the same reason.
+- An event whose `<slug>_id`, or a projection whose key, has a type other than `String`, on every `identity_type`. The generator writes the field as `<Name>Id`.
+- An event whose `<slug>_id`, or a projection whose key, has a `max_length` below 36 on a `string` domain. A longer `max_length` is kept.
+- A `max_length` on either of those fields on an `integer` or `uuid` domain.
+- An identity key marked outside a projection.
+- A project with `identity_strategy = "function"` and `identity_type = "string"`. Only you know how long the function's identities are, so write the slice by hand and state the identifier's `max_length`.
+- A project whose configuration does not load, or that sets an unknown `identity_type` or `identity_strategy`.
 
 **A write and read side that do not agree.**
 

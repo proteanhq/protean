@@ -7078,9 +7078,9 @@ reference (Vernon's Rule 3). A <code>Reference</code> to another aggregate's roo
 the two into one object graph and invites a single transaction to span both
 clusters.</p>
 <p><strong>Fix.</strong> Hold the other aggregate by its identifier instead of a <code>Reference</code>.
-Replace <code>Reference(&lt;Other&gt;)</code> with an <code>Identifier</code> field (for example
-<code>&lt;other&gt;_id: Identifier()</code>) and load the other aggregate through its own
-repository when needed.</p>
+Replace the <code>Reference</code> with a field of the other aggregate's shared identity
+type (for example <code>&lt;other&gt;_id: &lt;Other&gt;Id</code>) and load the other aggregate through
+its own repository when needed.</p>
 <h3 id="es-aggregate-no-events">ES_AGGREGATE_NO_EVENTS</h3>
 <table>
 <thead>
@@ -8279,7 +8279,7 @@ doubt, keep the external call out of any method that also persists. See
 DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is
 inefficient on PostgreSQL. The SQL Server and MySQL providers raise <code>IncorrectUsageError</code> when
 they hit one, so this rule is the build-time warning for the same mismatch.</p>
-<p><strong>Fix.</strong> Give the field a bounded length (<code>String(max_length=N)</code>) sized to its
+<p><strong>Fix.</strong> Give the field a bounded length (<code>field(max_length=N)</code>) sized to its
 domain, or remove it from the index if it does not need to be indexed. A <code>bytes</code>
 field takes no <code>max_length</code>, so remove it from the index or declare a sized
 column for it in a custom database model.</p>

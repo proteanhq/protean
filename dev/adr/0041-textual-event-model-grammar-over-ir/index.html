@@ -6221,9 +6221,9 @@ projector OrderProjector:
   Python identifier, read verbatim, because the generator writes it as a class
   attribute. <code>&lt;type&gt;</code> is one of the eight primitive types below. Field names are
   unique within a block.</li>
-<li>A <strong>field is required and has no default</strong>, except the projection's identity
-  <code>key</code>, which carries the framework identity default. Optional fields and author
-  defaults are a later addition to the grammar.</li>
+<li>A <strong>field is required and has no default</strong>. The framework requires the
+  projection's identity <code>key</code> because it is the identifier. Optional fields and
+  author defaults are a later addition to the grammar.</li>
 <li>A <strong>constraint list</strong> is comma-separated inside the parentheses. A constraint
   is either <code>max_length=&lt;positive-integer&gt;</code> or the bare flag <code>key</code>.
   <code>max_length</code> is valid only on <code>string</code> and <code>text</code>, and <code>key</code> is valid only on
@@ -6328,8 +6328,8 @@ is no second field representation to keep in sync.</p>
 </tbody>
 </table>
 <p>Every authored field carries <code>required: true</code> in its IR entry. The projection's
-identity <code>key</code> is the one field without <code>required</code>, since it takes the framework
-identity default.</p>
+identity <code>key</code> is the one field without <code>required</code>. It carries <code>identifier: true</code>,
+and the framework requires a projection's identifier.</p>
 <p>The framework applies an implicit <code>min_length=1</code> to required string-based
 fields (ADR-0026) as pydantic <code>MinLen(1)</code> metadata, and <code>IRBuilder</code> reads that
 metadata back like any other constraint. So a required string field with no
@@ -6355,8 +6355,9 @@ representations used to drift. It references participants by their authored name
 not by FQN. It is not a schema-valid IR on its own.</p>
 <p>The generator promotes the fragment to a full IR and then to code (#1472). Promotion
 fills the derived keys the author never writes. These include the FQNs and <code>module</code>; each
-message's <code>__type__</code> and <code>__version__</code>; <code>part_of</code>; the aggregate's injected identity
-(<code>id</code>, IR kind <code>auto</code>, <code>auto_generated: true</code>); the aggregate and projection <code>options</code>
+message's <code>__type__</code> and <code>__version__</code>; <code>part_of</code>; the aggregate's identifier
+(<code>&lt;slug&gt;_id</code>, IR kind <code>auto</code>) and its shared identity type
+<code>&lt;Name&gt;Id</code>; the aggregate and projection <code>options</code>
 and the aggregate's <code>stream_category</code>; the projector's <code>aggregates</code>,
 <code>stream_categories</code>, and <code>subscription</code> (a projector carries no <code>options</code>);
 <code>invariants</code>; the empty element maps every cluster requires; the domain metadata;
@@ -6368,16 +6369,18 @@ vocabulary, so only the IR field model defines a field's shape. To widen the
 grammar to a new IR field kind, a Protean maintainer still updates the type
 table, the parser, the emitter, and the eligibility check together. The gain is
 that no second field representation exists to drift from the IR.</p>
-<p>v1 targets the default identity (<code>identity_type = string</code>, <code>identity_strategy =
-uuid</code>), so the aggregate id is a UUID stored as a string and the surfaced <code>&lt;slug&gt;_id</code>
-reference is an unconstrained <code>string</code> or <code>identifier</code>. The author writes that
+<p>The generator reads the project's <code>identity_type</code> and <code>identity_strategy</code>. The
+aggregate, the event and the projection share the identity type <code>&lt;Name&gt;Id</code>, which
+is <code>str</code>, <code>int</code> or <code>uuid.UUID</code>. The surfaced <code>&lt;slug&gt;_id</code> reference is a <code>string</code> in
+the grammar on every <code>identity_type</code>. The author writes that
 <code>&lt;slug&gt;_id</code> field on the event and projection, and promotion does not inject
 it. Promotion instead wires the generated <code>create</code> to set the field from the
 aggregate's id, so promotion validates the relationship. The read side is
 optional, and when the model omits it, the generator derives a default
 projection and projector. The default projection mirrors the event's fields
-(the <code>&lt;slug&gt;_id</code> becoming the <code>Identifier</code> key), and the default projector
-consumes the event, so a write-side-only model still passes <code>protean verify</code>.
+(the <code>&lt;slug&gt;_id</code> becoming the key, <code>field(identifier=True)</code>, with <code>max_length=36</code>
+on a <code>string</code> domain), and the default projector consumes the event, so a
+write-side-only model still passes <code>protean verify</code>.
 The derived-code mechanics (the command handler, the generation-gap seam of
 ADR-0035, <code>Meta.stream_name</code>, and the per-field declaration forms the generator
 writes) are the generator's contract, and <code>protean verify</code> checks them.</p>
@@ -6541,8 +6544,11 @@ referenced by name; the <code>fields</code> maps are unordered):</p>
 </code></pre></div>
 <p>The field-entry shape is what <code>IRBuilder</code> emits: the <code>String</code> with <code>max_length</code> matches
 <code>customer_name</code> in <code>ir/examples/ordering-ir.json</code>.
-<code>protean add aggregate Order</code> generates the plain-<code>String</code> <code>order_id</code> reference
-on the event and the <code>Identifier</code> <code>key</code> on the projection
+On a domain with <code>identity_type = "string"</code>, <code>protean add aggregate Order</code>
+generates <code>order_id: OrderId</code> on the event and
+<code>order_id: OrderId = field(identifier=True, max_length=36)</code> on the projection,
+where <code>OrderId</code> is the shared identity type. On the other identity types, the
+projection key has no <code>max_length</code>
 (<code>scaffold/add_plan.py</code>, ADR-0030, ADR-0035). A hand-written aggregate in
 <code>ordering-ir.json</code> instead carries its event reference as an <code>Identifier</code>.
 When the generator promotes this fragment, the result is the default slice that
