@@ -10,6 +10,7 @@ from protean.upgrade_uow import scan_domain_source
 from protean.utils.outbox import DEFAULT_TARGET_BROKER, Outbox
 
 if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine, Inspector
     from sqlalchemy.engine.interfaces import ReflectedColumn, ReflectedIndex
 
     from protean.domain import Domain
@@ -315,18 +316,43 @@ def _needs_alter_finding(name: str, dialect: str, alters: list[str]) -> UpgradeF
 _TEXT_ID_TABLES = ("outbox", "processed_message")
 
 
-def _refuses_text_id(dialect: str, column: ReflectedColumn) -> bool:
-    """Return whether an ``id`` column cannot hold a 36-character string."""
-    from sqlalchemy.types import Integer, String  # noqa: PLC0415
+def _refuses_text_id(
+    engine: Engine, inspector: Inspector, table: str, schema: str | None
+) -> bool:
+    """Return whether the ``id`` column of *table* cannot hold a 36-character string."""
+    from sqlalchemy.types import String  # noqa: PLC0415
 
-    col_type = column["type"]
-    if dialect == "sqlite":
-        # SQLite stores text of any length in every column except an
-        # ``INTEGER PRIMARY KEY``.
-        return isinstance(col_type, Integer)
-    if not isinstance(col_type, String):
-        return True
-    return col_type.length is not None and col_type.length < 36
+    if engine.dialect.name == "sqlite":
+        return _id_is_sqlite_rowid(engine, inspector, table, schema)
+    for column in inspector.get_columns(table, schema=schema):
+        if column["name"] == "id":
+            col_type = column["type"]
+            if not isinstance(col_type, String):
+                return True
+            return col_type.length is not None and col_type.length < 36
+    return False
+
+
+def _id_is_sqlite_rowid(
+    engine: Engine, inspector: Inspector, table: str, schema: str | None
+) -> bool:
+    """Return whether ``id`` is an alias of the SQLite rowid, which holds integers only."""
+    from sqlalchemy import text  # noqa: PLC0415
+
+    key = inspector.get_pk_constraint(table, schema=schema)
+    if key["constrained_columns"] != ["id"]:
+        return False
+    # The declared type does not settle it: ``INT PRIMARY KEY`` and
+    # ``INTEGER PRIMARY KEY DESC`` hold text. SQLite builds an index for every
+    # primary key except a rowid alias.
+    with engine.connect() as connection:
+        key_index = connection.execute(
+            text(
+                "SELECT 1 FROM pragma_index_list(:table, :schema) WHERE origin = 'pk'"
+            ),
+            {"table": table, "schema": schema or "main"},
+        ).first()
+    return key_index is None
 
 
 def _check_text_ids(domain: Domain) -> list[UpgradeFinding]:
@@ -347,11 +373,7 @@ def _check_text_ids(domain: Domain) -> list[UpgradeFinding]:
                 table
                 for table in _TEXT_ID_TABLES
                 if inspector.has_table(table, schema=schema)
-                and any(
-                    column["name"] == "id"
-                    and _refuses_text_id(engine.dialect.name, column)
-                    for column in inspector.get_columns(table, schema=schema)
-                )
+                and _refuses_text_id(engine, inspector, table, schema)
             ]
         except Exception as exc:  # noqa: BLE001 - reported as a CHECK_FAILED finding
             findings.append(_text_id_check_failed(name, exc))

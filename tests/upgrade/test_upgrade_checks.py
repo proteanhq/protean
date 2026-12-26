@@ -1,3 +1,7 @@
+import contextlib
+import sqlite3
+from uuid import uuid4
+
 import pytest
 
 from protean.upgrade import (
@@ -131,13 +135,18 @@ class TestOutboxSchemaSqlite:
 
 def _id_findings(domain, id_type: str) -> list[str]:
     """Give both framework tables an ``id`` of *id_type*, and list what is flagged."""
+    return _table_findings(domain, f"(id {id_type} PRIMARY KEY)")
+
+
+def _table_findings(domain, body: str) -> list[str]:
+    """Create both framework tables with *body*, and list what is flagged."""
     from sqlalchemy import text
 
     engine = provider_adapter(domain, "default")._engine
     with engine.begin() as conn:
         for table in ("outbox", "processed_message"):
             conn.execute(text(f"DROP TABLE IF EXISTS {table}"))
-            conn.execute(text(f"CREATE TABLE {table} (id {id_type} PRIMARY KEY)"))
+            conn.execute(text(f"CREATE TABLE {table} {body}"))
     findings = _check_text_ids(domain)
     assert _codes(findings) <= {"TEXT_ID_NEEDS_CONVERSION"}
     with engine.begin() as conn:
@@ -166,6 +175,34 @@ class TestTextIdsSqlite:
     @pytest.mark.parametrize("id_type", ["CHAR(32)", "VARCHAR(255)", "VARCHAR(36)"])
     def test_a_text_id_of_any_length_is_not_flagged(self, sqlite_domain, id_type):
         assert _id_findings(sqlite_domain, id_type) == []
+
+    @pytest.mark.parametrize(
+        ("body", "holds_text"),
+        [
+            ("(id INTEGER PRIMARY KEY)", False),
+            ("(id integer NOT NULL, PRIMARY KEY (id), UNIQUE (id))", False),
+            ("(id INT PRIMARY KEY)", True),
+            ("(id BIGINT PRIMARY KEY)", True),
+            ("(id BIGINT NOT NULL, PRIMARY KEY (id), UNIQUE (id))", True),
+            ("(id INTEGER PRIMARY KEY DESC)", True),
+            ("(id INTEGER PRIMARY KEY) WITHOUT ROWID", True),
+            ("(id INTEGER)", True),
+        ],
+    )
+    def test_only_a_table_that_rejects_a_text_id_is_flagged(
+        self, sqlite_domain, body, holds_text
+    ):
+        with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+            connection.execute(f"CREATE TABLE outbox {body}")
+            insert = "INSERT INTO outbox (id) VALUES (?)"
+            if holds_text:
+                connection.execute(insert, (str(uuid4()),))
+            else:
+                with pytest.raises(sqlite3.IntegrityError, match="datatype mismatch"):
+                    connection.execute(insert, (str(uuid4()),))
+
+        flagged = [] if holds_text else ["outbox", "processed_message"]
+        assert _table_findings(sqlite_domain, body) == flagged
 
     def test_a_database_without_the_tables_has_no_finding(self, sqlite_domain):
         assert _check_text_ids(sqlite_domain) == []
