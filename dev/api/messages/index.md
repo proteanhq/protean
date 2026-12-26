@@ -212,8 +212,6 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         _refuse_positional(type(self))
     if not is_rebuilding():
         refuse_init_false(type(self), kwargs)
-        # A load keeps the stored values, so a value stored before the
-        # field existed leaves the field unset.
         fill_time_roles(type(self), kwargs)
 
     try:
@@ -236,51 +234,68 @@ Field values of the query in serialized form, keyed by field name.
 ### from_dict
 
 ```
-from_dict(data: dict[str, Any]) -> Self
+from_dict(data: dict[str, Any], *, rebuild: bool = False) -> Self
 ```
 
-Build an instance from `data` through the constructor, in create mode.
+Build an instance from `data` through the constructor.
 
-Every field check and default fill runs as in the constructor. Each dict on a value object field, or in a list, set or dict of value objects, is built through its class's `from_dict`. `data` and the dicts inside it stay unchanged.
+Every field check and default fill runs as in the constructor. Each dict on a value object field, or in a list, set or dict of value objects, becomes an object of that value object class. A `from_dict` that the nested class overrides runs in create mode only. `data` and the dicts inside it stay unchanged.
 
-| PARAMETER | DESCRIPTION                                                       |
-| --------- | ----------------------------------------------------------------- |
-| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]` |
+Rebuild mode also takes `init=False` fields. It calls no `auto` generator and fills no time field, so it raises when the identifier, a time field or an `auto()` field is absent. Any other absent field takes its default or the value of its factory, and a required field with neither raises.
+
+| PARAMETER | DESCRIPTION                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------- |
+| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]`                                  |
+| `rebuild` | Whether data holds stored values, as to_dict() returns them. **TYPE:** `bool` **DEFAULT:** `False` |
 
 | RETURNS | DESCRIPTION       |
 | ------- | ----------------- |
 | `Self`  | The new instance. |
 
-| RAISES            | DESCRIPTION                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`       | data is not a dict.                                                                                                                     |
-| `ValidationError` | A key starts with an underscore or names an init=False field, or a value fails a check. One error holds the failures of the whole tree. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False field. Rebuild mode refuses every underscore key and an absent value that it does not generate. One error holds the failures of the whole tree. It leaves out the field checks of the outer class when code of that class, such as a validator, raises anything other than ValidationError on the incomplete values. |
 
 Source code in `src/protean/core/query.py`
 
 ```
 @classmethod
-def from_dict(cls, data: dict[str, Any]) -> Self:
-    """Build an instance from ``data`` through the constructor, in create mode.
+def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
+    """Build an instance from ``data`` through the constructor.
 
     Every field check and default fill runs as in the constructor. Each
     dict on a value object field, or in a list, set or dict of value
-    objects, is built through its class's ``from_dict``. ``data`` and the
-    dicts inside it stay unchanged.
+    objects, becomes an object of that value object class. A ``from_dict``
+    that the nested class overrides runs in create mode only. ``data`` and
+    the dicts inside it stay unchanged.
+
+    Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
+    generator and fills no time field, so it raises when the identifier, a
+    time field or an ``auto()`` field is absent. Any other absent field takes
+    its default or the value of its factory, and a required field with
+    neither raises.
 
     Args:
         data: The field values, keyed by field name.
+        rebuild: Whether ``data`` holds stored values, as ``to_dict()``
+            returns them.
 
     Returns:
         The new instance.
 
     Raises:
         TypeError: ``data`` is not a dict.
-        ValidationError: A key starts with an underscore or names an
-            ``init=False`` field, or a value fails a check. One error holds
-            the failures of the whole tree.
+        ValidationError: A value fails a check. Create mode also refuses a
+            key that starts with an underscore or names an ``init=False``
+            field. Rebuild mode refuses every underscore key
+            and an absent value that it does not generate. One error
+            holds the failures of the whole tree. It leaves out the field
+            checks of the outer class when code of that class, such as a
+            validator, raises anything other than ``ValidationError`` on the
+            incomplete values.
     """
-    return build_from_dict(cls, data)
+    return build_from_dict(cls, data, rebuild=rebuild)
 ```
 
 ### to_dict

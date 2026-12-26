@@ -572,7 +572,11 @@ def get(self, key: str) -> "BaseProjection | None":
     """
     projection_cls = self._projection_cls(key)
     value = self._adapter.get(key)
-    return None if value is None else projection_cls._rebuild_from_values(**value)
+    return (
+        None
+        if value is None
+        else build_from_dict(projection_cls, value, rebuild=True)
+    )
 ```
 
 ## count

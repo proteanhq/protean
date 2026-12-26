@@ -2661,6 +2661,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#checks-on-load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checks on load
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#raw-queries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5505,6 +5516,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#checks-on-load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checks on load
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#raw-queries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6428,6 +6450,46 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:
 <span class="w">  </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>c5730eb0-9638-4d9d-8617-c2b3270be859<span class="o">)</span>&gt;,
 <span class="w">  </span>&lt;Person:<span class="w"> </span>Person<span class="w"> </span>object<span class="w"> </span><span class="o">(</span>id:<span class="w"> </span>4683a592-ffd5-4f01-84bc-02401c785922<span class="o">)</span>&gt;<span class="o">]}</span>
 </code></pre></div>
+<h2 id="checks-on-load">Checks on load</h2>
+<p>A load from the database builds each aggregate from its stored values, and runs
+the field checks and the <code>post</code> invariants on it. An event-sourced aggregate is
+replayed from its <a href="../snapshots/">snapshot</a> and events instead.</p>
+<p>When a stored value breaks a field check, the load raises <code>ValidationError</code>
+keyed by the field:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>repository.get<span class="o">(</span><span class="s2">"1"</span><span class="o">)</span>
+ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'String should have at most 50 characters'</span><span class="o">]}</span>
+</code></pre></div>
+<p>A broken <code>post</code> invariant raises <code>ValidationError</code> with the key that the
+invariant uses. <a href="../../../reference/domain-elements/object-model/#rebuild-mode">Rebuild mode</a>
+skips a few field checks, such as the length limit of a UUID identifier.</p>
+<p>Stored data can break a check after you tighten a rule, or after a script writes
+to the database directly. Correct the stored rows with a data migration.</p>
+<p>A database load takes the identifier, times, <code>init=False</code> values and version from
+the stored record. It runs no <code>pre</code> invariant.</p>
+<p>To copy an aggregate, pass its <code>to_dict()</code> to <code>from_dict</code> with <code>rebuild=True</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">data</span> <span class="o">=</span> <span class="n">person</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
+<span class="n">copy</span> <span class="o">=</span> <span class="n">Person</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p><code>to_dict()</code> leaves out the link of a <code>Reference</code> field. The copy holds <code>None</code> in
+an optional <code>Reference</code> to another aggregate, and <code>from_dict</code> raises
+<code>ValidationError</code> for a <code>Reference</code> declared with <code>required=True</code>. Add the link
+to the dict:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">data</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="s2">"customer_id"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">customer_id</span><span class="p">}</span>
+<span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p><code>from_dict</code> treats a field of an event-sourced aggregate that no event has set by
+its kind:</p>
+<ul>
+<li>A <code>timestamp()</code> field stays unset in the copy.</li>
+<li>A list of child entities is empty, and <code>from_dict</code> raises <code>ValidationError</code> when
+  a <a href="../../../reference/fields/association-fields/#options">check of the field</a>
+  refuses an empty list.</li>
+<li>Any other field holds <code>None</code>, and <code>from_dict</code> raises <code>ValidationError</code> when the
+  field does not accept <code>None</code>.</li>
+</ul>
+<p>See <a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a>.</p>
 <h2 id="raw-queries">Raw queries</h2>
 <p>For database-specific queries that cannot be expressed through the QuerySet
 API, use <code>raw()</code>:</p>

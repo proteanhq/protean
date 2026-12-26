@@ -162,7 +162,7 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
         item_dict[field_name] = value_object_from_columns(field_obj, read)
     return cast(
         "BaseEntity | BaseProjection",
-        cls.meta_.part_of._rebuild_from_values(**item_dict),
+        build_from_dict(cls.meta_.part_of, item_dict, rebuild=True),
     )
 ```
 

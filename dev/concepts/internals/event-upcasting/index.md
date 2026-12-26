@@ -360,7 +360,7 @@ Upcasting is **adapter-agnostic**. It operates on the `Message` layer, which is 
 
 ### Snapshots
 
-Snapshot-based aggregate loading (`part_of(**snapshot_data)`) bypasses `Message.to_domain_object()` and constructs the aggregate directly, so upcasting does **not** apply to snapshots. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes).
+The event store builds an aggregate from a snapshot in the [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) of `from_dict`. The build bypasses `Message.to_domain_object()`, so upcasting does **not** apply to snapshots. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes).
 
 ## Testing Approach
 

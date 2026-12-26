@@ -18,19 +18,14 @@ Source code in `src/protean/core/value_object.py`
 def __init__(self, *args: Any, **kwargs: Any) -> None:
     if args:
         _refuse_positional(type(self))
-    # ``replace()`` exempts the retained top-level fields of the one copy it
-    # builds. Embedded value objects built during validation are other
-    # instances and still refuse them.
-    exempt = _replace_exemptions.get(id(self), frozenset())
-    if not is_rebuilding():
-        refuse_init_false(
-            type(self), {k: v for k, v in kwargs.items() if k not in exempt}
-        )
-        # A load keeps the stored values, so a value stored before the
-        # field existed leaves the field unset.
+    if not is_rebuilding_instance(self):
+        refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        super().__init__(**kwargs)
+        # ``replace()`` rebuilds this instance only. A value object built
+        # here from one of its values is new input, also one of this class.
+        with rebuilding(active=is_rebuilding()):
+            super().__init__(**kwargs)
     except PydanticValidationError as e:
         raise validation_error_from_pydantic(e, type(self)) from e
 ```
@@ -90,19 +85,14 @@ Source code in `src/protean/core/value_object.py`
 def __init__(self, *args: Any, **kwargs: Any) -> None:
     if args:
         _refuse_positional(type(self))
-    # ``replace()`` exempts the retained top-level fields of the one copy it
-    # builds. Embedded value objects built during validation are other
-    # instances and still refuse them.
-    exempt = _replace_exemptions.get(id(self), frozenset())
-    if not is_rebuilding():
-        refuse_init_false(
-            type(self), {k: v for k, v in kwargs.items() if k not in exempt}
-        )
-        # A load keeps the stored values, so a value stored before the
-        # field existed leaves the field unset.
+    if not is_rebuilding_instance(self):
+        refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        super().__init__(**kwargs)
+        # ``replace()`` rebuilds this instance only. A value object built
+        # here from one of its values is new input, also one of this class.
+        with rebuilding(active=is_rebuilding()):
+            super().__init__(**kwargs)
     except PydanticValidationError as e:
         raise validation_error_from_pydantic(e, type(self)) from e
 ```

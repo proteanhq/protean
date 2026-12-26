@@ -2795,7 +2795,8 @@ aggregate root. See the entities guide.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">831</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">830</span>
+<span class="normal">831</span>
 <span class="normal">832</span>
 <span class="normal">833</span>
 <span class="normal">834</span>
@@ -2884,8 +2885,7 @@ aggregate root. See the entities guide.</p>
 <span class="normal">917</span>
 <span class="normal">918</span>
 <span class="normal">919</span>
-<span class="normal">920</span>
-<span class="normal">921</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">920</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="k">if</span> <span class="n">args</span><span class="p">:</span>
         <span class="n">_refuse_positional</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
     <span class="n">_refuse_unresolved_part_of</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
@@ -3029,18 +3029,27 @@ aggregate root. See the entities guide.</p>
   </span>
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Self">Self</span></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">rebuild</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Self">Self</span></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Build an instance from <code>data</code> through the constructor, in create mode.</p>
+        <p>Build an instance from <code>data</code> through the constructor.</p>
 <p>Every field check and default fill runs as in the constructor. The
 <code>post</code> invariants of an aggregate or a value object run too. An
 entity's invariants wait until an aggregate holds the entity. Each dict
 on a value object, <code>HasOne</code> or <code>HasMany</code> field, or in a list, set or
-dict of value objects, is built through its class's <code>from_dict</code>.
+dict of value objects, becomes an object of the class the field names. A
+<code>from_dict</code> that the nested class overrides runs in create mode only.
 <code>data</code> and the dicts inside it stay unchanged.</p>
+<p>Rebuild mode also takes <code>init=False</code> fields and the <code>_version</code> of an
+aggregate. It calls no <code>auto</code> generator and fills no time field, so it
+raises when the identifier, a time field or an <code>auto()</code> field is
+absent. It skips the length limit of a generated UUID identifier, and a
+required <code>ValueObject</code> field accepts <code>None</code>. An absent time field of
+an event-sourced aggregate or its entity stays unset, because an event
+sets it. Any other absent field takes its default or the value of its
+factory, and a required field with neither raises.</p>
 
 
 <table>
@@ -3063,6 +3072,27 @@ dict of value objects, is built through its class's <code>from_dict</code>.
                   <span class="doc-param-annotation">
                     <b>TYPE:</b>
                       <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>rebuild</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>Whether <code>data</code> holds stored values, as <code>to_dict()</code>
+returns them.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="bool">bool</span></code>
+                  </span>
+                  <span class="doc-param-default">
+                    <b>DEFAULT:</b>
+                      <code>False</code>
                   </span>
               </p>
             </td>
@@ -3123,15 +3153,20 @@ dict of value objects, is built through its class's <code>from_dict</code>.
             </td>
             <td class="doc-raises-details">
               <div class="doc-md-description">
-                <p>A key starts with an underscore or names an
-<code>init=False</code> field, or a value fails a check. One error holds
-every failed key, field check and nested value object
-invariant of the whole tree. The invariants of an aggregate
-and its entities run only when all of those pass. The
+                <p>A value fails a check. Create mode also refuses a
+key that starts with an underscore or names an <code>init=False</code>
+field. Rebuild mode refuses every underscore key but the
+<code>_version</code> of an aggregate and the link name of a
+<code>Reference</code>, and an absent value that it does not generate. One error holds every failed key, field check and
+nested value object invariant of the whole tree. It leaves out the
+field checks of the outer class when code of that class, such as a
+validator, raises anything other than <code>ValidationError</code> on the
+incomplete values. The invariants
+of an aggregate and its entities run only when all of those pass. The
 <code>min_length</code>, <code>max_length</code> and <code>validators</code> rules of the
 aggregate's child entity fields run with them, and the error
-holds both failures. An omitted required child entity field is
-reported with failed field checks too.</p>
+holds both failures. Create mode reports an omitted required
+child entity field with failed field checks too.</p>
               </div>
             </td>
           </tr>
@@ -3141,7 +3176,8 @@ reported with failed field checks too.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">923</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">922</span>
+<span class="normal">923</span>
 <span class="normal">924</span>
 <span class="normal">925</span>
 <span class="normal">926</span>
@@ -3170,36 +3206,69 @@ reported with failed field checks too.</p>
 <span class="normal">949</span>
 <span class="normal">950</span>
 <span class="normal">951</span>
-<span class="normal">952</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Build an instance from ``data`` through the constructor, in create mode.</span>
+<span class="normal">952</span>
+<span class="normal">953</span>
+<span class="normal">954</span>
+<span class="normal">955</span>
+<span class="normal">956</span>
+<span class="normal">957</span>
+<span class="normal">958</span>
+<span class="normal">959</span>
+<span class="normal">960</span>
+<span class="normal">961</span>
+<span class="normal">962</span>
+<span class="normal">963</span>
+<span class="normal">964</span>
+<span class="normal">965</span>
+<span class="normal">966</span>
+<span class="normal">967</span>
+<span class="normal">968</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">rebuild</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build an instance from ``data`` through the constructor.</span>
 
 <span class="sd">    Every field check and default fill runs as in the constructor. The</span>
 <span class="sd">    ``post`` invariants of an aggregate or a value object run too. An</span>
 <span class="sd">    entity's invariants wait until an aggregate holds the entity. Each dict</span>
 <span class="sd">    on a value object, ``HasOne`` or ``HasMany`` field, or in a list, set or</span>
-<span class="sd">    dict of value objects, is built through its class's ``from_dict``.</span>
+<span class="sd">    dict of value objects, becomes an object of the class the field names. A</span>
+<span class="sd">    ``from_dict`` that the nested class overrides runs in create mode only.</span>
 <span class="sd">    ``data`` and the dicts inside it stay unchanged.</span>
+
+<span class="sd">    Rebuild mode also takes ``init=False`` fields and the ``_version`` of an</span>
+<span class="sd">    aggregate. It calls no ``auto`` generator and fills no time field, so it</span>
+<span class="sd">    raises when the identifier, a time field or an ``auto()`` field is</span>
+<span class="sd">    absent. It skips the length limit of a generated UUID identifier, and a</span>
+<span class="sd">    required ``ValueObject`` field accepts ``None``. An absent time field of</span>
+<span class="sd">    an event-sourced aggregate or its entity stays unset, because an event</span>
+<span class="sd">    sets it. Any other absent field takes its default or the value of its</span>
+<span class="sd">    factory, and a required field with neither raises.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        data: The field values, keyed by field name.</span>
+<span class="sd">        rebuild: Whether ``data`` holds stored values, as ``to_dict()``</span>
+<span class="sd">            returns them.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The new instance.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        TypeError: ``data`` is not a dict.</span>
-<span class="sd">        ValidationError: A key starts with an underscore or names an</span>
-<span class="sd">            ``init=False`` field, or a value fails a check. One error holds</span>
-<span class="sd">            every failed key, field check and nested value object</span>
-<span class="sd">            invariant of the whole tree. The invariants of an aggregate</span>
-<span class="sd">            and its entities run only when all of those pass. The</span>
+<span class="sd">        ValidationError: A value fails a check. Create mode also refuses a</span>
+<span class="sd">            key that starts with an underscore or names an ``init=False``</span>
+<span class="sd">            field. Rebuild mode refuses every underscore key but the</span>
+<span class="sd">            ``_version`` of an aggregate and the link name of a</span>
+<span class="sd">            ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and</span>
+<span class="sd">            nested value object invariant of the whole tree. It leaves out the</span>
+<span class="sd">            field checks of the outer class when code of that class, such as a</span>
+<span class="sd">            validator, raises anything other than ``ValidationError`` on the</span>
+<span class="sd">            incomplete values. The invariants</span>
+<span class="sd">            of an aggregate and its entities run only when all of those pass. The</span>
 <span class="sd">            ``min_length``, ``max_length`` and ``validators`` rules of the</span>
 <span class="sd">            aggregate's child entity fields run with them, and the error</span>
-<span class="sd">            holds both failures. An omitted required child entity field is</span>
-<span class="sd">            reported with failed field checks too.</span>
+<span class="sd">            holds both failures. Create mode reports an omitted required</span>
+<span class="sd">            child entity field with failed field checks too.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="n">rebuild</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3254,13 +3323,7 @@ has no transitions map.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1138</span>
-<span class="normal">1139</span>
-<span class="normal">1140</span>
-<span class="normal">1141</span>
-<span class="normal">1142</span>
-<span class="normal">1143</span>
-<span class="normal">1144</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1144</span>
 <span class="normal">1145</span>
 <span class="normal">1146</span>
 <span class="normal">1147</span>
@@ -3292,7 +3355,13 @@ has no transitions map.</p>
 <span class="normal">1173</span>
 <span class="normal">1174</span>
 <span class="normal">1175</span>
-<span class="normal">1176</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">can_transition_to</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">field_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">target_value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="normal">1176</span>
+<span class="normal">1177</span>
+<span class="normal">1178</span>
+<span class="normal">1179</span>
+<span class="normal">1180</span>
+<span class="normal">1181</span>
+<span class="normal">1182</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">can_transition_to</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">field_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">target_value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return whether the status field ``field_name`` can move to ``target_value``.</span>
 
 <span class="sd">    The method returns ``True`` for a field that is not a status field or</span>
@@ -3357,19 +3426,19 @@ cluster it is raised. BaseAggregate overrides this method.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1428</span>
-<span class="normal">1429</span>
-<span class="normal">1430</span>
-<span class="normal">1431</span>
-<span class="normal">1432</span>
-<span class="normal">1433</span>
-<span class="normal">1434</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1434</span>
 <span class="normal">1435</span>
 <span class="normal">1436</span>
 <span class="normal">1437</span>
 <span class="normal">1438</span>
 <span class="normal">1439</span>
-<span class="normal">1440</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">raise_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1440</span>
+<span class="normal">1441</span>
+<span class="normal">1442</span>
+<span class="normal">1443</span>
+<span class="normal">1444</span>
+<span class="normal">1445</span>
+<span class="normal">1446</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">raise_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Raise an event in the aggregate cluster.</span>
 
 <span class="sd">    The event is always registered on the aggregate root, wherever in the</span>
@@ -3409,13 +3478,7 @@ It includes a <code>ValueObject</code> field only when its value is not
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1460</span>
-<span class="normal">1461</span>
-<span class="normal">1462</span>
-<span class="normal">1463</span>
-<span class="normal">1464</span>
-<span class="normal">1465</span>
-<span class="normal">1466</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1466</span>
 <span class="normal">1467</span>
 <span class="normal">1468</span>
 <span class="normal">1469</span>
@@ -3440,7 +3503,13 @@ It includes a <code>ValueObject</code> field only when its value is not
 <span class="normal">1488</span>
 <span class="normal">1489</span>
 <span class="normal">1490</span>
-<span class="normal">1491</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">1491</span>
+<span class="normal">1492</span>
+<span class="normal">1493</span>
+<span class="normal">1494</span>
+<span class="normal">1495</span>
+<span class="normal">1496</span>
+<span class="normal">1497</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the entity's data as a dictionary.</span>
 
 <span class="sd">    The dictionary leaves out ``Reference`` fields, which hold navigation.</span>
@@ -3506,9 +3575,10 @@ auto-generated identity field gets its default and passes validation.
 A <code>None</code> on a <code>timestamp</code> field is dropped, so the entity fills it
 from the domain clock. On an event-sourced aggregate, the entity takes
 no <code>timestamp</code> value from the value object, and the event whose
-<code>@apply</code> handler adds the entity sets it. An explicit <code>None</code> on any
-other field is kept. The entity takes the value object's value for an
-<code>init=False</code> field.</p>
+<code>@apply</code> handler adds the entity sets it. These rules apply to a child
+in the value object too. An explicit <code>None</code> on any other field is
+kept. The entity takes the value object's value for an <code>init=False</code>
+field.</p>
 <p>An entity with a <code>timestamp</code> field raises <code>IncorrectUsageError</code>
 until every class in its <code>part_of</code> chain is registered and
 <code>Domain.init()</code> has resolved each string in the chain.</p>
@@ -3516,13 +3586,7 @@ until every class in its <code>part_of</code> chain is registered and
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1493</span>
-<span class="normal">1494</span>
-<span class="normal">1495</span>
-<span class="normal">1496</span>
-<span class="normal">1497</span>
-<span class="normal">1498</span>
-<span class="normal">1499</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1499</span>
 <span class="normal">1500</span>
 <span class="normal">1501</span>
 <span class="normal">1502</span>
@@ -3554,16 +3618,7 @@ until every class in its <code>part_of</code> chain is registered and
 <span class="normal">1528</span>
 <span class="normal">1529</span>
 <span class="normal">1530</span>
-<span class="normal">1531</span>
-<span class="normal">1532</span>
-<span class="normal">1533</span>
-<span class="normal">1534</span>
-<span class="normal">1535</span>
-<span class="normal">1536</span>
-<span class="normal">1537</span>
-<span class="normal">1538</span>
-<span class="normal">1539</span>
-<span class="normal">1540</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">1531</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_value_object</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">vo</span><span class="p">:</span> <span class="s2">"BaseValueObject"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build an entity from a value object.</span>
 
@@ -3578,39 +3633,24 @@ until every class in its <code>part_of</code> chain is registered and
 <span class="sd">    A ``None`` on a ``timestamp`` field is dropped, so the entity fills it</span>
 <span class="sd">    from the domain clock. On an event-sourced aggregate, the entity takes</span>
 <span class="sd">    no ``timestamp`` value from the value object, and the event whose</span>
-<span class="sd">    ``@apply`` handler adds the entity sets it. An explicit ``None`` on any</span>
-<span class="sd">    other field is kept. The entity takes the value object's value for an</span>
-<span class="sd">    ``init=False`` field.</span>
+<span class="sd">    ``@apply`` handler adds the entity sets it. These rules apply to a child</span>
+<span class="sd">    in the value object too. An explicit ``None`` on any other field is</span>
+<span class="sd">    kept. The entity takes the value object's value for an ``init=False``</span>
+<span class="sd">    field.</span>
 
 <span class="sd">    An entity with a ``timestamp`` field raises ``IncorrectUsageError``</span>
 <span class="sd">    until every class in its ``part_of`` chain is registered and</span>
 <span class="sd">    ``Domain.init()`` has resolved each string in the chain.</span>
 <span class="sd">    """</span>
     <span class="c1"># The constructor's own check is too late here. ``init()`` on another</span>
-    <span class="c1"># thread could resolve the chain after the cluster check below, and the</span>
-    <span class="c1"># entity would keep the value object's time.</span>
+    <span class="c1"># thread could resolve the chain after ``fill_generated_values`` checks</span>
+    <span class="c1"># the cluster, and the entity would keep the value object's time.</span>
     <span class="n">_refuse_unresolved_part_of</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
     <span class="n">data</span> <span class="o">=</span> <span class="n">vo</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">_in_event_sourced_cluster</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
-        <span class="c1"># A value object fills its own time fields from the clock, and a</span>
-        <span class="c1"># replay would read a later clock.</span>
-        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">time_role_fields</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
-            <span class="n">data</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">drop_unset_time_roles</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
-
-    <span class="n">id_or_unique</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">fname</span><span class="p">,</span> <span class="n">field_obj</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">_FIELDS</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field_obj</span><span class="p">,</span> <span class="n">ResolvedField</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span>
-            <span class="n">field_obj</span><span class="o">.</span><span class="n">identifier</span> <span class="ow">or</span> <span class="n">field_obj</span><span class="o">.</span><span class="n">unique</span>
-        <span class="p">):</span>
-            <span class="n">id_or_unique</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">fname</span><span class="p">)</span>
-
+    <span class="n">fill_generated_values</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
     <span class="c1"># The value object carries the values of an entity, ``init=False``</span>
     <span class="c1"># fields included, so the entity is rebuilt from them.</span>
-    <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_rebuild_from_values</span><span class="p">(</span>
-        <span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">v</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">id_or_unique</span><span class="p">)}</span>
-    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3635,19 +3675,19 @@ until every class in its <code>part_of</code> chain is registered and
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1551</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1542</span>
+<span class="normal">1543</span>
+<span class="normal">1544</span>
+<span class="normal">1545</span>
+<span class="normal">1546</span>
+<span class="normal">1547</span>
+<span class="normal">1548</span>
+<span class="normal">1549</span>
+<span class="normal">1550</span>
+<span class="normal">1551</span>
 <span class="normal">1552</span>
 <span class="normal">1553</span>
-<span class="normal">1554</span>
-<span class="normal">1555</span>
-<span class="normal">1556</span>
-<span class="normal">1557</span>
-<span class="normal">1558</span>
-<span class="normal">1559</span>
-<span class="normal">1560</span>
-<span class="normal">1561</span>
-<span class="normal">1562</span>
-<span class="normal">1563</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+<span class="normal">1554</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">__deepcopy__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">memo</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"BaseEntity"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Copy the entity deeply, keeping its circular ``_root`` and ``_owner`` references."""</span>
     <span class="c1"># Pydantic's default ``__deepcopy__`` recurses without end on a back</span>
@@ -3685,7 +3725,16 @@ until every class in its <code>part_of</code> chain is registered and
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1596</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1587</span>
+<span class="normal">1588</span>
+<span class="normal">1589</span>
+<span class="normal">1590</span>
+<span class="normal">1591</span>
+<span class="normal">1592</span>
+<span class="normal">1593</span>
+<span class="normal">1594</span>
+<span class="normal">1595</span>
+<span class="normal">1596</span>
 <span class="normal">1597</span>
 <span class="normal">1598</span>
 <span class="normal">1599</span>
@@ -3700,16 +3749,7 @@ until every class in its <code>part_of</code> chain is registered and
 <span class="normal">1608</span>
 <span class="normal">1609</span>
 <span class="normal">1610</span>
-<span class="normal">1611</span>
-<span class="normal">1612</span>
-<span class="normal">1613</span>
-<span class="normal">1614</span>
-<span class="normal">1615</span>
-<span class="normal">1616</span>
-<span class="normal">1617</span>
-<span class="normal">1618</span>
-<span class="normal">1619</span>
-<span class="normal">1620</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+<span class="normal">1611</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">__copy__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a shallow copy with its own state and no root or owner.</span>
 
@@ -3810,24 +3850,24 @@ the default <code>INVARIANT_PRE_FAILED</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2643</span>
-<span class="normal">2644</span>
-<span class="normal">2645</span>
-<span class="normal">2646</span>
-<span class="normal">2647</span>
-<span class="normal">2648</span>
-<span class="normal">2649</span>
-<span class="normal">2650</span>
-<span class="normal">2651</span>
-<span class="normal">2652</span>
-<span class="normal">2653</span>
-<span class="normal">2654</span>
-<span class="normal">2655</span>
-<span class="normal">2656</span>
-<span class="normal">2657</span>
-<span class="normal">2658</span>
-<span class="normal">2659</span>
-<span class="normal">2660</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@staticmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2616</span>
+<span class="normal">2617</span>
+<span class="normal">2618</span>
+<span class="normal">2619</span>
+<span class="normal">2620</span>
+<span class="normal">2621</span>
+<span class="normal">2622</span>
+<span class="normal">2623</span>
+<span class="normal">2624</span>
+<span class="normal">2625</span>
+<span class="normal">2626</span>
+<span class="normal">2627</span>
+<span class="normal">2628</span>
+<span class="normal">2629</span>
+<span class="normal">2630</span>
+<span class="normal">2631</span>
+<span class="normal">2632</span>
+<span class="normal">2633</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@staticmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">pre</span><span class="p">(</span>
     <span class="n">func</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -3878,25 +3918,25 @@ carries <code>VALUE_OBJECT_INVARIANT_FAILED</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/entity.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2662</span>
-<span class="normal">2663</span>
-<span class="normal">2664</span>
-<span class="normal">2665</span>
-<span class="normal">2666</span>
-<span class="normal">2667</span>
-<span class="normal">2668</span>
-<span class="normal">2669</span>
-<span class="normal">2670</span>
-<span class="normal">2671</span>
-<span class="normal">2672</span>
-<span class="normal">2673</span>
-<span class="normal">2674</span>
-<span class="normal">2675</span>
-<span class="normal">2676</span>
-<span class="normal">2677</span>
-<span class="normal">2678</span>
-<span class="normal">2679</span>
-<span class="normal">2680</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@staticmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2635</span>
+<span class="normal">2636</span>
+<span class="normal">2637</span>
+<span class="normal">2638</span>
+<span class="normal">2639</span>
+<span class="normal">2640</span>
+<span class="normal">2641</span>
+<span class="normal">2642</span>
+<span class="normal">2643</span>
+<span class="normal">2644</span>
+<span class="normal">2645</span>
+<span class="normal">2646</span>
+<span class="normal">2647</span>
+<span class="normal">2648</span>
+<span class="normal">2649</span>
+<span class="normal">2650</span>
+<span class="normal">2651</span>
+<span class="normal">2652</span>
+<span class="normal">2653</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@staticmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span>
     <span class="n">func</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>

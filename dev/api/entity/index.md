@@ -144,59 +144,79 @@ Lifecycle state of the entity: new, persisted, changed or destroyed.
 ## from_dict
 
 ```
-from_dict(data: dict[str, Any]) -> Self
+from_dict(data: dict[str, Any], *, rebuild: bool = False) -> Self
 ```
 
-Build an instance from `data` through the constructor, in create mode.
+Build an instance from `data` through the constructor.
 
-Every field check and default fill runs as in the constructor. The `post` invariants of an aggregate or a value object run too. An entity's invariants wait until an aggregate holds the entity. Each dict on a value object, `HasOne` or `HasMany` field, or in a list, set or dict of value objects, is built through its class's `from_dict`. `data` and the dicts inside it stay unchanged.
+Every field check and default fill runs as in the constructor. The `post` invariants of an aggregate or a value object run too. An entity's invariants wait until an aggregate holds the entity. Each dict on a value object, `HasOne` or `HasMany` field, or in a list, set or dict of value objects, becomes an object of the class the field names. A `from_dict` that the nested class overrides runs in create mode only. `data` and the dicts inside it stay unchanged.
 
-| PARAMETER | DESCRIPTION                                                       |
-| --------- | ----------------------------------------------------------------- |
-| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]` |
+Rebuild mode also takes `init=False` fields and the `_version` of an aggregate. It calls no `auto` generator and fills no time field, so it raises when the identifier, a time field or an `auto()` field is absent. It skips the length limit of a generated UUID identifier, and a required `ValueObject` field accepts `None`. An absent time field of an event-sourced aggregate or its entity stays unset, because an event sets it. Any other absent field takes its default or the value of its factory, and a required field with neither raises.
+
+| PARAMETER | DESCRIPTION                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------- |
+| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]`                                  |
+| `rebuild` | Whether data holds stored values, as to_dict() returns them. **TYPE:** `bool` **DEFAULT:** `False` |
 
 | RETURNS | DESCRIPTION       |
 | ------- | ----------------- |
 | `Self`  | The new instance. |
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `ValidationError` | A key starts with an underscore or names an init=False field, or a value fails a check. One error holds every failed key, field check and nested value object invariant of the whole tree. The invariants of an aggregate and its entities run only when all of those pass. The min_length, max_length and validators rules of the aggregate's child entity fields run with them, and the error holds both failures. An omitted required child entity field is reported with failed field checks too. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False field. Rebuild mode refuses every underscore key but the \_version of an aggregate and the link name of a Reference, and an absent value that it does not generate. One error holds every failed key, field check and nested value object invariant of the whole tree. It leaves out the field checks of the outer class when code of that class, such as a validator, raises anything other than ValidationError on the incomplete values. The invariants of an aggregate and its entities run only when all of those pass. The min_length, max_length and validators rules of the aggregate's child entity fields run with them, and the error holds both failures. Create mode reports an omitted required child entity field with failed field checks too. |
 
 Source code in `src/protean/core/entity.py`
 
 ```
 @classmethod
-def from_dict(cls, data: dict[str, Any]) -> Self:
-    """Build an instance from ``data`` through the constructor, in create mode.
+def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
+    """Build an instance from ``data`` through the constructor.
 
     Every field check and default fill runs as in the constructor. The
     ``post`` invariants of an aggregate or a value object run too. An
     entity's invariants wait until an aggregate holds the entity. Each dict
     on a value object, ``HasOne`` or ``HasMany`` field, or in a list, set or
-    dict of value objects, is built through its class's ``from_dict``.
+    dict of value objects, becomes an object of the class the field names. A
+    ``from_dict`` that the nested class overrides runs in create mode only.
     ``data`` and the dicts inside it stay unchanged.
+
+    Rebuild mode also takes ``init=False`` fields and the ``_version`` of an
+    aggregate. It calls no ``auto`` generator and fills no time field, so it
+    raises when the identifier, a time field or an ``auto()`` field is
+    absent. It skips the length limit of a generated UUID identifier, and a
+    required ``ValueObject`` field accepts ``None``. An absent time field of
+    an event-sourced aggregate or its entity stays unset, because an event
+    sets it. Any other absent field takes its default or the value of its
+    factory, and a required field with neither raises.
 
     Args:
         data: The field values, keyed by field name.
+        rebuild: Whether ``data`` holds stored values, as ``to_dict()``
+            returns them.
 
     Returns:
         The new instance.
 
     Raises:
         TypeError: ``data`` is not a dict.
-        ValidationError: A key starts with an underscore or names an
-            ``init=False`` field, or a value fails a check. One error holds
-            every failed key, field check and nested value object
-            invariant of the whole tree. The invariants of an aggregate
-            and its entities run only when all of those pass. The
+        ValidationError: A value fails a check. Create mode also refuses a
+            key that starts with an underscore or names an ``init=False``
+            field. Rebuild mode refuses every underscore key but the
+            ``_version`` of an aggregate and the link name of a
+            ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and
+            nested value object invariant of the whole tree. It leaves out the
+            field checks of the outer class when code of that class, such as a
+            validator, raises anything other than ``ValidationError`` on the
+            incomplete values. The invariants
+            of an aggregate and its entities run only when all of those pass. The
             ``min_length``, ``max_length`` and ``validators`` rules of the
             aggregate's child entity fields run with them, and the error
-            holds both failures. An omitted required child entity field is
-            reported with failed field checks too.
+            holds both failures. Create mode reports an omitted required
+            child entity field with failed field checks too.
     """
-    return build_from_dict(cls, data)
+    return build_from_dict(cls, data, rebuild=rebuild)
 ```
 
 ## can_transition_to
@@ -353,7 +373,7 @@ The method reverses `value_object_from_entity()`. It turns a value object payloa
 items = [OrderItem.from_value_object(item) for item in command.items]
 ```
 
-A `None` on an identifier or unique field is dropped, so an auto-generated identity field gets its default and passes validation. A `None` on a `timestamp` field is dropped, so the entity fills it from the domain clock. On an event-sourced aggregate, the entity takes no `timestamp` value from the value object, and the event whose `@apply` handler adds the entity sets it. An explicit `None` on any other field is kept. The entity takes the value object's value for an `init=False` field.
+A `None` on an identifier or unique field is dropped, so an auto-generated identity field gets its default and passes validation. A `None` on a `timestamp` field is dropped, so the entity fills it from the domain clock. On an event-sourced aggregate, the entity takes no `timestamp` value from the value object, and the event whose `@apply` handler adds the entity sets it. These rules apply to a child in the value object too. An explicit `None` on any other field is kept. The entity takes the value object's value for an `init=False` field.
 
 An entity with a `timestamp` field raises `IncorrectUsageError` until every class in its `part_of` chain is registered and `Domain.init()` has resolved each string in the chain.
 
@@ -375,39 +395,24 @@ def from_value_object(cls, vo: "BaseValueObject") -> Self:
     A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
     from the domain clock. On an event-sourced aggregate, the entity takes
     no ``timestamp`` value from the value object, and the event whose
-    ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
-    other field is kept. The entity takes the value object's value for an
-    ``init=False`` field.
+    ``@apply`` handler adds the entity sets it. These rules apply to a child
+    in the value object too. An explicit ``None`` on any other field is
+    kept. The entity takes the value object's value for an ``init=False``
+    field.
 
     An entity with a ``timestamp`` field raises ``IncorrectUsageError``
     until every class in its ``part_of`` chain is registered and
     ``Domain.init()`` has resolved each string in the chain.
     """
     # The constructor's own check is too late here. ``init()`` on another
-    # thread could resolve the chain after the cluster check below, and the
-    # entity would keep the value object's time.
+    # thread could resolve the chain after ``fill_generated_values`` checks
+    # the cluster, and the entity would keep the value object's time.
     _refuse_unresolved_part_of(cls)
     data = vo.to_dict()
-    if _in_event_sourced_cluster(cls):
-        # A value object fills its own time fields from the clock, and a
-        # replay would read a later clock.
-        for name in time_role_fields(cls):
-            data.pop(name, None)
-    else:
-        drop_unset_time_roles(cls, data)
-
-    id_or_unique = set()
-    for fname, field_obj in getattr(cls, _FIELDS, {}).items():
-        if isinstance(field_obj, ResolvedField) and (
-            field_obj.identifier or field_obj.unique
-        ):
-            id_or_unique.add(fname)
-
+    fill_generated_values(cls, data)
     # The value object carries the values of an entity, ``init=False``
     # fields included, so the entity is rebuilt from them.
-    return cls._rebuild_from_values(
-        **{k: v for k, v in data.items() if not (v is None and k in id_or_unique)}
-    )
+    return build_from_dict(cls, data, rebuild=True)
 ```
 
 ## __deepcopy__

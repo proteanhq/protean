@@ -1322,6 +1322,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#rebuild-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuild mode
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6120,6 +6131,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#rebuild-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuild mode
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6368,8 +6390,10 @@ event, projection or process manager raises <code>NotSupportedError</code>.</p>
 <p>Field orders are preserved in container elements.</p>
 </div>
 <h2 id="from_dict"><code>from_dict</code></h2>
-<p>Every element kind that declares fields has a <code>from_dict(data)</code> class method.
-The method builds a new instance from a plain dict in create mode.</p>
+<p>Every element kind that declares fields has a <code>from_dict(data, *, rebuild=False)</code>
+class method. The method builds a new instance from a plain dict in create mode.
+With <code>rebuild=True</code>, it builds an instance from stored values in
+<a href="#rebuild-mode">rebuild mode</a>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
     <span class="n">street</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -6403,21 +6427,26 @@ too. An entity's invariants wait until an aggregate holds the entity.
 <code>from_dict</code> also sets a field declared <code>frozen=True</code>. The method leaves the
 caller's dict unchanged, nested dicts included.</p>
 <h3 id="nested-dicts">Nested dicts</h3>
-<p><code>from_dict</code> builds a nested dict through the <code>from_dict</code> method of the class
-the field names. This covers a <code>ValueObject</code> field, a field annotated with a
-value object class, a <code>HasOne</code> field, each item of a <code>HasMany</code> field, each item
-of a list or set of value objects and each value of a dict of value objects. On
-an aggregate or entity, it also covers each item of a <code>ValueObjectList</code> of value
-objects. <code>ValueObjectList</code> is an
+<p><code>from_dict</code> builds each nested dict as an object of the class the field names.
+The nested dicts are the value of a <code>ValueObject</code> field, of a field annotated
+with a value object class or of a <code>HasOne</code> field, each item of a <code>HasMany</code> field,
+each item of a list or set of value objects and each value of a dict of value
+objects. On an aggregate or entity, each item of a <code>ValueObjectList</code> of value
+objects is a nested dict too. <code>ValueObjectList</code> is an
 <a href="../../../api/fields/containers/#valueobjectlist">internal helper</a>. In the
 example, <code>from_dict</code> builds <code>shipping_address</code> as an <code>Address</code> and each item as
 a <code>LineItem</code>. <code>from_dict</code> passes an object that is already built through
 unchanged.</p>
+<p>In create mode, <code>from_dict</code> calls the <code>from_dict</code> method of the nested class. In
+rebuild mode, it does not call a <code>from_dict</code> that the nested class overrides.</p>
 <h3 id="one-error-for-the-whole-tree">One error for the whole tree</h3>
 <p><code>from_dict</code> collects the failures of every nested build and of the outer
-class into one <code>ValidationError</code>. Each failure keeps the key the constructor
-gives it, except a failed dict item of a <code>ValueObjectList</code> declared on an
-aggregate or entity:</p>
+class into one <code>ValidationError</code>. After a failed nested build, <code>from_dict</code> passes
+the remaining values to the outer class. When code of the outer class, such as a
+validator, raises anything other than <code>ValidationError</code> on them, the error leaves
+out the field checks of the outer class. Each failure keeps the key the
+constructor gives it, except a failed dict item of a <code>ValueObjectList</code> declared
+on an aggregate or entity:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
@@ -6441,8 +6470,8 @@ the one error also holds their failures. When the input has no failed key,
 nested build or field check, an outer aggregate runs its <code>post</code> invariants and
 those of its nested entities. The <code>min_length</code>, <code>max_length</code> and <code>validators</code>
 rules of the aggregate's own child entity fields run with them, and one error
-holds both failures. An omitted required child entity field is reported with
-failed field checks too. An outer entity runs no invariants. A nested entity's
+holds both failures. In create mode, an omitted required child entity field is
+reported with failed field checks too. An outer entity runs no invariants. A nested entity's
 invariant error keeps the key that the invariant raises.</p>
 <h3 id="refused-input">Refused input</h3>
 <ul>
@@ -6450,15 +6479,132 @@ invariant error keeps the key that the invariant raises.</p>
   <code>_version</code> or <code>_metadata</code>, raises <code>ValidationError</code> keyed by that key, with
   the message <code>is an internal key, and from_dict does not take it</code>. The rule
   holds in nested dicts too. An event or command dict from <code>to_dict()</code> carries
-  <code>_metadata</code>, so <code>from_dict</code> refuses it.</li>
-<li><strong><code>init=False</code> fields:</strong> A key that names a field declared <code>init=False</code>
-  raises <code>ValidationError</code> keyed by the field, with the message
+  <code>_metadata</code>, so create mode refuses it. Rebuild mode takes the <code>_version</code> of
+  an aggregate, the <code>_metadata</code> of an event or command, and the link of a
+  <code>Reference</code> whose <code>referenced_as</code> name starts with an underscore. It refuses
+  every other underscore key.</li>
+<li><strong><code>init=False</code> fields:</strong> In create mode, a key that names a field declared
+  <code>init=False</code> raises <code>ValidationError</code> keyed by the field, with the message
   <code>is an `init=False` field, and from_dict does not take it</code>. The constructor
-  raises <code>TypeError</code> for the same key.</li>
+  raises <code>TypeError</code> for the same key. Rebuild mode takes the key.</li>
 <li><strong>Input that is not a dict:</strong> A list, a string or <code>None</code> raises <code>TypeError</code>
   that names the class and the type, for example
   <code>Order.from_dict() takes a dict, but received list.</code></li>
 </ul>
+<h3 id="rebuild-mode">Rebuild mode</h3>
+<p><code>from_dict(data, rebuild=True)</code> builds an object from the output of its
+<code>to_dict()</code>. Protean builds each aggregate, entity and projection that it loads
+from a database in this mode. It also builds each projection that it reads from
+a cache, and each aggregate that it loads from a snapshot, in this mode.
+A load calls no <code>from_dict</code> that a class defines for itself.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">data</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
+<span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="k">assert</span> <span class="n">copy</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span> <span class="o">==</span> <span class="n">data</span>
+</code></pre></div>
+<p>Rebuild mode takes the value of each field from the dict, <code>init=False</code> fields
+included. A string field with <a href="../../fields/arguments/#sanitize"><code>sanitize=True</code></a>
+sanitizes the stored text too. Rebuild mode also builds each nested dict in
+rebuild mode. The <code>post</code> invariants run as in create mode. No <code>pre</code> invariant
+runs. The field checks run, with these exceptions:</p>
+<ul>
+<li><strong>Required value object:</strong> Rebuild mode accepts a stored <code>None</code> in a field that
+  an aggregate, entity or projection declares with
+  <code>ValueObject(Address, required=True)</code>. A repository load passes <code>None</code> when
+  every column of the value object is empty.</li>
+<li><strong>Length of a UUID identifier:</strong> The
+  <a href="../../migration/v0-19/#an-identifier-stored-as-uuid-text-holds-36-characters">36-character limit</a>
+  on an identifier with no <code>max_length</code> does not apply.</li>
+<li><strong>Time field that no event has set:</strong> Rebuild mode accepts a stored <code>None</code> in a
+  <code>timestamp()</code> field of an event-sourced aggregate or its entity. It also accepts
+  one in the copy of any <code>timestamp()</code> field in a fact event or in a value object
+  class made by <code>value_object_from_entity()</code>.</li>
+</ul>
+<p>The object differs from its source, or the build raises, in these cases:</p>
+<ul>
+<li><strong>Optional <code>Reference</code> to another aggregate:</strong> <code>to_dict()</code> leaves out the link,
+  so the field of the new object holds <code>None</code>. The build raises no error.</li>
+<li><strong>Optional <code>Reference</code> from a child entity to its parent:</strong> <code>to_dict()</code> leaves
+  out the link here too. A child entity rebuilt alone holds <code>None</code> in its link
+  field, such as <code>order_id</code>. A child entity rebuilt as part of its aggregate
+  gets the link from the aggregate.</li>
+<li><strong>Required <code>Reference</code>:</strong> The build raises <code>ValidationError</code> keyed by the
+  field, on an aggregate and on a child entity.</li>
+<li><strong>Required value object that holds <code>None</code> after a load:</strong> On an aggregate or an
+  entity, <code>to_dict()</code> leaves out the key, and the build raises <code>ValidationError</code>
+  keyed by the field.</li>
+<li><strong>Field that no event has set:</strong> The replay of an event-sourced aggregate
+  ignores the default of a field. A <code>timestamp()</code> field that no event sets stays
+  unset in the new object. A list of child entities is empty, and the build raises
+  <code>ValidationError</code> keyed by the field when a
+  <a href="../../fields/association-fields/#options">check of the field</a> refuses an empty
+  list. Any other field holds <code>None</code>, and the build raises <code>ValidationError</code> keyed
+  by the field when the field does not accept <code>None</code>.</li>
+</ul>
+<p>Add the link to the dict, as in <code>{**order.to_dict(), "customer_id": "c-1"}</code>, to
+keep it. A repository load reads the link from the stored row.</p>
+<p>Rebuild mode generates no identity, and it fills no time field from the clock.
+An event or command keeps the message ID, time, correlation ID, causation ID and
+store positions of its stored <code>_metadata</code>. The class sets the version in it. A
+dict with no <code>_metadata</code> gets new metadata, stamped with the current time.</p>
+<p>The kind of field decides what an absent key does:</p>
+<table>
+<thead>
+<tr>
+<th>Absent key</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identifier</td>
+<td><code>ValidationError</code> keyed by the field. A stored <code>None</code> in the identifier of an aggregate, entity or projection raises it too</td>
+</tr>
+<tr>
+<td>Time field, declared with <code>timestamp()</code></td>
+<td><code>ValidationError</code> keyed by the field</td>
+</tr>
+<tr>
+<td>Time field of an event-sourced aggregate or its entity, and its copy in a fact event or in a value object class made by <code>value_object_from_entity()</code></td>
+<td>The field stays unset, because an event sets it. A stored <code>None</code> also leaves it unset</td>
+</tr>
+<tr>
+<td>Field declared with <code>auto()</code></td>
+<td><code>ValidationError</code> keyed by the field</td>
+</tr>
+<tr>
+<td>Copy of an identifier or a unique field in a value object class made by <code>value_object_from_entity()</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td>Field declared with <code>Auto()</code> and no default</td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td>Field with a default or a <code>default_factory</code></td>
+<td>The default</td>
+</tr>
+<tr>
+<td>Child entity field</td>
+<td>The children stored for the identifier in the dict. When none are stored, an empty list, or <code>None</code> for a single child. The <a href="../../fields/association-fields/#options">checks of the field</a> then run, and raise for a required field with no child</td>
+</tr>
+<tr>
+<td>Any other required field</td>
+<td><code>ValidationError</code> keyed by the field</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">placed_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span> <span class="o">=</span> <span class="n">timestamp</span><span class="p">(</span><span class="n">on</span><span class="o">=</span><span class="s2">"create"</span><span class="p">)</span>
+
+
+<span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"customer"</span><span class="p">:</span> <span class="s2">"Jane"</span><span class="p">},</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'id'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>,<span class="w"> </span><span class="s1">'placed_at'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
+</code></pre></div>
 <h2 id="reflection">Reflection</h2>
 <p>Protean provides reflection methods to explore container elements. Each of the
 below methods accept a element or an instance of one.</p>

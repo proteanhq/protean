@@ -42,19 +42,14 @@ Source code in `src/protean/core/value_object.py`
 def __init__(self, *args: Any, **kwargs: Any) -> None:
     if args:
         _refuse_positional(type(self))
-    # ``replace()`` exempts the retained top-level fields of the one copy it
-    # builds. Embedded value objects built during validation are other
-    # instances and still refuse them.
-    exempt = _replace_exemptions.get(id(self), frozenset())
-    if not is_rebuilding():
-        refuse_init_false(
-            type(self), {k: v for k, v in kwargs.items() if k not in exempt}
-        )
-        # A load keeps the stored values, so a value stored before the
-        # field existed leaves the field unset.
+    if not is_rebuilding_instance(self):
+        refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        super().__init__(**kwargs)
+        # ``replace()`` rebuilds this instance only. A value object built
+        # here from one of its values is new input, also one of this class.
+        with rebuilding(active=is_rebuilding()):
+            super().__init__(**kwargs)
     except PydanticValidationError as e:
         raise validation_error_from_pydantic(e, type(self)) from e
 ```
@@ -62,51 +57,70 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
 ## from_dict
 
 ```
-from_dict(data: dict[str, Any]) -> Self
+from_dict(data: dict[str, Any], *, rebuild: bool = False) -> Self
 ```
 
-Build an instance from `data` through the constructor, in create mode.
+Build an instance from `data` through the constructor.
 
-Every field check and default fill runs as in the constructor. Each dict on a value object field, or in a list, set or dict of value objects, is built through its class's `from_dict`. `data` and the dicts inside it stay unchanged.
+Every field check and default fill runs as in the constructor. Each dict on a value object field, or in a list, set or dict of value objects, becomes an object of that value object class. A `from_dict` that the nested class overrides runs in create mode only. `data` and the dicts inside it stay unchanged.
 
-| PARAMETER | DESCRIPTION                                                       |
-| --------- | ----------------------------------------------------------------- |
-| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]` |
+Rebuild mode also takes `init=False` fields. It calls no `auto` generator and fills no time field, so it raises when a time field, or a copy of an entity's `auto()` field, is absent. The copy of an identifier or a unique field takes `None` instead. A time field copied from an event-sourced aggregate or its entity stays unset. Any other absent field takes its default or the value of its factory, and a required field with neither raises.
+
+| PARAMETER | DESCRIPTION                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------- |
+| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]`                                  |
+| `rebuild` | Whether data holds stored values, as to_dict() returns them. **TYPE:** `bool` **DEFAULT:** `False` |
 
 | RETURNS | DESCRIPTION       |
 | ------- | ----------------- |
 | `Self`  | The new instance. |
 
-| RAISES            | DESCRIPTION                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`       | data is not a dict.                                                                                                                     |
-| `ValidationError` | A key starts with an underscore or names an init=False field, or a value fails a check. One error holds the failures of the whole tree. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False field. Rebuild mode refuses every underscore key, and an absent value that it does not generate. One error holds the failures of the whole tree. It leaves out the field checks of the outer class when code of that class, such as a validator, raises anything other than ValidationError on the incomplete values. |
 
 Source code in `src/protean/core/value_object.py`
 
 ```
 @classmethod
-def from_dict(cls, data: dict[str, Any]) -> Self:
-    """Build an instance from ``data`` through the constructor, in create mode.
+def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
+    """Build an instance from ``data`` through the constructor.
 
     Every field check and default fill runs as in the constructor. Each
     dict on a value object field, or in a list, set or dict of value
-    objects, is built through its class's ``from_dict``. ``data`` and the
-    dicts inside it stay unchanged.
+    objects, becomes an object of that value object class. A ``from_dict``
+    that the nested class overrides runs in create mode only. ``data`` and
+    the dicts inside it stay unchanged.
+
+    Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
+    generator and fills no time field, so it raises when a time field, or a
+    copy of an entity's ``auto()`` field, is absent. The copy of an
+    identifier or a unique field takes ``None`` instead. A time field copied
+    from an event-sourced aggregate or its entity stays unset. Any other
+    absent field takes its default or the value of its factory, and a
+    required field with neither raises.
 
     Args:
         data: The field values, keyed by field name.
+        rebuild: Whether ``data`` holds stored values, as ``to_dict()``
+            returns them.
 
     Returns:
         The new instance.
 
     Raises:
         TypeError: ``data`` is not a dict.
-        ValidationError: A key starts with an underscore or names an
-            ``init=False`` field, or a value fails a check. One error holds
-            the failures of the whole tree.
+        ValidationError: A value fails a check. Create mode also refuses a
+            key that starts with an underscore or names an ``init=False``
+            field. Rebuild mode refuses every underscore key, and an absent
+            value that it does not generate. One error
+            holds the failures of the whole tree. It leaves out the field
+            checks of the outer class when code of that class, such as a
+            validator, raises anything other than ``ValidationError`` on the
+            incomplete values.
     """
-    return build_from_dict(cls, data)
+    return build_from_dict(cls, data, rebuild=rebuild)
 ```
 
 ## replace
@@ -149,19 +163,11 @@ def replace(self, **kwargs: Any) -> Self:
     for fname in fields:
         new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-    # Only the retained top-level ``init=False`` fields of this copy skip
-    # the refusal. A caller's value for an embedded value object is
-    # checked, also when ``replace()`` runs inside a rebuild. The copy goes
-    # through the class's own ``__init__``.
-    cls = type(self)
-    copy = cls.__new__(cls)
-    _replace_exemptions[id(copy)] = frozenset(fields) - set(kwargs)
-    try:
-        with rebuilding(active=False):
-            cls.__init__(copy, **new_data)
-    finally:
-        del _replace_exemptions[id(copy)]
-    return copy
+    # A dict in ``kwargs`` is new input, so the constructor builds it in
+    # create mode.
+    return build_from_dict(
+        type(self), new_data, rebuild=True, new_keys=frozenset(kwargs)
+    )
 ```
 
 ## to_dict
@@ -263,6 +269,7 @@ def value_object_from_entity(
 
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     value_object_cls = type(vo_name, (BaseValueObject,), ns)
+    setattr(value_object_cls, COPIED_FROM, entity_cls)
 
     cf = getattr(value_object_cls, _FIELDS, {})
     cf.update(association_descriptors)

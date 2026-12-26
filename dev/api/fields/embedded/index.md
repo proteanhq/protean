@@ -190,6 +190,7 @@ def value_object_from_entity(
 
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     value_object_cls = type(vo_name, (BaseValueObject,), ns)
+    setattr(value_object_cls, COPIED_FROM, entity_cls)
 
     cf = getattr(value_object_cls, _FIELDS, {})
     cf.update(association_descriptors)

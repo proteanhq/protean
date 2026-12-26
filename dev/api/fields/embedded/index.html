@@ -2830,11 +2830,11 @@ string. Pass the target class itself.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/fields/embedded.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">336</span>
-<span class="normal">337</span>
-<span class="normal">338</span>
-<span class="normal">339</span>
-<span class="normal">340</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">345</span>
+<span class="normal">346</span>
+<span class="normal">347</span>
+<span class="normal">348</span>
+<span class="normal">349</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.value_object</span><span class="w"> </span><span class="kn">import</span> <span class="n">value_object_from_entity</span>  <span class="c1"># noqa: PLC0415</span>
 
     <span class="n">vo_cls</span> <span class="o">=</span> <span class="n">value_object_from_entity</span><span class="p">(</span><span class="n">entity_cls</span><span class="p">)</span>
@@ -2977,7 +2977,17 @@ the domain has not resolved it yet.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 997</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 987</span>
+<span class="normal"> 988</span>
+<span class="normal"> 989</span>
+<span class="normal"> 990</span>
+<span class="normal"> 991</span>
+<span class="normal"> 992</span>
+<span class="normal"> 993</span>
+<span class="normal"> 994</span>
+<span class="normal"> 995</span>
+<span class="normal"> 996</span>
+<span class="normal"> 997</span>
 <span class="normal"> 998</span>
 <span class="normal"> 999</span>
 <span class="normal">1000</span>
@@ -3032,16 +3042,7 @@ the domain has not resolved it yet.</p>
 <span class="normal">1049</span>
 <span class="normal">1050</span>
 <span class="normal">1051</span>
-<span class="normal">1052</span>
-<span class="normal">1053</span>
-<span class="normal">1054</span>
-<span class="normal">1055</span>
-<span class="normal">1056</span>
-<span class="normal">1057</span>
-<span class="normal">1058</span>
-<span class="normal">1059</span>
-<span class="normal">1060</span>
-<span class="normal">1061</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">value_object_from_entity</span><span class="p">(</span>
+<span class="normal">1052</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">value_object_from_entity</span><span class="p">(</span>
     <span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">exclude</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -3100,6 +3101,7 @@ the domain has not resolved it yet.</p>
 
     <span class="n">ns</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"__annotations__"</span><span class="p">:</span> <span class="n">annotations</span><span class="p">,</span> <span class="o">**</span><span class="n">namespace</span><span class="p">,</span> <span class="n">FRAMEWORK_BUILT</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
     <span class="n">value_object_cls</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">vo_name</span><span class="p">,</span> <span class="p">(</span><span class="n">BaseValueObject</span><span class="p">,),</span> <span class="n">ns</span><span class="p">)</span>
+    <span class="nb">setattr</span><span class="p">(</span><span class="n">value_object_cls</span><span class="p">,</span> <span class="n">COPIED_FROM</span><span class="p">,</span> <span class="n">entity_cls</span><span class="p">)</span>
 
     <span class="n">cf</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">value_object_cls</span><span class="p">,</span> <span class="n">_FIELDS</span><span class="p">,</span> <span class="p">{})</span>
     <span class="n">cf</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">association_descriptors</span><span class="p">)</span>

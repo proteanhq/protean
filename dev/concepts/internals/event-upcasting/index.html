@@ -4434,9 +4434,10 @@ common to all event store adapters (Memory, MessageDB, etc.). Event store
 adapters read raw messages and return <code>Message</code> objects. Upcasting happens when
 <code>to_domain_object()</code> is called on those messages.</p>
 <h3 id="snapshots">Snapshots</h3>
-<p>Snapshot-based aggregate loading (<code>part_of(**snapshot_data)</code>) bypasses
-<code>Message.to_domain_object()</code> and constructs the aggregate directly, so upcasting
-does <strong>not</strong> apply to snapshots. See
+<p>The event store builds an aggregate from a snapshot in the
+<a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a> of
+<code>from_dict</code>. The build bypasses <code>Message.to_domain_object()</code>, so upcasting does
+<strong>not</strong> apply to snapshots. See
 <a href="../../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema changes</a>.</p>
 <h2 id="testing-approach">Testing Approach</h2>
 <p>The upcasting system is tested at four levels:</p>

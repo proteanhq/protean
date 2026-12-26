@@ -2384,6 +2384,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reference-links-in-a-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reference links in a snapshot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4721,6 +4732,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reference-links-in-a-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reference links in a snapshot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4889,7 +4911,9 @@ the only record of those events. Without it, a load raises
 <p>When you change an event-sourced aggregate's fields, a snapshot written before
 the change may no longer match the class. When you rename a field, remove one,
 or add a required one, the stored snapshot no longer matches the current
-schema. Protean can then no longer construct the aggregate from that snapshot.</p>
+schema. Protean can then no longer construct the aggregate from that snapshot.
+A snapshot whose values break a field check or a <code>post</code> invariant is discarded
+in the same way, and so is a snapshot with no <code>_version</code>.</p>
 <p>Protean handles this on load. It reads the snapshot first. When the snapshot no
 longer constructs the aggregate, Protean discards the snapshot and rebuilds the
 aggregate from the event stream, the authoritative record. On a pruned stream
@@ -4907,6 +4931,12 @@ uses nor discards them.</p>
 <p>Each discard is logged as a WARNING on the
 <a href="../../../reference/logging/#proteansnapshot"><code>protean.snapshot</code></a> channel, with
 the aggregate name, its identifier, and the reason the snapshot was rejected.</p>
+<hr />
+<h2 id="reference-links-in-a-snapshot"><code>Reference</code> links in a snapshot</h2>
+<p>A snapshot leaves out the link of a <code>Reference</code> field. An aggregate loaded from a
+snapshot holds <code>None</code> in an optional link, unless an event after the snapshot sets
+it. The load logs no warning. To keep the identifier of another aggregate in
+every load, declare the field as <code>Identifier()</code>.</p>
 <hr />
 <h2 id="configuration">Configuration</h2>
 <p>Set the snapshot threshold globally in <code>domain.toml</code>:</p>

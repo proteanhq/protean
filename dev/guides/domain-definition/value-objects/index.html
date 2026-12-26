@@ -5743,9 +5743,14 @@ handler), use the <code>from_value_object()</code> classmethod on the entity:</p
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">order</span>
 </code></pre></div>
-<p><code>from_value_object()</code> calls <code>vo.to_dict()</code>, strips <code>None</code> values for
-identifier/unique fields (so auto-generated defaults kick in), and
-constructs the entity. This is the inverse of <code>value_object_from_entity()</code>.</p>
+<p><code>from_value_object()</code> drops each <code>None</code> in an identifier, unique or <code>timestamp()</code>
+field of the value object and of its nested children. Protean then generates each
+identifier that has a default, such as the added <code>id</code>, fills the times and
+constructs the entity. An identifier with no default, such as
+<code>String(identifier=True)</code>, raises <code>ValidationError</code> when the value object holds
+<code>None</code> for it. An entity of an event-sourced aggregate, and each child in it,
+takes no time from the value object. An event sets those times. This is the
+inverse of <code>value_object_from_entity()</code>.</p>
 <h3 id="fact-event-refactoring">Fact event refactoring</h3>
 <p>Protean's fact event generation internally uses <code>value_object_from_entity()</code>
 to convert entity associations in aggregates. If your aggregate has

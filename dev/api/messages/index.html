@@ -3174,7 +3174,8 @@ GetOrdersByCustomer(**(template | {"page": 2}))
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/query.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">244</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">243</span>
+<span class="normal">244</span>
 <span class="normal">245</span>
 <span class="normal">246</span>
 <span class="normal">247</span>
@@ -3186,16 +3187,11 @@ GetOrdersByCustomer(**(template | {"page": 2}))
 <span class="normal">253</span>
 <span class="normal">254</span>
 <span class="normal">255</span>
-<span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
-<span class="normal">259</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">256</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="k">if</span> <span class="n">args</span><span class="p">:</span>
         <span class="n">_refuse_positional</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">is_rebuilding</span><span class="p">():</span>
         <span class="n">refuse_init_false</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
-        <span class="c1"># A load keeps the stored values, so a value stored before the</span>
-        <span class="c1"># field existed leaves the field unset.</span>
         <span class="n">fill_time_roles</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
 
     <span class="k">try</span><span class="p">:</span>
@@ -3257,16 +3253,22 @@ GetOrdersByCustomer(**(template | {"page": 2}))
   </span>
 
 </h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Self">Self</span></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">rebuild</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Self">Self</span></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Build an instance from <code>data</code> through the constructor, in create mode.</p>
+        <p>Build an instance from <code>data</code> through the constructor.</p>
 <p>Every field check and default fill runs as in the constructor. Each
 dict on a value object field, or in a list, set or dict of value
-objects, is built through its class's <code>from_dict</code>. <code>data</code> and the
-dicts inside it stay unchanged.</p>
+objects, becomes an object of that value object class. A <code>from_dict</code>
+that the nested class overrides runs in create mode only. <code>data</code> and
+the dicts inside it stay unchanged.</p>
+<p>Rebuild mode also takes <code>init=False</code> fields. It calls no <code>auto</code>
+generator and fills no time field, so it raises when the identifier, a
+time field or an <code>auto()</code> field is absent. Any other absent field takes
+its default or the value of its factory, and a required field with
+neither raises.</p>
 
 
 <table>
@@ -3289,6 +3291,27 @@ dicts inside it stay unchanged.</p>
                   <span class="doc-param-annotation">
                     <b>TYPE:</b>
                       <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>rebuild</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>Whether <code>data</code> holds stored values, as <code>to_dict()</code>
+returns them.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="bool">bool</span></code>
+                  </span>
+                  <span class="doc-param-default">
+                    <b>DEFAULT:</b>
+                      <code>False</code>
                   </span>
               </p>
             </td>
@@ -3349,9 +3372,14 @@ dicts inside it stay unchanged.</p>
             </td>
             <td class="doc-raises-details">
               <div class="doc-md-description">
-                <p>A key starts with an underscore or names an
-<code>init=False</code> field, or a value fails a check. One error holds
-the failures of the whole tree.</p>
+                <p>A value fails a check. Create mode also refuses a
+key that starts with an underscore or names an <code>init=False</code>
+field. Rebuild mode refuses every underscore key
+and an absent value that it does not generate. One error
+holds the failures of the whole tree. It leaves out the field
+checks of the outer class when code of that class, such as a
+validator, raises anything other than <code>ValidationError</code> on the
+incomplete values.</p>
               </div>
             </td>
           </tr>
@@ -3361,7 +3389,10 @@ the failures of the whole tree.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/query.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">261</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span>
+<span class="normal">261</span>
 <span class="normal">262</span>
 <span class="normal">263</span>
 <span class="normal">264</span>
@@ -3382,28 +3413,53 @@ the failures of the whole tree.</p>
 <span class="normal">279</span>
 <span class="normal">280</span>
 <span class="normal">281</span>
-<span class="normal">282</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Build an instance from ``data`` through the constructor, in create mode.</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span>
+<span class="normal">290</span>
+<span class="normal">291</span>
+<span class="normal">292</span>
+<span class="normal">293</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">rebuild</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build an instance from ``data`` through the constructor.</span>
 
 <span class="sd">    Every field check and default fill runs as in the constructor. Each</span>
 <span class="sd">    dict on a value object field, or in a list, set or dict of value</span>
-<span class="sd">    objects, is built through its class's ``from_dict``. ``data`` and the</span>
-<span class="sd">    dicts inside it stay unchanged.</span>
+<span class="sd">    objects, becomes an object of that value object class. A ``from_dict``</span>
+<span class="sd">    that the nested class overrides runs in create mode only. ``data`` and</span>
+<span class="sd">    the dicts inside it stay unchanged.</span>
+
+<span class="sd">    Rebuild mode also takes ``init=False`` fields. It calls no ``auto``</span>
+<span class="sd">    generator and fills no time field, so it raises when the identifier, a</span>
+<span class="sd">    time field or an ``auto()`` field is absent. Any other absent field takes</span>
+<span class="sd">    its default or the value of its factory, and a required field with</span>
+<span class="sd">    neither raises.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        data: The field values, keyed by field name.</span>
+<span class="sd">        rebuild: Whether ``data`` holds stored values, as ``to_dict()``</span>
+<span class="sd">            returns them.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The new instance.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        TypeError: ``data`` is not a dict.</span>
-<span class="sd">        ValidationError: A key starts with an underscore or names an</span>
-<span class="sd">            ``init=False`` field, or a value fails a check. One error holds</span>
-<span class="sd">            the failures of the whole tree.</span>
+<span class="sd">        ValidationError: A value fails a check. Create mode also refuses a</span>
+<span class="sd">            key that starts with an underscore or names an ``init=False``</span>
+<span class="sd">            field. Rebuild mode refuses every underscore key</span>
+<span class="sd">            and an absent value that it does not generate. One error</span>
+<span class="sd">            holds the failures of the whole tree. It leaves out the field</span>
+<span class="sd">            checks of the outer class when code of that class, such as a</span>
+<span class="sd">            validator, raises anything other than ``ValidationError`` on the</span>
+<span class="sd">            incomplete values.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="n">rebuild</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3428,9 +3484,9 @@ the failures of the whole tree.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/query.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">319</span>
-<span class="normal">320</span>
-<span class="normal">321</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">320</span>
+<span class="normal">321</span>
+<span class="normal">322</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return a copy of ``payload``."""</span>
     <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">payload</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>

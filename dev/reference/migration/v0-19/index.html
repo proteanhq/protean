@@ -4771,6 +4771,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-load-checks-every-stored-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A load checks every stored value
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A load checks every stored value">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#correct-the-stored-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Correct the stored data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rebuild-an-object-from-to_dict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuild an object from to_dict()
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8422,6 +8461,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-load-checks-every-stored-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A load checks every stored value
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A load checks every stored value">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#correct-the-stored-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Correct the stored data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rebuild-an-object-from-to_dict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuild an object from to_dict()
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8587,6 +8665,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#event-handler-and-projector-categories-get-the-domain-prefix">Event handler and projector categories get the domain prefix</a></li>
 <li><a href="#elasticsearch-prefixes-a-database-models-schema_name">Elasticsearch prefixes a database model's <code>schema_name</code></a></li>
 <li><a href="#a-unit-of-work-refuses-the-work-of-another-domain">A Unit of Work refuses the work of another domain</a></li>
+<li><a href="#a-load-checks-every-stored-value">A load checks every stored value</a></li>
 </ul>
 </li>
 <li><strong>Check the change tables.</strong> Each row under <a href="#changes">Changes</a> names what
@@ -9241,8 +9320,13 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-child-entitys-invariants-run-once-an-aggregate-holds-it">A child entity's invariants run once an aggregate holds it</strong></td>
-<td>Until an entity first joins an aggregate, building or changing it runs its field checks and <code>Status</code> transitions only. Its <code>@invariant.pre</code> and <code>@invariant.post</code> methods no longer run in that time. The <code>post</code> methods first run when the entity joins, through the constructor, an <code>add_&lt;field&gt;()</code> call, a list call or an assignment. The <code>pre</code> methods first run before the next change to that aggregate. The <code>ValidationError</code> has the aggregate's class as <code>location</code>, and each message keeps the key the invariant raises, such as <code>code</code> or <code>_entity</code>. A failed <code>badge={...}</code> invariant is therefore keyed <code>code</code> in place of <code>badge.code</code>. <code>from_dict</code> runs the invariants of an aggregate and its entities only after every nested entity builds and every value of the aggregate passes its field check. The <code>min_length</code>, <code>max_length</code> and <code>validators</code> rules of the aggregate's own child entity fields run with the invariants, and one error holds both failures. An omitted required child entity field is reported with failed field checks too. A nested value object runs its own invariants when <code>from_dict</code> builds it. An entity that never joined an aggregate also runs none when its own repository loads or saves it. That repository can store a value that breaks an invariant, and loading the aggregate then raises <code>ValidationError</code>. An entity that has not joined an aggregate runs the <code>required</code>, length and <code>validators</code> rules of its <code>HasMany</code> and <code>HasOne</code> fields on each <code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> call. An <code>@apply</code> method that calls <code>add_&lt;field&gt;()</code> on a new entity runs them in replay too, so a stored event that breaks a rule tightened later raises <code>ValidationError</code>.</td>
+<td>Until an entity first joins an aggregate, building or changing it runs its field checks and <code>Status</code> transitions only. Its <code>@invariant.pre</code> and <code>@invariant.post</code> methods no longer run in that time. The <code>post</code> methods first run when the entity joins, through the constructor, an <code>add_&lt;field&gt;()</code> call, a list call or an assignment. The <code>pre</code> methods first run before the next change to that aggregate. The <code>ValidationError</code> has the aggregate's class as <code>location</code>, and each message keeps the key the invariant raises, such as <code>code</code> or <code>_entity</code>. A failed <code>badge={...}</code> invariant is therefore keyed <code>code</code> in place of <code>badge.code</code>. <code>from_dict</code> runs the invariants of an aggregate and its entities only after every nested entity builds and every value of the aggregate passes its field check. The <code>min_length</code>, <code>max_length</code> and <code>validators</code> rules of the aggregate's own child entity fields run with the invariants, and one error holds both failures. In create mode, an omitted required child entity field is reported with failed field checks too. A nested value object runs its own invariants when <code>from_dict</code> builds it. An entity that never joined an aggregate also runs none when its own repository loads or saves it. That repository can store a value that breaks an invariant, and loading the aggregate then raises <code>ValidationError</code>. An entity that has not joined an aggregate runs the <code>required</code>, length and <code>validators</code> rules of its <code>HasMany</code> and <code>HasOne</code> fields on each <code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> call. An <code>@apply</code> method that calls <code>add_&lt;field&gt;()</code> on a new entity runs them in replay too, so a stored event that breaks a rule tightened later raises <code>ValidationError</code>.</td>
 <td>Add the entity to its aggregate in a test that expects an invariant to raise. Move an <code>except ValidationError</code> from the entity's constructor to the call that adds the entity. Read the key the invariant raises in <code>messages</code>. Change an entity through its aggregate in place of its own repository. Keep a rule on a child's <code>HasMany</code> or <code>HasOne</code> field wide enough for the stored events, or move the rule to an <code>@invariant.post</code> method.</td>
+</tr>
+<tr>
+<td><strong id="from_value_object-generates-a-childs-identifier"><code>from_value_object()</code> generates a child's identifier</strong></td>
+<td><code>from_value_object()</code> generates the identifier of a nested child entity when the value object holds <code>None</code> for it and the identifier has a default, such as the added <code>id</code>. 0.18 raised <code>ValidationError</code>. It also fills the child's <code>timestamp()</code> fields that hold <code>None</code>, unless the aggregate is event-sourced. An identifier with no default, such as <code>String(identifier=True)</code>, still raises <code>ValidationError</code>.</td>
+<td>Change a test or an <code>except ValidationError</code> that expects the error for a child with no identifier. To refuse such a child, check its identifier before you call <code>from_value_object()</code>.</td>
 </tr>
 <tr>
 <td><strong id="a-removed-child-keeps-its-own-children">A removed child keeps its own children</strong></td>
@@ -9414,7 +9498,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="a-bytes-field-reads-text-as-base64-and-to_dict-writes-json-forms">A <code>bytes</code> field reads text as base64, and <code>to_dict()</code> writes JSON forms</strong></td>
 <td>A <code>bytes</code> field reads a <code>str</code> as strict standard base64 and raises <code>ValidationError</code> on text that is not valid base64. <code>to_dict()</code> and message payloads write <code>time</code>, <code>timedelta</code> and <code>bytes</code> values as text and a <code>set</code> as a list.</td>
-<td>Pass <code>bytes</code>, such as <code>"hello".encode()</code>, or base64 text to a <code>bytes</code> field. Read <code>to_dict()</code> output in the <a href="../../fields/simple-fields/#json-forms">JSON forms</a>, or pass the dict to the element's constructor.</td>
+<td>Pass <code>bytes</code>, such as <code>"hello".encode()</code>, or base64 text to a <code>bytes</code> field. Read <code>to_dict()</code> output in the <a href="../../fields/simple-fields/#json-forms">JSON forms</a>, or pass the dict to the element's <a href="#a-load-checks-every-stored-value"><code>from_dict</code> with <code>rebuild=True</code></a>.</td>
 </tr>
 <tr>
 <td><strong id="choices-must-match-the-fields-type">Choices must match the field's type</strong></td>
@@ -13214,6 +13298,54 @@ the other domain's Unit of Work.</p>
 one of these cases, look in each domain's database for rows of the other domain.
 Events of an event-sourced aggregate could go to the other domain's event store,
 so look there too.</p>
+<hr />
+<h2 id="a-load-checks-every-stored-value">A load checks every stored value</h2>
+<p>A database load and a projection cache read build each element in the
+<a href="../../domain-elements/object-model/#rebuild-mode">rebuild mode</a> of <code>from_dict</code>.
+The build generates no identity and fills no time field from the clock. It
+raises <code>ValidationError</code> for an identifier, a <code>timestamp()</code> field or a required
+<code>auto()</code> field that has no stored value. This load reads a row whose <code>placed_at</code>
+column is empty:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
+<span class="c1"># ValidationError: {'placed_at': ['Input should be a valid datetime']}</span>
+</code></pre></div>
+<p>As in 0.18, a stored value that breaks a field check or a <code>post</code> invariant also
+raises <code>ValidationError</code> on a load. The 36-character limit on a UUID identifier
+does not apply to a load.</p>
+<p>The build turns each nested dict into its value object before the <code>before</code>
+validators of the outer field run. A <code>before</code> validator on a
+<code>list[LineTag]</code> field that renames a key of a stored dict therefore no longer
+sees the dict.</p>
+<p>The event store builds an aggregate from its snapshot in the same way. It
+discards a snapshot that breaks a check or holds no value for a <code>timestamp()</code>
+field, and replays the aggregate from its events.</p>
+<h3 id="correct-the-stored-data">Correct the stored data</h3>
+<ol>
+<li>Load every row of each aggregate and projection on a copy of the production
+   database, and collect each <code>ValidationError</code>.</li>
+<li>Write a data migration that corrects the rows, or loosen the rule that
+   refuses them.</li>
+<li>Fill the column of each <code>timestamp()</code> or <code>auto()</code> field you added since the
+   rows were stored.</li>
+<li>Move a <code>before</code> validator that rewrites the stored dicts of a value object
+   field to a Pydantic <code>model_validator(mode="before")</code> on the value object class.</li>
+<li>Delete the cached entries of a projection that gained a <code>timestamp()</code> or
+   <code>auto()</code> field, and rebuild the projection. An entry cached before the field
+   existed raises on each read.</li>
+</ol>
+<h3 id="rebuild-an-object-from-to_dict">Rebuild an object from <code>to_dict()</code></h3>
+<p><code>type(obj)(**obj.to_dict())</code> raises <code>TypeError</code> when the class has an
+<code>init=False</code> field. Pass the dict to <code>from_dict</code> with <code>rebuild=True</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="o">**</span><span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+
+<span class="c1"># After</span>
+<span class="n">copy</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>See <a href="../../domain-elements/object-model/#rebuild-mode">rebuild mode</a> for the keys
+it takes.</p>
 <hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>

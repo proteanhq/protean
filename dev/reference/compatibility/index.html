@@ -6063,6 +6063,10 @@ and CI integration, see
 <td>Safe, unless it moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
 </tr>
 <tr>
+<td>Add a <code>timestamp()</code> or <code>auto()</code> field to a <a href="#stored-names">saved element</a></td>
+<td>Safe (<code>optional_field_added</code>). A load raises <code>ValidationError</code> for each stored row with no value in the field, so <a href="../migration/v0-19/#correct-the-stored-data">fill the column</a> with a data migration.</td>
+</tr>
+<tr>
 <td>Add required field without default</td>
 <td><strong>Breaking</strong></td>
 </tr>

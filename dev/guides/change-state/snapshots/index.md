@@ -18,13 +18,19 @@ ______________________________________________________________________
 
 ## Snapshots and schema changes
 
-When you change an event-sourced aggregate's fields, a snapshot written before the change may no longer match the class. When you rename a field, remove one, or add a required one, the stored snapshot no longer matches the current schema. Protean can then no longer construct the aggregate from that snapshot.
+When you change an event-sourced aggregate's fields, a snapshot written before the change may no longer match the class. When you rename a field, remove one, or add a required one, the stored snapshot no longer matches the current schema. Protean can then no longer construct the aggregate from that snapshot. A snapshot whose values break a field check or a `post` invariant is discarded in the same way, and so is a snapshot with no `_version`.
 
 Protean handles this on load. It reads the snapshot first. When the snapshot no longer constructs the aggregate, Protean discards the snapshot and rebuilds the aggregate from the event stream, the authoritative record. On a pruned stream the early events are gone, so the load raises `ObjectNotFoundError` instead. Once the replayed event count reaches the threshold, a fresh snapshot in the current schema replaces the stale one, so later loads are fast again.
 
 In two cases, Protean discards and logs a stale snapshot again on each load without writing a fresh one. The first is an `at_version` query whose requested version is at or above the snapshot version. The second is an aggregate holding fewer events than the threshold. Rebuild with `protean snapshot create` or `domain.create_snapshots(YourAggregate)` to stop the repeat. On a stream that holds every position from 0, an `as_of` query never reads snapshots, so it neither uses nor discards them.
 
 Each discard is logged as a WARNING on the [`protean.snapshot`](https://docs.proteanhq.com/dev/reference/logging/#proteansnapshot) channel, with the aggregate name, its identifier, and the reason the snapshot was rejected.
+
+______________________________________________________________________
+
+## `Reference` links in a snapshot
+
+A snapshot leaves out the link of a `Reference` field. An aggregate loaded from a snapshot holds `None` in an optional link, unless an event after the snapshot sets it. The load logs no warning. To keep the identifier of another aggregate in every load, declare the field as `Identifier()`.
 
 ______________________________________________________________________
 

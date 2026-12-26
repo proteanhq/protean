@@ -7217,9 +7217,10 @@ aggregates.</p>
 <p><code>to_dict()</code> writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
-<code>dict[str, T]</code> field in the same form. <code>Order(**order.to_dict())</code> rebuilds
-equal field values, because the constructor reads each form back. It refuses
-only the text of these values:</p>
+<code>dict[str, T]</code> field in the same form.
+<code>Order.from_dict(order.to_dict(), rebuild=True)</code> rebuilds equal field values,
+because the field checks read each form back. They refuse only the text of
+these values:</p>
 <ul>
 <li><strong>A <code>time</code> with a UTC offset in seconds, such as <code>+00:00:30</code>:</strong> a field that
   <a href="#time-and-timedelta">skips the <code>time</code> checks</a> can hold it.</li>

@@ -860,6 +860,47 @@ Out[3]:
   <Person: Person object (id: 4683a592-ffd5-4f01-84bc-02401c785922)>]}
 ```
 
+## Checks on load
+
+A load from the database builds each aggregate from its stored values, and runs the field checks and the `post` invariants on it. An event-sourced aggregate is replayed from its [snapshot](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md) and events instead.
+
+When a stored value breaks a field check, the load raises `ValidationError` keyed by the field:
+
+```
+In [1]: repository.get("1")
+ValidationError: {'name': ['String should have at most 50 characters']}
+```
+
+A broken `post` invariant raises `ValidationError` with the key that the invariant uses. [Rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) skips a few field checks, such as the length limit of a UUID identifier.
+
+Stored data can break a check after you tighten a rule, or after a script writes to the database directly. Correct the stored rows with a data migration.
+
+A database load takes the identifier, times, `init=False` values and version from the stored record. It runs no `pre` invariant.
+
+To copy an aggregate, pass its `to_dict()` to `from_dict` with `rebuild=True`:
+
+```
+# fragment
+data = person.to_dict()
+copy = Person.from_dict(data, rebuild=True)
+```
+
+`to_dict()` leaves out the link of a `Reference` field. The copy holds `None` in an optional `Reference` to another aggregate, and `from_dict` raises `ValidationError` for a `Reference` declared with `required=True`. Add the link to the dict:
+
+```
+# fragment
+data = {**order.to_dict(), "customer_id": order.customer_id}
+copy = Order.from_dict(data, rebuild=True)
+```
+
+`from_dict` treats a field of an event-sourced aggregate that no event has set by its kind:
+
+- A `timestamp()` field stays unset in the copy.
+- A list of child entities is empty, and `from_dict` raises `ValidationError` when a [check of the field](https://docs.proteanhq.com/dev/reference/fields/association-fields/#options) refuses an empty list.
+- Any other field holds `None`, and `from_dict` raises `ValidationError` when the field does not accept `None`.
+
+See [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode).
+
 ## Raw queries
 
 For database-specific queries that cannot be expressed through the QuerySet API, use `raw()`:

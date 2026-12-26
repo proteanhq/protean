@@ -2576,7 +2576,10 @@ after construction.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">567</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">564</span>
+<span class="normal">565</span>
+<span class="normal">566</span>
+<span class="normal">567</span>
 <span class="normal">568</span>
 <span class="normal">569</span>
 <span class="normal">570</span>
@@ -2585,30 +2588,17 @@ after construction.</p>
 <span class="normal">573</span>
 <span class="normal">574</span>
 <span class="normal">575</span>
-<span class="normal">576</span>
-<span class="normal">577</span>
-<span class="normal">578</span>
-<span class="normal">579</span>
-<span class="normal">580</span>
-<span class="normal">581</span>
-<span class="normal">582</span>
-<span class="normal">583</span>
-<span class="normal">584</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">576</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="k">if</span> <span class="n">args</span><span class="p">:</span>
         <span class="n">_refuse_positional</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
-    <span class="c1"># ``replace()`` exempts the retained top-level fields of the one copy it</span>
-    <span class="c1"># builds. Embedded value objects built during validation are other</span>
-    <span class="c1"># instances and still refuse them.</span>
-    <span class="n">exempt</span> <span class="o">=</span> <span class="n">_replace_exemptions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">id</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="nb">frozenset</span><span class="p">())</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_rebuilding</span><span class="p">():</span>
-        <span class="n">refuse_init_false</span><span class="p">(</span>
-            <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">exempt</span><span class="p">}</span>
-        <span class="p">)</span>
-        <span class="c1"># A load keeps the stored values, so a value stored before the</span>
-        <span class="c1"># field existed leaves the field unset.</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_rebuilding_instance</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">refuse_init_false</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
         <span class="n">fill_time_roles</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="c1"># ``replace()`` rebuilds this instance only. A value object built</span>
+        <span class="c1"># here from one of its values is new input, also one of this class.</span>
+        <span class="k">with</span> <span class="n">rebuilding</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="n">is_rebuilding</span><span class="p">()):</span>
+            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">PydanticValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">validation_error_from_pydantic</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
 </code></pre></div></td></tr></table></div>
@@ -2639,16 +2629,24 @@ after construction.</p>
   </span>
 
 </h2>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Self">Self</span></span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_dict</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">rebuild</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Self">Self</span></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Build an instance from <code>data</code> through the constructor, in create mode.</p>
+        <p>Build an instance from <code>data</code> through the constructor.</p>
 <p>Every field check and default fill runs as in the constructor. Each
 dict on a value object field, or in a list, set or dict of value
-objects, is built through its class's <code>from_dict</code>. <code>data</code> and the
-dicts inside it stay unchanged.</p>
+objects, becomes an object of that value object class. A <code>from_dict</code>
+that the nested class overrides runs in create mode only. <code>data</code> and
+the dicts inside it stay unchanged.</p>
+<p>Rebuild mode also takes <code>init=False</code> fields. It calls no <code>auto</code>
+generator and fills no time field, so it raises when a time field, or a
+copy of an entity's <code>auto()</code> field, is absent. The copy of an
+identifier or a unique field takes <code>None</code> instead. A time field copied
+from an event-sourced aggregate or its entity stays unset. Any other
+absent field takes its default or the value of its factory, and a
+required field with neither raises.</p>
 
 
 <table>
@@ -2671,6 +2669,27 @@ dicts inside it stay unchanged.</p>
                   <span class="doc-param-annotation">
                     <b>TYPE:</b>
                       <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]</code>
+                  </span>
+              </p>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>rebuild</code>
+            </td>
+            <td class="doc-param-details">
+              <div class="doc-md-description">
+                <p>Whether <code>data</code> holds stored values, as <code>to_dict()</code>
+returns them.</p>
+              </div>
+              <p>
+                  <span class="doc-param-annotation">
+                    <b>TYPE:</b>
+                      <code><span title="bool">bool</span></code>
+                  </span>
+                  <span class="doc-param-default">
+                    <b>DEFAULT:</b>
+                      <code>False</code>
                   </span>
               </p>
             </td>
@@ -2731,9 +2750,14 @@ dicts inside it stay unchanged.</p>
             </td>
             <td class="doc-raises-details">
               <div class="doc-md-description">
-                <p>A key starts with an underscore or names an
-<code>init=False</code> field, or a value fails a check. One error holds
-the failures of the whole tree.</p>
+                <p>A value fails a check. Create mode also refuses a
+key that starts with an underscore or names an <code>init=False</code>
+field. Rebuild mode refuses every underscore key, and an absent
+value that it does not generate. One error
+holds the failures of the whole tree. It leaves out the field
+checks of the outer class when code of that class, such as a
+validator, raises anything other than <code>ValidationError</code> on the
+incomplete values.</p>
               </div>
             </td>
           </tr>
@@ -2743,7 +2767,15 @@ the failures of the whole tree.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">586</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">578</span>
+<span class="normal">579</span>
+<span class="normal">580</span>
+<span class="normal">581</span>
+<span class="normal">582</span>
+<span class="normal">583</span>
+<span class="normal">584</span>
+<span class="normal">585</span>
+<span class="normal">586</span>
 <span class="normal">587</span>
 <span class="normal">588</span>
 <span class="normal">589</span>
@@ -2764,28 +2796,52 @@ the failures of the whole tree.</p>
 <span class="normal">604</span>
 <span class="normal">605</span>
 <span class="normal">606</span>
-<span class="normal">607</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Build an instance from ``data`` through the constructor, in create mode.</span>
+<span class="normal">607</span>
+<span class="normal">608</span>
+<span class="normal">609</span>
+<span class="normal">610</span>
+<span class="normal">611</span>
+<span class="normal">612</span>
+<span class="normal">613</span>
+<span class="normal">614</span>
+<span class="normal">615</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">rebuild</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build an instance from ``data`` through the constructor.</span>
 
 <span class="sd">    Every field check and default fill runs as in the constructor. Each</span>
 <span class="sd">    dict on a value object field, or in a list, set or dict of value</span>
-<span class="sd">    objects, is built through its class's ``from_dict``. ``data`` and the</span>
-<span class="sd">    dicts inside it stay unchanged.</span>
+<span class="sd">    objects, becomes an object of that value object class. A ``from_dict``</span>
+<span class="sd">    that the nested class overrides runs in create mode only. ``data`` and</span>
+<span class="sd">    the dicts inside it stay unchanged.</span>
+
+<span class="sd">    Rebuild mode also takes ``init=False`` fields. It calls no ``auto``</span>
+<span class="sd">    generator and fills no time field, so it raises when a time field, or a</span>
+<span class="sd">    copy of an entity's ``auto()`` field, is absent. The copy of an</span>
+<span class="sd">    identifier or a unique field takes ``None`` instead. A time field copied</span>
+<span class="sd">    from an event-sourced aggregate or its entity stays unset. Any other</span>
+<span class="sd">    absent field takes its default or the value of its factory, and a</span>
+<span class="sd">    required field with neither raises.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        data: The field values, keyed by field name.</span>
+<span class="sd">        rebuild: Whether ``data`` holds stored values, as ``to_dict()``</span>
+<span class="sd">            returns them.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The new instance.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        TypeError: ``data`` is not a dict.</span>
-<span class="sd">        ValidationError: A key starts with an underscore or names an</span>
-<span class="sd">            ``init=False`` field, or a value fails a check. One error holds</span>
-<span class="sd">            the failures of the whole tree.</span>
+<span class="sd">        ValidationError: A value fails a check. Create mode also refuses a</span>
+<span class="sd">            key that starts with an underscore or names an ``init=False``</span>
+<span class="sd">            field. Rebuild mode refuses every underscore key, and an absent</span>
+<span class="sd">            value that it does not generate. One error</span>
+<span class="sd">            holds the failures of the whole tree. It leaves out the field</span>
+<span class="sd">            checks of the outer class when code of that class, such as a</span>
+<span class="sd">            validator, raises anything other than ``ValidationError`` on the</span>
+<span class="sd">            incomplete values.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="n">rebuild</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -2819,7 +2875,9 @@ value.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">686</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">684</span>
+<span class="normal">685</span>
+<span class="normal">686</span>
 <span class="normal">687</span>
 <span class="normal">688</span>
 <span class="normal">689</span>
@@ -2848,17 +2906,7 @@ value.</p>
 <span class="normal">712</span>
 <span class="normal">713</span>
 <span class="normal">714</span>
-<span class="normal">715</span>
-<span class="normal">716</span>
-<span class="normal">717</span>
-<span class="normal">718</span>
-<span class="normal">719</span>
-<span class="normal">720</span>
-<span class="normal">721</span>
-<span class="normal">722</span>
-<span class="normal">723</span>
-<span class="normal">724</span>
-<span class="normal">725</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="normal">715</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a new value object with the given fields replaced.</span>
 
 <span class="sd">    Like ``dataclasses.replace()``, the method copies the current field</span>
@@ -2885,19 +2933,11 @@ value.</p>
     <span class="k">for</span> <span class="n">fname</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">:</span>
         <span class="n">new_data</span><span class="p">[</span><span class="n">fname</span><span class="p">]</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fname</span><span class="p">))</span>
 
-    <span class="c1"># Only the retained top-level ``init=False`` fields of this copy skip</span>
-    <span class="c1"># the refusal. A caller's value for an embedded value object is</span>
-    <span class="c1"># checked, also when ``replace()`` runs inside a rebuild. The copy goes</span>
-    <span class="c1"># through the class's own ``__init__``.</span>
-    <span class="bp">cls</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
-    <span class="n">copy</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
-    <span class="n">_replace_exemptions</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">copy</span><span class="p">)]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">with</span> <span class="n">rebuilding</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
-            <span class="bp">cls</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">copy</span><span class="p">,</span> <span class="o">**</span><span class="n">new_data</span><span class="p">)</span>
-    <span class="k">finally</span><span class="p">:</span>
-        <span class="k">del</span> <span class="n">_replace_exemptions</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">copy</span><span class="p">)]</span>
-    <span class="k">return</span> <span class="n">copy</span>
+    <span class="c1"># A dict in ``kwargs`` is new input, so the constructor builds it in</span>
+    <span class="c1"># create mode.</span>
+    <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span>
+        <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">new_data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">new_keys</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -2922,12 +2962,12 @@ value.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">727</span>
-<span class="normal">728</span>
-<span class="normal">729</span>
-<span class="normal">730</span>
-<span class="normal">731</span>
-<span class="normal">732</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">717</span>
+<span class="normal">718</span>
+<span class="normal">719</span>
+<span class="normal">720</span>
+<span class="normal">721</span>
+<span class="normal">722</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the field values as a dictionary."""</span>
     <span class="n">result</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">fname</span><span class="p">,</span> <span class="n">shim</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">_FIELDS</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
@@ -3057,7 +3097,17 @@ the domain has not resolved it yet.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/value_object.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 997</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 987</span>
+<span class="normal"> 988</span>
+<span class="normal"> 989</span>
+<span class="normal"> 990</span>
+<span class="normal"> 991</span>
+<span class="normal"> 992</span>
+<span class="normal"> 993</span>
+<span class="normal"> 994</span>
+<span class="normal"> 995</span>
+<span class="normal"> 996</span>
+<span class="normal"> 997</span>
 <span class="normal"> 998</span>
 <span class="normal"> 999</span>
 <span class="normal">1000</span>
@@ -3112,16 +3162,7 @@ the domain has not resolved it yet.</p>
 <span class="normal">1049</span>
 <span class="normal">1050</span>
 <span class="normal">1051</span>
-<span class="normal">1052</span>
-<span class="normal">1053</span>
-<span class="normal">1054</span>
-<span class="normal">1055</span>
-<span class="normal">1056</span>
-<span class="normal">1057</span>
-<span class="normal">1058</span>
-<span class="normal">1059</span>
-<span class="normal">1060</span>
-<span class="normal">1061</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">value_object_from_entity</span><span class="p">(</span>
+<span class="normal">1052</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">value_object_from_entity</span><span class="p">(</span>
     <span class="n">entity_cls</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">exclude</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -3180,6 +3221,7 @@ the domain has not resolved it yet.</p>
 
     <span class="n">ns</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"__annotations__"</span><span class="p">:</span> <span class="n">annotations</span><span class="p">,</span> <span class="o">**</span><span class="n">namespace</span><span class="p">,</span> <span class="n">FRAMEWORK_BUILT</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
     <span class="n">value_object_cls</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">vo_name</span><span class="p">,</span> <span class="p">(</span><span class="n">BaseValueObject</span><span class="p">,),</span> <span class="n">ns</span><span class="p">)</span>
+    <span class="nb">setattr</span><span class="p">(</span><span class="n">value_object_cls</span><span class="p">,</span> <span class="n">COPIED_FROM</span><span class="p">,</span> <span class="n">entity_cls</span><span class="p">)</span>
 
     <span class="n">cf</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">value_object_cls</span><span class="p">,</span> <span class="n">_FIELDS</span><span class="p">,</span> <span class="p">{})</span>
     <span class="n">cf</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">association_descriptors</span><span class="p">)</span>

@@ -616,7 +616,7 @@ Refer to the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-b
 
 ## JSON forms
 
-`to_dict()` writes each type in one JSON form. The form is the same for a field value, a list item, a set item, a dict value and a value object's field. Event and command payloads carry the same forms. A SQL database stores each value of a `dict[str, T]` field in the same form. `Order(**order.to_dict())` rebuilds equal field values, because the constructor reads each form back. It refuses only the text of these values:
+`to_dict()` writes each type in one JSON form. The form is the same for a field value, a list item, a set item, a dict value and a value object's field. Event and command payloads carry the same forms. A SQL database stores each value of a `dict[str, T]` field in the same form. `Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values, because the field checks read each form back. They refuse only the text of these values:
 
 - **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that [skips the `time` checks](#time-and-timedelta) can hold it.
 - **A [`Status`](#status) value that is no `str`, `int`, `float` or `bool`:** an Enum whose values are dates gives such a field. A `List()` of `Status` items over UTC-aware `datetime` values reads the text.

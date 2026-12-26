@@ -4935,6 +4935,12 @@ keyed by domain name. Its
 <code>from_entity</code>, keyed by stored name. The dictionary holds one key for each
 attribute of a value object and each <code>Reference</code> as its id. It leaves out
 <code>HasOne</code> and <code>HasMany</code> associations.</p>
+<p>A model class that overrides <code>to_entity</code> builds the element with
+<code>from_dict(values, rebuild=True)</code>, where <code>values</code> is keyed by domain name and
+holds a value object as one nested value. The constructor refuses a stored
+<code>init=False</code> value, and it can generate an identifier that the record does not
+hold. See
+<a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a>.</p>
 <p>A DAO class receives stored names only. The <code>DAO</code> service translates the names
 in the criteria, the <code>F</code> references, the sort keys, the fields to read, the
 values to write and the <code>HoldBack</code> before it calls the adapter. So a DAO
