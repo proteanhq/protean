@@ -170,7 +170,8 @@ class TestUnboundedIndexedString:
             findings = _unbounded_findings(ir)
             assert len(findings) == 1, findings
             assert findings[0]["field"] == "payload"
-            assert "`Bytes`" in findings[0]["message"]
+            assert "unbounded binary field (`Bytes`)" in findings[0]["message"]
+            assert findings[0]["suggestion"] == "Leave payload out of the index"
         finally:
             domain.close()
 

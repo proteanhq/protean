@@ -212,7 +212,10 @@ field with `max_length=None` raises the same error.
 can index. MySQL stores a `ValueObjectList(..., pickled=True)` as a BLOB, which
 cannot be a key column without a prefix length either, so `unique=True` on one
 raises too. An Enum field with `str` values takes no `max_length`, so it becomes
-a `TEXT` column and cannot be a key column.
+a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB`
+column, so `unique=True` on one raises, and so does an `Index` over one. No
+`max_length` fits a `bytes` field. To index one, declare a `VARBINARY(n)` column
+for it in a [custom database model](../../../guides/change-state/database-models.md).
 
 The cap applies to a declared [`Index`](../../domain-elements/indexes.md) too,
 and InnoDB measures the whole key, so a composite index is the sum of its string
@@ -234,7 +237,7 @@ measured against both servers:
 | Field | Column | Bytes |
 |-------|--------|------:|
 | `String(max_length=n)` | `VARCHAR(n)` | `4 * n` |
-| a `TEXT` or `BLOB` column | not indexable without a prefix | raises |
+| a `TEXT`, `BLOB` or `LONGBLOB` column | not indexable without a prefix | raises |
 | `Boolean` | `TINYINT` | 1 |
 | `Date` | `DATE` | 3 |
 | `Integer` | `INT` | 4 |

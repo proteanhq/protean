@@ -735,3 +735,23 @@ Attachment(content="AP9o*Q==")
 
 The error text after `Base64 decoding error:` is the reason Python's
 `base64.b64decode()` gives for the text.
+
+### Column type of a `bytes` field
+
+A SQL database stores a `bytes` field in a binary column:
+
+| Database | Column |
+|---|---|
+| PostgreSQL | `BYTEA` |
+| SQLite | `BLOB` |
+| MySQL and MariaDB | `LONGBLOB` |
+| SQL Server | `VARBINARY(max)` |
+
+A `list`, `set` or `dict` stores its `bytes` items as base64 text. A
+[`Custom(bytes)`](./custom-fields.md) field stores base64 text in a string
+column.
+
+MySQL, MariaDB and SQL Server cannot index the whole binary column. Protean
+raises `IncorrectUsageError` for a `bytes` field with `unique=True` when it
+builds the model for one of these databases. PostgreSQL and SQLite accept the
+field.

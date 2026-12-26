@@ -4291,11 +4291,28 @@ class IRBuilder:
             if field is None:
                 continue
 
-            # A ``Bytes`` field is stored as an unbounded string column, so its
+            # A ``Bytes`` field takes a binary column with no length, so its
             # index has the same DDL problem.
             field_type = field.get("type")
             if field_type not in ("String", "Bytes") or "max_length" in field:
                 continue
+
+            if field_type == "Bytes":
+                problem = (
+                    "is an unbounded binary field (`Bytes`). The SQL Server and "
+                    "MySQL providers refuse the index"
+                )
+                suggestion = f"Leave {field_name} out of the index"
+            else:
+                problem = (
+                    f"is an unbounded string (`{field_type}`). SQL Server rejects "
+                    f"indexes on unbounded strings, MySQL requires an explicit "
+                    f"prefix length"
+                )
+                suggestion = (
+                    f"{field_name} = String(max_length=255)  "
+                    f"# size to the field's domain"
+                )
 
             self._diagnostics.append(
                 build_diagnostic(
@@ -4303,14 +4320,10 @@ class IRBuilder:
                     element=aggregate["fqn"],
                     message=f"Field `{field_name}` on aggregate "
                     f"`{aggregate['name']}` is included in index "
-                    f"`{index_name}` but is an unbounded string "
-                    f"(`{field_type}`). SQL Server rejects indexes "
-                    f"on unbounded strings, MySQL requires an "
-                    f"explicit prefix length, and PostgreSQL builds "
+                    f"`{index_name}` but {problem}, and PostgreSQL builds "
                     f"the index with storage and performance overhead.",
                     field=field_name,
-                    suggestion=f"{field_name} = String(max_length=255)  "
-                    f"# size to the field's domain",
+                    suggestion=suggestion,
                 )
             )
 
