@@ -132,7 +132,7 @@ class IRField:
         type: A primitive type name from ``_BASE_ANNOTATION``, such as ``"String"``
             or ``"Integer"``.
         required: True on every authored field. False on the projection's identity
-            key, which takes the framework identity default.
+            key, which the framework requires because it is the identifier.
             :func:`generate_slice_plan` raises on any other combination.
         max_length: Set only on ``String``.
         identifier: Marks the projection's identity key.
@@ -831,8 +831,9 @@ def _validate_rebound_names(
     """Reject a bounded field named like something its class body reads.
 
     A bounded field renders as an assignment, ``field: str = field(max_length=50)``,
-    which rebinds its name for the rest of the class body. A field with no bound
-    renders as a bare annotation and rebinds nothing.
+    which rebinds its name for the rest of the class body. The projection key also
+    renders as an assignment. Its name is always ``<slug>_id``, and no generated
+    class body reads that name.
     """
     names = _field_level_names(role, element.fields, identity)
     if role == "aggregate":
@@ -877,9 +878,9 @@ def _validate_field_flags(
     if ir_field.identifier and ir_field.required:
         raise SliceGeneratorError(
             f"Field {field_name!r} on {element.name!r} is the projection's "
-            "identity key and is also marked required. The key takes the "
-            "framework identity default, so ADR-0041 leaves it without the "
-            "flag and the generator renders it without one. Drop the flag."
+            "identity key and is also marked required. The framework "
+            "requires a key because it is the identifier, so ADR-0041 leaves it "
+            "without the flag. Drop the flag."
         )
     if not ir_field.identifier and not ir_field.required:
         raise SliceGeneratorError(

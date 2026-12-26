@@ -1270,8 +1270,8 @@ def test_optional_authored_field_raises(role):
 def test_projection_key_marked_required_raises():
     """Under the event model grammar (ADR-0041), the projection's identity key has no required flag.
 
-    The key takes the framework identity default, so the slice would drop a required
-    flag on it.
+    The framework requires the key because it is the identifier, and the generated
+    declaration states no ``required`` option.
     """
     fragment = _explicit_read_side(
         {

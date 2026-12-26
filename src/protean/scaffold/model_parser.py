@@ -440,8 +440,8 @@ def _parse_field_line(block: _Block, stripped: str, lineno: int) -> None:
     if max_length is not None:
         entry["max_length"] = max_length
     if is_key:
-        # The projection's identity key takes the framework identity default, so
-        # it carries ``identifier: true`` and no ``required`` (ADR-0041).
+        # The framework requires a projection's key because it is the identifier,
+        # so the key carries ``identifier: true`` and no ``required`` (ADR-0041).
         entry["identifier"] = True
     else:
         entry["required"] = True
@@ -712,8 +712,7 @@ def _validate_projection_fields(
 ) -> None:
     """Check every non-key projection field is on the event with the same shape."""
     # The key's shape is not compared with the event's. ``_validate_surfaced_id``
-    # has already checked the event's field. The projection's key takes the
-    # framework identity default.
+    # has already checked the event's field.
     for fname, entry in projection.fields.items():
         if fname == key_name:
             continue
@@ -1189,8 +1188,8 @@ def _emit_field(name: str, entry: dict[str, Any], in_projection: bool) -> str:
             f"field {name!r} carries {sorted(extra)}, which the grammar cannot express"
         )
 
-    # The projection key carries the framework identity default. Every other
-    # grammar field is required. An optional field has no grammar form.
+    # The projection key carries ``identifier`` and no ``required``. Every other
+    # grammar field carries ``required``. An optional field has no grammar form.
     # Emitting it as required would change its meaning without notice.
     if not entry.get("identifier") and not entry.get("required"):
         raise ModelEmitError(
