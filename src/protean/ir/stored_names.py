@@ -223,6 +223,10 @@ def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
 def _stored_field(name: str, element: StoredElement) -> _StoredField:
     """Return the columns of a field, keyed as ``BaseDatabaseModel.stored_names()`` keys them.
 
+    A reference gets one column, keyed ``<field>_<linked attribute>``.
+    ``stored_names()`` has other keys for a reference that holds more than one
+    link, or whose link is a declared field.
+
     The default names ignore ``referenced_as``, which the IR records only in a
     database model's ``stored_names``.
     """
