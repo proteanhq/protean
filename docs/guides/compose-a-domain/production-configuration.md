@@ -15,43 +15,7 @@ configuration overlay. Overlays are TOML sections that deeply merge
 into the base configuration, overriding only the keys they specify.
 
 ```toml
-# domain.toml
-
-# Base configuration (recommended development overrides)
-# Framework defaults are event_processing="async", command_processing="async"
-event_processing = "sync"
-command_processing = "sync"
-
-[databases.default]
-provider = "memory"
-
-[brokers.default]
-provider = "inline"
-
-[event_store]
-provider = "memory"
-
-# --- Production overlay: PROTEAN_ENV=production ---
-[production]
-event_processing = "async"
-command_processing = "async"
-
-[production.databases.default]
-provider = "postgresql"
-database_uri = "${DATABASE_URL}"
-
-[production.brokers.default]
-provider = "redis"
-URI = "${REDIS_URL}"
-
-[production.event_store]
-provider = "message_db"
-database_uri = "${MESSAGE_DB_URL}"
-
-# --- Test overlay: PROTEAN_ENV=test (pytest default) ---
-[test]
-event_processing = "sync"
-command_processing = "sync"
+--8<-- "guides/compose-a-domain/production-configuration/environments.toml"
 ```
 
 Run with a specific environment:

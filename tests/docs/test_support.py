@@ -11,6 +11,7 @@ from protean import Domain
 from tests.docs import support
 from tests.docs.support import (
     REPO_ROOT,
+    initialized,
     load_example,
     module_name_for,
     outcome_counts,
@@ -139,6 +140,36 @@ def test_a_second_test_can_load_the_example_a_first_test_loaded():
     )
 
     assert outcome_counts(result) == {"passed": 2}, result.stdout
+
+
+@pytest.mark.parametrize(
+    ("section", "provider"),
+    [
+        ("databases", "postgresql"),
+        ("caches", "redis"),
+        ("brokers", "redis"),
+        ("event_store", "message_db"),
+    ],
+)
+def test_initialized_refuses_a_real_provider_before_init(
+    tmp_path, monkeypatch, section, provider
+):
+    domain = Domain(root_path=str(tmp_path), name="Guarded")
+    entry = {"provider": provider}
+    if section == "event_store":
+        domain.config[section] = entry
+    else:
+        domain.config[section]["extra"] = entry
+    inits = []
+    monkeypatch.setattr(domain, "init", lambda **kwargs: inits.append(kwargs))
+
+    with (
+        pytest.raises(AssertionError, match=f"not in memory.*{provider}"),
+        initialized(domain),
+    ):
+        pass
+
+    assert inits == []
 
 
 def _example(tmp_path, name):

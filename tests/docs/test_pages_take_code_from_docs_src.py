@@ -395,6 +395,7 @@ GUIDE_TOML_INCLUDES = {
         "guides/compose-a-domain/choosing-adapters/sql_event_store.toml",
     ],
     "guides/compose-a-domain/production-configuration.md": [
+        "guides/compose-a-domain/production-configuration/environments.toml",
         "guides/compose-a-domain/production-configuration/multiple_databases.toml",
     ],
     "guides/compose-a-domain/schema-migrations.md": [
