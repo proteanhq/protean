@@ -55,10 +55,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     def place_order(self, command: PlaceOrder):
         # The @handle decorator wraps this method in a UoW
         repo = current_domain.repository_for(Order)
-        order = Order(
-            order_id=command.order_id,
-            customer_id=command.customer_id,
-            items=command.items,
+        order = Order.from_dict(
+            {
+                "order_id": command.order_id,
+                "customer_id": command.customer_id,
+                "items": command.items,
+            }
         )
         order.place()  # Mutates and raises OrderPlaced event
         repo.add(order)

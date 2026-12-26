@@ -436,7 +436,7 @@ def depot_cls(test_domain):
 
 def test_value_object_own_field_error_reported_beside_outer_error(depot_cls):
     with pytest.raises(ValidationError) as exc:
-        depot_cls(label="x", site={"city": "toolong"})
+        depot_cls.from_dict({"label": "x", "site": {"city": "toolong"}})
 
     assert exc.value.messages == {
         "label": ["has x"],

@@ -207,9 +207,8 @@ class TestCommandsWithValueObjects:
         test_domain.register(PlaceOrderWithRequiredTotal)
         test_domain.init(traverse=False)
 
-        cmd = PlaceOrderWithRequiredTotal(
-            order_id="ORD-1",
-            total={"amount": 75.0, "currency": "GBP"},
+        cmd = PlaceOrderWithRequiredTotal.from_dict(
+            {"order_id": "ORD-1", "total": {"amount": 75.0, "currency": "GBP"}}
         )
         assert isinstance(cmd.total, Money)
         assert cmd.total.amount == 75.0

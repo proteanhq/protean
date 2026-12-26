@@ -14,7 +14,7 @@ from protean.exceptions import ValidationError
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.base import flatten_field_messages, merge_field_messages
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject, _ValueObjectFromDict
+from protean.fields.embedded import ValueObject, _DescriptorRefusesDict
 from protean.fields.resolved import ResolvedField, _sole_member
 from protean.fields.spec import (
     _UNSET,
@@ -82,11 +82,11 @@ def build_from_dict[T](
     identity and fills no time field from the clock.
 
     ``new_keys`` names the keys whose values are new input inside a rebuild of a
-    value object. The constructor builds a dict in them in create mode.
+    value object. They reach the constructor as given, and it refuses a dict
+    where a value object is expected.
 
     Raises:
-        TypeError: ``data`` is not a dict, or a value under ``new_keys`` sets an
-            ``init=False`` field.
+        TypeError: ``data`` is not a dict.
         ValidationError: A key is refused, a nested object fails to build, a
             value that rebuild mode does not generate is absent, or the
             constructor raises. One error holds the failures of the whole tree.
@@ -464,6 +464,19 @@ def _build_nested_values(
     return failed
 
 
+def build_stored_value(cls: type, name: str, value: Any) -> Any:
+    """Return the stored ``value`` of field ``name`` with each value object dict in it built in rebuild mode.
+
+    ``value`` comes back unchanged when one of its dicts does not build.
+    """
+    nested = _nested_target(cls, name)
+    if nested is None:
+        return value
+    failures: list[ValidationError] = []
+    built = _build_value(nested, value, failures, True)
+    return value if failures else built
+
+
 def _build_value(
     nested: _Nested, value: Any, failures: list[ValidationError], rebuild: bool
 ) -> Any:
@@ -549,7 +562,7 @@ def _annotated_target(field: ResolvedField) -> _Nested | None:
         # A ``ValueObject(...)`` descriptor that the class turned into an
         # annotation keys its errors under the field name, as the descriptor does.
         metadata = getattr(field._field_info, "metadata", [])
-        prefixed = any(isinstance(item, _ValueObjectFromDict) for item in metadata)
+        prefixed = any(isinstance(item, _DescriptorRefusesDict) for item in metadata)
         return _Nested(python_type, _Shape.SINGLE, prefixed, not prefixed)
     origin = typing.get_origin(python_type)
     item = _sole_member(field.content_type)

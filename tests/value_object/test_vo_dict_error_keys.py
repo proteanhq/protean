@@ -116,28 +116,14 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-def _assign_on_aggregate(value):
-    user = User()
-    user.email = value
-    return user
-
-
-def _assign_on_entity(value):
-    profile = Profile()
-    profile.email = value
-    return profile
-
-
 @pytest.mark.parametrize(
     "build",
     [
-        pytest.param(lambda value: User(email=value), id="aggregate"),
-        pytest.param(lambda value: Profile(email=value), id="entity"),
-        pytest.param(lambda value: Register(email=value), id="command"),
-        pytest.param(lambda value: Registered(email=value), id="event"),
-        pytest.param(lambda value: FindUser(email=value), id="query"),
-        pytest.param(_assign_on_aggregate, id="aggregate-assignment"),
-        pytest.param(_assign_on_entity, id="entity-assignment"),
+        pytest.param(lambda value: User.from_dict({"email": value}), id="aggregate"),
+        pytest.param(lambda value: Profile.from_dict({"email": value}), id="entity"),
+        pytest.param(lambda value: Register.from_dict({"email": value}), id="command"),
+        pytest.param(lambda value: Registered.from_dict({"email": value}), id="event"),
+        pytest.param(lambda value: FindUser.from_dict({"email": value}), id="query"),
     ],
 )
 class TestDictErrorKeys:
@@ -164,12 +150,6 @@ class TestDictErrorKeys:
         assert exc.value.messages == {"email.address": ["is malformed"]}
         assert "EMAIL_MALFORMED" in exc.value.codes
 
-    def test_invariant_error_keeps_its_location(self, build):
-        with pytest.raises(ValidationError) as exc:
-            build({"address": "no-at-sign"})
-
-        assert exc.value.location == "Email"
-
     def test_valid_dict_builds_the_value_object(self, build):
         assert build({"address": "a@b.c"}).email == Email(address="a@b.c")
 
@@ -188,7 +168,7 @@ def test_value_object_instance_still_sets():
 )
 def test_required_field_is_keyed_under_the_outer_field(element_cls):
     with pytest.raises(ValidationError) as exc:
-        element_cls(email={"adress": "a@b.c"})
+        element_cls.from_dict({"email": {"adress": "a@b.c"}})
 
     assert exc.value.messages == {
         "email.address": ["is required"],
@@ -205,7 +185,9 @@ NAMED_TARGET_ELEMENTS = pytest.mark.parametrize(
 
 @NAMED_TARGET_ELEMENTS
 def test_required_field_with_a_string_target_builds_from_a_dict(element_cls):
-    assert element_cls(email={"address": "a@b.c"}).email == Email(address="a@b.c")
+    built = element_cls.from_dict({"email": {"address": "a@b.c"}})
+
+    assert built.email == Email(address="a@b.c")
 
 
 @NAMED_TARGET_ELEMENTS
@@ -213,7 +195,7 @@ def test_required_field_with_a_string_target_is_keyed_under_the_outer_field(
     element_cls,
 ):
     with pytest.raises(ValidationError) as exc:
-        element_cls(email={})
+        element_cls.from_dict({"email": {}})
 
     assert exc.value.messages == {"email.address": ["is required"]}
 
@@ -225,8 +207,11 @@ def test_required_field_with_a_string_target_is_keyed_under_the_outer_field(
 )
 def test_value_nested_two_levels_has_both_prefixes(element_cls):
     with pytest.raises(ValidationError) as exc:
-        element_cls(
-            email={"address": "a@b.c"}, home={"city": "Pune", "street": {"x": "y"}}
+        element_cls.from_dict(
+            {
+                "email": {"address": "a@b.c"},
+                "home": {"city": "Pune", "street": {"x": "y"}},
+            }
         )
 
     assert exc.value.messages == {
@@ -235,9 +220,9 @@ def test_value_nested_two_levels_has_both_prefixes(element_cls):
     }
 
 
-def test_value_object_inside_a_value_object_built_by_the_caller():
+def test_value_object_inside_a_value_object_built_with_from_dict():
     with pytest.raises(ValidationError) as exc:
-        Address(city="Pune", street={"x": "y"})
+        Address.from_dict({"city": "Pune", "street": {"x": "y"}})
 
     assert exc.value.messages == {
         "street.line": ["is required"],
@@ -245,13 +230,14 @@ def test_value_object_inside_a_value_object_built_by_the_caller():
     }
 
 
-def test_unbound_descriptor_keeps_the_inner_keys():
+def test_unbound_descriptor_refuses_a_dict_under_the_entity_key():
     with pytest.raises(ValidationError) as exc:
-        ValueObjectField(Email)._load({"adress": "a@b.c"})
+        ValueObjectField(Email)._load({"address": "a@b.c"})
 
     assert exc.value.messages == {
-        "address": ["is required"],
-        "adress": ["Extra inputs are not permitted"],
+        "_entity": [
+            "Expected an Email object and got a dict. Build it with Email.from_dict(...)."
+        ]
     }
 
 

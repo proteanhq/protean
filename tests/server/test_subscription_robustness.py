@@ -189,7 +189,7 @@ def create_event_message(event_cls, user_id, asynchronous=True, **kwargs):
 
     metadata_dict["domain"]["asynchronous"] = asynchronous
 
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
 
     return message
 

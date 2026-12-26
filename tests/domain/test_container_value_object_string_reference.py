@@ -60,7 +60,9 @@ class TestAggregateHolder:
         test_domain.register(Rate)
         test_domain.init(traverse=False)
 
-        order = Order(rates={"usd": {"amount": "1"}}, history=[{"amount": "2"}])
+        order = Order.from_dict(
+            {"rates": {"usd": {"amount": "1"}}, "history": [{"amount": "2"}]}
+        )
 
         assert order.rates == {"usd": Rate(amount="1")}
         assert order.history == [Rate(amount="2")]
@@ -92,7 +94,9 @@ class TestValueObjectHolder:
         test_domain.register(Rate)
         test_domain.init(traverse=False)
 
-        holder = Holder(by_key={"a": {"amount": "1"}}, items=[{"amount": "2"}])
+        holder = Holder.from_dict(
+            {"by_key": {"a": {"amount": "1"}}, "items": [{"amount": "2"}]}
+        )
 
         assert holder.by_key == {"a": Rate(amount="1")}
         assert holder.items == [Rate(amount="2")]
@@ -115,7 +119,7 @@ class TestEntityHolder:
         test_domain.init(traverse=False)
 
         assert fields(Line)["rates"].content_type is Rate
-        line = Line(rates={"a": {"amount": "1"}})
+        line = Line.from_dict({"rates": {"a": {"amount": "1"}}})
         assert line.rates == {"a": Rate(amount="1")}
 
     def test_list_content_type_is_the_class(self, test_domain):
@@ -134,7 +138,7 @@ class TestEntityHolder:
         test_domain.init(traverse=False)
 
         assert fields(Line)["history"].content_type is Rate
-        line = Line(history=[{"amount": "1"}])
+        line = Line.from_dict({"history": [{"amount": "1"}]})
         assert line.history == [Rate(amount="1")]
 
 
@@ -155,7 +159,9 @@ class TestFullyQualifiedName:
 
         assert fields(Order)["rates"].content_type is Rate
         assert fields(Order)["history"].content_type is Rate
-        order = Order(rates={"a": {"amount": "1"}}, history=[{"amount": "2"}])
+        order = Order.from_dict(
+            {"rates": {"a": {"amount": "1"}}, "history": [{"amount": "2"}]}
+        )
         assert order.rates == {"a": Rate(amount="1")}
         assert order.history == [Rate(amount="2")]
 
@@ -177,7 +183,9 @@ class TestTwoValueObjectsWithOneName:
 
         assert fields(Order)["b"].content_type is rate_b
         assert fields(Order)["a"].content_type is rate_a
-        order = Order(b={"k": {"code": "x"}}, a={"k": {"amount": "1"}})
+        order = Order.from_dict(
+            {"b": {"k": {"code": "x"}}, "a": {"k": {"amount": "1"}}}
+        )
         assert order.b == {"k": rate_b(code="x")}
         assert order.a == {"k": rate_a(amount="1")}
 
@@ -201,7 +209,9 @@ class TestOwnerWithTwoStrings:
 
         assert fields(Order)["rates"].content_type is Rate
         assert fields(Order)["fees"].content_type is Fee
-        order = Order(rates={"a": {"amount": "1"}}, fees=[{"amount": "2"}])
+        order = Order.from_dict(
+            {"rates": {"a": {"amount": "1"}}, "fees": [{"amount": "2"}]}
+        )
         assert order.rates == {"a": Rate(amount="1")}
         assert order.fees == [Fee(amount="2")]
 
@@ -224,7 +234,7 @@ class TestSubclassedHolder:
 
         assert fields(Holder)["by_key"].content_type is Rate
         assert fields(SubHolder)["by_key"].content_type is Rate
-        holder = SubHolder(by_key={"a": {"amount": "1"}}, label="x")
+        holder = SubHolder.from_dict({"by_key": {"a": {"amount": "1"}}, "label": "x"})
         assert holder.by_key == {"a": Rate(amount="1")}
 
     def test_subclass_override_keeps_its_own_type(self, test_domain):

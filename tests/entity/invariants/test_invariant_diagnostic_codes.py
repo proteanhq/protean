@@ -285,9 +285,11 @@ class TestChildEntityRecursion:
         assert exc.value.location == "Inventory"
         assert set(exc.value.messages) == {"name", "price"}
 
-    def test_child_given_as_a_dict_keeps_its_code_on_construction(self):
+    def test_child_built_by_from_dict_keeps_its_code(self):
         with pytest.raises(ValidationError) as exc:
-            Inventory(name="Store", products=[{"name": "Widget", "price": -5.0}])
+            Inventory.from_dict(
+                {"name": "Store", "products": [{"name": "Widget", "price": -5.0}]}
+            )
 
         assert exc.value.code == POST
         assert exc.value.codes == [POST]

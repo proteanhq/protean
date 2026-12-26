@@ -345,7 +345,7 @@ class Address(ValueObject):
     street = ValueObjectField(Street)  # 5 levels deep!
 ```
 
-Every level adds a constructor call or a nested dict when you build the address, and code that reads the unit number reaches through five attributes.
+Every level adds a constructor call when you build the address, and code that reads the unit number reaches through five attributes.
 
 **✅ Good: Reasonable nesting (2-3 levels max)**
 ```python

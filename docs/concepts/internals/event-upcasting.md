@@ -286,7 +286,7 @@ def to_domain_object(self):
         from_version = int(version_str.lstrip("v"))
         data = upcaster_chain.upcast(base_type, from_version, data)
 
-    return element_cls(_metadata=self.metadata, **data)
+    return element_cls.from_dict({**data, "_metadata": self.metadata}, rebuild=True)
 ```
 
 The real method also maps renamed field names and, in lenient mode, drops
@@ -329,7 +329,7 @@ After upcasting, the event is constructed with the **original metadata**:
 
 ```python
 # fragment
-return element_cls(_metadata=self.metadata, **data)
+return element_cls.from_dict({**data, "_metadata": self.metadata}, rebuild=True)
 ```
 
 This means `metadata.headers.type` still contains the old type string

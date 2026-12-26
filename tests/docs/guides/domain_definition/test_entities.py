@@ -183,12 +183,14 @@ def test_the_handler_builds_entities_from_the_command_value_objects():
 
     with example.domain.domain_context():
         example.domain.process(
-            example.PlaceOrder(
-                number="ORD-7",
-                items=[
-                    {"product_name": "Widget", "quantity": 2},
-                    {"product_name": "Gadget", "quantity": 1},
-                ],
+            example.PlaceOrder.from_dict(
+                {
+                    "number": "ORD-7",
+                    "items": [
+                        {"product_name": "Widget", "quantity": 2},
+                        {"product_name": "Gadget", "quantity": 1},
+                    ],
+                }
             ),
             asynchronous=False,
         )

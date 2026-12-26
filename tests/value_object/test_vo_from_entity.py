@@ -226,7 +226,9 @@ class TestValueObjectFromEntity:
         field_info = VO.model_fields["address"]
         assert field_info.is_required()
 
-        vo = VO(tracking_number="T1", address={"street": "1st Ave", "city": "NYC"})
+        vo = VO.from_dict(
+            {"tracking_number": "T1", "address": {"street": "1st Ave", "city": "NYC"}}
+        )
         assert vo.address.street == "1st Ave"
 
     def test_optional_vo_field_preserved(self, test_domain):
@@ -254,12 +256,14 @@ class TestValueObjectFromEntity:
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Cart)
-        vo = VO(
-            customer_id="C1",
-            shipping={
-                "tracking_number": "T1",
-                "address": {"street": "123 Main", "city": "NYC"},
-            },
+        vo = VO.from_dict(
+            {
+                "customer_id": "C1",
+                "shipping": {
+                    "tracking_number": "T1",
+                    "address": {"street": "123 Main", "city": "NYC"},
+                },
+            }
         )
 
         assert isinstance(vo.shipping, ValueObject)
@@ -272,12 +276,14 @@ class TestValueObjectFromEntity:
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Cart)
-        vo = VO(
-            customer_id="C1",
-            items=[
-                {"product_id": "P1", "price": 9.99, "quantity": 2},
-                {"product_id": "P2", "price": 4.5, "quantity": 1},
-            ],
+        vo = VO.from_dict(
+            {
+                "customer_id": "C1",
+                "items": [
+                    {"product_id": "P1", "price": 9.99, "quantity": 2},
+                    {"product_id": "P2", "price": 4.5, "quantity": 1},
+                ],
+            }
         )
 
         assert all(isinstance(item, ValueObject) for item in vo.items)
@@ -291,8 +297,11 @@ class TestValueObjectFromEntity:
 
         VO = value_object_from_entity(ShippingDetail)
 
-        vo = VO(
-            tracking_number="TRACK123", address={"street": "123 Main", "city": "NYC"}
+        vo = VO.from_dict(
+            {
+                "tracking_number": "TRACK123",
+                "address": {"street": "123 Main", "city": "NYC"},
+            }
         )
         assert vo.tracking_number == "TRACK123"
         assert vo.address.street == "123 Main"
@@ -307,9 +316,11 @@ class TestValueObjectFromEntityField:
         test_domain.register(CreateCart)
         test_domain.init(traverse=False)
 
-        cmd = CreateCart(
-            cart_id="C1",
-            items=[{"product_id": "P1", "price": 10.0, "quantity": 1}],
+        cmd = CreateCart.from_dict(
+            {
+                "cart_id": "C1",
+                "items": [{"product_id": "P1", "price": 10.0, "quantity": 1}],
+            }
         )
         assert len(cmd.items) == 1
         assert cmd.items[0].product_id == "P1"
@@ -326,8 +337,8 @@ class TestValueObjectFromEntityField:
 
         data = [{"product_id": "P1", "price": 5.0, "quantity": 3}]
 
-        cmd_a = CmdA(items=data)
-        cmd_b = CmdB(items=data)
+        cmd_a = CmdA.from_dict({"items": data})
+        cmd_b = CmdB.from_dict({"items": data})
 
         assert cmd_a.items[0].to_dict() == cmd_b.items[0].to_dict()
 
@@ -400,7 +411,9 @@ class TestUnresolvedAssociationTarget:
         test_domain.init(traverse=False)
 
         VO = value_object_from_entity(Ledger)
-        vo = VO(title="Q1", memo={"text": "checked"}, lines=[{"amount": 5.0}])
+        vo = VO.from_dict(
+            {"title": "Q1", "memo": {"text": "checked"}, "lines": [{"amount": 5.0}]}
+        )
 
         assert isinstance(vo.memo, ValueObject)
         assert vo.memo.text == "checked"

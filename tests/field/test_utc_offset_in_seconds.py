@@ -99,7 +99,7 @@ class TestRebuildFromToDict:
             sightings=Sightings(seen={D}),
         )
 
-        rebuilt = Venue(**_through_json(venue))
+        rebuilt = Venue.from_dict(_through_json(venue), rebuild=True)
 
         assert rebuilt.at == D
         assert rebuilt.moments == [D]

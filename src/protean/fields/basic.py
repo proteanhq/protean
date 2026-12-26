@@ -8,6 +8,7 @@ from protean.exceptions import ValidationError
 from protean.fields import Field
 
 # Re-exported so that ``from protean.fields.basic import String`` keeps working.
+from protean.fields.base import dict_refusal_message
 from protean.fields.containers import Dict, List
 from protean.fields.embedded import ValueObject
 from protean.fields.simple import (
@@ -71,12 +72,14 @@ class ValueObjectList(Field):
         """Return ``value`` with each item converted to ``content_type``.
 
         Raises:
-            ValidationError: ``value`` is not a list, or an item cannot be converted.
+            ValidationError: ``value`` is not a list, an item cannot be converted,
+                or an item is a dict where a value object is expected.
         """
         if not isinstance(value, list):
             self.fail("invalid", value=value)
 
         if isinstance(self.content_type, ValueObject):
+            self._refuse_dict_items(self.content_type, value)
             try:
                 new_value = [self.content_type._load(item) for item in value]
             except ValidationError:
@@ -93,6 +96,14 @@ class ValueObjectList(Field):
         except (ValueError, TypeError):
             self.fail("invalid_content", value=value)
         return new_value
+
+    def _refuse_dict_items(self, content_type: ValueObject, items: list[Any]) -> None:
+        value_object_cls = content_type.value_object_cls
+        # ``_resolve_to_cls`` has replaced a forward-reference string by now.
+        assert not isinstance(value_object_cls, str)
+        if any(isinstance(item, dict) for item in items):
+            message = dict_refusal_message(value_object_cls)
+            raise ValidationError({self.field_name or "_entity": [message]})
 
     @override
     def as_dict(self, value: Any) -> Any:

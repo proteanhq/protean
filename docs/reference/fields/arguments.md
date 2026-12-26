@@ -536,8 +536,7 @@ sourcing, Protean fills it from the clock.
 The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)`
 raises `TypeError`. The message names the class, the field and `init=False`.
 The constructor of every element that declares fields runs this check. A value
-object's `replace()` raises the same `TypeError` for such a field, and for a
-dict that sets the field on an embedded value object. When you leave the field
+object's `replace()` raises the same `TypeError` for such a field. When you leave the field
 out, the copy keeps its current value.
 
 On an entity, an aggregate, a projection or a process manager, a method sets

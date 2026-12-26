@@ -142,6 +142,19 @@ example, `from_dict` builds `shipping_address` as an `Address` and each item as
 a `LineItem`. `from_dict` passes an object that is already built through
 unchanged.
 
+The constructor and an assignment refuse a dict in each of these fields. They
+raise `ValidationError` keyed by the field, and the message names `from_dict`:
+
+```shell
+ValidationError: {
+    'shipping_address': ['Expected an Address object and got a dict. Build it with Address.from_dict(...).']
+}
+```
+
+In a list, a set or a dict of value objects, the message starts with the position
+or the key of the item, such as `item 0:`. A field that holds free-form JSON, such as
+[`Dict()`](../fields/container-fields.md#dict), takes a dict.
+
 In create mode, `from_dict` calls the `from_dict` method of the nested class. In
 rebuild mode, it does not call a `from_dict` that the nested class overrides.
 
@@ -151,9 +164,9 @@ rebuild mode, it does not call a `from_dict` that the nested class overrides.
 class into one `ValidationError`. After a failed nested build, `from_dict` passes
 the remaining values to the outer class. When code of the outer class, such as a
 validator, raises anything other than `ValidationError` on them, the error leaves
-out the field checks of the outer class. Each failure keeps the key the
-constructor gives it, except a failed dict item of a `ValueObjectList` declared
-on an aggregate or entity:
+out the field checks of the outer class. A failure in a `ValueObject(...)` or
+`HasOne` field joins the outer field's name and the inner key with a dot. A
+failure in any other nested object keeps the inner key alone:
 
 ```python
 # fragment
@@ -172,11 +185,6 @@ ValidationError: {
     'customer': ['is required']
 }
 ```
-
-For a dict item of that `ValueObjectList`, the failure keeps the key that the
-item's own `from_dict` gives it, such as `city`. The constructor reports one
-`Invalid value` message under the name of the list field when an item fails a
-field check or an invariant, or holds an undeclared key.
 
 A nested value object runs its `post` invariants when `from_dict` builds it, so
 the one error also holds their failures. When the input has no failed key,

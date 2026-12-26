@@ -5,7 +5,7 @@ import hashlib
 import inspect
 import json
 import logging
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Container, Mapping
 from datetime import UTC, datetime
 from enum import Enum
 from typing import (
@@ -33,7 +33,7 @@ from protean.exceptions import (
 )
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import (
     check_annotations_beside,
     refuse_association_field,
@@ -331,7 +331,7 @@ def _assemble_message_metadata(
         existing_stream = incoming.headers.stream
 
     if existing_stream:
-        headers = MessageHeaders(**{**headers.to_dict(), "stream": existing_stream})
+        headers = headers.replace(stream=existing_stream)
 
     metadata_kwargs: dict[str, Any] = {"headers": headers, "domain": domain_meta}
     if existing_envelope is not None:
@@ -373,11 +373,11 @@ def _annotate_value_object_fields(
             continue
         refuse_field_call_on_descriptor(name, value, namespace.get(name))
         vo_cls = cast(Any, value.value_object_cls)
-        build = _ValueObjectFromDict()
+        refuses_dict = _DescriptorRefusesDict()
         if value.required:
-            own_annots[name] = Annotated[vo_cls, build]
+            own_annots[name] = Annotated[vo_cls, refuses_dict]
         else:
-            own_annots[name] = Annotated[vo_cls | None, build]
+            own_annots[name] = Annotated[vo_cls | None, refuses_dict]
             defaults_to_set[name] = None
     return defaults_to_set
 
@@ -650,6 +650,10 @@ class BaseMessageType(
         """
         with rebuilding():
             return cls(**values)
+
+    def _live_values(self) -> dict[str, Any]:
+        """Return the field values as the message holds them, with each embedded object kept."""
+        return {name: getattr(self, name) for name in type(self).model_fields}
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
@@ -984,7 +988,7 @@ class Message(Element, BaseModel, OptionsMixin):
 
             msg = Message(
                 data=message["data"],
-                metadata=metadata_dict,
+                metadata=build_from_dict(Metadata, metadata_dict, rebuild=True),
             )
 
             assert msg.metadata is not None
@@ -1186,14 +1190,38 @@ class Message(Element, BaseModel, OptionsMixin):
 
             data, metadata = self._drop_fields_when_lenient(element_cls, data)
 
-            element_factory = cast(
-                "Callable[..., BaseEvent | BaseCommand]", element_cls
+            return cast(
+                "BaseEvent | BaseCommand",
+                build_from_dict(
+                    element_cls,
+                    self._stored_values(element_cls, data, metadata),
+                    rebuild=True,
+                ),
             )
-            return element_factory(_metadata=metadata, _rebuild=True, **data)
 
         # The caller gets every failure as a ``DeserializationError`` with context.
         except Exception as e:
             raise self._deserialization_error(e) from e
+
+    @staticmethod
+    def _stored_values(
+        element_cls: type, data: dict[str, Any], metadata: "Metadata"
+    ) -> dict[str, Any]:
+        """Return the values that *element_cls* rebuilds from: *data* and *metadata*.
+
+        Raises:
+            InvalidDataError: *data* holds a ``_metadata`` key.
+        """
+        if "_metadata" in data:
+            raise InvalidDataError(
+                {"_metadata": ["A stored payload cannot hold the message metadata"]}
+            )
+        values = {**data, "_metadata": metadata}
+        if _message_kind(element_cls) == DomainObjects.EVENT:
+            # ``_version`` belongs to the aggregate. The constructor of an event
+            # drops it, and a rebuild refuses it.
+            values.pop("_version", None)
+        return values
 
     def _resolve_element_class(
         self, type_string: str | None
@@ -1304,9 +1332,7 @@ class Message(Element, BaseModel, OptionsMixin):
                 type=message_object.__class__.__type__,
                 time=None,
             )
-            metadata_dict = message_object._metadata.to_dict()
-            metadata_dict["headers"] = headers
-            return Metadata(**metadata_dict)
+            return cast(Metadata, message_object._metadata.replace(headers=headers))
         return cast(Metadata, message_object._metadata)
 
     @classmethod
@@ -1316,16 +1342,13 @@ class Message(Element, BaseModel, OptionsMixin):
         envelope: MessageEnvelope,
         expected_version: int | None,
     ) -> Metadata:
-        metadata_dict = metadata.to_dict()
-        metadata_dict["envelope"] = envelope
+        domain_meta = metadata.domain
+        if expected_version is not None and domain_meta is not None:
+            domain_meta = domain_meta.replace(expected_version=expected_version)
+
         # A message rebuilt from the store carries the positions of its
         # earlier write. The store assigns new ones on this write.
-        metadata_dict["event_store"] = None
-
-        if expected_version is not None and metadata_dict.get("domain"):
-            metadata_dict["domain"]["expected_version"] = expected_version
-
-        return Metadata(**metadata_dict)
+        return metadata.replace(envelope=envelope, event_store=None, domain=domain_meta)
 
     @classmethod
     def from_domain_object(

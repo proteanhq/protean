@@ -102,14 +102,11 @@ class TestCommandFromDict:
 
         assert exc.value.messages == {"city": ["is required"]}
 
-    def test_reports_the_constructor_errors_for_a_bad_value_object(self):
-        with pytest.raises(ValidationError) as from_dict_exc:
+    def test_keys_a_value_object_error_under_the_outer_field(self):
+        with pytest.raises(ValidationError) as exc:
             Relocate.from_dict({"name": "a", "home": {}})
-        with pytest.raises(ValidationError) as constructor_exc:
-            Relocate(name="a", home={})
 
-        assert from_dict_exc.value.messages == constructor_exc.value.messages
-        assert from_dict_exc.value.messages == {"home.city": ["is required"]}
+        assert exc.value.messages == {"home.city": ["is required"]}
 
     def test_sets_the_metadata_the_constructor_sets(self):
         command = Register.from_dict({"user_id": "1", "name": "a"})

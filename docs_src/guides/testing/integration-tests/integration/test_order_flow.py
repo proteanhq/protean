@@ -44,9 +44,11 @@ def existing_customer(name):
 )
 def place_order(customer, book_id, name, qty, title):
     domain.process(
-        PlaceOrder(
-            customer_id=customer.id,
-            items=[{"book_id": book_id, "quantity": qty}],
+        PlaceOrder.from_dict(
+            {
+                "customer_id": customer.id,
+                "items": [{"book_id": book_id, "quantity": qty}],
+            }
         )
     )
     orders = domain.repository_for(Order).query.all()

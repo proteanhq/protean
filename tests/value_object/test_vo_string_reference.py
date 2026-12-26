@@ -557,7 +557,9 @@ def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domai
     test_domain.init(traverse=False)
 
     assert "lng" in str(Outer.model_json_schema())
-    assert Outer(address={"geo": {"lng": "2"}}).address.geo == Geo(lng="2")
+    assert Outer.from_dict({"address": {"geo": {"lng": "2"}}}).address.geo == Geo(
+        lng="2"
+    )
 
 
 def test_elements_embedding_a_rebuilt_value_object_rebuild(test_domain):
@@ -583,7 +585,9 @@ def test_elements_embedding_a_rebuilt_value_object_rebuild(test_domain):
 
     for cls in (Customer, Moved):
         assert "lng" in str(cls.model_json_schema())
-        assert cls(address={"geo": {"lng": "2"}}).address.geo == Geo(lng="2")
+        assert cls.from_dict({"address": {"geo": {"lng": "2"}}}).address.geo == Geo(
+            lng="2"
+        )
 
 
 def test_value_object_projected_from_an_entity_rebuilds(test_domain):
@@ -610,7 +614,9 @@ def test_value_object_projected_from_an_entity_rebuilds(test_domain):
     test_domain.register(Registered)
     test_domain.init(traverse=False)
 
-    projected = CustomerValueObject(name="a", address={"geo": {"lng": "2"}})
+    projected = CustomerValueObject.from_dict(
+        {"name": "a", "address": {"geo": {"lng": "2"}}}
+    )
     assert projected.address.geo == Geo(lng="2")
 
 

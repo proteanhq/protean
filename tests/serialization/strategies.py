@@ -1,7 +1,7 @@
 """Domain models, Hypothesis strategies and assertions for the serialization round-trip suite.
 
 The suite checks that ``to_dict()`` (``S``) and reconstruction through
-``Type(**data)`` (``D``) are inverses. Each element kind defines equality
+``Type.from_dict(data)`` (``D``) are inverses. Each element kind defines equality
 differently, so each asserts a different invariant:
 
 * **Value objects** compare the field values in ``__eq__``, so the strongest form
@@ -366,13 +366,13 @@ def _payload(data: dict[str, Any]) -> dict[str, Any]:
 def assert_value_object_roundtrip(vo: Any) -> None:
     serialized = vo.to_dict()
     json.dumps(serialized)
-    assert type(vo)(**serialized) == vo
+    assert type(vo).from_dict(serialized) == vo
 
 
 def assert_entity_roundtrip(obj: Any) -> None:
     serialized = obj.to_dict()
     json.dumps(serialized)
-    rebuilt = type(obj)(**serialized)
+    rebuilt = type(obj).from_dict(serialized, rebuild=True)
     assert rebuilt.to_dict() == serialized
     # Equality on entities compares the id, so this checks that the id survives.
     assert rebuilt == obj
@@ -388,5 +388,5 @@ def assert_message_roundtrip(msg: Any) -> None:
     """
     serialized = msg.to_dict()
     json.dumps(serialized)
-    rebuilt = type(msg)(**serialized)
+    rebuilt = type(msg).from_dict(_payload(serialized))
     assert _payload(rebuilt.to_dict()) == _payload(serialized)

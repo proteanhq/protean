@@ -62,7 +62,7 @@ class TestValueObjectListCastToType:
     def test_value_object_content_type_cast(self):
         vo = ValueObjectField(value_object_cls=Inner)
         field = ValueObjectList(content_type=vo)
-        result = field._cast_to_type([{"name": "Alice"}, {"name": "Bob"}])
+        result = field._cast_to_type([Inner(name="Alice"), Inner(name="Bob")])
         assert len(result) == 2
         assert result[0].name == "Alice"
         assert result[1].name == "Bob"

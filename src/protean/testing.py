@@ -424,7 +424,7 @@ class AggregateResult:
             )
 
             enriched = event.__class__._rebuild_from_values(
-                **event.payload,
+                **event._live_values(),
                 _expected_version=i - 1,
                 _metadata=metadata,
             )

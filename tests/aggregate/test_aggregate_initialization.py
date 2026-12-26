@@ -298,6 +298,9 @@ class Signup(Aggregate):
             raise ValidationError({"name": ["cannot be x"]})
 
 
+BAD_INTEGER = "Input should be a valid integer, unable to parse string as an integer"
+
+
 class TestAggregateFromDict:
     @pytest.fixture(autouse=True)
     def register_from_dict_elements(self, test_domain):
@@ -427,22 +430,20 @@ class TestAggregateFromDict:
         assert list(exc.value.messages) == ["bogus"]
 
     @pytest.mark.parametrize(
-        "data",
+        "data, messages",
         [
-            {"name": "a", "items": [{"qty": "abc"}]},
-            {"name": "a", "addr": {}},
-            {"name": "a", "note": {}},
-            {"name": "a", "shipping": {}},
-            {"name": "a", "addr": "Pune"},
+            ({"items": [{"qty": "abc"}]}, {"qty": [BAD_INTEGER]}),
+            ({"addr": {}}, {"addr.city": ["is required"]}),
+            ({"note": {}}, {"note.text": ["is required"]}),
+            ({"shipping": {}}, {"city": ["is required"]}),
+            ({"addr": "Pune"}, {"addr": ["Value is not a valid type for this field."]}),
         ],
     )
-    def test_reports_the_constructor_errors_for_one_bad_value(self, data):
-        with pytest.raises(ValidationError) as from_dict_exc:
-            Order.from_dict(data)
-        with pytest.raises(ValidationError) as constructor_exc:
-            Order(**copy.deepcopy(data))
+    def test_reports_the_error_of_one_bad_value(self, data, messages):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", **data})
 
-        assert from_dict_exc.value.messages == constructor_exc.value.messages
+        assert exc.value.messages == messages
 
     def test_keys_nested_errors_as_the_constructor_does(self):
         with pytest.raises(ValidationError) as qty_exc:
@@ -477,20 +478,18 @@ class TestAggregateFromDict:
         assert exc.value.codes == ["CITY_UNKNOWN", "NAME_IS_X"]
 
     @pytest.mark.parametrize(
-        "data",
+        "data, messages",
         [
-            {"name": "a", "addr": {}},
-            {"name": "a", "addr": {}, "crates": [{"qty": 1}]},
-            {"name": "a", "crates": [{"qty": "abc"}]},
+            ({"addr": {}}, {"addr.city": ["is required"]}),
+            ({"addr": {}, "crates": [{"qty": 1}]}, {"addr.city": ["is required"]}),
+            ({"crates": [{"qty": "abc"}]}, {"qty": [BAD_INTEGER]}),
         ],
     )
-    def test_runs_no_invariant_when_a_nested_value_fails(self, data):
-        with pytest.raises(ValidationError) as from_dict_exc:
-            Guarded.from_dict(data)
-        with pytest.raises(ValidationError) as constructor_exc:
-            Guarded(**copy.deepcopy(data))
+    def test_runs_no_invariant_when_a_nested_value_fails(self, data, messages):
+        with pytest.raises(ValidationError) as exc:
+            Guarded.from_dict({"name": "a", **data})
 
-        assert from_dict_exc.value.messages == constructor_exc.value.messages
+        assert exc.value.messages == messages
 
     def test_leaves_a_given_child_with_its_owner_when_it_raises(self):
         owner = Order.from_dict({"name": "o", "items": [{"qty": 1}]})

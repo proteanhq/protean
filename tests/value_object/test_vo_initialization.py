@@ -104,15 +104,13 @@ class TestValueObjectFromDict:
         assert isinstance(contact.email, Email)
         assert contact.email.address == "alice@example.com"
 
-    def test_reports_the_constructor_errors_for_a_bad_nested_value(self):
+    def test_keys_a_nested_error_under_the_outer_field(self):
         data = {"email": {}}
 
-        with pytest.raises(ValidationError) as from_dict_exc:
+        with pytest.raises(ValidationError) as exc:
             ContactValueObject.from_dict(data)
-        with pytest.raises(ValidationError) as constructor_exc:
-            ContactValueObject(email={})
 
-        assert from_dict_exc.value.messages == constructor_exc.value.messages
+        assert exc.value.messages == {"email.address": ["is required"]}
         assert data == {"email": {}}
 
     def test_refuses_underscore_key(self):

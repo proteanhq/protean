@@ -21,5 +21,7 @@ def test_string_value_object_name_resolves_to_the_registered_class(test_domain):
     content_type = declared_fields(Customer)["addresses"].content_type
     assert content_type.value_object_cls is Address
 
-    customer = Customer(name="John", addresses=[{"street": "1 Main St"}])
+    customer = Customer.from_dict(
+        {"name": "John", "addresses": [{"street": "1 Main St"}]}
+    )
     assert customer.addresses == [Address(street="1 Main St")]

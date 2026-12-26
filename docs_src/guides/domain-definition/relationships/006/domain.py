@@ -19,6 +19,5 @@ domain.init()
 
 with domain.domain_context():
     post = Post(title="My Post")
-    post.stats = {"likes": 10, "dislikes": 1}
-    # Equivalent to: post.stats = Statistic(likes=10, dislikes=1)
+    post.stats = Statistic.from_dict({"likes": 10, "dislikes": 1})
 # --8<-- [end:dict]

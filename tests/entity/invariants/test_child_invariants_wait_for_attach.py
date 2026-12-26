@@ -593,18 +593,18 @@ class TestAttach:
     @pytest.mark.parametrize(
         "values, messages",
         [
-            pytest.param({"parts": [{"name": "broken"}]}, PART_BROKEN, id="has-many"),
             pytest.param(
-                {"tag": {"name": "broken"}}, {"name": ["Tag is broken"]}, id="has-one"
+                lambda: {"parts": [Part(name="broken")]}, PART_BROKEN, id="has-many"
+            ),
+            pytest.param(
+                lambda: {"tag": Tag(name="broken")},
+                {"name": ["Tag is broken"]},
+                id="has-one",
             ),
         ],
     )
     def test_a_failing_grandchild_raises_when_its_parent_joins(self, values, messages):
-        values = {
-            name: [Part(**v) for v in value] if name == "parts" else value
-            for name, value in values.items()
-        }
-        item = OrderItem(**values)
+        item = OrderItem(**values())
         order = Order()
 
         with pytest.raises(ValidationError) as exc:
@@ -766,9 +766,9 @@ class TestAggregateConstruction:
         assert order.items[0].quantity == 50
         assert checked == ["item"]
 
-    def test_a_has_one_dict_raises_under_the_childs_own_field(self):
+    def test_from_dict_keys_a_has_one_error_by_the_childs_own_field(self):
         with pytest.raises(ValidationError) as exc:
-            Order(label={"text": "broken"})
+            Order.from_dict({"label": {"text": "broken"}})
 
         assert exc.value.messages == {"text": ["Label is broken"]}
         assert exc.value.location == "Order"
@@ -802,7 +802,7 @@ class TestAggregateConstruction:
 # Each of these builds fails after the invariants of the aggregate have passed.
 REFUSED_CRATES = [
     pytest.param(
-        {"size": {"width": 1}, "fill_to": 0},
+        {"size": Size(width=1), "fill_to": 0},
         {"volume": ["Must be positive"]},
         id="model_post_init",
     ),

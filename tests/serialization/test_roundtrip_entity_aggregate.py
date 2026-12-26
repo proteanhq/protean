@@ -50,6 +50,6 @@ def test_aggregate_with_associations_roundtrips(aggregate):
 def test_json_form_fields_rebuild_equal_values(aggregate):
     """A UUID, time, timedelta, bytes and set value round-trips at the field level, in a list and in a dict."""
     assert_entity_roundtrip(aggregate)
-    rebuilt = type(aggregate)(**aggregate.to_dict())
+    rebuilt = type(aggregate).from_dict(aggregate.to_dict(), rebuild=True)
     for name in SCHEDULE_FIELDS:
         assert getattr(rebuilt, name) == getattr(aggregate, name), name

@@ -51,9 +51,9 @@ class PlaceOrder(Command, part_of=Order):
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command):
-        order = Order(
-            customer_id=command.customer_id,
-            items=command.items,  # ValidationError if empty
+        # ValidationError if the items are empty
+        order = Order.from_dict(
+            {"customer_id": command.customer_id, "items": command.items}
         )
         order.place()  # InvalidStateError if invalid transition
         current_domain.repository_for(Order).add(order)

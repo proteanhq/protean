@@ -216,10 +216,12 @@ class TestDomainEventDefinition:
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
-            PersonWithAddressAdded(
-                id=str(uuid.uuid4()),
-                name="John Doe",
-                address={"street": "123 Main St"},
+            PersonWithAddressAdded.from_dict(
+                {
+                    "id": str(uuid.uuid4()),
+                    "name": "John Doe",
+                    "address": {"street": "123 Main St"},
+                }
             )
 
         assert exc.value.messages == {"city": ["is required"]}

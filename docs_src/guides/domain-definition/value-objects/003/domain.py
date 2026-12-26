@@ -22,10 +22,11 @@ domain.init()
 from decimal import Decimal as D
 
 with domain.domain_context():
-    account = Account(
-        balance={"currency": "USD", "amount": D("100.00")},
-        name="Checking",
+    account = Account.from_dict(
+        {
+            "balance": {"currency": "USD", "amount": D("100.00")},
+            "name": "Checking",
+        }
     )
-    # Protean converts the dict to a Balance value object
     assert account.balance == Balance(currency="USD", amount=D("100.00"))
 # --8<-- [end:dict]

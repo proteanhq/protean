@@ -216,7 +216,7 @@ class Order(Aggregate):
 
 ## Initialization patterns
 
-Building an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole `Balance` object, or as a dict of its fields: `Account(balance=Balance(currency="USD", amount=D("100.00")), account_number="ACC-12345")`.
+Building an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole `Balance` object: `Account(balance=Balance(currency="USD", amount=D("100.00")), account_number="ACC-12345")`.
 
 A keyword named after a column, such as `balance_currency` or `balance_amount`, raises `ValidationError` instead. This holds for an aggregate, an entity, and a value object's own constructor alike. Read and change a value object only as an object: `account.balance.amount` to read, `account.balance = Balance(...)` to change, as the [example at the end of this page](#a-runnable-example) shows.
 
@@ -239,7 +239,7 @@ class Address(ValueObject):
     coordinates = ValueObjectField(Coordinates)  # Nested VO
 
 
-# Pass the nested value object as an object (or as a dict, see below)
+# Pass the nested value object as an object
 address = Address(
     street="123 Broadway",
     city="New York",
@@ -252,7 +252,7 @@ address = Address(
 
 A value object's constructor takes only its own fields. `Address(coordinates_latitude=40.7128)` fails with "Extra inputs are not permitted". Build the inner value object first and pass it in.
 
-A `ValueObject` field also takes a plain dict of the inner value object's fields, at any depth: `coordinates={"latitude": 40.7128, "longitude": -74.0060}`. Protean builds the value object from the dict and validates it the same way, so a dict with a wrong or missing key raises `ValidationError`.
+A plain dict in a `ValueObject` field raises `ValidationError`, on construction and on assignment. When the data arrives as a nested dict, such as an API request body, call `from_dict` on the outer class: `Address.from_dict({"street": "123 Broadway", "coordinates": {"latitude": 40.7128, "longitude": -74.0060}, ...})`. `from_dict` builds the value object of each nested dict, at any depth. A dict with a wrong or missing key raises `ValidationError`.
 
 ## Immutability
 

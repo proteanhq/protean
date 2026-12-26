@@ -405,15 +405,11 @@ class TestProjectionFromDict:
         assert isinstance(profile.location, Location)
         assert profile.location.city == "Pune"
 
-    def test_reports_the_constructor_errors_for_a_bad_nested_value(self):
-        data = {"profile_id": "1", "name": "a", "location": {}}
+    def test_keys_a_nested_error_under_the_outer_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Profile.from_dict({"profile_id": "1", "name": "a", "location": {}})
 
-        with pytest.raises(ValidationError) as from_dict_exc:
-            Profile.from_dict(data)
-        with pytest.raises(ValidationError) as constructor_exc:
-            Profile(profile_id="1", name="a", location={})
-
-        assert from_dict_exc.value.messages == constructor_exc.value.messages
+        assert exc.value.messages == {"location.city": ["is required"]}
 
     def test_reports_every_failure_in_one_error(self):
         with pytest.raises(ValidationError) as exc:

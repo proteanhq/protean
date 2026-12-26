@@ -99,7 +99,7 @@ def _create_message(global_position: int, stream_position: int, stream_name: str
         metadata_dict["headers"]["stream"] = stream_name
     else:
         metadata_dict["headers"] = {"stream": stream_name}
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
     return message
 
 

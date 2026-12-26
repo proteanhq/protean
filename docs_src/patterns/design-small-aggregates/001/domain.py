@@ -62,10 +62,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         if customer_view.credit_status == "suspended":
             raise ValidationError({"customer_id": ["Customer credit is suspended"]})
 
-        order = Order(
-            order_id=command.order_id,
-            customer_id=command.customer_id,
-            items=command.items,
+        order = Order.from_dict(
+            {
+                "order_id": command.order_id,
+                "customer_id": command.customer_id,
+                "items": command.items,
+            }
         )
         current_domain.repository_for(Order).add(order)
 

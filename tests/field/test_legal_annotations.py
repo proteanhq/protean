@@ -37,7 +37,7 @@ from protean.fields import (
     ValueObject,
     field,
 )
-from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.embedded import _DescriptorRefusesDict
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
@@ -320,7 +320,7 @@ REFUSED = [
         ),
     ),
     (
-        Annotated[tuple[int, int], _ValueObjectFromDict()],
+        Annotated[tuple[int, int], _DescriptorRefusesDict()],
         "`list[T]`, or declare a value object for a fixed set",
     ),
     (

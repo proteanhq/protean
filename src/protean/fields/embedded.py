@@ -1,14 +1,16 @@
 """Fields that embed a value object in an entity."""
 
-from types import NoneType
-from typing import TYPE_CHECKING, Any, get_args, override
+from collections.abc import Mapping
+from types import GenericAlias, UnionType
+from typing import TYPE_CHECKING, Annotated, Any, Union, get_args, get_origin, override
 
 from pydantic import GetCoreSchemaHandler
 from pydantic_core import CoreSchema, core_schema
 
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Field
-from protean.fields.base import _FieldValidatorError, flatten_field_messages
+from protean.fields.base import _FieldValidatorError, dict_refusal_message
+from protean.utils import DomainObjects
 from protean.utils.reflection import declared_fields
 
 if TYPE_CHECKING:
@@ -180,17 +182,8 @@ class ValueObject(Field):
         assert not isinstance(self._value_object_cls, str)
 
         if isinstance(value, dict):
-            try:
-                value = self._value_object_cls(**value)
-            except ValidationError as err:
-                # A ``ValueObjectList`` item type is never bound to a field name.
-                if self.field_name is None:
-                    raise
-                raise ValidationError(
-                    flatten_field_messages(self.field_name, err.messages),
-                    codes=err.codes,
-                    location=err.location,
-                ) from err
+            message = dict_refusal_message(self._value_object_cls)
+            raise ValidationError({self.field_name or "_entity": [message]})
 
         if not isinstance(value, self._value_object_cls):
             self.fail("invalid", value=value)
@@ -349,37 +342,70 @@ class ValueObjectFromEntity(ValueObject):
         super().__init__(value_object_cls=vo_cls, **kwargs)
 
 
-class _ValueObjectFromDict:
-    """Pydantic metadata that builds a field's value object from a dict.
+class _RefusesDict:
+    """Pydantic metadata that refuses a dict where the field takes a value object.
 
-    The validator re-raises the value object's ``ValidationError`` as a
-    ``_FieldValidatorError``, so the converter keys each message under the
-    field's name with a dot: ``{"address": [...]}`` on ``email`` becomes
-    ``{"email.address": [...]}``. A value that is not a dict passes through
-    unchanged for Pydantic's own type check.
+    It sits on the annotation of the whole field, such as ``list[Address]``. It
+    refuses any other mapping too. An annotation that names no value object
+    keeps its own schema.
     """
 
     def __get_pydantic_core_schema__(
         self, source_type: Any, handler: GetCoreSchemaHandler
     ) -> CoreSchema:
-        # Pydantic passes the annotation after it resolves a string target, so
-        # a field declared as ``ValueObject("Email")`` builds ``Email`` here.
-        value_object_cls = next(
-            arg
-            for arg in get_args(source_type) or (source_type,)
-            if arg is not NoneType
-        )
+        # Pydantic passes the annotation after it resolves a quoted name.
+        if not _is_value_object(source_type):
+            return handler(_refuse_dicts_inside(source_type))
 
-        def build(value: Any) -> Any:
-            if not isinstance(value, dict):
-                return value
-            try:
-                return value_object_cls(**value)
-            except ValidationError as err:
-                raise _FieldValidatorError(
-                    err.messages, err.codes, location=err.location
-                ) from err
+        def refuse(value: Any) -> Any:
+            if isinstance(value, Mapping):
+                raise _FieldValidatorError([dict_refusal_message(source_type)], [])
+            return value
 
         return core_schema.no_info_before_validator_function(
-            build, handler(source_type)
+            refuse, handler(source_type)
         )
+
+
+class _DescriptorRefusesDict(_RefusesDict):
+    """The ``_RefusesDict`` of a field that a ``ValueObject(...)`` descriptor declares."""
+
+
+def _is_value_object(annotation: Any) -> bool:
+    return (
+        isinstance(annotation, type)
+        and getattr(annotation, "element_type", None) == DomainObjects.VALUE_OBJECT
+    )
+
+
+def _refuse_dicts_inside(annotation: Any) -> Any:
+    """Return ``annotation`` with ``_RefusesDict`` on each value object in its union or collection."""
+    if _is_value_object(annotation):
+        return Annotated[annotation, _RefusesDict()]
+    origin = get_origin(annotation)
+    if origin not in (Union, UnionType, list, set, dict):
+        return annotation
+    args = get_args(annotation)
+    checked = tuple(_refuse_dicts_inside(arg) for arg in args)
+    if checked == args:
+        return annotation
+    if origin in (Union, UnionType):
+        return Union[checked]  # noqa: UP007 - the members are a tuple built at run time
+    return GenericAlias(origin, checked)
+
+
+def holds_value_object(annotation: Any) -> bool:
+    """Return whether ``annotation`` is a value object class, or a union or collection of one."""
+    if get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
+    return _is_value_object(annotation) or (
+        _refuse_dicts_inside(annotation) is not annotation
+    )
+
+
+def refuse_dicts(annotation: Any) -> Any:
+    """Return ``annotation`` with a check that refuses a dict in place of a value object."""
+    metadata = getattr(annotation, "__metadata__", ())
+    if any(isinstance(item, _RefusesDict) for item in metadata):
+        return annotation
+    return Annotated[annotation, _RefusesDict()]

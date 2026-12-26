@@ -7,7 +7,7 @@ from typing import Any, ClassVar, override
 
 from protean import exceptions
 from protean.fields.mixins import FieldDescriptorMixin
-from protean.utils import _normalize_deprecated
+from protean.utils import _normalize_deprecated, _with_article
 
 MISSING_ERROR_MESSAGE = (
     "ValidationError raised by `{class_name}`, but error key `{key}` does "
@@ -325,6 +325,15 @@ class _FieldValidatorError(ValueError):
         self.messages = messages
         self.codes = codes
         self.location = location
+
+
+def dict_refusal_message(cls: type) -> str:
+    """Return the message for a dict given where an object of ``cls`` is expected."""
+    name = cls.__name__
+    return (
+        f"Expected {_with_article(name)} object and got a dict. "
+        f"Build it with {name}.from_dict(...)."
+    )
 
 
 def flatten_field_messages(field_name: str, messages: Any) -> dict[str, list[str]]:

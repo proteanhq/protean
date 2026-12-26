@@ -240,8 +240,10 @@ class TestGroupCommitOrder:
         # sort would put "10" first.
         batch = []
         for identifier in ("2", "10"):
-            row = _row(f"row-{identifier}", 0)
-            batch.append(Outbox(**{**row.to_dict(), "id": identifier}))
+            values = _row(f"row-{identifier}", 0).to_dict()
+            values["id"] = identifier
+            del values["_version"]
+            batch.append(Outbox.from_dict(values))
 
         ordered = _in_group_commit_order(
             batch, OutboxLanes.from_config(test_domain.config)

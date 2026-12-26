@@ -108,9 +108,9 @@ class TestPlainValueAssignedToHasOne:
 
         assert department.dean is dean
 
-    def test_dict_with_valid_fields_is_accepted(self):
-        department = Department(
-            name="Computer Science", dean={"name": "John", "age": 45}
+    def test_from_dict_builds_the_child(self):
+        department = Department.from_dict(
+            {"name": "Computer Science", "dean": {"name": "John", "age": 45}}
         )
 
         assert isinstance(department.dean, Dean)
@@ -157,8 +157,10 @@ class TestPlainValueAssignedToHasMany:
         assert university.departments == [department]
         assert university._temp_cache["departments"].added == {}
 
-    def test_list_of_dicts_is_accepted(self):
-        university = University(name="MIT", departments=[{"name": "CS"}])
+    def test_from_dict_builds_each_child_in_a_list(self):
+        university = University.from_dict(
+            {"name": "MIT", "departments": [{"name": "CS"}]}
+        )
 
         assert len(university.departments) == 1
         assert isinstance(university.departments[0], Department)

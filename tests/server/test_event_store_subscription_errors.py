@@ -156,7 +156,7 @@ def _create_message(
     if idempotency_key is not None:
         metadata_dict["headers"]["idempotency_key"] = idempotency_key
 
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
 
     return message
 
@@ -1109,7 +1109,7 @@ class TestMixedBatches:
         unpositioned = _create_message(global_position=1)
         metadata_dict = unpositioned.metadata.to_dict()
         metadata_dict["event_store"] = None
-        unpositioned.metadata = Metadata(**metadata_dict)
+        unpositioned.metadata = Metadata.from_dict(metadata_dict)
 
         with caplog.at_level(logging.WARNING):
             result = await sub.process_batch(

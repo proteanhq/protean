@@ -100,7 +100,7 @@ def test_order_place_raises_order_placed_with_the_items():
         order = example.Order(
             order_id="o9",
             customer_id="c9",
-            items=[{"product_id": "p1", "quantity": 2, "price": 3.0}],
+            items=[example.OrderItem(product_id="p1", quantity=2, price=3.0)],
         )
         order.place()
 

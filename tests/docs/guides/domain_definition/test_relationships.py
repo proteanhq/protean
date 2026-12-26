@@ -2,9 +2,11 @@ import pytest
 
 from protean.exceptions import ValidationError
 from protean.utils.reflection import attributes, declared_fields
-from tests.docs.support import load_example
+from tests.docs.support import DOCS, load_example
 
 pytestmark = pytest.mark.no_test_domain
+
+RELATIONSHIPS_PAGE = DOCS / "guides/domain-definition/relationships.md"
 
 
 def test_setting_a_has_one_child_links_it_to_the_blog():
@@ -145,13 +147,23 @@ def test_referenced_as_names_the_shadow_field_order_number():
     assert not hasattr(item, "order_id")
 
 
-def test_assigning_a_dict_builds_the_statistic_entity():
+def test_from_dict_builds_the_statistic_entity():
     example = load_example("guides/domain-definition/relationships/006/domain.py")
 
     assert isinstance(example.post.stats, example.Statistic)
     assert example.post.stats.likes == 10
     assert example.post.stats.dislikes == 1
     assert example.post.stats.post_id == example.post.id
+
+
+def test_assigning_a_dict_to_stats_raises_the_error_the_page_shows():
+    example = load_example("guides/domain-definition/relationships/006/domain.py")
+
+    with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
+        example.post.stats = {"likes": 10, "dislikes": 1}
+
+    [message] = exc.value.messages["stats"]
+    assert f"{{'stats': ['{message}']}}" in RELATIONSHIPS_PAGE.read_text()
 
 
 def test_order_invariant_requires_at_least_one_item():

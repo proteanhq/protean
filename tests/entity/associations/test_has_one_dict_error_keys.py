@@ -54,33 +54,33 @@ def register_elements(test_domain):
 
 
 def _assign(value):
-    User().badge = value
-
-
-def _build_on_entity(value):
-    return Profile(badge=value)
+    User().badge = Badge(**value)
 
 
 def _assign_on_entity(value):
     profile = Profile()
-    profile.badge = value
+    profile.badge = Medal(**value)
     return profile
 
 
 ON_AGGREGATE = [
-    pytest.param(lambda value: User(badge=value), id="construction"),
+    pytest.param(lambda value: User.from_dict({"badge": value}), id="from_dict"),
+    pytest.param(lambda value: User(badge=Badge(**value)), id="construction"),
     pytest.param(_assign, id="assignment"),
 ]
 ON_ENTITY = [
-    pytest.param(_build_on_entity, id="entity-construction"),
+    pytest.param(
+        lambda value: Profile.from_dict({"badge": value}), id="entity-from_dict"
+    ),
+    pytest.param(lambda value: Profile(badge=Medal(**value)), id="entity-construction"),
     pytest.param(_assign_on_entity, id="entity-assignment"),
 ]
 
 
-@pytest.mark.parametrize("build", [*ON_AGGREGATE, *ON_ENTITY])
-def test_missing_field_is_keyed_under_the_association(build):
+@pytest.mark.parametrize("element_cls", [User, Profile])
+def test_missing_field_is_keyed_under_the_association(element_cls):
     with pytest.raises(ValidationError) as exc:
-        build({})
+        element_cls.from_dict({"badge": {}})
 
     assert exc.value.messages == {"badge.code": ["is required"]}
 
@@ -111,7 +111,7 @@ def test_invariant_on_an_unattached_parent_waits_for_the_aggregate(build):
 
 
 def test_valid_dict_builds_and_links_the_child_entity():
-    user = User(badge={"code": "GOLD"})
+    user = User.from_dict({"badge": {"code": "GOLD"}})
 
     assert user.badge.code == "GOLD"
     assert user.badge.user_id == user.id
@@ -119,7 +119,7 @@ def test_valid_dict_builds_and_links_the_child_entity():
 
 def test_fact_event_keys_value_object_and_has_one_errors():
     with pytest.raises(ValidationError) as exc:
-        User._fact_event_cls(email={}, badge={"x": "y"})
+        User._fact_event_cls.from_dict({"email": {}, "badge": {"x": "y"}})
 
     assert exc.value.messages == {
         "email.address": ["is required"],
@@ -132,7 +132,7 @@ def test_projected_value_object_keys_nested_errors():
     projected = value_object_from_entity(Profile)
 
     with pytest.raises(ValidationError) as exc:
-        projected(email={"x": "y"}, badge={"x": "y"})
+        projected.from_dict({"email": {"x": "y"}, "badge": {"x": "y"}})
 
     assert exc.value.messages == {
         "email.address": ["is required"],
@@ -146,7 +146,7 @@ def test_projected_value_object_prefixes_two_levels():
     projected = value_object_from_entity(User)
 
     with pytest.raises(ValidationError) as exc:
-        projected(profile={"email": {"x": "y"}})
+        projected.from_dict({"profile": {"email": {"x": "y"}}})
 
     assert exc.value.messages == {
         "profile.email.address": ["is required"],

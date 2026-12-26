@@ -82,8 +82,8 @@ def Dict(  # pyright: ignore[reportRedeclaration]
             that type. Other content raises ``ValidationError`` keyed on the
             field. A ``ValueObject`` descriptor, as in
             ``Dict(value_type=ValueObject(Addr))``, gives ``dict[str, Addr]``: a
-            map from a string key to a value object, which builds and validates
-            each value.
+            map from a string key to a value object. The field refuses a dict
+            in place of a value object.
         **kwargs: Field options, as listed on ``FieldSpec``.
 
     Raises:
@@ -110,7 +110,7 @@ def Dict(  # pyright: ignore[reportRedeclaration]
         )
 
     # With the value object class, or its forward-reference string, Pydantic
-    # accepts and builds the value object's instances.
+    # accepts the value object's instances.
     python_type = dict[str, value_type.value_object_cls]
 
     return FieldSpec(python_type, content_type=value_type, **kwargs)
