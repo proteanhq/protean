@@ -415,7 +415,7 @@ A database stores the set as a list, in the column a `list[T]` field takes:
 | SQLite and MySQL | `JSON` |
 | MariaDB | `LONGTEXT` holding JSON |
 | SQL Server | `NVARCHAR` holding JSON |
-| Elasticsearch | `text` with a `wildcard` sub-field named `keyword` when the items are stored as strings, or the dynamic mapping for other items. See [Field Mapping](../adapters/database/elasticsearch.md#field-mapping) |
+| Elasticsearch | `text` with a `wildcard` sub-field named `keyword` for `str`, `uuid.UUID`, `str`-valued Enum or `str` choice items, or the dynamic mapping for other items. See [Field Mapping](../adapters/database/elasticsearch.md#field-mapping) |
 
 The stored list holds the items in sorted order, whatever order the set was
 built in. Items that do not compare with each other are sorted by their

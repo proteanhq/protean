@@ -505,10 +505,10 @@ def _exact_as_float32(value: float) -> bool:
 
 
 def _needs_wildcard_subfield(field_obj: _Any) -> bool:
-    """Return whether a field maps to ``text`` with a ``wildcard`` sub-field named ``keyword``.
+    """Return whether a string field can hold a value too long for a ``keyword`` field.
 
-    A string field that is not an identifier and has no ``max_length``, or a
-    ``max_length`` over 8191, takes this mapping.
+    This holds for a string field that is not an identifier and has no
+    ``max_length``, or a ``max_length`` over 8191.
     """
     if isinstance(field_obj, _ShadowField):
         return _needs_wildcard_subfield(field_obj.field_obj)
@@ -600,8 +600,8 @@ def _es_resolved_field_mapping(
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     """Return the Elasticsearch field for a Protean field.
 
-    A dict field, and a list or set field whose items are not stored as
-    strings, return ``None``, and Elasticsearch maps them dynamically.
+    A dict field returns ``None``, and so does a list or set field for which
+    ``_holds_text_items`` is false. Elasticsearch maps these fields dynamically.
     """
     if isinstance(field_obj, _ShadowField):
         inner = field_obj.field_obj

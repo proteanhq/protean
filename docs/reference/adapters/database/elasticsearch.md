@@ -126,7 +126,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `Date` | `date` | |
 | annotated `datetime.time` | `keyword` | Holds the ISO 8601 text, such as `09:30:00` |
 | annotated `datetime.timedelta` | `long` | Holds the whole number of microseconds |
-| `List`, annotated `list[T]` or `set[T]`, with `str`, `uuid.UUID`, `str`-valued Enum or `str` choice items | `text` with a `wildcard` sub-field named `keyword` | `contains` reads the sub-field and matches an item of any length. The document holds a set as a list |
+| `List`, annotated `list[T]` or `set[T]`, with `str`, `uuid.UUID`, `str`-valued Enum or `str` choice items | `text` with a `wildcard` sub-field named `keyword` | `contains` reads the sub-field and matches a non-empty item of any length. The document holds a set as a list |
 | Any other `List`, `list[T]` or `set[T]` | *(dynamic)* | Uses ES dynamic mapping. The document holds a set as a list |
 | `Dict` or annotated `dict` | *(dynamic)* | Uses ES dynamic mapping |
 | `ValueObjectList` | `nested` | Nested objects |
@@ -145,10 +145,12 @@ sub-field, in code point order, as `keyword` does. Identifier fields always map 
 such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
 maps to `keyword`.
 
-On a list or set field with string items, only `contains` reads the `wildcard`
-sub-field. Every other lookup, and `order_by`, reads the `text` field.
-Elasticsearch splits each item of a `text` field into lowercase words, so
-`any=["2026-01-01"]` and `overlap=["2026-01-01"]` match no document.
+On a list or set field that maps to `text`, only `contains` reads the `wildcard`
+sub-field. `contains=[""]` matches no document, even when a `List` field holds an
+empty string. `exact` and `in` [raise an error](#limitations). Every other lookup,
+and `order_by`, reads the `text` field. Elasticsearch splits each item of a
+`text` field into lowercase words, so `any=["2026-01-01"]` and
+`overlap=["2026-01-01"]` match no document.
 `contains=["2026-01-01"]` matches the item. An `order_by` on such a field raises
 `DatabaseError`.
 
@@ -206,9 +208,9 @@ so that filters find them.
     sort. `delete_top` with the field as its sort key raises
     `DatabaseError`.
 
-    An index that already maps a list or set field with string items keeps that
-    mapping too. Until you recreate the index, `contains` can miss an item, and
-    a save can fail. See
+    An index that already has a dynamic mapping for a list or set field keeps that
+    mapping too, even when a new index would map the field to `text`. Until you
+    recreate the index, `contains` can miss an item, and a save can fail. See
     [the 0.19 migration guide](../../migration/v0-19.md#contains-on-a-list-field-takes-a-list).
 
     For an index with a `timedelta` or set field that Protean 0.18 created, see the
