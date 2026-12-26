@@ -424,9 +424,14 @@ adjustments:
   target must be a class at projection time. A target still named by a
   string raises `IncorrectUsageError` (see [Common errors](#common-errors)).
 - **Private fields (prefixed with `_`) are skipped.**
-- **Length, range and digit limits are not copied**: each field keeps its type,
-  `choices`, required flag, and default, but limits such as `max_length`,
-  `min_value`, `precision` and `scale` are left behind.
+- **Most limits are not copied**: each field keeps its type, `choices`, required
+  flag, default and `min_length`. The copy drops the field's own
+  `max_length`, `min_value`, `max_value`, `precision` and `scale`, with two
+  exceptions. A [`Custom` field](../../reference/fields/custom-fields.md) still
+  checks each of these limits, and a field with a `converter` still checks
+  `min_value` and `max_value`. A collection still checks the limits that a
+  [shared type](../../reference/fields/defining-fields.md#shared-field-types)
+  sets on its items.
 
 You can customize the generated class name and exclude specific fields:
 
