@@ -211,8 +211,9 @@ The object differs from its source, or the build raises, in these cases:
   keyed by the field.
 - **Field that no event has set:** An event-sourced aggregate that is replayed
   from its events holds `None` in a field that no event sets, also when the field
-  has a default. When the field does not accept `None`, the build raises
-  `ValidationError` keyed by the field.
+  has a default. A `timestamp()` field stays unset in the new object. For any
+  other field that does not accept `None`, the build raises `ValidationError`
+  keyed by the field.
 
 Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to
 keep it. A repository load reads the link from the stored row.

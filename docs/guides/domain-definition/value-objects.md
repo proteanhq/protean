@@ -461,10 +461,13 @@ handler), use the `from_value_object()` classmethod on the entity:
 ```
 
 `from_value_object()` drops each `None` in an identifier, unique or `timestamp()`
-field of the value object and of its nested children. Protean then generates the
-identifiers, fills the times and constructs the entity. In an event-sourced
-aggregate, the times stay unset until an event sets them. This is the inverse of
-`value_object_from_entity()`.
+field of the value object and of its nested children. Protean then generates each
+identifier that has a default, such as the added `id`, fills the times and
+constructs the entity. An identifier with no default, such as
+`String(identifier=True)`, raises `ValidationError` when the value object holds
+`None` for it. An entity of an event-sourced aggregate, and each child in it,
+takes no time from the value object. An event sets those times. This is the
+inverse of `value_object_from_entity()`.
 
 ### Fact event refactoring
 

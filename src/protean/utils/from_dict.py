@@ -347,8 +347,9 @@ def fill_generated_values(cls: type, data: dict[str, Any]) -> None:
 
     A ``None`` in an identifier, a unique field or a time field counts as left out.
 
-    The generated values are the identifier, the ``auto`` fields and the time
-    fields. The time fields of an event-sourced aggregate and its entities stay
+    The generated values are the ``auto`` fields, an identifier with a default
+    or a default factory, and the time fields. The time fields of an
+    event-sourced aggregate and its entities lose any value in ``data`` and stay
     unset. Rebuild mode generates none of these values.
     """
     for name, value in data.items():
@@ -365,7 +366,12 @@ def fill_generated_values(cls: type, data: dict[str, Any]) -> None:
         )
         if value is not PydanticUndefined:
             data[name] = value
-    if not _events_set_times(cls):
+    if _events_set_times(cls):
+        # A value object fills its own time fields from the clock, and a replay
+        # would read a later clock.
+        for name in time_role_fields(cls):
+            data.pop(name, None)
+    else:
         fill_time_roles(cls, data)
 
 

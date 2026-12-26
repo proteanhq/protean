@@ -25,6 +25,7 @@ from protean.fields import (
     HasOne,
     Identifier,
     Reference,
+    String,
     auto,
     field,
     timestamp,
@@ -111,6 +112,15 @@ class Wheel(Entity):
 class Car(Aggregate):
     engine = HasOne(Engine)
     wheels = HasMany(Wheel)
+
+
+class Box(Entity):
+    code = String(identifier=True)
+    size: int = 1
+
+
+class Shelf(Aggregate):
+    boxes = HasMany(Box)
 
 
 class Customer(Aggregate):
@@ -220,6 +230,7 @@ def register_elements(test_domain):
     test_domain.register(Entry, part_of=Ledger)
     test_domain.register(Engine, part_of=Car)
     test_domain.register(Wheel, part_of=Car)
+    test_domain.register(Box, part_of=Shelf)
     test_domain.register(OwnItem, part_of=Tagged)
     test_domain.init(traverse=False)
     test_domain.clock = FrozenClock(T1)
@@ -428,6 +439,33 @@ class TestFromValueObject:
 
         assert ledger.entries[0].id
         assert ledger.entries[0].to_dict()["entered_at"] is None
+
+    def test_a_time_held_for_a_child_of_an_event_sourced_aggregate_is_dropped(self):
+        source = value_object_from_entity(Ledger)(
+            name="L", opened_at=T2, entries=[{"amount": 3, "entered_at": T2}]
+        )
+        assert source.entries[0].entered_at == T2
+
+        data = Ledger.from_value_object(source).to_dict()
+
+        assert data["opened_at"] is None
+        assert data["entries"][0]["entered_at"] is None
+
+    def test_a_time_held_for_a_child_is_kept_outside_event_sourcing(self):
+        source = value_object_from_entity(Car)(wheels=[{"size": 3, "fitted_at": T2}])
+
+        car = Car.from_value_object(source)
+
+        assert car.wheels[0].fitted_at == T2
+
+    def test_a_child_identifier_with_no_default_is_required(self):
+        source = value_object_from_entity(Shelf)(boxes=[{"size": 3}])
+        assert source.boxes[0].code is None
+
+        with pytest.raises(ValidationError) as exc:
+            Shelf.from_value_object(source)
+
+        assert exc.value.messages == {"code": ["is required"]}
 
     def test_it_calls_no_from_dict_of_the_class(self):
         item = OwnItem.from_value_object(
