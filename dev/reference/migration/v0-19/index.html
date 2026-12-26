@@ -4282,10 +4282,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#convert-a-listx-none-or-set-column" class="md-nav__link">
+  <a href="#convert-a-list-or-set-column-on-postgresql" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Convert a list[X | None] or set column
+        Convert a list or set column on PostgreSQL
       
     </span>
   </a>
@@ -8055,10 +8055,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#convert-a-listx-none-or-set-column" class="md-nav__link">
+  <a href="#convert-a-list-or-set-column-on-postgresql" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Convert a list[X | None] or set column
+        Convert a list or set column on PostgreSQL
       
     </span>
   </a>
@@ -11992,10 +11992,11 @@ holds the JSON value <code>null</code>, so that <code>isnull=True</code> finds t
 object. Protean stores the member's value and the UUID, and loads them back as
 the member and a <code>UUID</code> object.</p>
 <p>The SQL adapter used to give an Enum field and a <code>uuid.UUID</code> field that is not
-an identifier the column of a <code>str</code> field. On PostgreSQL, it gave every
-<code>list[X | None]</code>, <code>list[time]</code> and <code>list[timedelta]</code> field a <code>VARCHAR[]</code> column
-and every set field a <code>VARCHAR</code> column. Each now gets a column of the type it
-stores:</p>
+an identifier the column of a <code>str</code> field. On PostgreSQL, it gave a
+<code>VARCHAR[]</code> column to every <code>list[X | None]</code>, <code>list[time]</code> and
+<code>list[timedelta]</code> field and to every list field whose item type has <code>choices</code>.
+It gave every set field a <code>VARCHAR</code> column. Each now gets a column of the type
+it stores:</p>
 <table>
 <thead>
 <tr>
@@ -12032,8 +12033,21 @@ stores:</p>
 <td><code>list[X &#124; None]</code>, <code>set[X]</code> or <code>set[X &#124; None]</code> on PostgreSQL</td>
 <td>the column of <code>list[X]</code>, such as <code>INTEGER[]</code> for <code>list[int &#124; None]</code></td>
 </tr>
+<tr>
+<td>A list or set on PostgreSQL whose item type has <code>choices</code> that share one value type</td>
+<td>the column of a list with the same item type and no <code>choices</code>, such as <code>INTEGER[]</code> for <code>int</code> choices</td>
+</tr>
 </tbody>
 </table>
+<p>An item type gets <code>choices</code> from:</p>
+<ul>
+<li><strong>A <a href="../../fields/defining-fields/#shared-field-types">shared field type</a></strong>:
+  <code>list[Size]</code> with <code>type Size = Annotated[int, field(choices=[2, 10])]</code></li>
+<li><strong>A field function</strong>: <code>List(content_type=Integer(choices=[2, 10]))</code></li>
+<li><strong>A <code>Status</code> field</strong>: <code>List(content_type=Status(Stage))</code>, with an Enum <code>Stage</code></li>
+<li><strong>A <code>Literal</code></strong>: <code>List(content_type=Literal[2, 10] | None)</code>. A <code>type</code>
+  statement can name the <code>Literal</code>, and a union can join several.</li>
+</ul>
 <p>A UUID column is <code>CHAR(32)</code> on SQLite, MySQL and MariaDB, <code>UUID</code> on PostgreSQL
 and <code>UNIQUEIDENTIFIER</code> on SQL Server. A <code>list[uuid.UUID]</code> field keeps its
 <code>VARCHAR[]</code> column on PostgreSQL.</p>
@@ -12058,6 +12072,13 @@ columns, and an existing index keeps its old mapping.</p>
   values, the column stays <code>VARCHAR[]</code> and needs no conversion.</li>
 <li><strong>A <code>set[X]</code> or <code>set[X | None]</code> field on PostgreSQL</strong>: Convert its column to
   the column of <code>list[X]</code>.</li>
+<li><strong>A list field on PostgreSQL whose item type has <code>choices</code></strong>: Convert its
+  column to the column of a list with the same item type and no <code>choices</code>. When
+  the choices are <code>str</code>, <code>bytes</code>, <code>uuid.UUID</code> or members of an Enum with <code>str</code>
+  values, the column stays <code>VARCHAR[]</code> and needs no conversion. It also stays
+  <code>VARCHAR[]</code> when the choices mix value types, as in
+  <code>List(content_type=Literal[2, "a"] | None)</code> or a <code>Status</code> over an Enum with
+  <code>int</code> and <code>str</code> values.</li>
 <li><strong>An Elasticsearch index with an Enum field that has <code>int</code> values</strong>: Drop
   and recreate the index, then reindex the data.</li>
 <li><strong>A filter with a text lookup on a <code>uuid.UUID</code> field</strong>: Replace the lookup
@@ -12078,12 +12099,13 @@ Enum field <code>priority</code> whose values are <code>int</code>.</p>
 <p>The UUID column on SQLite, MySQL and MariaDB holds 32 lowercase hex digits
 with no <code>-</code>. Rewrite each stored UUID in that form when you convert the
 column.</p>
-<h3 id="convert-a-listx-none-or-set-column">Convert a <code>list[X | None]</code> or set column</h3>
+<h3 id="convert-a-list-or-set-column-on-postgresql">Convert a list or set column on PostgreSQL</h3>
 <p>In these examples, <code>shift</code> has these fields on PostgreSQL: <code>headcounts</code> is a
 <code>list[int | None]</code>, <code>breaks</code> is a <code>list[timedelta | None]</code>, <code>checkins</code> is a
 <code>list[datetime | None]</code> and <code>badges</code> is a <code>set[int | None] | None</code>. A
 <code>list[time]</code> field takes the statement for <code>time</code> items, and a <code>list[timedelta]</code>
-field takes the statement for <code>timedelta</code> items.</p>
+field takes the statement for <code>timedelta</code> items. An item type with <code>choices</code>
+takes the statements of the same item type without <code>choices</code>.</p>
 <ol>
 <li>Stop every process that writes to the table.</li>
 <li>Convert the column with the statement for its item type.</li>
@@ -12181,8 +12203,16 @@ as <code>postgresql_using="headcounts::integer[]"</code>. Run the <code>CREATE F
 <ul>
 <li><strong><code>float</code> and <code>Decimal</code> items</strong>: Every load and save of the field fails with
   <code>Unknown PG numeric type: 1015</code>, including an empty list and <code>NULL</code>.</li>
-<li><strong>Enum items with <code>int</code> values, and value object items</strong>: The item fails to
-  load.</li>
+<li><strong>Enum items with <code>int</code> values</strong>: The item fails to load. An item of an Enum
+  that is also a subclass of <code>int</code>, such as an <code>IntEnum</code>, loads unless its
+  <code>choices</code> come from a <code>Status</code> or a <code>Literal</code>.</li>
+<li><strong>Value object items</strong>: The item fails to load.</li>
+<li><strong>Items of a <code>List()</code> whose <code>content_type</code> is a <code>Status</code></strong>: Every item fails to
+  load, except a <code>datetime</code> item.</li>
+<li><strong>Items of a <code>List()</code> whose <code>content_type</code> gets its <code>choices</code> from a
+  <code>Literal</code></strong>: Every item fails to load, except <code>None</code>. Two kinds of item also
+  fail to load from the converted column: a member of an Enum that is not a
+  subclass of <code>int</code>, and a <code>datetime</code> with no UTC offset.</li>
 <li><strong><code>timedelta</code> items</strong>: The item fails to load when its interval text has a
   negative day count and a time, such as <code>-1 days +23:00:00</code>.</li>
 <li><strong><code>time</code> items</strong>: An item stored with a UTC offset, such as <code>09:30:00+00</code> or
@@ -12191,7 +12221,9 @@ as <code>postgresql_using="headcounts::integer[]"</code>. Run the <code>CREATE F
   that rule loads <code>09:30:00+05:30</code> with its offset. It refuses an offset with no
   minutes, such as <code>09:30:00+00</code>.</li>
 <li><strong><code>datetime</code> items</strong>: A new item is stored as UTC text with no offset, and
-  loads naive.</li>
+  loads naive. An item whose <code>choices</code> come from a shared field type,
+  <code>DateTime(choices=[...])</code> or a <code>Status</code> loads UTC-aware. An item whose
+  <code>choices</code> come from a <code>Literal</code> fails to load.</li>
 <li><strong>Filters</strong>: <code>exact</code>, <code>contains</code>, <code>overlap</code> and <code>any</code> fail with
   <code>operator does not exist</code>, for every item type.</li>
 </ul>
@@ -12317,7 +12349,7 @@ Elasticsearch, which keeps <code>keyword</code>:</p>
 </tbody>
 </table>
 <p>For a set, a <code>list[time]</code> or a <code>list[timedelta]</code> on PostgreSQL, see
-<a href="#convert-a-listx-none-or-set-column">Convert a <code>list[X | None]</code> or set column</a>.</p>
+<a href="#convert-a-list-or-set-column-on-postgresql">Convert a list or set column on PostgreSQL</a>.</p>
 <h3 id="who-is-affected_11">Who is affected</h3>
 <p>New tables and new indexes need nothing. An existing table keeps its old
 columns, and an existing index keeps its old mapping. Convert each column that
@@ -12508,7 +12540,7 @@ changes. Edit the migration before you run <code>protean db upgrade</code>:</p>
 <ul>
 <li><strong>PostgreSQL</strong>: Add <code>postgresql_using="opens::time"</code> or
   <code>postgresql_using="length::interval"</code> to the call. For a set column, see
-  <a href="#convert-a-listx-none-or-set-column">Convert a <code>list[X | None]</code> or set column</a>.</li>
+  <a href="#convert-a-list-or-set-column-on-postgresql">Convert a list or set column on PostgreSQL</a>.</li>
 <li><strong>MySQL and MariaDB</strong>: The migration also has a call for each set column. Run
   each <code>UPDATE</code> with <code>op.execute(...)</code> before the call. An <code>ALTER TABLE</code> commits
   the statements before it, so a migration that fails keeps their changes. Before
@@ -13355,7 +13387,7 @@ annotation, with or without <code>| None</code>. Other annotations, such as
 PostgreSQL, a <code>list[datetime | None]</code> field loads each <code>datetime</code> item UTC-aware
 from a <code>TIMESTAMP[]</code> column. A <code>VARCHAR[]</code> column that Protean 0.18 created
 loads each item as stored until you
-<a href="#convert-a-listx-none-or-set-column">convert the column</a>. <code>Date</code> fields are unchanged.</p>
+<a href="#convert-a-list-or-set-column-on-postgresql">convert the column</a>. <code>Date</code> fields are unchanged.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">meeting</span> <span class="o">=</span> <span class="n">Meeting</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">9</span><span class="p">))</span>
 <span class="n">meeting</span><span class="o">.</span><span class="n">at</span>
@@ -13484,7 +13516,7 @@ now creates a <code>TIME</code> column.</p>
 </ol>
 <p>The column of a value object's <code>time</code> field, such as <code>window_opens</code>, needs the
 same statement. For the <code>VARCHAR[]</code> column of a <code>list[time]</code> field, see
-<a href="#convert-a-listx-none-or-set-column">Convert the column</a>.</p>
+<a href="#convert-a-list-or-set-column-on-postgresql">Convert the column</a>.</p>
 <h3 id="remove-the-offset-from-event-text">Remove the offset from event text</h3>
 <p>Protean 0.18 could not store a <code>time</code> in an event or a command, so an event could
 carry one only as text, in a <code>str</code> field. When an <code>@apply</code> method assigns that

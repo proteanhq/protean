@@ -2115,10 +2115,11 @@ object. Protean stores the member's value and the UUID, and loads them back as
 the member and a `UUID` object.
 
 The SQL adapter used to give an Enum field and a `uuid.UUID` field that is not
-an identifier the column of a `str` field. On PostgreSQL, it gave every
-`list[X | None]`, `list[time]` and `list[timedelta]` field a `VARCHAR[]` column
-and every set field a `VARCHAR` column. Each now gets a column of the type it
-stores:
+an identifier the column of a `str` field. On PostgreSQL, it gave a
+`VARCHAR[]` column to every `list[X | None]`, `list[time]` and
+`list[timedelta]` field and to every list field whose item type has `choices`.
+It gave every set field a `VARCHAR` column. Each now gets a column of the type
+it stores:
 
 | Field | Column now |
 | --- | --- |
@@ -2129,6 +2130,16 @@ stores:
 | `list[time]` on PostgreSQL | `TIME WITHOUT TIME ZONE[]` |
 | `list[timedelta]` on PostgreSQL | `INTERVAL[]` |
 | `list[X | None]`, `set[X]` or `set[X | None]` on PostgreSQL | the column of `list[X]`, such as `INTEGER[]` for `list[int | None]` |
+| A list or set on PostgreSQL whose item type has `choices` that share one value type | the column of a list with the same item type and no `choices`, such as `INTEGER[]` for `int` choices |
+
+An item type gets `choices` from:
+
+- **A [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types)**:
+  `list[Size]` with `type Size = Annotated[int, field(choices=[2, 10])]`
+- **A field function**: `List(content_type=Integer(choices=[2, 10]))`
+- **A `Status` field**: `List(content_type=Status(Stage))`, with an Enum `Stage`
+- **A `Literal`**: `List(content_type=Literal[2, 10] | None)`. A `type`
+  statement can name the `Literal`, and a union can join several.
 
 A UUID column is `CHAR(32)` on SQLite, MySQL and MariaDB, `UUID` on PostgreSQL
 and `UNIQUEIDENTIFIER` on SQL Server. A `list[uuid.UUID]` field keeps its
@@ -2158,6 +2169,13 @@ columns, and an existing index keeps its old mapping.
   values, the column stays `VARCHAR[]` and needs no conversion.
 - **A `set[X]` or `set[X | None]` field on PostgreSQL**: Convert its column to
   the column of `list[X]`.
+- **A list field on PostgreSQL whose item type has `choices`**: Convert its
+  column to the column of a list with the same item type and no `choices`. When
+  the choices are `str`, `bytes`, `uuid.UUID` or members of an Enum with `str`
+  values, the column stays `VARCHAR[]` and needs no conversion. It also stays
+  `VARCHAR[]` when the choices mix value types, as in
+  `List(content_type=Literal[2, "a"] | None)` or a `Status` over an Enum with
+  `int` and `str` values.
 - **An Elasticsearch index with an Enum field that has `int` values**: Drop
   and recreate the index, then reindex the data.
 - **A filter with a text lookup on a `uuid.UUID` field**: Replace the lookup
@@ -2186,13 +2204,14 @@ The UUID column on SQLite, MySQL and MariaDB holds 32 lowercase hex digits
 with no `-`. Rewrite each stored UUID in that form when you convert the
 column.
 
-### Convert a `list[X | None]` or set column
+### Convert a list or set column on PostgreSQL
 
 In these examples, `shift` has these fields on PostgreSQL: `headcounts` is a
 `list[int | None]`, `breaks` is a `list[timedelta | None]`, `checkins` is a
 `list[datetime | None]` and `badges` is a `set[int | None] | None`. A
 `list[time]` field takes the statement for `time` items, and a `list[timedelta]`
-field takes the statement for `timedelta` items.
+field takes the statement for `timedelta` items. An item type with `choices`
+takes the statements of the same item type without `choices`.
 
 1. Stop every process that writes to the table.
 2. Convert the column with the statement for its item type.
@@ -2281,8 +2300,16 @@ Until you convert a `VARCHAR[]` column whose type changes:
 
 - **`float` and `Decimal` items**: Every load and save of the field fails with
   `Unknown PG numeric type: 1015`, including an empty list and `NULL`.
-- **Enum items with `int` values, and value object items**: The item fails to
-  load.
+- **Enum items with `int` values**: The item fails to load. An item of an Enum
+  that is also a subclass of `int`, such as an `IntEnum`, loads unless its
+  `choices` come from a `Status` or a `Literal`.
+- **Value object items**: The item fails to load.
+- **Items of a `List()` whose `content_type` is a `Status`**: Every item fails to
+  load, except a `datetime` item.
+- **Items of a `List()` whose `content_type` gets its `choices` from a
+  `Literal`**: Every item fails to load, except `None`. Two kinds of item also
+  fail to load from the converted column: a member of an Enum that is not a
+  subclass of `int`, and a `datetime` with no UTC offset.
 - **`timedelta` items**: The item fails to load when its interval text has a
   negative day count and a time, such as `-1 days +23:00:00`.
 - **`time` items**: An item stored with a UTC offset, such as `09:30:00+00` or
@@ -2291,7 +2318,9 @@ Until you convert a `VARCHAR[]` column whose type changes:
   that rule loads `09:30:00+05:30` with its offset. It refuses an offset with no
   minutes, such as `09:30:00+00`.
 - **`datetime` items**: A new item is stored as UTC text with no offset, and
-  loads naive.
+  loads naive. An item whose `choices` come from a shared field type,
+  `DateTime(choices=[...])` or a `Status` loads UTC-aware. An item whose
+  `choices` come from a `Literal` fails to load.
 - **Filters**: `exact`, `contains`, `overlap` and `any` fail with
   `operator does not exist`, for every item type.
 
@@ -2327,7 +2356,7 @@ Elasticsearch, which keeps `keyword`:
 | `set[T]` | Elasticsearch | `keyword` | dynamic | None, every save failed |
 
 For a set, a `list[time]` or a `list[timedelta]` on PostgreSQL, see
-[Convert a `list[X | None]` or set column](#convert-a-listx-none-or-set-column).
+[Convert a list or set column on PostgreSQL](#convert-a-list-or-set-column-on-postgresql).
 
 ### Who is affected
 
@@ -2545,7 +2574,7 @@ changes. Edit the migration before you run `protean db upgrade`:
 
 - **PostgreSQL**: Add `postgresql_using="opens::time"` or
   `postgresql_using="length::interval"` to the call. For a set column, see
-  [Convert a `list[X | None]` or set column](#convert-a-listx-none-or-set-column).
+  [Convert a list or set column on PostgreSQL](#convert-a-list-or-set-column-on-postgresql).
 - **MySQL and MariaDB**: The migration also has a call for each set column. Run
   each `UPDATE` with `op.execute(...)` before the call. An `ALTER TABLE` commits
   the statements before it, so a migration that fails keeps their changes. Before
@@ -3494,7 +3523,7 @@ annotation, with or without `| None`. Other annotations, such as
 PostgreSQL, a `list[datetime | None]` field loads each `datetime` item UTC-aware
 from a `TIMESTAMP[]` column. A `VARCHAR[]` column that Protean 0.18 created
 loads each item as stored until you
-[convert the column](#convert-a-listx-none-or-set-column). `Date` fields are unchanged.
+[convert the column](#convert-a-list-or-set-column-on-postgresql). `Date` fields are unchanged.
 
 ```
 
@@ -3663,7 +3692,7 @@ To convert the column:
 
 The column of a value object's `time` field, such as `window_opens`, needs the
 same statement. For the `VARCHAR[]` column of a `list[time]` field, see
-[Convert the column](#convert-a-listx-none-or-set-column).
+[Convert the column](#convert-a-list-or-set-column-on-postgresql).
 
 ### Remove the offset from event text
 
