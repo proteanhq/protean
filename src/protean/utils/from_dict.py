@@ -1,8 +1,10 @@
 """The builder behind ``from_dict``, shared by every element kind that declares fields."""
 
 import inspect
+import types
 import typing
 from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Set as AbstractSet
 from enum import Enum
 from typing import Any, NamedTuple, Protocol, TypeGuard, cast
 
@@ -17,6 +19,7 @@ from protean.fields.resolved import ResolvedField, _sole_member
 from protean.fields.spec import (
     _UNSET,
     FieldSpec,
+    _is_list_input,
     drop_unset_time_roles,
     field_text,
     fill_time_roles,
@@ -59,6 +62,8 @@ class _Nested(NamedTuple):
     # A ``ValueObjectList`` item's error keeps the item's own key, though an
     # aggregate's or entity's constructor keys it under the field name.
     prefixed: bool
+    # The constructor takes any mapping, and not only a dict, for one object.
+    any_mapping: bool = False
 
 
 def build_from_dict[T](
@@ -233,8 +238,9 @@ def _settle_absent_fields(
 
     The fields are the identifier, a time field and an ``auto`` field. An absent
     ``auto`` field that accepts ``None`` gets ``None``. The constructor fills any
-    other absent field from its default. Returns the names of the fields with an
-    error.
+    other absent field from its default. The identifier of an aggregate, entity or
+    projection counts as absent when it holds ``None``. Returns the names of the
+    fields with an error.
     """
     time_fields: list[str] = []
     for owner, name in _time_fields(cls):
@@ -245,6 +251,7 @@ def _settle_absent_fields(
         else:
             time_fields.append(name)
     identity_fields = _generated_identity_fields(cls)
+    _drop_none_identity(cls, values, identity_fields)
     missing: set[str] = set()
     for name in dict.fromkeys([*identity_fields, *time_fields]):
         if name in values or name in failed:
@@ -258,6 +265,21 @@ def _settle_absent_fields(
             field_text(_declaring_class(cls, name), name, "required") or "is required"
         )
     return missing
+
+
+def _drop_none_identity(
+    cls: type, values: dict[str, Any], identity_fields: Mapping[str, ResolvedField]
+) -> None:
+    """Remove the identifier of an aggregate, entity or projection when it holds ``None``."""
+    if getattr(cls, "element_type", None) not in (
+        DomainObjects.AGGREGATE,
+        DomainObjects.ENTITY,
+        DomainObjects.PROJECTION,
+    ):
+        return
+    for name, field in identity_fields.items():
+        if field.identifier and values.get(name, ...) is None:
+            del values[name]
 
 
 def _declaring_class(cls: type, name: str) -> type:
@@ -397,7 +419,7 @@ def _drop_unset_values(cls: type, data: dict[str, Any]) -> None:
 
 
 def _nested_dicts(nested: _Nested, value: Any) -> Iterator[dict[str, Any]]:
-    """Yield each dict in ``value`` that ``_build_value`` builds an object from."""
+    """Yield each dict that ``value``, as ``to_dict()`` writes it, holds for ``nested``."""
     items: Collection[Any] = [value]
     if nested.shape in (_Shape.LIST, _Shape.CHILDREN) and isinstance(value, list):
         items = value
@@ -445,29 +467,42 @@ def _build_nested_values(
 def _build_value(
     nested: _Nested, value: Any, failures: list[ValidationError], rebuild: bool
 ) -> Any:
-    """Return ``value`` with each nested dict built, adding each build's error to ``failures``."""
-    if nested.shape in (_Shape.LIST, _Shape.CHILDREN) and isinstance(value, list):
-        return [_build_item(nested.target, item, failures, rebuild) for item in value]
-    if nested.shape is _Shape.MAPPING and isinstance(value, dict):
-        return {
-            key: _build_item(nested.target, item, failures, rebuild)
+    """Return ``value`` with each nested dict built, adding each build's error to ``failures``.
+
+    A collection that is neither a list nor a dict comes back as a tuple or a
+    read-only mapping, because a strict model refuses it in either form.
+    """
+    if nested.shape is _Shape.LIST:
+        # The items of a set are hashable, so none of them is a dict.
+        if not _is_list_input(value) or isinstance(value, AbstractSet):
+            return value
+        items = [_build_item(nested, item, failures, rebuild) for item in value]
+        return items if isinstance(value, list) else tuple(items)
+    if nested.shape is _Shape.MAPPING:
+        if not isinstance(value, Mapping):
+            return value
+        built = {
+            key: _build_item(nested, item, failures, rebuild)
             for key, item in value.items()
         }
-    if nested.shape in (_Shape.SINGLE, _Shape.CHILDREN):
-        return _build_item(nested.target, value, failures, rebuild)
-    return value
+        return built if isinstance(value, dict) else types.MappingProxyType(built)
+    if nested.shape is _Shape.CHILDREN and isinstance(value, list):
+        return [_build_item(nested, item, failures, rebuild) for item in value]
+    return _build_item(nested, value, failures, rebuild)
 
 
 def _build_item(
-    target: type, value: Any, failures: list[ValidationError], rebuild: bool
+    nested: _Nested, value: Any, failures: list[ValidationError], rebuild: bool
 ) -> Any:
     if not isinstance(value, dict):
-        return value
+        if not (nested.any_mapping and isinstance(value, Mapping)):
+            return value
+        value = dict(value)
     try:
         if rebuild:
             # A class can define its own ``from_dict(cls, data)``.
-            return build_from_dict(target, value, rebuild=True)
-        return cast("type[_Buildable]", target).from_dict(value)
+            return build_from_dict(nested.target, value, rebuild=True)
+        return cast("type[_Buildable]", nested.target).from_dict(value)
     except ValidationError as err:
         failures.append(err)
         return value
@@ -510,14 +545,14 @@ def _annotated_target(field: ResolvedField) -> _Nested | None:
         # annotation keys its errors under the field name, as the descriptor does.
         metadata = getattr(field._field_info, "metadata", [])
         prefixed = any(isinstance(item, _ValueObjectFromDict) for item in metadata)
-        return _Nested(python_type, _Shape.SINGLE, prefixed)
+        return _Nested(python_type, _Shape.SINGLE, prefixed, not prefixed)
     origin = typing.get_origin(python_type)
     item = _sole_member(field.content_type)
     # A set field takes a list, as the constructor does.
     if origin in (list, set) and _is_value_object(item):
-        return _Nested(item, _Shape.LIST, False)
+        return _Nested(item, _Shape.LIST, False, True)
     if origin is dict and _is_value_object(item):
-        return _Nested(item, _Shape.MAPPING, False)
+        return _Nested(item, _Shape.MAPPING, False, True)
     return None
 
 

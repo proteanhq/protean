@@ -195,8 +195,8 @@ runs. The field checks run, with these exceptions:
   on an identifier with no `max_length` does not apply.
 - **Time field that no event has set:** Rebuild mode accepts a stored `None` in a
   `timestamp()` field of an event-sourced aggregate or its entity. It also accepts
-  one in the copy of that field in a fact event or in a value object class made by
-  `value_object_from_entity()`.
+  one in the copy of any `timestamp()` field in a fact event or in a value object
+  class made by `value_object_from_entity()`.
 
 The object differs from its source, or the build raises, in these cases:
 
@@ -231,7 +231,7 @@ The kind of field decides what an absent key does:
 
 | Absent key | Result |
 | --- | --- |
-| Identifier | `ValidationError` keyed by the field |
+| Identifier | `ValidationError` keyed by the field. A stored `None` in the identifier of an aggregate, entity or projection raises it too |
 | Time field, declared with `timestamp()` | `ValidationError` keyed by the field |
 | Time field of an event-sourced aggregate or its entity, and its copy in a fact event or in a value object class made by `value_object_from_entity()` | The field stays unset, because an event sets it. A stored `None` also leaves it unset |
 | Field declared with `auto()` | `ValidationError` keyed by the field |

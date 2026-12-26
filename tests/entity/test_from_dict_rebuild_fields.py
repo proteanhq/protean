@@ -2,10 +2,12 @@
 
 import copy
 import datetime
+import types
+from collections import deque
 from datetime import UTC, timedelta
 
 import pytest
-from pydantic import field_validator
+from pydantic import ConfigDict, field_validator
 
 from protean import (
     Aggregate,
@@ -76,6 +78,30 @@ class LooserCopy(MachineCopy):
     made_at: datetime.datetime | None = None
 
 
+class LooseKey(Aggregate):
+    key = Identifier(identifier=True, default=None)
+
+
+class LooseChild(Entity):
+    key = Identifier(identifier=True, default=None)
+
+
+class LooseParent(Aggregate):
+    child = HasOne(LooseChild)
+
+
+class LooseSummary(Projection):
+    key = Identifier(identifier=True, default=None)
+
+
+class LooseKeyNoted(Event, part_of=LooseKey):
+    key = Identifier(identifier=True, default=None)
+
+
+class CopyHolder(Aggregate):
+    machine = ValueObjectField(MachineCopy)
+
+
 class LabelSummary(Projection, cache="default"):
     summary_id: Identifier(identifier=True)
     label = ValueObjectField(MachineLabel)
@@ -98,6 +124,21 @@ class DefaultedAuto(Aggregate):
 class Stamp(ValueObject):
     text: str
     at: datetime.datetime = timestamp(on="create")
+
+
+class Album(Aggregate):
+    listed: list[Stamp] = field(default_factory=list)
+    grouped: set[Stamp] = field(default_factory=set)
+    named: dict[str, Stamp] = field(default_factory=dict)
+    cover: Stamp | None = None
+
+
+class StrictAlbum(Aggregate):
+    model_config = ConfigDict(strict=True)
+
+    listed: list[Stamp] = field(default_factory=list)
+    grouped: set[Stamp] = field(default_factory=set)
+    named: dict[str, Stamp] = field(default_factory=dict)
 
 
 class Letter(ValueObject):
@@ -234,6 +275,13 @@ def register_elements(test_domain):
         Crew,
         ExtendedCopy,
         LooserCopy,
+        LooseKey,
+        LooseParent,
+        LooseSummary,
+        LooseKeyNoted,
+        CopyHolder,
+        Album,
+        StrictAlbum,
         LabelSummary,
         PlainCode,
         DefaultedAuto,
@@ -254,6 +302,7 @@ def register_elements(test_domain):
     ):
         test_domain.register(element)
     test_domain.register(Entry, part_of=Ledger)
+    test_domain.register(LooseChild, part_of=LooseParent)
     test_domain.register(Engine, part_of=Car)
     test_domain.register(Wheel, part_of=Car)
     test_domain.register(Box, part_of=Shelf)
@@ -464,6 +513,94 @@ class TestNestedBuilds:
 
         assert (created.tag.text, created.tags[0].text) == ("A", "B")
         assert (rebuilt.tag.text, rebuilt.tags[0].text) == ("a", "b")
+
+
+class TestStoredNone:
+    @pytest.mark.parametrize(
+        ("element", "data"),
+        [
+            (LooseKey, {"key": None}),
+            (LooseSummary, {"key": None}),
+            (LooseParent, {"id": "p-1", "child": {"key": None}}),
+        ],
+    )
+    def test_a_none_identifier_is_refused(self, element, data):
+        [texts] = _messages(element, data).values()
+
+        assert texts == ["is required"]
+
+    def test_an_event_keeps_a_none_in_an_optional_identifier(self):
+        event = LooseKeyNoted()
+
+        assert LooseKeyNoted.from_dict(event.to_dict(), rebuild=True).key is None
+
+    def test_a_load_keeps_the_unset_time_of_a_copied_value_object(self, test_domain):
+        holder = CopyHolder(machine=MachineCopy(name="M", serial="S"))
+        test_domain.repository_for(CopyHolder).add(holder)
+
+        loaded = test_domain.repository_for(CopyHolder).get(holder.id)
+
+        assert loaded.machine.made_at is None
+        assert loaded.machine == holder.machine
+
+
+def _stamp_inputs(stamp):
+    return [
+        ("listed", (stamp,)),
+        ("listed", deque([stamp])),
+        ("listed", (item for item in [stamp])),
+        ("listed", [types.MappingProxyType(stamp)]),
+        ("grouped", (stamp,)),
+        ("named", types.MappingProxyType({"a": stamp})),
+        ("cover", types.MappingProxyType(stamp)),
+    ]
+
+
+def _stamps(value):
+    if isinstance(value, Stamp):
+        return [value]
+    return list(value.values() if isinstance(value, dict) else value)
+
+
+class TestCollectionsOtherThanListAndDict:
+    def test_an_absent_time_in_an_item_is_required(self):
+        for name, value in _stamp_inputs({"text": "a"}):
+            assert _messages(Album, {"id": "a-1", name: value}) == {
+                "at": ["is required"]
+            }
+
+    def test_stored_values_of_an_item_are_kept(self):
+        for name, value in _stamp_inputs({"text": "a", "at": T2}):
+            album = Album.from_dict({"id": "a-1", name: value}, rebuild=True)
+
+            [stamp] = _stamps(getattr(album, name))
+            assert stamp.at == T2
+
+    def test_create_mode_fills_the_time_of_an_item(self):
+        for name, value in _stamp_inputs({"text": "a"}):
+            [stamp] = _stamps(getattr(Album.from_dict({name: value}), name))
+
+            assert stamp.at == T1
+
+    def test_a_set_of_value_objects_is_kept(self):
+        stamp = Stamp(text="a")
+
+        for element in (Album, StrictAlbum):
+            album = element.from_dict({"id": "a-1", "grouped": {stamp}}, rebuild=True)
+            assert album.grouped == {stamp}
+
+    @pytest.mark.parametrize(
+        ("name", "wrap"),
+        [
+            ("listed", lambda stamp: (stamp,)),
+            ("grouped", lambda stamp: (stamp,)),
+            ("named", lambda stamp: types.MappingProxyType({"a": stamp})),
+        ],
+    )
+    def test_a_strict_model_still_refuses_them(self, name, wrap):
+        value = wrap({"text": "a", "at": T2})
+
+        assert list(_messages(StrictAlbum, {"id": "a-1", name: value})) == [name]
 
 
 class TestCodeOfTheClass:
