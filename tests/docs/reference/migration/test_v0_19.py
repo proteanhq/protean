@@ -798,7 +798,7 @@ class TestTextIdentityOnTheFrameworkTables:
         ]
 
     @staticmethod
-    def _domain(path: pathlib.Path) -> Domain:
+    def _domain(path: pathlib.Path, *, idempotent: bool = True) -> Domain:
         class Account(Aggregate):
             name: str = field(max_length=20)
 
@@ -826,7 +826,7 @@ class TestTextIdentityOnTheFrameworkTables:
             AccountProjector,
             projector_for=AccountView,
             aggregates=[Account],
-            idempotent=True,
+            idempotent=idempotent,
         )
         domain.init(traverse=False)
         return domain
@@ -1082,6 +1082,44 @@ class TestTextIdentityOnTheFrameworkTables:
             ids = [row.id for row in repo._dao.query.all().items]
         assert len(ids) == 2
         assert "1" in ids
+
+    def test_the_sqlite_statements_run_without_a_processed_message_table(
+        self, tmp_path
+    ):
+        """The page says to leave out the statements for a table that is absent."""
+        path = tmp_path / "old.db"
+        domain = self._domain(path, idempotent=False)
+        with domain.domain_context():
+            domain.setup_database()
+            domain._get_outbox_repo("default").add(self._outbox_row())
+        with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+            self._give_integer_ids(connection, "outbox")
+
+        before, after = (
+            ";".join(
+                statement
+                for statement in script.split(";")
+                if "processed_message" not in statement
+            )
+            for script in self._sqlite_scripts()
+        )
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(before)
+        domain = self._domain(path, idempotent=False)
+        with domain.domain_context():
+            domain.setup_database()
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(after)
+            tables = {
+                name
+                for (name,) in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            (record,) = self._records(connection, "outbox")
+
+        assert record["id"] == "1"
+        assert not {"outbox_old", "processed_message"} & tables
 
     def test_the_fill_statement_sets_the_default_broker(self):
         fill = _section("### Fill `target_broker`")
