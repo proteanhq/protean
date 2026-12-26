@@ -200,7 +200,9 @@ class TestFilter:
             ({"total__startswith": "10"}, ["10.50"]),
             ({"total__startswith": "1E"}, ["1E-11"]),
             ({"total__iexact": "1e-11"}, ["1E-11"]),
+            ({"total__iexact": "10.5"}, []),
             ({"total__endswith": ".1"}, ["-3.1"]),
+            ({"total__endswith": ".5"}, []),
             ({"total__contains": Decimal("0.5")}, ["10.50"]),
         ],
     )
@@ -283,11 +285,16 @@ class TestConnections:
         repository.add(Invoice(total=Decimal("10.50"), rounded=1))
 
         with plain_engine.connect() as connection:
-            rows = connection.execute(text("SELECT total FROM invoice"))
-            assert rows.scalars().all() == ["10.50"]
+            for condition in ["1 = 1", "total IS NOT NULL", "total LIKE '10%'"]:
+                rows = connection.execute(
+                    text(f"SELECT total FROM invoice WHERE {condition}")
+                )
+                assert rows.scalars().all() == ["10.50"]
 
         for statement in [
             "SELECT total FROM invoice ORDER BY total",
+            "SELECT total FROM invoice GROUP BY total",
+            "SELECT DISTINCT total FROM invoice",
             "SELECT total FROM invoice WHERE total = '10.50'",
             f"INSERT INTO invoice (id, total, _version) VALUES ('{uuid4()}', '1', 0)",
             "UPDATE invoice SET total = '2'",

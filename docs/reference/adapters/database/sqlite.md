@@ -92,10 +92,10 @@ both numbers. A [custom model](#sqlalchemy-model) that declares the column's typ
 keeps that type.
 
 The column has the collation `protean_decimal`, a function that compares two
-texts as numbers. Protean registers it on each SQLite connection it opens. With
-it, `order_by()` sorts by number, `exact`, `in`, `gt`, `gte`, `lt` and `lte`
-compare numbers, and `10.5` matches a stored `10.50`. A `unique=True` field that
-holds `1.0` refuses `1.00`.
+texts as numbers. The SQLite database provider registers it on each connection it
+opens. With it, `order_by()` sorts by number, `exact`, `in`, `gt`, `gte`, `lt` and
+`lte` compare numbers, and `10.5` matches a stored `10.50`. A `unique=True` field
+that holds `1.0` refuses `1.00`.
 
 `iexact`, `contains`, `icontains`, `startswith` and `endswith` search the stored
 text. `iexact="10.5"` does not match a stored `10.50`.
@@ -110,7 +110,9 @@ A tool such as the `sqlite3` shell opens a connection without the collation. It
 can read the column. These statements fail with
 `no such collation sequence: protean_decimal`:
 
-- A query that sorts or filters by the column.
+- A query that sorts, groups or removes duplicates by the column.
+- A filter that compares the column with a value, such as `=`, `>` or `IN`. A
+  filter with `IS NULL`, `IS NOT NULL` or `LIKE` works.
 - An `INSERT`, a `DELETE`, or an `UPDATE` of the column, when the column has an
   index or a unique constraint.
 - A `CREATE TABLE` that names the collation.

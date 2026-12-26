@@ -96,11 +96,12 @@ def Decimal(  # pyright: ignore[reportRedeclaration]
     acceptable. JSON and event payloads carry the value as a string, so it never
     passes through a float.
 
-    SQL providers map ``precision`` and ``scale`` to ``NUMERIC(precision, scale)``,
-    and Pydantic checks them as ``max_digits`` and ``decimal_places``. A declaration
-    sets both or neither. MySQL, MariaDB and SQL Server refuse a field with a
-    column of its own that sets neither, unless a custom database model declares
-    the column's type.
+    Pydantic checks ``precision`` and ``scale`` as ``max_digits`` and
+    ``decimal_places``. PostgreSQL, MySQL, MariaDB and SQL Server also map them to
+    ``NUMERIC(precision, scale)``. SQLite stores the exact value as text. A
+    declaration sets both or neither. MySQL, MariaDB and SQL Server refuse a field
+    with a column of its own that sets neither, unless a custom database model
+    declares the column's type.
 
     Args:
         min_value: The lowest value allowed.

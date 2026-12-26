@@ -218,6 +218,7 @@ paths = [
     "tests/docs/reference/adapters/database/test_sqlite.py",
     "docs_src/adapters/database/index/002/domain.py",
     "tests/docs/reference/adapters/database/test_index.py",
+    "tests/docs/reference/migration/test_v0_19.py",
     "docs_src/guides/compose-a-domain/schema-migrations/",
     "tests/docs/guides/compose_a_domain/test_schema_migrations.py",
     "docs/guides/compose-a-domain/schema-migrations.md",
