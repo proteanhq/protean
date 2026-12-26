@@ -7,7 +7,7 @@ from collections import deque
 from datetime import UTC, timedelta
 
 import pytest
-from pydantic import ConfigDict, field_validator
+from pydantic import VERSION, ConfigDict, field_validator
 
 from protean import (
     Aggregate,
@@ -35,6 +35,8 @@ from protean.fields import (
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
+
+PYDANTIC = tuple(int(part) for part in VERSION.split(".")[:2])
 
 T1 = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
 T2 = T1 + timedelta(hours=1)
@@ -110,10 +112,6 @@ class LabelSummary(Projection, cache="default"):
 class Template(Aggregate, abstract=True):
     code: str = auto()
     other: str = auto()
-
-
-class PlainCode(Template):
-    code = "plain"
 
 
 class DefaultedAuto(Aggregate):
@@ -283,7 +281,6 @@ def register_elements(test_domain):
         Album,
         StrictAlbum,
         LabelSummary,
-        PlainCode,
         DefaultedAuto,
         Stamp,
         Letter,
@@ -429,13 +426,37 @@ class TestFieldsThatNoEventHasSet:
 
 
 class TestDefaultOfAnAutoField:
-    def test_a_plain_default_over_an_inherited_auto_field_is_taken(self):
-        built = PlainCode.from_dict({"id": "p-1", "other": "o"}, rebuild=True)
+    @pytest.fixture(
+        params=[
+            pytest.param(
+                {"code": "plain"},
+                marks=pytest.mark.skipif(
+                    PYDANTIC < (2, 13),
+                    reason="Pydantic 2.12 refuses a default over an inherited default factory",
+                ),
+                id="value",
+            ),
+            pytest.param(
+                {"code": "plain", "__annotations__": {"code": str}},
+                id="annotated-value",
+            ),
+        ]
+    )
+    def plain_code(self, request, test_domain):
+        plain_code = type(
+            "PlainCode", (Template,), {"__module__": __name__, **request.param}
+        )
+        test_domain.register(plain_code)
+        test_domain.init(traverse=False)
+        return plain_code
+
+    def test_a_plain_default_over_an_inherited_auto_field_is_taken(self, plain_code):
+        built = plain_code.from_dict({"id": "p-1", "other": "o"}, rebuild=True)
 
         assert (built.code, built.other) == ("plain", "o")
 
-    def test_the_auto_field_that_the_subclass_keeps_is_required(self):
-        assert _messages(PlainCode, {"id": "p-1"}) == {"other": ["is required"]}
+    def test_the_auto_field_that_the_subclass_keeps_is_required(self, plain_code):
+        assert _messages(plain_code, {"id": "p-1"}) == {"other": ["is required"]}
 
     def test_a_default_and_a_callable_default_are_taken(self):
         built = DefaultedAuto.from_dict({"id": "d-1"}, rebuild=True)
