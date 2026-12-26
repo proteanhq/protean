@@ -564,8 +564,8 @@ such field raises when Protean builds it. A value object from
 - The name in `referenced_as` is the name of the `Reference` itself, is not a Python
   identifier, starts with `_`, or is `id` or an attribute that every entity has.
 - The name of the new field is a name that a new field statement can use, such as
-  `str` or `datetime`, a name that the module imports, or a name that another
-  statement of the class body reads.
+  `str`, `date` or `datetime`, a name that the module imports, or a name that
+  another statement of the class body reads.
 - An `Index` names a `Reference` to another aggregate, or the command cannot read
   the `indexes`. A name in `include=` or `where=` counts too. The command reads the
   indexes of the class that holds the `Reference`, and those of each project class
