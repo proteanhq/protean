@@ -784,7 +784,7 @@ ValidationError: {'name': ['String should have at most 50 characters']}
 
 A broken `post` invariant raises `ValidationError` with the key that the
 invariant uses. [Rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode)
-lists the two field checks that this load skips.
+skips a few field checks, such as the length limit of a UUID identifier.
 
 Stored data can break a check after you tighten a rule, or after a script writes
 to the database directly. Correct the stored rows with a data migration.
@@ -802,7 +802,8 @@ copy = Person.from_dict(data, rebuild=True)
 
 `to_dict()` leaves out the link of a `Reference` field. The copy holds `None` in
 an optional `Reference` to another aggregate, and `from_dict` raises
-`ValidationError` for a `Reference` declared with `required=True`. Set the link on the copy, or add it to the dict:
+`ValidationError` for a `Reference` declared with `required=True`. Add the link
+to the dict:
 
 ```python
 # fragment
@@ -810,8 +811,9 @@ data = {**order.to_dict(), "customer_id": order.customer_id}
 copy = Order.from_dict(data, rebuild=True)
 ```
 
-[Rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) also
-describes the keys that `from_dict` takes and the result of an absent key.
+An event-sourced aggregate holds `None` in a field that no event has set. When the
+field does not accept `None`, `from_dict` raises `ValidationError` for it. See
+[rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode).
 
 ## Raw queries
 

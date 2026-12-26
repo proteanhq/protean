@@ -585,8 +585,12 @@ class BaseValueObject(
         that the nested class overrides runs in create mode only. ``data`` and
         the dicts inside it stay unchanged.
 
-        Rebuild mode also takes ``init=False`` fields. It fills no time field, so
-        it raises when one is absent. Any other absent field takes its default or the value of its factory.
+        Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
+        generator and fills no time field, so it raises when a time field, or a
+        copy of an entity's ``auto()`` field, is absent. A time field copied from
+        an event-sourced aggregate or its entity stays unset. Any other absent
+        field takes its default or the value of its factory, and a required field
+        with neither raises.
 
         Args:
             data: The field values, keyed by field name.

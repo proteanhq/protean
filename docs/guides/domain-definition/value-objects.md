@@ -460,9 +460,10 @@ handler), use the `from_value_object()` classmethod on the entity:
 --8<-- "guides/domain-definition/value-objects/009/domain.py:handler"
 ```
 
-`from_value_object()` calls `vo.to_dict()`, strips `None` values for
-identifier/unique fields (so auto-generated defaults kick in), and
-constructs the entity. This is the inverse of `value_object_from_entity()`.
+`from_value_object()` drops each `None` in an identifier, unique or `timestamp()`
+field of the value object and of its nested children. Protean then generates the
+identifiers, fills the times and constructs the entity. This is the inverse of
+`value_object_from_entity()`.
 
 ### Fact event refactoring
 

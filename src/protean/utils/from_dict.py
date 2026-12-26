@@ -1,5 +1,6 @@
 """The builder behind ``from_dict``, shared by every element kind that declares fields."""
 
+import inspect
 import typing
 from collections.abc import Collection, Iterator, Mapping
 from enum import Enum
@@ -8,7 +9,7 @@ from typing import Any, NamedTuple, Protocol, TypeGuard, cast
 from pydantic_core import PydanticUndefined
 
 from protean.exceptions import ValidationError
-from protean.fields.association import HasMany, HasOne
+from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.base import flatten_field_messages, merge_field_messages
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _ValueObjectFromDict
@@ -71,8 +72,9 @@ def build_from_dict[T](
 
     Create mode refuses underscore and ``init=False`` keys, and the constructor
     fills what ``data`` leaves out. Rebuild mode also takes ``init=False``
-    keys and the underscore keys that ``to_dict()`` of ``cls`` writes. It
-    generates no identity and fills no time field from the clock.
+    keys, the underscore keys that ``to_dict()`` of ``cls`` writes and the link
+    name of a ``Reference`` that starts with an underscore. It generates no
+    identity and fills no time field from the clock.
 
     ``new_keys`` names the keys whose values are new input inside a rebuild of a
     value object. The constructor builds a dict in them in create mode.
@@ -170,19 +172,31 @@ def _stored_keys(cls: type) -> Mapping[str, type]:
     return keys
 
 
+def _link_names(cls: type) -> set[str]:
+    """Return the name of each link that the ``Reference`` fields of ``cls`` store."""
+    return {
+        name
+        for field in getattr(cls, _FIELDS, {}).values()
+        if isinstance(field, Reference)
+        for name, _ in field.link_fields()
+    }
+
+
 def _refuse_keys(
     cls: type, values: dict[str, Any], errors: dict[str, list[str]], rebuild: bool
 ) -> None:
     """Remove each key that ``from_dict`` does not take from ``values`` and add its error.
 
     Create mode refuses every underscore key and ``init=False`` key. Rebuild
-    mode refuses the underscore keys that are not stored keys of ``cls``.
+    mode refuses the underscore keys that are neither stored keys nor link names
+    of ``cls``.
     """
     specs: Mapping[str, Any] = getattr(cls, "__protean_field_meta__", {})
     stored = _stored_keys(cls) if rebuild else {}
     for key in list(values):
         if isinstance(key, str) and key.startswith("_"):
-            if key in stored:
+            # A repository load passes each link under its own name.
+            if key in stored or (rebuild and key in _link_names(cls)):
                 continue
             message = UNDERSCORE_KEY_MESSAGE
         elif not rebuild and (spec := specs.get(key)) is not None and not spec.init:
@@ -222,13 +236,14 @@ def _settle_absent_fields(
     other absent field from its default. Returns the names of the fields with an
     error.
     """
-    source = _declaring_class(cls)
-    if _events_set_times(source):
-        # ``to_dict()`` writes ``None`` for a time field that no event has set yet.
-        drop_unset_time_roles(source, values)
-        time_fields = []
-    else:
-        time_fields = time_role_fields(source)
+    time_fields: list[str] = []
+    for owner, name in _time_fields(cls):
+        if _events_set_times(owner):
+            # ``to_dict()`` writes ``None`` for a time field that no event has set yet.
+            if values.get(name, ...) is None:
+                del values[name]
+        else:
+            time_fields.append(name)
     identity_fields = _generated_identity_fields(cls)
     missing: set[str] = set()
     for name in dict.fromkeys([*identity_fields, *time_fields]):
@@ -240,34 +255,66 @@ def _settle_absent_fields(
             continue
         missing.add(name)
         errors.setdefault(name, []).append(
-            field_text(source, name, "required") or "is required"
+            field_text(_declaring_class(cls, name), name, "required") or "is required"
         )
     return missing
 
 
-def _declaring_class(cls: type) -> type:
-    """Return the class that declares the fields of ``cls``.
+def _declaring_class(cls: type, name: str) -> type:
+    """Return the class whose field specs describe the field ``name`` of ``cls``.
 
     A fact event class, and a value object class made from an entity, copies the
-    fields of its source and holds no field specs of its own.
+    fields of its source and holds no field specs for them. A subclass of such a
+    class describes only the fields that it declares.
     """
-    source: type = vars(cls).get(COPIED_FROM, cls)
+    source: type | None = getattr(cls, COPIED_FROM, None)
+    if source is None or name not in getattr(source, _FIELDS, {}):
+        return cls
+    for klass in cls.__mro__:
+        if COPIED_FROM in vars(klass):
+            break
+        if name in inspect.get_annotations(klass):
+            return cls
     return source
+
+
+def _time_fields(cls: type) -> list[tuple[type, str]]:
+    """Return the time fields of ``cls``, each with the class whose field specs describe it."""
+    source: type | None = getattr(cls, COPIED_FROM, None)
+    if source is None:
+        return [(cls, name) for name in time_role_fields(cls)]
+    # A value object class can leave out fields of its source.
+    copied = [
+        (source, name)
+        for name in time_role_fields(source)
+        if name in getattr(cls, _FIELDS, {}) and _declaring_class(cls, name) is source
+    ]
+    return copied + [(cls, name) for name in time_role_fields(cls)]
 
 
 def _generated_identity_fields(cls: type) -> dict[str, ResolvedField]:
     """Return the identifier of ``cls`` and its ``auto`` fields that have no default of their own."""
-    source = _declaring_class(cls)
-    specs: Mapping[str, FieldSpec] = getattr(source, "__protean_field_meta__", {})
-    declared = getattr(source, _FIELDS, {})
     return {
         name: field
         for name, field in getattr(cls, _FIELDS, {}).items()
-        if isinstance(field, ResolvedField)
-        and (declared[name].identifier or _is_auto_field(specs.get(name)))
-        # A value object made from an entity gives each identity field ``None``.
-        and (source is cls or field._field_info.default is PydanticUndefined)
+        if isinstance(field, ResolvedField) and _is_generated(cls, name, field)
     }
+
+
+def _is_generated(cls: type, name: str, field: ResolvedField) -> bool:
+    """Return whether the constructor of ``cls`` generates an absent value of ``field``."""
+    owner = _declaring_class(cls, name)
+    if getattr(owner, _FIELDS)[name].identifier:
+        # A value object made from an entity gives each identity field ``None``.
+        return owner is cls or not _has_plain_default(field)
+    specs: Mapping[str, FieldSpec] = getattr(owner, "__protean_field_meta__", {})
+    # A subclass can assign a plain default to an inherited ``auto`` field. The
+    # inherited spec then stays on the subclass.
+    return _is_auto_field(specs.get(name)) and not _has_plain_default(field)
+
+
+def _has_plain_default(field: ResolvedField) -> bool:
+    return field._field_info.default is not PydanticUndefined
 
 
 def _is_auto_field(spec: FieldSpec | None) -> bool:
@@ -294,15 +341,18 @@ def _events_set_times(cls: type) -> bool:
 def fill_generated_values(cls: type, data: dict[str, Any]) -> None:
     """Set each generated value of a new ``cls`` that ``data``, or a nested dict in it, leaves out.
 
-    These are the identifier, the ``auto`` fields and the time fields. The time
-    fields of an event-sourced aggregate and its entities stay unset. Rebuild
-    mode generates none of these values.
+    A ``None`` in an identifier, a unique field or a time field counts as left out.
+
+    The generated values are the identifier, the ``auto`` fields and the time
+    fields. The time fields of an event-sourced aggregate and its entities stay
+    unset. Rebuild mode generates none of these values.
     """
     for name, value in data.items():
         nested = _nested_target(cls, name)
         if nested is not None:
             for item in _nested_dicts(nested, value):
                 fill_generated_values(nested.target, item)
+    _drop_unset_values(cls, data)
     for name, field in _generated_identity_fields(cls).items():
         if name in data:
             continue
@@ -313,6 +363,18 @@ def fill_generated_values(cls: type, data: dict[str, Any]) -> None:
             data[name] = value
     if not _events_set_times(cls):
         fill_time_roles(cls, data)
+
+
+def _drop_unset_values(cls: type, data: dict[str, Any]) -> None:
+    """Remove each identifier, unique field and time field of ``cls`` that holds ``None``."""
+    for name, field in getattr(cls, _FIELDS, {}).items():
+        if (
+            isinstance(field, ResolvedField)
+            and (field.identifier or field.unique)
+            and data.get(name, ...) is None
+        ):
+            del data[name]
+    drop_unset_time_roles(cls, data)
 
 
 def _nested_dicts(nested: _Nested, value: Any) -> Iterator[dict[str, Any]]:

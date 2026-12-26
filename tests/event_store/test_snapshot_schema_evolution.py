@@ -1,3 +1,4 @@
+import datetime
 import logging
 from enum import Enum
 from unittest.mock import patch
@@ -9,8 +10,9 @@ from pydantic import field_validator
 from protean import Aggregate, Event, ValueObject, invariant
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
+from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String, field
+from protean.fields import Identifier, String, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -437,6 +439,90 @@ class TestSnapshotState:
         assert user.retries == 3
         assert user.name == "From Snapshot"
         assert _discard_records(caplog, identifier) == []
+
+
+class Part(Aggregate):
+    label: str = "part"
+    made_at: datetime.datetime = timestamp(on="create")
+
+
+PartLabel = value_object_from_entity(Part, name="PartLabel", exclude={"made_at"})
+
+
+class BoxOpened(Event, part_of="Box"):
+    box_id: Identifier(required=True)
+
+
+class Box(Aggregate, event_sourced=True):
+    """A class with a ``from_dict`` of its own, as 0.18 allowed."""
+
+    box_id: Identifier(identifier=True)
+    opened: int = 0
+    label = ValueObjectField(PartLabel)
+
+    @classmethod
+    def from_dict(cls, data):
+        raise AssertionError("a load calls no from_dict of the class")
+
+    @apply
+    def on_opened(self, event: BoxOpened):
+        self.box_id = event.box_id
+        self.opened = (self.opened or 0) + 1
+        self.label = PartLabel(id="p-1", label="lid")
+
+
+@pytest.fixture
+def box(test_domain):
+    """Store an aggregate of one event with its snapshot, and return its identifier."""
+    test_domain.register(Part)
+    test_domain.register(PartLabel)
+    test_domain.register(Box)
+    test_domain.register(BoxOpened)
+    test_domain.init(traverse=False)
+    identifier = str(uuid4())
+    box = Box(box_id=identifier)
+    box.raise_(BoxOpened(box_id=identifier))
+    test_domain.repository_for(Box).add(box)
+    test_domain.create_snapshot(Box, identifier)
+    return identifier
+
+
+@pytest.mark.eventstore
+@pytest.mark.parametrize("past_version", [False, True], ids=["latest", "past"])
+class TestSnapshotOfAClassWithItsOwnFromDict:
+    def test_the_load_uses_the_snapshot(self, test_domain, caplog, box, past_version):
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            loaded = test_domain.event_store.load_aggregate(
+                Box, box, at_version=0 if past_version else None
+            )
+
+        assert (loaded.opened, loaded._version) == (1, 0)
+        # The value object leaves out the time field of its source class.
+        assert loaded.label == PartLabel(id="p-1", label="lid")
+        assert _discard_records(caplog, box) == []
+
+    @pytest.mark.parametrize(
+        "version", [None, "0", ...], ids=["none", "text", "absent"]
+    )
+    def test_a_snapshot_without_a_usable_version_is_discarded(
+        self, test_domain, caplog, box, version, past_version
+    ):
+        store = test_domain.event_store._adapter
+        stream = f"{Box.meta_.stream_category}:snapshot-{box}"
+        data = dict(store.get_last_stream_message(stream)["data"])
+        del data["_version"]
+        if version is not ...:
+            data["_version"] = version
+        store.write_message(stream, "SNAPSHOT", data)
+
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            loaded = test_domain.event_store.load_aggregate(
+                Box, box, at_version=0 if past_version else None
+            )
+
+        assert (loaded.opened, loaded._version) == (1, 0)
+        [record] = _discard_records(caplog, box)
+        assert "_version" in record.reason
 
 
 class TestValidSnapshotKeepsFastPath:

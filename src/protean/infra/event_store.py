@@ -140,11 +140,15 @@ def _rebuild_snapshot(
 
     Raises:
         ValidationError: The data no longer validates, or it holds no value
-            for a time field of the aggregate or of a child entity.
+            for ``_version`` or for a time field of the aggregate or of a child
+            entity.
     """
     # The check runs first, because an invariant that reads a missing time
     # during construction raises ``IncorrectUsageError``.
     unset = unset_time_roles(part_of, data)
+    if data.get("_version") is None:
+        # A load would apply every event again on top of the snapshot's state.
+        unset.append("_version")
     if unset:
         raise ValidationError(
             {name: ["has no value in the snapshot"] for name in unset}
@@ -187,8 +191,9 @@ def _aggregate_from_snapshot(
         return None
 
     snapshot_data = snapshot_message["data"] or {}
-    snapshot_version: int = snapshot_data.get("_version", -1)
-    if snapshot_version > at_version:
+    snapshot_version = snapshot_data.get("_version")
+    # The build below refuses a version that is not an ``int``.
+    if isinstance(snapshot_version, int) and snapshot_version > at_version:
         return None
 
     try:

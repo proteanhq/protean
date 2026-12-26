@@ -35,7 +35,7 @@ the change may no longer match the class. When you rename a field, remove one,
 or add a required one, the stored snapshot no longer matches the current
 schema. Protean can then no longer construct the aggregate from that snapshot.
 A snapshot whose values break a field check or a `post` invariant is discarded
-in the same way.
+in the same way, and so is a snapshot with no `_version`.
 
 Protean handles this on load. It reads the snapshot first. When the snapshot no
 longer constructs the aggregate, Protean discards the snapshot and rebuilds the
@@ -56,6 +56,15 @@ uses nor discards them.
 Each discard is logged as a WARNING on the
 [`protean.snapshot`](../../reference/logging.md#proteansnapshot) channel, with
 the aggregate name, its identifier, and the reason the snapshot was rejected.
+
+---
+
+## `Reference` links in a snapshot
+
+A snapshot leaves out the link of a `Reference` field. An aggregate loaded from a
+snapshot holds `None` in an optional link, unless an event after the snapshot sets
+it. The load logs no warning. To keep the identifier of another aggregate in
+every load, declare the field as `Identifier()`.
 
 ---
 

@@ -150,8 +150,9 @@ invariant error keeps the key that the invariant raises.
   the message `is an internal key, and from_dict does not take it`. The rule
   holds in nested dicts too. An event or command dict from `to_dict()` carries
   `_metadata`, so create mode refuses it. Rebuild mode takes the `_version` of
-  an aggregate and the `_metadata` of an event or command, and refuses every
-  other underscore key.
+  an aggregate, the `_metadata` of an event or command, and the link of a
+  `Reference` whose `referenced_as` name starts with an underscore. It refuses
+  every other underscore key.
 - **`init=False` fields:** In create mode, a key that names a field declared
   `init=False` raises `ValidationError` keyed by the field, with the message
   ``is an `init=False` field, and from_dict does not take it``. The constructor
@@ -164,7 +165,8 @@ invariant error keeps the key that the invariant raises.
 
 `from_dict(data, rebuild=True)` builds an object from the output of its
 `to_dict()`. Protean builds each aggregate, entity and projection that it loads
-from a database in this mode, and each aggregate that it loads from a snapshot.
+from a database in this mode. It also builds each projection that it reads from
+a cache, and each aggregate that it loads from a snapshot, in this mode.
 A load calls no `from_dict` that a class defines for itself.
 
 ```python
@@ -179,7 +181,7 @@ Rebuild mode takes the value of each field from the dict, `init=False` fields
 included. A string field with [`sanitize=True`](../fields/arguments.md#sanitize)
 sanitizes the stored text too. Rebuild mode also builds each nested dict in
 rebuild mode. The `post` invariants run as in create mode. No `pre` invariant
-runs. The field checks run, with two exceptions:
+runs. The field checks run, with these exceptions:
 
 - **Required value object:** Rebuild mode accepts a stored `None` in a field that
   an aggregate, entity or projection declares with
@@ -188,6 +190,8 @@ runs. The field checks run, with two exceptions:
 - **Length of a UUID identifier:** The
   [36-character limit](../migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
   on an identifier with no `max_length` does not apply.
+- **Time field that no event has set:** Rebuild mode accepts a stored `None` in a
+  `timestamp()` field of an event-sourced aggregate or its entity.
 
 The object differs from its source, or the build raises, in these cases:
 
@@ -202,6 +206,10 @@ The object differs from its source, or the build raises, in these cases:
 - **Required value object that holds `None` after a load:** On an aggregate or an
   entity, `to_dict()` leaves out the key, and the build raises `ValidationError`
   keyed by the field.
+- **Field that no event has set:** An event-sourced aggregate that is replayed
+  from its events holds `None` in a field that no event sets, also when the field
+  has a default. When the field does not accept `None`, the build raises
+  `ValidationError` keyed by the field.
 
 Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to
 keep it. A repository load reads the link from the stored row.
@@ -217,9 +225,9 @@ The kind of field decides what an absent key does:
 | --- | --- |
 | Identifier | `ValidationError` keyed by the field |
 | Time field, declared with `timestamp()` | `ValidationError` keyed by the field |
-| Time field of an event-sourced aggregate or its entity | The field stays unset, because an event sets it. A stored `None` also leaves it unset |
+| Time field of an event-sourced aggregate or its entity, and its copy in a fact event | The field stays unset, because an event sets it. A stored `None` also leaves it unset |
 | Field declared with `auto()` | `ValidationError` keyed by the field |
-| Field declared with `Auto()` | `None` |
+| Field declared with `Auto()` and no default | `None` |
 | Field with a default or a `default_factory` | The default |
 | Child entity field | The children stored for the identifier in the dict. When none are stored, an empty list, or `None` for a single child. The [checks of the field](../fields/association-fields.md#options) then run, and raise for a required field with no child |
 | Any other required field | `ValidationError` keyed by the field |

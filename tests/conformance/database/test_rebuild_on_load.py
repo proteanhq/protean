@@ -15,8 +15,9 @@ from protean import (
     ValueObject,
     invariant,
 )
+from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, field, timestamp
+from protean.fields import HasMany, Identifier, Reference, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 from tests.shared import FrozenClock, provider_adapter
@@ -69,6 +70,28 @@ class OrderSummary(Projection):
     built_at: datetime.datetime = timestamp(on="create")
 
 
+class Customer(Aggregate):
+    name: str = field(max_length=20)
+    joined_at: datetime.datetime = timestamp(on="create")
+
+
+CustomerLabel = value_object_from_entity(
+    Customer, name="CustomerLabel", exclude={"joined_at"}
+)
+
+
+class Booking(Aggregate):
+    """A class with a ``from_dict`` of its own, as 0.18 allowed."""
+
+    seats: int = 1
+    customer = Reference(Customer, referenced_as="_customer_ref")
+    label = ValueObjectField(CustomerLabel)
+
+    @classmethod
+    def from_dict(cls, data):
+        raise AssertionError("a load calls no from_dict of the class")
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     database_type = provider_adapter(test_domain).__class__.database_type
@@ -89,6 +112,9 @@ def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Item, part_of=Order)
     test_domain.register(OrderSummary)
+    test_domain.register(Customer)
+    test_domain.register(CustomerLabel)
+    test_domain.register(Booking)
     test_domain.register(model)
     test_domain.init(traverse=False)
     test_domain.clock = FrozenClock(T1)
@@ -216,3 +242,16 @@ def test_a_valid_value_written_straight_into_storage_loads(test_domain, reposito
     loaded = repository.get("ord-1")
 
     assert (loaded.name, loaded.amount) == ("Zed", 100)
+
+
+def test_an_underscore_link_and_a_copied_value_object_load_as_saved(test_domain, db):
+    repository = test_domain.repository_for(Booking)
+    # The value object leaves out the time field of its source class.
+    label = CustomerLabel(id="c-1", name="Ann")
+    repository.add(Booking(id="b-1", seats=2, _customer_ref="c-1", label=label))
+
+    loaded = repository.get("b-1")
+
+    assert loaded.seats == 2
+    assert loaded._customer_ref == "c-1"
+    assert loaded.label == label

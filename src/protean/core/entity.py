@@ -82,7 +82,6 @@ from protean.fields.spec import (
     _FieldDeclaration,
     adopt_mixin_declarations,
     deferred_fields,
-    drop_unset_time_roles,
     field,
     field_text,
     fill_time_roles,
@@ -934,12 +933,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         Rebuild mode also takes ``init=False`` fields and the ``_version`` of an
         aggregate. It calls no ``auto`` generator and fills no time field, so it
-        raises when the identifier, a time field or a required ``auto`` field is
-        absent. It skips the length limit of a
-        generated UUID identifier, and a required ``ValueObject`` field accepts
-        ``None``. An absent time field of an event-sourced aggregate or its
-        entity stays unset, because an event sets it. Any other absent field
-        takes its default or the value of its factory.
+        raises when the identifier, a time field or an ``auto()`` field is
+        absent. It skips the length limit of a generated UUID identifier, and a
+        required ``ValueObject`` field accepts ``None``. An absent time field of
+        an event-sourced aggregate or its entity stays unset, because an event
+        sets it. Any other absent field takes its default or the value of its
+        factory, and a required field with neither raises.
 
         Args:
             data: The field values, keyed by field name.
@@ -954,8 +953,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
                 field. Rebuild mode refuses every underscore key but the
-                ``_version`` of an aggregate, and an absent value that it does
-                not generate. One error holds every failed key, field check and
+                ``_version`` of an aggregate and the link name of a
+                ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and
                 nested value object invariant of the whole tree. The invariants
                 of an aggregate and its entities run only when all of those pass. The
                 ``min_length``, ``max_length`` and ``validators`` rules of the
@@ -1507,9 +1506,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         A ``None`` on an identifier or unique field is dropped, so an
         auto-generated identity field gets its default and passes validation.
         A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
-        from the domain clock. On an event-sourced aggregate, the entity takes
-        no ``timestamp`` value from the value object, and the event whose
-        ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
+        from the domain clock. Both rules apply to a child in the value object
+        too. On an event-sourced aggregate, the entity takes no ``timestamp``
+        value from the value object, and the event whose ``@apply`` handler adds
+        the entity sets it. An explicit ``None`` on any
         other field is kept. The entity takes the value object's value for an
         ``init=False`` field.
 
@@ -1527,17 +1527,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             # replay would read a later clock.
             for name in time_role_fields(cls):
                 data.pop(name, None)
-        else:
-            drop_unset_time_roles(cls, data)
-
-        id_or_unique = set()
-        for fname, field_obj in getattr(cls, _FIELDS, {}).items():
-            if isinstance(field_obj, ResolvedField) and (
-                field_obj.identifier or field_obj.unique
-            ):
-                id_or_unique.add(fname)
-
-        data = {k: v for k, v in data.items() if not (v is None and k in id_or_unique)}
         fill_generated_values(cls, data)
         # The value object carries the values of an entity, ``init=False``
         # fields included, so the entity is rebuilt from them.

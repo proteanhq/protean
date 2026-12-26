@@ -395,10 +395,10 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
         generator and fills no time field, so it raises when the identifier, a
-        time field or a required ``auto`` field is absent. It
-        skips the length limit of a generated UUID identifier, and a required
-        ``ValueObject`` field accepts ``None``. Any other absent field takes its
-        default or the value of its factory.
+        time field or an ``auto()`` field is absent. It skips the length limit
+        of a generated UUID identifier, and a required ``ValueObject`` field
+        accepts ``None``. Any other absent field takes its default or the value
+        of its factory, and a required field with neither raises.
 
         Args:
             data: The field values, keyed by field name.

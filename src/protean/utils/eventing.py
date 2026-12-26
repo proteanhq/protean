@@ -609,8 +609,10 @@ class BaseMessageType(
 
         Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
         generator and fills no time field, so it raises when the identifier, a
-        time field or a required ``auto`` field is absent.
-        Any other absent field takes its default or the value of its factory.
+        time field or an ``auto()`` field is absent. A time field that a fact
+        event copies from an event-sourced aggregate stays unset. Any other
+        absent field takes its default or the value of its factory, and a
+        required field with neither raises.
         Stored ``_metadata`` keeps its message ID, time, correlation ID,
         causation ID and store positions, and takes the version of the class.
         Absent ``_metadata`` is built new, with the current time.
