@@ -324,6 +324,7 @@ class DomainValidator:
         self._validate_query_handler_associations()
         self._validate_outbox_subscription_consistency()
         self._validate_priority_lanes_config()
+        self._validate_access_log_config()
         self._validate_indexes()
         self._validate_event_sourced_unique_indexes()
         self._validate_projection_order_by()
@@ -361,6 +362,7 @@ class DomainValidator:
             self._validate_query_handler_associations,
             self._validate_outbox_subscription_consistency,
             self._validate_priority_lanes_config,
+            self._validate_access_log_config,
             self._validate_indexes,
             self._validate_event_sourced_unique_indexes,
             self._validate_projection_order_by,
@@ -748,6 +750,28 @@ class DomainValidator:
             raise ConfigurationError(
                 f"server.priority_lanes.backfill_suffix must be a non-empty string, "
                 f"got {type(suffix).__name__}: {suffix!r}"
+            )
+
+    def _validate_access_log_config(self) -> None:
+        """Check the ``logging.access`` table and its ``scope`` value."""
+        logging_config = self._domain.config.get("logging", {})
+        if not isinstance(logging_config, dict) or "access" not in logging_config:
+            return
+        access_config = logging_config["access"]
+
+        if not isinstance(access_config, dict):
+            raise ConfigurationError(
+                f"logging.access must be a table, got "
+                f"{type(access_config).__name__}: {access_config!r}. Write it as "
+                f"a section:\n\n"
+                f"    [logging.access]\n"
+                f'    scope = "server"'
+            )
+
+        scope = access_config.get("scope", "always")
+        if scope not in ("always", "server"):
+            raise ConfigurationError(
+                f"logging.access.scope must be 'always' or 'server', got {scope!r}"
             )
 
     def _validate_indexes(self) -> None:

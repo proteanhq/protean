@@ -116,6 +116,11 @@ class TestReadmeQuickstartMatchesSource:
             assert "    current_domain,\n" in block
             assert "protean.utils.globals" not in block
 
+    def test_quickstart_sets_no_log_level(self, readme_block, blog_region):
+        for block in (readme_block, blog_region):
+            assert '["level"]' not in block
+            assert "PROTEAN_LOG_LEVEL" not in block
+
     def test_readme_block_matches_blog_source_verbatim(self, readme_block, blog_region):
         assert readme_block == blog_region, (
             "README.md 'Quick Start' block has drifted from the marked region "

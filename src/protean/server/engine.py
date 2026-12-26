@@ -34,6 +34,7 @@ from protean.utils.eventing import (
     new_correlation_id,
 )
 from protean.utils.globals import g
+from protean.utils.logging import _mark_serving
 from protean.utils.outbox import OutboxStatus, _outbox_provider_names
 from protean.utils.processing import processing_priority
 from protean.utils.telemetry import (
@@ -566,7 +567,7 @@ class Engine:
         Returns:
             True if the subscriber processed the message, False if it raised.
         """
-        with self.domain.domain_context():
+        with _mark_serving(), self.domain.domain_context():
             # Subscribers, and the commands they dispatch, read this message context,
             # so they join the same tracing as internal handlers. Each command the
             # subscriber dispatches inherits ``causation_id = message_id``.
@@ -641,7 +642,7 @@ class Engine:
         if message.metadata and message.metadata.extensions:
             extensions = message.metadata.extensions
 
-        with self.domain.domain_context(**extensions):
+        with _mark_serving(), self.domain.domain_context(**extensions):
             # Later processes read the metadata from this context and carry it
             # forward.
             g.message_in_context = message

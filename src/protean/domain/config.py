@@ -260,14 +260,18 @@ def _default_config() -> dict[str, Any]:
             "slow_query_truncate_chars": 500,
             "redact": list(DEFAULT_REDACT_KEYS),
             "per_logger": {},
-            # Opt-in tail sampling for wide events. When it is off, the framework
-            # emits one wide event per handled message.
+            # Opt-in tail sampling for wide events. When it is off, every
+            # wide event that ``access.scope`` lets through is kept.
             "sampling": {
                 "enabled": False,
                 "default_rate": 0.05,
                 "always_keep_errors": True,
                 "always_keep_slow": True,
                 "critical_streams": [],
+            },
+            # Which handler runs log a line when they complete in time.
+            "access": {
+                "scope": "always",  # Or "server".
             },
             # Wide events for HTTP requests, on protean.access.http. When it is on,
             # each FastAPI request through DomainContextMiddleware emits one.

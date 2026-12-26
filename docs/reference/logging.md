@@ -23,7 +23,7 @@ page.
 | `log_file_prefix` | str | `"protean"` | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`. |
 | `max_bytes` | int | `10485760` (10 MB) | Max size per rotating log file before rotation. |
 | `backup_count` | int | `5` | Number of rotated files to retain. |
-| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. |
+| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. A value that is not a number counts as `500`. |
 | `slow_query_threshold_ms` | float | `100` | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING. |
 | `slow_query_truncate_chars` | int | `500` | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation. |
 | `redact` | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone. |
@@ -38,9 +38,9 @@ page.
 
 ### `[logging.sampling]`
 
-Opt-in tail sampling for `protean.access` wide events. Disabled by default;
-every handled message produces one wide event. When wide-event volume becomes a
-cost concern at scale, enable sampling.
+Opt-in tail sampling for `protean.access` wide events. Disabled by default, so
+Protean keeps every wide event that [`scope`](#loggingaccess) lets through. When
+wide-event volume becomes a cost concern at scale, enable sampling.
 
 ```toml
 --8<-- "reference/logging/sampling.toml"
@@ -112,6 +112,42 @@ and the logger's name determines which events are kept:
 |--------|------------|
 | `protean.access`, `protean.access.http` | Always, when your code also sets `sampling_rule` and `sampling_rate`. Otherwise at level `ERROR` or above with `always_keep_errors` on, and at `default_rate` for the rest. |
 | Any other logger under `protean.access` | Always. |
+
+### `[logging.access]`
+
+Sets which handler runs log a line when they complete in time.
+
+```toml
+--8<-- "reference/logging/access.toml"
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `scope` | str | `"always"` | `"always"` logs the INFO [`access.handler_completed`](#proteanaccess) event in every process. `"server"` logs it only for handlers that run in the [engine](../concepts/async-processing/engine.md) or in an HTTP request through [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). |
+
+`protean server` runs its handlers in the engine. So does a script or a test that
+calls `drain()` from `protean.testing`, and its handlers log under `"server"` too.
+
+Under `"server"`, these handler runs log no INFO line:
+
+- A run that a WebSocket endpoint starts. `DomainContextMiddleware` covers HTTP
+  requests only.
+- A run in a thread that your code starts with `threading.Thread` or
+  `loop.run_in_executor()`, even during a request or an engine run. Neither call
+  copies context variables to the new thread. `asyncio.to_thread()` copies them,
+  so a run in its thread logs the line.
+
+The `scope` of the active domain context applies. When no domain context is
+active, `domain.dispatch()` applies the `scope` of the domain it is called on. For
+example, `orders.dispatch()` called inside `shipping.domain_context()` applies the
+`scope` of `shipping`.
+
+`scope` does not apply to slow runs, failed runs or the
+[`protean.access.http`](#proteanaccesshttp) events. When sampling is on, it
+applies to the events that `scope` lets through.
+
+`domain.init()` raises `ConfigurationError` for any other `scope` value, and when
+`access` is not a table.
 
 ### `[logging.http]`
 
@@ -366,11 +402,15 @@ dict. Every record also carries `correlation_id`, `causation_id`, and (when `tel
 
 Level: INFO on success, WARNING on `status="slow"`, ERROR on `status="failed"`.
 
-One wide event per handled command, event, query, or projector invocation.
+Under the default [`scope`](#loggingaccess), one wide event per run of a command
+handler, event handler, query handler or projector method.
 
 #### `access.handler_completed`
 
-Emitted once per successful or slow handler execution.
+Emitted once per successful or slow handler execution. With
+[`[logging.access] scope = "server"`](#loggingaccess), a successful run that is
+not slow emits it only in the engine, which `protean server` runs, or in an HTTP
+request through `DomainContextMiddleware`.
 
 | Field | Type | Notes |
 |-------|------|-------|

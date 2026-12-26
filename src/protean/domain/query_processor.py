@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from protean.core.query import BaseQuery
 from protean.exceptions import IncorrectUsageError
 from protean.utils import DomainObjects, fqn
+from protean.utils.logging import _use_logging_config_of
 
 if TYPE_CHECKING:
     from protean.core.query_handler import BaseQueryHandler
@@ -62,7 +63,8 @@ class QueryProcessor:
         with tracer.start_as_current_span("protean.query.dispatch") as span:
             span.set_attribute("protean.query.type", query.__class__.__type__)
             span.set_attribute("protean.handler.name", handler_cls.__name__)
-            return handler_cls._handle(query)
+            with _use_logging_config_of(self._domain):
+                return handler_cls._handle(query)
 
     def handler_for(self, query: Any) -> type[BaseQueryHandler] | None:
         """Return the query handler class registered for *query*, or None."""
