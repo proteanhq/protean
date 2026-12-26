@@ -313,8 +313,9 @@ refuse without `choices`:
 
 - **`UUID`:** the field reads the text of a choice.
 - **An Enum with `str` values:** the field reads the value of a choice.
-- **`datetime` as a set item or a dict value:** the item reads all the text that
-  a `datetime` field reads on a model without `strict=True`, such as
+- **`datetime` as a set item, a dict value or an item of a
+  `list[datetime | None]`:** the item reads all the text that a `datetime` field
+  reads on a model without `strict=True`, such as
   `"2025-01-01T09:00:00Z"`, `"2025-01-01 09:00:00"`, `"2025-01-01"` and the Unix
   timestamp `"1735689600"`. Without `choices`, the item reads only the text that
   `isoformat()` writes.

@@ -868,6 +868,10 @@ type StartsAt = Annotated[
     datetime.datetime,
     field(choices=[datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)]),
 ]
+type StartsAtOrNone = Annotated[
+    datetime.datetime | None,
+    field(choices=[datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)]),
+]
 
 
 class TestDatetimeItemsOnAStrictModel:
@@ -889,21 +893,29 @@ class TestDatetimeItemsOnAStrictModel:
             model_config = ConfigDict(strict=True)
             starts: set[datetime.datetime] = field(default_factory=set)
             by_name: dict[str, datetime.datetime] = field(default_factory=dict)
+            optional: list[datetime.datetime | None] = field(default_factory=list)
 
         class Limited(ValueObject):
             model_config = ConfigDict(strict=True)
             starts: set[StartsAt] = field(default_factory=set)
             by_name: dict[str, StartsAt] = field(default_factory=dict)
+            optional: list[StartsAtOrNone] = field(default_factory=list)
 
         midnight = datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)
 
         assert Limited(starts={text}).starts == {midnight}
         assert Limited(by_name={"a": text}).by_name == {"a": midnight}
+        assert Limited(optional=[text, None]).optional == [midnight, None]
         if reads_without_choices:
             assert Plain(starts={text}).starts == {midnight}
             assert Plain(by_name={"a": text}).by_name == {"a": midnight}
+            assert Plain(optional=[text, None]).optional == [midnight, None]
         else:
-            for name, value in (("starts", {text}), ("by_name", {"a": text})):
+            for name, value in (
+                ("starts", {text}),
+                ("by_name", {"a": text}),
+                ("optional", [text, None]),
+            ):
                 with pytest.raises(ValidationError) as exc:
                     Plain(**{name: value})
                 assert list(exc.value.messages) == [name]
