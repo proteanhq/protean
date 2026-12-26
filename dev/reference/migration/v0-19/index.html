@@ -9314,6 +9314,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Annotate the identifier as <code>str</code>, <code>int</code> or <code>uuid.UUID</code> with no <code>None</code>, and remove the <code>default</code>. Pass the value, or give the field a <code>default_factory</code> that returns a new identity.</td>
 </tr>
 <tr>
+<td><strong id="_create_new-refuses-pydantic-hooks-on-the-identifier"><code>_create_new()</code> refuses Pydantic hooks on the identifier</strong></td>
+<td><code>_create_new()</code> raises <code>IncorrectUsageError</code> on an aggregate with a Pydantic <code>@field_validator</code> or <code>@validator</code> that names the identifier or <code>"*"</code>, or with a <code>model_config</code> that differs from the one Protean sets. A validator or a <code>model_config</code> inherited from a base class counts. In 0.18, <code>_create_new()</code> skipped both, so it could set an identity that the constructor refuses or changes. The constructor and <code>from_events()</code> behave as before.</td>
+<td>Remove the setting and every such validator. A validator on <code>"*"</code> can name the other fields instead. To check the identity, declare the identifier with <code>field(validators=[...])</code>, or with <code>auto(identifier=True, validators=[...])</code> if Protean generates it. To change it, such as to lower case, normalize it in the factory method before you pass it to <code>_create_new()</code>.</td>
+</tr>
+<tr>
 <td><strong id="surrogate-auto-fields-read-the-identity-settings">Surrogate <code>Auto</code> fields read the identity settings</strong></td>
 <td>An <code>Auto()</code> field without <code>identifier=True</code> generates its value from its own identity arguments and the domain's <code>identity_strategy</code>, <code>identity_function</code> and <code>identity_type</code>. The default domain still generates UUID text. A custom strategy, function or type can give another value.</td>
 <td>Check code and stored data that depend on the UUID form. Pass an explicit surrogate key when an existing record must keep its value.</td>

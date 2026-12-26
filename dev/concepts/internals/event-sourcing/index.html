@@ -4078,9 +4078,15 @@ Pydantic validation</strong>. Uses <code>__new__</code> to skip <code>__init__</
 <h3 id="_create_newidentity_kwargs"><code>_create_new(**identity_kwargs)</code></h3>
 <p>Used by factory methods to create a new ES aggregate with identity:</p>
 <ol>
+<li>Raises <code>IncorrectUsageError</code> if a Pydantic <code>@field_validator</code> or
+   <code>@validator</code> names the identifier or <code>"*"</code>, or if the class has a
+   <code>model_config</code> that differs from the one Protean sets</li>
 <li>Calls <code>_create_for_reconstitution()</code> to get a blank aggregate</li>
 <li><strong>Enables invariant checks</strong> (<code>_disable_invariant_checks=False</code>)</li>
-<li>Sets identity, from <code>identity_kwargs</code> if provided, otherwise auto-generates via <code>_generate_identity()</code></li>
+<li>Sets the identity from <code>identity_kwargs</code>. When they hold no identity, the
+   identifier's <code>default_factory</code> supplies it. With neither, a
+   <code>field(identifier=True)</code> identifier raises <code>ValidationError</code>, and
+   <code>_generate_identity()</code> supplies any other identifier</li>
 </ol>
 <p>All state beyond identity is populated by the creation event's <code>@apply</code>
 handler when the factory calls <code>raise_()</code>:</p>

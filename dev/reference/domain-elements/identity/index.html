@@ -6214,6 +6214,10 @@ context, the added <code>id</code> keeps the type of the value it is given.</p>
 </tr>
 <tr>
 <td><code>IncorrectUsageError</code></td>
+<td><code>_create_new()</code> runs on an aggregate with a Pydantic <code>@field_validator</code> or <code>@validator</code> that names the identifier or <code>"*"</code>, or with a <code>model_config</code> that differs from the one Protean sets. Check the identity with <code>field(validators=[...])</code>, or with <code>auto(identifier=True, validators=[...])</code> if Protean generates it. To change the identity, normalize it in a factory method before you pass it to <code>_create_new()</code>.</td>
+</tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
 <td>An aggregate, an entity or a projection declares a field named <code>id</code> without <code>identifier=True</code>. Mark <code>id</code> with <code>identifier=True</code>, or rename the field. Raised when the class is created.</td>
 </tr>
 <tr>

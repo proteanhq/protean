@@ -102,9 +102,10 @@ Creates a blank aggregate instance for event replay, **bypassing all Pydantic va
 
 Used by factory methods to create a new ES aggregate with identity:
 
+1. Raises `IncorrectUsageError` if a Pydantic `@field_validator` or `@validator` names the identifier or `"*"`, or if the class has a `model_config` that differs from the one Protean sets
 1. Calls `_create_for_reconstitution()` to get a blank aggregate
 1. **Enables invariant checks** (`_disable_invariant_checks=False`)
-1. Sets identity, from `identity_kwargs` if provided, otherwise auto-generates via `_generate_identity()`
+1. Sets the identity from `identity_kwargs`. When they hold no identity, the identifier's `default_factory` supplies it. With neither, a `field(identifier=True)` identifier raises `ValidationError`, and `_generate_identity()` supplies any other identifier
 
 All state beyond identity is populated by the creation event's `@apply` handler when the factory calls `raise_()`:
 
