@@ -201,7 +201,7 @@ assignment such as `address_city="Springfield"` raises a `ValidationError` that
 says to pass `address=Address(...)` instead. A repository filter names the
 attribute by its path, as in `filter(address__city="Springfield")`.
 
-## Dict-Based Initialization
+## Build a value object from a dictionary
 
 `from_dict` builds an object from a dictionary, such as the body of an API
 request. It builds each nested dictionary as the value object its field

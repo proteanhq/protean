@@ -111,6 +111,15 @@ class Forms(Aggregate):
     vo_list = ValueObjectList(content_type=ValueObjectField(Address))
 
 
+class Template(ValueObject, abstract=True):
+    city: String()
+
+
+class AnyValue(Event, part_of=Store):
+    anything: ValueObject | None = None
+    template: Template | None = None
+
+
 class RequiredForm(Aggregate):
     address: Address
 
@@ -131,6 +140,7 @@ class Order(Aggregate):
 class LocatedMixin:
     home: Address | None = None
     branches: list[Address] | None = None
+    _nearest: Address | None = None
 
 
 class Depot(LocatedMixin, Aggregate):
@@ -172,6 +182,7 @@ def register_elements(test_domain):
         FindStore,
         StoreMove,
         Forms,
+        AnyValue,
         RequiredForm,
         Order,
         Depot,
@@ -298,7 +309,39 @@ class TestEveryFieldForm:
 
     def test_a_mapping_that_is_not_a_dict_is_refused(self):
         assert messages_of(lambda: Forms(bare=UserDict(OSLO))) == {
-            "bare": [ADDRESS_MESSAGE]
+            "bare": [
+                (
+                    "Expected an Address object and got a mapping. "
+                    "Build it with Address.from_dict(dict(...))."
+                )
+            ]
+        }
+
+    @pytest.mark.parametrize("value", [3, "Oslo", Place])
+    def test_a_value_of_another_type_gets_a_message_with_no_dictionary(self, value):
+        message = "Input should be an instance of Address"
+
+        assert messages_of(lambda: Forms(bare=value)) == {"bare": [message]}
+        assert messages_of(lambda: Forms(items=[value])) == {
+            "items": [f"item 0: {message}"]
+        }
+
+    @pytest.mark.parametrize("name", ["anything", "template"])
+    def test_a_class_with_no_instances_is_not_named(self, name):
+        assert messages_of(lambda: AnyValue(**{name: OSLO})) == {
+            name: [
+                (
+                    "Expected a value object and got a dict. "
+                    "Build it with from_dict(...) of its own class."
+                )
+            ]
+        }
+
+    def test_an_unbound_value_object_list_keys_the_error_under_entity(self):
+        unbound = ValueObjectList(content_type=ValueObjectField(Address))
+
+        assert messages_of(lambda: unbound._load([OSLO])) == {
+            "_entity": [ADDRESS_MESSAGE]
         }
 
 
@@ -338,6 +381,14 @@ class TestInheritedFields:
         }
         assert element.home == rome
 
+    def test_a_private_name_of_a_mixin_takes_a_dict(self):
+        depot = Depot(name="a")
+
+        depot._nearest = OSLO
+
+        assert depot._nearest == OSLO
+        assert "_nearest" not in vars(Depot)
+
 
 class TestBeforeValidator:
     def test_the_validator_can_build_the_object_from_a_dict(self):
@@ -368,14 +419,17 @@ class TestChildEntities:
     def test_a_list_with_one_child_and_one_dict_changes_nothing(self):
         first = Line(sku="a")
         order = Order(lines=[first])
-        changes_before = repr(order._temp_cache["lines"])
+        changes = order._temp_cache["lines"]
+        before = [dict(changes.added), dict(changes.updated), dict(changes.removed)]
+        assert list(before[0].values()) == [first]
 
         assert messages_of(
             lambda: setattr(order, "lines", [Line(sku="b"), {"sku": "c"}])
         ) == {"lines": [LINE_MESSAGE]}
 
         assert order.lines == [first]
-        assert repr(order._temp_cache["lines"]) == changes_before
+        changes = order._temp_cache["lines"]
+        assert [changes.added, changes.updated, changes.removed] == before
 
     @pytest.mark.parametrize(
         "add",
@@ -426,3 +480,64 @@ def test_a_free_form_field_takes_a_dict(name):
 
     setattr(notes, name, {"city": "Rome"})
     assert getattr(notes, name) == {"city": "Rome"}
+
+
+LATER_MESSAGE = (
+    "Expected a Later object and got a dict. Build it with Later.from_dict(...)."
+)
+
+
+def _later() -> type:
+    class Later(ValueObject):
+        city: String(required=True)
+
+    return Later
+
+
+class TestATargetRegisteredLater:
+    """The class that names the value object exists before the value object does."""
+
+    AGGREGATE_FORMS = [
+        ("Later | None", None, OSLO, LATER_MESSAGE),
+        ("list[Later] | None", None, [OSLO], f"item 0: {LATER_MESSAGE}"),
+        (list["Later"], ..., [OSLO], f"item 0: {LATER_MESSAGE}"),  # noqa: F821
+        (List(content_type="Later"), ..., [OSLO], f"item 0: {LATER_MESSAGE}"),
+        (None, ValueObjectField("Later"), OSLO, LATER_MESSAGE),
+        (
+            Dict(value_type=ValueObjectField("Later")),
+            ...,
+            {"home": OSLO},
+            f"item 'home': {LATER_MESSAGE}",
+        ),
+    ]
+
+    @staticmethod
+    def _refusal(test_domain, base, annotation, default, value, **options):
+        namespace: dict[str, Any] = {"__module__": __name__}
+        if annotation is not None:
+            namespace["__annotations__"] = {"spot": annotation}
+        if default is not ...:
+            namespace["spot"] = default
+        owner = type("Owner", (base,), namespace)
+        test_domain.register(owner, **options)
+        test_domain.register(_later())
+        test_domain.init(traverse=False)
+        return messages_of(lambda: owner(spot=value))
+
+    @pytest.mark.parametrize("annotation, default, value, message", AGGREGATE_FORMS)
+    def test_an_aggregate_refuses_the_dict(
+        self, test_domain, annotation, default, value, message
+    ):
+        messages = self._refusal(test_domain, Aggregate, annotation, default, value)
+
+        assert messages == {"spot": [message]}
+
+    @pytest.mark.parametrize("annotation, default, value, message", AGGREGATE_FORMS[:4])
+    def test_a_command_refuses_the_dict(
+        self, test_domain, annotation, default, value, message
+    ):
+        messages = self._refusal(
+            test_domain, Command, annotation, default, value, part_of=Store
+        )
+
+        assert messages == {"spot": [message]}

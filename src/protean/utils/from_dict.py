@@ -3,7 +3,7 @@
 import inspect
 import types
 import typing
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from enum import Enum
 from typing import Any, NamedTuple, Protocol, TypeGuard, cast
@@ -57,12 +57,9 @@ class _Nested(NamedTuple):
 
     target: type
     shape: _Shape
-    # The constructor keys a nested error under the field name, as in
-    # ``addr.city``, for a value object descriptor and a ``HasOne`` field.
-    # A ``ValueObjectList`` item's error keeps the item's own key, though an
-    # aggregate's or entity's constructor keys it under the field name.
+    # Whether a nested error gets the field name as its prefix, as in ``addr.city``.
     prefixed: bool
-    # The constructor takes any mapping, and not only a dict, for one object.
+    # Whether a mapping that is not a dict builds the object too.
     any_mapping: bool = False
 
 
@@ -475,6 +472,51 @@ def build_stored_value(cls: type, name: str, value: Any) -> Any:
     failures: list[ValidationError] = []
     built = _build_value(nested, value, failures, True)
     return value if failures else built
+
+
+def rebuild_input(element: Any) -> dict[str, Any]:
+    """Return the field values of ``element``, in the form that builds an equal element.
+
+    A field that has a converter gives the JSON form of its value, so the new
+    element converts it to an object of its own. A value object that holds such a
+    field, directly or in a nested value object, comes back rebuilt. Any other
+    value is the one ``element`` holds.
+    """
+    cls = type(element)
+    declared = getattr(cls, _FIELDS, {})
+    return {
+        name: _field_input(declared.get(name), getattr(element, name))
+        for name in cls.model_fields
+    }
+
+
+def _field_input(field: Any, value: Any) -> Any:
+    if isinstance(field, ResolvedField) and field.has_converter:
+        return field.as_dict(value)
+    return _unshared(value)
+
+
+def _unshared(value: Any) -> Any:
+    """Return ``value`` with each value object in it rebuilt when it holds a converter field.
+
+    ``value`` itself comes back when it holds no such value object.
+    """
+    if getattr(type(value), "element_type", None) == DomainObjects.VALUE_OBJECT:
+        values = rebuild_input(value)
+        if all(item is getattr(value, name) for name, item in values.items()):
+            return value
+        return build_from_dict(type(value), values, rebuild=True)
+    if isinstance(value, Mapping):
+        entries = {key: _unshared(item) for key, item in value.items()}
+        return value if _same_items(entries.values(), value.values()) else entries
+    if isinstance(value, (list, tuple, AbstractSet)):
+        items = [_unshared(item) for item in value]
+        return value if _same_items(items, value) else items
+    return value
+
+
+def _same_items(items: Iterable[Any], others: Iterable[Any]) -> bool:
+    return all(item is other for item, other in zip(items, others, strict=True))
 
 
 def _build_value(

@@ -101,9 +101,10 @@ class ValueObjectList(Field):
         value_object_cls = content_type.value_object_cls
         # ``_resolve_to_cls`` has replaced a forward-reference string by now.
         assert not isinstance(value_object_cls, str)
-        if any(isinstance(item, dict) for item in items):
-            message = dict_refusal_message(value_object_cls)
-            raise ValidationError({self.field_name or "_entity": [message]})
+        for item in items:
+            if isinstance(item, dict):
+                message = dict_refusal_message(value_object_cls, item)
+                raise ValidationError({self.field_name or "_entity": [message]})
 
     @override
     def as_dict(self, value: Any) -> Any:

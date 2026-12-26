@@ -54,7 +54,7 @@ from protean.fields.spec import (
 from protean.utils import DomainObjects, _reject_invariants
 from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
-from protean.utils.from_dict import build_from_dict
+from protean.utils.from_dict import build_from_dict, rebuild_input
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, fields
 
@@ -652,8 +652,12 @@ class BaseMessageType(
             return cls(**values)
 
     def _live_values(self) -> dict[str, Any]:
-        """Return the field values as the message holds them, with each embedded object kept."""
-        return {name: getattr(self, name) for name in type(self).model_fields}
+        """Return the values that build an equal message, with each embedded object kept.
+
+        A field that has a converter gives the JSON form of its value, so the new
+        message holds an object of its own.
+        """
+        return rebuild_input(self)
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
@@ -843,12 +847,15 @@ class Message(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def _normalize_version(cls, metadata_dict: dict[str, Any]) -> None:
-        """Convert a legacy string version such as ``"v1"`` to an integer, in place."""
+        """Convert a legacy string version such as ``"v1"`` to an integer.
+
+        *metadata_dict* gets a new ``domain`` mapping, and the old one stays as it is.
+        """
         domain = metadata_dict.get("domain")
-        if domain and isinstance(domain, dict):
+        if domain and isinstance(domain, Mapping):
             v = domain.get("version")
             if isinstance(v, str):
-                domain["version"] = int(v.lstrip("vV"))
+                metadata_dict["domain"] = {**domain, "version": int(v.lstrip("vV"))}
 
     @classmethod
     def _build_envelope(
@@ -977,7 +984,9 @@ class Message(Element, BaseModel, OptionsMixin):
                 does not match.
         """
         try:
-            metadata_dict = message["metadata"]
+            # The steps below change the metadata, and the caller can pass a
+            # read-only mapping.
+            metadata_dict = dict(message["metadata"])
 
             cls._migrate_legacy_metadata(metadata_dict)
             cls._normalize_version(metadata_dict)
@@ -1217,10 +1226,12 @@ class Message(Element, BaseModel, OptionsMixin):
                 {"_metadata": ["A stored payload cannot hold the message metadata"]}
             )
         values = {**data, "_metadata": metadata}
+        # ``_version`` belongs to the aggregate, and ``_expected_version`` to one
+        # write. A rebuild of an event or a command refuses the first, and a rebuild
+        # of an event refuses the second.
+        values.pop("_version", None)
         if _message_kind(element_cls) == DomainObjects.EVENT:
-            # ``_version`` belongs to the aggregate. The constructor of an event
-            # drops it, and a rebuild refuses it.
-            values.pop("_version", None)
+            values.pop("_expected_version", None)
         return values
 
     def _resolve_element_class(

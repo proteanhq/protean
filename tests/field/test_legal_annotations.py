@@ -37,7 +37,7 @@ from protean.fields import (
     ValueObject,
     field,
 )
-from protean.fields.embedded import _DescriptorRefusesDict
+from protean.fields.embedded import _DescriptorRefusesDict, _RefusesDict
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
@@ -190,6 +190,7 @@ LEGAL = [
     Money | None,
     LineItem,
     LineItem | None,
+    Annotated[Money, _RefusesDict()],
     list[str | None],
     set[Color],
     set[Priority],
@@ -322,6 +323,14 @@ REFUSED = [
     (
         Annotated[tuple[int, int], _DescriptorRefusesDict()],
         "`list[T]`, or declare a value object for a fixed set",
+    ),
+    (
+        Annotated[tuple[int, int], _RefusesDict()],
+        "`list[T]`, or declare a value object for a fixed set",
+    ),
+    (
+        Annotated[LineItem, _RefusesDict(), Field(description="Item")],
+        "Write `LineItem` and state its rules in `field(...)`.",
     ),
     (
         Annotated[LineItem, Field(description="Item")],

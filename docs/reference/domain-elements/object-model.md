@@ -133,7 +133,7 @@ caller's dict unchanged, nested dicts included.
 
 `from_dict` builds each nested dict as an object of the class the field names.
 The nested dicts are the value of a `ValueObject` field, of a field annotated
-with a value object class or of a `HasOne` field, each item of a `HasMany` field,
+with a value object or child entity class or of a `HasOne` field, each item of a `HasMany` field,
 each item of a list or set of value objects and each value of a dict of value
 objects. On an aggregate or entity, each item of a `ValueObjectList` of value
 objects is a nested dict too. `ValueObjectList` is an
@@ -170,8 +170,9 @@ rebuild mode, it does not call a `from_dict` that the nested class overrides.
 class into one `ValidationError`. After a failed nested build, `from_dict` passes
 the remaining values to the outer class. When code of the outer class, such as a
 validator, raises anything other than `ValidationError` on them, the error leaves
-out the field checks of the outer class. A failure in a `ValueObject(...)` or
-`HasOne` field joins the outer field's name and the inner key with a dot. A
+out the field checks of the outer class. A failure in a `ValueObject(...)` field,
+a `HasOne` field or a field annotated with a child entity joins the outer
+field's name and the inner key with a dot. A
 failure in any other nested object keeps the inner key alone:
 
 ```python

@@ -235,7 +235,7 @@ Relationships in Protean are bidirectional, allowing navigation in both directio
 --8<-- "guides/domain-definition/relationships/002/domain.py:navigation"
 ```
 
-## Dictionary Assignment
+## Build a child entity from a dictionary
 
 A `HasOne` or `HasMany` field takes entity objects, and a value object field
 takes a value object. Build one from a plain dictionary with `from_dict`:

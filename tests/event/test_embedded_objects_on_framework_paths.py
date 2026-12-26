@@ -5,6 +5,7 @@ import logging
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -26,6 +27,7 @@ from protean.fields import HasMany, Identifier, List, String, auto, field, times
 from protean.fields import ValueObject as ValueObjectField
 from protean.testing import given
 from protean.utils.eventing import Message
+from protean.utils.from_dict import build_stored_value
 from protean.utils.mixins import handle
 
 
@@ -240,13 +242,38 @@ class TestStoredMessage:
         assert event.destination == Address(city="Oslo")
         assert event._metadata.extensions == {"_dropped_fields": ["gone"]}
 
-    def test_a_stored_version_key_is_dropped_from_an_event(self):
-        stored = _stored("Test.ParcelSent.v1", home={"city": "Oslo"}, _version=3)
+    @pytest.mark.parametrize("key", ["_version", "_expected_version"])
+    def test_a_stored_version_key_never_reaches_the_event(self, key):
+        stored = _stored("Test.ParcelSent.v1", **{key: 3})
 
         event = Message.deserialize(stored, validate=False).to_domain_object()
 
-        assert event.home == Address(city="Oslo")
-        assert "_version" not in event.payload
+        assert key not in event.payload
+        assert event._expected_version == -1
+
+    def test_a_stored_version_key_is_dropped_from_a_command(self):
+        stored = _stored("Test.SendParcel.v1", home={"city": "Oslo"}, _version=3)
+        stored["metadata"]["domain"]["kind"] = "COMMAND"
+
+        command = Message.deserialize(stored, validate=False).to_domain_object()
+
+        assert command.home == Address(city="Oslo")
+        assert "_version" not in command.payload
+
+    def test_read_only_metadata_loads_and_stays_as_it_is(self):
+        stored = _stored("Test.ParcelSent.v1", home={"city": "Oslo"})
+        metadata = stored["metadata"]
+        metadata["domain"] = MappingProxyType({**metadata["domain"], "version": "v1"})
+        del metadata["envelope"]
+        stored["metadata"] = MappingProxyType(metadata)
+
+        message = Message.deserialize(stored, validate=False)
+
+        assert message.metadata.domain.version == 1
+        assert message.metadata.envelope.specversion == "1.0"
+        assert message.to_domain_object().home == Address(city="Oslo")
+        assert "envelope" not in stored["metadata"]
+        assert stored["metadata"]["domain"]["version"] == "v1"
 
     def test_a_metadata_key_in_the_stored_payload_is_refused(self):
         stored = _stored("Test.ParcelSent.v1", _metadata={"headers": {}})
@@ -437,6 +464,18 @@ class TestProcessManager:
         assert loaded.home == {"town": "Oslo"}
         assert loaded.stops == [{"town": "Rome"}]
         assert loaded.by_name == parcel_values()["by_name"]
+
+    def test_a_list_with_one_item_that_no_longer_builds_stays_as_stored(
+        self, test_domain
+    ):
+        stops = [{"city": "Rome"}, {"town": "Bern"}]
+
+        loaded = self._load_after(
+            test_domain, lambda state: state.update(stops=list(stops))
+        )
+
+        assert loaded.stops == stops
+        assert build_stored_value(ParcelTracker, "stops", stops) is stops
 
 
 def test_a_cached_projection_loads_with_each_value_object(test_domain):

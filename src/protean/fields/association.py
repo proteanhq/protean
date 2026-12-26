@@ -1186,7 +1186,7 @@ def _check_item_types(field: Association, items: list[Any]) -> None:
         if isinstance(item, dict):
             assert field.field_name is not None
             raise ValidationError(
-                {field.field_name: [dict_refusal_message(field._target_cls)]}
+                {field.field_name: [dict_refusal_message(field._target_cls, item)]}
             )
         if not isinstance(item, field._target_cls):
             raise _wrong_type_error(field.field_name, field._target_cls)

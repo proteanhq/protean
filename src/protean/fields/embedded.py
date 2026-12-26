@@ -5,7 +5,7 @@ from types import GenericAlias, UnionType
 from typing import TYPE_CHECKING, Annotated, Any, Union, get_args, get_origin, override
 
 from pydantic import GetCoreSchemaHandler
-from pydantic_core import CoreSchema, core_schema
+from pydantic_core import CoreSchema, PydanticKnownError, core_schema
 
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Field
@@ -182,7 +182,7 @@ class ValueObject(Field):
         assert not isinstance(self._value_object_cls, str)
 
         if isinstance(value, dict):
-            message = dict_refusal_message(self._value_object_cls)
+            message = dict_refusal_message(self._value_object_cls, value)
             raise ValidationError({self.field_name or "_entity": [message]})
 
         if not isinstance(value, self._value_object_cls):
@@ -359,7 +359,14 @@ class _RefusesDict:
 
         def refuse(value: Any) -> Any:
             if isinstance(value, Mapping):
-                raise _FieldValidatorError([dict_refusal_message(source_type)], [])
+                raise _FieldValidatorError(
+                    [dict_refusal_message(source_type, value)], []
+                )
+            if not isinstance(value, source_type):
+                # Pydantic's own message offers a dictionary.
+                raise PydanticKnownError(
+                    "is_instance_of", {"class": source_type.__name__}
+                )
             return value
 
         return core_schema.no_info_before_validator_function(

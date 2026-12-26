@@ -542,8 +542,9 @@ def _annotated(spec: FieldSpec, field_kwargs: dict[str, Any]) -> Any:
             AfterValidator(_make_protean_validators_runner(list(spec.validators)))
         )
 
-    # Pydantic runs the last before-validator first, so no other check of the
-    # field sees a dict given in place of a value object.
+    # Pydantic runs the last before-validator of an annotation first, so no other
+    # check in the annotation sees a dict given in place of a value object. A
+    # class's own ``@field_validator`` runs before the annotation's checks.
     if holds_value_object(resolved_type) or _holds_string(resolved_type):
         extra_validators.append(_RefusesDict())
 
