@@ -1,13 +1,15 @@
 """``_create_new()`` raises for a Pydantic validator on the identifier and for a ``model_config`` that differs from Protean's."""
 
+from uuid import UUID
+
 import pytest
-from pydantic import ConfigDict, field_validator, validator
+from pydantic import ConfigDict, field_validator, model_validator, validator
 from pydantic.warnings import PydanticDeprecatedSince20
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String, field
+from protean.fields import Identifier, String, auto, field
 
 
 def refuse_leading_x(value):
@@ -112,6 +114,70 @@ class TestValidatorOnTheIdentifier:
         with pytest.raises(IncorrectUsageError, match="`check_ref` applies to `ref`"):
             Parcel._create_new(ref="abc")
 
+    def test_raises_for_a_before_validator_that_names_the_identifier_second(
+        self, test_domain
+    ):
+        class Parcel(Aggregate):
+            ref: Identifier(identifier=True)
+            name: String()
+
+            @field_validator("name", "ref", mode="before")
+            @classmethod
+            def lower(cls, value):
+                return value.lower()
+
+        register(test_domain, Parcel)
+
+        with pytest.raises(IncorrectUsageError, match="`lower` applies to `ref`"):
+            Parcel._create_new(ref="ABC")
+
+    def test_raises_before_it_builds_the_aggregate(self, test_domain):
+        calls = []
+
+        def next_ref():
+            calls.append("called")
+            return "abc"
+
+        class Parcel(Aggregate):
+            ref: str = field(identifier=True, max_length=50, default_factory=next_ref)
+
+            @field_validator("ref")
+            @classmethod
+            def check_ref(cls, value):
+                return value
+
+        register(test_domain, Parcel)
+        calls.clear()
+
+        with pytest.raises(IncorrectUsageError, match="`check_ref` applies to `ref`"):
+            Parcel._create_new()
+        assert calls == []
+
+    def test_names_every_cause(self, test_domain):
+        class Parcel(Aggregate):
+            ref: Identifier(identifier=True)
+
+            model_config = ConfigDict(str_to_lower=True)
+
+            @field_validator("ref")
+            @classmethod
+            def check_ref(cls, value):
+                return value
+
+            @field_validator("*")
+            @classmethod
+            def check_all(cls, value):
+                return value
+
+        register(test_domain, Parcel)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            Parcel._create_new(ref="abc")
+        message = str(exc.value)
+        assert "`check_ref` applies to `ref`" in message
+        assert "`check_all` applies to `ref`" in message
+        assert "its `model_config` differs" in message
+
     def test_raises_for_a_validator_on_the_added_id(self, test_domain):
         class Parcel(Aggregate):
             name: String()
@@ -136,6 +202,20 @@ class TestModelConfig:
         ) as exc:
             LowerCased._create_new(ref="ABC")
         assert "`LowerCased._create_new()`" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "config", [ConfigDict(strict=True), ConfigDict(extra="allow")]
+    )
+    def test_raises_for_any_setting_that_differs(self, test_domain, config):
+        class Parcel(Aggregate):
+            ref: Identifier(identifier=True)
+
+            model_config = config
+
+        register(test_domain, Parcel)
+
+        with pytest.raises(IncorrectUsageError, match="its `model_config` differs"):
+            Parcel._create_new(ref="abc")
 
     def test_raises_for_an_inherited_config(self, test_domain):
         class Label(LowerCased):
@@ -193,8 +273,20 @@ class TestClassesThatStillCreate:
         assert exc.value.messages == {"ref": ["no x"]}
         assert Parcel._create_new(ref="abc").ref == "abc"
 
+    def test_auto_validators_run_on_a_generated_identity(self, test_domain):
+        class Parcel(Aggregate):
+            ref: str = auto(identifier=True, validators=[refuse_leading_x])
 
-class TestOtherPathsWithAValidator:
+        register(test_domain, Parcel)
+
+        generated = Parcel._create_new().ref
+        assert str(UUID(generated)) == generated
+        with pytest.raises(ValidationError) as exc:
+            Parcel._create_new(ref="xyz")
+        assert exc.value.messages == {"ref": ["no x"]}
+
+
+class TestOtherPathsWithAHook:
     def test_the_constructor_runs_the_validator(self, ticket):
         with pytest.raises(ValidationError) as exc:
             ticket(ref="xyz", name="n")
@@ -205,6 +297,45 @@ class TestOtherPathsWithAValidator:
 
         assert rebuilt.ref == "abc"
         assert rebuilt.name == "n"
+
+    def test_from_events_runs_the_validator_when_a_handler_sets_the_field(self, ticket):
+        with pytest.raises(ValidationError) as exc:
+            ticket.from_events([TicketOpened(ref="xyz", name="n")])
+        assert exc.value.messages == {"ref": ["no x"]}
+
+    def test_the_constructor_applies_the_config(self, test_domain):
+        register(test_domain, LowerCased)
+
+        assert LowerCased(ref="ABC").ref == "abc"
+
+    def test_create_new_does_not_run_a_model_validator(self, test_domain):
+        class Parcel(Aggregate):
+            ref: Identifier(identifier=True)
+
+            @model_validator(mode="before")
+            @classmethod
+            def rewrite_ref(cls, values):
+                return {**values, "ref": "rewritten"}
+
+        register(test_domain, Parcel)
+
+        assert Parcel(ref="abc").ref == "rewritten"
+        assert Parcel._create_new(ref="abc").ref == "abc"
+
+    def test_from_events_rebuilds_an_aggregate_with_a_config(self, test_domain):
+        class LabelPrinted(Event, part_of="Label"):
+            ref: String(required=True, max_length=50)
+
+        class Label(LowerCased):
+            @apply
+            def printed(self, event: LabelPrinted) -> None:
+                self.ref = event.ref
+
+        test_domain.register(LabelPrinted)
+        register(test_domain, Label)
+
+        # The config applies when the handler sets the field.
+        assert Label.from_events([LabelPrinted(ref="ABC")]).ref == "abc"
 
 
 def test_an_unregistered_class_gets_the_registration_error(test_domain):
