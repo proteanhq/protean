@@ -135,11 +135,13 @@ A stored payload written with the old `name` key now deserializes into `customer
 
 A rename only stays safe when the field type is unchanged: renaming *and* changing the type (say `String` to `Integer`) is still breaking, because an old payload's value cannot satisfy the new type. The checker reports that as a `field_type_changed` change. Write an upcaster to convert the old value to the new type. A `Decimal` field renamed with a lower or newly added `precision`, or a different `scale`, is breaking the same way. So is a `Dict` or `List` field renamed with a value type that was added, changed or removed.
 
+When the renamed field keeps its type and gets a stricter check, such as a lower `max_length`, the checker reports a breaking `field_check_tightened`. An added or changed validator gives a breaking `field_validator_changed`. Write an upcaster that turns each old value into one the new check accepts.
+
 A stored `None` no longer loads when a renamed field stops accepting `None`. Write an upcaster that gives an empty field a value. What the checker reports depends on what else the rename changes:
 
-- **Type, value type and `Decimal` shape stay the same:** a breaking `field_made_non_nullable`.
+- **Type, value type and `Decimal` shape stay the same:** a breaking `field_made_non_nullable`. A string field that becomes required also gains a `min_length` of 1 when neither version declares a `min_length`. The checker reports that as a breaking `field_check_tightened`.
 - **A `Decimal` field's `precision` is raised or removed:** only the safe `field_renamed` and `field_precision_widened`. The checker does not report the lost `None`.
-- **The type or value type changes, or the `Decimal` shape changes in a breaking way:** only the `field_type_changed` described above.
+- **The type or value type changes, or the `Decimal` shape changes in a breaking way:** the `field_type_changed` described above, and no entry for the lost `None`.
 
 A rename on an event that moves a Protobuf field number needs a version bump too. See the [`field_number_changed` rule](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules).
 

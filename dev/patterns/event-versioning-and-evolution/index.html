@@ -3919,17 +3919,24 @@ old payload's value cannot satisfy the new type. The checker reports that as a
 new type. A <code>Decimal</code> field renamed with a lower or newly added <code>precision</code>, or
 a different <code>scale</code>, is breaking the same way. So is a <code>Dict</code> or <code>List</code> field
 renamed with a value type that was added, changed or removed.</p>
+<p>When the renamed field keeps its type and gets a stricter check, such as a lower
+<code>max_length</code>, the checker reports a breaking <code>field_check_tightened</code>. An added or
+changed validator gives a breaking <code>field_validator_changed</code>. Write an upcaster
+that turns each old value into one the new check accepts.</p>
 <p>A stored <code>None</code> no longer loads when a renamed field stops accepting <code>None</code>.
 Write an upcaster that gives an empty field a value. What the checker reports
 depends on what else the rename changes:</p>
 <ul>
 <li><strong>Type, value type and <code>Decimal</code> shape stay the same:</strong> a breaking
-  <code>field_made_non_nullable</code>.</li>
+  <code>field_made_non_nullable</code>. A string field that becomes required also gains a
+  <code>min_length</code> of 1 when neither version declares a <code>min_length</code>. The checker
+  reports that as a breaking <code>field_check_tightened</code>.</li>
 <li><strong>A <code>Decimal</code> field's <code>precision</code> is raised or removed:</strong> only the safe
   <code>field_renamed</code> and <code>field_precision_widened</code>. The checker does not report the
   lost <code>None</code>.</li>
 <li><strong>The type or value type changes, or the <code>Decimal</code> shape changes in a breaking
-  way:</strong> only the <code>field_type_changed</code> described above.</li>
+  way:</strong> the <code>field_type_changed</code> described above, and no entry for the lost
+  <code>None</code>.</li>
 </ul>
 <p>A rename on an event that moves a Protobuf field number needs a version bump
 too. See the

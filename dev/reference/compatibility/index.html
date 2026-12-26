@@ -5808,6 +5808,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#field-checks-validators-and-invariants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Field checks, validators and invariants
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fields-that-use-a-shared-type" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6069,11 +6080,11 @@ and CI integration, see
 </tr>
 <tr>
 <td>Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via <a href="../fields/arguments/#renamed_from"><code>renamed_from</code></a>, same type</td>
-<td>Safe (<code>field_renamed</code>), unless the rename also changes the value type of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or a value-object collection, changes a <code>Decimal</code> field's precision or scale in a breaking way, stops a field other than a <code>Reference</code>, or the items of a collection field, from accepting <code>None</code> with no change to its <code>Decimal</code> shape (see the rows below), or moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
+<td>Safe (<code>field_renamed</code>), unless the rename also changes the value type of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or a value-object collection, changes a <code>Decimal</code> field's precision or scale in a breaking way, makes a field check stricter or adds or changes a validator on any of these elements except a command, stops a field other than a <code>Reference</code>, or the items of a collection field, from accepting <code>None</code> with no change to its <code>Decimal</code> shape (see the rows below), or moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
 </tr>
 <tr>
 <td>Rename a field of a <a href="#stored-names">saved element</a> and keep its stored name</td>
-<td>Safe (<code>field_renamed</code>)</td>
+<td>Safe (<code>field_renamed</code>), unless a row below rates another change to the field as breaking</td>
 </tr>
 <tr>
 <td>Change the stored name of a saved element's field, by a rename or in its database model</td>
@@ -6118,6 +6129,30 @@ and CI integration, see
 <tr>
 <td>Stop a field other than a <code>Reference</code>, or the items of a collection field, from accepting <code>None</code>, with no change to its type, value type or <code>Decimal</code> shape</td>
 <td><strong>Breaking</strong> (<code>field_made_non_nullable</code>)</td>
+</tr>
+<tr>
+<td>Make a <a href="#field-checks-validators-and-invariants">field check</a> stricter: a length, bound, <code>pattern</code>, <code>choices</code> or <code>unique</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td>Make a field check looser, or remove a field's validator</td>
+<td>Safe (<code>field_check_loosened</code>)</td>
+</tr>
+<tr>
+<td>Add a validator to a field, or change its arguments or source</td>
+<td><strong>Breaking</strong> (<code>field_validator_changed</code>)</td>
+</tr>
+<tr>
+<td>Add an invariant</td>
+<td><strong>Breaking</strong> (<code>invariant_added</code>)</td>
+</tr>
+<tr>
+<td>Change an invariant's source</td>
+<td><strong>Breaking</strong> (<code>invariant_changed</code>)</td>
+</tr>
+<tr>
+<td>Remove an invariant</td>
+<td>Safe (<code>invariant_removed</code>)</td>
 </tr>
 <tr>
 <td>Remove an element</td>
@@ -6172,7 +6207,9 @@ and CI integration, see
 <p>Most of these rules apply to every persisted element: aggregates, entities,
 value objects, commands, events, database models, and projections. Some rows
 are the exception. The three rows on stored names and table names are checked
-on <a href="#stored-names">saved elements</a> only. The five rows above the last one, and
+on <a href="#stored-names">saved elements</a> only. The rows on field checks and validators
+are checked on aggregates, entities, value objects and events. The rows on
+invariants are checked on aggregates, entities and value objects. The five rows above the last one, and
 the <code>reserved</code> field-removal row, read attributes only an aggregate has, so they
 are checked on event-sourced aggregates and nowhere else. The last row, <code>field_number_changed</code>,
 is checked on events only, and only on an event's own fields. A field change
@@ -6246,8 +6283,13 @@ that their stored names changed.</p>
 <p>When a single value object field gets another value object class, the check
 compares the attributes of the two classes on the element. It reports a lost attribute as a breaking
 <code>field_removed</code>, such as <code>address__zip</code>. It rates an added attribute, or one that
-changes its type, as it rates a field. A renamed field that loses an attribute
-this way gets no safe <code>field_renamed</code>.</p>
+changes its type or a <a href="#field-checks-validators-and-invariants">field check</a>, as
+it rates a field. A renamed field that loses an attribute this way gets no safe
+<code>field_renamed</code>.</p>
+<p>The check compares the two classes on saved elements only. On an event, a
+command, a value object or an event-sourced aggregate, it reports no attribute
+that the new class drops or changes. So an attribute with a lower <code>max_length</code> in
+the new class gives no entry there.</p>
 <p>When a list, set or dict of value objects gets a class with another class name,
 the check reports a breaking <code>field_type_changed</code> for the field. The check
 compares only the class name there. So it reports no <code>field_type_changed</code> when
@@ -6330,10 +6372,133 @@ field accepts <code>None</code>, so the check reports no <code>None</code> chang
 </tbody>
 </table>
 <p>When the same field also changes its type, its value type or its <code>Decimal</code>
-shape, the check reports that change alone. So a <code>Decimal</code> field that gains
+shape, the check reports no <code>None</code> change for it. So a <code>Decimal</code> field that gains
 precision and stops accepting <code>None</code> gets only the safe
 <code>field_precision_widened</code>, although a stored <code>None</code> no longer loads. The Avro verdict is <code>BACKWARD</code> for
 <code>field_made_nullable</code> and <code>FORWARD</code> for <code>field_made_non_nullable</code>.</p>
+<h3 id="field-checks-validators-and-invariants">Field checks, validators and invariants</h3>
+<p>When a repository loads a stored record, Protean runs the field checks and the
+<code>@invariant.post</code> methods again. When Protean reads a stored event, it runs the
+event's field checks again. A stored record or event that breaks one of these
+rules no longer loads. When a snapshot breaks one, Protean discards the snapshot
+and replays the aggregate's events. When
+<a href="../cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
+has deleted some of those events, the load raises <code>ObjectNotFoundError</code>.</p>
+<p>Two rules do not stop a load, and the check still reports a stricter one as
+breaking:</p>
+<ul>
+<li>Protean does not check <code>unique</code> when it loads a record. Two stored records with
+  the same value in a <code>unique</code> field still load.</li>
+<li>The <code>@invariant.pre</code> methods of an aggregate or an entity run before a change.
+  A stored record that breaks one loads, and Protean refuses the next change to
+  it. A value object never runs an <code>@invariant.pre</code> method.</li>
+</ul>
+<p>A replay of an event-sourced aggregate runs a field's checks each time an
+<code>@apply</code> handler assigns that field. A value that breaks a stricter check stops
+the replay. The replay does not run the aggregate's own invariants, and the
+check still reports an added or changed one as breaking.</p>
+<table>
+<thead>
+<tr>
+<th>From</th>
+<th>To</th>
+<th>Classification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_length=100</code></td>
+<td><code>max_length=50</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td><code>max_length=50</code></td>
+<td><code>max_length=100</code>, or no <code>max_length</code></td>
+<td>Safe (<code>field_check_loosened</code>)</td>
+</tr>
+<tr>
+<td>no <code>min_length</code></td>
+<td><code>min_length=1</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td><code>min_value=0</code></td>
+<td><code>min_value=1</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td><code>min_value=0</code></td>
+<td><code>greater_than=0</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td><code>less_than=10</code></td>
+<td><code>max_value=10</code></td>
+<td>Safe (<code>field_check_loosened</code>)</td>
+</tr>
+<tr>
+<td>no <code>pattern</code>, or another <code>pattern</code></td>
+<td><code>pattern="[A-Z]+"</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td><code>choices=["S", "M"]</code></td>
+<td><code>choices=["S", "M", "L"]</code>, or no <code>choices</code></td>
+<td>Safe (<code>field_check_loosened</code>)</td>
+</tr>
+<tr>
+<td><code>choices=["S", "M"]</code></td>
+<td><code>choices=["S", "L"]</code>, or <code>choices=["S"]</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td><code>unique=False</code></td>
+<td><code>unique=True</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+<tr>
+<td><code>unique=False</code></td>
+<td><code>identifier=True</code></td>
+<td><strong>Breaking</strong> (<code>field_check_tightened</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The check applies these rules:</p>
+<ul>
+<li><code>min_value</code> and <code>greater_than</code> count as one lower bound, and <code>max_value</code> and
+  <code>less_than</code> as one upper bound. When a field has both, the check compares the
+  tighter one.</li>
+<li>A changed bound that the check cannot order counts as stricter, such as a
+  <code>DateTime</code> bound that gains a time zone.</li>
+<li>The order of <code>choices</code> does not matter.</li>
+<li>An identifier counts as <code>unique</code>.</li>
+<li>Each changed length, bound, <code>pattern</code>, <code>choices</code> or <code>unique</code> gives its own
+  entry. A change from <code>less_than=10</code> to <code>max_value=9</code> is one changed bound.</li>
+<li>When the field's type changes, the check reports the type change alone.</li>
+<li>A string field that declares no <code>min_length</code> can carry <code>min_length</code> 1 in the
+  IR. When such a field is declared as <code>note: str</code>, with or without a default or a
+  <code>field()</code> call, it always carries that value. When it is declared with a field
+  function, such as <code>note = String()</code> or <code>note: str = String()</code>, it carries that
+  value only if it is required. So a change from
+  <code>note: str &#124; None</code> to <code>note: str</code> reports a breaking
+  <code>field_check_tightened</code> beside the breaking <code>field_made_non_nullable</code>.</li>
+<li>A renamed field is compared with the old field whose data it holds. The entry
+  names the new field.</li>
+</ul>
+<p>The check matches validators by name, arguments and
+<a href="../ir-specification/#source-hash">source hash</a>. Their order does not matter.
+When either side has no hash for a validator or an invariant, the check does not
+compare its source. A validator that gets another name reports a breaking
+<code>field_validator_changed</code> for the new name and a safe <code>field_check_loosened</code> for
+the old one. The hash covers the source of a validator function or an invariant
+method. For a validator object, it covers the class and its base classes outside
+the standard library. An edit to any other function that a validator or an
+invariant calls does not change the hash, so the check does not report it.</p>
+<p>The check does not compare the options of a collection's item type. So it
+reports nothing when <code>Size</code> loses a member and a field is declared as
+<code>sizes: list[Size]</code>.</p>
+<p>These entries do not lower the Avro verdict, because an Avro schema holds no
+field checks and no invariants.</p>
 <h3 id="fields-that-use-a-shared-type">Fields that use a shared type</h3>
 <p>The check compares a field that names a
 <a href="../ir-specification/#shared-types">shared type</a> in <code>shared_type</code> by the type and
@@ -6347,7 +6512,11 @@ when <code>order_id: str = field(max_length=8)</code> becomes <code>order_id: Or
 key from it. When <code>OrderId</code> changes from <code>str</code> to <code>int</code>, an <code>order_id: OrderId</code>
 field of kind <code>standard</code> reports a breaking <code>field_type_changed</code>. A field of kind
 <code>auto</code>, such as <code>order_id: OrderId = auto(identifier=True)</code>, keeps the type <code>Auto</code>
-and reports no type change.</p>
+and reports no type change. When the <code>max_length</code> of <code>OrderId</code> changes from 8 to
+6, each <code>order_id: OrderId</code> field of an aggregate, an entity, a value object or an
+event reports a breaking <code>field_check_tightened</code>, and the message names the shared
+type. A field that sets its own <code>max_length</code> does not take that option from
+<code>OrderId</code>, so it reports nothing.</p>
 <p>The check does not compare the options of a collection's item type. When
 <code>CustomerId</code> gets a longer <code>max_length</code>, a <code>customer_ids: list[CustomerId]</code> field
 reports no change. <code>protean ir diff</code> still lists <code>CustomerId</code> under
@@ -6372,9 +6541,29 @@ applies these rules:</p>
   every collection. The check reports no <code>None</code> change for them.</li>
 <li>The check compares no stored names and no table names. A rename with
   <code>renamed_from</code> follows the rule for a command or an event on every element.</li>
+<li>An option that the older IR does not record counts as added, so an unchanged
+  field can report a breaking <code>field_check_tightened</code>. This happens for the
+  <code>max_length</code> of 36 on a generated identifier, the <code>choices</code> of a field
+  annotated with an <code>Enum</code> of <code>str</code> values, and the lengths of a <code>has_many</code> field.
+  It also happens for the <code>min_length</code> of 1 on an annotated field such as
+  <code>note: str</code> or <code>tags: list[str]</code>, and on a required string of a fact event.
+  Since 0.19, such an annotated field
+  <a href="../migration/v0-19/#a-str-or-collection-field-refuses-an-empty-value">refuses an empty value</a>,
+  so correct stored empty values first. Then regenerate the baseline to clear
+  these entries.</li>
+<li>An older IR records a field annotated with an <code>Enum</code> of <code>int</code> values as a
+  <code>String</code>, and the newer IR records it as an <code>Integer</code>. So the unchanged field
+  reports a breaking <code>field_type_changed</code> and no <code>field_check_tightened</code>.</li>
+<li>Protean 0.18 recorded each value of a <code>choices</code> list as text, such as
+  <code>["1", "2"]</code> for <code>Integer(choices=[1, 2])</code>. The newer IR records <code>[1, 2]</code>. When
+  the two forms differ, an unchanged field reports a breaking
+  <code>field_check_tightened</code>. This happens, for example, on an <code>Integer</code>, <code>Float</code>,
+  <code>Boolean</code> or <code>DateTime</code> field. Regenerate the baseline to clear the entry.</li>
+<li>The check compares no validators. It reports an added or removed invariant by
+  its name, and does not report a changed one.</li>
 </ul>
 <p>When the right IR is older than v0.5.0, the check compares no stored names,
-no table names and no <code>None</code> changes.</p>
+no table names, no <code>None</code> changes and no validators.</p>
 <h3 id="decimal-precision-and-scale">Decimal precision and scale</h3>
 <p>A <code>Decimal</code> field that stays <code>Decimal</code> is compared on its <code>precision</code> and
 <code>scale</code>. A change from another type to <code>Decimal</code>, or back, is an ordinary
@@ -6491,7 +6680,8 @@ lists the breaks in <code>contracts.breaking_changes</code>. <code>diff_ir()</co
 applies the same field rules as the compatibility report: a field type change,
 a collection value type change, a breaking <code>Decimal</code> precision or scale
 change, a field or item that <a href="#fields-that-accept-none">stops accepting <code>None</code></a>,
-and a required field added without a default. So for a published
+a <a href="#field-checks-validators-and-invariants">stricter field check, an added validator or a changed
+validator</a>, and a required field added without a default. So for a published
 event's fields, the two lists flag the same field breaks, with these
 exceptions:</p>
 <ul>
@@ -6535,6 +6725,12 @@ names the key under <code>contracts</code> that holds each entry:</p>
 <td><code>fqn</code>, <code>field</code>, <code>left</code>, <code>right</code>, <code>message</code>, and <code>renamed_to</code> on a rename</td>
 </tr>
 <tr>
+<td><code>contract_field_check_tightened</code></td>
+<td><code>breaking_changes</code></td>
+<td>A field check gets stricter, or a validator is added or changed, and the field's type stays the same. Each changed length, bound, <code>pattern</code>, <code>choices</code>, <code>unique</code> or validator gives its own entry. <code>field</code> holds the new name of a renamed field. <code>left</code> and <code>right</code> each hold the option, such as <code>{"max_length": 100}</code> or <code>{"identifier": true}</code>, or the validator's IR entry, and <code>null</code> when that side has none.</td>
+<td><code>fqn</code>, <code>field</code>, <code>left</code>, <code>right</code>, <code>message</code></td>
+</tr>
+<tr>
 <td><code>contract_required_field_added</code></td>
 <td><code>breaking_changes</code></td>
 <td>A required field without a default is added</td>
@@ -6555,7 +6751,7 @@ names the key under <code>contracts</code> that holds each entry:</p>
 <tr>
 <td><code>contract_field_renamed</code></td>
 <td><code>renamed_fields</code></td>
-<td>A field is renamed with <code>renamed_from</code>, and the rename gives neither <code>contract_field_type_changed</code> nor <code>contract_field_made_non_nullable</code>. This is not a break.</td>
+<td>A field is renamed with <code>renamed_from</code>, and the rename gives neither <code>contract_field_type_changed</code> nor <code>contract_field_made_non_nullable</code>. This is not a break. A rename that also makes a field check stricter gives this entry and a <code>contract_field_check_tightened</code>.</td>
 <td><code>fqn</code>, <code>field</code>, <code>renamed_to</code>, <code>message</code></td>
 </tr>
 </tbody>
@@ -6632,8 +6828,8 @@ method together is one act, so it reports once, as the removal.</p>
   <a href="../../patterns/event-versioning-and-evolution/">upcaster</a> chain covers the
   old→new version path, the schema-transformation changes that make up that
   bump, field removals, type changes, fields that stop accepting <code>None</code>,
-  required-field additions, and the <code>__type__</code>
-  version-string change, are downgraded from breaking to safe, each citing the
+  stricter field checks, added or changed validators, required-field additions,
+  and the <code>__type__</code> version-string change, are downgraded from breaking to safe, each citing the
   mitigating upcaster. Two cases stay breaking: an unrelated change made in the
   same bump (for example a public→internal visibility flip), and a version bump
   with an upcaster <em>gap</em> (a prior version with no path to the new one).</li>

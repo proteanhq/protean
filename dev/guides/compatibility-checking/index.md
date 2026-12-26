@@ -244,11 +244,31 @@ A new `schema_name` on a database model gives the table a new name, and the comm
 
 #### Stop a field from accepting `None`
 
-When you change a field from `str | None` to `str`, a stored record or message that holds `None` no longer loads. The command reports a breaking `field_made_non_nullable`. Fill the empty values in stored records before you deploy. For an event, bump `__version__` and [register an upcaster](https://docs.proteanhq.com/dev/guides/evolving-events/#bump-the-version-and-write-upcasters) that gives the field a value.
+When you change a field from `str | None` to `str`, a stored record or message that holds `None` no longer loads. The command reports a breaking `field_made_non_nullable`.
+
+A field declared as `note: str` has a `min_length` of 1. So a change from `note: str | None` to `note: str` also reports a breaking `field_check_tightened` on an aggregate, an entity, a value object or an event. The [field check rules](https://docs.proteanhq.com/dev/reference/compatibility/#field-checks-validators-and-invariants) list the other declarations that have this `min_length`.
+
+Fill the empty values in stored records before you deploy. For an event, bump `__version__` and [register an upcaster](https://docs.proteanhq.com/dev/guides/evolving-events/#bump-the-version-and-write-upcasters) that gives the field a value.
+
+#### Make a field check stricter or add an invariant
+
+Protean runs field checks and `@invariant.post` methods again when it loads a stored record. When you lower a `max_length`, remove a value from `choices` or add an `@invariant.post` method, a stored record that breaks the new rule no longer loads. On an aggregate, an entity or a value object, the command reports a breaking `field_check_tightened`, `field_validator_changed`, `invariant_added` or `invariant_changed`. The command does not report a stricter field check on a projection, although a stored projection record that breaks the check no longer loads.
+
+1. Find the stored records that break the new rule.
+1. Correct them with a data migration before you deploy.
+1. [Land the change](#landing-a-deliberate-breaking-change).
+
+For an event, bump `__version__` and [register an upcaster](https://docs.proteanhq.com/dev/guides/evolving-events/#bump-the-version-and-write-upcasters) that turns each old value into one the new rule accepts.
+
+The data of an event-sourced aggregate is in its events. When you make one of its field checks stricter, bump each event that carries a value for the field, and register an upcaster that corrects the value. The command still reports the change on the aggregate as breaking, so land it as a deliberate break.
+
+You cannot bump the `__version__` of a fact event, so no upcaster can correct its stored payloads. A fact event copies some checks of the aggregate, such as the `min_length` of a string field. A stored fact event that breaks a copied check no longer loads. Keep the old check while a handler or a projection rebuild still reads those events.
+
+The reference lists [which changes count as stricter](https://docs.proteanhq.com/dev/reference/compatibility/#field-checks-validators-and-invariants).
 
 #### Compare with a baseline from an older Protean
 
-A baseline from before IR schema v0.5.0 holds no stored names, so the command cannot report a changed column against it. Regenerate the baseline before you rename a field. The reference lists [what the command compares with an older IR](https://docs.proteanhq.com/dev/reference/compatibility/#comparing-with-an-older-ir).
+A baseline from before IR schema v0.5.0 holds no stored names, so the command cannot report a changed column against it. The command compares no validators against it either. On an aggregate, an entity, a value object or an event, a length, bound, `pattern`, `choices` or `unique` that the old baseline does not record counts as a stricter check. An example is the `max_length` of 36 on a generated identifier. Regenerate the baseline before you rename a field or change a field check. The reference lists [what the command compares with an older IR](https://docs.proteanhq.com/dev/reference/compatibility/#comparing-with-an-older-ir).
 
 For the full CLI reference, see [`protean ir`](https://docs.proteanhq.com/dev/reference/cli/ir/index.md).
 

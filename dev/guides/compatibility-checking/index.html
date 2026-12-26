@@ -3821,6 +3821,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#make-a-field-check-stricter-or-add-an-invariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Make a field check stricter or add an invariant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#compare-with-a-baseline-from-an-older-protean" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5052,6 +5063,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#make-a-field-check-stricter-or-add-an-invariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Make a field check stricter or add an invariant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#compare-with-a-baseline-from-an-older-protean" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5392,14 +5414,52 @@ command reports it as <code>stored_name_changed</code> too.</p>
 <h4 id="stop-a-field-from-accepting-none">Stop a field from accepting <code>None</code></h4>
 <p>When you change a field from <code>str &#124; None</code> to <code>str</code>, a stored
 record or message that holds <code>None</code> no longer loads. The command reports a
-breaking <code>field_made_non_nullable</code>. Fill the empty values in stored records
-before you deploy. For an event, bump <code>__version__</code> and
+breaking <code>field_made_non_nullable</code>.</p>
+<p>A field declared as <code>note: str</code> has a <code>min_length</code> of 1. So a change from
+<code>note: str &#124; None</code> to <code>note: str</code> also reports a breaking
+<code>field_check_tightened</code> on an aggregate, an entity, a value object or an event.
+The <a href="../../reference/compatibility/#field-checks-validators-and-invariants">field check rules</a>
+list the other declarations that have this <code>min_length</code>.</p>
+<p>Fill the empty values in stored records before you deploy. For an event, bump
+<code>__version__</code> and
 <a href="../evolving-events/#bump-the-version-and-write-upcasters">register an upcaster</a>
 that gives the field a value.</p>
+<h4 id="make-a-field-check-stricter-or-add-an-invariant">Make a field check stricter or add an invariant</h4>
+<p>Protean runs field checks and <code>@invariant.post</code> methods again when it loads a
+stored record. When you lower a <code>max_length</code>, remove a value from <code>choices</code> or
+add an <code>@invariant.post</code> method, a stored record that breaks the new rule no
+longer loads. On an aggregate, an entity or a value object, the command reports
+a breaking <code>field_check_tightened</code>, <code>field_validator_changed</code>, <code>invariant_added</code>
+or <code>invariant_changed</code>. The command does not report a stricter field check on a
+projection, although a stored projection record that breaks the check no longer
+loads.</p>
+<ol>
+<li>Find the stored records that break the new rule.</li>
+<li>Correct them with a data migration before you deploy.</li>
+<li><a href="#landing-a-deliberate-breaking-change">Land the change</a>.</li>
+</ol>
+<p>For an event, bump <code>__version__</code> and
+<a href="../evolving-events/#bump-the-version-and-write-upcasters">register an upcaster</a>
+that turns each old value into one the new rule accepts.</p>
+<p>The data of an event-sourced aggregate is in its events. When you make one of its
+field checks stricter, bump each event that carries a value for the field, and
+register an upcaster that corrects the value. The command still reports the
+change on the aggregate as breaking, so land it as a deliberate break.</p>
+<p>You cannot bump the <code>__version__</code> of a fact event, so no upcaster can correct its
+stored payloads. A fact event copies some checks of the aggregate, such as the
+<code>min_length</code> of a string field. A stored fact event that breaks a copied check no
+longer loads. Keep the old check while a handler or a projection rebuild still
+reads those events.</p>
+<p>The reference lists
+<a href="../../reference/compatibility/#field-checks-validators-and-invariants">which changes count as stricter</a>.</p>
 <h4 id="compare-with-a-baseline-from-an-older-protean">Compare with a baseline from an older Protean</h4>
 <p>A baseline from before IR schema v0.5.0 holds no stored names, so the command
-cannot report a changed column against it. Regenerate the baseline before you
-rename a field. The reference lists
+cannot report a changed column against it. The command compares no validators
+against it either. On an aggregate, an entity, a value object or an event, a
+length, bound, <code>pattern</code>, <code>choices</code> or <code>unique</code> that the old baseline does not
+record counts as a stricter check. An example is the <code>max_length</code> of 36 on a
+generated identifier. Regenerate the baseline before you rename a field or change
+a field check. The reference lists
 <a href="../../reference/compatibility/#comparing-with-an-older-ir">what the command compares with an older IR</a>.</p>
 <p>For the full CLI reference, see <a href="../../reference/cli/ir/"><code>protean ir</code></a>.</p>
 <hr />
