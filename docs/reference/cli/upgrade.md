@@ -12,6 +12,8 @@
 - a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`,
   `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto`,
   `Identifier`, `ValueObject`, `HasMany`, `HasOne` or `Reference`
+- a field of a child entity with the name of its [link](#the-link-of-a-child) to
+  the parent, also in the new form, when a field of the parent now adds that link
 
 The command reads the source and imports none of it, so it runs on code that
 no longer loads.
@@ -437,7 +439,9 @@ The command resolves a bare name through the module's own classes and its
 imports. It resolves a quoted name the same way first. For a quoted name with no
 import, it then reads the class statements at the top level of each module in the
 same domain's folder, outside any `if` or `try` block. The name resolves when one
-of these statements has it and no other does.
+of these statements has it and no other does. The command finds no class through a
+star import, in the module itself or in a package that the module imports from.
+Import the class by name from the module that declares it.
 
 The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, because
 Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
@@ -446,7 +450,8 @@ too, and the new field applies them.
 
 The pass keeps the `default` of a `ValueObject`, and the new field applies it at a
 different time. Protean 0.18 used the default when the code passed or assigned
-`None`, and left the field empty when the code omitted the argument. The new field
+`None`, and left an optional field empty when the code omitted the argument. With
+`required=True`, omitting the argument raised `ValidationError`. The new field
 uses the default when the code omits the argument. With a default other than `None`,
 the new annotation does not allow `None`, so passing or assigning `None` raises
 `ValidationError`. With `default=None`, the new field accepts `None` and keeps it.
@@ -478,16 +483,27 @@ name, as in `book_code`.
 
 The parent's field adds the link and the parent object to the child. The pass
 therefore deletes the child's `Reference` to its parent. It also deletes a
-child field that has the link's name, when the field is a plain annotation or an
-old scalar, `Auto` or `Identifier` call. When a `Status`, `List` or `Dict` call, or
-a `ClassVar`, has that name, the command leaves the parent's field. Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix
-says to delete the line. A class with no statement left gets `pass`.
+child field that has the link's name and holds one plain value. Such a field is an
+old scalar, `Auto` or `Identifier` call, or an annotation of one type, such as
+`str | None`. When another field has that name, the command leaves the parent's
+field. Examples are a `Status`, `List` or `Dict` call, a `ClassVar`, and an
+annotation that names a container or a class of the project.
 
-The parent's field and the child's lines change together. When the command
-cannot rewrite one of them, it leaves them all, and each finding names the line
-that stops the rewrite. A run on one file still reads the rest of the project,
-and writes only that file. Run the command on the other file of the pair before
-you load the domain.
+Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix says to delete the
+line. The fix also names each option that the line set, such as `unique` or
+`max_length`, because the new link does not apply it. A class with no statement left
+gets `pass`.
+
+The parent's field and the child's lines change together. When the command cannot
+rewrite one of them, it leaves them all. The finding at a line that stops the
+rewrite gives the reason, and the other findings name each such line. A field in the
+new form has no finding of its own, so the other findings also give its reason.
+
+When the new form of another child field would declare the link's name, the command
+leaves that field too while the parent's field stays.
+
+A run on one file still reads the rest of the project, and writes only that file.
+Run the command on the other file of the pair before you load the domain.
 
 ### References to another aggregate
 
@@ -503,7 +519,7 @@ The annotation is the type of the target's identifier:
 | `String` or `Text` | `str` |
 | `Integer`, or `Auto` with `increment=True` | `int` |
 | `Auto` with `identity_type=` | The type it names |
-| An annotated field, such as `code: int = field(identifier=True)` | The type in the annotation |
+| A field annotated `str`, `int` or `UUID`, such as `code: int = field(identifier=True)` | The type in the annotation |
 | Any other `Auto`, an `Identifier`, or the `id` that Protean adds | The [identity type](#identity-settings) of the target's domain |
 
 `REFERENCE_ATTRIBUTE_REMOVED` marks each rewritten reference. The class no longer
@@ -551,10 +567,22 @@ such field raises when Protean builds it. A value object from
 - The link is the child's own identifier, or a base class of the child declares it.
 - The child declares the link or the parent object, and another statement of its
   class body reads that name, as `other = order_id` does.
+- The child's link field stores its value under another name with `referenced_as=`.
+- An index of the child names a link field that the rewrite would delete, or the
+  command cannot read `indexes`. This rule excludes a link field with the name that a
+  query gives the link: the parent's class name in snake case, followed by the
+  parent's identifier, such as `order_id` or `book_isbn`.
 - A `Reference` of the child to another aggregate stores its identifier under the
-  name of the link or of the parent object.
-- Another statement of the child, such as a method, has the name of the link or of
-  the parent object.
+  name of the link, the name of the parent object or the name that a query gives the
+  link. A `Reference` counts too when the source does not settle whether it does.
+- Another statement of the child, such as a method, has one of these three names.
+- The source does not settle the parent's identifier, and a name in the child starts
+  with the parent's class name in snake case, followed by `_`. The name of the link
+  itself does not count.
+- Another statement of the class body reads the name of the `Reference`, as
+  `alias = buyer` does.
+- The target's identifier is a `field()` or an `auto()` with an annotation other than
+  `str`, `int` or `UUID`, such as a shared identifier type.
 - A `Reference` names a class that the source does not declare as an aggregate.
   This rule excludes a child entity's `Reference` to its parent.
 - A `Reference` on a child entity names a parent that declares no field for the

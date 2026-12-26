@@ -13,9 +13,9 @@ from dataclasses import dataclass, field
 from typing import override
 
 from protean.upgrade_rewrite import findings as codes
-from protean.upgrade_rewrite.associations import Declaration, Links
+from protean.upgrade_rewrite.associations import Declaration, Links, read_of
 from protean.upgrade_rewrite.class_form import ModuleContext, _exported
-from protean.upgrade_rewrite.classes import ClassRef
+from protean.upgrade_rewrite.classes import ClassRef, is_false
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.field_names import (
     ELEMENT_FIELDS,
@@ -29,6 +29,7 @@ from protean.upgrade_rewrite.field_names import (
     bound_arguments,
     conditional_import,
     element_expression,
+    field_value,
     resolve_field,
 )
 from protean.upgrade_rewrite.field_roles import (
@@ -52,11 +53,11 @@ from protean.upgrade_rewrite.field_types import (
     TypeNames,
     class_binds,
     shadows,
-    single_top_level_bindings,
 )
 from protean.upgrade_rewrite.findings import OldForm, old_form
 from protean.upgrade_rewrite.identity import identity_settings
 from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.scope import dotted
 from protean.upgrade_rewrite.source import Edit
 
@@ -268,7 +269,7 @@ class _Rewriter:
             self._form(
                 statement,
                 codes.OLD_FIELD_FUNCTION,
-                f"Delete this line. `{field_name}` now adds the link and the parent object to `{declaration.child.name}`.",
+                f"Delete this line. `{field_name}` now adds the link and the parent object to `{declaration.child.name}`.{_lost_options(declaration)}",
             )
         for cls, statements in by_class.items():
             self.edits.extend(self._deletions(cls, statements))
@@ -660,26 +661,7 @@ class _Statement:
         """
         assert self.site.cls is not None
         holder = ClassRef(self.module, self.site.cls)
-        mentions = [
-            _index_mentions(module, trusted, value, name, frozenset(), keys_only)
-            for each in [holder, *self.links.classes.descendants(holder)]
-            for module, trusted, value in self._index_values(each)
-        ]
-        return _any_mention(mentions)
-
-    def _index_values(
-        self, ref: ClassRef
-    ) -> Iterable[tuple[ModuleContext, set[str], ast.expr]]:
-        """Yield each ``indexes`` value of a class, with its module and the names bound once there."""
-        classes = self.links.classes
-        values = [(ref.module, k) for k in ref.cls.keywords]
-        for form in classes.elements(ref.module).declarations(ref.cls):
-            source = form.source or ref.module.source
-            values.extend((classes.module(source), option) for option in form.options)
-        found = [(module, k.value) for module, k in values if k.arg == "indexes"]
-        found.extend((ref.module, value) for value in _meta_indexes(ref.cls))
-        for module, value in found:
-            yield module, single_top_level_bindings(module.source), value
+        return indexed(self.links.classes, holder, name, keys_only=keys_only)
 
     def _set_enum(self) -> str | None:
         expression = self.by_name.get("enum_cls")
@@ -1304,6 +1286,10 @@ class _ReferenceStatement(_ElementStatement):
         other = self.links.same_link(holder, self.site, self.name)
         if other is not None:
             return f"Left unchanged: this `Reference` and `{other}` both become a field named `{self.name}`. Give one of them another `referenced_as`, and move its stored links to that column."
+        kept = [s for s in self.site.cls.body if s is not self.site.statement]
+        reader = read_of(self.site.target, kept)
+        if reader is not None:
+            return f"Left unchanged: line {reader.lineno} of the class body reads `{self.site.target}`, which the rewrite removes. Change that line, then run the command again."
         if self.links.taken(holder, self.name):
             return f"Left unchanged: the new field takes the name `{self.name}`, and this class, or a class above or below it, already has it. Rename the other one, then run the command again."
         if self._indexed(self.site.target, keys_only=False) is not False:
@@ -1332,6 +1318,25 @@ class _ReferenceStatement(_ElementStatement):
             else ""
         )
         return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class, and a value object made from it, now holds `{self.name}` too. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
+
+
+def _lost_options(declaration: Declaration) -> str:
+    """Return the part of the fix that names the options a deleted line set."""
+    value = field_value(declaration.statement)
+    arguments: dict[str, ast.expr] = {}
+    if declaration.call is not None:
+        call = declaration.call
+        arguments = bound_arguments(call.kind, call.call) or {}
+    elif isinstance(value, ast.Call):
+        arguments = {k.arg: k.value for k in value.keywords if k.arg is not None}
+    lost = [
+        f"`{name}`"
+        for name, option in arguments.items()
+        if name not in {"referenced_as", "to_cls"} and not is_false(option)
+    ]
+    if not lost:
+        return ""
+    return f" The rewrite drops {', '.join(lost)}, and the new link does not apply what the line set there."
 
 
 def _replacement_names(edits: list[Edit]) -> set[str]:
@@ -1370,179 +1375,6 @@ def _error_messages(
         key = json.dumps(new)
         parts.append(f"{key}: {module.source.segment(value_node)}")
     return "{" + ", ".join(parts) + "}", keys, None
-
-
-def _meta_indexes(cls: ast.ClassDef) -> list[ast.expr]:
-    """Return index options declared on a legacy nested ``Meta`` class."""
-    meta = next(
-        (
-            statement
-            for statement in cls.body
-            if isinstance(statement, ast.ClassDef) and statement.name == "Meta"
-        ),
-        None,
-    )
-    if meta is None:
-        return []
-    return [
-        value for option in meta.body if (value := _indexes_value(option)) is not None
-    ]
-
-
-def _indexes_value(option: ast.stmt) -> ast.expr | None:
-    """Return the value of an ``indexes`` assignment."""
-    if not isinstance(option, (ast.Assign, ast.AnnAssign)):
-        return None
-    targets = option.targets if isinstance(option, ast.Assign) else [option.target]
-    if option.value is None or not any(
-        isinstance(target, ast.Name) and target.id == "indexes" for target in targets
-    ):
-        return None
-    return option.value
-
-
-def _index_mentions(
-    module: ModuleContext,
-    trusted: set[str],
-    expression: ast.expr,
-    field_name: str,
-    seen: frozenset[str],
-    keys_only: bool,
-) -> bool | None:
-    """Return whether an ``indexes`` value names ``field_name``, or ``None`` when it may."""
-    if isinstance(expression, ast.Name):
-        if expression.id in seen:
-            return None
-        value = _index_binding(module, trusted, expression.id)
-        if value is None:
-            return None
-        return _index_mentions(
-            module, trusted, value, field_name, seen | {expression.id}, keys_only
-        )
-    if isinstance(expression, (ast.List, ast.Tuple, ast.Set)):
-        return _any_mention(
-            _index_mentions(module, trusted, element, field_name, seen, keys_only)
-            for element in expression.elts
-        )
-    if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
-        return _index_call_mentions(expression, field_name, keys_only)
-    return None
-
-
-def _any_mention(mentions: Iterable[bool | None]) -> bool | None:
-    """Return ``True`` when one mention is certain, else ``None`` when one is possible."""
-    found = set(mentions)
-    if True in found:
-        return True
-    return None if None in found else False
-
-
-def _index_call_mentions(
-    call: ast.Call, field_name: str, keys_only: bool
-) -> bool | None:
-    """Return whether an ``Index(...)`` call names ``field_name``, or ``None`` when it may."""
-    mentions = [_text_mentions(argument, field_name) for argument in call.args]
-    if not keys_only:
-        for keyword in call.keywords:
-            if keyword.arg is None:
-                mentions.append(None)
-            elif keyword.arg == "include":
-                mentions.append(_text_mentions(keyword.value, field_name))
-            elif keyword.arg == "where":
-                mentions.append(_predicate_mentions(keyword.value, field_name))
-    return _any_mention(mentions)
-
-
-def _text_mentions(expression: ast.expr, field_name: str) -> bool | None:
-    """Return whether a string, or a list or tuple of strings, holds ``field_name``."""
-    if isinstance(expression, ast.Constant):
-        return expression.value == field_name
-    if isinstance(expression, (ast.List, ast.Tuple)):
-        return _any_mention(
-            _text_mentions(each, field_name) for each in expression.elts
-        )
-    return None
-
-
-def _predicate_mentions(expression: ast.expr, field_name: str) -> bool | None:
-    """Return whether a ``Q`` predicate filters on ``field_name``, or ``None`` when it may."""
-    if isinstance(expression, ast.Constant):
-        return False
-    if isinstance(expression, ast.UnaryOp):
-        return _predicate_mentions(expression.operand, field_name)
-    if isinstance(expression, ast.BinOp):
-        sides = (expression.left, expression.right)
-        return _any_mention(_predicate_mentions(side, field_name) for side in sides)
-    if isinstance(expression, ast.Call) and _name(expression.func) == "Q":
-        mentions = [_predicate_mentions(each, field_name) for each in expression.args]
-        mentions.extend(
-            None if each.arg is None else each.arg.split("__")[0] == field_name
-            for each in expression.keywords
-        )
-        return _any_mention(mentions)
-    return None
-
-
-def _index_binding(
-    module: ModuleContext, trusted: set[str], name: str
-) -> ast.expr | None:
-    """Return the value a module name holds when a class header reads it.
-
-    Only a name bound once, by a top-level statement, has a value known from
-    source. A list or set read anywhere other than as an ``indexes`` value can
-    change in place before the class header reads it.
-    """
-    if name not in trusted:
-        return None
-    value = _module_assignment(module, name)
-    if isinstance(value, (ast.List, ast.Set)) and _read_outside_indexes(module, name):
-        return None
-    return value
-
-
-def _read_outside_indexes(module: ModuleContext, name: str) -> bool:
-    for node in ast.walk(module.source.tree):
-        if not (
-            isinstance(node, ast.Name)
-            and node.id == name
-            and isinstance(node.ctx, ast.Load)
-        ):
-            continue
-        parent = module.source.parents.get(node)
-        if isinstance(parent, ast.keyword) and parent.arg == "indexes":
-            continue
-        if (
-            isinstance(parent, ast.Assign)
-            and parent.value is node
-            and all(
-                isinstance(target, ast.Name) and target.id == "indexes"
-                for target in parent.targets
-            )
-        ):
-            continue
-        return True
-    return False
-
-
-def _module_assignment(module: ModuleContext, name: str) -> ast.expr | None:
-    for statement in reversed(module.source.tree.body):
-        if isinstance(statement, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == name
-            for target in statement.targets
-        ):
-            return statement.value
-        if (
-            isinstance(statement, ast.AnnAssign)
-            and isinstance(statement.target, ast.Name)
-            and statement.target.id == name
-        ):
-            return statement.value
-    return None
-
-
-def _name(expression: ast.expr) -> str | None:
-    parts = dotted(expression)
-    return parts[-1] if parts else None
 
 
 def _or_none(annotation: str) -> str:

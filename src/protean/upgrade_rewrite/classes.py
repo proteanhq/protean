@@ -235,14 +235,22 @@ class ProjectClasses:
 
     # --- the identifier --------------------------------------------------
 
-    def identifier(self, ref: ClassRef) -> IdentifierField | None:
+    def identifier(
+        self, ref: ClassRef, below: frozenset[ClassRef] = frozenset()
+    ) -> IdentifierField | None:
         """Return the identifier of ``ref``, from its body or from a project base.
 
         ``None`` means the source does not settle it, as for two declarations, an
         option that is not a constant, a value that the source does not follow to a
         field call, or a base class that comes from none of the project, Protean, the
         builtins and the standard library.
+
+        ``below`` holds the classes that led to ``ref``. A class that extends itself
+        in the source, as ``class Order(Order)`` does over a star import, has a base
+        that the source does not show.
         """
+        if ref in below:
+            return None
         own = self._declared_identifiers(ref)
         if own:
             return own[0] if len(own) == 1 else None
@@ -250,7 +258,7 @@ class ProjectClasses:
         if not settled:
             return None
         for base in bases:
-            found = self.identifier(base)
+            found = self.identifier(base, below | {ref})
             if found is IMPLICIT_ID:
                 continue
             if found is None or self._binds(ref, found.name):

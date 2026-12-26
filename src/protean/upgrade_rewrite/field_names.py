@@ -135,6 +135,15 @@ def field_value(statement: ast.stmt) -> ast.expr | None:
     return None
 
 
+def quoted_expression(text: str) -> ast.expr | None:
+    """Return the expression that a quoted annotation holds, or ``None`` for text that is none."""
+    try:
+        return ast.parse(text, mode="eval").body
+    # A lone surrogate raises ``UnicodeEncodeError``, which is a ``ValueError``.
+    except (SyntaxError, ValueError):
+        return None
+
+
 def bound_arguments(kind: str, call: ast.Call) -> dict[str, ast.expr] | None:
     """Return the arguments of an old field call by name.
 

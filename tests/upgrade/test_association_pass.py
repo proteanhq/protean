@@ -842,6 +842,312 @@ class TestAssociations:
         assert result.exit_code == 0
         assert result.has('items: list["Item"] = field(default_factory=list)')
 
+    @pytest.mark.parametrize(
+        ("link", "reason"),
+        [
+            (
+                'oid = String(max_length=40, referenced_as="ord_ref")',
+                'by hand with `via="ord_ref"`',
+            ),
+            ('oid: str = field(referenced_as="ord_ref")', "stored under `oid`"),
+            ("oid = String(max_length=40, referenced_as=NAME)", "not a string literal"),
+        ],
+    )
+    def test_a_link_field_that_stores_another_name_is_left(
+        self, tmp_path, link, reason
+    ):
+        items = 'items = HasMany("Item", via="oid")'
+
+        result = _shop(tmp_path, "pair.py", items=items, link=link)
+
+        assert result.exit_code == 1
+        assert "changes together with `Item.oid`" in result.left("items = ")
+        assert result.has(link)
+        if link.startswith("oid = "):
+            assert reason in result.left("oid = ")
+        else:
+            assert reason in result.left("items = ")
+
+    def test_a_link_field_that_states_its_own_name_is_deleted(self, tmp_path):
+        result = _shop(
+            tmp_path,
+            "pair.py",
+            items='items = HasMany("Item", via="oid")',
+            link='oid = String(max_length=40, referenced_as="oid")',
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "oid" not in result.after["shop.py"].split("class Item")[1]
+
+    @pytest.mark.parametrize(
+        "many", ['HasMany("Item")', 'HasMany("Item", colour=1)'], ids=["link", "option"]
+    )
+    @pytest.mark.parametrize(
+        "line",
+        [
+            'order_id = Reference(Customer, referenced_as="order_id")',
+            'buyer = Reference(Customer, referenced_as="order_id")',
+            "order_id = List(content_type=String)",
+            "order_id = Dict()",
+            "order_id = HasOne(Customer)",
+        ],
+    )
+    def test_a_second_run_keeps_a_child_field_that_has_the_link_name(
+        self, tmp_path, many, line
+    ):
+        result = _shop(
+            tmp_path, "pair_and_customer.py", items=f"items = {many}", link=line
+        )
+
+        assert result.has(line)
+        assert result.has(f"items = {many}")
+        again = upgrade(tmp_path / "project")
+        assert again.exit_code == 1
+        assert (tmp_path / "project/shop.py").read_text() == result.after["shop.py"]
+
+    def test_a_held_child_field_names_the_parent_field(self, tmp_path):
+        result = _shop(
+            tmp_path,
+            "pair.py",
+            items=ITEMS,
+            link="order_id = List(content_type=String)",
+        )
+
+        reason = result.left("order_id = ")
+        assert "`Order.items` can add the link `order_id` to `Item`" in reason
+
+    @pytest.mark.parametrize(
+        ("annotation", "deleted"),
+        [
+            ("str", True),
+            ("Optional[str]", True),
+            ("Annotated[str, 5]", True),
+            ("'str | None'", True),
+            ("uuid.UUID", True),
+            ("list[str]", False),
+            ("dict", False),
+            ("str | int", False),
+            ("Customer", False),
+            ("ClassVar", False),
+            ('"\\ud800"', False),
+        ],
+    )
+    def test_only_an_annotation_of_one_plain_type_is_a_link(
+        self, tmp_path, annotation, deleted
+    ):
+        link = f"order_id: {annotation}"
+
+        result = _shop(tmp_path, "pair_and_customer.py", items=ITEMS, link=link)
+
+        assert result.has(link) != deleted
+        assert result.has(ITEMS) != deleted
+        assert result.exit_code == (0 if deleted else 1)
+
+    @pytest.mark.parametrize("function", ["Auto", "Identifier"])
+    def test_an_identity_field_with_the_link_name_is_deleted(self, tmp_path, function):
+        result = _shop(
+            tmp_path, "pair.py", items=ITEMS, link=f"order_id = {function}()"
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "order_id" not in result.after["shop.py"]
+
+    @pytest.mark.parametrize(
+        ("code", "name", "left"),
+        [
+            ("", "order_id", True),
+            ("", "order_code", False),
+            ("code = String(identifier=True, max_length=5)", "order_code", True),
+            ("code = String(identifier=True, max_length=5)", "order_id", False),
+            ("code = make(identifier=True)", "order_code", True),
+            ("code = make(identifier=True)", "label", False),
+        ],
+    )
+    def test_a_child_field_with_the_query_name_of_the_link_is_left(
+        self, tmp_path, code, name, left
+    ):
+        items = f'items = HasMany("Item", via="oref")\n{code}'.strip()
+        link = f"oref = String(max_length=5)\n{name} = String(max_length=5)"
+
+        result = _shop(tmp_path, "pair.py", items=items, link=link)
+
+        if left:
+            query = r"a query names the new link `order_\S+`, .*`Item`"
+            reason = result.left("items = ")
+            assert re.search(query, reason)
+            assert f"Rename `Item.{name}`" in reason
+            assert result.has("oref = String(max_length=5)")
+        else:
+            new = 'items: list["Item"] = field(via="oref", default_factory=list)'
+            assert result.has(new)
+            assert not result.has("oref = String(max_length=5)")
+
+    @pytest.mark.parametrize(
+        ("via", "buyer", "reason"),
+        [
+            (
+                "order_id",
+                'Reference(Missing, referenced_as="order_id")',
+                "stores its link under that name",
+            ),
+            (
+                "oref",
+                'Reference(Customer, referenced_as="order_id")',
+                "stores its link under that name",
+            ),
+            ("order_id", "Reference(Customer, referenced_as=NAME)", "does not settle"),
+            ("order_id", "Reference(Customer, **{})", "does not settle"),
+            ("buyer_code", "Reference(Missing)", "does not settle"),
+            ("order_id", "Reference(Missing)", ""),
+        ],
+    )
+    def test_a_reference_that_stays_can_hold_the_link_name(
+        self, tmp_path, via, buyer, reason
+    ):
+        result = _shop(
+            tmp_path,
+            "pair_and_customer.py",
+            items=f'items = HasMany("Item", via="{via}")',
+            link=f"buyer = {buyer}",
+        )
+
+        assert result.has(f"buyer = {buyer}") == (via != "oref")
+        if reason:
+            left = result.left("items = ")
+            assert reason in left
+            assert "`Item.buyer`" in left
+        else:
+            assert result.has('items: list["Item"] = field(default_factory=list)')
+
+    @pytest.mark.parametrize(
+        ("via", "index", "left"),
+        [
+            ("oref", 'Index("oref", "sku")', True),
+            ("oref", 'Index("sku", include=["oref"])', True),
+            ("oref", "Index(NAME)", True),
+            ("oref", 'Index("order_id")', False),
+            ("order_id", 'Index("order_id")', False),
+        ],
+    )
+    @pytest.mark.parametrize("form", ["{} = String(max_length=5)", "{}: str"])
+    def test_an_index_on_a_deleted_link_keeps_both(
+        self, tmp_path, via, index, left, form
+    ):
+        link = form.format(via)
+        items = f'items = HasMany("Item", via="{via}")'
+        text = _case("pair.py", items=items, link=link).replace(
+            "part_of=Order", f"part_of=Order, indexes=[{index}]"
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has(link) == left
+        if left:
+            assert "changes together with `Item.oref`" in result.left("items = ")
+        if left and " = " in link:
+            assert "Name `order_id` in the index" in result.left("oref = ")
+
+    @pytest.mark.parametrize(
+        ("link", "dropped"),
+        [
+            (
+                "order_id = String(max_length=5, unique=True, required=False)",
+                "drops `max_length`, `unique`, and",
+            ),
+            ("order_id: str = field(max_length=5)", "drops `max_length`, and"),
+            ("order_id: str | None = field(default=None)", ""),
+            ("order = Reference(Order, referenced_as='order_id')", ""),
+            ("order = Reference(Order, required=True)", "drops `required`, and"),
+        ],
+    )
+    def test_the_fix_names_the_options_that_a_deleted_line_set(
+        self, tmp_path, link, dropped
+    ):
+        result = _shop(tmp_path, "pair.py", items=ITEMS, link=link)
+
+        fix = result.at(link)["OLD_FIELD_FUNCTION"]
+        assert fix.startswith("Delete this line. ")
+        assert ("The rewrite drops" in fix) == bool(dropped)
+        assert dropped in fix
+
+    def test_the_parent_field_names_each_line_that_stops_it(self, tmp_path):
+        first = "order = Reference(Order, referenced_as=NAME)"
+        second = "order_id: str = field(identifier=True, max_length=5)"
+
+        result = _shop(tmp_path, "pair.py", items=ITEMS, link=f"{first}\n{second}")
+
+        lines = result.before["shop.py"].splitlines()
+        at = [
+            next(n for n, text in enumerate(lines, 1) if text.strip() == line)
+            for line in (first, second)
+        ]
+        reason = result.left("items = ")
+        assert f"shop.py:{at[0]} and `Item.order_id` at " in reason
+        assert f"shop.py:{at[1]}, which the command cannot rewrite" in reason
+        assert "Fix those lines" in reason
+        # The plain annotation gets no finding of its own.
+        assert "`Item.order_id`: `Item.order_id` is the identifier" in reason
+
+    def test_two_parents_that_share_a_via_change_together(self, tmp_path):
+        slots = {
+            "order": 'fees = HasMany("Fee", via="ref")',
+            "cart": 'extras = HasMany("Fee", via="ref", colour=1)',
+        }
+
+        result = _shop(tmp_path, "shared_via.py", **slots)
+
+        assert "takes no `colour`" in result.left("extras = ")
+        assert "changes together with `Cart.extras`" in result.left("fees = ")
+        assert "changes together with `Cart.extras`" in result.left("ref = ")
+
+    def test_a_parent_whose_name_protean_uses_is_left(self, tmp_path):
+        text = _case("pair.py", items=ITEMS, link="").replace("Order", "Copy")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert "adds the parent object `copy`" in result.left("items = ")
+
+    def test_a_plain_link_in_another_module_is_deleted_there(self, tmp_path):
+        modules = _modules(CASES / "folder")
+        modules["shop/order.py"] += "    cart_id: str | None = None\n"
+
+        result = _run(tmp_path, modules, STRING)
+
+        assert result.exit_code == 0, result.output
+        new = 'orders: list["Order"] = field(default_factory=list)'
+        assert result.has(new, "shop/cart.py")
+        assert "cart_id" not in result.after["shop/order.py"]
+        fixes = [entry["remediation"] for entry in result.findings]
+        assert sum(fix.startswith("Delete this line. ") for fix in fixes) == 1
+
+    def test_a_link_two_base_classes_up_is_left(self, tmp_path):
+        result = _shop(tmp_path, "link_two_bases_up.py")
+
+        assert "`First` declares a `Reference` to `Order`" in result.left("items = ")
+        assert "takes this `Reference` from `First`" in result.left("order = ")
+
+    def test_an_annotation_that_does_not_encode_stops_nothing(self, tmp_path):
+        note = 'note: "\\ud800"'
+
+        result = _shop(tmp_path, "pair.py", items=f"{ITEMS}\n{note}", link=note)
+
+        assert result.exit_code == 0, result.output
+        assert result.has('items: list["Item"] = field(default_factory=list)')
+
+    def test_an_aliased_import_is_read(self, tmp_path):
+        result = _shop(
+            tmp_path,
+            "association_import.py",
+            None,
+            imported="from protean.fields import HasMany as Many",
+            fields='items = Many("Item")',
+            order="sku: str",
+        )
+
+        assert result.exit_code == 0, result.output
+        assert result.has('items: list["Item"] = field(default_factory=list)')
+        assert "Many" not in result.after["shop.py"]
+
 
 class TestIdentifiers:
     @pytest.mark.parametrize(
@@ -949,6 +1255,25 @@ class TestIdentifiers:
         result = _shop(tmp_path, "plain_base.py")
 
         assert "does not settle the identifier of `Order`" in result.left("items = ")
+
+    def test_a_class_that_extends_its_own_name_is_left(self, tmp_path):
+        modules = {
+            name: text.replace("Keyed", "Order")
+            for name, text in _modules(CASES / "star_base").items()
+        }
+
+        result = _run(tmp_path, modules)
+
+        assert "does not settle the identifier of `Order`" in result.left("items = ")
+
+    def test_a_subclass_that_declares_the_identifier_again_is_left(self, tmp_path):
+        text = _case("identifier_inherited.py").replace(
+            'notes = HasMany("Note")', 'code = String()\n    notes = HasMany("Note")'
+        )
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert "does not settle the identifier of `Book`" in result.left("notes = ")
 
 
 class TestDeletedLines:
@@ -1466,6 +1791,34 @@ class TestReferences:
         assert result.exit_code == 0, result.output
         assert result.has("buyer_id: str | None = None")
 
+    def test_a_name_that_the_class_body_reads_keeps_the_reference(self, tmp_path):
+        buyer = f"{BUYER}\nalias = buyer"
+
+        result = _shop(tmp_path, "reference.py", identifier=NAMED, buyer=buyer)
+
+        reason = result.left("buyer = ")
+        assert "of the class body reads `buyer`, which the rewrite removes" in reason
+
+    def test_a_message_and_a_projection_take_the_identifier(self, tmp_path):
+        result = _shop(tmp_path, "reference_message.py")
+
+        assert result.exit_code == 0, result.output
+        text = result.after["shop.py"]
+        assert text.count("buyer_id: str | None = None") == 3
+        assert "Reference" not in text
+        _imports(tmp_path, text)
+
+    @pytest.mark.parametrize(
+        ("shop", "other", "held"), [(STRING, INTEGER, "int"), (INTEGER, STRING, "str")]
+    )
+    def test_the_domain_of_the_target_sets_the_type(self, tmp_path, shop, other, held):
+        modules = _modules(CASES / "folder_identity")
+        modules |= {"shop/domain.toml": shop, "other/domain.toml": other}
+
+        result = _run(tmp_path, modules)
+
+        assert result.has(f"buyer_id: {held} | None = None", "shop/order.py")
+
 
 class TestNames:
     def test_a_class_name_that_the_module_binds_twice_is_left(self, tmp_path):
@@ -1492,6 +1845,24 @@ class TestNames:
         else:
             reason = result.left("orders = ", "shop/cart.py")
             assert 'cannot find one class for `"Order"`' in reason
+
+    @pytest.mark.parametrize(
+        ("imported", "package"),
+        [
+            ("from shop.order import *", ""),
+            ("from shop import Order", "from shop.order import *\n"),
+        ],
+    )
+    def test_a_class_behind_a_star_import_is_left(self, tmp_path, imported, package):
+        modules = _modules(CASES / "folder")
+        modules["shop/__init__.py"] += package
+        cart = modules["shop/cart.py"].replace('"Order"', "Order")
+        modules["shop/cart.py"] = f"{imported}\n{cart}"
+
+        result = _run(tmp_path, modules, STRING)
+
+        reason = result.left("orders = ", "shop/cart.py")
+        assert "Import the class by name from the module that declares it" in reason
 
     def test_a_class_of_another_domain_folder_does_not_count(self, tmp_path):
         modules = _modules(CASES / "folder") | _modules(CASES / "folder_other")

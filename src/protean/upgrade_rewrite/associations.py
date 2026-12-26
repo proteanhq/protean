@@ -9,6 +9,7 @@ rewritten together or left together, whichever module the command reads first.
 from __future__ import annotations
 
 import ast
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from keyword import iskeyword
@@ -33,10 +34,12 @@ from protean.upgrade_rewrite.field_names import (
     element_expression,
     field_calls,
     field_value,
+    quoted_expression,
     resolve_new,
 )
 from protean.upgrade_rewrite.field_values import FieldValue
 from protean.upgrade_rewrite.findings import display_path
+from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import class_bindings, dotted
 from protean.upgrade_rewrite.source import SourceFile
@@ -66,6 +69,10 @@ _WRITTEN_NAMES = {
     "typing",
     "uuid",
 }
+
+
+# Annotations that name no type of one plain value.
+_NO_PLAIN_TYPES = {"ClassVar", "Dict", "List", "dict", "list"}
 
 
 @dataclass(eq=False)
@@ -115,17 +122,27 @@ class Group:
     reasons: dict[ast.stmt, str] = field(default_factory=dict)
 
     def reason(self, statement: ast.stmt) -> str | None:
-        """Return why ``statement`` stays: its own reason, else the member that stops the group."""
+        """Return why ``statement`` stays: its own reason, else each member that stops the group."""
         if not self.reasons:
             return None
         if statement in self.reasons:
             return self.reasons[statement]
-        blocker = next(m for m in self._members() if m.statement in self.reasons)
-        module = blocker.child.module
-        if isinstance(blocker, Association):
-            module = blocker.parent.module
-        place = f"{display_path(module.source.path)}:{blocker.statement.lineno}"
-        return f"Left unchanged: this line changes together with `{blocker.label}` at {place}, which the command cannot rewrite. Fix that line, then run the command again."
+        blockers = [m for m in self._members() if m.statement in self.reasons]
+        places = " and ".join(self._place(blocker) for blocker in blockers)
+        # A statement with no old call has no finding of its own.
+        unlisted = "".join(
+            f" `{blocker.label}`: {self.reasons[blocker.statement].removeprefix('Left unchanged: ')}"
+            for blocker in blockers
+            if blocker.call is None
+        )
+        lines = "that line" if len(blockers) == 1 else "those lines"
+        return f"Left unchanged: this line changes together with {places}, which the command cannot rewrite. Fix {lines}, then run the command again.{unlisted}"
+
+    @staticmethod
+    def _place(member: Association | Declaration) -> str:
+        holder = member.parent if isinstance(member, Association) else member.child
+        path = display_path(holder.module.source.path)
+        return f"`{member.label}` at {path}:{member.statement.lineno}"
 
     def _members(self) -> list[Association | Declaration]:
         return [*self.associations, *self.declarations]
@@ -154,6 +171,8 @@ class Links:
         self._groups: dict[ast.stmt, Group] = {}
         self._associations: dict[ast.stmt, Association] = {}
         self._declarations: dict[ast.stmt, Declaration] = {}
+        # Why a field stays whose new form a later run would take for a link.
+        self._held: dict[ast.stmt, str] = {}
         for source in self.classes.sources():
             self._collect(self.classes.module(source))
         for association in self._associations.values():
@@ -175,7 +194,9 @@ class Links:
         return self._associations.get(statement)
 
     def left(self, statement: ast.stmt) -> str | None:
-        """Return why ``statement`` stays with its group, or ``None``."""
+        """Return why ``statement`` stays with a parent's field, or ``None``."""
+        if statement in self._held:
+            return self._held[statement]
         group = self._groups.get(statement)
         return group.reason(statement) if group is not None else None
 
@@ -215,7 +236,7 @@ class Links:
         if found is None and _import_alias(module, str(quoted)):
             return f"Left unchanged: `{text}` is an import alias, and Protean looks a quoted name up among the class names. Write the name of the class statement here, then run the command again."
         if found is None:
-            return f"Left unchanged: the command cannot find one class for `{text}` in the source it reads. Import the class or give it a name of its own, then run the command again."
+            return f"Left unchanged: the command cannot find one class for `{text}` in the source it reads. Import the class by name from the module that declares it, or give it a name of its own, then run the command again."
         wanted = "ValueObject" if kind == "ValueObject" else "Entity"
         if kind == "Reference":
             return found
@@ -280,7 +301,7 @@ class Links:
                 return f"Left unchanged: `{child.name}` is abstract, and each field of `{target.name}` that holds a class extending it adds the parent object. Delete this line, then run the command again."
             if child != holder:
                 return f"Left unchanged: `{child.name}` is a child of `{target.name}` and takes this `Reference` from `{holder.name}`. Declare it on `{child.name}`, then run the command again."
-            return f"Left unchanged: the command finds no field of `{target.name}` that holds `{child.name}`. Declare the child on `{target.name}` with `list[{child.name}]` or `{child.name} | None`, then delete this line."
+            return f"Left unchanged: the command finds no field of `{target.name}` that holds `{child.name}`. When `{target.name}` declares one, change that line so that the command finds `{child.name}`, and run the command again. Otherwise declare the child on `{target.name}` with `list[{child.name}]` or `{child.name} | None`, then delete this line."
         return None
 
     def taken(self, owner: ClassRef, name: str) -> bool:
@@ -437,6 +458,31 @@ class Links:
             reason = self._association_reason(group, association)
             if reason:
                 group.reasons[association.statement] = reason
+        if group.reasons:
+            for association in group.associations:
+                self._hold(association)
+
+    def _hold(self, association: Association) -> None:
+        """Keep each old field of the child whose new form would declare the link's name.
+
+        A later run reads a plain annotation with that name as the link and deletes
+        it, so the field stays in its old form while the parent's field does.
+        """
+        child = association.child
+        for call in self.calls(child.module):
+            if call.cls is not child.cls or call.statement in self._declarations:
+                continue
+            for link in association.links.values():
+                if link is not None and self._becomes(child, call, link):
+                    self._held[call.statement] = (
+                        f"Left unchanged: `{association.label}` can add the link `{link}` to `{child.name}`, and the new form of this line declares a field of that name. Give one of the two another name, then run the command again."
+                    )
+
+    def _becomes(self, child: ClassRef, call: FieldCall, name: str) -> bool:
+        """Return whether the new form of ``call`` declares the plain field ``name``."""
+        if call.kind == "Reference":
+            return self._stores(child, call, name) is True
+        return call.kind not in ASSOCIATIONS and call.target == name
 
     def _association_reason(self, group: Group, association: Association) -> str | None:
         if association.call is not None:
@@ -553,13 +599,16 @@ class Links:
         deleted = {d.statement for d in group.declarations}
         identifier = self.classes.identifier(child)
         for owner, link in association.links.items():
-            names = {underscore(owner.name), link}
+            query = self._query_name(owner)
+            names = _new_names(owner, link, query)
             if identifier is not None and identifier.name in names:
-                return _clash(child, identifier.name)
+                return _clash(child, identifier.name, names)
             if _reserved(underscore(owner.name)):
                 return f"Left unchanged: the new form adds the parent object `{underscore(owner.name)}` to the child, and Protean already gives each entity that name. Rename `{owner.name}`, then write both classes by hand."
             for each in [child, *self.classes.ancestors(child)]:
                 reason = self._name_clash(each, owner, names, deleted)
+                if reason is None and query is None:
+                    reason = _possible_query_clash(each, owner, link, deleted)
                 if reason:
                     return reason
         return None
@@ -568,19 +617,58 @@ class Links:
         self,
         ref: ClassRef,
         owner: ClassRef,
-        names: set[str | None],
+        names: dict[str, str],
         deleted: set[ast.stmt],
     ) -> str | None:
-        """Return why the body of ``ref`` stops a parent's field from adding ``names``."""
+        """Return why the body of ``ref`` stops a parent's field from taking ``names``."""
         if self._stray_reference(ref, owner, deleted):
             return f"Left unchanged: `{ref.name}` declares a `Reference` to `{owner.name}` that the command cannot delete. Delete it by hand, then run the command again."
-        bound = _kept_names(ref, deleted) & names
+        bound = _kept_names(ref, deleted) & names.keys()
         if bound:
-            return _clash(ref, min(name for name in bound if name))
-        for name, target in self._link_fields(ref).items():
-            if name in names:
-                return f"Left unchanged: the new form adds `{name}` to the child, and the `Reference` `{ref.name}.{target}` stores its link under that name. Give one of the two links another name, then run the command again."
+            return _clash(ref, min(bound), names)
+        for call in self.calls(ref.module):
+            if (
+                call.kind != "Reference"
+                or call.owner is not ref.cls
+                or call.statement in deleted
+            ):
+                continue
+            for name, use in sorted(names.items()):
+                stores = self._stores(ref, call, name)
+                if stores is not False:
+                    return _reference_clash(ref, call, use, settled=stores is True)
         return None
+
+    def _stores(self, ref: ClassRef, call: FieldCall, name: str) -> bool | None:
+        """Return whether a ``Reference`` of ``ref`` stores its link under ``name``, or ``None`` when it may."""
+        arguments = bound_arguments(call.kind, call.call)
+        stored = (
+            literal_name(arguments.get("referenced_as"))
+            if arguments is not None
+            else None
+        )
+        field_name = declared_name(call.statement)
+        if stored is None or (not stored and field_name is None):
+            return None
+        if stored:
+            return stored == name
+        expression = element_expression(call.kind, call.call)
+        target = (
+            self.classes.resolve(ref.module, expression, call.statement)
+            if expression is not None
+            else None
+        )
+        identifier = self.classes.identifier(target) if target is not None else None
+        if identifier is None:
+            return None if name.startswith(f"{field_name}_") else False
+        return name == f"{field_name}_{identifier.attribute}"
+
+    def _query_name(self, owner: ClassRef) -> str | None:
+        """Return the name that a query on a child gives its link to ``owner``, whatever ``via`` says."""
+        identifier = self.classes.identifier(owner)
+        if identifier is None:
+            return None
+        return f"{underscore(owner.name)}_{identifier.attribute}"
 
     def _stray_reference(
         self, child: ClassRef, owner: ClassRef, deleted: set[ast.stmt]
@@ -618,7 +706,8 @@ class Links:
                 continue
             call = calls.get(statement)
             if statement in parents or (
-                declared_name(statement) == link and _is_link_field(statement, call)
+                declared_name(statement) == link
+                and self._is_link_field(child.module, statement, call)
             ):
                 name = declared_name(statement) or "?"
                 declaration = Declaration(
@@ -635,7 +724,7 @@ class Links:
             return f"Left unchanged: line {reader.lineno} of the class body reads `{declaration.name}`, which the rewrite deletes. Change that line, then run the command again."
         call = declaration.call
         if call is None:
-            return self._plain_reason(declaration)
+            return self._plain_reason(declaration) or self._index_reason(declaration)
         if call.several or call.target is None:
             return "Left unchanged: this statement holds more than one declaration. Write one field in each statement, then run the command again."
         if conditional_import(declaration.child.module, call.call.func):
@@ -648,7 +737,34 @@ class Links:
             return _identifies(declaration)
         if call.kind == "Reference":
             return self._reference_reason(group, declaration, arguments)
-        return None
+        return _stored_name_reason(
+            declaration, arguments.get("referenced_as")
+        ) or self._index_reason(declaration)
+
+    def _is_link_field(
+        self, module: ModuleContext, statement: ast.stmt, call: FieldCall | None
+    ) -> bool:
+        """Return whether ``statement`` declares a field of one plain value, which can hold a link."""
+        if call is not None:
+            return call.kind in SCALARS | IDENTITY_FIELDS
+        if not isinstance(statement, ast.AnnAssign):
+            return False
+        named = _plain_annotation(statement.annotation)
+        return (
+            named is not None and self.classes.resolve(module, named, statement) is None
+        )
+
+    def _index_reason(self, declaration: Declaration) -> str | None:
+        """Return why an index of the child stops the rewrite from deleting its link field."""
+        name, owner = declaration.name, declaration.owner
+        query = self._query_name(owner)
+        if (
+            name == query
+            or indexed(self.classes, declaration.child, name, keys_only=False) is False
+        ):
+            return None
+        new = query or f"{underscore(owner.name)}_<identifier>"
+        return f"Left unchanged: an index names `{name}` or the pass cannot read `indexes`, and an index names the new link `{new}`. Name `{new}` in the index, then run the command again."
 
     @staticmethod
     def _plain_reason(declaration: Declaration) -> str | None:
@@ -659,7 +775,10 @@ class Links:
             for keyword in value.keywords
         ):
             return _identifies(declaration)
-        return None
+        if not isinstance(value, ast.Call):
+            return None
+        stored = {k.arg: k.value for k in value.keywords}.get("referenced_as")
+        return _stored_name_reason(declaration, stored)
 
     def _reference_reason(
         self, group: Group, declaration: Declaration, arguments: dict[str, ast.expr]
@@ -684,31 +803,45 @@ class Links:
         return None
 
 
-def _is_link_field(statement: ast.stmt, call: FieldCall | None) -> bool:
-    """Return whether ``statement`` declares a plain field, which can hold a link."""
-    if call is not None:
-        return call.kind in SCALARS | IDENTITY_FIELDS
-    if not isinstance(statement, ast.AnnAssign):
-        return False
-    annotation = statement.annotation
+def _plain_annotation(annotation: ast.expr) -> ast.expr | None:
+    """Return the one type that an annotation such as ``str | None`` allows, or ``None`` for another shape."""
+    inner: ast.expr | None
     if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
-        try:
-            annotation = ast.parse(annotation.value, mode="eval").body
-        except SyntaxError:
-            return False
-    if isinstance(annotation, ast.Subscript):
-        annotation = annotation.value
-    return dotted(annotation)[-1:] != ["ClassVar"]
+        inner = quoted_expression(annotation.value)
+    elif isinstance(annotation, ast.BinOp):
+        inner = _besides_none(annotation)
+    elif isinstance(annotation, ast.Subscript):
+        inner = _wrapped_type(annotation)
+    else:
+        parts = dotted(annotation)
+        return annotation if parts and parts[-1] not in _NO_PLAIN_TYPES else None
+    return _plain_annotation(inner) if inner is not None else None
+
+
+def _besides_none(union: ast.BinOp) -> ast.expr | None:
+    """Return ``X`` for ``X | None``."""
+    if not isinstance(union.op, ast.BitOr):
+        return None
+    sides = [s for s in (union.left, union.right) if not is_false(s)]
+    return sides[0] if len(sides) == 1 else None
+
+
+def _wrapped_type(annotation: ast.Subscript) -> ast.expr | None:
+    """Return ``X`` for ``Optional[X]`` and for ``Annotated[X, ...]``."""
+    holder, inner = dotted(annotation.value)[-1:], annotation.slice
+    if holder == ["Annotated"] and isinstance(inner, ast.Tuple) and inner.elts:
+        return inner.elts[0]
+    return inner if holder == ["Optional"] else None
 
 
 def _reader(group: Group, declaration: Declaration) -> ast.Name | None:
     """Return a node of the class body that reads the name of ``declaration`` and stays."""
     deleted = {each.statement for each in group.declarations}
     kept = [s for s in declaration.child.cls.body if s not in deleted]
-    return _read_of(declaration.name, kept)
+    return read_of(declaration.name, kept)
 
 
-def _read_of(name: str, statements: list[ast.stmt]) -> ast.Name | None:
+def read_of(name: str, statements: list[ast.stmt]) -> ast.Name | None:
     """Return a node of ``statements`` that reads ``name`` outside a function body."""
     waiting: list[ast.AST] = [*statements]
     while waiting:
@@ -760,10 +893,10 @@ def _hides(
     """Return whether a field ``name`` in place of ``statement`` can hide a name the class reads."""
     if name in module.scope.imported or name in module.scope.modules:
         return True
-    return _read_of(name, [s for s in cls.body if s is not statement]) is not None
+    return read_of(name, [s for s in cls.body if s is not statement]) is not None
 
 
-def _kept_names(ref: ClassRef, deleted: set[ast.stmt]) -> set[str | None]:
+def _kept_names(ref: ClassRef, deleted: set[ast.stmt]) -> set[str]:
     """Return the names that the body of ``ref`` binds outside the ``deleted`` statements."""
     return {
         name
@@ -777,9 +910,9 @@ def _child_annotation(annotation: ast.expr) -> ast.expr | None:
     """Return the class that an annotation of a child field names, such as ``list[X]`` or ``X | None``."""
     if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
         return _quoted_annotation(annotation.value)
-    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
-        sides = [s for s in (annotation.left, annotation.right) if not is_false(s)]
-        return _quoted_or_named(sides[0]) if len(sides) == 1 else None
+    if isinstance(annotation, ast.BinOp):
+        named = _besides_none(annotation)
+        return _quoted_or_named(named) if named is not None else None
     if isinstance(annotation, ast.Subscript):
         holder = dotted(annotation.value)[-1:]
         holds = holder in (["list"], ["List"], ["Optional"])
@@ -789,9 +922,8 @@ def _child_annotation(annotation: ast.expr) -> ast.expr | None:
 
 def _quoted_annotation(text: str) -> ast.expr | None:
     """Return the class that a quoted annotation names, as a quoted name."""
-    try:
-        parsed = ast.parse(text, mode="eval").body
-    except SyntaxError:
+    parsed = quoted_expression(text)
+    if parsed is None:
         return None
     named = None if isinstance(parsed, ast.Constant) else _child_annotation(parsed)
     parts = dotted(named) if named is not None else []
@@ -806,12 +938,55 @@ def _quoted_or_named(expression: ast.expr) -> ast.expr | None:
     )
 
 
+def _stored_name_reason(
+    declaration: Declaration, referenced_as: ast.expr | None
+) -> str | None:
+    """Return why a link field stores its value under a name that the new link does not take."""
+    stored = literal_name(referenced_as)
+    if stored is None:
+        return _unsettled_option("referenced_as")
+    if stored in {"", declaration.name}:
+        return None
+    parent = declaration.association
+    return f"Left unchanged: `{declaration.label}` stores the link under `{stored}`, and the link that `{parent.label}` adds would be stored under `{declaration.name}`. Write the new form of `{parent.label}` by hand with `via={json.dumps(stored)}`, and delete this line."
+
+
 def _identifies(declaration: Declaration) -> str:
     return f"Left unchanged: `{declaration.label}` is the identifier of `{declaration.child.name}`, and the parent's field would replace it. Give `{declaration.child.name}` another identifier, or write both classes by hand."
 
 
-def _clash(owner: ClassRef, name: str) -> str:
-    return f"Left unchanged: the new form adds `{name}` to the child, and `{owner.name}` already has that name. Rename `{owner.name}.{name}`, then run the command again."
+def _new_names(owner: ClassRef, link: str | None, query: str | None) -> dict[str, str]:
+    """Return each name that a field of ``owner`` takes on its child, with what takes it."""
+    parent = underscore(owner.name)
+    names = {} if query is None else {query: f"a query names the new link `{query}`"}
+    added = [parent] if link is None else [parent, link]
+    return names | {name: f"the new form adds `{name}` to the child" for name in added}
+
+
+def _clash(owner: ClassRef, name: str, names: dict[str, str]) -> str:
+    return f"Left unchanged: {names[name]}, and `{owner.name}` already has that name. Rename `{owner.name}.{name}`, then run the command again."
+
+
+def _reference_clash(ref: ClassRef, call: FieldCall, use: str, *, settled: bool) -> str:
+    label = f"{ref.name}.{declared_name(call.statement) or '?'}"
+    if settled:
+        return f"Left unchanged: {use}, and the `Reference` `{label}` stores its link under that name. Give one of the two links another name, then run the command again."
+    return f"Left unchanged: {use}, and the source does not settle whether the `Reference` `{label}` stores its link under that name. Give that `Reference` a string literal in `referenced_as`, then run the command again."
+
+
+def _possible_query_clash(
+    ref: ClassRef, owner: ClassRef, link: str | None, deleted: set[ast.stmt]
+) -> str | None:
+    """Return why a name of ``ref`` can be the query name of a link whose identifier is unsettled."""
+    prefix = f"{underscore(owner.name)}_"
+    found = [
+        name
+        for name in _kept_names(ref, deleted)
+        if name != link and name.startswith(prefix)
+    ]
+    if not found:
+        return None
+    return f"Left unchanged: a query names the new link `{prefix}<identifier>`, the source does not settle the identifier of `{owner.name}`, and `{ref.name}` already has `{min(found)}`. Rename `{ref.name}.{min(found)}`, then run the command again."
 
 
 def _unsettled_identifier(owner: ClassRef) -> str:

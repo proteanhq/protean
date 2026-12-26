@@ -17,6 +17,7 @@ from protean.upgrade_rewrite.field_names import (
     FIELD_MODULES,
     NEW_FUNCTIONS,
     NEW_MODULES,
+    quoted_expression,
     resolve_field,
     resolve_new,
 )
@@ -129,10 +130,10 @@ class FieldReader:
         self, module: ModuleContext, annotation: ast.expr, at: ast.stmt
     ) -> Reading:
         if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
-            try:
-                annotation = ast.parse(annotation.value, mode="eval").body
-            except SyntaxError:
+            parsed = quoted_expression(annotation.value)
+            if parsed is None:
                 return Other.NO_FIELD
+            annotation = parsed
         if isinstance(annotation, ast.Call):
             return self._call(module, annotation, at, frozenset())
         if not isinstance(annotation, (ast.Name, ast.Attribute)):
