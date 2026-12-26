@@ -285,8 +285,9 @@ included. It reports an alias when both of these hold:
 - The alias holds a simple type such as `str`, `int` or `Decimal`, or a `list`,
   `set` or `dict` of simple types or `Any`.
 
-The alias can stand alone, with `| None`, as the item of a collection or as the
-value of a `dict`. The check ignores the key of a `dict`. It follows imports, so
+The check finds the alias anywhere in the field's type except the key of a
+`dict`. Examples are `CustomerId | None`, `list[CustomerId]`,
+`dict[str, CustomerId]` and the union `Payload | Items`. It follows imports, so
 an alias that `__init__.py` re-exports is reported in the module that assigns it.
 A field that uses several plain aliases gets one finding that names each alias.
 
@@ -300,8 +301,15 @@ a custom class. It also reports nothing for these forms:
 
 A `type` statement is legal in fewer positions than a plain alias.
 [Shared field types](./fields/defining-fields.md#shared-field-types) lists them.
-For `list[CustomerId | None]`, put the whole type in the statement, as in
-`type CustomerIds = list[str | None]`. A field declared with a field function,
+In any other position, Protean raises `IncorrectUsageError` for the `type`
+statement that the finding names. Put the field's whole type in one statement
+there, and annotate the field with its name:
+
+- For `list[CustomerId | None]`, write `type CustomerIds = list[str | None]`.
+- For `Payload | Items`, where the aliases hold `dict[str, Any]` and `list[Any]`,
+  write `type Document = dict[str, Any] | list[Any]`.
+
+A field declared with a field function,
 such as `customer_id: CustomerId = String()`, gets the finding too. After the
 fix, the IR still records no name for that field. To record the name, declare the
 field with `field()` or with the annotation alone.

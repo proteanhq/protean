@@ -545,42 +545,9 @@ class TestFieldsThatAreNotReported:
 class TestTheCheckCommand:
     def test_enum_and_value_object_aliases_pass_the_command(self, tmp_path):
         """The command loads the domain by path and reports only the alias of ``str``."""
-        source = tmp_path / "shop" / "alias_command_shop.py"
-        source.parent.mkdir()
-        source.write_text(
-            dedent("""
-                from enum import Enum, StrEnum
+        shop = Path(_pkg.__file__).parent.parent / "plain_alias_shop" / "shop.py"
 
-                from protean import Domain
-
-                domain = Domain(name="AliasCommandShop")
-
-                class Status(Enum):
-                    OPEN = "open"
-
-                class Channel(StrEnum):
-                    WEB = "web"
-
-                @domain.value_object
-                class Address:
-                    city: str
-
-                StatusAlias = Status
-                ChannelAlias = Channel
-                AddressAlias = Address
-                CustomerId = str
-
-                @domain.aggregate
-                class Order:
-                    status: StatusAlias
-                    channel: ChannelAlias
-                    address: AddressAlias
-                    customer_id: CustomerId
-            """),
-            encoding="utf-8",
-        )
-
-        run = run_check(source, tmp_path)
+        run = run_check(shop, tmp_path)
 
         assert run.returncode == 1, run.stderr
         assert _fields(json.loads(run.stdout)) == [("Order", "customer_id")]
