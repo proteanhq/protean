@@ -164,11 +164,16 @@ so the error holds that one field. An update through the repository's DAO
 assigns each value in turn and reports every failing field, with its codes.
 
 `from_dict` builds each nested dict before the aggregate's own validators run.
-When a field of the nested object fails, the key joins the outer field's name
-and the inner field's name with a dot. A failing `city` in the dict for a
-`ValueObject` field named `address` gives `{'address.city': [...]}`. A dict for
-a `HasOne` association follows the same rule. The error keeps the codes that the
-nested object raised.
+When a field of the nested object fails, the form of the outer field sets the
+key. For an outer field named `address` and a failing `city`:
+
+| Outer field | Error key |
+|---|---|
+| `ValueObject(Address)`, a `HasOne` association or a field annotated with a child entity | `address.city` |
+| A field annotated with a value object, such as `address: Address` | `city` |
+| A list, a set or a dict of value objects, or a `HasMany` association | `city` |
+
+The error keeps the codes that the nested object raised.
 
 For more details on the `validators` field option and the `error_messages`
 option for customizing error text, see the
