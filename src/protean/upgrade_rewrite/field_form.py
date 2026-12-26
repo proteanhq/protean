@@ -501,8 +501,7 @@ class _Statement:
         missing = [
             name
             for name, value in counts.items()
-            if value is None
-            or (isinstance(value, ast.Constant) and value.value is None)
+            if value is None or self.defaults.is_none(value)
         ]
         if len(missing) != 1:
             return None

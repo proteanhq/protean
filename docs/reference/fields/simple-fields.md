@@ -124,12 +124,17 @@ Protean checks the combined declaration, so a
 [shared type](./defining-fields.md#shared-field-types) can set `precision` and
 the field can add `scale`.
 
-On SQL providers the field maps to `NUMERIC(precision, scale)`. When a stored field
-sets neither, the result depends on the database:
+A union of several types, such as `Custom(Decimal | int)`, takes neither number,
+and neither does a collection. To limit each item of a collection, use a shared
+type that declares both as the item type.
 
-- **PostgreSQL**: The column is `NUMERIC`, which keeps every digit.
-- **SQLite**: The column is `NUMERIC`, and a value can change when it is read back.
-  A saved `12345678.1` loads as `12345678.0999999996`.
+On SQL providers the field maps to `NUMERIC(precision, scale)`. SQLite can change a
+value when it is read back, with or without the two numbers. With `precision=19`
+and `scale=4`, a saved `12345678901234.1234` loads as `12345678901234.1230`.
+
+When a stored field sets neither, the result depends on the database:
+
+- **PostgreSQL and SQLite**: The column is `NUMERIC`. PostgreSQL keeps every digit.
 - **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` when it
   builds the table's model, because the database would round each value to a
   whole number. A

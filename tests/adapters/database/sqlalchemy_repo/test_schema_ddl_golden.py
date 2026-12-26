@@ -217,7 +217,7 @@ class IndexedJobModel(
 
 
 SIZED_KEYS_INDEXES = [
-    Index("flag", "count", "ratio", "day", "at", "amount", "code"),
+    Index("flag", "count", "ratio", "day", "at", "amount", "loose_amount", "code"),
     Index("id", "code"),
     Index("address__city"),
 ]
@@ -232,6 +232,7 @@ class SizedKeys(Aggregate, indexes=SIZED_KEYS_INDEXES):
     day: Date()
     at: DateTime()
     amount: ProteanDecimal(precision=12, scale=3)
+    loose_amount: ProteanDecimal(precision=19, scale=4)
     code: String(max_length=100)
     address = ValueObjectField(Address)
 

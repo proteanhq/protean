@@ -424,9 +424,9 @@ adjustments:
   target must be a class at projection time. A target still named by a
   string raises `IncorrectUsageError` (see [Common errors](#common-errors)).
 - **Private fields (prefixed with `_`) are skipped.**
-- **Length and range limits are not copied**: each field keeps its type,
-  `choices`, required flag, and default, but limits such as `max_length`
-  and `min_value` are left behind.
+- **Length, range and digit limits are not copied**: each field keeps its type,
+  `choices`, required flag, and default, but limits such as `max_length`,
+  `min_value`, `precision` and `scale` are left behind.
 
 You can customize the generated class name and exclude specific fields:
 

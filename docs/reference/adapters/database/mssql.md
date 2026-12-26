@@ -148,8 +148,12 @@ A `Decimal` field maps to `NUMERIC(precision, scale)`. SQL Server reads a
 `NUMERIC` column with no precision as `NUMERIC(18, 0)` and rounds each value to a
 whole number. So Protean raises `IncorrectUsageError` when it builds the model of
 an element with a [`Decimal`](../../fields/simple-fields.md#decimal) field that
-sets neither `precision` nor `scale`. The check covers an embedded value object's
-field and a link to a `Decimal` identifier.
+sets neither `precision` nor `scale`. The check covers a link to a `Decimal`
+identifier and each value object field that has a column of its own. A value object
+inside another value object is stored whole in one column, and the check skips it.
+
+Protean also refuses a union of several types that holds `Decimal` and would get an
+`INTEGER` column, such as `Custom(int | Decimal)`.
 
 A list, set or dict of `Decimal` values is stored as `NVARCHAR(max)` and needs
 neither. A [custom database model](../../../guides/change-state/database-models.md)

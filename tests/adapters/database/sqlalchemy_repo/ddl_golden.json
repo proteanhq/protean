@@ -190,16 +190,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (_nl_address_city, address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -450,16 +450,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (_nl_address_city, address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -663,16 +663,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON dbo.sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON dbo.sized_keys (_nl_address_city, address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON dbo.sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON dbo.sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON dbo.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON dbo.sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
         "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON dbo.sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tcode VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC(19, 4) NULL, \n\tcode VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -928,16 +928,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON dbo.sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON dbo.sized_keys (_nl_address_city, address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON dbo.sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON dbo.sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON dbo.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON dbo.sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
         "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON dbo.sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC(19, 4) NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -1140,16 +1140,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys ((CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -1402,16 +1402,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys ((CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -1616,14 +1616,14 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON public.sized_keys (address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON public.sized_keys (id, code)"
       ],
-      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -1882,14 +1882,14 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON public.sized_keys (address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON public.sized_keys (id, code)"
       ],
-      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -2098,16 +2098,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END, address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON sized_keys (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END, flag, CASE WHEN (count IS NULL) THEN 1 ELSE 0 END, count, CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END, ratio, CASE WHEN (day IS NULL) THEN 1 ELSE 0 END, day, CASE WHEN (at IS NULL) THEN 1 ELSE 0 END, at, CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END, flag, CASE WHEN (count IS NULL) THEN 1 ELSE 0 END, count, CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END, ratio, CASE WHEN (day IS NULL) THEN 1 ELSE 0 END, day, CASE WHEN (at IS NULL) THEN 1 ELSE 0 END, at, CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount, CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END, loose_amount, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
@@ -2377,16 +2377,16 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END, address_city)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code_nl ON sized_keys (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END, flag, CASE WHEN (count IS NULL) THEN 1 ELSE 0 END, count, CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END, ratio, CASE WHEN (day IS NULL) THEN 1 ELSE 0 END, day, CASE WHEN (at IS NULL) THEN 1 ELSE 0 END, at, CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END, flag, CASE WHEN (count IS NULL) THEN 1 ELSE 0 END, count, CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END, ratio, CASE WHEN (day IS NULL) THEN 1 ELSE 0 END, day, CASE WHEN (at IS NULL) THEN 1 ELSE 0 END, at, CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount, CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END, loose_amount, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
-      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_code ON sized_keys (flag, count, ratio, day, at, amount, code)",
+      "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]

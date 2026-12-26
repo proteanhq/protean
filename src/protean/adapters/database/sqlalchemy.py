@@ -103,7 +103,7 @@ from protean.fields.resolved import (
     json_form,
     literal_value_type,
 )
-from protean.fields.spec import _UNSET, FieldSpec
+from protean.fields.spec import _UNSET, FieldSpec, holds_decimal
 from protean.infra.dao_write import _unique_key_criteria
 from protean.infra.database import owns
 from protean.infra.name_translation import QueryName, QueryNames, query_names
@@ -2805,9 +2805,9 @@ def _refuse_mssql_unbounded_key(
         )
 
 
-def _unsized_decimal_fix(type_field: ResolvedField, declaring_cls: type) -> str:
+def _unsized_decimal_fix(type_field: ResolvedField, owner_cls: type) -> str:
     """Return the sentence that tells the author how to size a ``Decimal`` column."""
-    name, owner = type_field.field_name, declaring_cls.__name__
+    name, owner = type_field.field_name, owner_cls.__name__
     if _is_multi_type_union(type_field._python_type):
         return (
             f"The field '{name}' of '{owner}' holds several types, so it takes "
@@ -2818,7 +2818,7 @@ def _unsized_decimal_fix(type_field: ResolvedField, declaring_cls: type) -> str:
             f"The field '{name}' of '{owner}' has a serializer, so it takes "
             f"neither number. Declare the column's type in a custom database model."
         )
-    if vars(declaring_cls).get(FRAMEWORK_BUILT):
+    if vars(owner_cls).get(FRAMEWORK_BUILT):
         return (
             f"value_object_from_entity() built '{owner}' and copies neither number. "
             f"Write that value object by hand, and declare both on its field "
@@ -2829,40 +2829,66 @@ def _unsized_decimal_fix(type_field: ResolvedField, declaring_cls: type) -> str:
     )
 
 
+def _loses_decimal_digits(
+    field_obj: typing.Any, resolved_type: type[typing.Any] | None
+) -> bool:
+    """Return whether a field's column would drop the digits after a decimal point.
+
+    A union takes its column from its first type, so ``str | Decimal`` gets a
+    text column, which keeps every digit.
+    """
+    type_field = _column_type_field(field_obj)
+    if resolved_type is decimal.Decimal:
+        return type_field.precision is None or type_field.scale is None
+    if not isinstance(type_field, ResolvedField):
+        return False
+    column_type = _field_mapping_for(field_obj)
+    return (
+        isinstance(column_type, type)
+        and issubclass(column_type, sa_types.Integer)
+        and holds_decimal(type_field._stored_type, in_items=False)
+    )
+
+
 def _refuse_unsized_decimal(
     field_obj: typing.Any,
     resolved_type: type[typing.Any] | None,
     *,
     attribute_name: str,
     entity_cls: type,
-    declaring_cls: type,
+    owner_cls: type,
     dialect_name: str,
 ) -> None:
-    """Refuse a ``Decimal`` column with no ``precision`` and ``scale`` where the database keeps only whole numbers.
+    """Refuse a field that holds ``Decimal`` where the database keeps only whole numbers.
 
     Raises:
         IncorrectUsageError: The database is MySQL, MariaDB or SQL Server, and
-            the field that gives the column its type lacks either number.
+            the field that gives the column its type lacks ``precision`` or
+            ``scale``, or is a union of several types with an integer column.
     """
     database = _DECIMAL_ROUNDING_DATABASES.get(dialect_name)
-    if database is None or resolved_type is not decimal.Decimal:
+    if database is None or not _loses_decimal_digits(field_obj, resolved_type):
         return
     type_field = _column_type_field(field_obj)
-    if type_field.precision is not None and type_field.scale is not None:
-        return
     if type_field is not field_obj:
         # A link column takes its type from the identifier of its target.
-        declaring_cls = field_obj.reference.to_cls
+        owner_cls = field_obj.reference.to_cls
     source = (
         ""
-        if declaring_cls is entity_cls and type_field.field_name == attribute_name
+        if owner_cls is entity_cls and type_field.field_name == attribute_name
         else f", which takes its type from the field '{type_field.field_name}' "
-        f"of '{declaring_cls.__name__}',"
+        f"of '{owner_cls.__name__}',"
+    )
+    problem = (
+        f"is a Decimal with no precision and scale. {database} would round its "
+        f"value to a whole number."
+        if resolved_type is decimal.Decimal
+        else f"can hold a Decimal, and {database} would store it in an integer "
+        f"column, which keeps no digits after the decimal point."
     )
     raise IncorrectUsageError(
-        f"Field '{attribute_name}' on '{entity_cls.__name__}'{source} is a Decimal "
-        f"with no precision and scale. {database} would round its value to a whole "
-        f"number. {_unsized_decimal_fix(type_field, declaring_cls)}"
+        f"Field '{attribute_name}' on '{entity_cls.__name__}'{source} {problem} "
+        f"{_unsized_decimal_fix(type_field, owner_cls)}"
     )
 
 
@@ -2872,18 +2898,17 @@ def _derived_column_type(
     attribute_name: str,
     entity_cls: typing.Any,
     dialect_name: str,
-    declaring_cls: type,
+    owner_cls: type,
 ) -> typing.Any:
     """Return the column type ``dialect_name`` stores ``field_obj`` in.
 
     ``col_args`` holds the ``primary_key``, ``nullable`` and ``unique`` of the
-    column. ``declaring_cls`` is the class that declares ``field_obj``, which an
-    error names.
+    column. ``owner_cls`` is the class whose field ``field_obj`` is, declared or
+    inherited, which an error names.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
-            column, or would round a ``Decimal`` with no ``precision`` and
-            ``scale``.
+            column, or would round a ``Decimal`` the field holds.
     """
     resolved_type = _column_resolved_type(field_obj)
     _refuse_unsized_decimal(
@@ -2891,7 +2916,7 @@ def _derived_column_type(
         resolved_type,
         attribute_name=attribute_name,
         entity_cls=entity_cls,
-        declaring_cls=declaring_cls,
+        owner_cls=owner_cls,
         dialect_name=dialect_name,
     )
 
@@ -2967,7 +2992,7 @@ def _build_column(
     dialect_name: str,
     required: bool,
     declared: Column[typing.Any] | None = None,
-    declaring_cls: type | None = None,
+    owner_cls: type | None = None,
 ) -> Column[typing.Any]:
     """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
 
@@ -2975,13 +3000,13 @@ def _build_column(
     ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
     The column is NOT NULL when ``required`` is true or the field is the
     identifier. The type, ``nullable`` and ``unique`` that ``declared`` states
-    replace the ones the field would give. ``declaring_cls`` is the value object
+    replace the ones the field would give. ``owner_cls`` is the value object
     class of a value object column, and ``None`` for a field of ``entity_cls``.
 
     Raises:
         IncorrectUsageError: ``declared`` states no type, and the dialect
             cannot store the field as a key column, or would round a
-            ``Decimal`` with no ``precision`` and ``scale``.
+            ``Decimal`` the field holds.
     """
     col_args: dict[str, typing.Any] = {
         "primary_key": field_obj.identifier,
@@ -3009,7 +3034,7 @@ def _build_column(
         attribute_name,
         entity_cls,
         dialect_name,
-        declaring_cls or entity_cls,
+        owner_cls or entity_cls,
     )
     return Column(column_type, **col_args)
 
@@ -3034,10 +3059,10 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
             continue
 
         required = field_obj.required
-        declaring_cls = None
+        owner_cls = None
         if isinstance(field_obj, _ShadowField):
             required = field_obj.stored_required
-            declaring_cls = embedded_value_object_cls(field_obj.owner)
+            owner_cls = embedded_value_object_cls(field_obj.owner)
             field_obj = field_obj.field_obj
         if declared is not None:
             declared = _declared_column(declared)
@@ -3048,7 +3073,7 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
             dialect_name,
             required,
             declared,
-            declaring_cls,
+            owner_cls,
         )
         if declared is None:
             setattr(model_cls, attribute_name, column)

@@ -91,6 +91,14 @@ class Invoice(Aggregate):
     total = ValueObjectField(Money)
 
 
+class AnnotatedInvoice(Aggregate):
+    total: Money
+
+
+class RenamedPrice(Aggregate):
+    price = Decimal(referenced_as="unit_price")
+
+
 class Shipment(Aggregate):
     # The copy keeps no ``precision`` and ``scale`` of its source.
     item = ValueObjectField(value_object_from_entity(WholeAmount, exclude={"id"}))
@@ -114,6 +122,22 @@ class SizedPair(Aggregate):
 
 class SeveralTypes(Aggregate):
     price = Custom(decimal.Decimal | int)
+
+
+class IntegerFirst(Aggregate):
+    price = Custom(int | decimal.Decimal)
+
+
+class TextFirst(Aggregate):
+    price = Custom(str | decimal.Decimal)
+
+
+class IntegerOrText(Aggregate):
+    price = Custom(int | str)
+
+
+class IntegerFirstModel(DatabaseModel, part_of=IntegerFirst):
+    price = Column(Numeric(12, 3))
 
 
 class Weight:
@@ -199,7 +223,9 @@ class TestRefusal:
             (ProductWithChoices, (), "price"),
             (OrderLine, (Order,), "price"),
             (PriceList, (), "price"),
+            (RenamedPrice, (), "unit_price"),
             (Invoice, (), "total_amount"),
+            (AnnotatedInvoice, (), "total_amount"),
             (Shipment, (), "item_amount"),
             (Rate, (), "value"),
         ],
@@ -209,7 +235,9 @@ class TestRefusal:
             "choices",
             "entity",
             "projection",
+            "referenced-as",
             "value-object",
+            "annotated-value-object",
             "value-object-from-entity",
             "identifier",
         ],
@@ -243,11 +271,19 @@ class TestRefusal:
     @pytest.mark.parametrize(
         ("element", "others", "source"),
         [
+            (RenamedPrice, (), "'price' of 'RenamedPrice'"),
             (Invoice, (), "'amount' of 'Money'"),
+            (AnnotatedInvoice, (), "'amount' of 'Money'"),
             (Quote, (Rate,), "'value' of 'Rate'"),
             (RenamedLinkQuote, (Rate,), "'value' of 'Rate'"),
         ],
-        ids=["value-object", "link", "link-with-the-name-of-its-target"],
+        ids=[
+            "referenced-as",
+            "value-object",
+            "annotated-value-object",
+            "link",
+            "link-with-the-name-of-its-target",
+        ],
     )
     def test_the_message_names_the_field_that_gives_the_type(
         self, dialect, element, others, source
@@ -267,14 +303,37 @@ class TestRefusal:
         message = str(exc.value)
         assert (
             "value_object_from_entity() built 'WholeAmountValueObject' and copies "
-            "neither number. Write that value object by hand" in message
+            "neither number. Write that value object by hand, and declare both on "
+            "its field 'amount' (e.g. precision=19, scale=4)." in message
         )
 
     @on(ROUNDING)
     @pytest.mark.parametrize(
         ("element", "reason"),
-        [(SeveralTypes, "holds several types"), (Parcel, "has a serializer")],
-        ids=["several-types", "serializer"],
+        [
+            (
+                SeveralTypes,
+                (
+                    "The field 'price' of 'SeveralTypes' holds several types, so it "
+                    "takes neither number."
+                ),
+            ),
+            (
+                IntegerFirst,
+                (
+                    "The field 'price' of 'IntegerFirst' holds several types, so it "
+                    "takes neither number."
+                ),
+            ),
+            (
+                Parcel,
+                (
+                    "The field 'weight' of 'Parcel' has a serializer, so it takes "
+                    "neither number."
+                ),
+            ),
+        ],
+        ids=["decimal-first", "integer-first", "serializer"],
     )
     def test_a_field_that_takes_neither_number_needs_a_custom_model(
         self, dialect, element, reason
@@ -286,6 +345,21 @@ class TestRefusal:
         assert reason in message
         assert "Declare the column's type in a custom database model." in message
         assert "Declare both" not in message
+
+    @pytest.mark.parametrize(
+        ("dialect", "database"),
+        [("mysql", "MySQL"), ("mariadb", "MariaDB"), ("mssql", "SQL Server")],
+        ids=["on-mysql", "on-mariadb", "on-mssql"],
+    )
+    def test_the_message_names_an_integer_column(self, dialect, database):
+        with pytest.raises(IncorrectUsageError) as exc:
+            column_types(dialect, IntegerFirst)
+
+        assert str(exc.value).startswith(
+            f"Field 'price' on 'IntegerFirst' can hold a Decimal, and {database} "
+            "would store it in an integer column, which keeps no digits after the "
+            "decimal point. The field 'price' of 'IntegerFirst' holds several types"
+        )
 
     @on(ROUNDING)
     def test_a_model_that_only_renames_the_column_raises(self, dialect):
@@ -324,6 +398,22 @@ class TestAcceptedDeclarations:
         types = column_types(dialect, Product, model=TypedProductModel)
 
         assert types["price"] == "NUMERIC(30, 10)"
+
+    @on(ROUNDING)
+    def test_a_union_stored_as_text_builds(self, dialect):
+        text = "VARCHAR(max)" if dialect == "mssql" else "TEXT"
+
+        assert column_types(dialect, TextFirst)["price"] == text
+
+    @on(ROUNDING)
+    def test_a_union_with_no_decimal_builds(self, dialect):
+        assert column_types(dialect, IntegerOrText)["price"] == "INTEGER"
+
+    @on(ROUNDING)
+    def test_a_model_that_types_an_integer_first_union_builds(self, dialect):
+        types = column_types(dialect, IntegerFirst, model=IntegerFirstModel)
+
+        assert types["price"] == "NUMERIC(12, 3)"
 
     @on(ROUNDING)
     def test_a_model_that_types_a_serialized_decimal_builds(self, dialect):

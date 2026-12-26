@@ -1,7 +1,7 @@
 """``precision`` and ``scale`` of a ``Decimal`` are declared together or not at all."""
 
 import decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, NewType
 
 import pytest
 
@@ -17,6 +17,10 @@ type Precise = Annotated[decimal.Decimal, field(precision=19)]
 type Scaled = Annotated[decimal.Decimal, field(scale=4)]
 type PreciseAndScaled = Annotated[Precise, field(scale=4)]
 type Unsized = Annotated[decimal.Decimal, field(min_value=0)]
+type Amount = decimal.Decimal
+type Tree = dict[str, Tree]
+
+Price = NewType("Price", decimal.Decimal)
 
 ELEMENTS = [Aggregate, Entity, ValueObject, Projection, Command, Event]
 ONE_ARGUMENT = pytest.mark.parametrize(
@@ -80,8 +84,14 @@ class TestOneArgument:
     @pytest.mark.parametrize("builder", [FieldSpec, Custom])
     @pytest.mark.parametrize(
         "python_type",
-        [decimal.Decimal, decimal.Decimal | None, decimal.Decimal | int],
-        ids=["decimal", "or-none", "or-int"],
+        [
+            decimal.Decimal,
+            decimal.Decimal | None,
+            Price,
+            Annotated[decimal.Decimal, "exact"],
+            Amount,
+        ],
+        ids=["decimal", "or-none", "new-type", "annotated", "alias"],
     )
     @ONE_ARGUMENT
     def test_a_builder_that_takes_the_type_raises(
@@ -141,6 +151,79 @@ class TestOneArgument:
         assert "`precision` fits only" in str(exc.value)
 
 
+class TestTypesThatTakeNeither:
+    """A union of several types, or a collection, that holds ``Decimal``."""
+
+    @pytest.mark.parametrize("builder", [FieldSpec, Custom])
+    @pytest.mark.parametrize(
+        ("python_type", "shown"),
+        [
+            (decimal.Decimal | int, "decimal.Decimal | int"),
+            (int | decimal.Decimal | None, "int | decimal.Decimal | None"),
+            (str | Annotated[decimal.Decimal, "exact"], "str | Annotated["),
+        ],
+        ids=["decimal-first", "decimal-last", "annotated-arm"],
+    )
+    @pytest.mark.parametrize(
+        ("declared", "named"),
+        [
+            ({"precision": 5}, "precision"),
+            ({"scale": 2}, "scale"),
+            ({"precision": 5, "scale": 2}, "precision"),
+        ],
+        ids=["precision-only", "scale-only", "both"],
+    )
+    def test_a_union_of_several_types_raises(
+        self, builder, python_type, shown, declared, named
+    ):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(Aggregate, price=builder(python_type, **declared))
+
+        message = str(exc.value)
+        assert message.startswith(
+            f"Field `price` of `Product` declares `{named}`, and its type is `{shown}"
+        )
+        assert message.endswith(
+            "`precision` and `scale` fit only `Decimal`, alone or with `| None`. "
+            "A field that holds several types takes neither."
+        )
+
+    @pytest.mark.parametrize(
+        "build",
+        [
+            lambda **digits: List(content_type=decimal.Decimal, **digits),
+            lambda **digits: List(content_type=Decimal(), **digits),
+            lambda **digits: List(content_type=List(content_type=Decimal()), **digits),
+            lambda **digits: FieldSpec(list[decimal.Decimal], **digits),
+            lambda **digits: FieldSpec(dict[str, Price] | None, **digits),
+        ],
+        ids=[
+            "list-of-type",
+            "list-of-field",
+            "nested-list",
+            "spec",
+            "dict-of-new-type",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "declared",
+        [{"precision": 5}, {"scale": 2}, {"precision": 5, "scale": 2}],
+        ids=["precision-only", "scale-only", "both"],
+    )
+    def test_a_collection_raises(self, build, declared):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(Aggregate, prices=build(**declared))
+
+        message = str(exc.value)
+        assert f"Field `prices` of `Product` declares `{next(iter(declared))}`" in (
+            message
+        )
+        assert message.endswith(
+            "To limit each item, use a shared type such as `type Price = "
+            "Annotated[Decimal, field(precision=19, scale=4)]` as the item type."
+        )
+
+
 class TestAcceptedDeclarations:
     def test_the_field_adds_the_argument_its_shared_type_leaves_out(self):
         product = _declare(Aggregate, {"price": Precise}, price=field(scale=4))
@@ -188,6 +271,35 @@ class TestAcceptedDeclarations:
         with pytest.raises(ValidationError) as exc:
             product(price=decimal.Decimal("1.234"))
         assert list(exc.value.messages) == ["price"]
+
+    @pytest.mark.parametrize(
+        "python_type",
+        [Price, Annotated[decimal.Decimal, "exact"], Amount],
+        ids=["new-type", "annotated", "alias"],
+    )
+    def test_a_named_or_annotated_decimal_keeps_both_numbers(self, python_type):
+        product = _declare(Aggregate, price=Custom(python_type, precision=5, scale=2))
+
+        price = declared_fields(product)["price"]
+        assert (price.precision, price.scale) == (5, 2)
+        with pytest.raises(ValidationError) as exc:
+            product(price=decimal.Decimal("1.234"))
+        assert list(exc.value.messages) == ["price"]
+
+    @pytest.mark.parametrize(
+        "python_type", [int, list[int], Tree], ids=["int", "list", "recursive"]
+    )
+    def test_a_type_with_no_decimal_in_it_builds(self, python_type):
+        product = _declare(Aggregate, price=Custom(python_type, precision=5))
+
+        assert "price" in declared_fields(product)
+
+    def test_a_shared_item_type_limits_each_item(self):
+        product = _declare(Aggregate, {"prices": list[PreciseAndScaled]})
+
+        with pytest.raises(ValidationError) as exc:
+            product(prices=["1.23456"])
+        assert list(exc.value.messages) == ["prices"]
 
     @pytest.mark.parametrize("base", ELEMENTS)
     def test_neither_argument_builds_on_every_element(self, base):

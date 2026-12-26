@@ -1248,8 +1248,8 @@ def test_calls_the_pass_cannot_bind_are_left(tmp_path, line, reason):
 
 @pytest.mark.parametrize(
     ("line", "missing"),
-    [(6, "scale"), (7, "precision"), (8, "scale"), (9, "scale")],
-    ids=["precision-only", "scale-only", "positional", "scale-none"],
+    [(8, "scale"), (9, "precision"), (10, "scale"), (11, "scale"), (14, "scale")],
+    ids=["precision-only", "scale-only", "positional", "scale-none", "named-none"],
 )
 def test_a_decimal_with_one_digit_count_is_left(tmp_path, line, missing):
     path = _case(tmp_path, "decimal_digits.py")

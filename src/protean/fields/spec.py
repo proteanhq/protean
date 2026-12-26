@@ -29,6 +29,7 @@ from typing import (
     Literal,
     NamedTuple,
     Never,
+    NewType,
     Optional,
     Self,
     TypeAliasType,
@@ -876,7 +877,7 @@ def _add_decimal_precision(
 ) -> None:
     # ``ResolvedField`` reads precision and scale back from ``json_extra`` for the
     # SQLAlchemy ``NUMERIC(p, s)`` mapping.
-    if _split_optional(spec.python_type)[0] is not decimal.Decimal:
+    if _bare_type(spec.python_type) is not decimal.Decimal:
         return
     if spec.precision is not None:
         kwargs["max_digits"] = spec.precision
@@ -1994,34 +1995,89 @@ def _check_counts(owner: str, name: str, spec: FieldSpec) -> None:
         _check_implicit_floor(owner, name, spec)
 
 
-def _holds_decimal(python_type: Any) -> bool:
-    """Return whether the type is ``Decimal`` or a union with ``Decimal`` in it."""
-    arms = get_args(python_type) if _is_union(python_type) else (python_type,)
-    return _is_one_of(decimal.Decimal, arms)
+def _bare_type(python_type: Any, seen: tuple[TypeAliasType, ...] = ()) -> Any:
+    """Return the type under ``| None``, ``Annotated``, a ``NewType`` and a ``type`` statement."""
+    tp = _split_optional(python_type)[0]
+    if get_origin(tp) is Annotated:
+        return _bare_type(get_args(tp)[0], seen)
+    if isinstance(tp, NewType):
+        return _bare_type(tp.__supertype__, seen)
+    if isinstance(tp, TypeAliasType) and tp not in seen:
+        try:
+            value = tp.__value__
+        except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
+            return tp
+        return _bare_type(value, (*seen, tp))
+    return tp
+
+
+def holds_decimal(python_type: Any, *, in_items: bool) -> bool:
+    """Return whether the type is ``Decimal`` or a union with ``Decimal`` in it.
+
+    With ``in_items``, a collection whose items hold ``Decimal`` counts too.
+    """
+    pending = [python_type]
+    seen: list[Any] = []
+    while pending:
+        tp = _bare_type(pending.pop())
+        if tp is decimal.Decimal:
+            return True
+        # A type that refers to itself, as JSON does, has no end to unwrap.
+        if not any(tp is earlier for earlier in seen):
+            seen.append(tp)
+            if in_items or _is_union(tp):
+                pending.extend(get_args(tp))
+    return False
 
 
 def _check_decimal_digits(owner: str, name: str, spec: FieldSpec) -> None:
-    """Raise when a ``Decimal`` field, or its item spec, sets only one of its digit counts.
+    """Raise when a field that holds ``Decimal``, or its item spec, sets digit counts it cannot take.
 
     A spec passed as ``content_type``, such as the item spec of a legacy
     ``List``, is checked under the field's name.
 
     Raises:
-        IncorrectUsageError: ``precision`` is set with no ``scale``, or
-            ``scale`` with no ``precision``.
+        IncorrectUsageError: A ``Decimal`` sets only one of ``precision`` and
+            ``scale``, or a union of several types or a collection that holds
+            ``Decimal`` sets either.
     """
-    if (spec.precision is None) != (spec.scale is None) and _holds_decimal(
-        spec.python_type
-    ):
-        declared, missing = (
-            ("precision", "scale") if spec.scale is None else ("scale", "precision")
-        )
-        raise IncorrectUsageError(
-            f"Field `{name}` of `{owner}` declares `{declared}` and no "
-            f"`{missing}`. Declare both, as in `precision=19, scale=4`, or neither."
-        )
+    if spec.precision is not None or spec.scale is not None:
+        if _bare_type(spec.python_type) is decimal.Decimal:
+            _check_digits_are_paired(owner, name, spec)
+        else:
+            _refuse_digits_beside_other_types(owner, name, spec)
     if isinstance(spec.content_type, FieldSpec):
         _check_decimal_digits(owner, name, spec.content_type)
+
+
+def _check_digits_are_paired(owner: str, name: str, spec: FieldSpec) -> None:
+    if spec.precision is not None and spec.scale is not None:
+        return
+    declared, missing = (
+        ("precision", "scale") if spec.scale is None else ("scale", "precision")
+    )
+    raise IncorrectUsageError(
+        f"Field `{name}` of `{owner}` declares `{declared}` and no "
+        f"`{missing}`. Declare both, as in `precision=19, scale=4`, or neither."
+    )
+
+
+def _refuse_digits_beside_other_types(owner: str, name: str, spec: FieldSpec) -> None:
+    if not holds_decimal(spec.python_type, in_items=True):
+        return
+    declared = "scale" if spec.precision is None else "precision"
+    remedy = (
+        "A field that holds several types takes neither."
+        if holds_decimal(spec.python_type, in_items=False)
+        else "To limit each item, use a shared type such as "
+        "`type Price = Annotated[Decimal, field(precision=19, scale=4)]` as the "
+        "item type."
+    )
+    raise IncorrectUsageError(
+        f"Field `{name}` of `{owner}` declares `{declared}`, and its type is "
+        f"`{_type_name(spec.python_type)}`. `precision` and `scale` fit only "
+        f"`Decimal`, alone or with `| None`. {remedy}"
+    )
 
 
 def _check_implicit_floor(owner: str, name: str, spec: FieldSpec) -> None:
@@ -5205,7 +5261,8 @@ def resolve_fieldspecs(
             ``max_length`` or ``min_length`` that is not an ``int`` of zero
             or more, or a ``min_length`` above ``max_length``. A ``Decimal``
             field or collection item that sets only one of ``precision`` and
-            ``scale``. In any field
+            ``scale``, or a union of several types or a collection that holds
+            ``Decimal`` and sets either. In any field
             but a status field, ``choices`` on a type no value has exactly,
             such as a collection, a union or ``Any``, a choice whose type
             is not exactly the field's type, or a ``time`` choice with a

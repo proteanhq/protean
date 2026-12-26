@@ -1,6 +1,8 @@
 from protean import Aggregate
 from protean.fields import Decimal
 
+NONE = None
+
 
 class Product(Aggregate):
     price = Decimal(precision=19)
@@ -9,3 +11,4 @@ class Product(Aggregate):
     margin = Decimal(precision=19, scale=None)
     total = Decimal(precision=19, scale=0, required=True)
     rate = Decimal(required=True)
+    fee = Decimal(precision=19, scale=NONE)
