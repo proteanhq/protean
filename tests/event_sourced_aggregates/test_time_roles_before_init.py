@@ -1,4 +1,4 @@
-"""An entity with time fields cannot be built until ``domain.init()`` resolves its ``part_of``."""
+"""The constructor refuses an entity with time fields while its ``part_of`` chain is incomplete."""
 
 import datetime
 from types import SimpleNamespace
@@ -7,8 +7,13 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.core.value_object import value_object_from_entity
-from protean.exceptions import IncorrectUsageError
-from protean.fields import String, timestamp
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
+from protean.fields import String, field, timestamp
+from protean.ir.diagnostics import DiagnosticCode
 from tests.shared import FrozenClock
 
 CHOSEN = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=datetime.UTC)
@@ -108,8 +113,152 @@ class TestBeforeInit:
         assert entry.to_dict()["created_at"] is None
         assert NO_VALUE in refusal(lambda: entry.created_at)
 
+    def test_a_great_grandchild_raises(self, test_domain):
+        class Note(Entity):
+            noted_at: datetime.datetime = timestamp(on="create")
+
+        test_domain.register(Note, part_of=declare(test_domain).Line)
+
+        assert refusal(Note) == (
+            "`Note` belongs to `Journal`, which is not resolved to a class yet. "
+            "Call `domain.init()` before building `Note`."
+        )
+
+    def test_an_inherited_time_field_raises(self, test_domain):
+        class Timed(Entity):
+            created_at: datetime.datetime = timestamp(on="create")
+
+        class Entry(Timed):
+            text: String()
+
+        test_domain.register(Entry, part_of="Journal")
+
+        assert refusal(lambda: Entry(text="a")) == UNRESOLVED
+
+    def test_the_refusal_comes_before_the_init_false_refusal(self, test_domain):
+        class Entry(Entity):
+            code: str = field(init=False, default="x")
+            created_at: datetime.datetime = timestamp(on="create")
+
+        test_domain.register(Entry, part_of="Journal")
+
+        assert refusal(lambda: Entry(code="y")) == UNRESOLVED
+
+    def test_from_value_object_raises_when_init_runs_during_the_call(self, test_domain):
+        """``init()`` on another thread can finish while ``from_value_object()`` runs."""
+
+        class Journal(Aggregate):
+            name: String()
+
+        class Entry(Entity):
+            created_at: datetime.datetime = timestamp(on="create")
+
+            @classmethod
+            def _rebuild_from_values(cls, **values):
+                test_domain.init(traverse=False)
+                return super()._rebuild_from_values(**values)
+
+        test_domain.register(Journal, event_sourced=True)
+        test_domain.register(Entry, part_of="Journal")
+        vo = value_object_from_entity(Entry)(created_at=CHOSEN)
+
+        assert refusal(lambda: Entry.from_value_object(vo)) == UNRESOLVED
+
+
+class TestUnregisteredClasses:
+    """The registration and abstract errors name the fix, so they win over the ``init()`` advice."""
+
+    def test_an_unregistered_entity_raises_the_registration_error(self, test_domain):
+        class Entry(Entity, part_of="Journal"):
+            created_at: datetime.datetime = timestamp(on="create")
+
+        test_domain.init(traverse=False)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            Entry()
+
+        assert "`Entry` is not registered in a domain" in str(exc.value)
+        assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+
+    def test_an_abstract_entity_raises_the_abstract_error(self):
+        class Entry(Entity, part_of="Journal", abstract=True):
+            created_at: datetime.datetime = timestamp(on="create")
+
+        with pytest.raises(NotSupportedError, match="Entry class has been marked"):
+            Entry()
+
+    def test_an_entity_registered_after_init_names_the_domain(self, test_domain):
+        test_domain.init(traverse=False)
+        entry_cls = declare(test_domain).Entry
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            entry_cls(text="a")
+
+        assert (
+            f"`Entry` was registered in domain `{test_domain.name}` after its `init()`"
+            in str(exc.value)
+        )
+        assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+
+    def test_an_unregistered_aggregate_class_raises_until_registered(self, test_domain):
+        class Journal(Aggregate):
+            name: String()
+
+        class Entry(Entity):
+            text: String()
+            created_at: datetime.datetime = timestamp(on="create")
+
+        test_domain.register(Entry, part_of=Journal)
+        assert "`Journal` is not registered in a domain" in refusal(
+            lambda: Entry(text="a")
+        )
+
+        test_domain.register(Journal, event_sourced=True)
+        entry = Entry(text="a")
+
+        assert entry.text == "a"
+        assert NO_VALUE in refusal(lambda: entry.created_at)
+
+    def test_an_unregistered_parent_entity_raises_until_registered(self, test_domain):
+        class Journal(Aggregate):
+            name: String()
+
+        class Entry(Entity):
+            text: String()
+
+        class Line(Entity):
+            text: String()
+            added_at: datetime.datetime = timestamp(on="create")
+
+        test_domain.register(Journal, event_sourced=True)
+        test_domain.register(Line, part_of=Entry)
+        assert "`Entry` is not registered in a domain" in refusal(
+            lambda: Line(text="a")
+        )
+
+        test_domain.register(Entry, part_of=Journal)
+        line = Line(text="a")
+
+        assert line.text == "a"
+        assert "`Line.added_at` holds no value yet" in refusal(lambda: line.added_at)
+
 
 class TestAfterInit:
+    def test_a_part_of_cycle_does_not_hang_the_constructor(self, test_domain):
+        class Entry(Entity):
+            created_at: datetime.datetime = timestamp(on="create")
+
+        class Line(Entity):
+            text: String()
+
+        test_domain.register(Entry, part_of="Line")
+        test_domain.register(Line, part_of="Entry")
+        with pytest.raises(ConfigurationError):
+            test_domain.init(traverse=False)
+        test_domain.clock = FrozenClock(NOW)
+
+        assert Entry().created_at == NOW
+
     def test_an_event_sourced_child_builds_with_the_time_unset(self, test_domain):
         entry_cls = declare(test_domain).Entry
         test_domain.init(traverse=False)

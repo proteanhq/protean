@@ -1701,10 +1701,12 @@ def timestamp(
     Outside event sourcing, the constructor fills every time-role field the
     caller gives no value for, from one reading of the clock, so a new object holds equal
     ``on="create"`` and ``on="save"`` values until its first save. A value the caller
-    passes or assigns is kept, and a passed ``None`` fails validation. A
-    repository load keeps the stored values. Before each save of an
-    aggregate, an entity or a projection, and before a ``Cache.add`` of a
-    projection, Protean sets each ``on="save"`` field to the clock time. A
+    passes or assigns is kept, and a passed ``None`` fails validation. The
+    constructor of an entity raises ``IncorrectUsageError`` while its
+    ``part_of`` chain names a class by string that ``Domain.init()`` has not
+    resolved, or holds a class that is not registered. A repository load
+    keeps the stored values. Before each save of an aggregate, an entity or
+    a projection, and before a ``Cache.add`` of a projection, Protean sets each ``on="save"`` field to the clock time. A
     save with ``apply_hooks=False`` skips it. Aggregate enrichers run after
     it, so an enricher may set the field. A process manager fills both roles
     when it starts and refreshes ``on="save"`` at each transition.

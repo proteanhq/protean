@@ -264,6 +264,9 @@ the rules under **Event-sourced aggregates** below.
 - The constructor fills each `timestamp()` field the caller passes no value
   for. All the fields of one object take one clock reading, so a new `Order`
   holds equal `placed_at` and `updated_at` values.
+- Before `domain.init()`, the constructor of an entity with a string `part_of`
+  raises `IncorrectUsageError`. The list under **Event-sourced aggregates**
+  gives the full rule.
 - The constructor keeps a value the caller passes. A passed `None` raises
   `ValidationError` on the field.
 - A value object compares by its field values. Two value objects built from
@@ -327,8 +330,9 @@ the same values, whatever the clock reads at the replay.
 - Before `domain.init()`, building an entity with a `timestamp()` field raises
   `IncorrectUsageError` while its `part_of` chain names a class by string, as
   in `part_of="Journal"`. The rule covers the entities of a state-stored
-  aggregate too. When `Journal` is event-sourced, an entity with
-  `part_of=Journal`, the class, builds with its time fields unset.
+  aggregate too. With `part_of=Journal`, the class, the entity raises
+  `IncorrectUsageError` until `Journal` is registered. Once `Journal` is
+  registered as event-sourced, the entity builds with its time fields unset.
 - A fact event copies the time fields as the aggregate holds them at save.
 - A snapshot load keeps the stored times. When a snapshot holds no value for
   a time field of the aggregate or a child, the repository discards the
