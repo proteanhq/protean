@@ -73,8 +73,8 @@ for any value where binary floating-point rounding is not acceptable.
 - `max_value`: Maximum allowed value
 
 A field that sets only one of `precision` and `scale` raises `IncorrectUsageError`. MySQL,
-MariaDB and SQL Server also refuse a stored field that sets neither, unless a custom database
-model declares the column's type. So declare both on a field of an aggregate, an entity, a
+MariaDB and SQL Server also refuse a field that sets neither and has a column of its own,
+unless a custom database model declares the column's type. So declare both on a field of an aggregate, an entity, a
 projection or an embedded value object.
 
 **Examples**:

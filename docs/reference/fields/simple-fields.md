@@ -132,7 +132,8 @@ On SQL providers the field maps to `NUMERIC(precision, scale)`. SQLite can chang
 value when it is read back, with or without the two numbers. With `precision=19`
 and `scale=4`, a saved `12345678901234.1234` loads as `12345678901234.1230`.
 
-When a stored field sets neither, the result depends on the database:
+When a field with a column of its own sets neither, the result depends on the
+database:
 
 - **PostgreSQL and SQLite**: The column is `NUMERIC`. PostgreSQL keeps every digit.
 - **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` when it
@@ -142,7 +143,8 @@ When a stored field sets neither, the result depends on the database:
   declares the column's type avoids the error.
 
 The field of a command or an event, and the items of a list, set or dict, need
-neither on any database.
+neither on any database. Nor does a field of a value object inside another value
+object, which is stored whole in one column.
 
 Values are string-encoded in JSON and event payloads, so they never round-trip
 through a binary float and never lose precision.
