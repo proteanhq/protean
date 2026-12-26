@@ -652,10 +652,10 @@ class BaseMessageType(
             return cls(**values)
 
     def _live_values(self) -> dict[str, Any]:
-        """Return the values that build an equal message, with each embedded object kept.
+        """Return the values that build an equal message.
 
-        A field that has a converter gives the JSON form of its value, so the new
-        message holds an object of its own.
+        The new message shares no value of a field that has a converter with this
+        one.
         """
         return rebuild_input(self)
 
