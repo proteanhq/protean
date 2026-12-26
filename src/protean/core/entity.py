@@ -831,6 +831,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        _refuse_unresolved_part_of(type(self))
         event_sourced = _in_event_sourced_cluster(type(self))
         if not is_rebuilding():
             # A time role with ``init=False`` gets the ``@apply`` message, so
@@ -1507,7 +1508,15 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
         other field is kept. The entity takes the value object's value for an
         ``init=False`` field.
+
+        An entity with a ``timestamp`` field raises ``IncorrectUsageError``
+        until every class in its ``part_of`` chain is registered and
+        ``Domain.init()`` has resolved each string in the chain.
         """
+        # The constructor's own check is too late here. ``init()`` on another
+        # thread could resolve the chain after the cluster check below, and the
+        # entity would keep the value object's time.
+        _refuse_unresolved_part_of(cls)
         data = vo.to_dict()
         if _in_event_sourced_cluster(cls):
             # A value object fills its own time fields from the clock, and a
@@ -1876,8 +1885,9 @@ def _separate_init_kwargs(
 def _in_event_sourced_cluster(entity_cls: type) -> bool:
     """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one.
 
-    Before ``Domain.init()``, an entity whose ``part_of`` chain names a class by
-    string counts as outside event sourcing.
+    The check follows ``part_of`` from class to class. The constructor refuses
+    an entity with a time-role field until the chain holds only registered
+    classes.
     """
     meta = getattr(entity_cls, "meta_", None)
     # ``Domain.init()`` sets ``aggregate_cluster``. Before it, the ``part_of``
@@ -1891,6 +1901,34 @@ def _in_event_sourced_cluster(entity_cls: type) -> bool:
             return True
         element = getattr(element_meta, "part_of", None)
     return False
+
+
+def _refuse_unresolved_part_of(entity_cls: type) -> None:
+    """Raise when ``entity_cls`` has a time-role field and its ``part_of`` chain is incomplete.
+
+    An abstract class passes, because the constructor refuses it with its own
+    error.
+
+    Raises:
+        IncorrectUsageError: A class in the chain is not registered in a domain
+            or waits for ``Domain.init()``, or the chain ends on a string.
+    """
+    if not time_role_fields(entity_cls) or entity_cls.meta_.abstract:  # type: ignore[attr-defined]
+        return
+    element: Any = entity_cls
+    seen: set[type] = set()
+    while isinstance(element, type) and element not in seen:
+        seen.add(element)
+        # Registration sets ``is_event_sourced``, so an unregistered aggregate
+        # would count as outside event sourcing.
+        check_held(element)
+        element = getattr(getattr(element, "meta_", None), "part_of", None)
+    if isinstance(element, str):
+        name = entity_cls.__name__
+        raise IncorrectUsageError(
+            f"`{name}` belongs to `{element}`, which is not resolved to a class "
+            f"yet. Call `domain.init()` before building `{name}`."
+        )
 
 
 def _split_init_values(
