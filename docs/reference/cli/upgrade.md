@@ -189,6 +189,9 @@ unchanged and explains the manual fix in these cases:
   [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and
   `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and
   `identity_function` on `Auto`.
+- A `Decimal` call sets only one of `precision` and `scale`. Protean 0.19
+  [needs both or neither](../migration/v0-19.md#a-decimal-field-declares-precision-and-scale-together).
+  Add the missing one, then run the command again.
 - The `required` value is not one of the constants `True`, `False` and `None`.
 - A `List` call declares `Status` as its item type. The call needs a shared
   field type.

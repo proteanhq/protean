@@ -194,6 +194,13 @@ class TestDecimalFieldPersistence:
         retrieved = test_domain.repository_for(Money).get(money.id)
         assert retrieved.amount + decimal.Decimal("0.20") == decimal.Decimal("0.30")
 
+    def test_every_digit_after_the_point_loads_back(self, test_domain):
+        money = Money(label="four-digits", amount="10.1234")
+        test_domain.repository_for(Money).add(money)
+
+        retrieved = test_domain.repository_for(Money).get(money.id)
+        assert retrieved.amount == decimal.Decimal("10.1234")
+
     def test_update_decimal(self, test_domain):
         repo = test_domain.repository_for(Money)
         money = Money(label="update", amount="5.0000")

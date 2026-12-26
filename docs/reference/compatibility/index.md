@@ -26,8 +26,8 @@ Protean classifies changes to persisted domain elements using these rules:
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
-| Raise or remove a `Decimal` field's `precision`, same `scale` | Safe (`field_precision_widened`) |
-| Lower or add a `Decimal` field's `precision`, or change its `scale` | **Breaking** (`field_type_changed`) |
+| Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19 | Safe (`field_precision_widened`) |
+| Lower or add a `Decimal` field's `precision`, or change, add or remove its `scale` | **Breaking** (`field_type_changed`) |
 | Add a value type to a `List`, `Set` or `Dict` field | **Breaking** (`field_type_changed`) |
 | Change the value type of a `List`, `Set` or `Dict` field or a value-object collection | **Breaking** (`field_type_changed`) |
 | Remove a `List`, `Set` or `Dict` field's value type | **Breaking** (`field_type_changed`) |
@@ -184,8 +184,8 @@ field accepts `None`, so the check reports no `None` change for it.
 | <code>scores: list[int &#124; None]</code> | `scores: list[int]` | **Breaking** (`field_made_non_nullable`) |
 
 When the same field also changes its type, its value type or its `Decimal`
-shape, the check reports no `None` change for it. So a `Decimal` field that gains
-precision and stops accepting `None` gets only the safe
+shape, the check reports no `None` change for it. So a `Decimal` field whose
+`precision` is raised and that stops accepting `None` gets only the safe
 `field_precision_widened`, although a stored `None` no longer loads. The Avro verdict is `BACKWARD` for
 `field_made_nullable` and `FORWARD` for `field_made_non_nullable`.
 
@@ -365,10 +365,17 @@ A `Decimal` field that stays `Decimal` is compared on its `precision` and
 | From | To | Classification |
 |------|----|----------------|
 | `Decimal(precision=10, scale=2)` | `Decimal(precision=19, scale=2)` | Safe (`field_precision_widened`) |
-| `Decimal(precision=10, scale=2)` | `Decimal(scale=2)` | Safe (`field_precision_widened`) |
 | `Decimal(precision=19, scale=2)` | `Decimal(precision=10, scale=2)` | **Breaking** (`field_type_changed`) |
-| `Decimal(scale=2)` | `Decimal(precision=19, scale=2)` | **Breaking** (`field_type_changed`) |
 | `Decimal(precision=19, scale=2)` | `Decimal(precision=19, scale=4)` | **Breaking** (`field_type_changed`) |
+| `Decimal()` | `Decimal(precision=19, scale=2)` | **Breaking** (`field_type_changed`) |
+| `Decimal(precision=19, scale=2)` | `Decimal()` | **Breaking** (`field_type_changed`) |
+
+An IR built before Protean 0.19 can hold a `Decimal` field with only `precision`
+or only `scale`. When the newer IR adds the missing one, the check reports a
+breaking `field_type_changed`. When the newer IR has neither, the result depends on
+the older one. An older IR with only `precision` gets a safe
+`field_precision_widened`, and one with only `scale` gets a breaking
+`field_type_changed`.
 
 Widening is safe because every old value still fits, both in a JSON payload and
 in a wider `NUMERIC(p, s)` column. The same rules apply to a field renamed with

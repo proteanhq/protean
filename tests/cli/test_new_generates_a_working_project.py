@@ -311,7 +311,7 @@ class TestGeneratedSharedValueObjects:
         )
 
         assert result.returncode == 0, result.stdout + result.stderr
-        assert passed_count(result) == 6, result.stdout
+        assert passed_count(result) == 7, result.stdout
 
 
 class TestGeneratedCodeUsesTheClassForm:

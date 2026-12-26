@@ -116,7 +116,6 @@ class Catalogue(Aggregate):
     published_on: Date()
     published_at: DateTime()
     price: ProteanDecimal(precision=10, scale=2)
-    loose_price: ProteanDecimal()
     attributes: Dict()
     tags: List()
     labels: List(content_type=String(max_length=20))
@@ -233,9 +232,15 @@ class SizedKeys(Aggregate, indexes=SIZED_KEYS_INDEXES):
     day: Date()
     at: DateTime()
     amount: ProteanDecimal(precision=12, scale=3)
-    loose_amount: ProteanDecimal()
+    loose_amount: ProteanDecimal(precision=19, scale=4)
     code: String(max_length=100)
     address = ValueObjectField(Address)
+
+
+class UnsizedDecimalKey(Aggregate, indexes=[Index("amount")]):
+    """A ``Decimal`` with no ``precision`` and ``scale``, which some dialects refuse."""
+
+    amount: ProteanDecimal()
 
 
 class JsonKey(Aggregate, indexes=[Index("tags")]):
@@ -376,6 +381,7 @@ CASES = [
         UUID_DOMAIN,
         [
             SizedKeys,
+            UnsizedDecimalKey,
             JsonKey,
             TextKey,
             WideKey,

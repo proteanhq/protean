@@ -300,7 +300,9 @@ parsed value with each choice and holds the choice that is equal:
 ```python
 # fragment
 class Ticket(Aggregate):
-    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+    price: Decimal = field(
+        precision=19, scale=4, choices=[Decimal("1.50"), Decimal("2.00")]
+    )
 ```
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and
@@ -705,7 +707,8 @@ Schema writes them as `exclusiveMinimum` and `exclusiveMaximum`, except on a
 ### `precision` and `scale`
 
 The total number of digits of a `Decimal` value, and the number of digits after
-the decimal point. They behave as they do on [`Decimal`](./simple-fields.md#decimal).
+the decimal point. Declare both or neither. They behave as they do on
+[`Decimal`](./simple-fields.md#decimal).
 
 ### `pattern`
 

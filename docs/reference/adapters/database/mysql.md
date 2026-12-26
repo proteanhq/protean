@@ -288,6 +288,23 @@ leaves it to `protean db setup`.
 `mariadb` dialects, so a rendered `.sql` file never carries DDL the server would
 reject on apply.
 
+## Decimal columns
+
+A `Decimal` field maps to `NUMERIC(precision, scale)`. MySQL and MariaDB read a
+`NUMERIC` column with no precision as `NUMERIC(10, 0)` and round each value to a
+whole number. So Protean raises `IncorrectUsageError` when it builds the model of
+an element with a [`Decimal`](../../fields/simple-fields.md#decimal) field that
+sets neither `precision` nor `scale`. The check covers a link to a `Decimal`
+identifier and each value object field that has a column of its own. A value object
+inside another value object is stored whole in one column, and the check skips it.
+
+Protean also refuses a union of several types that holds `Decimal` and would get an
+`INTEGER` column, such as `Custom(int | Decimal)`.
+
+A list, set or dict of `Decimal` values is stored as `JSON` and needs neither. A
+[custom database model](../../../guides/change-state/database-models.md) that
+declares the column's type keeps that type.
+
 ## Storage engine and row format
 
 The provider creates tables with `ENGINE=InnoDB ROW_FORMAT=DYNAMIC` stated

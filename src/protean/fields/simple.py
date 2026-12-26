@@ -97,14 +97,17 @@ def Decimal(  # pyright: ignore[reportRedeclaration]
     passes through a float.
 
     SQL providers map ``precision`` and ``scale`` to ``NUMERIC(precision, scale)``,
-    and Pydantic checks them as ``max_digits`` and ``decimal_places``. Without them,
-    the value has arbitrary precision on a database that supports it.
+    and Pydantic checks them as ``max_digits`` and ``decimal_places``. A declaration
+    sets both or neither. MySQL, MariaDB and SQL Server refuse a field with a
+    column of its own that sets neither, unless a custom database model declares
+    the column's type.
 
     Args:
         min_value: The lowest value allowed.
         max_value: The highest value allowed.
-        precision: The total number of digits.
-        scale: The number of digits after the decimal point.
+        precision: The total number of digits. It needs a ``scale``.
+        scale: The number of digits after the decimal point. It needs a
+            ``precision``.
         **kwargs: Field options, as listed on ``FieldSpec``.
     """
     return FieldSpec(

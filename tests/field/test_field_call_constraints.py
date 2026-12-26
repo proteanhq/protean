@@ -231,6 +231,8 @@ _RULES = {
     "precision": (5, {decimal.Decimal}),
     "scale": (2, {decimal.Decimal}),
 }
+# The keywords a field declares together with another one.
+_PARTNERS = {"precision": {"scale": 2}, "scale": {"precision": 5}}
 _TYPES = [str, int, float, bool, decimal.Decimal, OrderStatus]
 
 _MISFITS = [
@@ -270,9 +272,9 @@ class TestFitCheck:
     def test_a_fitting_keyword_builds_the_class(self, keyword, tp, optional):
         annotation = tp | None if optional else tp
 
-        cls = _declare(
-            "Widget", amount=(annotation, field(**{keyword: _RULES[keyword][0]}))
-        )
+        rules = {keyword: _RULES[keyword][0], **_PARTNERS.get(keyword, {})}
+
+        cls = _declare("Widget", amount=(annotation, field(**rules)))
 
         assert "amount" in cls.__protean_field_meta__
 

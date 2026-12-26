@@ -47,11 +47,14 @@ def _build(
     published: bool = True,
     version: int = 1,
     order_fields: dict[str, Any] | None = None,
+    without_precision: str | None = None,
     **fields: Any,
 ) -> dict[str, Any]:
     """Build the IR of a domain with one event ``Placed`` holding *fields*.
 
     *order_fields* go on the ``Order`` aggregate the event belongs to.
+    *without_precision* names a ``Decimal`` field that records only its
+    ``scale``, as an IR written before the two came together can.
     """
     domain = Domain(name="Shop")
     try:
@@ -74,9 +77,18 @@ def _build(
         )
         domain.register(placed)
         domain.init(traverse=False)
-        return IRBuilder(domain).build()
+        ir = IRBuilder(domain).build()
     finally:
         domain.close()
+    if without_precision is not None:
+        entries = [event["fields"] for event in ir["contracts"]["events"]]
+        entries += [
+            cluster["events"][EVENT_FQN]["fields"]
+            for cluster in ir["clusters"].values()
+        ]
+        for entry in entries:
+            entry[without_precision].pop("precision")
+    return ir
 
 
 def _contract_breaks(
@@ -107,7 +119,7 @@ _PARITY_CASES = {
         {"amount"},
     ),
     "precision-added": (
-        {"amount": Decimal(scale=2)},
+        {"amount": Decimal(precision=10, scale=2), "without_precision": "amount"},
         {"amount": Decimal(precision=19, scale=2)},
         {"amount"},
     ),
@@ -277,13 +289,19 @@ class TestSameNameFieldChanges:
         )
 
     @pytest.mark.parametrize(
-        "right_field",
-        [Decimal(precision=19, scale=2), Decimal(scale=2)],
+        "right_fields",
+        [
+            {"amount": Decimal(precision=19, scale=2)},
+            {
+                "amount": Decimal(precision=10, scale=2),
+                "without_precision": "amount",
+            },
+        ],
         ids=["precision-raised", "precision-removed"],
     )
-    def test_a_precision_widening_is_not_a_contract_break(self, right_field):
+    def test_a_precision_widening_is_not_a_contract_break(self, right_fields):
         result = diff_ir(
-            _build(amount=Decimal(precision=10, scale=2)), _build(amount=right_field)
+            _build(amount=Decimal(precision=10, scale=2)), _build(**right_fields)
         )
 
         assert result["contracts"].get("breaking_changes", []) == []
@@ -640,7 +658,7 @@ class TestReportFieldName:
             ),
             (
                 {"qty": Decimal(precision=19, scale=2)},
-                {"count": Decimal(scale=4, renamed_from="qty")},
+                {"count": Decimal(precision=19, scale=4, renamed_from="qty")},
                 ("field_type_changed", "qty"),
             ),
             (

@@ -63,7 +63,7 @@
   "mariadb/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -195,7 +195,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -213,6 +213,15 @@
       "error": "IncorrectUsageError",
       "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
+  },
+  "mariadb/index_widths/UnsizedDecimalKey": {
+    "model": {
+      "error": "IncorrectUsageError",
+      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. MariaDB would round its value to a whole number. Declare both on the field 'amount' of 'UnsizedDecimalKey' (e.g. precision=19, scale=4)."
+    },
+    "rendered": [
+      "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
+    ]
   },
   "mariadb/index_widths/VOListKey": {
     "model": {
@@ -446,7 +455,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -527,7 +536,7 @@
   "mssql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60) NULL, \n\tsummary VARCHAR(max) NULL, \n\tunbounded VARCHAR(max) NULL, \n\tpages INTEGER NULL, \n\trating FLOAT NULL, \n\tactive BIT NULL, \n\tpublished_on DATETIME NULL, \n\tpublished_at DATETIME2 NULL, \n\tprice NUMERIC(10, 2) NULL, \n\tloose_price NUMERIC NULL, \n\tattributes NVARCHAR(max) NULL, \n\ttags NVARCHAR(max) NULL, \n\tlabels NVARCHAR(max) NULL, \n\tcounts NVARCHAR(max) NULL, \n\tplain_counts NVARCHAR(max) NULL, \n\tblobs NVARCHAR(max) NULL, \n\tmeasures NVARCHAR(max) NULL, \n\tratings NVARCHAR(max) NULL, \n\texternal_id VARCHAR(max) NULL, \n\tstatus VARCHAR(10) NULL, \n\tlevel INTEGER NULL, \n\tbare_list NVARCHAR(max) NULL, \n\tmeasure_obj_amount FLOAT NULL, \n\tmeasure_obj_unit VARCHAR(10) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\tlegacy_measures NVARCHAR(max) NULL, \n\tpickled_measures IMAGE NULL, \n\tlegacy_names NVARCHAR(max) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60) NULL, \n\tsummary VARCHAR(max) NULL, \n\tunbounded VARCHAR(max) NULL, \n\tpages INTEGER NULL, \n\trating FLOAT NULL, \n\tactive BIT NULL, \n\tpublished_on DATETIME NULL, \n\tpublished_at DATETIME2 NULL, \n\tprice NUMERIC(10, 2) NULL, \n\tattributes NVARCHAR(max) NULL, \n\ttags NVARCHAR(max) NULL, \n\tlabels NVARCHAR(max) NULL, \n\tcounts NVARCHAR(max) NULL, \n\tplain_counts NVARCHAR(max) NULL, \n\tblobs NVARCHAR(max) NULL, \n\tmeasures NVARCHAR(max) NULL, \n\tratings NVARCHAR(max) NULL, \n\texternal_id VARCHAR(max) NULL, \n\tstatus VARCHAR(10) NULL, \n\tlevel INTEGER NULL, \n\tbare_list NVARCHAR(max) NULL, \n\tmeasure_obj_amount FLOAT NULL, \n\tmeasure_obj_unit VARCHAR(10) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\tlegacy_measures NVARCHAR(max) NULL, \n\tpickled_measures IMAGE NULL, \n\tlegacy_names NVARCHAR(max) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -659,7 +668,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON dbo.sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC(19, 4) NULL, \n\tcode VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -677,6 +686,15 @@
       "error": "IncorrectUsageError",
       "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
+  },
+  "mssql/index_widths/UnsizedDecimalKey": {
+    "model": {
+      "error": "IncorrectUsageError",
+      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. SQL Server would round its value to a whole number. Declare both on the field 'amount' of 'UnsizedDecimalKey' (e.g. precision=19, scale=4)."
+    },
+    "rendered": [
+      "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
+    ]
   },
   "mssql/index_widths/VOListKey": {
     "model": {
@@ -915,7 +933,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON dbo.sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC(19, 4) NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -995,7 +1013,7 @@
   "mysql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1127,7 +1145,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1145,6 +1163,15 @@
       "error": "IncorrectUsageError",
       "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
+  },
+  "mysql/index_widths/UnsizedDecimalKey": {
+    "model": {
+      "error": "IncorrectUsageError",
+      "message": "Field 'amount' on 'UnsizedDecimalKey' is a Decimal with no precision and scale. MySQL would round its value to a whole number. Declare both on the field 'amount' of 'UnsizedDecimalKey' (e.g. precision=19, scale=4)."
+    },
+    "rendered": [
+      "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
+    ]
   },
   "mysql/index_widths/VOListKey": {
     "model": {
@@ -1380,7 +1407,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1459,7 +1486,7 @@
   "postgresql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tratings FLOAT[], \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tratings FLOAT[], \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1592,7 +1619,7 @@
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON public.sized_keys (id, code)"
       ],
-      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1611,6 +1638,18 @@
     },
     "rendered": [
       "CREATE INDEX ix_text_key_body ON text_key (body)"
+    ]
+  },
+  "postgresql/index_widths/UnsizedDecimalKey": {
+    "model": {
+      "indexes": [
+        "CREATE INDEX ix_unsized_decimal_key_amount ON public.unsized_decimal_key (amount)"
+      ],
+      "table": "CREATE TABLE public.unsized_decimal_key (\n\tamount NUMERIC, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    },
+    "rendered": [
+      "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
     ]
   },
   "postgresql/index_widths/VOListKey": {
@@ -1846,7 +1885,7 @@
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON public.sized_keys (id, code)"
       ],
-      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1926,7 +1965,7 @@
   "sqlite/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2064,7 +2103,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2084,6 +2123,19 @@
     },
     "rendered": [
       "CREATE INDEX ix_text_key_body ON text_key (body)"
+    ]
+  },
+  "sqlite/index_widths/UnsizedDecimalKey": {
+    "model": {
+      "indexes": [
+        "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)",
+        "CREATE INDEX ix_unsized_decimal_key_amount_nl ON unsized_decimal_key (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount)"
+      ],
+      "table": "CREATE TABLE unsized_decimal_key (\n\tamount NUMERIC, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    },
+    "rendered": [
+      "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)"
     ]
   },
   "sqlite/index_widths/VOListKey": {
@@ -2330,7 +2382,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [

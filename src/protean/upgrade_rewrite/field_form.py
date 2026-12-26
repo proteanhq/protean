@@ -444,6 +444,7 @@ class _Statement:
             return self.result
         for step in (
             self._arguments,
+            self._decimal_digits,
             self._set_role,
             self._early_guard,
             self._set_enum,
@@ -491,6 +492,20 @@ class _Statement:
             return "Left unchanged: the pass cannot settle `required`. Write the annotation and its default by hand."
         self.required = bool(required and required.value is True)
         return self._settle_flags()
+
+    def _decimal_digits(self) -> str | None:
+        """Return why a ``Decimal`` with only one of its digit counts must stay."""
+        if self.site.kind != "Decimal":
+            return None
+        counts = {name: self.by_name.get(name) for name in ("precision", "scale")}
+        missing = [
+            name
+            for name, value in counts.items()
+            if value is None or self.defaults.is_none(value)
+        ]
+        if len(missing) != 1:
+            return None
+        return f"Left unchanged: a `Decimal` declares `precision` and `scale` together, and this call has no `{missing[0]}`. Add `{missing[0]}=` to the call, then run the command again."
 
     def _settle_flags(self) -> str | None:
         """Read each role option as true or false, and take it out of the arguments."""

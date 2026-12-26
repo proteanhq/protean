@@ -131,6 +131,10 @@ Some return types have a further rule or limit:
 - **`bytes`:** a SQL database stores it in a
   [binary column](simple-fields.md#column-type-of-a-bytes-field), which MySQL,
   MariaDB and SQL Server refuse as a key.
+- **`Decimal`:** MySQL, MariaDB and SQL Server refuse a field that has a column of
+  its own, unless a
+  [custom database model](../../guides/change-state/database-models.md) declares
+  the column's type.
 
 A serializer can return an empty value, such as `""`, `[]` or `{}`. Protean
 stores the empty value, on a required field too. To refuse an empty value, raise

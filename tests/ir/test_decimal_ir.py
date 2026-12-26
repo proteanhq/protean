@@ -54,6 +54,19 @@ def _field(ir: dict[str, Any], name: str) -> dict[str, Any]:
     return _aggregate(ir)["fields"][name]
 
 
+def _build_shape(required: bool = False, **shape: int) -> dict[str, Any]:
+    """Build the IR of a ``Decimal`` field ``x`` that records only the keys in *shape*.
+
+    An IR file written before ``precision`` and ``scale`` came together can
+    record one of them. No declaration can, so the built entry is edited.
+    """
+    ir = _build(x=Decimal(precision=19, scale=4, required=required))
+    entry = _field(ir, "x")
+    del entry["precision"], entry["scale"]
+    entry.update(shape)
+    return ir
+
+
 class TestBuilder:
     def test_precision_and_scale_are_recorded(self):
         ir = _build(x=Decimal(precision=19, scale=4), y=Float())
@@ -88,11 +101,12 @@ class TestBuilder:
         [
             (Decimal(), {"kind": "standard", "type": "Decimal", "nullable": True}),
             (
-                Decimal(precision=10),
+                Decimal(precision=10, scale=0),
                 {
                     "kind": "standard",
                     "type": "Decimal",
                     "precision": 10,
+                    "scale": 0,
                     "nullable": True,
                 },
             ),
@@ -101,7 +115,7 @@ class TestBuilder:
                 {"kind": "standard", "type": "Decimal", "nullable": True},
             ),
         ],
-        ids=["bare-decimal", "precision-alone", "custom-decimal"],
+        ids=["bare-decimal", "zero-scale", "custom-decimal"],
     )
     def test_decimal_records_only_the_keys_it_declares(self, spec, expected):
         ir = _build(x=spec)
@@ -418,7 +432,7 @@ class TestJsonSchemaGenerator:
         assert "minimum" not in prop
 
     @pytest.mark.parametrize(
-        ("kwargs", "expected"),
+        ("shape", "expected"),
         [
             ({"precision": 19, "scale": 4}, {"x-precision": 19, "x-scale": 4}),
             ({}, {}),
@@ -427,8 +441,8 @@ class TestJsonSchemaGenerator:
         ],
         ids=["precision-and-scale", "bare", "precision-only", "scale-only"],
     )
-    def test_each_shape_key_is_written_when_declared(self, kwargs, expected):
-        ir = _build(x=Decimal(required=True, **kwargs))
+    def test_each_shape_key_in_the_ir_is_written(self, shape, expected):
+        ir = _build_shape(required=True, **shape)
 
         prop = generate_element_schema(_aggregate(ir))["properties"]["x"]
 
@@ -499,7 +513,7 @@ class TestAvroGenerator:
         }
 
     def test_scale_defaults_to_zero(self):
-        ir = _build(x=Decimal(precision=5, required=True))
+        ir = _build_shape(required=True, precision=5)
 
         assert self._avro_field(ir, "x") == {
             "type": "bytes",
@@ -509,12 +523,12 @@ class TestAvroGenerator:
         }
 
     @pytest.mark.parametrize(
-        "kwargs",
+        "shape",
         [{"precision": 2, "scale": 4}, {"precision": 0}, {"scale": 2}],
         ids=["scale-above-precision", "zero-precision", "no-precision"],
     )
-    def test_a_shape_avro_cannot_hold_is_a_string(self, kwargs):
-        ir = _build(x=Decimal(required=True, **kwargs))
+    def test_a_shape_avro_cannot_hold_is_a_string(self, shape):
+        ir = _build_shape(required=True, **shape)
 
         assert self._avro_field(ir, "x") == "string"
 
@@ -653,7 +667,7 @@ class TestDiff:
     def test_removing_precision_is_a_safe_widening(self):
         report = _report(
             _build(x=Decimal(precision=10, scale=2)),
-            _build(x=Decimal(scale=2)),
+            _build_shape(scale=2),
         )
 
         assert report.breaking_changes == []
@@ -690,6 +704,16 @@ class TestDiff:
                 {"scale": 4},
                 "precision from 10 to unset, scale from 2 to 4",
             ),
+            (
+                {},
+                {"precision": 19, "scale": 2},
+                "precision from unset to 19, scale from unset to 2",
+            ),
+            (
+                {"precision": 19, "scale": 2},
+                {},
+                "precision from 19 to unset, scale from 2 to unset",
+            ),
         ],
         ids=[
             "narrowed",
@@ -698,10 +722,12 @@ class TestDiff:
             "scale-removed",
             "widened-with-scale-change",
             "removed-with-scale-change",
+            "both-added",
+            "both-removed",
         ],
     )
     def test_other_shape_changes_are_breaking(self, left, right, delta):
-        report = _report(_build(x=Decimal(**left)), _build(x=Decimal(**right)))
+        report = _report(_build_shape(**left), _build_shape(**right))
 
         assert _kinds(report.breaking_changes) == ["field_type_changed"]
         assert report.safe_changes == []
