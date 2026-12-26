@@ -1037,6 +1037,25 @@ class TestItemsOfAListFieldFunctionWithChoices:
         assert messages[0] == messages[1]
         assert "connection lost" in messages[1]["items"][0]
 
+    @pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+    @pytest.mark.parametrize(
+        "value",
+        ["2025-01-01", b"2025-01-01", {"2025-01-01": 1}, 20250101],
+        ids=["str", "bytes", "dict", "int"],
+    )
+    def test_a_value_that_is_no_list_gives_the_error_of_a_list_without_choices(
+        self, value, nested
+    ):
+        messages = []
+        for item_type in (Date(), Date(choices=[NEW_YEAR])):
+            content_type = List(content_type=item_type) if nested else item_type
+            with pytest.raises(ValidationError) as exc:
+                _calendar(content_type)(items=[value] if nested else value)
+            messages.append(exc.value.messages)
+
+        assert messages[0] == messages[1]
+        assert "valid list" in messages[1]["items"][0]
+
     def test_a_generator_over_max_length_stops_as_a_list_without_choices(self):
         read_counts = []
         for item_type in (Date(), Date(choices=[NEW_YEAR])):
