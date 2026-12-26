@@ -116,16 +116,20 @@ rounding is unacceptable.
 ```
 
 Declare `precision` and `scale` together, or neither. A field that sets only one
-raises `IncorrectUsageError` at class creation, on every element and every
-database. The rule also covers an item of a list or a set and a value of a dict.
+raises `IncorrectUsageError`, on every element and every database. The error comes
+as Python creates the class, or at `domain.init()` when the annotation holds a
+name that Python cannot resolve while it creates the class. The rule also covers
+an item of a list or a set and a value of a dict.
 Protean checks the combined declaration, so a
 [shared type](./defining-fields.md#shared-field-types) can set `precision` and
 the field can add `scale`.
 
-On SQL providers the field maps to `NUMERIC(precision, scale)`. A field that sets
-neither depends on the database:
+On SQL providers the field maps to `NUMERIC(precision, scale)`. When a stored field
+sets neither, the result depends on the database:
 
 - **PostgreSQL**: The column is `NUMERIC`, which keeps every digit.
+- **SQLite**: The column is `NUMERIC`, and a value reads back rounded to 10 digits
+  after the point. A value with more than 15 digits in total can also change.
 - **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` when it
   builds the table's model, because the database would round each value to a
   whole number. A

@@ -1595,8 +1595,8 @@ def field(
             ``(?i)``, ``max_length`` or ``min_length`` is not an ``int`` of
             zero or more, ``min_length`` is above ``max_length``, only one of
             ``precision`` and ``scale`` is set, or ``choices`` is not a
-            non-empty list, is set on a ``list``, ``set`` or ``dict`` field, a union, ``Any``, a ``Literal`` or a
-            ``NewType``, or holds a value of another type than the annotated
+            non-empty list, is set on a ``list``, ``set`` or ``dict`` field,
+            a union, ``Any``, a ``Literal`` or a ``NewType``, or holds a value of another type than the annotated
             type. ``transitions`` is set and the annotation is not
             an Enum class, alone or with ``| None``, the map is not a mapping
             from each state to a list of states, or a state in the map is not

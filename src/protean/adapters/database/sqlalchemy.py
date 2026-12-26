@@ -2738,7 +2738,8 @@ def _column_type_kwargs(
         type_field := _column_type_field(field_obj), ResolvedField
     ):
         # Without precision and scale, PostgreSQL's NUMERIC holds every digit.
-        # ``_refuse_unsized_decimal`` covers the databases that would round.
+        # ``_refuse_unsized_decimal`` covers MySQL, MariaDB and SQL Server, which
+        # would round to a whole number.
         if type_field.precision is not None:
             type_kwargs["precision"] = type_field.precision
         if type_field.scale is not None:
@@ -2808,7 +2809,7 @@ def _refuse_unsized_decimal(
     owner_name: str,
     dialect_name: str,
 ) -> None:
-    """Refuse a ``Decimal`` column with no ``precision`` and ``scale`` where the database rounds it.
+    """Refuse a ``Decimal`` column with no ``precision`` and ``scale`` where the database keeps only whole numbers.
 
     Raises:
         IncorrectUsageError: The database is MySQL, MariaDB or SQL Server, and

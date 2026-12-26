@@ -99,7 +99,8 @@ def Decimal(  # pyright: ignore[reportRedeclaration]
     SQL providers map ``precision`` and ``scale`` to ``NUMERIC(precision, scale)``,
     and Pydantic checks them as ``max_digits`` and ``decimal_places``. A declaration
     sets both or neither. MySQL, MariaDB and SQL Server refuse a field with a
-    column of its own that sets neither.
+    column of its own that sets neither, unless a custom database model declares
+    the column's type.
 
     Args:
         min_value: The lowest value allowed.

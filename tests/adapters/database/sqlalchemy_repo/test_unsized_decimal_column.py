@@ -1,4 +1,4 @@
-"""The databases that round a ``Decimal`` column with no ``precision`` and ``scale`` refuse it.
+"""MySQL, MariaDB and SQL Server refuse a ``Decimal`` column with no ``precision`` and ``scale``.
 
 Each test builds its provider against a memory-backed domain, with no database
 connection. The live round trip is in ``postgresql/``.
