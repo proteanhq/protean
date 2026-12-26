@@ -7,6 +7,7 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, Event, Projection, Projector, on
 from protean.domain import Domain
+from protean.exceptions import ValidationError
 from protean.fields import field
 from protean.utils.consume_idempotency import ProcessedMessage
 from protean.utils.eventing import MessageHeaders, Metadata
@@ -194,3 +195,40 @@ def test_columns_are_the_same_for_every_identity(
             (n, t.format(**names), null) for n, t, null in MARKER_COLUMNS
         },
     }
+
+
+@pytest.mark.parametrize(
+    ("record", "field_name"),
+    [
+        *(
+            (Outbox, name)
+            for name in (
+                "id",
+                "message_id",
+                "stream_name",
+                "type",
+                "status",
+                "target_broker",
+            )
+        ),
+        *((ProcessedMessage, name) for name in ("id", "message_id", "handler")),
+    ],
+)
+def test_a_text_field_that_takes_no_none_refuses_an_empty_string(record, field_name):
+    values = {
+        Outbox: {
+            "id": "1",
+            "message_id": "m1",
+            "stream_name": "shop::order",
+            "type": "Shop.OrderPlaced.v1",
+            "data": {},
+            "metadata_": Metadata(headers=MessageHeaders(id="m1")),
+            "target_broker": "default",
+        },
+        ProcessedMessage: {"id": "1", "message_id": "m1", "handler": "shop.on_placed"},
+    }[record]
+
+    with pytest.raises(ValidationError) as error:
+        record(**{**values, field_name: ""})
+
+    assert list(error.value.messages) == [field_name]

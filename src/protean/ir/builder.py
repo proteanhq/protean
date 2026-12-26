@@ -4263,11 +4263,9 @@ class IRBuilder:
 
         The rule checks the aggregate fields a declared index includes. A
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
-        unbounded. A ``bytes`` field is always unbounded, and so is a ``str``
-        field that sets no ``max_length`` and holds no generated UUID text. The
-        rule skips a field of kind ``auto``. An index on an unbounded field
-        produces DDL that fails on SQL Server, needs a prefix length on MySQL,
-        and is inefficient on PostgreSQL.
+        unbounded. The rule skips a field of kind ``auto``. An index on an
+        unbounded field produces DDL that fails on SQL Server, needs a prefix
+        length on MySQL, and is inefficient on PostgreSQL.
 
         The rule emits one finding per flagged field per index. A field in two
         indexes yields two findings. A composite index over one bounded and one

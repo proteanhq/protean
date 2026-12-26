@@ -555,8 +555,9 @@ def _target_broker_nullable_finding(
                 "0.16.2 makes `Outbox.target_broker` NOT NULL. A NULL row "
                 "bypasses the (message_id, target_broker) idempotency index "
                 "(NULLs compare as distinct), silently reopening the "
-                "duplicate-publish window. The existing column keeps working; "
-                "backfill and add the constraint to match the new schema."
+                "duplicate-publish window. From 0.19, loading a NULL row raises "
+                "`ValidationError`, so backfill before you start the upgraded "
+                "server."
             ),
             remediation=(
                 "Review the generated SQL, then run it. The backfill uses "

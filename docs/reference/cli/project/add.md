@@ -37,8 +37,9 @@ For `aggregate`, `add` plans one complete vertical slice under
 
 - `__init__.py`: a docstring only, so the package initializer stays side-effect
   free (see [ADR-0030](../../../adr/0030-canonical-project-layout.md)).
-- `identity.py`: the aggregate's shared identity type, `type <Name>Id = str`.
-  The aggregate, the event, the projection and the command handler import it.
+- `identity.py`: the aggregate's shared identity type, `<Name>Id`, which follows
+  the project's [`identity_type`](#the-identity-type). The aggregate, the event,
+  the projection and the command handler import it.
 - `aggregate_base.py`: the generated base, `class <Name>Base(Aggregate, abstract=True)`,
   carrying the identifier `<slug>_id: <Name>Id = auto(identifier=True)`, the
   other fields and a `create` factory that raises the created event.
@@ -203,6 +204,9 @@ each refusal as a usage error (exit `2`). It refuses:
 - An aggregate that declares `id`. The generator writes the identifier as
   `<slug>_id`.
 - An aggregate that declares `<slug>_id`, for the same reason.
+- An event whose `<slug>_id`, or a projection whose key, has a type other than
+  `String`, on every `identity_type`. The generator writes the field as
+  `<Name>Id`.
 - An event whose `<slug>_id`, or a projection whose key, has a `max_length`
   below 36 on a `string` domain. A longer `max_length` is kept.
 - A `max_length` on either of those fields on an `integer` or `uuid` domain.
