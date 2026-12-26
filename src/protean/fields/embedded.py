@@ -211,14 +211,23 @@ class ValueObject(Field):
             else None
         )
 
-    @override
-    def __set__(self, instance: Any, value: Any) -> None:
+    def _load_assigned(self, value: Any) -> Any:
+        """Return ``value`` after the checks, or ``None`` as is inside ``rebuilding()``.
+
+        Raises:
+            ValidationError: ``value`` fails one of the checks.
+        """
         from protean.fields.spec import is_rebuilding  # noqa: PLC0415
 
         # A stored record whose columns are all empty loads the field as
         # ``None``, even when it is required.
-        if not (value is None and is_rebuilding()):
-            value = self._load(value)
+        if value is None and is_rebuilding():
+            return None
+        return self._load(value)
+
+    @override
+    def __set__(self, instance: Any, value: Any) -> None:
+        value = self._load_assigned(value)
 
         # ``if value`` would reset a falsy value object of all defaults, as in
         # ``as_dict``.

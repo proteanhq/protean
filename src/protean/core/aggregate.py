@@ -63,7 +63,7 @@ from protean.utils import (
     fqn,
     inflection,
 )
-from protean.utils.class_form import FRAMEWORK_BUILT, check_held
+from protean.utils.class_form import COPIED_FROM, FRAMEWORK_BUILT, check_held
 from protean.utils.container import SCHEMA_NAME_MOVED, DerivedDefault
 from protean.utils.eventing import DomainMeta, MessageEnvelope, MessageHeaders, Metadata
 from protean.utils.globals import current_domain
@@ -375,6 +375,9 @@ class BaseAggregate(BaseEntity):
         # share the base class's dicts.
         cls._projections = defaultdict(set)
         cls._events_cls_map = {}
+
+    # The underscore keys a stored aggregate holds, which rebuild mode takes back.
+    _rebuild_keys: ClassVar[Mapping[str, type]] = {"_version": int}
 
     _version: int = PrivateAttr(default=-1)
     _next_version: int = PrivateAttr(default=0)
@@ -965,6 +968,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
         (BaseEvent,),
         ns,
     )
+    setattr(event_cls, COPIED_FROM, element_cls)
 
     cf = getattr(event_cls, _FIELDS, {})
     cf.update(association_descriptors)

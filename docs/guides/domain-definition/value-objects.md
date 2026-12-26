@@ -460,9 +460,14 @@ handler), use the `from_value_object()` classmethod on the entity:
 --8<-- "guides/domain-definition/value-objects/009/domain.py:handler"
 ```
 
-`from_value_object()` calls `vo.to_dict()`, strips `None` values for
-identifier/unique fields (so auto-generated defaults kick in), and
-constructs the entity. This is the inverse of `value_object_from_entity()`.
+`from_value_object()` drops each `None` in an identifier, unique or `timestamp()`
+field of the value object and of its nested children. Protean then generates each
+identifier that has a default, such as the added `id`, fills the times and
+constructs the entity. An identifier with no default, such as
+`String(identifier=True)`, raises `ValidationError` when the value object holds
+`None` for it. An entity of an event-sourced aggregate, and each child in it,
+takes no time from the value object. An event sets those times. This is the
+inverse of `value_object_from_entity()`.
 
 ### Fact event refactoring
 

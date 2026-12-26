@@ -467,7 +467,7 @@ def _raise_fact_event(item: Any) -> Any:
     payload.pop("state_", None)
     payload.pop("_version", None)
 
-    fact_event = item._fact_event_cls._rebuild_from_values(**payload)
+    fact_event = item._fact_event_cls.from_dict(payload, rebuild=True)
     item.raise_(fact_event)
     # ``raise_`` stores an enriched copy of the event.
     return item._events[-1]

@@ -153,10 +153,9 @@ class TestBeforeInit:
         class Entry(Entity):
             created_at: datetime.datetime = timestamp(on="create")
 
-            @classmethod
-            def _rebuild_from_values(cls, **values):
+            def __init__(self, **values):
                 test_domain.init(traverse=False)
-                return super()._rebuild_from_values(**values)
+                super().__init__(**values)
 
         test_domain.register(Journal, event_sourced=True)
         test_domain.register(Entry, part_of="Journal")

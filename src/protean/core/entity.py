@@ -82,12 +82,10 @@ from protean.fields.spec import (
     _FieldDeclaration,
     adopt_mixin_declarations,
     deferred_fields,
-    drop_unset_time_roles,
     field,
     field_text,
     fill_time_roles,
     is_rebuilding,
-    rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
     refuse_time_role_values,
@@ -124,11 +122,12 @@ from protean.utils.container import (
     Element,
     OptionsMixin,
 )
-from protean.utils.from_dict import build_from_dict
+from protean.utils.from_dict import build_from_dict, fill_generated_values
 from protean.utils.globals import g
 from protean.utils.reflection import (
     _FIELDS,
     _ID_FIELD_NAME,
+    _in_event_sourced_cluster,
     association_fields,
     declared_fields,
     fields,
@@ -921,45 +920,52 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             raise ValidationError(collected_errors, codes=collected_codes)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Build an instance from ``data`` through the constructor, in create mode.
+    def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
+        """Build an instance from ``data`` through the constructor.
 
         Every field check and default fill runs as in the constructor. The
         ``post`` invariants of an aggregate or a value object run too. An
         entity's invariants wait until an aggregate holds the entity. Each dict
         on a value object, ``HasOne`` or ``HasMany`` field, or in a list, set or
-        dict of value objects, is built through its class's ``from_dict``.
+        dict of value objects, becomes an object of the class the field names. A
+        ``from_dict`` that the nested class overrides runs in create mode only.
         ``data`` and the dicts inside it stay unchanged.
+
+        Rebuild mode also takes ``init=False`` fields and the ``_version`` of an
+        aggregate. It calls no ``auto`` generator and fills no time field, so it
+        raises when the identifier, a time field or an ``auto()`` field is
+        absent. It skips the length limit of a generated UUID identifier, and a
+        required ``ValueObject`` field accepts ``None``. An absent time field of
+        an event-sourced aggregate or its entity stays unset, because an event
+        sets it. Any other absent field takes its default or the value of its
+        factory, and a required field with neither raises.
 
         Args:
             data: The field values, keyed by field name.
+            rebuild: Whether ``data`` holds stored values, as ``to_dict()``
+                returns them.
 
         Returns:
             The new instance.
 
         Raises:
             TypeError: ``data`` is not a dict.
-            ValidationError: A key starts with an underscore or names an
-                ``init=False`` field, or a value fails a check. One error holds
-                every failed key, field check and nested value object
-                invariant of the whole tree. The invariants of an aggregate
-                and its entities run only when all of those pass. The
+            ValidationError: A value fails a check. Create mode also refuses a
+                key that starts with an underscore or names an ``init=False``
+                field. Rebuild mode refuses every underscore key but the
+                ``_version`` of an aggregate and the link name of a
+                ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and
+                nested value object invariant of the whole tree. It leaves out the
+                field checks of the outer class when code of that class, such as a
+                validator, raises anything other than ``ValidationError`` on the
+                incomplete values. The invariants
+                of an aggregate and its entities run only when all of those pass. The
                 ``min_length``, ``max_length`` and ``validators`` rules of the
                 aggregate's child entity fields run with them, and the error
-                holds both failures. An omitted required child entity field is
-                reported with failed field checks too.
+                holds both failures. Create mode reports an omitted required
+                child entity field with failed field checks too.
         """
-        return build_from_dict(cls, data)
-
-    @classmethod
-    def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from framework-held values, ``init=False`` fields included.
-
-        Every element built during the call, such as an embedded value object,
-        takes its ``init=False`` fields too.
-        """
-        with rebuilding():
-            return cls(**values)
+        return build_from_dict(cls, data, rebuild=rebuild)
 
     @override
     def model_post_init(self, context: Any, /) -> None:
@@ -1505,39 +1511,24 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
         from the domain clock. On an event-sourced aggregate, the entity takes
         no ``timestamp`` value from the value object, and the event whose
-        ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
-        other field is kept. The entity takes the value object's value for an
-        ``init=False`` field.
+        ``@apply`` handler adds the entity sets it. These rules apply to a child
+        in the value object too. An explicit ``None`` on any other field is
+        kept. The entity takes the value object's value for an ``init=False``
+        field.
 
         An entity with a ``timestamp`` field raises ``IncorrectUsageError``
         until every class in its ``part_of`` chain is registered and
         ``Domain.init()`` has resolved each string in the chain.
         """
         # The constructor's own check is too late here. ``init()`` on another
-        # thread could resolve the chain after the cluster check below, and the
-        # entity would keep the value object's time.
+        # thread could resolve the chain after ``fill_generated_values`` checks
+        # the cluster, and the entity would keep the value object's time.
         _refuse_unresolved_part_of(cls)
         data = vo.to_dict()
-        if _in_event_sourced_cluster(cls):
-            # A value object fills its own time fields from the clock, and a
-            # replay would read a later clock.
-            for name in time_role_fields(cls):
-                data.pop(name, None)
-        else:
-            drop_unset_time_roles(cls, data)
-
-        id_or_unique = set()
-        for fname, field_obj in getattr(cls, _FIELDS, {}).items():
-            if isinstance(field_obj, ResolvedField) and (
-                field_obj.identifier or field_obj.unique
-            ):
-                id_or_unique.add(fname)
-
+        fill_generated_values(cls, data)
         # The value object carries the values of an entity, ``init=False``
         # fields included, so the entity is rebuilt from them.
-        return cls._rebuild_from_values(
-            **{k: v for k, v in data.items() if not (v is None and k in id_or_unique)}
-        )
+        return build_from_dict(cls, data, rebuild=True)
 
     @property
     def state_(self) -> _EntityState:
@@ -1882,27 +1873,6 @@ def _separate_init_kwargs(
             into.descriptor_kwargs[name] = values.pop(name)
 
 
-def _in_event_sourced_cluster(entity_cls: type) -> bool:
-    """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one.
-
-    The check follows ``part_of`` from class to class. The constructor refuses
-    an entity with a time-role field until the chain holds only registered
-    classes.
-    """
-    meta = getattr(entity_cls, "meta_", None)
-    # ``Domain.init()`` sets ``aggregate_cluster``. Before it, the ``part_of``
-    # chain leads to the aggregate when it names classes.
-    element: Any = getattr(meta, "aggregate_cluster", None) or entity_cls
-    seen: set[type] = set()
-    while isinstance(element, type) and element not in seen:
-        seen.add(element)
-        element_meta = getattr(element, "meta_", None)
-        if getattr(element_meta, "is_event_sourced", False):
-            return True
-        element = getattr(element_meta, "part_of", None)
-    return False
-
-
 def _refuse_unresolved_part_of(entity_cls: type) -> None:
     """Raise when ``entity_cls`` has a time-role field and its ``part_of`` chain is incomplete.
 
@@ -2036,7 +2006,10 @@ def _collect_descriptor_errors(
         if not isinstance(descriptor, Field):
             continue
         try:
-            descriptor._load(value)
+            if isinstance(descriptor, ValueObject):
+                descriptor._load_assigned(value)
+            else:
+                descriptor._load(value)
         except ValidationError as err:
             _merge_validation_error(collected_errors, collected_codes, name, err)
 
@@ -2233,14 +2206,14 @@ _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
 
 
 def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any]) -> T:
-    """Build an instance as ``_rebuild_from_values`` does, and skip its own ``post`` invariants.
+    """Build an instance as ``from_dict`` does in rebuild mode, and skip its own ``post`` invariants.
 
-    Every field and value object is still checked. The caller runs the
-    invariants on the entity that takes the values.
+    The field checks of rebuild mode and the invariants of nested value objects
+    still run. The caller runs the invariants on the entity that takes the values.
     """
     token = _unchecked_cls.set(element_cls)
     try:
-        return cast(T, cast(Any, element_cls)._rebuild_from_values(**values))
+        return build_from_dict(element_cls, dict(values), rebuild=True)
     finally:
         _unchecked_cls.reset(token)
 

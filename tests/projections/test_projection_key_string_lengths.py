@@ -109,7 +109,7 @@ class TestDatabaseProjection:
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
-            Balance._rebuild_from_values(id="a" * 40, total="many")
+            Balance.from_dict({"id": "a" * 40, "total": "many"}, rebuild=True)
 
         assert set(exc.value.messages) == {"total"}
 
@@ -180,7 +180,7 @@ class TestCacheProjection:
         test_domain.register(Session)
         test_domain.init(traverse=False)
         cache = test_domain.cache_for(Session)
-        cache.add(Session._rebuild_from_values(id="a" * 40, total=3))
+        cache.add(Session.from_dict({"id": "a" * 40, "total": 3}, rebuild=True))
 
         loaded = cache.get(cache.key_for(Session, "a" * 40))
 

@@ -28,6 +28,7 @@ from protean.port.event_store import (
     RawMessage,
 )
 from protean.utils.eventing import Message
+from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import id_field
 from protean.utils.telemetry import set_span_error
 
@@ -139,16 +140,20 @@ def _rebuild_snapshot(
 
     Raises:
         ValidationError: The data no longer validates, or it holds no value
-            for a time field of the aggregate or of a child entity.
+            for ``_version`` or for a time field of the aggregate or of a child
+            entity.
     """
     # The check runs first, because an invariant that reads a missing time
     # during construction raises ``IncorrectUsageError``.
     unset = unset_time_roles(part_of, data)
+    if data.get("_version") is None:
+        # A load would apply every event again on top of the snapshot's state.
+        unset.append("_version")
     if unset:
         raise ValidationError(
             {name: ["has no value in the snapshot"] for name in unset}
         )
-    return part_of._rebuild_from_values(**data)
+    return build_from_dict(part_of, dict(data), rebuild=True)
 
 
 def _apply_after_snapshot(
@@ -186,8 +191,10 @@ def _aggregate_from_snapshot(
         return None
 
     snapshot_data = snapshot_message["data"] or {}
-    snapshot_version: int = snapshot_data.get("_version", -1)
-    if snapshot_version > at_version:
+    snapshot_version = snapshot_data.get("_version")
+    # The build below refuses a version that is not a plain ``int``. A ``bool``
+    # passes ``isinstance(..., int)``.
+    if type(snapshot_version) is int and snapshot_version > at_version:
         return None
 
     try:

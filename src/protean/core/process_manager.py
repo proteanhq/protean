@@ -347,8 +347,6 @@ class BaseProcessManager(
             )
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
-            # A load keeps the stored values, so a value stored before the
-            # field existed leaves the field unset.
             fill_time_roles(type(self), kwargs)
 
         try:
@@ -357,37 +355,41 @@ class BaseProcessManager(
             raise validation_error_from_pydantic(e, type(self)) from e
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Build an instance from ``data`` through the constructor, in create mode.
+    def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
+        """Build an instance from ``data`` through the constructor.
 
         Every field check and default fill runs as in the constructor. Each
         dict on a value object field, or in a list, set or dict of value
-        objects, is built through its class's ``from_dict``. ``data`` and the
-        dicts inside it stay unchanged.
+        objects, becomes an object of that value object class. A ``from_dict``
+        that the nested class overrides runs in create mode only. ``data`` and
+        the dicts inside it stay unchanged.
+
+        Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
+        generator and fills no time field, so it raises when the identifier, a
+        time field or an ``auto()`` field is absent. Any other absent field takes
+        its default or the value of its factory, and a required field with
+        neither raises.
 
         Args:
             data: The field values, keyed by field name.
+            rebuild: Whether ``data`` holds stored values, as ``to_dict()``
+                returns them.
 
         Returns:
             The new instance.
 
         Raises:
             TypeError: ``data`` is not a dict.
-            ValidationError: A key starts with an underscore or names an
-                ``init=False`` field, or a value fails a check. One error holds
-                the failures of the whole tree.
+            ValidationError: A value fails a check. Create mode also refuses a
+                key that starts with an underscore or names an ``init=False``
+                field. Rebuild mode refuses every underscore key
+                and an absent value that it does not generate. One error
+                holds the failures of the whole tree. It leaves out the field
+                checks of the outer class when code of that class, such as a
+                validator, raises anything other than ``ValidationError`` on the
+                incomplete values.
         """
-        return build_from_dict(cls, data)
-
-    @classmethod
-    def _rebuild_from_values(cls, **values: Any) -> Self:
-        """Build an instance from framework-held values, ``init=False`` fields included.
-
-        Every element built during the call, such as an embedded value object,
-        takes its ``init=False`` fields too.
-        """
-        with rebuilding():
-            return cls(**values)
+        return build_from_dict(cls, data, rebuild=rebuild)
 
     def mark_as_complete(self) -> None:
         """End the process for this instance, so it handles no further events."""
