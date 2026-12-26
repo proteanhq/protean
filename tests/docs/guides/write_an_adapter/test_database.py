@@ -415,7 +415,8 @@ def _commit_in_opposite_orders(
     never commits.
 
     Returns:
-        A ``True`` per Unit of Work that committed within 5 s.
+        A ``True`` per Unit of Work that committed before the joins ended. Each
+        of the two joins, run one after the other, waits up to 5 s.
     """
     both_enlisted = threading.Barrier(2)
     both_took_one_step = threading.Barrier(2)
