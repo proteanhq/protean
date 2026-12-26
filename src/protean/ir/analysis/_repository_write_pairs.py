@@ -117,6 +117,9 @@ class _RunWalker:
         #: Every pair a run makes, including a run that never leaves the method.
         self.reached_pairs: set[tuple[int, int]] = set()
         self._reached_calls: set[int] = set()
+        #: Block summaries by the ``id`` of the statement list. The tree outlives
+        #: the walk, so an ``id`` stays unique.
+        self._summaries: dict[int, tuple[_Flow, _State]] = {}
 
     def walk(self, method: FunctionNode) -> _Flow:
         return self._walk_block(method.body, _State())
@@ -567,21 +570,34 @@ class _RunWalker:
         )
 
     def _summarize_block(self, body: list[ast.stmt]) -> tuple[_Flow, _State]:
-        """Return the block's flow from an empty state and every call it reaches."""
-        # The block's internal calls and pairs do not depend on its input.
-        reached_before = self._reached_calls
-        self._reached_calls = set()
-        summary = self._walk_block(body, _State())
-        block_calls = _State(calls=frozenset(self._reached_calls))
-        self._reached_calls |= reached_before
-        return summary, block_calls
+        """Return the block's flow from an empty state and every call it reaches.
+
+        Adds the block's own pairs to ``reached_pairs``, so call it only for a
+        block that some run reaches.
+        """
+        summary = self._summaries.get(id(body))
+        if summary is None:
+            # The block's internal calls and pairs do not depend on its input, so
+            # one walk serves every pass of an enclosing loop.
+            reached_before = self._reached_calls
+            self._reached_calls = set()
+            flow = self._walk_block(body, _State())
+            summary = (flow, _State(calls=frozenset(self._reached_calls)))
+            self._reached_calls = reached_before
+            self._summaries[id(body)] = summary
+        self._reached_calls |= summary[1].calls
+        return summary
 
     def _replay_block(
         self, summary: _Flow, block_calls: _State, initial: _State
     ) -> _Flow:
-        """Apply a block computed from an empty state to one incoming state."""
-        # The summary holds no call that the block makes on a run that never
-        # leaves it, so record the pairs of every call the block reaches.
+        """Return the flow of a summarized block that starts from ``initial``.
+
+        Adds a pair to ``reached_pairs`` for each call in ``block_calls`` that
+        follows a call in ``initial``, including on runs that never leave the block.
+        """
+        # ``summary`` leaves out the calls of a run that never leaves the block, so
+        # their pairs come from ``block_calls``.
         self._extend_state(initial, block_calls)
 
         def replay(state: _State | None) -> _State | None:

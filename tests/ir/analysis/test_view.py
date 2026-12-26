@@ -559,16 +559,55 @@ class TestRepositoryWritePairs:
         # A visit count checks the cost bound without a timing assertion.
         assert walker.block_count <= 2 * depth + 1
 
-    def test_nested_except_star_handlers_reuse_the_handler_summary(self):
+    @pytest.mark.parametrize(
+        ("level", "walks_per_level", "walks_outside"),
+        [
+            (
+                (
+                    "try:\n    flag.strip()\n"
+                    "except* ValueError:\n    pass\n"
+                    "except* TypeError:\n    {body}"
+                ),
+                3,
+                1,
+            ),
+            (
+                (
+                    "while flag:\n    try:\n        flag.strip()\n"
+                    "    except* ValueError:\n        {body}"
+                ),
+                5,
+                3,
+            ),
+            (
+                (
+                    "for item in items:\n    try:\n        flag.strip()\n"
+                    "    except* ValueError:\n        pass\n"
+                    "    except* TypeError:\n        {body}"
+                ),
+                6,
+                3,
+            ),
+            (
+                (
+                    "while flag:\n    try:\n        flag.strip()\n"
+                    "    finally:\n        {body}"
+                ),
+                5,
+                3,
+            ),
+        ],
+        ids=["except-star", "while-except-star", "for-except-star", "while-finally"],
+    )
+    def test_nested_blocks_reuse_the_block_summary(
+        self, level, walks_per_level, walks_outside
+    ):
         depth = 12
-        body = "add(account)"
+        body = "add(account)\nadd(order)"
         for _ in range(depth):
-            indented = "\n    ".join(body.splitlines())
-            body = (
-                "try:\n    flag.strip()\n"
-                "except* ValueError:\n    pass\n"
-                f"except* TypeError:\n    {indented}"
-            )
+            [body_line] = [line for line in level.splitlines() if "{body}" in line]
+            indent = body_line.removesuffix("{body}")
+            body = level.format(body=f"\n{indent}".join(body.splitlines()))
         indented = "\n    ".join(body.splitlines())
         source = f"def handle():\n    add(customer)\n    {indented}\n"
         method = ast.parse(source).body[0]
@@ -582,21 +621,21 @@ class TestRepositoryWritePairs:
             ),
             key=lambda node: node.lineno,
         )
-        assert len(calls) == 2
+        assert len(calls) == 3
 
         class CountingWalker(_RunWalker):
             def _walk_block(self, statements, state):
                 self.block_count += 1
                 return super()._walk_block(statements, state)
 
-        walker = CountingWalker({calls[0]: 0, calls[1]: 1})
+        walker = CountingWalker({call: index for index, call in enumerate(calls)})
         walker.block_count = 0
         flow = walker.walk(method)
 
         assert flow.normal is not None
-        assert flow.normal.pairs == frozenset({(0, 1)})
+        assert {(0, 1), (0, 2), (1, 2)} <= flow.normal.pairs
         # A visit count checks the cost bound without a timing assertion.
-        assert walker.block_count <= 3 * depth + 1
+        assert walker.block_count <= walks_per_level * depth + walks_outside
 
     def test_two_except_star_handlers_can_both_run(self):
         method = ast.parse(
@@ -772,6 +811,22 @@ class TestExternalCallsAfterPersist:
         )
 
         assert find_calls_after(method, [persist], [send]) == ()
+
+    @pytest.mark.parametrize("clause", ["except* ValueError", "finally"])
+    def test_a_block_with_no_calls_does_not_repeat_the_calls_before_it(self, clause):
+        method = ast.parse(
+            "def handle():\n"
+            "    send()\n"
+            "    persist()\n"
+            "    try:\n"
+            "        flag.strip()\n"
+            f"    {clause}:\n"
+            "        pass\n"
+        ).body[0]
+        send, persist = (statement.value for statement in method.body[:2])
+
+        assert find_calls_after(method, [persist], [send]) == ()
+        assert find_calls_after(method, [send], [persist]) == (persist,)
 
     def test_a_generator_expression_runs_where_it_appears(self):
         """The walk does not follow the generator to the statement that iterates it."""
