@@ -27,8 +27,12 @@ def List(  # pyright: ignore[reportRedeclaration]
     Raises:
         ValidationError: ``content_type`` is an ``Auto`` field.
     """
-    if callable(content_type) and not isinstance(
-        content_type, (type, FieldSpec, VODescriptor)
+    # A typing form such as ``Literal[1]`` or ``list[int]`` is callable too, and
+    # calling it raises or gives a value in place of a type.
+    if (
+        callable(content_type)
+        and typing.get_origin(content_type) is None
+        and not isinstance(content_type, (type, FieldSpec, VODescriptor))
     ):
         content_type = content_type()
 
