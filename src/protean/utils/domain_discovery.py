@@ -266,13 +266,14 @@ def _import_target(domain_path: str | None) -> tuple[str, str | None] | None:
     return prepare_import(parts[0]), name
 
 
-def _find_module_paths(domain_path: str) -> list[Path]:
-    """Return the paths, without the ``.py`` suffix, that the domain module can have.
+def _find_module_paths(domain_path: str) -> list[tuple[Path, Path]]:
+    """Return each place of the domain's top-level name, with the module's path there.
 
-    ``PROTEAN_DOMAIN`` comes before *domain_path*. A namespace package gives one path
-    per folder of its top-level name. A top-level module gives its file, suffix
-    included. The function imports no module, so it looks up only the top-level name
-    and a returned path may not exist. It also misses a folder that a package adds to
+    The module's path has no ``.py`` suffix. ``PROTEAN_DOMAIN`` comes before
+    *domain_path*. A namespace package gives one pair per folder of its top-level
+    name. A top-level module gives its file, suffix included, as both paths. The
+    function imports no module, so it looks up only the top-level name and the
+    module's path may not exist. It also misses a folder that a package adds to
     its ``__path__`` when it runs.
 
     The list is empty when both sources are empty, when the lookup raises, or when
@@ -282,20 +283,25 @@ def _find_module_paths(domain_path: str) -> list[Path]:
         target = _import_target(domain_path)
         if target is None:
             return []
-        # ``find_spec`` imports the parent of a dotted name, so it gets only the
-        # first part.
         top_level, *rest = target[0].split(".")
-        spec = importlib.util.find_spec(top_level)
-        if spec is None:
-            return []
-        if spec.submodule_search_locations is not None:
-            return [
-                Path(location).resolve().joinpath(*rest)
-                for location in spec.submodule_search_locations
-            ]
-        if spec.has_location and spec.origin:
-            return [Path(spec.origin).resolve()]
-        return []
+        # The import system finds submodules through the ``__path__`` of a loaded
+        # package. ``find_spec`` raises for a loaded package without a ``__spec__``,
+        # which a ``.pth`` file can create.
+        locations = getattr(sys.modules.get(top_level), "__path__", None)
+        if locations is None:
+            # ``find_spec`` imports the parent of a dotted name, so it gets only the
+            # first part.
+            spec = importlib.util.find_spec(top_level)
+            if spec is None:
+                return []
+            locations = spec.submodule_search_locations
+            if locations is None:
+                if not (spec.has_location and spec.origin):
+                    return []
+                module_file = Path(spec.origin).resolve()
+                return [(module_file, module_file)]
+        folders = [Path(location).resolve() for location in locations]
+        return [(folder, folder.joinpath(*rest)) for folder in folders]
     except Exception:
         # The import in ``derive_domain`` reports a bad path to the user. An error
         # that only this lookup meets appears in the debug log alone, and an

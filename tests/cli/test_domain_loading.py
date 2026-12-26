@@ -2,6 +2,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -155,7 +156,9 @@ class TestFindModulePaths:
         module = tmp_path / "roots_module_2860.py"
         module.write_text("raise RuntimeError\n")
 
-        assert _find_module_paths(f"{module}:domain") == [module.resolve()]
+        assert _find_module_paths(f"{module}:domain") == [
+            (module.resolve(), module.resolve())
+        ]
         assert "roots_module_2860" not in sys.modules
 
     @pytest.mark.parametrize("form", ["path", "module string"])
@@ -173,7 +176,9 @@ class TestFindModulePaths:
             else "roots_package_2860.sales.domain:domain"
         )
 
-        assert _find_module_paths(domain_path) == [subpackage.resolve() / "domain"]
+        assert _find_module_paths(domain_path) == [
+            (package.resolve(), subpackage.resolve() / "domain")
+        ]
         assert "roots_package_2860" not in sys.modules
 
     def test_namespace_package_gives_a_path_in_every_folder(self, tmp_path):
@@ -184,7 +189,20 @@ class TestFindModulePaths:
 
         paths = _find_module_paths("roots_namespace_2860.sales.domain:domain")
 
-        assert paths == [folder.resolve() / "sales" / "domain" for folder in folders]
+        assert paths == [
+            (folder.resolve(), folder.resolve() / "sales" / "domain")
+            for folder in folders
+        ]
+
+    def test_loaded_package_without_a_spec_gives_its_path(self, tmp_path, monkeypatch):
+        folder = tmp_path / "roots_loaded_2860"
+        package = ModuleType("roots_loaded_2860")
+        package.__path__ = [str(folder)]
+        monkeypatch.setitem(sys.modules, "roots_loaded_2860", package)
+
+        paths = _find_module_paths("roots_loaded_2860.domain:domain")
+
+        assert paths == [(folder.resolve(), folder.resolve() / "domain")]
 
     def test_protean_domain_wins_over_the_path(self, tmp_path, monkeypatch):
         selected = tmp_path / "roots_selected_2860.py"
@@ -193,7 +211,9 @@ class TestFindModulePaths:
         ignored.write_text("")
         monkeypatch.setenv("PROTEAN_DOMAIN", f"{selected}:domain")
 
-        assert _find_module_paths(f"{ignored}:domain") == [selected.resolve()]
+        assert _find_module_paths(f"{ignored}:domain") == [
+            (selected.resolve(), selected.resolve())
+        ]
 
     @pytest.mark.parametrize(
         "domain_path",

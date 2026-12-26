@@ -16,6 +16,7 @@ import json
 import multiprocessing
 import os
 import site
+import sys
 import sysconfig
 from collections.abc import Callable
 from pathlib import Path
@@ -180,17 +181,28 @@ def _source_roots(domain: str, cached_roots: list[Path]) -> list[Path]:
 
     Each is the entry directly inside the innermost cached root that contains the
     domain module: a package folder, a folder without ``__init__.py``, or a module
-    file. The list is empty when the domain lies outside every cached root.
+    file. When the domain's top-level name lies in a deeper folder that is already on
+    ``sys.path``, the source root is the top-level package, or that folder for a
+    top-level module. The list is empty when the domain lies outside every cached
+    root.
     """
+    # The lookup below puts the domain's own import folder on ``sys.path``, so the
+    # folders are read first.
+    search_folders = {Path(folder).resolve() for folder in sys.path}
     source_roots = []
-    for module_path in _find_module_paths(domain):
+    for top_level, module_path in _find_module_paths(domain):
         # The standard library folder can contain ``site-packages``, so the
         # innermost root is the one the domain is installed in.
         containing = [root for root in cached_roots if root in module_path.parents]
         if not containing:
             continue
         innermost = max(containing, key=lambda root: len(root.parts))
-        entry = innermost / module_path.relative_to(innermost).parts[0]
+        import_folder = top_level.parent
+        if import_folder in search_folders and innermost in import_folder.parents:
+            # Traversal of a top-level module's domain imports the rest of its folder.
+            entry = import_folder if top_level.is_file() else top_level
+        else:
+            entry = innermost / module_path.relative_to(innermost).parts[0]
         # An entry that contains a cached root would compile every library in that
         # root from source.
         if not any(root.is_relative_to(entry) for root in cached_roots):

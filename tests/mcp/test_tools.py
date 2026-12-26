@@ -738,6 +738,71 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
 
         assert _name_max_length(ir) == 50
 
+    @pytest.mark.parametrize("form", ["path", "module string"])
+    def test_a_sibling_in_a_nested_search_folder_keeps_its_bytecode_cache(
+        self, install_package, monkeypatch, form
+    ):
+        suffix = f"{form.replace(' ', '_')}_2860"
+        bundle = install_package(f"mcp_installed_bundle_{suffix}")
+        (bundle / "__init__.py").unlink()
+        library = bundle / f"mcp_bundled_library_{suffix}"
+        package = bundle / f"mcp_bundled_domain_{suffix}"
+        for folder in (library, package):
+            folder.mkdir()
+            (folder / "__init__.py").write_bytes(b"")
+        limits = library / "limits.py"
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        module = package / "domain.py"
+        _write_domain_with_limit(
+            module, f"from {library.name}.limits import NAME_LENGTH"
+        )
+        account = module.read_bytes()
+        _edit_behind_the_cache(module, account.replace(b"Account", b"Invoice"))
+        # The child process gets a copy of this ``sys.path``.
+        monkeypatch.setattr(sys, "path", [*sys.path, str(bundle)])
+        domain_path = module if form == "path" else f"{package.name}.domain"
+
+        ir = tools.introspect(f"{domain_path}:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+        assert _name_max_length(ir) == 50
+
+    def test_an_edit_beside_a_top_level_module_in_a_search_folder_is_seen(
+        self, install_package, monkeypatch
+    ):
+        folder = install_package("mcp_installed_search_2860", "traversed_domain.py")
+        (folder / "__init__.py").unlink()
+        models = folder / "models.py"
+        shutil.copyfile(DOMAINS / "traversed_account.py", models)
+        _edit_behind_the_cache(
+            models, (DOMAINS / "traversed_invoice_same_size.py").read_bytes()
+        )
+        monkeypatch.setattr(sys, "path", [*sys.path, str(folder)])
+
+        ir = tools.introspect(f"{folder / 'domain.py'}:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_is_seen_in_a_loaded_package_without_a_spec(
+        self, install_package, tmp_path, monkeypatch
+    ):
+        package = install_package("mcp_installed_no_spec_2860", "edited_account.py")
+        (package / "__init__.py").unlink()
+        _edit_behind_the_cache(
+            package / "domain.py",
+            (DOMAINS / "edited_invoice_same_size.py").read_bytes(),
+        )
+        # The child runs ``sitecustomize`` at startup, as it runs a ``.pth`` file.
+        shutil.copyfile(
+            DOMAINS / "loads_namespace_without_spec.py", tmp_path / "sitecustomize.py"
+        )
+        monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+
+        ir = tools.introspect("mcp_installed_no_spec_2860.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
     def test_protean_domain_selects_the_package_that_compiles_from_source(
         self, install_package, monkeypatch
     ):
