@@ -2,12 +2,14 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 from protean import Domain
 from protean.cli import NoDomainException
 from protean.utils.domain_discovery import (
+    _find_module_paths,
     derive_domain,
     find_domain_in_module,
     locate_domain,
@@ -141,6 +143,90 @@ class TestPrepareImport:
         init_file.write_text("# init file\n")
 
         assert prepare_import(str(init_file)) == "mypackage"
+
+
+class TestFindModulePaths:
+    @pytest.fixture(autouse=True)
+    def isolate_discovery(self, monkeypatch):
+        """Give each test its own `sys.path` and no `PROTEAN_DOMAIN`."""
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
+
+    def test_top_level_module_gives_its_file(self, tmp_path):
+        module = tmp_path / "roots_module_2860.py"
+        module.write_text("raise RuntimeError\n")
+
+        assert _find_module_paths(f"{module}:domain") == [
+            (module.resolve(), module.resolve())
+        ]
+        assert "roots_module_2860" not in sys.modules
+
+    @pytest.mark.parametrize("form", ["path", "module string"])
+    def test_subpackage_module_gives_its_path_without_an_import(self, tmp_path, form):
+        package = tmp_path / "roots_package_2860"
+        subpackage = package / "sales"
+        subpackage.mkdir(parents=True)
+        (package / "__init__.py").write_text("raise RuntimeError\n")
+        (subpackage / "__init__.py").write_text("")
+        (subpackage / "domain.py").write_text("")
+        sys.path.append(str(tmp_path))
+        domain_path = (
+            f"{subpackage / 'domain.py'}:domain"
+            if form == "path"
+            else "roots_package_2860.sales.domain:domain"
+        )
+
+        assert _find_module_paths(domain_path) == [
+            (package.resolve(), subpackage.resolve() / "domain")
+        ]
+        assert "roots_package_2860" not in sys.modules
+
+    def test_namespace_package_gives_a_path_in_every_folder(self, tmp_path):
+        folders = [tmp_path / part / "roots_namespace_2860" for part in ("a", "b")]
+        for folder in folders:
+            folder.mkdir(parents=True)
+            sys.path.append(str(folder.parent))
+
+        paths = _find_module_paths("roots_namespace_2860.sales.domain:domain")
+
+        assert paths == [
+            (folder.resolve(), folder.resolve() / "sales" / "domain")
+            for folder in folders
+        ]
+
+    def test_loaded_package_without_a_spec_gives_its_path(self, tmp_path, monkeypatch):
+        folder = tmp_path / "roots_loaded_2860"
+        package = ModuleType("roots_loaded_2860")
+        package.__path__ = [str(folder)]
+        monkeypatch.setitem(sys.modules, "roots_loaded_2860", package)
+
+        paths = _find_module_paths("roots_loaded_2860.domain:domain")
+
+        assert paths == [(folder.resolve(), folder.resolve() / "domain")]
+
+    def test_protean_domain_wins_over_the_path(self, tmp_path, monkeypatch):
+        selected = tmp_path / "roots_selected_2860.py"
+        ignored = tmp_path / "roots_ignored_2860.py"
+        selected.write_text("")
+        ignored.write_text("")
+        monkeypatch.setenv("PROTEAN_DOMAIN", f"{selected}:domain")
+
+        assert _find_module_paths(f"{ignored}:domain") == [
+            (selected.resolve(), selected.resolve())
+        ]
+
+    @pytest.mark.parametrize(
+        "domain_path",
+        [
+            "roots_missing_2860.domain:domain",
+            "/:domain",
+            "null\0character",
+            "sys:domain",
+            "",
+        ],
+    )
+    def test_path_without_a_source_file_gives_no_path(self, domain_path):
+        assert _find_module_paths(domain_path) == []
 
 
 class TestLocateDomain:

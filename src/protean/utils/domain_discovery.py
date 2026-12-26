@@ -2,11 +2,13 @@
 
 import ast
 import glob
+import importlib.util
 import logging
 import os
 import re
 import sys
 import traceback
+from pathlib import Path
 from types import ModuleType
 
 from protean import Domain
@@ -248,6 +250,66 @@ def locate_domain(
         return find_domain_by_string(module, domain_name)
 
 
+def _import_target(domain_path: str | None) -> tuple[str, str | None] | None:
+    """Return the module to import and the domain name in it, or None with no path.
+
+    ``PROTEAN_DOMAIN`` comes before *domain_path*. The function also puts the import
+    root of the path on ``sys.path``.
+    """
+    domain_import_path = os.environ.get("PROTEAN_DOMAIN") or domain_path
+    if not domain_import_path:
+        return None
+
+    logger.debug("Deriving domain from %s...", domain_import_path)
+    parts = re.split(r":(?![\\/])", domain_import_path, maxsplit=1)
+    name = parts[1] if len(parts) > 1 else None
+    return prepare_import(parts[0]), name
+
+
+def _find_module_paths(domain_path: str) -> list[tuple[Path, Path]]:
+    """Return each place of the domain's top-level name, with the module's path there.
+
+    The module's path has no ``.py`` suffix. ``PROTEAN_DOMAIN`` comes before
+    *domain_path*. A namespace package gives one pair per folder of its top-level
+    name. A top-level module gives its file, suffix included, as both paths. The
+    function imports no module, so it looks up only the top-level name and the
+    module's path may not exist. It also misses a folder that a package adds to
+    its ``__path__`` when it runs.
+
+    The list is empty when both sources are empty, when the lookup raises, or when
+    the top-level name has no source location.
+    """
+    try:
+        target = _import_target(domain_path)
+        if target is None:
+            return []
+        top_level, *rest = target[0].split(".")
+        # The import system finds submodules through the ``__path__`` of a loaded
+        # package. ``find_spec`` raises for a loaded package without a ``__spec__``,
+        # which a ``.pth`` file can create.
+        locations = getattr(sys.modules.get(top_level), "__path__", None)
+        if locations is None:
+            # ``find_spec`` imports the parent of a dotted name, so it gets only the
+            # first part.
+            spec = importlib.util.find_spec(top_level)
+            if spec is None:
+                return []
+            locations = spec.submodule_search_locations
+            if locations is None:
+                if not (spec.has_location and spec.origin):
+                    return []
+                module_file = Path(spec.origin).resolve()
+                return [(module_file, module_file)]
+        folders = [Path(location).resolve() for location in locations]
+        return [(folder, folder.joinpath(*rest)) for folder in folders]
+    except Exception:
+        # The import in ``derive_domain`` reports a bad path to the user. An error
+        # that only this lookup meets appears in the debug log alone, and an
+        # installed domain then loads from its bytecode cache.
+        logger.debug("Found no module path for %s", domain_path, exc_info=True)
+        return []
+
+
 def derive_domain(domain_path: str | None = None) -> Domain | None:
     """Return the domain that ``PROTEAN_DOMAIN`` or *domain_path* names.
 
@@ -274,19 +336,12 @@ def derive_domain(domain_path: str | None = None) -> Domain | None:
         NoDomainException: When more than one ``src/*/domain.py`` matches, or, with
             no ``src/*/domain.py``, more than one ``src/*/subdomain.py``.
     """
-    domain_import_path = os.environ.get("PROTEAN_DOMAIN") or domain_path
+    target = _import_target(domain_path)
+    if target is None:
+        return _derive_default_domain()
 
-    if domain_import_path:
-        logger.debug("Deriving domain from %s...", domain_import_path)
-        parts = re.split(r":(?![\\/])", domain_import_path, maxsplit=1)
-        path = parts[0]
-        name = parts[1] if len(parts) > 1 else None
-        import_name = prepare_import(path)
-        domain = locate_domain(import_name, name)
-    else:
-        domain = _derive_default_domain()
-
-    return domain
+    import_name, name = target
+    return locate_domain(import_name, name)
 
 
 def _derive_default_domain() -> Domain | None:

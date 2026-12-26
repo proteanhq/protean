@@ -5,11 +5,14 @@ tests run them on a real fixture domain and on a scaffolded temporary project,
 which are the same paths the server takes.
 """
 
+import importlib.machinery
+import importlib.util
 import os
 import py_compile
 import re
 import shutil
 import sys
+import sysconfig
 import time
 from pathlib import Path
 
@@ -553,6 +556,312 @@ class TestReadToolsSeeEdits:
         )
         assert "new process" in guide
         assert "restart" not in guide.lower()
+
+
+def _edit_behind_the_cache(module: Path, new_source: bytes) -> None:
+    """Compile *module*, then replace its source and keep its size and mtime."""
+    # A timestamp ``.pyc`` stays valid after the edit. The default mode becomes a
+    # hash check when ``SOURCE_DATE_EPOCH`` is set.
+    py_compile.compile(
+        str(module),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+    )
+    written = module.stat()
+    module.write_bytes(new_source)
+    os.utime(module, ns=(written.st_atime_ns, written.st_mtime_ns))
+    assert module.stat().st_size == written.st_size
+    assert module.stat().st_mtime_ns == written.st_mtime_ns
+
+
+def _write_domain_with_limit(module: Path, limit_import: str) -> None:
+    """Write the library fixture domain with *limit_import* as its limit's source."""
+    source = (DOMAINS / "imports_installed_library.py").read_text(encoding="utf-8")
+    library_import = "from mcp_installed_library_2860.limits import NAME_LENGTH"
+    assert library_import in source
+    module.write_text(source.replace(library_import, limit_import), encoding="utf-8")
+
+
+def _name_max_length(ir: dict) -> int:
+    (cluster,) = ir["clusters"].values()
+    return cluster["aggregate"]["fields"]["name"]["max_length"]
+
+
+@pytest.fixture
+def install_package(request):
+    """Return a function that creates a package in ``site-packages``.
+
+    Each package has its own finalizer, so one failed removal leaves no other
+    package behind.
+    """
+
+    def install(name: str, domain_source: str | None = None) -> Path:
+        package = Path(sysconfig.get_paths()["purelib"]) / name
+        package.mkdir()
+        request.addfinalizer(lambda: shutil.rmtree(package))
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        if domain_source is not None:
+            shutil.copyfile(DOMAINS / domain_source, package / "domain.py")
+        return package
+
+    return install
+
+
+@pytest.mark.no_test_domain
+class TestReadToolsSeeEditsToAnInstalledDomain:
+    """The selected domain's package compiles from source inside ``site-packages``."""
+
+    @pytest.fixture(autouse=True)
+    def no_protean_domain(self, monkeypatch):
+        monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
+
+    def test_an_edit_is_seen_through_the_file_path(self, install_package):
+        package = install_package("mcp_installed_path_2860", "edited_account.py")
+        module = package / "domain.py"
+        _edit_behind_the_cache(
+            module, (DOMAINS / "edited_invoice_same_size.py").read_bytes()
+        )
+
+        assert _aggregate_names(tools.introspect(f"{module}:domain")) == {"Invoice"}
+
+    def test_an_edit_is_seen_through_the_module_string(self, install_package):
+        package = install_package("mcp_installed_string_2860", "edited_account.py")
+        _edit_behind_the_cache(
+            package / "domain.py",
+            (DOMAINS / "edited_invoice_same_size.py").read_bytes(),
+        )
+
+        ir = tools.introspect("mcp_installed_string_2860.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_to_a_traversed_module_is_seen(self, install_package):
+        package = install_package("mcp_installed_traversed_2860", "traversed_domain.py")
+        models = package / "models.py"
+        shutil.copyfile(DOMAINS / "traversed_account.py", models)
+        _edit_behind_the_cache(
+            models, (DOMAINS / "traversed_invoice_same_size.py").read_bytes()
+        )
+
+        ir = tools.introspect(f"{package / 'domain.py'}:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_to_a_parent_init_is_seen(self, install_package):
+        package = install_package("mcp_installed_init_2860")
+        init = package / "__init__.py"
+        init.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(init, b"NAME_LENGTH = 90\n")
+        sales = package / "sales"
+        sales.mkdir()
+        (sales / "__init__.py").write_bytes(b"")
+        _write_domain_with_limit(sales / "domain.py", "from .. import NAME_LENGTH")
+
+        ir = tools.introspect("mcp_installed_init_2860.sales.domain:domain")
+
+        assert _name_max_length(ir) == 90
+
+    @pytest.mark.parametrize("form", ["path", "module string"])
+    def test_an_edit_is_seen_in_a_folder_without_an_init(self, install_package, form):
+        name = f"mcp_installed_flat_{form.replace(' ', '_')}_2860"
+        package = install_package(name, "traversed_domain.py")
+        (package / "__init__.py").unlink()
+        models = package / "models.py"
+        shutil.copyfile(DOMAINS / "traversed_account.py", models)
+        _edit_behind_the_cache(
+            models, (DOMAINS / "traversed_invoice_same_size.py").read_bytes()
+        )
+        domain_path = package / "domain.py" if form == "path" else f"{name}.domain"
+
+        ir = tools.introspect(f"{domain_path}:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    @pytest.mark.parametrize("form", ["path", "module string"])
+    def test_an_edit_to_a_namespace_sibling_is_seen(self, install_package, form):
+        name = f"mcp_installed_ns_{form.replace(' ', '_')}_2860"
+        namespace = install_package(name)
+        (namespace / "__init__.py").unlink()
+        for folder in ("common", "sales"):
+            (namespace / folder).mkdir()
+            (namespace / folder / "__init__.py").write_bytes(b"")
+        limits = namespace / "common" / "limits.py"
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        module = namespace / "sales" / "domain.py"
+        _write_domain_with_limit(
+            module, f"from {name}.common.limits import NAME_LENGTH"
+        )
+        domain_path = module if form == "path" else f"{name}.sales.domain"
+
+        ir = tools.introspect(f"{domain_path}:domain")
+
+        assert _name_max_length(ir) == 90
+
+    def test_an_edit_to_a_top_level_module_is_seen(self, request):
+        module = Path(sysconfig.get_paths()["purelib"]) / "mcp_installed_file_2860.py"
+        assert not module.exists()
+        cached = Path(importlib.util.cache_from_source(str(module)))
+        request.addfinalizer(lambda: cached.unlink(missing_ok=True))
+        request.addfinalizer(lambda: module.unlink(missing_ok=True))
+        # Traversal of the module's own folder would import all of
+        # ``site-packages``, so the root path names no folder. A domain without a
+        # folder holds only the elements that its decorators register.
+        account = (DOMAINS / "top_level_account.py").read_bytes()
+        module.write_bytes(account)
+        _edit_behind_the_cache(module, account.replace(b"Account", b"Invoice"))
+
+        ir = tools.introspect("mcp_installed_file_2860:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_exit_in_an_import_finder_is_reported(self, tmp_path, monkeypatch):
+        # The child runs ``sitecustomize`` at startup, before the domain lookup.
+        shutil.copyfile(
+            DOMAINS / "exiting_import_finder.py", tmp_path / "sitecustomize.py"
+        )
+        monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+
+        with pytest.raises(tools.McpToolError, match=r"the code called sys\.exit\(7\)"):
+            tools.introspect("mcp_exits_2860.domain:domain")
+
+    def test_another_installed_package_keeps_its_bytecode_cache(self, install_package):
+        library = install_package("mcp_installed_library_2860")
+        limits = library / "limits.py"
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        package = install_package(
+            "mcp_installed_consumer_2860", "imports_installed_library.py"
+        )
+
+        ir = tools.introspect(f"{package / 'domain.py'}:domain")
+
+        assert _name_max_length(ir) == 50
+
+    @pytest.mark.parametrize("form", ["path", "module string"])
+    def test_a_sibling_in_a_nested_search_folder_keeps_its_bytecode_cache(
+        self, install_package, monkeypatch, form
+    ):
+        suffix = f"{form.replace(' ', '_')}_2860"
+        bundle = install_package(f"mcp_installed_bundle_{suffix}")
+        (bundle / "__init__.py").unlink()
+        library = bundle / f"mcp_bundled_library_{suffix}"
+        package = bundle / f"mcp_bundled_domain_{suffix}"
+        for folder in (library, package):
+            folder.mkdir()
+            (folder / "__init__.py").write_bytes(b"")
+        limits = library / "limits.py"
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+        module = package / "domain.py"
+        _write_domain_with_limit(
+            module, f"from {library.name}.limits import NAME_LENGTH"
+        )
+        account = module.read_bytes()
+        _edit_behind_the_cache(module, account.replace(b"Account", b"Invoice"))
+        # The child process gets a copy of this ``sys.path``.
+        monkeypatch.setattr(sys, "path", [*sys.path, str(bundle)])
+        domain_path = module if form == "path" else f"{package.name}.domain"
+
+        ir = tools.introspect(f"{domain_path}:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+        assert _name_max_length(ir) == 50
+
+    def test_an_edit_beside_a_top_level_module_in_a_search_folder_is_seen(
+        self, install_package, monkeypatch
+    ):
+        folder = install_package("mcp_installed_search_2860", "traversed_domain.py")
+        (folder / "__init__.py").unlink()
+        models = folder / "models.py"
+        shutil.copyfile(DOMAINS / "traversed_account.py", models)
+        _edit_behind_the_cache(
+            models, (DOMAINS / "traversed_invoice_same_size.py").read_bytes()
+        )
+        monkeypatch.setattr(sys, "path", [*sys.path, str(folder)])
+
+        ir = tools.introspect(f"{folder / 'domain.py'}:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_an_edit_is_seen_in_a_loaded_package_without_a_spec(
+        self, install_package, tmp_path, monkeypatch
+    ):
+        package = install_package("mcp_installed_no_spec_2860", "edited_account.py")
+        (package / "__init__.py").unlink()
+        _edit_behind_the_cache(
+            package / "domain.py",
+            (DOMAINS / "edited_invoice_same_size.py").read_bytes(),
+        )
+        # The child runs ``sitecustomize`` at startup, as it runs a ``.pth`` file.
+        shutil.copyfile(
+            DOMAINS / "loads_namespace_without_spec.py", tmp_path / "sitecustomize.py"
+        )
+        monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+
+        ir = tools.introspect("mcp_installed_no_spec_2860.domain:domain")
+
+        assert _aggregate_names(ir) == {"Invoice"}
+
+    def test_protean_domain_selects_the_package_that_compiles_from_source(
+        self, install_package, monkeypatch
+    ):
+        package = install_package("mcp_installed_env_2860", "edited_account.py")
+        _edit_behind_the_cache(
+            package / "domain.py",
+            (DOMAINS / "edited_invoice_same_size.py").read_bytes(),
+        )
+        monkeypatch.setenv("PROTEAN_DOMAIN", "mcp_installed_env_2860.domain:domain")
+
+        assert _aggregate_names(tools.introspect(CLEAN_DOMAIN)) == {"Invoice"}
+
+    def test_a_missing_installed_module_raises_a_clean_error(self):
+        with pytest.raises(tools.McpToolError, match="Could not import"):
+            tools.introspect("mcp_not_installed_2860.domain:domain")
+
+    def test_libraries_inside_the_project_folder_keep_their_bytecode_cache(
+        self, tmp_path, monkeypatch
+    ):
+        # The project is a package that contains the virtual environment, and it
+        # lies outside every cached root.
+        project = tmp_path / "mcp_project_with_venv_2860"
+        libraries = project / ".venv" / "site-packages"
+        libraries.mkdir(parents=True)
+        (project / "__init__.py").write_text("", encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_account.py", project / "domain.py")
+        limits = libraries / "limits.py"
+        limits.write_bytes(b"NAME_LENGTH = 50\n")
+        _edit_behind_the_cache(limits, b"NAME_LENGTH = 90\n")
+
+        loader_class = importlib.machinery.SourceFileLoader
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        monkeypatch.setattr(tools, "_cached_roots", lambda: [libraries.resolve()])
+        # This call restores the loader's own ``get_code`` when the test ends.
+        monkeypatch.setattr(loader_class, "get_code", loader_class.get_code)
+        tools._import_sources_without_bytecode_cache(f"{project / 'domain.py'}:domain")
+
+        code = loader_class("limits", str(limits)).get_code("limits")
+        assert 50 in code.co_consts
+        assert 90 not in code.co_consts
+
+    def test_the_source_root_is_inside_the_innermost_cached_root(
+        self, tmp_path, monkeypatch
+    ):
+        # A stray ``__init__.py`` makes the package root the libraries folder.
+        libraries = tmp_path.resolve() / "stdlib" / "site-packages"
+        package = libraries / "acme_2860"
+        package.mkdir(parents=True)
+        (libraries / "__init__.py").write_bytes(b"")
+        (package / "__init__.py").write_bytes(b"")
+        (package / "domain.py").write_bytes(b"")
+        monkeypatch.setattr(sys, "path", [*sys.path])
+        cached_roots = [libraries.parent, libraries]
+
+        roots = tools._source_roots(f"{package / 'domain.py'}:domain", cached_roots)
+        assert roots == [package]
+
+        roots = tools._source_roots(str(libraries), cached_roots)
+        assert roots == []
 
 
 @pytest.mark.no_test_domain
