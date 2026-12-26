@@ -159,7 +159,7 @@ class PlainAliasFinder:
         fits = self._takes_type_statements(module, annotation, used)
         if not fits:
             whole = _InlineAliases(used).visit(annotation)
-            name = self._free_name(module, field_name, whole)
+            name = self._free_name(declared.entry, field_name, whole)
             statements = (f"type {name} = {ast.unparse(whole)}",)
             annotation = ast.Name(name)
         on_mixin = not issubclass(klass, BaseModel) and not isinstance(
@@ -242,8 +242,8 @@ class PlainAliasFinder:
     def _type_names(self, module: str, node: ast.AST) -> Iterator[list[str]]:
         """Yield the dotted parts of each name in type position, in source order.
 
-        The walk leaves out a ``dict`` key, the contents of ``Literal`` and the
-        metadata of ``Annotated``.
+        The walk leaves out a ``dict`` key, the contents of ``Literal``, the
+        metadata of ``Annotated`` and the arguments of a call such as ``String()``.
         """
         if isinstance(node, ast.Subscript):
             for item in self._type_arguments(module, node):
@@ -252,7 +252,7 @@ class PlainAliasFinder:
             parts = _dotted_parts(node)
             if parts is not None:
                 yield parts
-        else:
+        elif not isinstance(node, ast.Call):
             for child in ast.iter_child_nodes(node):
                 yield from self._type_names(module, child)
 
@@ -296,18 +296,23 @@ class PlainAliasFinder:
             for node in ast.walk(part)
         )
 
-    def _free_name(self, module: str, field_name: str, annotation: ast.expr) -> str:
+    def _free_name(
+        self, entry: ClassEntry, field_name: str, annotation: ast.expr
+    ) -> str:
         """Return a name for ``annotation``, made from the field's name.
 
         The name differs from each name in the annotation, each name a top-level
-        statement of the module binds and each name the loaded module holds.
+        statement of the module binds, each name the loaded module holds, and each
+        name that the class or a class or function around it binds.
         """
+        module = entry.module
+        scopes = (entry.node, *self._class_scopes(module)[entry.node])
         taken = {node.id for node in ast.walk(annotation) if isinstance(node, ast.Name)}
         taken.update(self._last_bindings(module))
         # A ``*`` import binds names that the source does not list.
         taken.update(vars(sys.modules[module]))
         name = "".join(part[:1].upper() + part[1:] for part in field_name.split("_"))
-        while name in taken:
+        while name in taken or any(_scope_binds(scope, name) for scope in scopes):
             name += "Type"
         return name
 
@@ -326,6 +331,9 @@ class PlainAliasFinder:
             visited.add((module, name))
             if not isinstance(statement, (ast.Import, ast.ImportFrom)):
                 return self._alias(module, name, statement) if len(parts) == 1 else None
+            if name not in names_bound_by(statement):
+                # A ``*`` import binds the name, and the rule does not follow it.
+                return None
             module, imported = self._import_target(module, statement, name)
             parts = [*imported, *parts[1:]]
         return None
@@ -346,9 +354,26 @@ class PlainAliasFinder:
             self._bindings[module] = {
                 name: statement
                 for statement in (tree.body if tree is not None else [])
-                for name in names_bound_by(statement)
+                for name in (
+                    *names_bound_by(statement),
+                    *self._star_names(module, statement),
+                )
             }
         return self._bindings[module]
+
+    def _star_names(self, module: str, statement: ast.stmt) -> set[str]:
+        """Return the names that the ``*`` imports in a statement bind.
+
+        A module that is not loaded gives no names, because its import did not run.
+        """
+        names: set[str] = set()
+        for node in _nodes_in_scope(statement):
+            if isinstance(node, ast.ImportFrom) and node.names[0].name == "*":
+                source, _ = self._import_target(module, node, "*")
+                held = getattr(sys.modules.get(source), "__dict__", {})
+                public = [name for name in held if not name.startswith("_")]
+                names.update(held.get("__all__", public))
+        return names
 
     def _import_target(
         self, module: str, statement: ast.Import | ast.ImportFrom, name: str

@@ -361,6 +361,8 @@ a custom class. The other main forms it skips are:
   that function,
 - an alias that the annotation subscripts, such as `Items[str]` for
   `Items = list`,
+- an alias inside a call in the annotation, such as
+  `customer_ids: List(content_type=CustomerId)`,
 - an alias assigned by unpacking, such as `CustomerId, LineId = str, int`,
 - an alias annotated with anything except `TypeAlias`, such as
   `CustomerId: type[str] = str`,

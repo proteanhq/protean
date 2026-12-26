@@ -410,6 +410,37 @@ class TestReportedFields:
             "type CustomerIdsType = list[str | None]\ncustomer_ids: CustomerIdsType"
         ]
 
+    def test_an_alias_that_a_star_import_leaves_alone_is_reported(self, shop):
+        """The names a ``*`` import binds are those in ``__all__``, or the public ones."""
+        ir = shop(
+            {
+                "names.py": "BuyerId = str",
+                "listed.py": "__all__ = ['Other']\nOther = CustomerId = int",
+                "public.py": "Another = _GuestId = int",
+                "orders.py": """
+                    from protean import Aggregate
+                    from alias_shop.names import BuyerId
+
+                    CustomerId = str
+                    _GuestId = str
+                    from alias_shop.listed import *
+                    from .public import *
+
+                    class Order(Aggregate):
+                        buyer_id: BuyerId
+                        customer_id: CustomerId
+                        guest_id: _GuestId
+                """,
+            },
+            "orders:Order",
+        )
+
+        assert _fields(ir) == [
+            ("Order", "buyer_id"),
+            ("Order", "customer_id"),
+            ("Order", "guest_id"),
+        ]
+
     @pytest.mark.parametrize("value", ["String()", '"unknown"'])
     def test_an_annotation_and_a_later_value_in_one_class_body(self, shop, value):
         """Python joins ``x: T`` and a later ``x = v`` into one declaration."""
@@ -594,6 +625,53 @@ class TestTheSuggestedFix:
     ):
         """A ``type`` statement is not legal where these fields write the alias."""
         assert self._fix_of(shop, declaration) == f"{statement}\n{field}"
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            """
+            class Order(Aggregate):
+                CustomerIds: ClassVar[int] = 3
+                customer_ids: list[CustomerId | None]
+            """,
+            """
+            def build():
+                CustomerIds = 3
+                class Order(Aggregate):
+                    customer_ids: list[CustomerId | None]
+                return Order
+            Order = build()
+            """,
+            """
+            class Outer:
+                CustomerIds = 3
+                class Order(Aggregate):
+                    customer_ids: list[CustomerId | None]
+            Order = Outer.Order
+            """,
+        ],
+        ids=["class_body", "function", "outer_class"],
+    )
+    def test_the_suggested_name_differs_from_a_name_in_a_scope_around_the_field(
+        self, shop, source
+    ):
+        header = (
+            "from typing import ClassVar\nfrom protean import Aggregate\n{statement}\n"
+        )
+        before = header.format(statement="CustomerId = str") + dedent(source)
+        (finding,) = _found(shop({"orders.py": before}, "orders:Order"))
+        statement, declaration = finding["suggestion"].split("\n")
+        assert statement == "type CustomerIdsType = list[str | None]"
+
+        after = header.format(statement=statement) + dedent(source).replace(
+            "customer_ids: list[CustomerId | None]", declaration
+        )
+        ir = shop({"fixed.py": after}, "fixed:Order")
+
+        assert _found(ir) == []
+        assert [entry["name"] for entry in ir["shared_types"].values()] == [
+            "CustomerIdsType"
+        ]
 
     @pytest.mark.parametrize(
         ("declaration", "suggestion"),
@@ -823,6 +901,34 @@ class TestFieldsThatAreNotReported:
 
         assert _found(ir) == []
 
+    @pytest.mark.parametrize("star", ["{star}", "if True: {star}"])
+    @pytest.mark.parametrize(
+        "binding", ["CustomerId = str", "from alias_shop.names import CustomerId"]
+    )
+    @pytest.mark.parametrize("value", ["str", "Status"])
+    def test_a_star_import_that_rebinds_the_alias(self, shop, star, binding, value):
+        """The live name comes from a module outside the domain."""
+        star = star.format(star="from alias_shop.vendor.names import *")
+        ir = shop(
+            {
+                "names.py": "CustomerId = str\n",
+                "vendor/__init__.py": "",
+                "vendor/pyproject.toml": "",
+                "vendor/names.py": f"""
+                    from enum import Enum
+
+                    class Status(Enum):
+                        OPEN = "open"
+
+                    CustomerId = {value}
+                """,
+                "orders.py": _order(f"{binding}\n    {star}"),
+            },
+            "orders:Order",
+        )
+
+        assert _found(ir) == []
+
     @pytest.mark.parametrize(
         "marker", ["domain.toml", ".domain.toml", "pyproject.toml", "pyvenv.cfg"]
     )
@@ -885,6 +991,27 @@ class TestFieldsThatAreNotReported:
         )
 
         assert _fields(ir) == [("Order", "buyer_id")]
+
+    @pytest.mark.parametrize(
+        "annotation",
+        [
+            'String(choices=["CustomerId"])',
+            'String(default="CustomerId")',
+            "List(content_type=CustomerId)",
+        ],
+    )
+    def test_an_argument_of_a_field_function_in_the_annotation(self, shop, annotation):
+        ir = shop(
+            {
+                "orders.py": _order(
+                    "from protean.fields import List, String\n    CustomerId = str",
+                    annotation,
+                )
+            },
+            "orders:Order",
+        )
+
+        assert _found(ir) == []
 
     @pytest.mark.parametrize(
         "body",
