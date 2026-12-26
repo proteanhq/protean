@@ -787,10 +787,10 @@ class BaseAggregate(BaseEntity):
         The method calls ``__new__`` and skips ``__init__``, so the
         required-field checks do not run. Pydantic converts each constant
         default to its field's type, and a default that fails its field's checks
-        stays unconverted. The method sets up the internal state that lets ``@apply`` handlers change fields through
-        ``__setattr__``. The Pydantic internals are set up the same way as in
-        ``BaseEntity.__deepcopy__``, so a change to one needs the same change in
-        the other.
+        stays unconverted. The method sets up the internal state that lets
+        ``@apply`` handlers change fields through ``__setattr__``. The Pydantic
+        internals are set up the same way as in ``BaseEntity.__deepcopy__``, so
+        a change to one needs the same change in the other.
         """
         check_held(cls)
         aggregate = cls.__new__(cls)

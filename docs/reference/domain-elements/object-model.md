@@ -289,8 +289,8 @@ The object differs from its source, or the build raises, in these cases:
   entity, `to_dict()` leaves out the key, and the build raises `ValidationError`
   keyed by the field.
 - **Field that no event has set yet:** An event-sourced aggregate from
-  `_create_new()` has no events. A `timestamp()` field stays unset in the new
-  object. A list of child entities is empty, and the build raises `ValidationError`
+  `_create_new()` has no events. The new object holds its identifier. A
+  `timestamp()` field stays unset. A list of child entities is empty, and the build raises `ValidationError`
   keyed by the field when a
   [check of the field](../fields/association-fields.md#options) refuses an empty
   list. A field with a constant default, or with a `list`, `set` or `dict` factory,

@@ -102,7 +102,7 @@ Created 57 snapshot(s) across 2 aggregate(s).
 | Aggregate not found in registry | Aborts with "not found in domain" |
 | Non-event-sourced aggregate | Aborts with "not an event-sourced aggregate" |
 | No events for identifier | Aborts with "does not exist" |
-| Rebuilt aggregate fails a field check or a `post` invariant | Aborts with the failing fields and their messages |
+| Rebuilt aggregate named by `--identifier` fails a field check or a `post` invariant | Aborts with the failing fields and their messages |
 | No ES aggregates in domain | Prints informational message |
 
 ## Domain Discovery

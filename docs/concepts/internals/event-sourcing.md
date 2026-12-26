@@ -303,9 +303,12 @@ Protean writes each snapshot to the snapshot stream,
 `{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state
 from `to_dict()` and the link of each `Reference`. It leaves out a child entity's
 optional link to its parent, because the parent sets that link on load. It has the
-type `"SNAPSHOT"`. A
-load that starts from a snapshot applies the later events and then runs the
-[final check](#from_eventsevents) once. The
+type `"SNAPSHOT"`.
+
+A load that starts from a snapshot applies the later events and then runs the
+[final check](#from_eventsevents) once. When the snapshot has no later events, the
+load skips the final check, because the rebuild mode of `from_dict` already
+checked the snapshot's values. The
 [Snapshots guide](../../guides/change-state/snapshots.md#how-snapshots-work)
 describes when a load reads or writes a snapshot, and
 [`snapshot_threshold`](../../reference/configuration/index.md#snapshot_threshold)
