@@ -151,8 +151,14 @@ ValidationError: {
 }
 ```
 
-In a list, a set or a dict of value objects, the message starts with the position
-or the key of the item, such as `item 0:`. A field that holds free-form JSON, such as
+When a field annotation or a `List()` or `Dict()` field holds several value
+objects, the message starts by naming the item:
+
+- A list item by its position, as in `item 0:`
+- A dict value by its key, as in `item 'home':`
+- A set item by its value, as in `item {'city': 'Pune'}:`
+
+A field that holds free-form JSON, such as
 [`Dict()`](../fields/container-fields.md#dict), takes a dict.
 
 In create mode, `from_dict` calls the `from_dict` method of the nested class. In

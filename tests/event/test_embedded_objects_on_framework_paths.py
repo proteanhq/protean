@@ -353,6 +353,16 @@ class TestCommand:
         assert isinstance(rebuilt, SendParcel)
         assert_holds(rebuilt, command._live_values())
 
+    def test_a_command_builds_from_the_payload_of_another(self, test_domain, command):
+        enriched = test_domain._enrich_command(command, asynchronous=True)
+
+        copy = SendParcel.from_dict(
+            {**enriched.payload, "_metadata": enriched._metadata}, rebuild=True
+        )
+
+        assert_holds(copy, command._live_values())
+        assert copy._metadata == enriched._metadata
+
 
 class TestSnapshot:
     @pytest.mark.eventstore
