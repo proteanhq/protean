@@ -1,4 +1,7 @@
-"""Elements whose fields use a plain alias. The rule reports each such field."""
+"""Elements whose fields use a plain alias.
+
+The rule reports each such field, except the one on ``SuppressedOrder``.
+"""
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.fields import String

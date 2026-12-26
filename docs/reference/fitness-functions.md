@@ -282,11 +282,14 @@ included. It reports an alias when both of these hold:
 - A module in the domain's folder assigns the alias, at any depth. A subfolder
   with its own `domain.toml`, `.domain.toml` or `pyproject.toml` belongs to
   another domain, and the check reports no alias from it.
-- The alias holds a simple type such as `str`, `int` or `Decimal`, or a `list`,
-  `set` or `dict` of simple types or `Any`.
+- The alias is built only from simple types, such as `str`, `int` or `Decimal`,
+  and from `list`, `set` and `dict`. A collection can hold `Any` or another
+  collection, and a union counts too. Examples are `list[dict[str, Any]]` and
+  `dict[str, Any] | list[Any]`.
 
-The check finds the alias anywhere in the field's type except the key of a
-`dict`. Examples are `CustomerId | None`, `list[CustomerId]`,
+The check reads the names written in the field's annotation and ignores the key of
+a `dict`. It does not read the value of a `type` statement that the annotation
+names. Annotations that it reports include `CustomerId | None`, `list[CustomerId]`,
 `dict[str, CustomerId]` and the union `Payload | Items`. It follows imports, so
 an alias that `__init__.py` re-exports is reported in the module that assigns it.
 A field that uses several plain aliases gets one finding that names each alias.
@@ -309,10 +312,10 @@ there, and annotate the field with its name:
 - For `Payload | Items`, where the aliases hold `dict[str, Any]` and `list[Any]`,
   write `type Document = dict[str, Any] | list[Any]`.
 
-A field declared with a field function,
-such as `customer_id: CustomerId = String()`, gets the finding too. After the
-fix, the IR still records no name for that field. To record the name, declare the
-field with `field()` or with the annotation alone.
+A field declared with a field function, such as
+`customer_id: CustomerId = String()`, gets the finding too. After the fix, the IR
+still records no name for that field. To record the name, declare the field with
+`field()` or with the annotation alone.
 
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
 
