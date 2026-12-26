@@ -393,6 +393,9 @@ built in. Items that do not compare with each other are sorted by their
 `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field
 loads the list back as a `set`.
 
+To convert a column that Protean 0.18 created, see the
+[0.19 migration guide](../migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+
 An `exact` filter on the field takes a set, a list or a tuple. An `in` filter
 takes a list of them, such as `[{"a", "b"}, {"c"}]`. Both ignore the order of
 the items in each collection and repeated items. Elasticsearch

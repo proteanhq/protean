@@ -199,6 +199,9 @@ so that filters find them.
     sort. `delete_top` with the field as its sort key raises
     `DatabaseError`.
 
+    For an index with a `timedelta` or set field that Protean 0.18 created, see the
+    [0.19 migration guide](../../migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+
 If you need full-text search with analyzers, define a custom Elasticsearch
 Model (see below).
 

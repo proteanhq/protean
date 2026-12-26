@@ -84,6 +84,8 @@ class Shift(Aggregate):
     opens: list[datetime.time | None] | None = None
     rates: list[decimal.Decimal | None] | None = None
     prices: list[Money | None] | None = None
+    openings: list[datetime.time] | None = None
+    pauses: list[datetime.timedelta] | None = None
 
 
 MIGRATION_GUIDE = (
@@ -346,6 +348,26 @@ class TestConvertingATextColumn:
             datetime.timedelta(hours=-1),
         ]
 
+    def test_a_list_of_time(self, domain):
+        statement = cast_statement("openings", "time[]")
+
+        items = self.convert(domain, "openings", "{09:00:00,10:00:00}", statement)
+
+        assert column_type_of(domain, "shift", "openings") == "time without time zone[]"
+        assert items == [datetime.time(9), datetime.time(10)]
+
+    def test_a_list_of_timedelta(self, domain):
+        statements = CONVERT_TIMEDELTA.replace("breaks", "pauses")
+        stored = '{1 day 02:00:00,"-1 days +23:00:00"}'
+
+        items = self.convert(domain, "pauses", stored, statements)
+
+        assert column_type_of(domain, "shift", "pauses") == "interval[]"
+        assert items == [
+            datetime.timedelta(days=1, hours=2),
+            datetime.timedelta(hours=-1),
+        ]
+
     @pytest.mark.parametrize("stored", [[], None], ids=["empty", "null"])
     def test_a_timedelta_column_with_no_items(self, domain, stored):
         assert self.convert(domain, "breaks", stored, CONVERT_TIMEDELTA) == stored
@@ -487,6 +509,8 @@ class TestGeneratedMigration:
             "opens",
             "rates",
             "prices",
+            "openings",
+            "pauses",
         ],
     )
     def test_it_alters_a_list_column(self, domain, attribute):
