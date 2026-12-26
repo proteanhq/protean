@@ -64,6 +64,7 @@ class DiagnosticCode(StrEnum):
     INVARIANT_PRE_FAILED = "INVARIANT_PRE_FAILED"
     IR_STALE = "IR_STALE"
     LOW_POOL_SIZE = "LOW_POOL_SIZE"
+    PLAIN_ALIAS_FIELD_TYPE = "PLAIN_ALIAS_FIELD_TYPE"
     POST_INIT_NEVER_CALLED = "POST_INIT_NEVER_CALLED"
     PROCESS_MANAGER_UNCLOSED = "PROCESS_MANAGER_UNCLOSED"
     PROJECTION_WITHOUT_PROJECTOR = "PROJECTION_WITHOUT_PROJECTOR"
@@ -688,6 +689,17 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "Raise the provider's `pool_size` to at least the production "
             "default for production workloads."
         ),
+    ),
+    DiagnosticCode.PLAIN_ALIAS_FIELD_TYPE: CodeMeta(
+        category="aggregate_design",
+        level="warning",
+        meaning="A field uses a plain alias as its type.",
+        rationale=(
+            "Python replaces a plain alias such as `CustomerId = str` with its "
+            "value. The field is then a `str`, and the IR cannot record that it "
+            "holds a customer's identity. A `type` statement keeps the name."
+        ),
+        fix="Declare the alias with a `type` statement, such as `type CustomerId = str`.",
     ),
     DiagnosticCode.POST_INIT_NEVER_CALLED: CodeMeta(
         category="aggregate_design",

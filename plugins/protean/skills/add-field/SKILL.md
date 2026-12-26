@@ -8,7 +8,7 @@ metadata:
   version: "0.1"
   category: workflow
   composes: [aggregate, entity, value-object]
-  diagnostic_codes: [UNBOUNDED_INDEXED_STRING, UNINDEXED_FILTER_PATH, ENUM_COMPARED_WITH_RAW_VALUE]
+  diagnostic_codes: [UNBOUNDED_INDEXED_STRING, UNINDEXED_FILTER_PATH, ENUM_COMPARED_WITH_RAW_VALUE, PLAIN_ALIAS_FIELD_TYPE]
 ---
 
 # Add Field
@@ -134,6 +134,11 @@ A field annotated with an Enum class, such as `status: OrderStatus`, holds an En
 Compare it with the member, as in `self.status == OrderStatus.SHIPPED`. `protean check`
 reports `ENUM_COMPARED_WITH_RAW_VALUE` for a comparison with the raw value, such as
 `self.status == "shipped"`, which is always false for a plain Enum.
+
+Name a type that several fields share with a `type` statement, such as
+`type CustomerId = str`. Python replaces a plain alias such as `CustomerId = str` with its
+value, so the IR records no name for the field's type. `protean check` reports
+`PLAIN_ALIAS_FIELD_TYPE` for a field that uses one.
 
 ### Step 4: Choose validation layer
 

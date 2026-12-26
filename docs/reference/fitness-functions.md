@@ -255,6 +255,57 @@ element's own methods. The other operand is a text or `int` literal, a
 See the [ENUM_COMPARED_WITH_RAW_VALUE reference](../concepts/protean-check/rules/enum-compared-with-raw-value.md)
 for the exact scope and the cases the check skips.
 
+### PLAIN_ALIAS_FIELD_TYPE { #plain-alias-field-type }
+
+| | |
+|---|---|
+| **Category** | `aggregate_design` |
+| **Level** | `warning` |
+
+**Why.** Python replaces a plain alias such as `CustomerId = str` with its value.
+The field is then a `str`, and the IR cannot record that it holds a customer's
+identity. A `type` statement keeps the name.
+
+**Fix.** Declare the alias with a `type` statement:
+
+```python
+# Reported
+CustomerId = str
+
+# Fixed
+type CustomerId = str
+```
+
+The check reads the fields of every element that has fields, inherited fields
+included. It reports an alias when both of these hold:
+
+- A module in the domain's folder assigns the alias, at any depth. A subfolder
+  with its own `domain.toml`, `.domain.toml` or `pyproject.toml` belongs to
+  another domain, and the check reports no alias from it.
+- The alias holds a simple type such as `str`, `int` or `Decimal`, or a `list`,
+  `set` or `dict` of simple types or `Any`.
+
+The alias can stand alone, with `| None`, as the item of a collection or as the
+value of a `dict`. The check ignores the key of a `dict`. It follows imports, so
+an alias that `__init__.py` re-exports is reported in the module that assigns it.
+A field that uses several plain aliases gets one finding that names each alias.
+
+The check reports nothing for an alias of an Enum, a value object, an entity or
+a custom class. It also reports nothing for these forms:
+
+- an alias that reaches the module through `from ... import *`,
+- an alias assigned inside `if` or `try`,
+- an alias whose value is a quoted string, such as `CustomerId = "str"`,
+- an alias or an element whose source file cannot be read or parsed.
+
+A `type` statement is legal in fewer positions than a plain alias.
+[Shared field types](./fields/defining-fields.md#shared-field-types) lists them.
+For `list[CustomerId | None]`, put the whole type in the statement, as in
+`type CustomerIds = list[str | None]`. A field declared with a field function,
+such as `customer_id: CustomerId = String()`, gets the finding too. After the
+fix, the IR still records no name for that field. To record the name, declare the
+field with `field()` or with the annotation alone.
+
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
 
 | | |

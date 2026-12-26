@@ -62,6 +62,7 @@ from protean.ir.analysis import (
     SourceProvider,
     ValueRef,
 )
+from protean.ir.analysis.plain_aliases import PlainAliasFinder
 from protean.ir.analysis.symbols import (
     NESTED_SCOPES,
     names_bound_by,
@@ -3454,6 +3455,7 @@ class IRBuilder:
         self._diagnose_unbounded_indexed_string(ir)
         self._diagnose_unindexed_filter_path(ir)
         self._diagnose_enum_compared_with_raw_value()
+        self._diagnose_plain_alias_field_type()
         self._diagnose_event_handler_foreign_event(ir)
         self._diagnose_post_init_never_called()
         # Error-level rules, for code the framework refuses at run time.
@@ -4630,6 +4632,39 @@ class IRBuilder:
                 suggestion=suggestion,
             )
         )
+
+    def _diagnose_plain_alias_field_type(self) -> None:
+        """Report PLAIN_ALIAS_FIELD_TYPE for a field whose type is a plain alias.
+
+        The rule reports an alias that the domain's own modules assign and whose
+        value holds only simple types and collections. It emits one diagnostic
+        for each field and names every such alias in the field's annotation. It
+        skips a field whose source it cannot read.
+        """
+        finder = PlainAliasFinder(self._domain, self.source, self.index)
+        for element_fqn, cls in self._registered_elements_by_key():
+            if not has_fields(cls):
+                continue
+            for field_name in element_fields(cls):
+                aliases = finder.aliases_of(cls, field_name)
+                if not aliases:
+                    continue
+                named = ", and ".join(
+                    f"the plain alias `{alias.name}` from `{alias.module}`"
+                    for alias in aliases
+                )
+                statements = " and ".join(f"`{a.type_statement}`" for a in aliases)
+                self._diagnostics.append(
+                    build_diagnostic(
+                        DiagnosticCode.PLAIN_ALIAS_FIELD_TYPE,
+                        element=element_fqn,
+                        field=field_name,
+                        message=f"Field `{field_name}` of `{cls.__name__}` uses "
+                        f"{named}, so the IR records no name for its type. "
+                        f"Declare {statements}.",
+                        suggestion="\n".join(a.type_statement for a in aliases),
+                    )
+                )
 
     def _diagnose_upcaster_gap(self, ir: dict[str, Any]) -> None:
         """Report UPCASTER_GAP for an event with no upcaster path to its version.
