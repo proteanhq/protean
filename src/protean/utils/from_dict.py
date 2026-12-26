@@ -516,6 +516,13 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
         # refused its key.
         return _Nested(stored, _Shape.SINGLE, True) if stored is not int else None
     field = getattr(cls, _FIELDS, {}).get(name)
+    if isinstance(field, ResolvedField):
+        return _annotated_target(field)
+    return _descriptor_target(field)
+
+
+def _descriptor_target(field: object) -> _Nested | None:
+    """Return the class a value object or association descriptor names, and how the field holds it."""
     if isinstance(field, ValueObject):
         target = field.value_object_cls
         return (
@@ -532,8 +539,6 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
             return None
         shape = _Shape.CHILDREN if isinstance(field, HasMany) else _Shape.SINGLE
         return _Nested(target, shape, isinstance(field, HasOne))
-    if isinstance(field, ResolvedField):
-        return _annotated_target(field)
     return None
 
 
