@@ -438,7 +438,7 @@ class Outbox(BaseAggregate):
         if not self._can_retry():
             return False, ProcessingResult.MAX_RETRIES_EXCEEDED
 
-        if self.next_retry_at and now < ensure_utc_aware(self.next_retry_at):
+        if self.next_retry_at and now < self.next_retry_at:
             return False, ProcessingResult.RETRY_NOT_DUE
 
         self.status = OutboxStatus.PROCESSING.value
@@ -631,13 +631,13 @@ class Outbox(BaseAggregate):
         if self._is_locked(now) or not self._can_retry():
             return False
 
-        return not (self.next_retry_at and now < ensure_utc_aware(self.next_retry_at))
+        return not (self.next_retry_at and now < self.next_retry_at)
 
     def _is_locked(self, now: datetime | None = None) -> bool:
         now = _domain_now(now)
         return bool(
             self.locked_until
-            and now < ensure_utc_aware(self.locked_until)
+            and now < self.locked_until
             and self.status == OutboxStatus.PROCESSING.value
         )
 
@@ -806,9 +806,9 @@ def commit_order_key(row: "Outbox") -> tuple[Any, ...]:
     """Return a Python sort key for commit order.
 
     A NULL ``sequence_number`` sorts last, as in the claim order. ``id`` is left
-    out: the store compares it by its column type (a number
-    under ``identity_type="integer"``), which ``str`` would not match. A
-    stable sort keeps the claim's own order when the other keys tie.
+    out: the store compares it by the column's collation, which a Python ``str``
+    comparison may not match. A stable sort keeps the claim's own order when the
+    other keys tie.
     """
     return (
         ensure_utc_aware(row.created_at),

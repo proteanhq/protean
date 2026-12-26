@@ -70,6 +70,25 @@ def test_message_headers_read_from_strings_carry_a_stdlib_timezone(name):
     _assert_same_instant_in_utc(getattr(headers, name))
 
 
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda naive: _outbox(created_at=naive).created_at,
+        lambda naive: _outbox(locked_until=naive).locked_until,
+        lambda naive: (
+            (
+                ProcessedMessage(message_id="m1", handler="h", processed_at=naive)
+            ).processed_at
+        ),
+        lambda naive: MessageHeaders(id="m1", time=naive).time,
+        lambda naive: MessageHeaders(id="m1", deadline=naive).deadline,
+    ],
+    ids=["created_at", "locked_until", "processed_at", "time", "deadline"],
+)
+def test_a_naive_time_is_taken_as_utc(build):
+    _assert_same_instant_in_utc(build(SAME_INSTANT.replace(tzinfo=None)))
+
+
 def test_the_nullable_datetimes_accept_none():
     headers = MessageHeaders(id="msg-1", time=None, deadline=None)
 

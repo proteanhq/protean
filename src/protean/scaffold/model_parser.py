@@ -95,12 +95,10 @@ def _inherited_members(cls: type) -> frozenset[str]:
 # The grammar also reserves ``create``, the generated aggregate factory (ADR-0035,
 # ADR-0041), and ``Meta``. Protean refuses any class attribute named ``Meta`` as
 # an inner options class, so a ``Meta`` field fails at class creation once it is
-# written as an assignment or given a default. The grammar reserves ``id`` on an aggregate. Identity injection stands down
-# only for a field marked ``identifier``. An authored plain ``id`` leaves
-# injection on, and the injected ``Auto`` field overwrites it. The authored ``id``
-# then never reaches the IR.
+# written as an assignment or given a default. The generator refuses ``id`` and
+# ``<slug>_id`` on an aggregate, and its error names the identifier it writes.
 _RESERVED_FIELD_NAMES: dict[str, frozenset[str]] = {
-    "aggregate": _inherited_members(Aggregate) | {"Meta", "create", "id"},
+    "aggregate": _inherited_members(Aggregate) | {"Meta", "create"},
     "command": _inherited_members(Command) | {"Meta"},
     "event": _inherited_members(Event) | {"Meta"},
     "projection": _inherited_members(Projection) | {"Meta"},

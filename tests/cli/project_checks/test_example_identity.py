@@ -1,7 +1,9 @@
 """Runs inside a project that ``protean new`` generates, under its own ``conftest.py``."""
 
 from datetime import timedelta
+from pathlib import Path
 
+import scaffolded.example
 from scaffolded.domain import scaffolded as domain
 from scaffolded.example.aggregate import Example
 from scaffolded.example.commands import CreateExample
@@ -30,6 +32,19 @@ def test_the_command_returns_the_stored_identity() -> None:
     example_id = domain.process(CreateExample(name="Widget"), asynchronous=False)
 
     assert domain.repository_for(Example).get(example_id).example_id == example_id
+
+
+def test_the_modules_declare_the_roles_and_the_key_length() -> None:
+    folder = Path(scaffolded.example.__file__).parent
+    aggregate = (folder / "aggregate.py").read_text(encoding="utf-8").splitlines()
+    projection = (folder / "projection.py").read_text(encoding="utf-8").splitlines()
+
+    assert "    example_id: ExampleId = auto(identifier=True)" in aggregate
+    assert '    created_at: datetime = timestamp(on="create")' in aggregate
+    assert (
+        "    example_id: ExampleId = field(identifier=True, max_length=36)"
+        in projection
+    )
 
 
 def test_the_creation_time_carries_the_utc_offset() -> None:

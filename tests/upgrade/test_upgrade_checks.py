@@ -8,6 +8,7 @@ from protean.upgrade import (
     _check_outbox_migrations,
     _check_outbox_schema,
     _check_pool_defaults,
+    _check_text_ids,
     _outbox_composite_index_sql,
     _outbox_set_not_null_sql,
     run_upgrade_checks,
@@ -126,6 +127,76 @@ class TestOutboxSchemaSqlite:
             conn.execute(text("CREATE TABLE outbox (id varchar(36), message_id text)"))
         # SQLite does not enforce VARCHAR lengths, so the check skips it.
         assert _check_outbox_schema(sqlite_domain) == []
+
+
+def _id_findings(domain, id_type: str) -> list[str]:
+    """Give both framework tables an ``id`` of *id_type*, and list what is flagged."""
+    from sqlalchemy import text
+
+    engine = provider_adapter(domain, "default")._engine
+    with engine.begin() as conn:
+        for table in ("outbox", "processed_message"):
+            conn.execute(text(f"DROP TABLE IF EXISTS {table}"))
+            conn.execute(text(f"CREATE TABLE {table} (id {id_type} PRIMARY KEY)"))
+    findings = _check_text_ids(domain)
+    assert _codes(findings) <= {"TEXT_ID_NEEDS_CONVERSION"}
+    with engine.begin() as conn:
+        for table in ("outbox", "processed_message"):
+            conn.execute(text(f"DROP TABLE {table}"))
+    return [f.title.split("`")[3] for f in findings]
+
+
+@pytest.mark.sqlite
+class TestTextIdsSqlite:
+    @pytest.fixture
+    def sqlite_domain(self, tmp_path):
+        from protean.domain import Domain
+
+        domain = Domain(name="TextIds")
+        domain.config["databases"]["default"] = {
+            "provider": "sqlite",
+            "database_uri": f"sqlite:///{tmp_path / 'ids.db'}",
+        }
+        domain.init(traverse=False)
+        return domain
+
+    def test_an_integer_id_is_flagged_on_both_tables(self, sqlite_domain):
+        assert _id_findings(sqlite_domain, "INTEGER") == ["outbox", "processed_message"]
+
+    @pytest.mark.parametrize("id_type", ["CHAR(32)", "VARCHAR(255)", "VARCHAR(36)"])
+    def test_a_text_id_of_any_length_is_not_flagged(self, sqlite_domain, id_type):
+        assert _id_findings(sqlite_domain, id_type) == []
+
+    def test_a_database_without_the_tables_has_no_finding(self, sqlite_domain):
+        assert _check_text_ids(sqlite_domain) == []
+
+
+@pytest.mark.postgresql
+class TestTextIdsPostgres:
+    @pytest.fixture
+    def pg_domain(self):
+        from protean.domain import Domain
+        from tests.shared import POSTGRES_URI
+        from tests.support.migrations import fresh_database
+
+        with fresh_database(POSTGRES_URI) as uri:
+            domain = Domain(name="TextIdsPG")
+            domain.config["databases"]["default"] = {
+                "provider": "postgresql",
+                "database_uri": uri,
+            }
+            domain.init(traverse=False)
+            yield domain
+            domain.close()
+
+    @pytest.mark.parametrize("id_type", ["INTEGER", "UUID", "VARCHAR(32)"])
+    def test_a_column_that_refuses_the_new_id_is_flagged(self, pg_domain, id_type):
+        assert _id_findings(pg_domain, id_type) == ["outbox", "processed_message"]
+
+    @pytest.mark.parametrize("id_type", ["VARCHAR(255)", "VARCHAR(36)", "TEXT"])
+    def test_a_column_that_holds_the_new_id_is_not_flagged(self, pg_domain, id_type):
+        assert _id_findings(pg_domain, id_type) == []
+        assert _check_outbox_schema(pg_domain) == []
 
 
 class TestRunUpgradeChecks:
@@ -584,6 +655,14 @@ class TestAnUnreadableDatabaseIsReported:
         detail = next(f for f in findings if f.code == "CHECK_FAILED").detail
         # The detail names this check's own area, the column bounds.
         assert "column" in detail.lower()
+
+    def test_the_text_id_check_reports_rather_than_skips(
+        self, sqlite_domain, blind_inspector
+    ):
+        (finding,) = _check_text_ids(sqlite_domain)
+
+        assert finding.code == "CHECK_FAILED"
+        assert "`id` columns" in finding.detail
 
     def test_the_two_reports_do_not_describe_each_other(
         self, sqlite_domain, blind_inspector

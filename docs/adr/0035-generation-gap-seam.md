@@ -73,8 +73,7 @@ convention. Each `CreateFileOperation` carries an `ownership` field:
 Wrongly preserving a file costs a stale generated file, and wrongly overwriting
 one costs a developer's lost work. So a file must opt in to being overwritten.
 In the aggregate slice only `aggregate_base.py` is `"generated"`; every other
-file (`aggregate.py`, `commands.py`, `events.py`, `command_handlers.py`, and
-the docstring-only `__init__.py`) is `"hand_owned"`, written once and then
+file, such as `aggregate.py`, `identity.py` and `projection.py`, is `"hand_owned"`, written once and then
 left alone.
 
 `add` itself still only previews; an applier that honors `ownership` on re-run is a

@@ -70,7 +70,10 @@ check). The slice sits exactly one directory below the domain root, so
 
 `add` reads `identity_type` and `identity_strategy` from the project's
 [configuration](../../configuration/index.md), and applies `PROTEAN_ENV`. A
-project with no config file takes the defaults, `string` and `uuid`.
+project with no config file takes the defaults, `string` and `uuid`. `add` does
+not import the domain, so it does not see a setting that `domain.py` makes, such as
+`domain.config["identity_type"] = "integer"`. Put both settings in the
+configuration file.
 
 | `identity_type` | `identity.py` | Projection key |
 |---|---|---|

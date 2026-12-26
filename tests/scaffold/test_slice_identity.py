@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -245,6 +246,15 @@ def test_a_configuration_without_a_usable_identity_raises(project, config, reaso
         plan_add_slice(str(project), "aggregate", "Order")
 
 
+def test_an_environment_section_that_is_not_a_table_raises(project, monkeypatch):
+    monkeypatch.setenv("PROTEAN_ENV", "prod")
+    _configure(project, 'prod = "x"\n')
+
+    assert "[prod] must be a table" in _refusal(project)
+    result = CliRunner().invoke(app, ["add", "aggregate", "Order", "-p", str(project)])
+    assert result.exit_code == 2, result.output
+
+
 def test_a_config_file_that_is_not_text_raises(project):
     (project / "src" / _PACKAGE / "domain.toml").write_bytes(b"\xff\xfe\x00")
 
@@ -268,6 +278,29 @@ def test_a_bounded_field_named_for_something_its_class_reads_raises(
 
     assert f"Field {field_name!r}" in message
     assert "reserved name" in message
+
+
+@pytest.mark.parametrize("name", ["OrderId", "field"])
+def test_a_key_only_projection_named_for_something_its_module_reads_raises(
+    project, name
+):
+    fragment = _fragment(key=_KEY)
+    fragment = replace(
+        fragment,
+        projection=replace(fragment.projection, name=name),
+        projector=replace(fragment.projector, for_=name),
+    )
+
+    assert repr(name) in _refusal(project, fragment)
+
+
+def test_a_bounded_aggregate_field_the_event_omits_cannot_take_the_type_name(project):
+    fragment = _fragment(name=_STR_100, OrderId=_STR_100)
+    event = replace(fragment.event, fields={"order_id": _ID, "name": _STR_100})
+
+    message = _refusal(project, replace(fragment, event=event))
+
+    assert "Field 'OrderId' on 'Order'" in message
 
 
 def test_an_unbounded_field_binds_no_name(project):
@@ -309,7 +342,8 @@ def test_a_field_is_written_as_protean_upgrade_writes_it(project, tmp_path, shap
         f"    {old}\n",
         encoding="utf-8",
     )
-    CliRunner().invoke(app, ["upgrade", str(module)])
+    result = CliRunner().invoke(app, ["upgrade", str(module)])
+    assert result.exit_code == 0, result.output
     upgraded = module.read_text(encoding="utf-8").rstrip().splitlines()[-1]
 
     generated = _contents(_plan(project, _fragment(**fields)))["commands.py"]

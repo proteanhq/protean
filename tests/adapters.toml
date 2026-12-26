@@ -104,6 +104,7 @@ paths = [
     "tests/support/migrations.py",
     "docs_src/adapters/database/index/multiple_databases.toml",
     "tests/docs/reference/adapters/database/test_index.py",
+    "tests/docs/reference/migration/test_v0_19.py",
     "src/protean/adapters/event_store/__init__.py",
     "src/protean/adapters/event_store/sql/",
     "src/protean/infra/event_store.py",

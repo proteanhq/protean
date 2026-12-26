@@ -417,7 +417,7 @@ class TestGeneratedExampleIdentity:
         )
 
         assert result.returncode == 0, result.stdout + result.stderr
-        assert passed_count(result) == 4, result.stdout
+        assert passed_count(result) == 5, result.stdout
 
 
 class TestCommandsFindTheGeneratedDomain:

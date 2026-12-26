@@ -376,6 +376,15 @@ def _validate_field_defaults(config: dict[str, Any]) -> None:
     )
 
 
+def _table(value: Any, section: str) -> dict[str, Any]:
+    """Return *value*, and raise ``ConfigurationError`` when it is not a table."""
+    if not isinstance(value, dict):
+        raise ConfigurationError(
+            f"The configuration section [{section}] must be a table, got {value!r}"
+        )
+    return value
+
+
 class Config2(dict[str, Any]):
     """Domain configuration, merged over the defaults with env-var substitution."""
 
@@ -427,7 +436,10 @@ class Config2(dict[str, Any]):
 
         Raises:
             ConfigurationError: An env var in the file is unset and has no
-                default, or the ``[field_defaults]`` section is malformed.
+                default, the ``[field_defaults]`` section is malformed, or a
+                section that must be a table holds another value: ``tool`` or
+                ``tool.protean`` in ``pyproject.toml``, or the section that
+                ``PROTEAN_ENV`` names.
         """
         config_file_name = _find_config_file(path)
         if not config_file_name:
@@ -438,7 +450,8 @@ class Config2(dict[str, Any]):
             config_dict = tomllib.load(f)
 
             if config_file_name.endswith("pyproject.toml"):
-                config_dict = config_dict.get("tool", {}).get("protean", {})
+                tool = _table(config_dict.get("tool", {}), "tool")
+                config_dict = _table(tool.get("protean", {}), "tool.protean")
 
             config_dict = cls._normalize_config(config_dict)
 
@@ -458,7 +471,7 @@ class Config2(dict[str, Any]):
         finalized_config = cls._deep_merge(_default_config(), finalized_config)
 
         if environment and environment in config:
-            environment_config = config[environment]
+            environment_config = _table(config[environment], environment)
             finalized_config = cls._deep_merge(finalized_config, environment_config)
 
         return finalized_config

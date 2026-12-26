@@ -136,8 +136,14 @@ def _check_health_port(domain: Domain) -> list[UpgradeFinding]:
 
 
 def _outbox_string_bounds() -> dict[str, int]:
+    """Return the length of each bounded outbox column except ``id``.
+
+    :func:`_check_text_ids` covers ``id``, which can need more than a new length.
+    """
     bounds: dict[str, int] = {}
     for fname, field_info in Outbox.model_fields.items():
+        if fname == "id":
+            continue
         # Pydantic keeps a ``Field(max_length=N)`` bound as a ``MaxLen`` entry in
         # the field's metadata.
         for meta in getattr(field_info, "metadata", []):
@@ -302,6 +308,92 @@ def _needs_alter_finding(name: str, dialect: str, alters: list[str]) -> UpgradeF
         ),
         element=f"databases.{name}",
         sql=sql,
+    )
+
+
+# The tables whose ``id`` 0.19 declares as text.
+_TEXT_ID_TABLES = ("outbox", "processed_message")
+
+
+def _refuses_text_id(dialect: str, column: ReflectedColumn) -> bool:
+    """Return whether an ``id`` column cannot hold a 36-character string."""
+    from sqlalchemy.types import Integer, String  # noqa: PLC0415
+
+    col_type = column["type"]
+    if dialect == "sqlite":
+        # SQLite stores text of any length in every column except an
+        # ``INTEGER PRIMARY KEY``.
+        return isinstance(col_type, Integer)
+    if not isinstance(col_type, String):
+        return True
+    return col_type.length is not None and col_type.length < 36
+
+
+def _check_text_ids(domain: Domain) -> list[UpgradeFinding]:
+    """Flag each outbox and processed-message table that cannot hold a text ``id``.
+
+    A table the check cannot read gets a ``CHECK_FAILED`` finding.
+    """
+    try:
+        from sqlalchemy import inspect as sa_inspect  # noqa: PLC0415
+    except ImportError:
+        return []
+
+    findings: list[UpgradeFinding] = []
+    for name, engine, schema in _sa_outbox_engines(domain):
+        try:
+            inspector = sa_inspect(engine)
+            tables = [
+                table
+                for table in _TEXT_ID_TABLES
+                if inspector.has_table(table, schema=schema)
+                and any(
+                    column["name"] == "id"
+                    and _refuses_text_id(engine.dialect.name, column)
+                    for column in inspector.get_columns(table, schema=schema)
+                )
+            ]
+        except Exception as exc:  # noqa: BLE001 - reported as a CHECK_FAILED finding
+            findings.append(_text_id_check_failed(name, exc))
+            continue
+        findings += [_text_id_finding(name, table) for table in tables]
+    return findings
+
+
+def _text_id_finding(name: str, table: str) -> UpgradeFinding:
+    return UpgradeFinding(
+        code="TEXT_ID_NEEDS_CONVERSION",
+        level="warning",
+        title=f"The `id` column of `{table}` on `{name}` cannot hold a text id",
+        detail=(
+            f"0.19 writes a 36-character string to `{table}.id`. The column has "
+            "another type or is too short, so saving a row fails until you "
+            "convert it."
+        ),
+        remediation=(
+            "Stop the server and convert the column with the statements in "
+            "https://docs.proteanhq.com/reference/migration/v0-19/"
+            "#convert-the-id-columns."
+        ),
+        element=f"databases.{name}",
+    )
+
+
+def _text_id_check_failed(name: str, exc: Exception) -> UpgradeFinding:
+    return UpgradeFinding(
+        code="CHECK_FAILED",
+        level="warning",
+        title=f"Could not inspect the `id` columns on `{name}`",
+        detail=(
+            f"Reading the schema raised {type(exc).__name__}: {exc}. "
+            "The text id check did not run for this database, so this report says "
+            "nothing about the `id` columns of `outbox` and `processed_message`."
+        ),
+        remediation=(
+            "Check the database is reachable and the credentials can read "
+            "table metadata, then run `protean upgrade --check` again."
+        ),
+        element=f"databases.{name}",
     )
 
 
@@ -623,6 +715,7 @@ _CHECKS: tuple[Callable[[Domain], list[UpgradeFinding]], ...] = (
     _check_elasticsearch_server,
     _check_health_port,
     _check_outbox_schema,
+    _check_text_ids,
     _check_outbox_migrations,
     _check_unit_of_work_transaction,
 )
