@@ -117,6 +117,8 @@ counts `b"hi"` and `b"hi\x00"` as equal:
 - A unique or primary key column holds one of the two values. Protean raises
   `ValidationError` for the second, and an `exact` or `in` filter on the column
   finds the stored value for either.
+- A unique `Index` over the column refuses the second value too. A filter on the
+  column still compares the lengths.
 - The `gt`, `gte`, `lt` and `lte` filters and `order_by` treat the two values as
   equal. These four filters fail with SQL Server's error 402 for a value longer
   than 8,000 bytes.

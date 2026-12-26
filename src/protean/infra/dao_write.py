@@ -567,11 +567,16 @@ def _unique_key_taken(dao: DAO, entity_obj: Any) -> bool:
     # The criteria use the values as the store holds them. The model from
     # ``from_entity`` applies a ``Reference``'s identifier, a serialized
     # ``Custom`` field, stored names and any transform a custom database model adds.
-    criteria = _unique_key_criteria(
-        dao.entity_cls,
-        dao.database_model_cls,
-        dao.database_model_cls.from_entity(entity_obj),
-    )
+    model_obj = dao.database_model_cls.from_entity(entity_obj)
+    # The adapter's own check compares values as its unique index does, which
+    # can differ from its ``exact`` filter.
+    adapter_check = getattr(dao._adapter, "_unique_key_held", None)
+    if adapter_check is not None:
+        with dao.session_scope() as session:
+            held: bool | None = adapter_check(session, model_obj)
+        if held is not None:
+            return held
+    criteria = _unique_key_criteria(dao.entity_cls, dao.database_model_cls, model_obj)
     return criteria is not None and dao.count(criteria) > 0
 
 

@@ -3209,13 +3209,16 @@ class SADAO(
     def __repr__(self) -> str:
         return f"SQLAlchemyDAO <{self.entity_cls.__name__}>"
 
-    def _build_filters(self, criteria: Q, model: typing.Any = None) -> typing.Any:
+    def _build_filters(
+        self, criteria: Q, model: typing.Any = None, *, as_key: bool = False
+    ) -> typing.Any:
         """Build a SQLAlchemy filter expression from ``criteria``.
 
         ``model`` is the mapped class (or an ``orm.aliased`` copy of it) whose
         columns the filters read. It defaults to the DAO's own model. The
         ``hold_back`` queries pass an alias to filter a second copy of the
-        table.
+        table. With ``as_key``, an ``exact`` filter compares two values as a
+        unique index does.
         """
         model = self.database_model_cls if model is None else model
         func = and_ if criteria.connector == criteria.AND else or_
@@ -3223,13 +3226,14 @@ class SADAO(
         for child in criteria.children:
             if isinstance(child, Q):
                 # A negated node negates a nested node as a whole.
-                nested = self._build_filters(child, model)
+                nested = self._build_filters(child, model, as_key=as_key)
                 params.append(~nested if criteria.negated else nested)
             else:
                 stripped_key, lookup_name = split_lookup_key(child[0])
                 lookup = _sql_lookup(
                     self.provider, lookup_name, stripped_key, child[1], model
                 )
+                lookup.as_key = as_key
                 if criteria.negated:
                     expression = lookup.as_expression()
                     assert expression is not None
@@ -3408,7 +3412,7 @@ class SADAO(
                 self.provider.flush(session)
         except IntegrityError:
             self._forget_created(session, [model])
-            if not self._key_held_elsewhere(session, model):
+            if not self._unique_key_held(session, model):
                 raise
             return False
         return True
@@ -3456,12 +3460,17 @@ class SADAO(
                 if not any(entry[1] is model for model in models)
             ]
 
-    def _key_held_elsewhere(self, session: Session, model: typing.Any) -> bool:
+    @override
+    def _unique_key_held(self, session: SessionProtocol, model: typing.Any) -> bool:
         criteria = _unique_key_criteria(self.entity_cls, self.database_model_cls, model)
         if criteria is None:
             return False
-        names = query_names(self.database_model_cls)
-        return self.count(session, names.stored_criteria(criteria)) > 0
+        stored = query_names(self.database_model_cls).stored_criteria(criteria)
+        query = typing.cast(Session, session).query(func.count())
+        held = query.select_from(self.database_model_cls).filter(
+            self._build_filters(stored, as_key=True)
+        )
+        return bool(held.scalar())
 
     def _begin_sqlite_transaction(self, session: Session) -> None:
         """Open the transaction on a SQLite connection that has none yet."""
@@ -5165,6 +5174,9 @@ class DefaultLookup(LookupPort):
         database_model_cls: The model whose column ``source`` names.
     """
 
+    # Whether ``exact`` compares two values as a unique index does.
+    as_key = False
+
     def __init__(
         self,
         source: typing.Any,
@@ -5739,7 +5751,7 @@ class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
         source, target = self.process_source(), _as_bytes(self.process_target())
         dialect = _dialect_of(self.database_model_cls)
         condition = source == _mssql_comparable(source, target, dialect)
-        if not _compares_length(source, dialect):
+        if self.as_key or not _compares_length(source, dialect):
             return condition
         if isinstance(target, bytes):
             return and_(condition, _mssql_has_length(source, len(target)))

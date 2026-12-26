@@ -4,13 +4,15 @@ SQL Server ignores trailing zero bytes when it compares two binary values, in a
 filter and in a unique index.
 """
 
+from contextlib import contextmanager
+
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.dialects import mssql
 
-from protean import Aggregate, DatabaseModel, Domain
+from protean import Aggregate, DatabaseModel, Domain, Index
 from protean.exceptions import ValidationError
-from protean.fields import FieldSpec, field
+from protean.fields import FieldSpec, String, field
 from protean.utils.query import Q
 from tests.shared import MSSQL_URI, provider_adapter
 
@@ -65,20 +67,40 @@ class SizedBlobModel(DatabaseModel, part_of=SizedBlob, database_type="mssql"):
     as_text = sa.Column(HexText)
 
 
-@pytest.fixture
-def repo():
+class IndexedBlob(Aggregate, indexes=[Index("digest", unique=True)]):
+    digest: bytes
+    label: bytes = field(unique=True)
+
+
+class IndexedBlobModel(DatabaseModel, part_of=IndexedBlob, database_type="mssql"):
+    digest = sa.Column(sa.VARBINARY(64))
+    label = sa.Column(sa.VARBINARY(64), unique=True)
+
+
+class TenantBlob(Aggregate, indexes=[Index("tenant", "digest", unique=True)]):
+    tenant: String(max_length=20)
+    digest: bytes
+
+
+class TenantBlobModel(DatabaseModel, part_of=TenantBlob, database_type="mssql"):
+    tenant = sa.Column(sa.String(20))
+    digest = sa.Column(sa.VARBINARY(64))
+
+
+@contextmanager
+def repository(aggregate_cls, model_cls):
     domain = Domain(
         name="Sized bytes columns",
         config={
             "databases": {"default": {"provider": "mssql", "database_uri": MSSQL_URI}}
         },
     )
-    domain.register(SizedBlob)
-    domain.register(SizedBlobModel)
+    domain.register(aggregate_cls)
+    domain.register(model_cls)
     domain.init(traverse=False)
     try:
         with domain.domain_context():
-            repo = domain.repository_for(SizedBlob)
+            repo = domain.repository_for(aggregate_cls)
             table = repo._dao.database_model_cls.__table__
             engine = provider_adapter(domain, "default")._engine
             table.drop(engine, checkfirst=True)
@@ -87,6 +109,24 @@ def repo():
             table.drop(engine)
     finally:
         domain.close()
+
+
+@pytest.fixture
+def repo():
+    with repository(SizedBlob, SizedBlobModel) as repo:
+        yield repo
+
+
+@pytest.fixture
+def indexed_repo():
+    with repository(IndexedBlob, IndexedBlobModel) as repo:
+        yield repo
+
+
+@pytest.fixture
+def tenant_repo():
+    with repository(TenantBlob, TenantBlobModel) as repo:
+        yield repo
 
 
 def digests(repo, *args, **filters):
@@ -179,3 +219,46 @@ def test_a_long_value_filters_a_column_that_stores_text(repo):
 
     assert digests(repo, as_text=value) == [b"1"]
     assert digests(repo, as_text__in=[value, b"absent"]) == [b"1"]
+
+
+class TestSaveIfAbsentWithAUniqueIndex:
+    """A value that differs from a stored one only in trailing zero bytes is taken."""
+
+    def test_a_taken_key_returns_none(self, indexed_repo):
+        dao = indexed_repo._dao
+        dao.save(IndexedBlob(digest=b"hi", label=b"1"))
+
+        assert dao.save_if_absent(IndexedBlob(digest=b"hi\x00", label=b"2")) is None
+
+    def test_an_update_to_a_taken_key_returns_none(self, indexed_repo):
+        dao = indexed_repo._dao
+        dao.save(IndexedBlob(digest=b"hi", label=b"1"))
+        other = dao.save(IndexedBlob(digest=b"other", label=b"2"))
+
+        other.digest = b"hi\x00"
+
+        assert dao.save_if_absent(other) is None
+
+    def test_a_taken_key_returns_none_when_a_unique_field_is_taken_too(
+        self, indexed_repo
+    ):
+        dao = indexed_repo._dao
+        dao.save(IndexedBlob(digest=b"hi", label=b"1"))
+
+        assert dao.save_if_absent(IndexedBlob(digest=b"hi\x00", label=b"1")) is None
+
+    def test_a_taken_key_of_two_fields_returns_none(self, tenant_repo):
+        dao = tenant_repo._dao
+        dao.save(TenantBlob(tenant="a", digest=b"hi"))
+
+        assert dao.save_if_absent(TenantBlob(tenant="a", digest=b"hi\x00")) is None
+
+    def test_a_filter_on_one_field_of_the_key_returns_only_the_equal_value(
+        self, tenant_repo
+    ):
+        dao = tenant_repo._dao
+        dao.save(TenantBlob(tenant="a", digest=b"hi"))
+        dao.save(TenantBlob(tenant="b", digest=b"hi\x00"))
+
+        found = dao.query.filter(digest=b"hi").all().items
+        assert [item.tenant for item in found] == ["a"]

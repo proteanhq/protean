@@ -17,6 +17,7 @@ from sqlalchemy.schema import CreateTable
 
 from protean import Aggregate, Domain, Index
 from protean.adapters.database.sqlalchemy import (
+    MssqlDatabase,
     MysqlDatabase,
     PostgresqlDatabase,
     SqliteDatabase,
@@ -29,7 +30,8 @@ from protean.fields import Boolean, Date, DateTime, Float, Integer, String
 from protean.fields import Decimal as ProteanDecimal
 from protean.fields import Status as StatusField
 from protean.utils.reflection import attributes
-from tests.shared import MARIADB_URI, MYSQL_URI, POSTGRES_URI
+from tests.adapters.database.sqlalchemy_repo.test_mssql_column_mapping import stub_dbapi
+from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -126,6 +128,16 @@ def provider_for(dialect, domain):
             name="postgresql",
             domain=domain,
             config={"provider": "postgresql", "database_uri": POSTGRES_URI},
+        )
+    if dialect == "mssql":
+        return MssqlDatabase(
+            name="mssql",
+            domain=domain,
+            config={
+                "provider": "mssql",
+                "database_uri": MSSQL_URI,
+                "module": stub_dbapi(),
+            },
         )
     uri = MARIADB_URI if dialect == "mariadb" else MYSQL_URI
     return MysqlDatabase(

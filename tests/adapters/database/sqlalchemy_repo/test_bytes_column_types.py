@@ -17,7 +17,6 @@ from sqlalchemy.dialects import postgresql as psql
 
 from protean import Aggregate, DatabaseModel, Entity, Index, ValueObject
 from protean.adapters.database.sqlalchemy import (
-    MssqlDatabase,
     _check_mysql_index_key_widths,
     render_index_ddl,
 )
@@ -32,9 +31,7 @@ from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import 
     table_and_engine,
 )
 from tests.adapters.database.sqlalchemy_repo.test_mssql_column_mapping import (
-    MSSQL_URI,
     column_ddl,
-    stub_dbapi,
     table_for,
 )
 
@@ -249,18 +246,7 @@ class TestKeyColumns:
         domain = host_domain([aggregate_cls, KeyModel])
         try:
             with domain.domain_context():
-                if dialect == "mssql":
-                    provider = MssqlDatabase(
-                        name="sql",
-                        domain=domain,
-                        config={
-                            "provider": "mssql",
-                            "database_uri": MSSQL_URI,
-                            "module": stub_dbapi(),
-                        },
-                    )
-                else:
-                    provider = provider_for(dialect, domain)
+                provider = provider_for(dialect, domain)
                 table = provider.model_for(aggregate_cls, KeyModel).__table__
         finally:
             domain.close()
@@ -424,12 +410,10 @@ class TestDeclaredIndexes:
         domain = host_domain([aggregate_cls, ScanModel])
         try:
             with domain.domain_context():
-                table = (
-                    provider_for(dialect, domain)
-                    .model_for(aggregate_cls, ScanModel)
-                    .__table__
-                )
+                provider = provider_for(dialect, domain)
+                table = provider.model_for(aggregate_cls, ScanModel).__table__
         finally:
             domain.close()
 
+        assert provider._engine.dialect.name == dialect
         assert "ix_scan" in {index.name for index in table.indexes}
