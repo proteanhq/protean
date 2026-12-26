@@ -2559,20 +2559,30 @@ def _array_item_sa_type(python_type: typing.Any) -> typing.Any:
     return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
 
 
-def _union_arms(annotation: typing.Any) -> list[typing.Any]:
-    """Return the arms of ``annotation``, with each union, alias and ``Annotated`` expanded.
+def _union_arms(
+    annotation: typing.Any, seen: tuple[typing.TypeAliasType, ...] = ()
+) -> list[typing.Any]:
+    """Return the arms of ``annotation``, with each union, plain alias and ``Annotated`` expanded.
 
-    ``Literal[2] | None`` gives ``Literal[2]`` and ``NoneType``. An annotation
-    that is none of these is its own only arm.
+    ``Literal[2] | None`` gives ``Literal[2]`` and ``NoneType``. Any other
+    annotation is its own only arm. So is an alias with type arguments, an alias
+    whose value does not evaluate, and an alias met again inside its own value.
+    ``seen`` holds the aliases already expanded.
     """
-    if isinstance(annotation, typing.TypeAliasType):
-        return _union_arms(annotation.__value__)
+    if isinstance(annotation, typing.TypeAliasType) and annotation not in seen:
+        try:
+            value = annotation.__value__
+        except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
+            return [annotation]
+        return _union_arms(value, (*seen, annotation))
     origin = typing.get_origin(annotation)
     if origin is typing.Annotated:
-        return _union_arms(typing.get_args(annotation)[0])
+        return _union_arms(typing.get_args(annotation)[0], seen)
     if origin is types.UnionType or origin is typing.Union:
         return [
-            inner for arm in typing.get_args(annotation) for inner in _union_arms(arm)
+            inner
+            for arm in typing.get_args(annotation)
+            for inner in _union_arms(arm, seen)
         ]
     return [annotation]
 

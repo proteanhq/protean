@@ -102,6 +102,8 @@ type SizeChoice = Annotated[Size, field(choices=[Size.SMALL])]
 type ColorChoice = Annotated[Color, field(choices=[Color.RED])]
 type CountLiteral = Literal[2, 10]
 type OptionalCountLiteral = CountLiteral | None
+type SelfReference = Literal[2] | SelfReference
+type Unresolved = DeclaredNowhere | None  # noqa: F821
 type OptionalCountChoice = Annotated[int | None, field(choices=[2, 10])]
 
 
@@ -323,6 +325,7 @@ class TestArrayColumns:
             (Literal[2] | Literal[10], "INTEGER[]"),  # noqa: PYI030
             (Literal[2] | CountLiteral | None, "INTEGER[]"),
             (Annotated[Literal[2, 10], "crew size"] | None, "INTEGER[]"),
+            (Annotated[CountLiteral, "crew size"] | None, "INTEGER[]"),
             (Literal[2, None] | None, "INTEGER[]"),  # noqa: PYI061
             (Status(Size), "INTEGER[]"),
             (Literal[2, "a"] | None, "VARCHAR[]"),
@@ -331,6 +334,8 @@ class TestArrayColumns:
             (Literal[True, 1] | None, "VARCHAR[]"),
             (Literal[None] | None, "VARCHAR[]"),  # noqa: PYI061
             (Status(MixedStage), "VARCHAR[]"),
+            (SelfReference, "VARCHAR[]"),
+            (Unresolved, "VARCHAR[]"),
         ],
         ids=[
             "integer-field",
@@ -341,6 +346,7 @@ class TestArrayColumns:
             "union-of-literals",
             "union-of-a-literal-and-an-alias",
             "annotated-literal",
+            "annotated-alias",
             "literal-with-none",
             "status-with-int-values",
             "int-and-str",
@@ -349,6 +355,8 @@ class TestArrayColumns:
             "bool-and-int",
             "only-none",
             "status-with-mixed-values",
+            "alias-that-names-itself",
+            "alias-that-does-not-evaluate",
         ],
     )
     def test_a_content_type_with_choices_takes_the_type_the_choices_share(

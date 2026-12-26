@@ -61,6 +61,22 @@ class Color(enum.Enum):
     RED = "red"
 
 
+class Holiday(enum.Enum):
+    NEW_YEAR = datetime.date(2026, 1, 1)
+
+
+class Opening(enum.Enum):
+    EARLY = datetime.time(9, 30)
+
+
+class Rest(enum.Enum):
+    LONG = datetime.timedelta(days=2, hours=2)
+
+
+class Review(enum.Enum):
+    FIRST = datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)
+
+
 class Money(ValueObject):
     currency: str
     amount: int
@@ -202,6 +218,14 @@ class Shift(Aggregate):
     delays = List(content_type=Literal[TWO_DAYS_TWO_HOURS] | None)
     stages = List(content_type=Status(Size))
     audits = List(content_type=DateTime(choices=[NINE_IN_CAIRO]))
+    holiday_statuses = List(content_type=Status(Holiday))
+    opening_statuses = List(content_type=Status(Opening))
+    rest_statuses = List(content_type=Status(Rest))
+    review_statuses = List(content_type=Status(Review))
+    grade_statuses = List(content_type=Status(Grade))
+    grade_literals = List(content_type=Literal[Grade.JUNIOR] | None)
+    size_literals = List(content_type=Literal[Size.SMALL] | None)
+    local_reviews = List(content_type=Literal[datetime.datetime(2026, 1, 1, 9)] | None)
     grades: list[Grade] | None = None
     chosen_grades: list[GradeChoice] | None = None
 
@@ -282,7 +306,9 @@ def store_as_text(domain, attribute, stored, column_type="varchar[]"):
 
 
 @pytest.fixture
-def domain():
+def domain(monkeypatch):
+    # The test server runs in UTC, which hides a datetime bound in local time.
+    monkeypatch.setenv("PGTZ", "Asia/Kolkata")
     domain = Domain(
         name="PostgresTypedLists",
         config={
@@ -437,6 +463,15 @@ class TestItemsWithChoices:
             unique_rates={decimal.Decimal("1.50")},
         )
         repo.add(saved)
+        assert {
+            attribute: column_type_of(domain, "chosen_items", attribute)
+            for attribute in ("integers", "durations", "moments", "unique_rates")
+        } == {
+            "integers": "integer[]",
+            "durations": "interval[]",
+            "moments": "timestamp without time zone[]",
+            "unique_rates": "numeric[]",
+        }
 
         loaded = repo.get(saved.id)
         loaded.integers = [10]
@@ -455,21 +490,23 @@ class TestItemsWithChoices:
 
     @pytest.mark.parametrize("lookup", ["", "__contains"], ids=["exact", "contains"])
     @pytest.mark.parametrize(
-        ("attribute", "items", "other"),
+        ("attribute", "column_type", "items", "other"),
         [
-            ("integers", [2], [10]),
+            ("integers", "integer[]", [2], [10]),
             (
                 "moments",
+                "timestamp without time zone[]",
                 [NINE_IN_CAIRO],
                 [datetime.datetime(2026, 5, 1, 9, tzinfo=datetime.UTC)],
             ),
-            ("durations", [MINUS_ONE_HOUR], [TWO_DAYS_TWO_HOURS]),
+            ("durations", "interval[]", [MINUS_ONE_HOUR], [TWO_DAYS_TWO_HOURS]),
         ],
         ids=["int", "datetime", "timedelta"],
     )
     def test_a_filter_finds_the_matching_row(
-        self, domain, attribute, items, other, lookup
+        self, domain, attribute, column_type, items, other, lookup
     ):
+        assert column_type_of(domain, "chosen_items", attribute) == column_type
         repo = domain.repository_for(ChosenItems)
         match = ChosenItems(**{attribute: items})
         repo.add(match)
@@ -543,6 +580,86 @@ class TestConvertingATextColumn:
 
         assert column_type_of(domain, "shift", "rests") == "interval[]"
         assert items == [TWO_DAYS_TWO_HOURS, MINUS_ONE_HOUR]
+
+    @pytest.mark.parametrize(
+        ("attribute", "column_type", "database_type", "stored", "loaded"),
+        [
+            ("multipliers", "float[]", "double precision[]", "1.5", 1.5),
+            ("approvals", "boolean[]", "boolean[]", "true", True),
+            ("clearances", "boolean[]", "boolean[]", "true", True),
+            ("holidays", "date[]", "date[]", "2026-01-01", NEW_YEAR),
+            ("closures", "date[]", "date[]", "2026-01-01", NEW_YEAR),
+            (
+                "start_times",
+                "time[]",
+                "time without time zone[]",
+                "09:30:00",
+                datetime.time(9, 30),
+            ),
+            (
+                "alarms",
+                "time[]",
+                "time without time zone[]",
+                "09:30:00",
+                datetime.time(9, 30),
+            ),
+            ("pay_rates", "numeric[]", "numeric[]", "1.50", decimal.Decimal("1.50")),
+            ("uniforms", "integer[]", "integer[]", "2", Size.SMALL),
+            ("grade_literals", "integer[]", "integer[]", "1", Grade.JUNIOR),
+        ],
+    )
+    def test_items_with_choices_take_the_cast_of_their_item_type(
+        self, domain, attribute, column_type, database_type, stored, loaded
+    ):
+        statement = cast_statement(attribute, column_type)
+
+        items = self.convert(domain, attribute, [stored], statement)
+
+        assert column_type_of(domain, "shift", attribute) == database_type
+        assert items == [loaded]
+
+    @pytest.mark.parametrize(
+        ("attribute", "stored", "loaded"),
+        [
+            ("handovers", "2026-01-01T09:00:00+02:00", NINE_IN_CAIRO),
+            ("audits", "2026-01-01T09:00:00+02:00", NINE_IN_CAIRO),
+            (
+                "reviews",
+                "2026-01-01T09:00:00+00:00",
+                datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC),
+            ),
+        ],
+    )
+    def test_datetime_items_with_choices(self, domain, attribute, stored, loaded):
+        statements = CONVERT_DATETIME.replace("checkins", attribute)
+
+        items = self.convert(domain, attribute, [stored], statements)
+
+        assert (
+            column_type_of(domain, "shift", attribute)
+            == "timestamp without time zone[]"
+        )
+        assert items == [loaded]
+
+    @pytest.mark.parametrize(
+        ("attribute", "stored", "statements"),
+        [
+            ("size_literals", "2", cast_statement("size_literals", "integer[]")),
+            (
+                "local_reviews",
+                "2026-01-01T09:00:00",
+                CONVERT_DATETIME.replace("checkins", "local_reviews"),
+            ),
+        ],
+        ids=["enum-member", "datetime-with-no-offset"],
+    )
+    def test_a_literal_item_that_fails_to_load_after_conversion(
+        self, domain, attribute, stored, statements
+    ):
+        with pytest.raises(ValidationError) as error:
+            self.convert(domain, attribute, [stored], statements)
+
+        assert list(error.value.messages) == [attribute]
 
     def test_enum_items_with_int_values(self, domain):
         statement = cast_statement("sizes", "integer[]")
@@ -692,6 +809,13 @@ class TestBeforeConversion:
             ("reviews", "2026-01-01T09:00:00+00:00"),
             ("delays", "P2DT2H"),
             ("stages", "2"),
+            ("holiday_statuses", "2026-01-01"),
+            ("opening_statuses", "09:30:00"),
+            ("rest_statuses", "2 days 02:00:00"),
+            ("grade_statuses", "1"),
+            ("grade_literals", "1"),
+            ("size_literals", "2"),
+            ("local_reviews", "2026-01-01T09:00:00"),
         ],
     )
     def test_an_item_fails_to_load(self, domain, attribute, stored):
@@ -727,6 +851,11 @@ class TestBeforeConversion:
 
         assert items == [Grade.JUNIOR]
 
+    def test_a_none_item_of_a_literal_loads(self, domain):
+        shift_id = store_as_text(domain, "gates", [None])
+
+        assert domain.repository_for(Shift).get(shift_id).gates == [None]
+
     def test_datetime_items_load_as_stored(self, domain):
         shift_id = store_as_text(
             domain,
@@ -750,14 +879,25 @@ class TestBeforeConversion:
 
         assert repo.get(shift.id).checkins == [datetime.datetime(2026, 1, 1, 7)]
 
-    @pytest.mark.parametrize("attribute", ["handovers", "audits"])
-    def test_a_new_datetime_item_with_choices_loads_in_utc(self, domain, attribute):
+    @pytest.mark.parametrize(
+        ("attribute", "item"),
+        [
+            ("handovers", NINE_IN_CAIRO),
+            ("audits", NINE_IN_CAIRO),
+            ("review_statuses", Review.FIRST.value),
+        ],
+    )
+    def test_a_new_datetime_item_with_choices_loads_in_utc(
+        self, domain, attribute, item
+    ):
         store_as_text(domain, attribute, None)
         repo = domain.repository_for(Shift)
-        shift = Shift(**{attribute: [NINE_IN_CAIRO]})
+        shift = Shift(**{attribute: [item]})
         repo.add(shift)
 
-        assert getattr(repo.get(shift.id), attribute) == [NINE_IN_CAIRO]
+        loaded = getattr(repo.get(shift.id), attribute)
+        assert loaded == [item]
+        assert loaded[0].utcoffset() == datetime.timedelta(0)
 
     @pytest.mark.parametrize(
         "criteria",
