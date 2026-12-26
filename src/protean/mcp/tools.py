@@ -155,7 +155,10 @@ def _introspect_in_process(domain: str) -> dict[str, Any]:
 
 
 def _cached_roots() -> list[Path]:
-    """Return the resolved standard library, site-packages and ``protean`` folders."""
+    """Return the resolved standard library, site-packages and ``protean`` folders.
+
+    The user site-packages folder (``site.getusersitepackages()``) is left out.
+    """
     paths = sysconfig.get_paths()
     library_dirs = [
         paths["stdlib"],
@@ -200,10 +203,10 @@ def _import_sources_without_bytecode_cache(domain: str) -> None:
 
     CPython accepts a ``.pyc`` when the source's size and whole-second mtime
     match. An edit that keeps the size and lands in the same second as the
-    last write would then load the old code. Modules in the standard library,
-    the site-packages directories and the ``protean`` package keep their
-    cache, except the installed package or module that holds the selected
-    domain. Compiling the rest from source costs about a second per call.
+    last write would then load the old code. Modules under ``_cached_roots``
+    keep their cache, except those under ``_source_roots``, which hold the
+    selected domain. Compiling every module under ``_cached_roots`` from
+    source costs about a second per call.
     ``PROTEAN_DOMAIN`` selects the domain when it is set, and ``domain``
     selects it otherwise.
     """
