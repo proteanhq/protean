@@ -93,8 +93,10 @@ class _VersionRules:
         Two IRs on the same side of ``_STORED_FORM_VERSION`` compare as they
         are. Otherwise a nullability key takes the value *right* has, so it
         compares equal. An older *left* gets its ``type`` as stored, its own
-        ``nullable`` when its entry shows whether it accepts ``None``, and the
-        length of a generated UUID text when *right* records that length.
+        ``nullable`` when its entry shows whether it accepts ``None``. When the
+        left domain's identity settings give UUID text, an older ``Auto``
+        identifier with no length also gets the length of that text if *right*
+        records it.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left
@@ -122,7 +124,7 @@ class _VersionRules:
         return _STORED_FORM_TYPES.get(recorded or "", recorded)
 
     def _held_generated_uuid_text(self, field: dict[str, Any]) -> bool:
-        """Return whether an older IR's entry is an ``Auto`` identifier of UUID text with no length."""
+        """Return whether *field* is an ``Auto`` identifier with no length on a domain of UUID text."""
         return (
             field.get("type") == "Auto"
             and bool(field.get("identifier"))

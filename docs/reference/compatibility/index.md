@@ -305,7 +305,8 @@ applies these rules:
 - An identifier of type `Auto` with no `max_length` compares as one with a
   `max_length` of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the `identity_strategy` `uuid` and the `identity_type`
-  `string`.
+  `string`. The older IR does not record an `identity_strategy` or
+  `identity_type` that the field sets itself.
 - A field accepts `None` in the older IR when it is optional and has no default.
   An identifier, a `HasMany` field and a `Reference` field never do. The check
   compares the result with the newer IR.
@@ -322,6 +323,8 @@ applies these rules:
   field can report a breaking `field_check_tightened`. This happens for the
   `max_length` of 36 on an identifier of type `Identifier`, the `choices` of a field
   annotated with an `Enum` of `str` values, and the lengths of a `has_many` field.
+  It also happens for the `max_length` of 36 on an `Auto` identifier that sets its
+  own `identity_strategy` or `identity_type`, when the domain's settings differ.
   It also happens for the `min_length` of 1 on an annotated field such as
   `note: str` or `tags: list[str]`, and on a required string of a fact event.
   Since 0.19, such an annotated field

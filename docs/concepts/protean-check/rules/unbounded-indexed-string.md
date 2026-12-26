@@ -13,7 +13,8 @@ unbounded string or `bytes` field. `protean check` reports one finding per
 flagged field per index occurrence.
 
 The rule flags a field whose IR type is `String` or `Bytes` and that carries no
-`max_length`. Each declaration in this list gives such a field:
+`max_length`. It skips every field of kind `auto`, such as `reference = Auto()`.
+Each declaration in this list gives a field that the rule flags:
 
 - a field annotated with an enum that has string values
 - `Text()`
