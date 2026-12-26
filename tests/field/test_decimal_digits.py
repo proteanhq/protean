@@ -161,7 +161,11 @@ class TestTypesThatTakeNeither:
         [
             (decimal.Decimal | int, "decimal.Decimal | int"),
             (int | decimal.Decimal | None, "int | decimal.Decimal | None"),
-            (str | Annotated[decimal.Decimal, "exact"], "str | Annotated["),
+            # Python before 3.14 prints this union as ``Union[str, Annotated[...]]``.
+            (
+                str | Annotated[decimal.Decimal, "exact"],
+                "Annotated[decimal.Decimal, 'exact']",
+            ),
         ],
         ids=["decimal-first", "decimal-last", "annotated-arm"],
     )
@@ -182,8 +186,9 @@ class TestTypesThatTakeNeither:
 
         message = str(exc.value)
         assert message.startswith(
-            f"Field `price` of `Product` declares `{named}`, and its type is `{shown}"
+            f"Field `price` of `Product` declares `{named}`, and its type is `"
         )
+        assert shown in message
         assert message.endswith(
             "`precision` and `scale` fit only `Decimal`, alone or with `| None`. "
             "A field that holds several types takes neither."
