@@ -609,7 +609,8 @@ such field raises when Protean builds it. A value object from
   too. This rule excludes a `Reference` that the command
   [deletes](#the-link-of-a-child) because a field of the parent holds the entity.
 - The class, or a project class above or below it, already has the name of the new
-  field, or another `Reference` there takes the same name.
+  field, or another `Reference` there stores or can store its link under that name. A
+  `Reference` that stays in its old form counts too.
 - The name in `referenced_as` is the name of the `Reference` itself, is not a Python
   identifier, starts with `_`, or is `id` or an attribute that every entity has.
 - The name of the new field is a name that a new field statement can use, such as

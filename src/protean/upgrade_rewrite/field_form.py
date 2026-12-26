@@ -1283,9 +1283,9 @@ class _ReferenceStatement(_ElementStatement):
         """Return why the class cannot take the new field name."""
         assert self.site.cls is not None and self.site.target is not None
         holder = ClassRef(self.module, self.site.cls)
-        other = self.links.same_link(holder, self.site, self.name)
-        if other is not None:
-            return f"Left unchanged: this `Reference` and `{other}` both become a field named `{self.name}`. Give one of them another `referenced_as`, and move its stored links to that column."
+        reason = self.links.same_link(holder, self.site, self.name)
+        if reason is not None:
+            return reason
         kept = [s for s in self.site.cls.body if s is not self.site.statement]
         reader = read_of(self.site.target, kept)
         if reader is not None:

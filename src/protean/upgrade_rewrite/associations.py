@@ -312,34 +312,24 @@ class Links:
         )
 
     def same_link(self, owner: ClassRef, site: FieldCall, name: str) -> str | None:
-        """Return another ``Reference`` that becomes the field ``name`` of ``owner``.
+        """Return why another ``Reference`` stops ``site`` from becoming the field ``name``.
 
-        A project class above or below ``owner`` counts too.
+        A ``Reference`` that stays in its old form counts, and so does one of a
+        project class above or below ``owner``.
         """
+        use = f"the new field takes the name `{name}`"
         for each in self._family(owner):
-            found = self._link_fields(each, site)
-            if name in found:
-                return f"{each.name}.{found[name]}"
+            for call in self.calls(each.module):
+                if call.kind != "Reference" or call.owner is not each.cls:
+                    continue
+                stores = self._stores(each, call, name) if call is not site else False
+                if stores is not False:
+                    return _reference_clash(each, call, use, settled=stores is True)
         return None
 
     def _family(self, owner: ClassRef) -> list[ClassRef]:
         above, below = self.classes.ancestors(owner), self.classes.descendants(owner)
         return [owner, *above, *below]
-
-    def _link_fields(
-        self, owner: ClassRef, besides: FieldCall | None = None
-    ) -> dict[str, str]:
-        """Return the name of each plain field that replaces a ``Reference`` of ``owner``, with the old name."""
-        found = {}
-        for call in self.calls(owner.module):
-            if call.kind != "Reference" or call.cls is not owner.cls:
-                continue
-            if call is besides or call.target is None:
-                continue
-            link = self.link_field(owner.module, call)
-            if isinstance(link, LinkField):
-                found[link.name] = call.target
-        return found
 
     # --- reading the associations ------------------------------------------
 
@@ -989,7 +979,7 @@ def _clash(owner: ClassRef, name: str, names: dict[str, str]) -> str:
 def _reference_clash(ref: ClassRef, call: FieldCall, use: str, *, settled: bool) -> str:
     label = f"{ref.name}.{declared_name(call.statement) or '?'}"
     if settled:
-        return f"Left unchanged: {use}, and the `Reference` `{label}` stores its link under that name. Give one of the two links another name, then run the command again."
+        return f"Left unchanged: {use}, and the `Reference` `{label}` stores its link under that name. Give one of the two links another name, move its stored values to that column, then run the command again."
     return f"Left unchanged: {use}, and the source does not settle whether the `Reference` `{label}` stores its link under that name. Give that `Reference` a string literal in `referenced_as`, then run the command again."
 
 

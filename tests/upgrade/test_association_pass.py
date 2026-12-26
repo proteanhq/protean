@@ -1794,8 +1794,55 @@ class TestReferences:
 
         result = _shop(tmp_path, "reference_family.py", **slots)
 
-        assert "both become a field named `c`" in result.left("a = ")
-        assert "both become a field named `c`" in result.left("b = ")
+        assert "takes the name `c`" in result.left("a = ")
+        assert "stores its link under that name" in result.left("a = ")
+        assert "stores its link under that name" in result.left("b = ")
+
+    @pytest.mark.parametrize(
+        ("other", "reason"),
+        [
+            (
+                "Reference('Missing', referenced_as='c_id')",
+                "stores its link under that name",
+            ),
+            (
+                "Reference(Customer, referenced_as='c_id', choices=[1])",
+                "stores its link under that name",
+            ),
+            ("Reference('Missing', referenced_as=NAME)", "does not settle"),
+            ("Reference('Missing', **{})", "does not settle"),
+            ("Reference('Missing')", "does not settle"),
+            ("Reference('Missing', referenced_as='other')", ""),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("base", "order"),
+        [
+            ("size: int", "{first}\n{second}"),
+            ("{first}", "{second}"),
+            ("{second}", "{first}"),
+            ("size: int", "{first}\nif True:\n    {second}"),
+        ],
+    )
+    def test_a_reference_that_stays_can_hold_the_new_name(
+        self, tmp_path, base, order, other, reason
+    ):
+        first = "a = Reference(Customer, referenced_as='c_id')"
+        second = f"c = {other}"
+        slots = {
+            name: text.format(first=first, second=second)
+            for name, text in (("base", base), ("order", order))
+        }
+
+        result = _shop(tmp_path, "reference_family.py", **slots)
+
+        assert result.has(second), result.after["shop.py"]
+        if reason:
+            left = result.left("a = ")
+            assert "takes the name `c_id`" in left
+            assert reason in left
+        else:
+            assert result.has("c_id: str | None = None")
 
     @pytest.mark.parametrize(
         ("base", "order"),
