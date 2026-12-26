@@ -6663,9 +6663,10 @@ and an always-valid domain object refuses it.</p>
 <li>The IR records on each field the name of the shared field type it uses, so
   the name says what the value is.</li>
 <li>A plain alias with no <code>field()</code> inside (<code>CustomerId = str</code>) is legal, and the
-  IR records no name for it. <code>protean check</code> reports one declared in the
-  domain's own modules and used as a field type, and names the <code>type</code>
-  statement.</li>
+  IR records no name for it. <code>protean check</code> reports one that is declared in
+  the domain's own modules and used as a field type, and names the <code>type</code>
+  statement. Apart from <code>dict</code> keys, the reported alias is built only from
+  simple types and collections.</li>
 <li>Protean's floor is Python 3.12, for the <code>type</code> statement.</li>
 </ul>
 <p>Pydantic and SQLAlchemy read <code>Annotated</code> metadata, and attrs and dataclasses

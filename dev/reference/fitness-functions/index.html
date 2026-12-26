@@ -2379,6 +2379,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#plain-alias-field-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PLAIN_ALIAS_FIELD_TYPE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregate-too-large" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6447,6 +6458,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#plain-alias-field-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PLAIN_ALIAS_FIELD_TYPE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregate-too-large" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7282,6 +7304,121 @@ element's own methods. The other operand is a text or <code>int</code> literal, 
 <code>&lt;Enum&gt;.&lt;MEMBER&gt;.value</code> expression, or a list, tuple or set literal of those.</p>
 <p>See the <a href="../../concepts/protean-check/rules/enum-compared-with-raw-value/">ENUM_COMPARED_WITH_RAW_VALUE reference</a>
 for the exact scope and the cases the check skips.</p>
+<h3 id="plain-alias-field-type">PLAIN_ALIAS_FIELD_TYPE</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Category</strong></td>
+<td><code>aggregate_design</code></td>
+</tr>
+<tr>
+<td><strong>Level</strong></td>
+<td><code>warning</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why.</strong> Python replaces a plain alias such as <code>CustomerId = str</code> with its value.
+The field is then a <code>str</code>, and the IR cannot record that it holds a customer's
+identity. A <code>type</code> statement keeps the name.</p>
+<p><strong>Fix.</strong> Declare the alias with a <code>type</code> statement:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Reported</span>
+<span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+<span class="c1"># Fixed</span>
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+</code></pre></div>
+<p>The message and the suggestion hold the lines to write. Two kinds of field need a
+new declaration too.</p>
+<p>A <code>type</code> statement is legal in fewer positions than a plain alias.
+<a href="../fields/defining-fields/#shared-field-types">Shared field types</a> lists them.
+For a field declared by annotation alone or with <code>field()</code>, any other position
+needs one <code>type</code> statement for the field's whole type:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Reported</span>
+<span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_ids</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">CustomerId</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span>
+
+<span class="c1"># Fixed</span>
+<span class="nb">type</span> <span class="n">CustomerIds</span> <span class="o">=</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_ids</span><span class="p">:</span> <span class="n">CustomerIds</span>
+</code></pre></div>
+<p>A field of a mixin, which is a plain class that elements inherit from, takes a
+<code>type</code> statement only with <code>field()</code> or a field function:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Reported</span>
+<span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">HasCustomer</span><span class="p">:</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
+
+<span class="c1"># Fixed</span>
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">HasCustomer</span><span class="p">:</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">field</span><span class="p">()</span>
+</code></pre></div>
+<p>The check does not read the key of a <code>dict</code>. For a field declared by annotation
+alone or with <code>field()</code>, Protean refuses a key that is a <code>type</code> statement. When the
+alias is also a key of such a field, as in <code>scores: dict[CustomerId, int]</code>, write the
+key as <code>str</code>.</p>
+<p>A field declared with a field function, such as
+<code>customer_id: CustomerId = String()</code>, gets the finding too. After the fix, the IR
+still records no name for that field. To record the name, declare the field with
+<code>field()</code> or with the annotation alone.</p>
+<p>The check reads the fields of every element that has fields, inherited fields
+included. It reports an alias only when both of these hold:</p>
+<ul>
+<li>A module in the domain's folder assigns the alias, at any depth. A subfolder
+  with its own <code>domain.toml</code>, <code>.domain.toml</code> or <code>pyproject.toml</code> belongs to
+  another domain, and the check reports no alias from it. The check also leaves
+  out a hidden folder, <code>__pycache__</code>, and a folder that holds <code>pyvenv.cfg</code>,
+  <code>alembic.ini</code> or <code>script.py.mako</code>. For a module imported through a symlink, the
+  location of the real file decides.</li>
+<li>Apart from <code>dict</code> keys, the alias is built only from simple types, such as
+  <code>str</code>, <code>int</code> or <code>Decimal</code>, and from <code>list</code>, <code>set</code> and <code>dict</code>. A collection can
+  hold <code>Any</code> or another collection, and a union counts too. Examples are
+  <code>list[dict[str, Any]]</code> and <code>dict[str, Any] | list[Any]</code>. The check ignores the
+  type of a <code>dict</code> key, so it also reports an alias of <code>dict[Status, int]</code>, where
+  <code>Status</code> is an Enum. Protean accepts that alias only on a field declared with a
+  field function, such as <code>Dict()</code>.</li>
+</ul>
+<p>The check reads the names written in the field's annotation. It does not read the
+value of a <code>type</code> statement that the annotation names. Annotations that it reports
+include <code>CustomerId | None</code>, <code>list[CustomerId]</code>, <code>dict[str, CustomerId]</code> and the
+union <code>Payload | Items</code>. It follows an import that is a top-level statement of its
+module. When <code>__init__.py</code> re-exports an alias with such an import, the finding
+names the module that assigns the alias. A field that uses several plain aliases
+gets one finding that names each alias.</p>
+<p>The check reports nothing for an alias of an Enum, a value object, an entity or
+a custom class. The other main forms it skips are:</p>
+<ul>
+<li>an alias of <code>Any</code>, <code>Literal</code>, <code>Annotated</code> or <code>NewType</code>,</li>
+<li>an alias that reaches the module through <code>from ... import *</code>,</li>
+<li>an alias assigned or imported inside another statement, such as <code>if</code> or <code>try</code>,</li>
+<li>an alias whose name is also bound in the body of the class that declares the
+  field, or in a function around that class, such as an alias imported inside
+  that function,</li>
+<li>an alias that the annotation subscripts, such as <code>Items[str]</code> for
+  <code>Items = list</code>,</li>
+<li>an alias inside a call in the annotation, such as
+  <code>customer_ids: List(content_type=CustomerId)</code>,</li>
+<li>an alias assigned by unpacking, such as <code>CustomerId, LineId = str, int</code>,</li>
+<li>an alias annotated with anything except <code>TypeAlias</code>, such as
+  <code>CustomerId: type[str] = str</code>,</li>
+<li>an alias whose value is a quoted string, such as <code>CustomerId = "str"</code>,</li>
+<li>a field annotated inside another statement of the class body, such as <code>if</code>,</li>
+<li>a field annotated in a class that shares its name with another class in the same
+  scope of the module,</li>
+<li>an alias or an element whose source file cannot be read or parsed.</li>
+</ul>
 <h3 id="aggregate-too-large">AGGREGATE_TOO_LARGE</h3>
 <table>
 <thead>

@@ -162,7 +162,7 @@ class Staff(Aggregate):
 - `Annotated[...]` holding a `field()` on a field, inside `list[...]` or in a plain assignment alias raises at class creation, with a message that names `= field(...)` and the `type` statement.
 - Options from the shared type and the field combine. The same option written in both raises, with two exceptions. `validators` on the field add to the shared type's, which run first. `error_messages` merge key by key, and the field's text wins.
 - The IR records on each field the name of the shared field type it uses, so the name says what the value is.
-- A plain alias with no `field()` inside (`CustomerId = str`) is legal, and the IR records no name for it. `protean check` reports one declared in the domain's own modules and used as a field type, and names the `type` statement.
+- A plain alias with no `field()` inside (`CustomerId = str`) is legal, and the IR records no name for it. `protean check` reports one that is declared in the domain's own modules and used as a field type, and names the `type` statement. Apart from `dict` keys, the reported alias is built only from simple types and collections.
 - Protean's floor is Python 3.12, for the `type` statement.
 
 Pydantic and SQLAlchemy read `Annotated` metadata, and attrs and dataclasses read none. On that split the maintainer ruled for one form per thing: a constraint on one field is written in `field()`, and `Annotated` names a type that several fields reuse.

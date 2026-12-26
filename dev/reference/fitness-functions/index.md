@@ -164,6 +164,85 @@ The check reads `==`, `!=`, `in` and `not in` tests of `self.<field>` in an elem
 
 See the [ENUM_COMPARED_WITH_RAW_VALUE reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/index.md) for the exact scope and the cases the check skips.
 
+### PLAIN_ALIAS_FIELD_TYPE
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `warning`          |
+
+**Why.** Python replaces a plain alias such as `CustomerId = str` with its value. The field is then a `str`, and the IR cannot record that it holds a customer's identity. A `type` statement keeps the name.
+
+**Fix.** Declare the alias with a `type` statement:
+
+```
+# Reported
+CustomerId = str
+
+# Fixed
+type CustomerId = str
+```
+
+The message and the suggestion hold the lines to write. Two kinds of field need a new declaration too.
+
+A `type` statement is legal in fewer positions than a plain alias. [Shared field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) lists them. For a field declared by annotation alone or with `field()`, any other position needs one `type` statement for the field's whole type:
+
+```
+# Reported
+CustomerId = str
+
+class Order(Aggregate):
+    customer_ids: list[CustomerId | None]
+
+# Fixed
+type CustomerIds = list[str | None]
+
+class Order(Aggregate):
+    customer_ids: CustomerIds
+```
+
+A field of a mixin, which is a plain class that elements inherit from, takes a `type` statement only with `field()` or a field function:
+
+```
+# Reported
+CustomerId = str
+
+class HasCustomer:
+    customer_id: CustomerId
+
+# Fixed
+type CustomerId = str
+
+class HasCustomer:
+    customer_id: CustomerId = field()
+```
+
+The check does not read the key of a `dict`. For a field declared by annotation alone or with `field()`, Protean refuses a key that is a `type` statement. When the alias is also a key of such a field, as in `scores: dict[CustomerId, int]`, write the key as `str`.
+
+A field declared with a field function, such as `customer_id: CustomerId = String()`, gets the finding too. After the fix, the IR still records no name for that field. To record the name, declare the field with `field()` or with the annotation alone.
+
+The check reads the fields of every element that has fields, inherited fields included. It reports an alias only when both of these hold:
+
+- A module in the domain's folder assigns the alias, at any depth. A subfolder with its own `domain.toml`, `.domain.toml` or `pyproject.toml` belongs to another domain, and the check reports no alias from it. The check also leaves out a hidden folder, `__pycache__`, and a folder that holds `pyvenv.cfg`, `alembic.ini` or `script.py.mako`. For a module imported through a symlink, the location of the real file decides.
+- Apart from `dict` keys, the alias is built only from simple types, such as `str`, `int` or `Decimal`, and from `list`, `set` and `dict`. A collection can hold `Any` or another collection, and a union counts too. Examples are `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. The check ignores the type of a `dict` key, so it also reports an alias of `dict[Status, int]`, where `Status` is an Enum. Protean accepts that alias only on a field declared with a field function, such as `Dict()`.
+
+The check reads the names written in the field's annotation. It does not read the value of a `type` statement that the annotation names. Annotations that it reports include `CustomerId | None`, `list[CustomerId]`, `dict[str, CustomerId]` and the union `Payload | Items`. It follows an import that is a top-level statement of its module. When `__init__.py` re-exports an alias with such an import, the finding names the module that assigns the alias. A field that uses several plain aliases gets one finding that names each alias.
+
+The check reports nothing for an alias of an Enum, a value object, an entity or a custom class. The other main forms it skips are:
+
+- an alias of `Any`, `Literal`, `Annotated` or `NewType`,
+- an alias that reaches the module through `from ... import *`,
+- an alias assigned or imported inside another statement, such as `if` or `try`,
+- an alias whose name is also bound in the body of the class that declares the field, or in a function around that class, such as an alias imported inside that function,
+- an alias that the annotation subscripts, such as `Items[str]` for `Items = list`,
+- an alias inside a call in the annotation, such as `customer_ids: List(content_type=CustomerId)`,
+- an alias assigned by unpacking, such as `CustomerId, LineId = str, int`,
+- an alias annotated with anything except `TypeAlias`, such as `CustomerId: type[str] = str`,
+- an alias whose value is a quoted string, such as `CustomerId = "str"`,
+- a field annotated inside another statement of the class body, such as `if`,
+- a field annotated in a class that shares its name with another class in the same scope of the module,
+- an alias or an element whose source file cannot be read or parsed.
+
 ### AGGREGATE_TOO_LARGE
 
 |              |                    |

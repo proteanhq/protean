@@ -5211,6 +5211,11 @@ its full entry (rationale, fix, and configuration) in the
 <td>Method that compares an Enum field with a raw value, such as <code>self.status == "shipped"</code>.</td>
 </tr>
 <tr>
+<td><a href="../../reference/fitness-functions/#plain-alias-field-type"><code>PLAIN_ALIAS_FIELD_TYPE</code></a></td>
+<td>warning</td>
+<td>Field whose type uses a plain alias such as <code>CustomerId = str</code>. Apart from <code>dict</code> keys, the alias is built only from simple types and collections. A module in the domain's folder assigns it.</td>
+</tr>
+<tr>
 <td><a href="../../reference/fitness-functions/#aggregate-too-large"><code>AGGREGATE_TOO_LARGE</code></a></td>
 <td>info</td>
 <td>Aggregate exceeding <code>[lint].aggregate_size_limit</code> entities.</td>
