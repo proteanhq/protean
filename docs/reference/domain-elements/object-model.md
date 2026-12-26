@@ -91,10 +91,11 @@ caller's dict unchanged, nested dicts included.
 `from_dict` builds a nested dict through the `from_dict` method of the class
 the field names. This covers a `ValueObject` field, a field annotated with a
 value object class, a `HasOne` field, each item of a `HasMany` field, each item
-of a list or set of value objects, each item of a `ValueObjectList` of value
-objects and each value of a dict of value objects. In the example, `from_dict`
-builds `shipping_address` as an `Address` and each item as a `LineItem`.
-`from_dict` passes an object that is already built through unchanged.
+of a list or set of value objects and each value of a dict of value objects. On
+an aggregate or entity, it also covers each item of a `ValueObjectList` of value
+objects. In the example, `from_dict` builds `shipping_address` as an `Address`
+and each item as a `LineItem`. `from_dict` passes an object that is already
+built through unchanged.
 
 ### One error for the whole tree
 
