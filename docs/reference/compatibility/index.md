@@ -154,17 +154,24 @@ that field is stored under one of these names, unless a database model renames
 it:
 
 - With `items = HasMany(Item)`, the name is `<parent>_<identifier>`, such as
-  `order_code`. A `via` does not change it.
+  `order_code`.
+- With `items = HasMany(Item, via="parent_ref")`, the name is `parent_ref`, a
+  field that `Item` declares.
 - With `items: list[Item]` as the only field that holds the child, the name is
   the field's `via`. With no `via`, it is `<parent>_id`, such as `order_id`.
 
 The check reads the name only from a database model of the child. When neither
-IR has a database model for the child, the check reports no change to the link.
+IR has a database model for the child, the check reports no change to the link
+of the `Reference`. A `via` field that `Item` declares is also a field of
+`Item`, so a rename of it follows the rows above for a renamed field.
 The IR also records a `via` on the parent's field, and `ir diff` lists a changed
 `via` as a changed attribute that is neither safe nor breaking.
 When only one IR has a model, the check compares it with the name
-`<parent>_<identifier>`. It can then report a break although the column stays
-the same.
+`<parent>_<identifier>`. The check uses the same name for a link that is a
+declared `via` field, because the IR records no stored name for that link. In
+both cases, it can report a break although the column stays the same. For a
+declared `via` field, it can also report no break although the link moves to
+another column.
 
 A new stored name does not change an Avro schema, which holds the field's own
 name. So `stored_name_changed` lowers the Avro verdict only when the field is

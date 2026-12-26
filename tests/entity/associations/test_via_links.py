@@ -1,0 +1,1327 @@
+"""A child that names its foreign key with ``via`` stores one identifier per association (#2863)."""
+
+from contextlib import nullcontext
+
+import pytest
+
+from protean import Aggregate, Entity, invariant
+from protean.core.aggregate import apply, atomic_change
+from protean.core.event import BaseEvent as Event
+from protean.exceptions import (
+    IncorrectUsageError,
+    ObjectNotFoundError,
+    ValidationError,
+)
+from protean.fields import (
+    HasMany,
+    HasOne,
+    Identifier,
+    Integer,
+    Reference,
+    String,
+    field,
+)
+from protean.utils.reflection import attributes
+
+REFUSED = "refused-writer"
+
+
+class Writer(Aggregate):
+    name: String(max_length=50)
+    posts = HasMany("Post", via="writer_uuid")
+
+
+class Post(Entity, part_of=Writer):
+    title: String(max_length=100)
+    writer_uuid: String()
+
+    @invariant.post
+    def writer_is_not_refused(self):
+        if self.writer_uuid == REFUSED:
+            raise ValidationError({"writer_uuid": ["refused writer"]})
+
+
+class Product(Aggregate):
+    sku: String(identifier=True, max_length=20)
+    manual = HasOne("Manual", via="manual_sku")
+
+
+class Manual(Entity, part_of=Product):
+    content: String()
+    manual_sku: String()
+
+
+class Blog(Aggregate):
+    name: String()
+    notes = HasMany("Note")
+
+
+class Note(Entity, part_of=Blog):
+    text: String()
+
+
+class Author(Aggregate):
+    name: String(max_length=50)
+    posts_default = HasMany("BlogPost")
+    posts_custom = HasMany("BlogPost", via="author_uuid")
+
+
+class BlogPost(Entity, part_of=Author):
+    title: String(max_length=100)
+    author_id: String()
+    author_uuid: String()
+
+
+class Profile(Aggregate):
+    avatar = HasOne("Avatar")
+    badges = HasMany("Badge")
+    pins_default = HasMany("Pin")
+    pins_custom = HasMany("Pin", via="pinned_by")
+    pin_of_the_day = HasOne("Pin", via="daily_for")
+
+
+class Avatar(Entity, part_of=Profile):
+    url: String()
+
+
+class Badge(Entity, part_of=Profile):
+    label: String()
+
+
+class Pin(Entity, part_of=Profile):
+    title: String()
+    pinned_by: String()
+    daily_for: String()
+
+
+class Department(Aggregate):
+    name: String()
+    # The association with ``via`` comes first on purpose.
+    deputy = HasOne("Manager", via="deputy_of")
+    head = HasOne("Manager")
+
+
+class Manager(Entity, part_of=Department):
+    name: String()
+    deputy_of: String()
+
+
+class Organization(Aggregate):
+    org_code: String(identifier=True, max_length=10)
+    employees = HasMany("Person", via="employer_code")
+    contractors = HasMany("Person", via="contractor_for")
+
+
+class Person(Entity, part_of=Organization):
+    name: String()
+    employer_code: String()
+    contractor_for: String()
+
+
+ELEMENTS = [
+    Writer,
+    Post,
+    Product,
+    Manual,
+    Blog,
+    Note,
+    Author,
+    BlogPost,
+    Profile,
+    Avatar,
+    Badge,
+    Pin,
+    Department,
+    Manager,
+    Organization,
+    Person,
+]
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    for element in ELEMENTS:
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+
+def _stored(test_domain, aggregate):
+    repo = test_domain.repository_for(type(aggregate))
+    repo.add(aggregate)
+    identifier = getattr(aggregate, "sku", None) or getattr(aggregate, "org_code", None)
+    return repo.get(identifier or aggregate.id)
+
+
+def _titles(children):
+    return [child.title for child in children]
+
+
+class TestStoredAttributes:
+    @pytest.mark.parametrize(
+        ("child", "expected"),
+        [
+            (Post, ["title", "writer_uuid", "id"]),
+            (Manual, ["content", "manual_sku", "id"]),
+            (Note, ["text", "id", "blog_id"]),
+            (BlogPost, ["title", "author_id", "author_uuid", "id"]),
+            (Manager, ["name", "deputy_of", "id", "department_id"]),
+            (Person, ["name", "employer_code", "contractor_for", "id"]),
+        ],
+        ids=lambda value: value.__name__ if isinstance(value, type) else "",
+    )
+    def test_a_child_stores_one_identifier_per_association(self, child, expected):
+        assert list(attributes(child)) == expected
+
+    def test_a_second_init_changes_nothing(self, test_domain):
+        before = {element: list(attributes(element)) for element in ELEMENTS}
+
+        test_domain.init(traverse=False)
+
+        assert {element: list(attributes(element)) for element in ELEMENTS} == before
+
+    def test_the_association_without_via_keeps_the_own_link(self):
+        reference = attributes(Manager)["department_id"].reference
+
+        assert reference.get_attribute_name() == "department_id"
+        assert list(reference.extra_links) == ["deputy_of"]
+
+
+class TestReassignedLink:
+    @pytest.fixture
+    def writers(self, test_domain):
+        first = Writer(name="a1", posts=[Post(title="p")])
+        second = Writer(name="a2")
+        return _stored(test_domain, first), _stored(test_domain, second)
+
+    def test_a_new_identifier_resolves_the_new_parent(self, writers):
+        loaded, other = writers
+        post = loaded.posts[0]
+        assert post.writer is loaded
+
+        post.writer_uuid = other.id
+
+        assert post.writer.id == other.id
+        assert post.writer.name == "a2"
+
+    def test_the_same_identifier_keeps_the_loaded_parent(self, writers):
+        loaded, _ = writers
+        post = loaded.posts[0]
+
+        post.writer_uuid = loaded.id
+
+        assert post.writer is loaded
+
+    def test_none_drops_the_parent(self, writers):
+        post = writers[0].posts[0]
+
+        post.writer_uuid = None
+
+        assert post.writer is None
+
+    def test_a_failed_invariant_restores_the_identifier_and_the_parent(self, writers):
+        loaded, _ = writers
+        post = loaded.posts[0]
+
+        with pytest.raises(ValidationError) as exc:
+            post.writer_uuid = REFUSED
+
+        assert exc.value.messages == {"writer_uuid": ["refused writer"]}
+        assert post.writer_uuid == loaded.id
+        assert post.writer is loaded
+
+    def test_a_has_one_child_resolves_the_new_parent(self, test_domain):
+        loaded = _stored(test_domain, Product(sku="s-1", manual=Manual(content="m")))
+        _stored(test_domain, Product(sku="s-2"))
+        assert loaded.manual.product is loaded
+
+        loaded.manual.manual_sku = "s-2"
+
+        assert loaded.manual.product.sku == "s-2"
+
+    def test_a_load_leaves_the_child_unchanged(self, writers):
+        post = writers[0].posts[0]
+
+        assert post.writer is writers[0]
+        assert post.state_.is_changed is False
+
+
+class TestAssignedParent:
+    def test_the_parent_object_writes_the_via_attribute(self, test_domain):
+        loaded = _stored(test_domain, Writer(name="a1", posts=[Post(title="p")]))
+        other = Writer(name="a2")
+        post = loaded.posts[0]
+
+        post.writer = other
+
+        assert post.writer_uuid == other.id
+        assert post.writer is other
+
+    def test_none_clears_the_via_attribute(self):
+        post = Writer(name="a1", posts=[Post(title="p")]).posts[0]
+
+        post.writer = None
+
+        assert post.writer_uuid is None
+        assert post.writer is None
+
+    def test_the_constructor_takes_the_parent_object(self):
+        writer = Writer(name="a1")
+
+        post = Post(title="p", writer=writer)
+
+        assert post.writer_uuid == writer.id
+        assert post.writer is writer
+
+    def test_the_constructor_checks_the_via_attribute(self):
+        with pytest.raises(ValidationError) as exc:
+            Post(title="p", writer_uuid=["not text"])
+
+        assert exc.value.messages == {"writer_uuid": ["Input should be a valid string"]}
+
+    def test_a_failed_invariant_restores_the_link(self, test_domain):
+        writer = Writer(name="a1", posts=[Post(title="p")])
+        post = writer.posts[0]
+
+        with pytest.raises(ValidationError):
+            post.writer = Writer(id=REFUSED, name="refused")
+
+        assert post.writer_uuid == writer.id
+        assert post.writer is writer
+
+
+def _constructed(name, post):
+    return Author(name="a", **{name: [post]})
+
+
+def _added(name, post):
+    author = Author(name="a")
+    getattr(author, f"add_{name}")(post)
+    return author
+
+
+def _appended(name, post):
+    author = Author(name="a")
+    getattr(author, name).append(post)
+    return author
+
+
+def _assigned(name, post):
+    author = Author(name="a")
+    setattr(author, name, [post])
+    return author
+
+
+class TestSharedChild:
+    @pytest.mark.parametrize(
+        "build",
+        [_constructed, _added, _appended, _assigned],
+        ids=["constructor", "add", "append", "assignment"],
+    )
+    @pytest.mark.parametrize(
+        ("name", "other", "link", "empty_link"),
+        [
+            ("posts_custom", "posts_default", "author_uuid", "author_id"),
+            ("posts_default", "posts_custom", "author_id", "author_uuid"),
+        ],
+        ids=["via", "default"],
+    )
+    def test_a_child_holds_and_loads_through_its_own_link_only(
+        self, test_domain, build, name, other, link, empty_link
+    ):
+        author = build(name, BlogPost(title="p"))
+        assert getattr(author, name)[0].author is author
+
+        loaded = _stored(test_domain, author)
+
+        assert _titles(getattr(loaded, name)) == ["p"]
+        assert getattr(loaded, other) == []
+        post = getattr(loaded, name)[0]
+        assert getattr(post, link) == author.id
+        assert getattr(post, empty_link) is None
+        assert post.author is loaded
+        assert post.state_.is_changed is False
+
+    @pytest.mark.parametrize(
+        ("name", "other", "link", "empty_link"),
+        [
+            ("deputy", "head", "deputy_of", "department_id"),
+            ("head", "deputy", "department_id", "deputy_of"),
+        ],
+        ids=["via", "default"],
+    )
+    def test_a_has_one_child_holds_and_loads_through_its_own_link_only(
+        self, test_domain, name, other, link, empty_link
+    ):
+        department = Department(name="d", **{name: Manager(name="m")})
+
+        loaded = _stored(test_domain, department)
+
+        manager = getattr(loaded, name)
+        assert manager.name == "m"
+        assert getattr(loaded, other) is None
+        assert getattr(manager, link) == department.id
+        assert getattr(manager, empty_link) is None
+        assert manager.department is loaded
+
+    def test_two_via_associations_load_apart(self, test_domain):
+        loaded = _stored(
+            test_domain,
+            Organization(
+                org_code="o-1",
+                employees=[Person(name="e")],
+                contractors=[Person(name="c")],
+            ),
+        )
+
+        assert [person.name for person in loaded.employees] == ["e"]
+        assert [person.name for person in loaded.contractors] == ["c"]
+        assert loaded.employees[0].organization is loaded
+        assert loaded.contractors[0].organization is loaded
+
+    @pytest.mark.parametrize("name", ["posts_custom", "posts_default"])
+    def test_a_new_identifier_on_the_held_link_resolves_the_new_parent(
+        self, test_domain, name
+    ):
+        loaded = _stored(test_domain, Author(name="a", **{name: [BlogPost(title="p")]}))
+        other = _stored(test_domain, Author(name="b"))
+        post = getattr(loaded, name)[0]
+        assert post.author is loaded
+
+        setattr(
+            post, "author_uuid" if name == "posts_custom" else "author_id", other.id
+        )
+
+        assert post.author.id == other.id
+
+    def test_the_own_link_of_a_child_held_by_the_other_link_resolves_its_parent(
+        self, test_domain
+    ):
+        loaded = _stored(
+            test_domain, Author(name="a", posts_custom=[BlogPost(title="p")])
+        )
+        other = _stored(test_domain, Author(name="b"))
+        post = loaded.posts_custom[0]
+        assert post.author is loaded
+
+        post.author_id = other.id
+
+        assert post.author.id == other.id
+
+    @pytest.mark.parametrize(
+        ("source", "target"),
+        [("posts_default", "posts_custom"), ("posts_custom", "posts_default")],
+    )
+    def test_a_moved_child_loads_in_the_new_field_only(
+        self, test_domain, source, target
+    ):
+        loaded = _stored(
+            test_domain, Author(name="a", **{source: [BlogPost(title="p")]})
+        )
+        post = getattr(loaded, source)[0]
+
+        getattr(loaded, source).remove(post)
+        getattr(loaded, target).append(post)
+        assert post.author is loaded
+        moved = _stored(test_domain, loaded)
+
+        assert getattr(moved, source) == []
+        assert _titles(getattr(moved, target)) == ["p"]
+
+    def test_a_moved_has_one_child_loads_in_the_new_field_only(self, test_domain):
+        loaded = _stored(test_domain, Department(name="d", deputy=Manager(name="m")))
+        manager = loaded.deputy
+
+        loaded.deputy = None
+        loaded.head = manager
+        moved = _stored(test_domain, loaded)
+
+        assert moved.deputy is None
+        assert moved.head.name == "m"
+
+
+class Shop(Aggregate):
+    name: String()
+    limit: Integer(default=5)
+    open_orders = HasMany("Order")
+    late_orders = HasMany("Order", via="late_shop")
+
+    @invariant.post
+    def holds_no_more_than_the_limit(self):
+        if len(self.open_orders) + len(self.late_orders) > self.limit:
+            raise ValidationError({"_entity": ["too many orders"]})
+
+
+class Order(Entity, part_of=Shop):
+    title: String()
+    late_shop: String()
+
+    @invariant.post
+    def has_a_shop(self):
+        if self._root is not None and not (self.shop_id or self.late_shop):
+            raise ValidationError({"_entity": ["no shop"]})
+
+
+class TestChangesOfASharedChild:
+    @pytest.fixture(autouse=True)
+    def register_shop(self, test_domain):
+        test_domain.register(Shop)
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+    def test_a_failed_list_change_restores_the_links_and_the_parent(self):
+        order = Order(title="o")
+        shop = Shop(name="s", late_orders=[order], limit=1)
+
+        with pytest.raises(ValidationError):
+            shop.late_orders = [Order(title="x"), Order(title="y")]
+
+        assert shop.late_orders == [order]
+        assert order.late_shop == shop.id
+        assert order.shop_id is None
+        assert order.shop is shop
+
+    def test_remove_clears_the_link_after_the_invariants_of_the_child(self):
+        order = Order(title="o")
+        shop = Shop(name="s", late_orders=[order])
+
+        shop.remove_late_orders(order)
+
+        assert shop.late_orders == []
+        assert order.late_shop is None
+        assert order.shop is None
+
+
+class Studio(Aggregate):
+    name: String()
+    films = HasMany("Film", via="studio_ref")
+    drafts = HasMany("Film")
+
+
+class Film(Entity, part_of=Studio):
+    title: String()
+    studio_ref: String(required=True, unique=True, max_length=77)
+
+
+class Gallery(Aggregate):
+    name: String()
+    shown = HasMany("Painting")
+    stored = HasMany("Painting", via="store_ref")
+
+
+class Painting(Entity, part_of=Gallery):
+    title: String()
+    gallery_id: String(default="none yet")
+    store_ref: String()
+
+
+class Museum(Aggregate):
+    name: String()
+    exhibits = HasMany("Exhibit", via="museum_ref")
+
+
+class Exhibit(Entity, part_of=Museum):
+    title: String()
+    museum_ref: String(required=True, max_length=77)
+
+
+class Archive(Aggregate):
+    name: String()
+    papers = HasMany("Scroll")
+    seal = HasOne("Scroll", via="sealed_in")
+
+
+class Scroll(Entity, part_of=Archive):
+    title: String()
+    sealed_in: String(frozen=True)
+
+
+def _assign_none(film):
+    film.studio = None
+
+
+def _delete_parent(film):
+    del film.studio
+
+
+class TestDeclaredFieldChecks:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        for element in (
+            Studio,
+            Film,
+            Gallery,
+            Painting,
+            Museum,
+            Exhibit,
+            Archive,
+            Scroll,
+        ):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    def test_the_declared_field_keeps_its_options(self):
+        link = attributes(Exhibit)["museum_ref"]
+
+        assert (link.required, link.max_length) == (True, 77)
+        assert "museum_id" not in attributes(Exhibit)
+        assert attributes(Film)["studio_ref"].unique is True
+
+    def test_a_required_link_loads_and_leaves_with_its_child(self, test_domain):
+        museum = Museum(name="m")
+        museum.add_exhibits(Exhibit(title="e", museum_ref="none yet"))
+        loaded = _stored(test_domain, museum)
+        assert loaded.exhibits[0].museum_ref == museum.id
+
+        loaded.remove_exhibits(loaded.exhibits[0])
+
+        assert _stored(test_domain, loaded).exhibits == []
+
+    def test_none_as_the_parent_of_a_required_link_is_refused(self):
+        museum = Museum(name="m", exhibits=[Exhibit(title="e", museum_ref="none yet")])
+        exhibit = museum.exhibits[0]
+
+        with pytest.raises(ValidationError) as exc:
+            exhibit.museum = None
+
+        assert exc.value.messages == {"museum_ref": ["Input should be a valid string"]}
+        assert exhibit.museum_ref == museum.id
+        assert exhibit.museum is museum
+
+    def test_none_as_the_parent_is_refused_by_the_required_link_of_another_field(self):
+        studio = Studio(name="s", films=[Film(title="f", studio_ref="none yet")])
+        film = studio.films[0]
+
+        with pytest.raises(ValidationError) as exc:
+            film.studio = None
+
+        assert exc.value.messages == {"studio_ref": ["Input should be a valid string"]}
+        assert film.studio_ref == studio.id
+        assert film.studio is studio
+
+    @pytest.mark.parametrize("unlink", [_assign_none, _delete_parent])
+    @pytest.mark.parametrize("in_block", [False, True], ids=["alone", "atomic_change"])
+    def test_a_refused_unlink_leaves_every_link_of_the_child(self, unlink, in_block):
+        studio = Studio(name="s", films=[Film(title="f", studio_ref="none yet")])
+        film = studio.films[0]
+        studio.add_drafts(film)
+
+        with atomic_change(studio) if in_block else nullcontext():
+            with pytest.raises(ValidationError) as exc:
+                unlink(film)
+
+            assert exc.value.messages == {
+                "studio_ref": ["Input should be a valid string"]
+            }
+            assert (film.studio_id, film.studio_ref) == (studio.id, studio.id)
+            assert film.studio is studio
+
+    def test_adding_to_another_field_keeps_a_frozen_link(self):
+        archive = Archive(name="a")
+        scroll = Scroll(title="s", sealed_in="elsewhere")
+
+        archive.add_papers(scroll)
+
+        assert (scroll.archive_id, scroll.sealed_in) == (archive.id, "elsewhere")
+
+    def test_removal_keeps_a_frozen_link(self):
+        archive = Archive(name="a")
+        scroll = Scroll(title="s", sealed_in=archive.id)
+        archive.seal = scroll
+
+        archive.seal = None
+
+        assert archive.seal is None
+        assert scroll.sealed_in == archive.id
+
+    def test_the_constructor_keeps_a_required_link_given_no_parent(self):
+        exhibit = Exhibit(title="e", museum=None, museum_ref="m-1")
+
+        assert exhibit.museum_ref == "m-1"
+
+    def test_removal_from_a_shared_child_leaves_a_required_link(self):
+        studio = Studio(name="s", films=[Film(title="f", studio_ref="none yet")])
+        film = studio.films[0]
+
+        studio.remove_films(film)
+
+        assert studio.films == []
+        assert film.studio_ref == studio.id
+
+    def test_removal_leaves_a_declared_default_link_that_takes_no_none(self):
+        gallery = Gallery(name="g", shown=[Painting(title="p")])
+        painting = gallery.shown[0]
+
+        gallery.remove_shown(painting)
+
+        assert gallery.shown == []
+        assert painting.gallery_id == gallery.id
+
+
+class LedgerOpened(Event):
+    ledger_id: Identifier()
+
+
+class EntryAdded(Event):
+    ledger_id: Identifier()
+    entry_id: Identifier()
+
+
+class EntryFlagged(Event):
+    ledger_id: Identifier()
+    entry_id: Identifier()
+
+
+class EntryDropped(Event):
+    ledger_id: Identifier()
+    entry_id: Identifier()
+
+
+class Ledger(Aggregate, event_sourced=True):
+    ledger_id: Identifier(identifier=True)
+    entries = HasMany("Entry")
+    flagged = HasMany("Entry", via="flagged_in")
+
+    @apply
+    def opened(self, event: LedgerOpened):
+        self.ledger_id = event.ledger_id
+
+    @apply
+    def added(self, event: EntryAdded):
+        self.add_entries(Entry(id=event.entry_id))
+
+    @apply
+    def moved(self, event: EntryFlagged):
+        entry = self.get_one_from_entries(id=event.entry_id)
+        self.remove_entries(entry)
+        self.add_flagged(entry)
+
+    @apply
+    def dropped(self, event: EntryDropped):
+        self.remove_flagged(self.get_one_from_flagged(id=event.entry_id))
+
+
+class Entry(Entity, part_of=Ledger):
+    flagged_in: String()
+
+
+class TestEventSourcedParent:
+    @pytest.fixture(autouse=True)
+    def register_ledger(self, test_domain):
+        test_domain.register(Ledger)
+        test_domain.register(Entry)
+        for event in (LedgerOpened, EntryAdded, EntryFlagged, EntryDropped):
+            test_domain.register(event, part_of=Ledger)
+        test_domain.init(traverse=False)
+
+    def test_a_child_is_added_moved_and_dropped_on_replay(self, test_domain):
+        ledger = Ledger._create_new(ledger_id="l-1")
+        ledger.raise_(LedgerOpened(ledger_id="l-1"))
+        ledger.raise_(EntryAdded(ledger_id="l-1", entry_id="e-1"))
+        assert ledger.entries[0].flagged_in is None
+        ledger.raise_(EntryFlagged(ledger_id="l-1", entry_id="e-1"))
+        test_domain.repository_for(Ledger).add(ledger)
+
+        loaded = test_domain.repository_for(Ledger).get("l-1")
+
+        assert loaded.entries == []
+        entry = loaded.flagged[0]
+        assert entry.id == "e-1"
+        assert entry.flagged_in == "l-1"
+        assert entry.ledger_ledger_id is None
+        assert entry.ledger is loaded
+
+        loaded.raise_(EntryDropped(ledger_id="l-1", entry_id="e-1"))
+        test_domain.repository_for(Ledger).add(loaded)
+        assert test_domain.repository_for(Ledger).get("l-1").flagged == []
+
+    def test_the_constructor_clears_the_link_of_another_field(self):
+        entry = Entry(ledger_ledger_id="l-0")
+
+        ledger = Ledger(ledger_id="l-1", flagged=[entry])
+
+        assert ledger.flagged[0] is entry
+        assert (entry.ledger_ledger_id, entry.flagged_in) == (None, "l-1")
+
+    def test_a_link_assignment_outside_apply_is_refused(self):
+        ledger = Ledger._create_new(ledger_id="l-1")
+        ledger.raise_(LedgerOpened(ledger_id="l-1"))
+        ledger.raise_(EntryAdded(ledger_id="l-1", entry_id="e-1"))
+
+        with pytest.raises(IncorrectUsageError):
+            ledger.entries[0].flagged_in = "l-2"
+
+        assert ledger.entries[0].flagged_in is None
+
+
+class Track(Entity, part_of="Album"):
+    title: String()
+    bonus_of: String()
+
+
+class Album(Aggregate):
+    code: String(identifier=True, max_length=10)
+    bonus = HasMany("Track", via="bonus_of")
+    tracks: list[Track] = field(default_factory=list)
+
+
+class TestDescriptorBesideAnnotation:
+    def test_each_field_reads_its_own_link(self, test_domain):
+        test_domain.register(Album)
+        test_domain.register(Track)
+        test_domain.init(traverse=False)
+        assert list(attributes(Track)) == ["title", "bonus_of", "id", "album_id"]
+
+        album = Album(code="a-1", bonus=[Track(title="b")], tracks=[Track(title="t")])
+        test_domain.repository_for(Album).add(album)
+        loaded = test_domain.repository_for(Album).get("a-1")
+
+        assert _titles(loaded.bonus) == ["b"]
+        assert _titles(loaded.tracks) == ["t"]
+        assert loaded.bonus[0].album_id is None
+        # The annotated field sets no ``via``, so its link is the own one.
+        assert Track(title="x", album=album).album_id == "a-1"
+        assert loaded.tracks[0].album is loaded
+
+
+class Garage(Aggregate):
+    name: String()
+    cars = HasMany("Car", via="garage_uuid")
+
+
+class Car(Entity, part_of=Garage):
+    plate: String()
+
+
+class Shelf(Aggregate):
+    code: String(identifier=True, max_length=10)
+    items = HasMany("Item", via="shelf_code")
+
+
+class Item(Entity, part_of=Shelf):
+    label: String()
+    shelf = Reference("Shelf", referenced_as="shelf_code")
+
+
+class TestOtherChildren:
+    def test_a_child_that_does_not_declare_its_via_still_raises(self, test_domain):
+        test_domain.register(Garage)
+        test_domain.register(Car)
+        test_domain.init(traverse=False)
+
+        assert "garage_id" in attributes(Car)
+        with pytest.raises(ValidationError) as exc:
+            Garage(name="g", cars=[Car(plate="p")])
+        assert exc.value.messages == {
+            "garage_uuid": ["Object has no attribute 'garage_uuid'"]
+        }
+
+    def test_a_declared_reference_keeps_its_link(self, test_domain):
+        test_domain.register(Shelf)
+        test_domain.register(Item)
+        test_domain.init(traverse=False)
+
+        assert list(attributes(Item)) == ["label", "id", "shelf_code"]
+
+
+class TestQueries:
+    def _message(self, test_domain, child, **criteria):
+        with pytest.raises(KeyError) as exc:
+            test_domain.repository_for(child)._dao.query.filter(**criteria).all()
+        return exc.value.args[0]
+
+    def test_a_query_filters_on_the_via_attribute(self, test_domain):
+        writer = _stored(test_domain, Writer(name="a1", posts=[Post(title="p")]))
+        dao = test_domain.repository_for(Post)._dao
+
+        assert _titles(dao.query.filter(writer_uuid=writer.id).all().items) == ["p"]
+
+    def test_a_query_on_the_reference_names_the_via_attribute(self, test_domain):
+        assert self._message(test_domain, Post, writer="w-1") == (
+            "`writer` on `Post` is a reference, and a query names its link: "
+            "`writer_uuid`"
+        )
+
+    def test_a_query_on_the_reference_names_each_link(self, test_domain):
+        assert self._message(test_domain, BlogPost, author="a-1").endswith(
+            "a query names its link: `author_id`, `author_uuid`"
+        )
+
+    def test_a_query_on_the_dropped_link_is_refused(self, test_domain):
+        assert "`writer_id` is not a field on `Post`" in self._message(
+            test_domain, Post, writer_id="w-1"
+        )
+
+
+def _reload_alone(test_domain, child):
+    """Return ``child`` as its own table holds it, with no parent loaded."""
+    return test_domain.repository_for(type(child))._dao.get(child.id)
+
+
+class TestChildThatAlreadyHasItsParent:
+    def _built(self, author):
+        return BlogPost(title="p", author=author)
+
+    def _given(self, author):
+        post = BlogPost(title="p")
+        post.author = author
+        return post
+
+    @pytest.mark.parametrize("make", ["_built", "_given"])
+    def test_adding_it_keeps_only_the_link_of_that_field(self, test_domain, make):
+        author = Author(name="a")
+        post = getattr(self, make)(author)
+        assert post.author_id == author.id
+
+        author.add_posts_custom(post)
+
+        assert (post.author_id, post.author_uuid) == (None, author.id)
+        assert post.author is author
+        loaded = _stored(test_domain, author)
+        assert loaded.posts_default == []
+        assert _titles(loaded.posts_custom) == ["p"]
+
+    def test_a_has_one_field_keeps_only_its_own_link(self, test_domain):
+        department = Department(name="d")
+        manager = Manager(name="m", department=department)
+
+        department.deputy = manager
+
+        assert manager.department_id is None
+        loaded = _stored(test_domain, department)
+        assert loaded.head is None
+        assert loaded.deputy.name == "m"
+
+    def test_an_annotated_field_keeps_only_its_own_link(self, test_domain):
+        test_domain.register(Band)
+        test_domain.register(Song)
+        test_domain.init(traverse=False)
+        band = Band(name="b")
+        song = Song(title="s", band=band)
+        assert song.band_id == band.id
+
+        band.covers.append(song)
+
+        assert (song.band_id, song.covered_by) == (None, band.id)
+
+    def test_the_link_to_another_parent_goes(self):
+        first, second = Author(name="a"), Author(name="b")
+        post = BlogPost(title="p", author=first)
+
+        second.add_posts_custom(post)
+
+        assert (post.author_id, post.author_uuid) == (None, second.id)
+        assert post.author is second
+
+    def test_a_child_in_two_fields_keeps_both_links(self, test_domain):
+        author = Author(name="a", posts_default=[BlogPost(title="p")])
+        post = author.posts_default[0]
+
+        author.add_posts_custom(post)
+
+        assert (post.author_id, post.author_uuid) == (author.id, author.id)
+
+        author.remove_posts_default(post)
+
+        assert (post.author_id, post.author_uuid) == (None, author.id)
+        # The author is not stored, so a read could not fetch it again.
+        assert post.author is author
+
+    def test_a_has_one_child_in_two_fields_keeps_both_links(self):
+        department = Department(name="d", deputy=Manager(name="m"))
+        manager = department.deputy
+
+        department.head = manager
+
+        assert manager.department_id == manager.deputy_of == department.id
+
+    @pytest.mark.parametrize(
+        "sibling",
+        [
+            {"avatar": lambda: Avatar(id="same", url="u")},
+            {"badges": lambda: [Badge(id="same", label="b")]},
+        ],
+        ids=["has_one", "has_many"],
+    )
+    @pytest.mark.parametrize("name", ["pins_custom", "pin_of_the_day"])
+    def test_a_child_of_another_type_with_the_same_identifier_keeps_no_link(
+        self, test_domain, sibling, name
+    ):
+        profile = Profile(**{key: make() for key, make in sibling.items()})
+        pin = Pin(id="same", title="p", profile=profile)
+        assert pin.profile_id == profile.id
+
+        if name == "pins_custom":
+            profile.add_pins_custom(pin)
+        else:
+            profile.pin_of_the_day = pin
+
+        assert pin.profile_id is None
+        loaded = _stored(test_domain, profile)
+        assert loaded.pins_default == []
+        held = getattr(loaded, name)
+        assert (held[0] if name == "pins_custom" else held).title == "p"
+
+    def test_another_object_of_the_same_child_keeps_the_link_of_its_field(
+        self, test_domain
+    ):
+        author = _stored(
+            test_domain, Author(name="a", posts_default=[BlogPost(title="p")])
+        )
+        held = author.posts_default[0]
+        copy = BlogPost(id=held.id, title="p", author=author)
+
+        author.add_posts_custom(copy)
+
+        assert (copy.author_id, copy.author_uuid) == (author.id, author.id)
+
+    def test_a_stored_child_assigned_back_stays_unchanged(self, test_domain):
+        department = Department(name="d", deputy=Manager(name="m"))
+        manager = department.deputy
+        department.head = manager
+        loaded = _stored(test_domain, department)
+        head = loaded.head
+
+        loaded.head = head
+
+        assert head.deputy_of == department.id
+        assert head.state_.is_changed is False
+
+
+class TestUnlinkedParent:
+    @pytest.mark.parametrize("name", ["posts_custom", "posts_default"])
+    def test_none_clears_the_link_that_holds_the_child(self, test_domain, name):
+        loaded = _stored(test_domain, Author(name="a", **{name: [BlogPost(title="p")]}))
+        post = getattr(loaded, name)[0]
+        assert post.author is loaded
+
+        post.author = None
+
+        assert post.author is None
+        assert getattr(post, "author_id", None) is None
+        assert post.author_uuid is None
+
+    def test_none_clears_a_link_that_an_annotation_adds(self, test_domain):
+        test_domain.register(Band)
+        test_domain.register(Song)
+        test_domain.init(traverse=False)
+        song = Band(name="b", covers=[Song(title="s")]).covers[0]
+        assert song.covered_by == song.band.id
+
+        song.band = None
+
+        assert song.band is None
+        assert song.covered_by is None
+
+    def test_none_in_the_constructor_clears_the_link_of_every_field(self, test_domain):
+        test_domain.register(Band)
+        test_domain.register(Song)
+        test_domain.init(traverse=False)
+
+        assert Song(title="s", band=None, covered_by="b-1").covered_by is None
+
+    def test_none_in_the_constructor_clears_a_link_that_takes_none(self):
+        assert Post(title="p", writer=None, writer_uuid="w-1").writer_uuid is None
+
+    def test_another_parent_is_written_to_the_own_link_only(self):
+        first, second = Author(name="a", posts_custom=[BlogPost(title="p")]), Author()
+        post = first.posts_custom[0]
+
+        post.author = second
+
+        assert (post.author_id, post.author_uuid) == (second.id, first.id)
+        assert post.author is second
+
+
+class Song(Entity, part_of="Band"):
+    title: String()
+
+
+class Band(Aggregate):
+    name: String()
+    songs: list[Song] = field(default_factory=list)
+    covers: list[Song] = field(default_factory=list, via="covered_by")
+
+
+class Depot(Aggregate):
+    name: String()
+    stored = HasMany("Crate", via="store_ref")
+    lent = HasMany("Crate", via="lent_ref")
+
+
+class Crate(Entity, part_of=Depot):
+    title: String()
+    store_ref: String(default="none yet")
+    lent_ref: String()
+
+
+class TestLinkWithADefault:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(Depot)
+        test_domain.register(Crate)
+        test_domain.init(traverse=False)
+
+    @pytest.fixture
+    def alone(self, test_domain):
+        depot = _stored(test_domain, Depot(name="d", lent=[Crate(title="c")]))
+        return _reload_alone(test_domain, depot.lent[0])
+
+    def test_a_read_finds_the_parent_through_the_other_link(self, alone):
+        assert alone.store_ref == "none yet"
+        assert alone.depot.name == "d"
+
+    def test_a_new_identifier_in_the_other_link_resolves_the_new_parent(
+        self, test_domain, alone
+    ):
+        other = _stored(test_domain, Depot(name="other"))
+        assert alone.depot.name == "d"
+
+        alone.lent_ref = other.id
+
+        assert alone.depot.name == "other"
+
+    def test_a_read_raises_when_no_link_names_a_stored_parent(self, alone):
+        alone.lent_ref = "no such depot"
+
+        with pytest.raises(ObjectNotFoundError, match="no such depot"):
+            alone.depot
+
+    def test_the_first_declared_via_is_the_own_link(self):
+        depot = Depot(name="d")
+
+        crate = Crate(title="c", depot=depot)
+
+        assert (crate.store_ref, crate.lent_ref) == (depot.id, None)
+
+    def test_none_is_refused_by_a_held_link_that_takes_no_none(self):
+        depot = Depot(name="d", stored=[Crate(title="c")])
+
+        with pytest.raises(ValidationError) as exc:
+            depot.stored[0].depot = None
+
+        assert list(exc.value.messages) == ["store_ref"]
+        assert depot.stored[0].depot is depot
+
+
+class Library(Aggregate):
+    name: String()
+    photos = HasMany("Photo", via="photo_of")
+    videos = HasMany("Video", via="video_of")
+
+
+class TestSubclassOfAChild:
+    @pytest.fixture(params=[Library, "Library"], ids=["class", "name"])
+    def children(self, test_domain, request):
+        test_domain.register(Library)
+
+        # Each subclass is declared after its base is registered, so it inherits
+        # the ``Reference`` that registration gave the base.
+        @test_domain.entity(part_of=request.param)
+        class Media:
+            title: String()
+
+        @test_domain.entity(part_of=request.param)
+        class Photo(Media):
+            photo_of: String()
+
+        @test_domain.entity(part_of=request.param)
+        class Video(Media):
+            video_of: String()
+
+        test_domain.init(traverse=False)
+        return {Media: "library_id", Photo: "photo_of", Video: "video_of"}
+
+    def test_each_class_keeps_its_own_link_only(self, test_domain, children):
+        def links():
+            return {
+                child: set(attributes(child)) - {"title", "id"} for child in children
+            }
+
+        expected = {child: {link} for child, link in children.items()}
+        assert links() == expected
+
+        test_domain.init(traverse=False)
+
+        assert links() == expected
+
+    def test_each_class_reads_and_writes_its_own_link(self, test_domain, children):
+        library = _stored(test_domain, Library(name="l"))
+        assert len(children) == 3
+        for child, link in children.items():
+            built = child(title="t", library=library)
+            assert getattr(built, link) == library.id
+
+            test_domain.repository_for(child)._dao.save(built)
+
+            assert _reload_alone(test_domain, built).library.id == library.id
+            assert child(title="t", library=None).library is None
+
+
+class Kiosk(Aggregate):
+    name: String()
+    papers = HasMany("Paper", via="kiosk_ref")
+
+
+class Paper(Entity, part_of=Kiosk):
+    title: String()
+    kiosk_ref: String(required=True, max_length=5)
+
+
+class Tower(Aggregate):
+    name: String()
+    floors = HasMany("Floor", via="tower_id")
+
+
+class Floor(Entity, part_of=Tower):
+    title: String()
+    tower_id: String(required=True, max_length=77)
+
+
+class Slot(Aggregate):
+    number: Integer(identifier=True)
+    coins = HasMany("Coin", via="slot_number")
+
+
+class Coin(Entity, part_of=Slot):
+    title: String()
+    slot_number: Integer(referenced_as="slot_column")
+
+
+class Crew(Aggregate):
+    name: String()
+    sailors = HasMany("Sailor", via="crew_ref")
+
+
+class Sailor(Entity, part_of=Crew):
+    title: String()
+    crew_ref: String()
+
+    @invariant.post
+    def crew_matches_its_link(self):
+        if self.crew is not None and self.crew.id != self.crew_ref:
+            raise ValidationError({"crew_ref": ["names another crew"]})
+
+
+class TestParentGivenToADeclaredLink:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        for element in (Kiosk, Paper, Tower, Floor, Slot, Coin, Crew, Sailor):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    def test_the_constructor_checks_the_identifier_of_the_parent(self):
+        with pytest.raises(ValidationError) as exc:
+            Paper(title="p", kiosk=Kiosk(id="too-long", name="k"))
+
+        assert exc.value.messages == {
+            "kiosk_ref": ["String should have at most 5 characters"]
+        }
+
+    def test_the_parent_object_fills_a_required_link(self):
+        assert Paper(title="p", kiosk=Kiosk(id="k-1", name="k")).kiosk_ref == "k-1"
+
+    def test_a_wrong_parent_object_is_refused_under_its_own_name(self):
+        with pytest.raises(ValidationError) as exc:
+            Paper(title="p", kiosk=Tower(id="too-long", name="t"), kiosk_ref="k-1")
+
+        # The identifier of the wrong object is too long for the link, and no error
+        # names the link.
+        assert list(exc.value.messages) == ["_entity"]
+        assert "Kiosk" in exc.value.messages["_entity"][0]
+
+    def test_a_via_with_the_default_name_keeps_the_declared_field(self, test_domain):
+        link = attributes(Floor)["tower_id"]
+        assert (link.required, link.max_length) == (True, 77)
+        assert Floor(title="f", tower_id="t-1").tower_id == "t-1"
+
+        tower = Tower(name="t")
+        tower.add_floors(Floor(title="f", tower=tower))
+        loaded = _stored(test_domain, tower)
+
+        assert loaded.floors[0].tower_id == tower.id
+        assert loaded.floors[0].tower is loaded
+
+    def test_zero_is_an_identifier(self, test_domain):
+        repo = test_domain.repository_for(Slot)
+        repo.add(Slot(number=0))
+        repo.add(Slot(number=1, coins=[Coin(title="c")]))
+        coin = repo.get(1).coins[0]
+
+        coin.slot_number = 0
+        assert coin.slot.number == 0
+
+        coin.slot_number = None
+        assert coin.slot is None
+
+    def test_a_query_names_a_link_that_is_stored_under_another_name(self, test_domain):
+        with pytest.raises(KeyError) as exc:
+            test_domain.repository_for(Coin)._dao.query.filter(slot=1).all()
+
+        assert exc.value.args[0].endswith("a query names its link: `slot_number`")
+
+    def test_the_invariants_run_after_the_link_and_the_parent_are_written(self):
+        sailor = Crew(name="a", sailors=[Sailor(title="s")]).sailors[0]
+        # The new crew is not stored, so an invariant that ran between the two
+        # writes could not fetch it.
+        other = Crew(name="b")
+
+        sailor.crew = other
+
+        assert sailor.crew_ref == other.id
+        assert sailor.crew is other
+
+
+class Stamp(Entity, part_of="Binder"):
+    title: String()
+    rare_in: String()
+
+
+class Binder(Aggregate):
+    code: String(identifier=True, max_length=10)
+    # The annotated field comes first on purpose.
+    loose: list[Stamp] = field(default_factory=list)
+    rare = HasMany("Stamp", via="rare_in")
+    sorted_in = HasMany("Stamp")
+
+
+class TestAnnotationBeforeDescriptors:
+    def test_the_descriptor_without_via_keeps_the_own_link(self, test_domain):
+        test_domain.register(Binder)
+        test_domain.register(Stamp)
+        test_domain.init(traverse=False)
+        binder = Binder(
+            code="b-1",
+            loose=[Stamp(title="l")],
+            rare=[Stamp(title="r")],
+            sorted_in=[Stamp(title="s")],
+        )
+
+        assert Stamp(title="x", binder=binder).binder_code == "b-1"
+        test_domain.repository_for(Binder).add(binder)
+        loaded = test_domain.repository_for(Binder).get("b-1")
+        assert _titles(loaded.loose) == ["l"]
+        assert _titles(loaded.rare) == ["r"]
+        assert _titles(loaded.sorted_in) == ["s"]
+
+
+class Leaflet(Entity, part_of="Rack"):
+    title: String()
+
+
+class Rack(Aggregate):
+    drafts: list[Leaflet] = field(via="draft_rack", default_factory=list)
+    printed: list[Leaflet] = field(default_factory=list)
+
+
+class TestTwoAnnotatedFields:
+    def test_the_parent_is_written_to_the_link_of_the_first_field(self, test_domain):
+        test_domain.register(Rack)
+        test_domain.register(Leaflet)
+        test_domain.init(traverse=False)
+        rack = Rack()
+        leaflet = Leaflet(title="l")
+
+        leaflet.rack = rack
+
+        assert leaflet.draft_rack == rack.id
+        assert getattr(leaflet, "rack_id", None) is None

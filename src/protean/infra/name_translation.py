@@ -3,7 +3,8 @@
 A query names a field by its name, a link by ``<field>_<linked attribute>``,
 such as ``order_id``, and a value object's attribute by a path, such as
 ``ship__city``. When a ``Reference`` holds more than one link, each goes by its
-own name. A DAO class receives stored names only.
+own name. A ``via`` link that the child declares as a field goes by that field's
+name. A DAO class receives stored names only.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
+    from protean.fields.association import Reference
     from protean.fields.base import Field
     from protean.port.dao import HoldBack
 
@@ -131,9 +133,12 @@ class QueryNames:
         }
         self._links: dict[str, list[str]] = {
             field_name: [
-                key for key, entry in entries.items() if entry.field == field_name
+                key
+                for link, _ in cast("Reference", reference).link_fields()
+                # A link declared with ``referenced_as`` is keyed by its field name.
+                if (key := self._key_by_attribute.get(link, link)) in self.names
             ]
-            for field_name in reference_fields(part_of)
+            for field_name, reference in reference_fields(part_of).items()
         }
         self._associations = set(association_fields(part_of))
         # A path whose default stored name another entry shares keeps its ``__``,

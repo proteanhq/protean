@@ -123,7 +123,10 @@ its own `Reference` to that parent raises.
 
 ### Shadow Fields
 
-Reference fields automatically create shadow fields (foreign key attributes) that store the actual identifier values:
+A `Reference` stores the parent's identifier in a foreign key attribute. Protean adds
+this attribute as a shadow field, unless the child declares the field that
+[`via`](#the-via-parameter) names. `Comment` declares no such field, so it gets a
+shadow field:
 
 - `Reference` field: `comment.post` → Contains the Post object
 - Shadow field: `comment.post_id` → Contains the Post's ID value
@@ -141,8 +144,13 @@ The `via` parameter allows you to specify which field in the child entity should
 Without `via`, the foreign key would be `product_sku`: the aggregate name joined
 to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the
 product's `sku` in `reviewed_sku` and loads a product's reviews by that field.
-It still adds the default `product_sku` field to `Review` and fills it with
-the same value.
+`Review` declares `reviewed_sku` and gets no `product_sku` field. The
+`review.product` reference reads `reviewed_sku`, so a new value in it links the
+review to another product.
+
+Two fields of one aggregate can hold the same child type. Give one of them a
+`via`, so that each field has its own link. A new review stores the product's
+`sku` in the link of the field you add it to.
 
 ### The `referenced_as` Parameter
 
