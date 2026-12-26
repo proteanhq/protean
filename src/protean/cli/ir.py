@@ -262,6 +262,9 @@ def _drop_excluded(report: CompatibilityReport, config: CompatConfig) -> None:
         report.safe_changes = [
             c for c in report.safe_changes if not config.is_excluded(c.element_fqn)
         ]
+        report.avro_type_changes = [
+            c for c in report.avro_type_changes if not config.is_excluded(c.element_fqn)
+        ]
 
 
 def _echo_diff(
@@ -369,7 +372,11 @@ def _render_text(result: dict[str, Any], report: CompatibilityReport) -> str:
             _print_diff_text(result, report)
             # With no classified change left after exclusions, the verdict is
             # always FULL and carries no information.
-            if report.breaking_changes or report.safe_changes:
+            if (
+                report.breaking_changes
+                or report.safe_changes
+                or report.avro_type_changes
+            ):
                 _print_avro_verdict(report)
     except _IR_SHAPE_ERRORS as exc:
         _abort_ir_shape(exc)

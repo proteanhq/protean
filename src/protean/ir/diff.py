@@ -21,8 +21,9 @@ from protean.exceptions import ConfigurationError
 from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
-from protean.ir.generators.avro import has_emittable_default
+from protean.ir.generators.avro import _scalar_avro_type, has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
+from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
 from protean.ir.stored_names import (
     AttributeChange,
@@ -1475,6 +1476,13 @@ class CompatibilityReport:
 
     breaking_changes: list[CompatibilityChange] = field(default_factory=list)
     safe_changes: list[CompatibilityChange] = field(default_factory=list)
+    # Unchanged fields whose generated Avro type differs from the one an older
+    # Protean wrote. They count only toward the Avro verdicts.
+    avro_type_changes: list[CompatibilityChange] = field(default_factory=list)
+
+    @property
+    def _avro_changes(self) -> list[CompatibilityChange]:
+        return self.breaking_changes + self.safe_changes + self.avro_type_changes
 
     @property
     def is_breaking(self) -> bool:
@@ -1487,10 +1495,10 @@ class CompatibilityReport:
 
         The verdict is the intersection across all changes, breaking and safe
         alike, because a safe change such as a rename can still be
-        forward-incompatible. :meth:`avro_verdicts_by_element` gives the verdict
+        forward-incompatible. It includes ``avro_type_changes``. :meth:`avro_verdicts_by_element` gives the verdict
         of each element.
         """
-        return _avro_verdict(self.breaking_changes + self.safe_changes)
+        return _avro_verdict(self._avro_changes)
 
     def avro_verdicts_by_element(self) -> dict[str, AvroVerdict]:
         """Return the Avro verdict for each element that changed, keyed by FQN.
@@ -1500,7 +1508,7 @@ class CompatibilityReport:
         weaker verdict.
         """
         by_element: dict[str, list[CompatibilityChange]] = {}
-        for change in self.breaking_changes + self.safe_changes:
+        for change in self._avro_changes:
             by_element.setdefault(change.element_fqn, []).append(change)
         return {fqn: _avro_verdict(changes) for fqn, changes in by_element.items()}
 
@@ -1513,7 +1521,7 @@ class CompatibilityReport:
         list to explain a non-``FULL`` verdict.
         """
         breaks: list[tuple[Literal["BACKWARD", "FORWARD"], CompatibilityChange]] = []
-        for change in self.breaking_changes + self.safe_changes:
+        for change in self._avro_changes:
             backward, forward = _change_avro_safety(change)
             if not backward:
                 breaks.append(("BACKWARD", change))
@@ -1551,7 +1559,9 @@ def classify_changes(
 
     Returns:
         A report with every classified change in ``breaking_changes`` or
-        ``safe_changes``. A downgraded change carries ``mitigated_by``.
+        ``safe_changes``. A downgraded change carries ``mitigated_by``. An
+        unchanged field whose generated Avro type differs from the older one is
+        in ``avro_type_changes`` only.
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
@@ -1581,6 +1591,7 @@ def classify_changes(
     # at all. They also depend on what moved.
     _classify_replay_hazards(report, left_ir, right_ir)
     _classify_field_number_changes(report, left_ir, right_ir)
+    _record_avro_type_changes(report, left_ir, right_ir, comparison.rules)
 
     _apply_upcaster_mitigation(report, left_ir, right_ir)
 
@@ -1712,6 +1723,8 @@ def _apply_upcaster_mitigation(
         return
 
     _downgrade_mitigated(report, partial(_upcaster_mitigation_for, mitigation))
+    for change in report.avro_type_changes:
+        change.mitigated_by = _upcaster_mitigation_for(mitigation, change)
 
 
 def _upcaster_mitigation_for(
@@ -1935,6 +1948,72 @@ def _classify_field_number_changes(
                     ),
                 )
             )
+
+
+def _record_avro_type_changes(
+    report: CompatibilityReport,
+    left_ir: dict[str, Any],
+    right_ir: dict[str, Any],
+    rules: _VersionRules,
+) -> None:
+    """Record each field that compares as unchanged and has another Avro type.
+
+    ``_VersionRules`` reads an older field in the form the newer IR records, so
+    the report holds no type change for it. The older Avro schema still has the
+    type of the older entry.
+    """
+    if rules.left_records_stored_form or not rules.right_records_stored_form:
+        return
+    reported = {
+        (change.element_fqn, change.field_name)
+        for change in report.breaking_changes
+        if change.change_type == "field_type_changed"
+    }
+    left_elements = dict(iter_data_elements(_build_flat_elements(left_ir)))
+    for fqn, right in iter_data_elements(_build_flat_elements(right_ir)):
+        left_fields = left_elements.get(fqn, {}).get("fields", {})
+        for old_name, new_name in _kept_fields(left_fields, right["fields"]).items():
+            old, new = left_fields[old_name], right["fields"][new_name]
+            if old.get("type") == new.get("type") or (fqn, old_name) in reported:
+                continue
+            old_type, new_type = _older_avro_primitive(old), _avro_primitive(new)
+            if old_type != new_type:
+                report.avro_type_changes.append(
+                    CompatibilityChange(
+                        severity="safe",
+                        element_fqn=fqn,
+                        change_type="field_type_changed",
+                        message=(
+                            f"Field '{new_name}' Avro type changed from "
+                            f"'{old_type}' to '{new_type}' in "
+                            f"{right['element_type']} '{fqn}'"
+                        ),
+                        field_name=new_name,
+                    )
+                )
+
+
+def _kept_fields(left: dict[str, Any], right: dict[str, Any]) -> dict[str, str]:
+    """Return ``{old_name: new_name}`` for each field kept by name or by a declared rename."""
+    added = {n: f for n, f in right.items() if n not in left}
+    removed = {n: f for n, f in left.items() if n not in right}
+    return {n: n for n in left if n in right} | _detect_field_renames(added, removed)
+
+
+def _avro_primitive(field: dict[str, Any]) -> str:
+    """Return the Avro type that decides whether a reader can decode the field.
+
+    A reader ignores the logical type when it matches two types.
+    """
+    avro_type = _scalar_avro_type(field)
+    return str(avro_type["type"] if isinstance(avro_type, dict) else avro_type)
+
+
+def _older_avro_primitive(field: dict[str, Any]) -> str:
+    # Protean 0.18 wrote an ``Auto(increment=True)`` field as a ``long``.
+    if field.get("type") == "Auto" and field.get("increment"):
+        return "long"
+    return _avro_primitive(field)
 
 
 def _is_generated_event(entry: dict[str, Any]) -> bool:

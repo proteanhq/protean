@@ -689,6 +689,117 @@ class TestDiffWithAnOlderIR:
         # The diff still lists the changed keys, and rates none as breaking.
         assert result.exit_code == EXIT_DIFF_NON_BREAKING, result.output
 
+    @pytest.mark.parametrize(
+        ("identity_type", "verdict"),
+        [("string", "FULL"), ("integer", "NONE"), ("uuid", "FULL")],
+    )
+    def test_the_avro_verdict_compares_the_types_in_the_two_schemas(
+        self, identity_type, verdict
+    ):
+        right = _ir(identity_type, Member)
+        left = _as_0_18(right, Member, {"id": ADDED_ID})
+        _fact_event_fields(left, Member)["id"]["type"] = "String"
+        (fact_event,) = left["clusters"][fqn(Member)]["events"]
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert not report.breaking_changes
+        assert report.avro_verdict == verdict
+        expected = {fqn(Member): "NONE", fact_event: "NONE"}
+        by_element = report.avro_verdicts_by_element()
+        assert by_element == (expected if verdict == "NONE" else {})
+
+    def test_the_avro_verdict_of_a_projection_with_an_added_integer_id(self):
+        right = _ir("integer", CustomerView)
+        left = copy.deepcopy(right)
+        left["ir_version"] = "0.3.0"
+        projection = left["projections"][fqn(CustomerView)]["projection"]
+        projection["fields"]["id"] = ADDED_ID
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_verdicts_by_element()[fqn(CustomerView)] == "NONE"
+
+    def test_the_avro_verdict_of_a_renamed_integer_identifier(self):
+        right = _ir("integer", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        fields = _fields(right, Customer)
+        fields["customer_id"] = {**fields.pop("id"), "renamed_from": ["id"]}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert [c.change_type for c in report.safe_changes] == ["field_renamed"]
+        assert report.avro_verdict == "NONE"
+
+    def test_an_increment_identifier_that_becomes_text_changes_the_avro_type(self):
+        right = _ir("string", Parcel)
+        left = _as_0_18(
+            right,
+            Parcel,
+            {"parcel_id": INCREMENT_IDENTIFIER, "tracking_id": AUTO_FIELD},
+        )
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        (change,) = report.avro_type_changes
+        assert "'parcel_id' Avro type changed from 'long' to 'string'" in change.message
+
+    def test_a_reported_type_change_is_not_listed_again_for_avro(self):
+        right = _ir("string", Parcel)
+        left = _as_0_18(
+            right, Parcel, {"parcel_id": AUTO_IDENTIFIER, "tracking_id": AUTO_FIELD}
+        )
+        _fields(right, Parcel)["parcel_id"]["type"] = "Integer"
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_verdict == "NONE"
+        assert report.avro_type_changes == []
+
+    def test_an_upcaster_keeps_the_avro_type_change_backward_compatible(self):
+        right = _ir("integer", Customer, CustomerCounted)
+        event_fqn = fqn(CustomerCounted)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        old, new = (
+            ir["clusters"][fqn(Customer)]["events"][event_fqn] for ir in (left, right)
+        )
+        old["fields"]["number"] = {
+            "identifier": True,
+            "kind": "identifier",
+            "type": "Identifier",
+        }
+        new["fields"]["number"] = {
+            "identifier": True,
+            "kind": "standard",
+            "type": "Integer",
+        }
+        new["__version__"] = 2
+        new["__type__"] = old["__type__"].replace(".v1", ".v2")
+        right["upcasters"] = {"CustomerCounted": [{"from_version": 1, "to_version": 2}]}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_verdicts_by_element()[event_fqn] == "BACKWARD"
+
+    @pytest.mark.parametrize("excluded", [False, True])
+    def test_the_cli_prints_the_avro_type_change(self, excluded, tmp_path):
+        right = _ir("integer", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        paths = [tmp_path / "left.json", tmp_path / "right.json"]
+        for path, ir in zip(paths, (left, right), strict=True):
+            path.write_text(json.dumps(ir), encoding="utf-8")
+        if excluded:
+            (tmp_path / "config.toml").write_text(
+                f'[compatibility]\nexclude = ["{fqn(Customer)}"]\n', encoding="utf-8"
+            )
+
+        args = ["ir", "diff", "--left", str(paths[0]), "--right", str(paths[1])]
+        result = CliRunner().invoke(app, [*args, "--dir", str(tmp_path)])
+
+        assert result.exit_code == EXIT_DIFF_NON_BREAKING, result.output
+        assert ("Avro compatibility: NONE" in result.output) is not excluded
+        assert ("breaks BACKWARD: Field 'id'" in result.output) is not excluded
+
 
 @pytest.mark.parametrize(
     ("identity_type", "cls", "name"),
