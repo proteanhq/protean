@@ -15,7 +15,12 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.base import flatten_field_messages, merge_field_messages
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _DescriptorRefusesDict
-from protean.fields.resolved import ResolvedField, _sole_member
+from protean.fields.resolved import (
+    ResolvedField,
+    _item_type,
+    _sole_member,
+    holds_json_items,
+)
 from protean.fields.spec import (
     _UNSET,
     FieldSpec,
@@ -61,6 +66,8 @@ class _Nested(NamedTuple):
     prefixed: bool
     # Whether a mapping that is not a dict builds the object too.
     any_mapping: bool = False
+    # How each item holds the objects, when the items are collections themselves.
+    inner: "_Nested | None" = None
 
 
 def build_from_dict[T](
@@ -423,7 +430,9 @@ def _nested_dicts(nested: _Nested, value: Any) -> Iterator[dict[str, Any]]:
     elif nested.shape is _Shape.MAPPING:
         items = value.values() if isinstance(value, dict) else ()
     for item in items:
-        if isinstance(item, dict):
+        if nested.inner is not None:
+            yield from _nested_dicts(nested.inner, item)
+        elif isinstance(item, dict):
             yield item
 
 
@@ -491,9 +500,18 @@ def rebuild_input(element: Any) -> dict[str, Any]:
 
 
 def _field_input(field: Any, value: Any) -> Any:
-    if isinstance(field, ResolvedField) and field.has_converter:
-        return field.as_dict(value)
-    return _unshared(value)
+    if not (isinstance(field, ResolvedField) and field.has_converter):
+        return _unshared(value)
+    form = field.as_dict(value)
+    # A strict model refuses a list for a set field. JSON dicts and lists are
+    # unhashable, so they stay in the list.
+    if (
+        isinstance(value, AbstractSet)
+        and field._conversion is None
+        and not holds_json_items(field)
+    ):
+        return set(form)
+    return form
 
 
 def _unshared(value: Any) -> Any:
@@ -511,7 +529,10 @@ def _unshared(value: Any) -> Any:
         return value if _same_items(entries.values(), value.values()) else entries
     if isinstance(value, (list, tuple, AbstractSet)):
         items = [_unshared(item) for item in value]
-        return value if _same_items(items, value) else items
+        if _same_items(items, value):
+            return value
+        # A strict model refuses a list for a set field.
+        return set(items) if isinstance(value, AbstractSet) else items
     return value
 
 
@@ -549,6 +570,8 @@ def _build_value(
 def _build_item(
     nested: _Nested, value: Any, failures: list[ValidationError], rebuild: bool
 ) -> Any:
+    if nested.inner is not None:
+        return _build_value(nested.inner, value, failures, rebuild)
     if not isinstance(value, dict):
         if not (nested.any_mapping and isinstance(value, Mapping)):
             return value
@@ -606,14 +629,21 @@ def _annotated_target(field: ResolvedField) -> _Nested | None:
         metadata = getattr(field._field_info, "metadata", [])
         prefixed = any(isinstance(item, _DescriptorRefusesDict) for item in metadata)
         return _Nested(python_type, _Shape.SINGLE, prefixed, not prefixed)
+    return _collection_target(python_type)
+
+
+def _collection_target(python_type: Any) -> _Nested | None:
+    """Return the value object class a collection holds, at any depth, and how it holds it."""
     origin = typing.get_origin(python_type)
-    item = _sole_member(field.content_type)
+    if origin not in (list, set, dict):
+        return None
     # A set field takes a list, as the constructor does.
-    if origin in (list, set) and _is_value_object(item):
-        return _Nested(item, _Shape.LIST, False, True)
-    if origin is dict and _is_value_object(item):
-        return _Nested(item, _Shape.MAPPING, False, True)
-    return None
+    shape = _Shape.MAPPING if origin is dict else _Shape.LIST
+    item = _sole_member(_item_type(python_type))
+    if _is_value_object(item):
+        return _Nested(item, shape, False, True)
+    inner = _collection_target(item)
+    return None if inner is None else _Nested(inner.target, shape, False, True, inner)
 
 
 def _is_value_object(python_type: Any) -> TypeGuard[type]:
