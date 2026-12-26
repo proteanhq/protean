@@ -304,7 +304,11 @@ def _generated_identity_fields(cls: type) -> dict[str, ResolvedField]:
 def _is_generated(cls: type, name: str, field: ResolvedField) -> bool:
     """Return whether the constructor of ``cls`` generates an absent value of ``field``."""
     owner = _declaring_class(cls, name)
-    if getattr(owner, _FIELDS)[name].identifier:
+    declared = getattr(owner, _FIELDS)[name]
+    if not isinstance(declared, ResolvedField):
+        # A copy holds a child entity field of its source as a plain field.
+        return False
+    if declared.identifier:
         # A value object made from an entity gives each identity field ``None``.
         return owner is cls or not _has_plain_default(field)
     specs: Mapping[str, FieldSpec] = getattr(owner, "__protean_field_meta__", {})

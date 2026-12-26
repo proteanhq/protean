@@ -462,7 +462,8 @@ handler), use the `from_value_object()` classmethod on the entity:
 
 `from_value_object()` drops each `None` in an identifier, unique or `timestamp()`
 field of the value object and of its nested children. Protean then generates the
-identifiers, fills the times and constructs the entity. This is the inverse of
+identifiers, fills the times and constructs the entity. In an event-sourced
+aggregate, the times stay unset until an event sets them. This is the inverse of
 `value_object_from_entity()`.
 
 ### Fact event refactoring

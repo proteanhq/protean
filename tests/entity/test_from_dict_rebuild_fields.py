@@ -43,8 +43,14 @@ class Machine(Aggregate, fact_events=True):
     made_at: datetime.datetime = timestamp(on="create")
 
 
+class Entry(Entity):
+    amount: int
+    entered_at: datetime.datetime = timestamp(on="create")
+
+
 class Ledger(Aggregate, event_sourced=True, fact_events=True):
     name: str
+    entries = HasMany(Entry)
     opened_at: datetime.datetime = timestamp(on="create")
 
 
@@ -211,6 +217,7 @@ def register_elements(test_domain):
         PlainManager,
     ):
         test_domain.register(element)
+    test_domain.register(Entry, part_of=Ledger)
     test_domain.register(Engine, part_of=Car)
     test_domain.register(Wheel, part_of=Car)
     test_domain.register(OwnItem, part_of=Tagged)
@@ -413,6 +420,14 @@ class TestFromValueObject:
 
         assert car.wheels[0].id
         assert (car.wheels[0].size, car.wheels[0].fitted_at) == (3, T1)
+
+    def test_a_child_of_an_event_sourced_aggregate_gets_no_time(self):
+        source = value_object_from_entity(Ledger)(name="L", entries=[{"amount": 3}])
+
+        ledger = Ledger.from_value_object(source)
+
+        assert ledger.entries[0].id
+        assert ledger.entries[0].to_dict()["entered_at"] is None
 
     def test_it_calls_no_from_dict_of_the_class(self):
         item = OwnItem.from_value_object(

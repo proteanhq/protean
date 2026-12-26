@@ -605,8 +605,11 @@ class BaseValueObject(
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
                 field. Rebuild mode refuses every underscore key, and an absent
-                value that it does not generate. One error holds the failures of
-                the whole tree.
+                value that it does not generate. One error
+                holds the failures of the whole tree. It leaves out the field
+                checks of the outer class when code of that class, such as a
+                validator, raises anything other than ``ValidationError`` on the
+                incomplete values.
         """
         return build_from_dict(cls, data, rebuild=rebuild)
 

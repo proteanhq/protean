@@ -107,9 +107,12 @@ rebuild mode, it does not call a `from_dict` that the nested class overrides.
 ### One error for the whole tree
 
 `from_dict` collects the failures of every nested build and of the outer
-class into one `ValidationError`. Each failure keeps the key the constructor
-gives it, except a failed dict item of a `ValueObjectList` declared on an
-aggregate or entity:
+class into one `ValidationError`. After a failed nested build, `from_dict` passes
+the remaining values to the outer class. When code of the outer class, such as a
+validator, raises anything other than `ValidationError` on them, the error leaves
+out the field checks of the outer class. Each failure keeps the key the
+constructor gives it, except a failed dict item of a `ValueObjectList` declared
+on an aggregate or entity:
 
 ```python
 # fragment
