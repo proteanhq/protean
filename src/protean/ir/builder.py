@@ -4291,8 +4291,9 @@ class IRBuilder:
             if field is None:
                 continue
 
-            # A ``Bytes`` field takes a binary column with no length, so its
-            # index has the same DDL problem.
+            # The SQLAlchemy adapter gives a ``bytes`` field a binary column and
+            # a ``Custom(bytes)`` field a string column. Neither column has a
+            # length, so an index over one has the same DDL problem.
             field_type = field.get("type")
             if field_type not in ("String", "Bytes") or "max_length" in field:
                 continue

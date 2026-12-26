@@ -214,8 +214,10 @@ cannot be a key column without a prefix length either, so `unique=True` on one
 raises too. An Enum field with `str` values takes no `max_length`, so it becomes
 a `TEXT` column and cannot be a key column. A `bytes` field becomes a `LONGBLOB`
 column, so `unique=True` on one raises, and so does an `Index` over one. No
-`max_length` fits a `bytes` field. To index one, declare a `VARBINARY(n)` column
-for it in a [custom database model](../../../guides/change-state/database-models.md).
+`max_length` fits a `bytes` field. To use one as a key, declare a `VARBINARY(n)`
+column for it in a
+[custom database model](../../../guides/change-state/database-models.md). The
+`unique=True` check skips a column that the model declares.
 
 The cap applies to a declared [`Index`](../../domain-elements/indexes.md) too,
 and InnoDB measures the whole key, so a composite index is the sum of its string

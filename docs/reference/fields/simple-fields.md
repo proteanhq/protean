@@ -753,5 +753,6 @@ column.
 
 MySQL, MariaDB and SQL Server cannot index the whole binary column. Protean
 raises `IncorrectUsageError` for a `bytes` field with `unique=True` when it
-builds the model for one of these databases. PostgreSQL and SQLite accept the
-field.
+builds the model for one of these databases. The check skips a field whose
+column a [custom database model](../../guides/change-state/database-models.md)
+declares, such as `VARBINARY(64)`. PostgreSQL and SQLite accept the field.

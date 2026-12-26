@@ -1,8 +1,8 @@
 """Column types of ``bytes`` fields, with no database connection.
 
 A ``bytes`` field takes the database's binary column, and an item of a list or
-set stays text. Each test builds its provider against a memory-backed domain
-and reads the table offline. The live round trip is in
+set stays text. The tests also cover the keys and indexes each database refuses
+over a ``bytes`` field. The live round trip is in
 ``tests/conformance/database/test_bytes_round_trip.py``.
 """
 
@@ -14,6 +14,7 @@ from sqlalchemy.dialects import postgresql as psql
 
 from protean import Aggregate, DatabaseModel, Entity, Index, ValueObject
 from protean.adapters.database.sqlalchemy import (
+    MssqlDatabase,
     _check_mysql_index_key_widths,
     render_index_ddl,
 )
@@ -28,7 +29,9 @@ from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import 
     table_and_engine,
 )
 from tests.adapters.database.sqlalchemy_repo.test_mssql_column_mapping import (
+    MSSQL_URI,
     column_ddl,
+    stub_dbapi,
     table_for,
 )
 
@@ -103,7 +106,7 @@ class TestScalarColumns:
 
 
 class TestCustomColumns:
-    """A ``Custom`` field stores its JSON form, so its column stays text."""
+    """A ``Custom(bytes)`` field stores base64 text, so its column stays text."""
 
     @pytest.mark.parametrize("attribute", ["digest", "content"])
     @pytest.mark.parametrize(
@@ -181,6 +184,47 @@ class TestKeyColumns:
             "and marked as unique. SQL Server cannot use a VARBINARY(max) column "
             "as a key. Drop the constraint."
         )
+
+    @on(["mysql", "mariadb", "mssql"])
+    @pytest.mark.parametrize("column_name", [None, "digest_raw"])
+    @pytest.mark.parametrize(
+        ("aggregate_cls", "trait"),
+        [(Blob, "primary_key"), (UniqueBlob, "unique")],
+    )
+    def test_a_sized_column_of_a_custom_model_is_accepted_as_a_key(
+        self, dialect, column_name, aggregate_cls, trait
+    ):
+        database_type = "mssql" if dialect == "mssql" else "mysql"
+
+        class KeyModel(
+            DatabaseModel, part_of=aggregate_cls, database_type=database_type
+        ):
+            digest = sqlalchemy.Column(
+                column_name, sqlalchemy.VARBINARY(64), **{trait: True}
+            )
+
+        domain = host_domain([aggregate_cls, KeyModel])
+        try:
+            with domain.domain_context():
+                if dialect == "mssql":
+                    provider = MssqlDatabase(
+                        name="sql",
+                        domain=domain,
+                        config={
+                            "provider": "mssql",
+                            "database_uri": MSSQL_URI,
+                            "module": stub_dbapi(),
+                        },
+                    )
+                else:
+                    provider = provider_for(dialect, domain)
+                table = provider.model_for(aggregate_cls, KeyModel).__table__
+        finally:
+            domain.close()
+
+        column = table.c[column_name or "digest"]
+        assert column.type.compile(dialect=provider._engine.dialect) == "VARBINARY(64)"
+        assert getattr(column, trait) is True
 
     @on(["sqlite", "postgresql"])
     @pytest.mark.parametrize("aggregate_cls", [Blob, UniqueBlob])

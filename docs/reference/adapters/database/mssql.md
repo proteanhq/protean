@@ -100,8 +100,10 @@ declared `Index`. An Enum field with `str` values takes no `max_length`, so it
 cannot be a key column.
 
 A `bytes` field maps to `VARBINARY(max)`, which SQL Server refuses as a key.
-Protean raises `IncorrectUsageError` for a `bytes` field with `unique=True`. No
-`max_length` fits a `bytes` field, so remove the constraint.
+Protean raises `IncorrectUsageError` for a `bytes` field with `unique=True`,
+unless a [custom database model](../../../guides/change-state/database-models.md)
+declares the field's column. No `max_length` fits a `bytes` field, so remove the
+constraint or declare a `VARBINARY(n)` column for it.
 
 SQL Server refuses a `max` type as a key column of an index. A string field
 or `Text` field that has no `max_length` and is not the identifier maps to

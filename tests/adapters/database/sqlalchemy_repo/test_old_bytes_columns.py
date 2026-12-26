@@ -1,8 +1,9 @@
 """A ``bytes`` column created before 0.19 loads after the migration guide's statements.
 
-Protean 0.18 gave a ``bytes`` field the column of a ``str`` field. Each test
-creates that column on a live server and saves values the way 0.18 did, by
-binding ``bytes`` to a text column. SQLite needs no statement.
+Protean 0.18 gave a ``bytes`` field the column of a ``str`` field.
+``create_old_table`` creates that column, and ``save_as_before`` saves a value
+the way 0.18 did, by binding ``bytes`` to a text column. SQLite needs no
+statement.
 """
 
 import pytest

@@ -1,4 +1,8 @@
-"""``bytes`` fields round-trip, filter and stay unique on every database adapter."""
+"""``bytes`` fields round-trip and filter on the memory and SQL adapters.
+
+A ``bytes`` identifier or unique field is tested only on the adapters that
+accept one.
+"""
 
 import pytest
 
