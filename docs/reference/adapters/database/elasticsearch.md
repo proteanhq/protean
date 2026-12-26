@@ -126,7 +126,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `Date` | `date` | |
 | annotated `datetime.time` | `keyword` | Holds the ISO 8601 text, such as `09:30:00` |
 | annotated `datetime.timedelta` | `long` | Holds the whole number of microseconds |
-| `List`, annotated `list[T]` or `set[T]`, with `str`, `uuid.UUID`, `str`-valued Enum or `str` choice items | `text` with a `wildcard` sub-field named `keyword` | `contains` reads the sub-field and matches a non-empty item of any length. The document holds a set as a list |
+| `List`, annotated `list[T]` or `set[T]`, with `str`, `uuid.UUID`, `str`-valued Enum or `str` choice items | `text` with a `wildcard` sub-field named `keyword` | `contains` reads the sub-field and matches an item of any length. The document holds a set as a list |
 | Any other `List`, `list[T]` or `set[T]` | *(dynamic)* | Uses ES dynamic mapping. The document holds a set as a list |
 | `Dict` or annotated `dict` | *(dynamic)* | Uses ES dynamic mapping |
 | `ValueObjectList` | `nested` | Nested objects |
@@ -145,14 +145,23 @@ sub-field, in code point order, as `keyword` does. Identifier fields always map 
 such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
 maps to `keyword`.
 
-On a list or set field that maps to `text`, only `contains` reads the `wildcard`
-sub-field. `contains=[""]` matches no document, even when a `List` field holds an
-empty string. `exact` and `in` [raise an error](#limitations). Every other lookup,
-and `order_by`, reads the `text` field. Elasticsearch splits each item of a
-`text` field into lowercase words, so `any=["2026-01-01"]` and
-`overlap=["2026-01-01"]` match no document.
-`contains=["2026-01-01"]` matches the item. An `order_by` on such a field raises
-`DatabaseError`.
+On a list or set field that maps to `text`, `contains` reads the `wildcard`
+sub-field and compares whole items. `exact` and `in`
+[raise an error](#limitations). Every other lookup, and `order_by`, reads the
+`text` field. Elasticsearch splits each item of a `text` field into lowercase
+words:
+
+- `any` and `overlap` compare each given value with single words. They miss an
+  item such as `"Urgent"`, `"in-progress"` or `"2026-01-01"`, and every
+  `uuid.UUID` item. Use `contains` to match these items.
+- `gt`, `gte`, `lt` and `lte` compare the given value with single words. On the
+  item `"2026-03-03"`, `gt="2026-02-01"` does not match and `lt="2026-02-01"`
+  does.
+- `order_by` raises `DatabaseError`.
+
+To compare whole items in these lookups and in `order_by`, map the field to
+`Keyword()` in a [custom model](#custom-elasticsearch-model). A save then raises
+`DatabaseError` for an item over 32766 bytes.
 
 A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
 saved `Decimal("1.10")` loads as `Decimal("1.1")`. The two are equal. An untyped
@@ -208,9 +217,9 @@ so that filters find them.
     sort. `delete_top` with the field as its sort key raises
     `DatabaseError`.
 
-    An index that already has a dynamic mapping for a list or set field keeps that
-    mapping too, even when a new index would map the field to `text`. Until you
-    recreate the index, `contains` can miss an item, and a save can fail. See
+    An existing index does not get the `wildcard` sub-field of a list or set
+    field either. Until you recreate the index and reindex the data, `contains`
+    can miss an item, and a save can fail. See
     [the 0.19 migration guide](../../migration/v0-19.md#contains-on-a-list-field-takes-a-list).
 
     For an index with a `timedelta` or set field that Protean 0.18 created, see the
@@ -269,8 +278,8 @@ The index is named `articles`, from the database model's `schema_name` option.
   `IncorrectUsageError` for a single item and `NotImplementedError` for any
   other value, `None` included. Elasticsearch indexes the items of an array and
   keeps neither their order nor their duplicates. On a field that holds single
-  values of a declared type, such as `list[str]`, use `any` or `overlap` to
-  match items.
+  values of a declared type, such as `list[str]`, use `contains` to match
+  items.
 - **No Raw Queries**: The `raw()` method is not supported. Use the
   Elasticsearch DSL directly if you need advanced query features.
 - **Requires Running Service**: Elasticsearch must be installed and running.

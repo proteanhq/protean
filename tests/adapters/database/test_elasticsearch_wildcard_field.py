@@ -3,6 +3,7 @@
 These tests build mappings in memory and need no Elasticsearch server.
 """
 
+import datetime
 import uuid
 from decimal import Decimal
 from enum import Enum
@@ -16,7 +17,7 @@ from protean.adapters.database.elasticsearch import (
     _holds_text_items,
     _wildcard_field_class,
 )
-from protean.fields import List, String
+from protean.fields import Integer, List, String
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
 
@@ -53,6 +54,13 @@ class Catalog(Aggregate):
     anything = List()
     prices: list[Decimal] | None = None
     ranks: list[Rank] | None = None
+    numbers: set[int] | None = None
+    dates: list[datetime.date] | None = None
+    times: list[datetime.time] | None = None
+    blobs: list[bytes] | None = None
+    flags: list[bool] | None = None
+    ratios: list[float] | None = None
+    sizes = List(content_type=Integer(choices=[1, 2]))
     notes: dict[str, str] | None = None
 
 
@@ -73,7 +81,23 @@ def test_a_list_or_set_of_text_items_maps_to_text_with_a_wildcard_subfield(name)
     assert _holds_text_items(field_obj) is True
 
 
-@pytest.mark.parametrize("name", ["counts", "anything", "prices", "ranks", "notes"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "counts",
+        "anything",
+        "prices",
+        "ranks",
+        "numbers",
+        "dates",
+        "times",
+        "blobs",
+        "flags",
+        "ratios",
+        "sizes",
+        "notes",
+    ],
+)
 def test_any_other_collection_keeps_the_dynamic_mapping(name):
     assert _es_field_mapping_for(attributes(Catalog)[name]) is None
 

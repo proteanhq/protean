@@ -714,7 +714,7 @@ class ElasticsearchModel(
     # ``.keyword`` sub-field.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
     _keyword_fields: typing.ClassVar[set[str]]
-    # The fields Protean builds as ``text`` with a ``wildcard`` sub-field.
+    # The string fields Protean builds as ``text`` with a ``wildcard`` sub-field.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
     _wildcard_fields: typing.ClassVar[set[str]]
     # The list and set fields whose ``contains`` reads the ``.keyword``
@@ -1553,8 +1553,9 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
         """Record which stored names of ``model_cls`` hold text with a sub-field.
 
         The keyword fields are the ``Text`` fields of a custom model and the
-        attributes Protean maps as ``text`` with a ``wildcard`` sub-field. A
-        custom model maps the fields in ``custom_attrs`` itself.
+        string attributes Protean maps as ``text`` with a ``wildcard``
+        sub-field. The text item fields are the list and set attributes with
+        that mapping. A custom model maps the fields in ``custom_attrs`` itself.
         """
         derived = {
             stored_name: name.field
@@ -1885,7 +1886,7 @@ class DefaultLookup(LookupPort):
         return _decimal_items_query(field_name, texts)
 
     def _reads_wildcard_subfield(self, field_name: str) -> bool:
-        """Return whether ``field_name`` is the ``wildcard`` sub-field of a field Protean built."""
+        """Return whether ``field_name`` is the ``wildcard`` sub-field of a string field Protean built."""
         base_name = field_name.removesuffix(".keyword")
         return base_name != field_name and base_name in getattr(
             self.database_model_cls, "_wildcard_fields", ()
@@ -1933,6 +1934,15 @@ def _empty_string_query(field_name: str) -> _Any:
         filter=[query.Q("exists", field=field_name)],
         must_not=[query.Q("regexp", **{field_name: ".+"})],
     )
+
+
+def _text_item_query(field_name: str, item: _Any) -> _Any:
+    """Return a query that matches documents whose list ``field_name`` holds ``item``."""
+    if item == "":
+        # A ``term`` query for ``""`` matches nothing on a ``wildcard`` field.
+        # ``_empty_string_query`` misses a list that also holds other items.
+        return query.Q("regexp", **{field_name: "()"})
+    return query.Q("term", **{field_name: item})
 
 
 @ESDatabase.register_lookup
@@ -2104,7 +2114,10 @@ class Contains(DefaultLookup):
             # Only ``contains`` matches ``str`` items on the ``.keyword``
             # sub-field. On a list of ``str``, other lookups and sorts read the
             # field itself.
-            if field_name in getattr(self.database_model_cls, "_text_item_fields", ()):
+            reads_text_items = field_name in getattr(
+                self.database_model_cls, "_text_item_fields", ()
+            )
+            if reads_text_items:
                 field_name = f"{field_name}.keyword"
             items = self.process_target()
             if not isinstance(items, list):
@@ -2118,12 +2131,12 @@ class Contains(DefaultLookup):
                     "bool",
                     filter=[self._decimal_items_query([item]) for item in items],
                 )
-            return query.Q(
-                "bool",
-                filter=[
-                    query.Q("term", **{field_name: json_form(item)}) for item in items
-                ],
-            )
+            forms = [json_form(item) for item in items]
+            if reads_text_items:
+                filters = [_text_item_query(field_name, form) for form in forms]
+            else:
+                filters = [query.Q("term", **{field_name: form}) for form in forms]
+            return query.Q("bool", filter=filters)
 
         # A ``wildcard`` query matches case-sensitively on a keyword field.
 
