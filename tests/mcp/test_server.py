@@ -59,20 +59,17 @@ def test_a_tool_call_round_trips_to_the_function():
 
 
 @pytest.mark.no_test_domain
-@pytest.mark.parametrize(
-    "tool_name, own_key",
-    [("validate", "valid"), ("check", "diagnostics"), ("introspect", "clusters")],
-)
-def test_each_read_tool_returns_its_own_result(tool_name, own_key, tmp_path):
+@pytest.mark.parametrize("tool_name", ["validate", "check", "introspect"])
+def test_each_read_tool_returns_its_own_result(tool_name, tmp_path):
     module = tmp_path / "mcp_result_2859.py"
     shutil.copyfile(DOMAINS / "edited_account.py", module)
 
-    result = asyncio.run(
-        build_server().call_tool(tool_name, {"domain": f"{module}:domain"})
-    )
+    path = f"{module}:domain"
 
-    # ``own_key`` is in the result of this tool and in no other read tool's.
-    assert own_key in result.structured_content
+    result = asyncio.run(build_server().call_tool(tool_name, {"domain": path}))
+
+    direct = getattr(tools, tool_name)(path)
+    assert result.structured_content.keys() == direct.keys()
 
 
 def test_a_caller_facing_error_becomes_a_tool_error():
@@ -150,11 +147,10 @@ class TestReadToolsApplyTheServerLogging:
         return f"{module}:domain"
 
     @pytest.fixture
-    def filter_module(self, tmp_path, monkeypatch):
-        # The path of a module that ``_filter_config`` names. It has its own
-        # directory, so domain traversal does not import it.
-        directory = tmp_path / "filters"
-        directory.mkdir()
+    def filter_module(self, tmp_path_factory, monkeypatch):
+        # The path of a module that ``_filter_config`` names, outside the
+        # directory of the domain.
+        directory = tmp_path_factory.mktemp("filters")
         monkeypatch.syspath_prepend(str(directory))
         return directory / "mcp_filter_2859.py"
 
