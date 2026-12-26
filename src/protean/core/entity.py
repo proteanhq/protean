@@ -2517,7 +2517,10 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
     Domain registration calls it. A negative ``limit`` becomes ``None``. A
     concrete entity gets a ``Reference`` to its ``part_of`` element unless it
     declares a ``Reference`` to that element or a field under the generated
-    ``Reference``'s name. The returned class records its ``@invariant`` methods.
+    ``Reference``'s name. While ``part_of`` or a declared target is a class name,
+    a match by class name counts as a ``Reference`` to that element, and
+    ``domain.init()`` decides again from the resolved classes. The returned
+    class records its ``@invariant`` methods.
 
     Raises:
         IncorrectUsageError: A concrete entity declares a unique or identifier
@@ -2570,6 +2573,10 @@ def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     A declared field under the ``Reference``'s name also stops it. When a field
     of the parent holds the entity, the parent or the domain raises on that
     declared field, as ``check_child_clashes`` and ``wire_child_links`` state.
+
+    ``same_target`` matches a class name to any class of that name. A second
+    call, once ``part_of`` and the declared targets are classes, adds a
+    ``Reference`` that such a match stopped.
     """
     part_of = entity_cls.meta_.part_of
     field_name = _reference_field_name(part_of)

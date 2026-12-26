@@ -45,7 +45,11 @@ from protean.core.database_model import (
     database_model_factory,
 )
 from protean.core.domain_service import domain_service_factory
-from protean.core.entity import entity_factory
+from protean.core.entity import (
+    _bind_reference_shadows,
+    _ensure_part_of_reference,
+    entity_factory,
+)
 from protean.core.event import BaseEvent, domain_event_factory
 from protean.core.event_handler import event_handler_factory
 from protean.core.event_sourced_repository import (
@@ -625,6 +629,11 @@ class Domain:
         # Later steps, such as ``_assign_aggregate_clusters``, need resolved
         # classes.
         self._check_for_unresolved_references()
+
+        # A class name can match two classes, so this step waits for resolved
+        # classes. It runs before ``wire_child_links``, which looks up the parent
+        # ``Reference`` of each child that a parent field holds.
+        self._add_parent_references()
 
         # A child's link takes its name from the parent's field, so every
         # parent field is built and resolved first.
@@ -1767,6 +1776,17 @@ class Domain:
     def _check_for_unresolved_references(self) -> None:
         """Raise a ``ConfigurationError`` if any string references remain unresolved."""
         self._validator.check_unresolved_references()
+
+    def _add_parent_references(self) -> None:
+        """Add the parent ``Reference`` to each concrete entity that needs one.
+
+        An entity needs none when it declares a ``Reference`` to its resolved
+        ``part_of`` class, or a field under the parent's name.
+        """
+        for record in self.registry.entities.values():
+            if not record.cls.meta_.abstract:
+                _ensure_part_of_reference(record.cls)
+                _bind_reference_shadows(record.cls)
 
     def _validate_domain(self) -> None:
         self._validator.validate()
