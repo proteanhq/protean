@@ -270,8 +270,10 @@ def _find_source_roots(domain_path: str) -> list[Path]:
     """Return the resolved source roots of the domain that `derive_domain` would load.
 
     The root is the folder of the top-level package that holds the domain module, or
-    the file of a top-level module. A namespace package has one root per folder. The
-    list is empty when the module cannot be found. The function imports no module.
+    the file of a top-level module. A namespace package has one root per folder. Only
+    the top-level name is looked up, so a missing submodule still gives the roots of
+    its package. The list is empty when the path is invalid or the top-level name has
+    no source location. The function imports no module.
     """
     try:
         target = _import_target(domain_path)

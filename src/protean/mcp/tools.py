@@ -155,7 +155,7 @@ def _introspect_in_process(domain: str) -> dict[str, Any]:
 
 
 def _cached_roots() -> list[Path]:
-    """Return the resolved folders whose modules load from the bytecode cache."""
+    """Return the resolved standard library, site-packages and ``protean`` folders."""
     paths = sysconfig.get_paths()
     library_dirs = [
         paths["stdlib"],
@@ -180,8 +180,10 @@ def _import_sources_without_bytecode_cache(domain: str) -> None:
     last write would then load the old code. Modules in the standard library,
     the site-packages directories and the ``protean`` package keep their
     cache: they change only on an install, and compiling them from source
-    costs about a second per call. The package that holds ``domain`` compiles
-    from source even when it is installed in one of those directories.
+    costs about a second per call. The package of the selected domain
+    compiles from source even when it is installed in one of those directories.
+    ``PROTEAN_DOMAIN`` selects the domain when it is set, and ``domain``
+    selects it otherwise.
     """
     cached_roots = _cached_roots()
     # A project folder can contain the virtual environment. Such a root lies
