@@ -72,6 +72,28 @@ class BlogPost(Entity, part_of=Author):
     author_uuid: String()
 
 
+class Profile(Aggregate):
+    avatar = HasOne("Avatar")
+    badges = HasMany("Badge")
+    pins_default = HasMany("Pin")
+    pins_custom = HasMany("Pin", via="pinned_by")
+    pin_of_the_day = HasOne("Pin", via="daily_for")
+
+
+class Avatar(Entity, part_of=Profile):
+    url: String()
+
+
+class Badge(Entity, part_of=Profile):
+    label: String()
+
+
+class Pin(Entity, part_of=Profile):
+    title: String()
+    pinned_by: String()
+    daily_for: String()
+
+
 class Department(Aggregate):
     name: String()
     # The association with ``via`` comes first on purpose.
@@ -105,6 +127,10 @@ ELEMENTS = [
     Note,
     Author,
     BlogPost,
+    Profile,
+    Avatar,
+    Badge,
+    Pin,
     Department,
     Manager,
     Organization,
@@ -907,6 +933,46 @@ class TestChildThatAlreadyHasItsParent:
         department.head = manager
 
         assert manager.department_id == manager.deputy_of == department.id
+
+    @pytest.mark.parametrize(
+        "sibling",
+        [
+            {"avatar": lambda: Avatar(id="same", url="u")},
+            {"badges": lambda: [Badge(id="same", label="b")]},
+        ],
+        ids=["has_one", "has_many"],
+    )
+    @pytest.mark.parametrize("name", ["pins_custom", "pin_of_the_day"])
+    def test_a_child_of_another_type_with_the_same_identifier_keeps_no_link(
+        self, test_domain, sibling, name
+    ):
+        profile = Profile(**{key: make() for key, make in sibling.items()})
+        pin = Pin(id="same", title="p", profile=profile)
+        assert pin.profile_id == profile.id
+
+        if name == "pins_custom":
+            profile.add_pins_custom(pin)
+        else:
+            profile.pin_of_the_day = pin
+
+        assert pin.profile_id is None
+        loaded = _stored(test_domain, profile)
+        assert loaded.pins_default == []
+        held = getattr(loaded, name)
+        assert (held[0] if name == "pins_custom" else held).title == "p"
+
+    def test_another_object_of_the_same_child_keeps_the_link_of_its_field(
+        self, test_domain
+    ):
+        author = _stored(
+            test_domain, Author(name="a", posts_default=[BlogPost(title="p")])
+        )
+        held = author.posts_default[0]
+        copy = BlogPost(id=held.id, title="p", author=author)
+
+        author.add_posts_custom(copy)
+
+        assert (copy.author_id, copy.author_uuid) == (author.id, author.id)
 
     def test_a_stored_child_assigned_back_stays_unchanged(self, test_domain):
         department = Department(name="d", deputy=Manager(name="m"))

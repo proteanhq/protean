@@ -1471,19 +1471,30 @@ def _clear_other_links(field: Association, instance: Any, child: Any) -> None:
     kept = {
         other._linked_attribute(owner)
         for other in others
-        if other is field or _holds_child(other, instance, child)
+        if other is field or _shares_child(other, field, instance, child)
     }
     for link, _ in reference.link_fields():
         if link not in kept and _holds_identifier(child.__dict__.get(link)):
             _clear_link(child, link)
 
 
-def _holds_child(field: Association, instance: Any, child: Any) -> bool:
-    """Return whether ``field`` of ``instance`` is loaded and holds ``child``."""
-    held = field.get_cached_value(instance, None)
+def _shares_child(
+    other: Association, field: Association, instance: Any, child: Any
+) -> bool:
+    """Return whether ``other`` is loaded and holds the ``child`` that ``field`` gets.
+
+    Another object with the identity of ``child`` counts only when both fields
+    hold the same entity type.
+    """
+    held = other.get_cached_value(instance, None)
     children = held if isinstance(held, list) else [held]
+    # A child is stored in the table of its field's type, and an identity is
+    # unique only within one table.
+    same_table = other._target_cls is field._target_cls
     return any(
-        child_key(item) == child_key(child) for item in children if item is not None
+        item is child or (same_table and child_key(item) == child_key(child))
+        for item in children
+        if item is not None
     )
 
 
