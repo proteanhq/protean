@@ -2814,11 +2814,12 @@ replacement keeps the recorded stored child.
 Assigning a stored, unchanged child back records no change for the child and marks
 the parent changed. Assigning an unsaved child back keeps its pending <code>ADDED</code>.</p>
 <p>The save that deletes a removed child also deletes the entities stored under
-it. The aggregate checks its invariants after the assignment. A parent that
-has not joined an aggregate checks only the rules of its child fields. Inside an
-<code>@apply</code> method of an event-sourced aggregate, an assigned child takes the
-event's time in its unset <code>on="create"</code> fields, and in its <code>on="save"</code>
-fields unless the method assigned them in this run.</p>
+it. The aggregate checks its invariants after the assignment. A shallow copy of
+an entity that has joined an aggregate checks its own invariants. Any other
+parent that has never joined an aggregate checks only the rules of its child
+fields. Inside an <code>@apply</code> method of an event-sourced aggregate, an assigned
+child takes the event's time in its unset <code>on="create"</code> fields, and in its
+<code>on="save"</code> fields unless the method assigned them in this run.</p>
 
 
 <table>
@@ -3128,8 +3129,10 @@ linked as added. It records a linked entity that is persisted and changed as
 updated. The repository reads this record to decide what to persist. Each
 child's link field takes the parent's identity. An empty list removes every
 current child. The aggregate checks its invariants before and after the
-change. A parent that has not joined an aggregate checks only the rules of
-its child fields, after the change. Inside an <code>@apply</code> method of an event-sourced aggregate, each
+change. A shallow copy of an entity that has joined an aggregate checks its
+own invariants at the same two points. Any other parent that has never
+joined an aggregate checks only the rules of its child fields, after the
+change. Inside an <code>@apply</code> method of an event-sourced aggregate, each
 added child takes the event's time in its unset <code>on="create"</code>
 fields, and in its <code>on="save"</code> fields unless the method assigned
 them in this run.</p>
@@ -3205,9 +3208,7 @@ them in this run.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">879</span>
-<span class="normal">880</span>
-<span class="normal">881</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">881</span>
 <span class="normal">882</span>
 <span class="normal">883</span>
 <span class="normal">884</span>
@@ -3261,7 +3262,11 @@ them in this run.</p>
 <span class="normal">932</span>
 <span class="normal">933</span>
 <span class="normal">934</span>
-<span class="normal">935</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">935</span>
+<span class="normal">936</span>
+<span class="normal">937</span>
+<span class="normal">938</span>
+<span class="normal">939</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Add one or more child entities to the parent.</span>
 
 <span class="sd">    Available on the parent as `add_&lt;field name&gt;`.</span>
@@ -3271,8 +3276,10 @@ them in this run.</p>
 <span class="sd">    updated. The repository reads this record to decide what to persist. Each</span>
 <span class="sd">    child's link field takes the parent's identity. An empty list removes every</span>
 <span class="sd">    current child. The aggregate checks its invariants before and after the</span>
-<span class="sd">    change. A parent that has not joined an aggregate checks only the rules of</span>
-<span class="sd">    its child fields, after the change. Inside an ``@apply`` method of an event-sourced aggregate, each</span>
+<span class="sd">    change. A shallow copy of an entity that has joined an aggregate checks its</span>
+<span class="sd">    own invariants at the same two points. Any other parent that has never</span>
+<span class="sd">    joined an aggregate checks only the rules of its child fields, after the</span>
+<span class="sd">    change. Inside an ``@apply`` method of an event-sourced aggregate, each</span>
 <span class="sd">    added child takes the event's time in its unset ``on="create"``</span>
 <span class="sd">    fields, and in its ``on="save"`` fields unless the method assigned</span>
 <span class="sd">    them in this run.</span>
@@ -3342,8 +3349,10 @@ them in this run.</p>
 <code>_temp_cache</code> records each removed child that was stored, and forgets an
 added child that was never stored. The save that deletes a removed
 child also deletes the entities stored under it. The aggregate checks its
-invariants before and after the change. A parent that has not joined an
-aggregate checks only the rules of its child fields, after the change.</p>
+invariants before and after the change. A shallow copy of an entity that has
+joined an aggregate checks its own invariants at the same two points. Any
+other parent that has never joined an aggregate checks only the rules of its
+child fields, after the change.</p>
 
 
 <table>
@@ -3416,11 +3425,7 @@ aggregate checks only the rules of its child fields, after the change.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">937</span>
-<span class="normal">938</span>
-<span class="normal">939</span>
-<span class="normal">940</span>
-<span class="normal">941</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">941</span>
 <span class="normal">942</span>
 <span class="normal">943</span>
 <span class="normal">944</span>
@@ -3464,15 +3469,23 @@ aggregate checks only the rules of its child fields, after the change.</p>
 <span class="normal">982</span>
 <span class="normal">983</span>
 <span class="normal">984</span>
-<span class="normal">985</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">remove</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">985</span>
+<span class="normal">986</span>
+<span class="normal">987</span>
+<span class="normal">988</span>
+<span class="normal">989</span>
+<span class="normal">990</span>
+<span class="normal">991</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">remove</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Remove one or more child entities from the parent.</span>
 
 <span class="sd">    Available on the parent as ``remove_&lt;field name&gt;``. The parent's</span>
 <span class="sd">    ``_temp_cache`` records each removed child that was stored, and forgets an</span>
 <span class="sd">    added child that was never stored. The save that deletes a removed</span>
 <span class="sd">    child also deletes the entities stored under it. The aggregate checks its</span>
-<span class="sd">    invariants before and after the change. A parent that has not joined an</span>
-<span class="sd">    aggregate checks only the rules of its child fields, after the change.</span>
+<span class="sd">    invariants before and after the change. A shallow copy of an entity that has</span>
+<span class="sd">    joined an aggregate checks its own invariants at the same two points. Any</span>
+<span class="sd">    other parent that has never joined an aggregate checks only the rules of its</span>
+<span class="sd">    child fields, after the change.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        instance: The parent entity.</span>
@@ -3622,13 +3635,7 @@ aggregate checks only the rules of its child fields, after the change.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1018</span>
-<span class="normal">1019</span>
-<span class="normal">1020</span>
-<span class="normal">1021</span>
-<span class="normal">1022</span>
-<span class="normal">1023</span>
-<span class="normal">1024</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1024</span>
 <span class="normal">1025</span>
 <span class="normal">1026</span>
 <span class="normal">1027</span>
@@ -3647,7 +3654,13 @@ aggregate checks only the rules of its child fields, after the change.</p>
 <span class="normal">1040</span>
 <span class="normal">1041</span>
 <span class="normal">1042</span>
-<span class="normal">1043</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1043</span>
+<span class="normal">1044</span>
+<span class="normal">1045</span>
+<span class="normal">1046</span>
+<span class="normal">1047</span>
+<span class="normal">1048</span>
+<span class="normal">1049</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the one child whose attributes equal ``kwargs``.</span>
 
 <span class="sd">    Available on the parent as ``get_one_from_&lt;field name&gt;``.</span>
@@ -3746,13 +3759,7 @@ aggregate checks only the rules of its child fields, after the change.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1045</span>
-<span class="normal">1046</span>
-<span class="normal">1047</span>
-<span class="normal">1048</span>
-<span class="normal">1049</span>
-<span class="normal">1050</span>
-<span class="normal">1051</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1051</span>
 <span class="normal">1052</span>
 <span class="normal">1053</span>
 <span class="normal">1054</span>
@@ -3761,7 +3768,13 @@ aggregate checks only the rules of its child fields, after the change.</p>
 <span class="normal">1057</span>
 <span class="normal">1058</span>
 <span class="normal">1059</span>
-<span class="normal">1060</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="normal">1060</span>
+<span class="normal">1061</span>
+<span class="normal">1062</span>
+<span class="normal">1063</span>
+<span class="normal">1064</span>
+<span class="normal">1065</span>
+<span class="normal">1066</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the children whose attributes equal ``kwargs``.</span>
 
 <span class="sd">    Available on the parent as ``filter_&lt;field name&gt;``.</span>

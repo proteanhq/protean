@@ -4179,10 +4179,14 @@ either path.</p>
 <li>Suppresses per-field invariant checks during the handler</li>
 <li>Runs <code>_postcheck()</code> after the handler (post-invariants)</li>
 </ol>
-<p>During replay, invariant checks are disabled entirely
-(<code>_disable_invariant_checks=True</code>) because intermediate states may
-violate invariants that are only satisfied after all events are applied.
-Checks are re-enabled when <code>from_events()</code> completes.</p>
+<p>During replay, Protean turns off the invariant checks of the aggregate and of the
+entities it holds (<code>_disable_invariant_checks=True</code>). Intermediate states may
+violate invariants that hold only after all events are applied. Protean turns the
+checks on again when <code>from_events()</code> completes.</p>
+<p>A shallow copy of a child entity, from <code>copy.copy(item)</code> or <code>item.model_copy()</code>,
+belongs to no aggregate. When <code>item</code> has joined an aggregate, an assignment to a
+simple field of the copy runs the invariants of the item, in a live <code>@apply</code> call
+and during replay.</p>
 <h2 id="association-handling-for-es-aggregates">Association Handling for ES Aggregates</h2>
 <p>Event-sourced aggregates don't have traditional database tables for child
 entities. When an association field's cache misses during a <code>__get__</code> call

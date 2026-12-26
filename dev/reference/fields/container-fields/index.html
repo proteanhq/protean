@@ -6448,10 +6448,11 @@ or an <code>OrderedDict</code>. Protean stores such an object as it is. The
 every kind of element. A list taken from a field of a value object, an event, a
 command or a query stays read-only inside the tuple. A field of an aggregate, an
 entity or a projection assigned the value shares the object.</p>
-<p>On an aggregate, an entity or a projection, when a field rule or an invariant
-refuses the change, the call raises <code>ValidationError</code> and the field keeps its
-value from before the call. An entity runs its invariants on such a change only
-while an aggregate holds it:</p>
+<p>A shallow copy of an entity that has joined an aggregate runs its invariants on
+an in-place change. Any other entity that has never joined an aggregate skips
+them. On an aggregate, an entity or a projection, when a field rule or an
+invariant refuses the change, the call raises <code>ValidationError</code> and the field
+keeps its value from before the call:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Basket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">items</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>

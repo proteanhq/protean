@@ -193,7 +193,9 @@ During live operations, `raise_()` wraps the `@apply` call in `atomic_change()`.
 1. Suppresses per-field invariant checks during the handler
 1. Runs `_postcheck()` after the handler (post-invariants)
 
-During replay, invariant checks are disabled entirely (`_disable_invariant_checks=True`) because intermediate states may violate invariants that are only satisfied after all events are applied. Checks are re-enabled when `from_events()` completes.
+During replay, Protean turns off the invariant checks of the aggregate and of the entities it holds (`_disable_invariant_checks=True`). Intermediate states may violate invariants that hold only after all events are applied. Protean turns the checks on again when `from_events()` completes.
+
+A shallow copy of a child entity, from `copy.copy(item)` or `item.model_copy()`, belongs to no aggregate. When `item` has joined an aggregate, an assignment to a simple field of the copy runs the invariants of the item, in a live `@apply` call and during replay.
 
 ## Association Handling for ES Aggregates
 

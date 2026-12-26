@@ -422,35 +422,7 @@ def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
     existing: BaseEntity | None = memo.get(id(self))
     if existing is not None:
         return existing
-
-    cls = type(self)
-    new_obj = cls.__new__(cls)
-    memo[id(self)] = new_obj
-
-    object.__setattr__(new_obj, "__dict__", copy.deepcopy(self.__dict__, memo))
-    object.__setattr__(
-        new_obj,
-        "__pydantic_extra__",
-        copy.deepcopy(self.__pydantic_extra__, memo),
-    )
-    object.__setattr__(
-        new_obj,
-        "__pydantic_fields_set__",
-        copy.copy(self.__pydantic_fields_set__),
-    )
-
-    private = getattr(self, "__pydantic_private__", None)
-    if private is None:
-        object.__setattr__(new_obj, "__pydantic_private__", None)
-    else:
-        object.__setattr__(
-            new_obj,
-            "__pydantic_private__",
-            copy.deepcopy(private, memo),
-        )
-
-    bind_fields(new_obj)
-    return new_obj
+    return self._deep_copy(memo)
 ```
 
 ## __copy__
@@ -459,15 +431,28 @@ def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
 __copy__() -> Self
 ```
 
-Return a shallow copy with its own state that holds the same child entities.
+Return a shallow copy with its own state and no root or owner.
+
+The copy holds the same child entities, which keep their root and owner.
 
 Source code in `src/protean/core/entity.py`
 
 ```
 @override
 def __copy__(self) -> Self:
-    """Return a shallow copy with its own state that holds the same child entities."""
+    """Return a shallow copy with its own state and no root or owner.
+
+    The copy holds the same child entities, which keep their root and owner.
+    """
     copied = super().__copy__()
+    # ``_set_root_and_owner`` would also detach the shared children.
+    copied._root = None
+    copied._owner = None
+    copied._atomic_snapshots = []
+    # Event replay and an open ``atomic_change`` block reset these flags on
+    # the source only.
+    copied._disable_invariant_checks = False
+    copied._replaying = False
     copied._state = self._state.copy()
     copied._temp_cache = AssociationCache(
         {name: changes.copy() for name, changes in self._temp_cache.items()}
