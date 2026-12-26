@@ -647,8 +647,18 @@ class TestAssociations:
         assert "read the same link `order_id`" in result.left("extras = ")
         assert "changes together with" in result.left("order = ")
 
-    def test_a_deleted_name_that_the_class_body_reads_is_left(self, tmp_path):
-        link = "order_id = String(max_length=5)\nother = order_id"
+    @pytest.mark.parametrize(
+        "reader",
+        [
+            "other = order_id",
+            "def other(self, value: order_id): return value",
+            "def other(self) -> order_id: return self",
+            "async def other(self) -> order_id: return self",
+            "def other[T: order_id](self, value: T): return value",
+        ],
+    )
+    def test_a_deleted_name_that_the_class_body_reads_is_left(self, tmp_path, reader):
+        link = f"order_id = String(max_length=5)\n{reader}"
 
         result = _shop(tmp_path, "pair.py", items=ITEMS, link=link)
 
@@ -1308,6 +1318,8 @@ class TestReferences:
         ("other", "left"),
         [
             ("size = Integer(default=LIMIT)", True),
+            ("def size(self) -> LIMIT: return 1", True),
+            ("def size(self): return LIMIT", False),
             ("size = Integer(default=1)", False),
         ],
     )

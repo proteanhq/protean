@@ -709,7 +709,7 @@ def _reader(group: Group, declaration: Declaration) -> ast.Name | None:
 
 
 def _read_of(name: str, statements: list[ast.stmt]) -> ast.Name | None:
-    """Return a node that reads ``name`` when the class body runs ``statements``."""
+    """Return a node of ``statements`` that reads ``name`` outside a function body."""
     waiting: list[ast.AST] = [*statements]
     while waiting:
         node = waiting.pop()
@@ -721,7 +721,9 @@ def _read_of(name: str, statements: list[ast.stmt]) -> ast.Name | None:
             return node
         # The body of a function runs after the class exists, and reads other scopes.
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            waiting.extend([*node.decorator_list, node.args])
+            waiting.extend([*node.decorator_list, *node.type_params, node.args])
+            if node.returns is not None:
+                waiting.append(node.returns)
         elif isinstance(node, ast.Lambda):
             waiting.append(node.args)
         else:

@@ -314,7 +314,7 @@ def linked_identity(
         annotated = _annotated_identity(identifier.annotation)
         if annotated is None:
             return None
-        return annotated, kind == "auto" or annotated == "uuid"
+        return annotated, kind == "auto" or annotated != "integer"
     if kind not in {None, "Auto", "Identifier"}:
         return None
     # Only ``Auto`` takes ``increment`` and ``identity_type``.
@@ -326,7 +326,7 @@ def linked_identity(
     generated = _generated_type(arguments.get("identity_type"), settings)
     if generated is None:
         return None
-    return generated, kind is not None or generated == "uuid"
+    return generated, kind is not None or generated != "integer"
 
 
 def _generated_type(
