@@ -266,17 +266,17 @@ def _import_target(domain_path: str | None) -> tuple[str, str | None] | None:
     return prepare_import(parts[0]), name
 
 
-def _find_source_roots(domain_path: str) -> list[Path]:
-    """Return the resolved source roots of the domain that the path names.
+def _find_module_paths(domain_path: str) -> list[Path]:
+    """Return the paths, without the ``.py`` suffix, that the domain module can have.
 
-    ``PROTEAN_DOMAIN`` comes before *domain_path*. The list is empty when both are
-    empty, when the path is invalid, or when the top-level name has no source
-    location.
+    ``PROTEAN_DOMAIN`` comes before *domain_path*. A namespace package gives one path
+    per folder of its top-level name. A top-level module gives its file, suffix
+    included. The function imports no module, so it looks up only the top-level name
+    and a returned path may not exist. It also misses a folder that a package adds to
+    its ``__path__`` when it runs.
 
-    The root is the folder of the top-level package that holds the domain module, or
-    the file of a top-level module. A namespace package has one root per folder. Only
-    the top-level name is looked up, so a missing submodule still gives the roots of
-    its package. The function imports no module.
+    The list is empty when both sources are empty, when the lookup raises, or when
+    the top-level name has no source location.
     """
     try:
         target = _import_target(domain_path)
@@ -284,17 +284,23 @@ def _find_source_roots(domain_path: str) -> list[Path]:
             return []
         # ``find_spec`` imports the parent of a dotted name, so it gets only the
         # first part.
-        spec = importlib.util.find_spec(target[0].partition(".")[0])
+        top_level, *rest = target[0].split(".")
+        spec = importlib.util.find_spec(top_level)
         if spec is None:
             return []
         if spec.submodule_search_locations is not None:
-            locations = list(spec.submodule_search_locations)
-        else:
-            locations = [spec.origin] if spec.has_location and spec.origin else []
-        return [Path(location).resolve() for location in locations]
+            return [
+                Path(location).resolve().joinpath(*rest)
+                for location in spec.submodule_search_locations
+            ]
+        if spec.has_location and spec.origin:
+            return [Path(spec.origin).resolve()]
+        return []
     except Exception:
-        # ``derive_domain`` repeats these steps and reports the error to the user.
-        logger.debug("Found no source root for %s", domain_path, exc_info=True)
+        # The import in ``derive_domain`` reports a bad path to the user. An error
+        # that only this lookup meets appears in the debug log alone, and an
+        # installed domain then loads from its bytecode cache.
+        logger.debug("Found no module path for %s", domain_path, exc_info=True)
         return []
 
 

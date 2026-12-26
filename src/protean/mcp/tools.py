@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 # so it imports and unit-tests without the ``mcp`` extra.
 from protean.cli.result import stdout_to_stderr
 from protean.exceptions import NoDomainException
-from protean.utils.domain_discovery import _find_source_roots, derive_domain
+from protean.utils.domain_discovery import _find_module_paths, derive_domain
 
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
@@ -172,26 +172,43 @@ def _is_under(path: Path, roots: list[Path]) -> bool:
     return any(path.is_relative_to(root) for root in roots)
 
 
+def _source_roots(domain: str, cached_roots: list[Path]) -> list[Path]:
+    """Return the installed folders and files that hold the selected domain.
+
+    Each is the entry directly inside the innermost cached root that contains the
+    domain module: a package folder, a folder without ``__init__.py``, or a module
+    file. The list is empty when the domain lies outside every cached root.
+    """
+    source_roots = []
+    for module_path in _find_module_paths(domain):
+        # The standard library folder can contain ``site-packages``, so the
+        # innermost root is the one the domain is installed in.
+        containing = [root for root in cached_roots if root in module_path.parents]
+        if not containing:
+            continue
+        innermost = max(containing, key=lambda root: len(root.parts))
+        entry = innermost / module_path.relative_to(innermost).parts[0]
+        # An entry that contains a cached root would compile every library in that
+        # root from source.
+        if not any(root.is_relative_to(entry) for root in cached_roots):
+            source_roots.append(entry)
+    return source_roots
+
+
 def _import_sources_without_bytecode_cache(domain: str) -> None:
-    """Make later imports compile project modules from source.
+    """Make later imports compile the project and the selected domain from source.
 
     CPython accepts a ``.pyc`` when the source's size and whole-second mtime
     match. An edit that keeps the size and lands in the same second as the
     last write would then load the old code. Modules in the standard library,
     the site-packages directories and the ``protean`` package keep their
-    cache: they change only on an install, and compiling them from source
-    costs about a second per call. The package of the selected domain
-    compiles from source even when it is installed in one of those directories.
+    cache, except the installed package or module that holds the selected
+    domain. Compiling the rest from source costs about a second per call.
     ``PROTEAN_DOMAIN`` selects the domain when it is set, and ``domain``
     selects it otherwise.
     """
     cached_roots = _cached_roots()
-    # A project folder can contain the virtual environment. Such a root lies
-    # outside every cached root, and keeping it would compile every installed
-    # library from source.
-    source_roots = [
-        root for root in _find_source_roots(domain) if _is_under(root, cached_roots)
-    ]
+    source_roots = _source_roots(domain, cached_roots)
     loader = importlib.machinery.SourceFileLoader
     load_cached = loader.get_code
 
@@ -227,7 +244,6 @@ def _child_main(
     # Pointing file descriptor 1 at stderr for the child's whole life keeps
     # every write off that channel, including one from an ``atexit`` callback.
     os.dup2(2, 1)
-    _import_sources_without_bytecode_cache(domain)
     message = _child_result(operation, domain)
     conn.send(message)
     conn.close()
@@ -237,6 +253,9 @@ def _child_result(
     operation: Callable[[str], dict[str, Any]], domain: str
 ) -> tuple[str, str]:
     try:
+        # The lookup of the domain can run an installed import finder, so an exit
+        # there is reported like one in the domain's code.
+        _import_sources_without_bytecode_cache(domain)
         result = operation(domain)
     except McpToolError as exc:
         return ("error", str(exc))

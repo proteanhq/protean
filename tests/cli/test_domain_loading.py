@@ -8,7 +8,7 @@ import pytest
 from protean import Domain
 from protean.cli import NoDomainException
 from protean.utils.domain_discovery import (
-    _find_source_roots,
+    _find_module_paths,
     derive_domain,
     find_domain_in_module,
     locate_domain,
@@ -144,7 +144,7 @@ class TestPrepareImport:
         assert prepare_import(str(init_file)) == "mypackage"
 
 
-class TestFindSourceRoots:
+class TestFindModulePaths:
     @pytest.fixture(autouse=True)
     def isolate_discovery(self, monkeypatch):
         """Give each test its own `sys.path` and no `PROTEAN_DOMAIN`."""
@@ -155,11 +155,11 @@ class TestFindSourceRoots:
         module = tmp_path / "roots_module_2860.py"
         module.write_text("raise RuntimeError\n")
 
-        assert _find_source_roots(f"{module}:domain") == [module.resolve()]
+        assert _find_module_paths(f"{module}:domain") == [module.resolve()]
         assert "roots_module_2860" not in sys.modules
 
     @pytest.mark.parametrize("form", ["path", "module string"])
-    def test_subpackage_module_gives_the_top_level_folder(self, tmp_path, form):
+    def test_subpackage_module_gives_its_path_without_an_import(self, tmp_path, form):
         package = tmp_path / "roots_package_2860"
         subpackage = package / "sales"
         subpackage.mkdir(parents=True)
@@ -173,18 +173,18 @@ class TestFindSourceRoots:
             else "roots_package_2860.sales.domain:domain"
         )
 
-        assert _find_source_roots(domain_path) == [package.resolve()]
+        assert _find_module_paths(domain_path) == [subpackage.resolve() / "domain"]
         assert "roots_package_2860" not in sys.modules
 
-    def test_namespace_package_gives_every_folder(self, tmp_path):
+    def test_namespace_package_gives_a_path_in_every_folder(self, tmp_path):
         folders = [tmp_path / part / "roots_namespace_2860" for part in ("a", "b")]
         for folder in folders:
             folder.mkdir(parents=True)
             sys.path.append(str(folder.parent))
 
-        roots = _find_source_roots("roots_namespace_2860.sales.domain:domain")
+        paths = _find_module_paths("roots_namespace_2860.sales.domain:domain")
 
-        assert roots == [folder.resolve() for folder in folders]
+        assert paths == [folder.resolve() / "sales" / "domain" for folder in folders]
 
     def test_protean_domain_wins_over_the_path(self, tmp_path, monkeypatch):
         selected = tmp_path / "roots_selected_2860.py"
@@ -193,7 +193,7 @@ class TestFindSourceRoots:
         ignored.write_text("")
         monkeypatch.setenv("PROTEAN_DOMAIN", f"{selected}:domain")
 
-        assert _find_source_roots(f"{ignored}:domain") == [selected.resolve()]
+        assert _find_module_paths(f"{ignored}:domain") == [selected.resolve()]
 
     @pytest.mark.parametrize(
         "domain_path",
@@ -205,8 +205,8 @@ class TestFindSourceRoots:
             "",
         ],
     )
-    def test_path_without_a_source_file_gives_no_root(self, domain_path):
-        assert _find_source_roots(domain_path) == []
+    def test_path_without_a_source_file_gives_no_path(self, domain_path):
+        assert _find_module_paths(domain_path) == []
 
 
 class TestLocateDomain:
