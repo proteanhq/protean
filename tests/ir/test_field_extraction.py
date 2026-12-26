@@ -96,7 +96,7 @@ class TestFieldKinds:
     def test_auto_field(self, product_fields):
         f = product_fields["id"]
         assert f["kind"] == "auto"
-        assert f["type"] == "Auto"
+        assert f["type"] == "String"
 
     def test_list_field(self, product_fields):
         f = product_fields["tags"]
@@ -716,7 +716,7 @@ def test_an_auto_field_entry_holds_no_increment_key():
     assert cluster["aggregate"]["fields"]["tracking_id"] == {
         "kind": "auto",
         "nullable": True,
-        "type": "Auto",
+        "type": "String",
     }
 
 
@@ -898,9 +898,9 @@ class TestSharedTypeFields:
         assert "min_value" not in priced_entry
         assert priced["shared_types"][shared.fqn(shared.Price)]["min_value"] == "0.01"
 
-    def test_an_auto_identifier_records_its_type_and_generated_length(self):
+    def test_an_auto_identifier_records_only_its_generated_length(self):
         ir, entry = _shared_ir_and_field(shared.BareId, lambda: auto(identifier=True))
-        assert entry["type"] == "Auto"
+        assert "type" not in entry
         assert entry["max_length"] == 36
         assert "max_length" not in ir["shared_types"][entry["shared_type"]]
 

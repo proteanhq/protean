@@ -18,7 +18,6 @@ _TIMESTAMP = ".google.protobuf.Timestamp"
 # well-known types. The generator avoids that dependency.
 _TYPE_MAP: dict[str, str] = {
     "String": "string",
-    "Auto": "string",
     "Integer": "int64",
     "Float": "double",
     "Decimal": "string",
@@ -33,10 +32,7 @@ _TYPE_MAP: dict[str, str] = {
 
 
 def _scalar_proto_type(field: dict[str, Any]) -> str:
-    ir_type = field.get("type", "")
-    if field.get("kind") == "auto" or ir_type == "Auto":
-        return "string"
-    return _TYPE_MAP.get(ir_type, "string")
+    return _TYPE_MAP.get(field.get("type", ""), "string")
 
 
 # Resolves a referenced target fqn to the proto type name a field uses, and

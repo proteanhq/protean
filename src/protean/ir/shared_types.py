@@ -22,11 +22,11 @@ def resolve_shared_types(ir: Mapping[str, Any]) -> dict[str, Any]:
 
     A field with ``shared_type`` gets the type keys and the options of that
     entry in ``shared_types``, and of each shared type the entry is built from,
-    with the two exceptions below.
+    with the exception below.
     The shared type's validators come first. ``error_messages`` merge by key,
     and the field's text wins. The field keeps its own value of any other key.
-    A field of kind ``auto`` gets no ``type``, and only a value object field, or
-    a collection of value objects, gets ``target``. The ``shared_types`` section and
+    Only a value object field, or a collection of value objects, gets
+    ``target``. The ``shared_types`` section and
     each ``content_shared_type`` stay as written.
 
     Pass each IR once. A second pass repeats every shared validator.
@@ -133,8 +133,6 @@ def _resolve_field(field: Any, section: Mapping[str, Any]) -> Any:
         return field
     shared = shared_type_keys(field["shared_type"], section)
     kind = field.get("kind")
-    if kind == "auto":
-        shared.pop("type", None)
     if kind not in _VALUE_OBJECT_KINDS:
         shared.pop("target", None)
     return dict(sorted(_combine(shared, field).items()))

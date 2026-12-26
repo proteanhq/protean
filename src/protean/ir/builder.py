@@ -67,7 +67,7 @@ from protean.ir.analysis.symbols import (
     names_bound_by,
     names_rebound_through_global,
 )
-from protean.ir.constants import VOLATILE_IR_KEYS
+from protean.ir.constants import IDENTITY_IR_TYPES, VOLATILE_IR_KEYS
 from protean.ir.diagnostics import Diagnostic, DiagnosticCode, build_diagnostic
 from protean.ir.shared_types import resolve_shared_types, shared_type_keys
 from protean.ir.source_hash import source_hash, validator_entry
@@ -1329,7 +1329,8 @@ class IRBuilder:
         """Replace what a field's shared type declares with ``shared_type``, and name its item's shared type.
 
         The entry keeps the keys its own declaration gives. A key whose value
-        differs from the shared type's stays too, such as the type ``Auto``.
+        differs from the shared type's stays too, such as the ``max_length``
+        of a generated identifier.
         """
         alias = getattr(spec, "_shared_alias", None)
         item = getattr(spec, "_content_shared_alias", None)
@@ -1774,9 +1775,11 @@ class IRBuilder:
         """
         # ``__init_subclass__`` injects an auto-generated identifier with
         # ``field_kind="standard"``. The IR gives it the kind ``auto``, as it
-        # gives an authored ``Auto()`` field.
-        if field.field_kind == "auto" or (field._auto_generated and field.identifier):
-            return {"kind": "auto", "type": "Auto"}
+        # gives an authored ``Auto()`` field. The annotation of the injected
+        # identifier allows each identity type, so the domain's setting names it.
+        if field._auto_generated and field.identifier:
+            identity_type = self._domain.config["identity_type"]
+            return {"kind": "auto", "type": IDENTITY_IR_TYPES[identity_type]}
         stored = field._stored_type
         # The class of a field with a serializer is no IR type, so the entry
         # names the type the serializer returns.
@@ -1784,7 +1787,7 @@ class IRBuilder:
         if origin is not None:
             return self._standard_collection_entry(origin, field._stored_content_type)
         return {
-            "kind": "standard",
+            "kind": "auto" if field.field_kind == "auto" else "standard",
             "type": ir_mapping.value_type_name(self._unwrap_type(stored)),
         }
 
@@ -4254,9 +4257,10 @@ class IRBuilder:
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
         unbounded. ``String(max_length=None)``, ``Text()``, ``bytes`` and an
         ``Identifier()`` that holds no generated UUID text declare such a
-        field. A plain ``String()`` has ``max_length=255`` by default. An index
-        on an unbounded field produces DDL that fails on SQL Server, needs a
-        prefix length on MySQL, and is inefficient on PostgreSQL.
+        field. A plain ``String()`` has ``max_length=255`` by default. The rule
+        skips a field of kind ``auto``. An index on an unbounded field produces
+        DDL that fails on SQL Server, needs a prefix length on MySQL, and is
+        inefficient on PostgreSQL.
 
         The rule emits one finding per flagged field per index. A field in two
         indexes yields two findings. A composite index over one bounded and one
@@ -4288,7 +4292,7 @@ class IRBuilder:
             # A field name can name a value-object or association attribute that
             # the scalar fields dict lacks, and the loop skips it without raising.
             field = fields.get(field_name)
-            if field is None:
+            if field is None or field["kind"] == "auto":
                 continue
 
             # The SQLAlchemy adapter gives a ``bytes`` field a binary column with

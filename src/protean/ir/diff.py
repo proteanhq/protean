@@ -18,6 +18,8 @@ from functools import partial
 from typing import Any, Literal, Self
 
 from protean.exceptions import ConfigurationError
+from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
+from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
@@ -47,11 +49,12 @@ _STORED_FORM_VERSION = (0, 5, 0)
 
 # The type that an IR from ``_STORED_FORM_VERSION`` on records for a field that
 # an older IR gave the key's type.
-_STORED_FORM_TYPES = {"Text": "String", "Status": "String", "Identifier": "String"}
-
-# The type an identity of type ``Identifier`` is stored as, by the
-# ``identity_type`` of its domain.
-_IDENTITY_TYPES = {"string": "String", "integer": "Integer", "uuid": "UUID"}
+_STORED_FORM_TYPES = {
+    "Text": "String",
+    "Status": "String",
+    "Identifier": "String",
+    "Auto": "String",
+}
 
 
 @dataclass(frozen=True)
@@ -60,15 +63,18 @@ class _VersionRules:
 
     left_records_stored_form: bool
     right_records_stored_form: bool
-    identity_type: str | None
+    identity_type: str
+    identity_strategy: str
 
     @classmethod
     def between(cls, left: Mapping[str, Any], right: Mapping[str, Any]) -> Self:
         """Return the rules for comparing the *left* IR with the *right* one."""
+        domain = _as_mapping(left.get("domain"))
         return cls(
             left_records_stored_form=_records_stored_form(left),
             right_records_stored_form=_records_stored_form(right),
-            identity_type=_as_mapping(left.get("domain")).get("identity_type"),
+            identity_type=domain.get("identity_type") or "string",
+            identity_strategy=domain.get("identity_strategy") or "uuid",
         )
 
     @property
@@ -86,8 +92,9 @@ class _VersionRules:
 
         Two IRs on the same side of ``_STORED_FORM_VERSION`` compare as they
         are. Otherwise a nullability key takes the value *right* has, so it
-        compares equal. An older *left* gets its ``type`` as stored, and its
-        own ``nullable`` when its entry shows whether it accepts ``None``.
+        compares equal. An older *left* gets its ``type`` as stored, its own
+        ``nullable`` when its entry shows whether it accepts ``None``, and the
+        length of a generated UUID text when *right* records that length.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left
@@ -99,13 +106,30 @@ class _VersionRules:
         read["type"] = self._stored_form_type(left)
         if _nullability_is_known(left):
             read["nullable"] = _is_optional(left)
+        length = GENERATED_UUID_TEXT_LENGTH
+        if right.get("max_length") == length and self._held_generated_uuid_text(left):
+            read["max_length"] = length
         return read
 
     def _stored_form_type(self, field: dict[str, Any]) -> Any:
         recorded = field.get("type")
-        if recorded == "Identifier" and field.get("identifier"):
-            return _IDENTITY_TYPES.get(self.identity_type or "string", recorded)
+        # The flag that marks a type whose value follows ``identity_type``.
+        flag = {"Identifier": "identifier", "Auto": "auto_generated"}.get(
+            recorded or ""
+        )
+        if flag is not None and field.get(flag):
+            return IDENTITY_IR_TYPES.get(self.identity_type, recorded)
         return _STORED_FORM_TYPES.get(recorded or "", recorded)
+
+    def _held_generated_uuid_text(self, field: dict[str, Any]) -> bool:
+        """Return whether an older IR's entry is an ``Auto`` identifier of UUID text with no length."""
+        return (
+            field.get("type") == "Auto"
+            and bool(field.get("identifier"))
+            and "max_length" not in field
+            and self.identity_type == "string"
+            and self.identity_strategy == "uuid"
+        )
 
 
 def _records_stored_form(ir: Mapping[str, Any]) -> bool:

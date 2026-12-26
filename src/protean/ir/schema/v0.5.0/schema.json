@@ -442,7 +442,7 @@
       "properties": {
         "kind": { "const": "auto" },
         "shared_type": { "type": "string", "minLength": 1, "description": "Fully qualified name of the shared type the field is annotated with, a key of shared_types. The type keys and options of that entry apply to the field, and the field does not repeat them." },
-        "type": { "const": "Auto" },
+        "type": { "enum": ["String", "Integer", "UUID"], "description": "IR type of the value the field holds. The id Protean adds has the type of the domain's identity_type." },
         "required": { "type": "boolean" },
         "identifier": { "type": "boolean" },
         "unique": { "type": "boolean" },

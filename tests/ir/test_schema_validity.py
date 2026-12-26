@@ -173,7 +173,7 @@ class TestSharedTypeEntries:
         ir = shared.order_ir(shared.BareId, lambda: auto(identifier=True))
         entry = shared.value_field(ir)
         assert entry["kind"] == "auto"
-        del entry["type"]
+        assert "type" not in entry
         validate(instance=ir, schema=load_schema())
         del entry["shared_type"]
         with pytest.raises(ValidationError):
