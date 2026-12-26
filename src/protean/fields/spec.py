@@ -1016,6 +1016,7 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
 
     validators.extend(_datetime_validators(spec))
     validators.extend(_stored_choice_validators(spec))
+    validators.extend(_item_choice_validators(spec))
 
     # ``bytes`` has one text form, base64, so a string never reads as UTF-8.
     if base64_reader := _base64_reader(spec.python_type):
@@ -5425,14 +5426,69 @@ def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
     return [BeforeValidator(reader)] if reader else []
 
 
-def _literal_reader(annotation: Any) -> Callable[..., Any] | None:
+def _item_choice_validators(spec: FieldSpec) -> list[Any]:
+    """Return the before-validators that read the items of a ``List()`` whose ``content_type`` has ``choices``.
+
+    A ``content_type`` nested in other ``List()`` fields counts too. A list of
+    ``Status`` or datetime items gets no reader here.
+    """
+    content = _innermost_content(spec)
+    if (
+        content is None
+        or content.choices is None
+        # A ``Status`` field refuses the text of a value that is no ``str``.
+        or content.field_kind == "status"
+        # ``_datetime_validators`` adds the reader of these items.
+        or _is_datetime_list(spec.python_type)
+    ):
+        return []
+    # The validator goes on the list, because adapters and the IR read the
+    # element type and expect a plain ``Literal``.
+    reader = _literal_reader(spec.python_type)
+    return [BeforeValidator(reader)] if reader else []
+
+
+def _innermost_content(spec: FieldSpec) -> FieldSpec | None:
+    """Return the field function that declares the items of a ``List()``, through nested ``List()`` fields."""
+    content = spec.content_type
+    while isinstance(content, FieldSpec) and get_origin(content.python_type) is list:
+        content = content.content_type
+    return content if isinstance(content, FieldSpec) else None
+
+
+def _status_items_refuse_text(spec: FieldSpec) -> bool:
+    """Return whether ``spec`` is a ``List()`` of ``Status`` items that takes no text for a value that is no ``str``.
+
+    Returns ``False`` for ``Status`` items over UTC-aware datetimes, because
+    ``_datetime_validators`` reads their text.
+    """
+    content = _innermost_content(spec)
+    if content is None or content.field_kind != "status":
+        return False
+    return not all(
+        isinstance(choice, _dt.datetime) and choice.utcoffset() is not None
+        for choice in _choice_values(content.choices, content.python_type)
+    )
+
+
+type _ChoiceReader = Callable[[Any, ValidationInfo], Any]
+
+
+def _literal_reader(annotation: Any) -> _ChoiceReader | None:
     """Return the reader that turns text or an Enum value into a choice of a ``Literal``.
 
-    ``annotation`` is the resolved type of a ``choices`` field, with or without
-    ``| None``. Returns ``None`` for any other annotation, for choices of mixed
-    types, and for a type that needs no reader here, such as ``str`` or ``time``.
+    ``annotation`` is the resolved type of a ``choices`` field, or a ``list`` of
+    such a type at any depth, each with or without ``| None``. For a list, the
+    reader reads each item. Returns ``None`` for any other annotation, for
+    choices of mixed types, and for a type that needs no reader here, such as
+    ``str`` or ``time``.
     """
     tp = _split_optional(annotation)[0]
+    if get_origin(tp) is list:
+        # A ``set`` or ``dict`` holds choices only through a shared type, and the
+        # shared type carries its own reader.
+        read = _literal_reader(get_args(tp)[0])
+        return functools.partial(_read_choice_items, read) if read else None
     if get_origin(tp) is not Literal:
         return None
     # The exact type, because a ``datetime`` is also a ``date``.
@@ -5440,7 +5496,30 @@ def _literal_reader(annotation: Any) -> Callable[..., Any] | None:
     return _choice_reader(choice_types.pop()) if len(choice_types) == 1 else None
 
 
-def _choice_reader(choice_type: type) -> Callable[..., Any] | None:
+def _read_choice_items(read: _ChoiceReader, v: Any, info: ValidationInfo) -> Any:
+    """Apply ``read`` to each item of an iterable Pydantic accepts as a list.
+
+    The items of a list come back as a list, and those of any other iterable as
+    a generator. Any other value is returned unchanged.
+    """
+    if not _is_list_input(v):
+        return v
+    # A strict model refuses any iterable but a list for a ``list`` field.
+    if isinstance(v, list):
+        return [read(item, info) for item in v]
+    # Pydantic walks the generator, so it reports an error that the iterable
+    # raises and stops at ``max_length``.
+    return _each_choice_item(read, v, info)
+
+
+def _each_choice_item(
+    read: _ChoiceReader, items: Iterable[Any], info: ValidationInfo
+) -> Iterator[Any]:
+    for item in items:
+        yield read(item, info)
+
+
+def _choice_reader(choice_type: type) -> _ChoiceReader | None:
     if _is_enum_class(choice_type):
         return functools.partial(_enum_member, choice_type, TypeAdapter(choice_type))
     return _CHOICE_READERS.get(choice_type)
@@ -5461,6 +5540,13 @@ def _read_text_unless_strict(
 ) -> Any:
     """Return what :func:`_read_text` returns, or ``v`` when the model is strict."""
     return v if _is_strict(info) else _read_text(adapter, v)
+
+
+def _read_on_any_model(
+    read: Callable[[Any], Any], v: Any, _info: ValidationInfo
+) -> Any:
+    """Return ``read(v)``, on a strict model too."""
+    return read(v)
 
 
 def _is_strict(info: ValidationInfo) -> bool:
@@ -5565,7 +5651,7 @@ def _decode_base64(v: Any) -> Any:
 
 
 # A ``time`` field reads its text with ``read_naive_time``.
-_CHOICE_READERS: dict[type, Callable[..., Any]] = {
+_CHOICE_READERS: dict[type, _ChoiceReader] = {
     int: functools.partial(_read_text_unless_strict, TypeAdapter(int)),
     float: functools.partial(_read_text_unless_strict, TypeAdapter(float)),
     bool: functools.partial(_read_text_unless_strict, TypeAdapter(bool)),
@@ -5576,10 +5662,12 @@ _CHOICE_READERS: dict[type, Callable[..., Any]] = {
     decimal.Decimal: functools.partial(
         _read_text_unless_strict, TypeAdapter(decimal.Decimal)
     ),
-    _dt.datetime: _parse_utc_datetime,
+    _dt.datetime: functools.partial(_read_on_any_model, _parse_utc_datetime),
     # A strict model also reads UUID text, because a store returns the text.
-    UUID: functools.partial(_read_text, TypeAdapter(UUID)),
-    bytes: _decode_base64,
+    UUID: functools.partial(
+        _read_on_any_model, functools.partial(_read_text, TypeAdapter(UUID))
+    ),
+    bytes: functools.partial(_read_on_any_model, _decode_base64),
 }
 
 

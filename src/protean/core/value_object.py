@@ -50,6 +50,7 @@ from protean.fields.spec import (
     _isoformat_reader,
     _item_floor,
     _literal_reader,
+    _status_items_refuse_text,
     adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
@@ -893,6 +894,7 @@ def _project_value_object_field(
 
 
 def _project_resolved_field(
+    entity_cls: type[Any],
     key: str,
     value: ResolvedField,
     finfo: FieldInfo,
@@ -930,11 +932,14 @@ def _project_resolved_field(
         metadata.append(BeforeValidator(base64_reader))
     if isoformat_reader := _isoformat_reader(finfo.annotation):
         metadata.append(BeforeValidator(isoformat_reader))
-    # The source's ``Status`` field has no such reader. The ``datetime`` reader
-    # would make a naive value UTC-aware, and it would match no naive choice.
-    if value.field_kind != "status" and (
-        literal_reader := _literal_reader(finfo.annotation)
-    ):
+    # The source's ``Status`` field has no such reader. A list of ``Status`` items
+    # has one only for UTC-aware datetimes. The ``datetime`` reader would make a
+    # naive value UTC-aware, and it would match no naive choice.
+    spec: FieldSpec | None = getattr(entity_cls, "__protean_field_meta__", {}).get(key)
+    refuses_text = value.field_kind == "status" or (
+        spec is not None and _status_items_refuse_text(spec)
+    )
+    if not refuses_text and (literal_reader := _literal_reader(finfo.annotation)):
         metadata.append(BeforeValidator(literal_reader))
     if time_validator := naive_time_validator(finfo):
         metadata.append(time_validator)
@@ -1025,7 +1030,13 @@ def value_object_from_entity(
             finfo = model_field_info.get(key)
             if finfo:
                 _project_resolved_field(
-                    key, value, finfo, annotations, namespace, key in time_roles
+                    entity_cls,
+                    key,
+                    value,
+                    finfo,
+                    annotations,
+                    namespace,
+                    key in time_roles,
                 )
 
     _make_identity_fields_optional(entity_cls, annotations, namespace)

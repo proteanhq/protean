@@ -293,9 +293,9 @@ The check also runs on the field functions and on a field function passed as
 [`Status`](./simple-fields.md#status), which takes the values of its Enum of any
 type.
 
-A field with `choices` reads the same text as the field without them, except in
-the items of a `List()`. The field compares the parsed value with each choice
-and holds the choice that is equal:
+Unless the model sets `strict=True` in its `model_config`, a field with
+`choices` reads the same text as the field without them. The field compares the
+parsed value with each choice and holds the choice that is equal:
 
 ```python
 # fragment
@@ -308,9 +308,20 @@ text of a value outside the choices, raises `ValidationError`. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
-A `List()` field raises `ValidationError` for the text of an item when its
-`content_type` is an `Integer`, `Float`, `Boolean`, `Date` or `Decimal` field
-function with `choices`, such as `List(content_type=Date(choices=[...]))`.
+On a model with `strict=True`, `choices` make these types read text that they
+refuse without `choices`:
+
+- **`UUID`:** the field reads the text of a choice.
+- **An Enum with `str` values:** the field reads the value of a choice.
+- **`datetime` as a set item, a dict value or an item of a
+  `list[datetime | None]`:** the item reads all the text that a `datetime` field
+  reads on a model without `strict=True`, such as
+  `"2025-01-01T09:00:00Z"`, `"2025-01-01 09:00:00"`, `"2025-01-01"` and the Unix
+  timestamp `"1735689600"`. Without `choices`, the item reads only the text that
+  `isoformat()` writes.
+
+A list item, a set item and a dict value follow the same rules. See
+[Items with `choices`](./container-fields.md#items-with-choices).
 
 `field()` refuses three more forms of `choices` with `IncorrectUsageError`:
 

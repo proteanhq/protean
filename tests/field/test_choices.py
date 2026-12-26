@@ -2,7 +2,7 @@ import datetime
 import json
 from decimal import Decimal
 from enum import Enum, IntEnum, StrEnum
-from typing import Any, Literal, NewType
+from typing import Annotated, Any, Literal, NewType
 from uuid import UUID
 
 import pytest
@@ -12,15 +12,18 @@ from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
+    Boolean,
     Date,
     DateTime,
     Dict,
+    Float,
     Integer,
     List,
     Status,
     String,
     field,
 )
+from protean.fields import Decimal as DecimalField
 from protean.fields.spec import FieldSpec
 
 
@@ -729,3 +732,401 @@ class TestChoicesOnAStrictModel:
         loaded = repository.get(limited.id).value
         assert loaded == choice
         assert type(loaded) is type(choice)
+
+
+type OpeningTime = Annotated[
+    datetime.time, field(choices=[datetime.time(9), datetime.time(11)])
+]
+type Holiday = Annotated[
+    datetime.date,
+    field(choices=[datetime.date(2024, 12, 25), datetime.date(2025, 1, 1)]),
+]
+type Shift = Annotated[
+    datetime.timedelta,
+    field(choices=[datetime.timedelta(hours=-1), datetime.timedelta(hours=2)]),
+]
+type Fare = Annotated[Decimal, field(choices=[Decimal("1.50"), Decimal("2.00")])]
+
+ITEM_CHOICES = {
+    "opens": (OpeningTime, [datetime.time(11), datetime.time(9)]),
+    "days": (Holiday, [datetime.date(2025, 1, 1), datetime.date(2024, 12, 25)]),
+    "shifts": (Shift, [datetime.timedelta(hours=2), datetime.timedelta(hours=-1)]),
+    "fares": (Fare, [Decimal("2.00"), Decimal("1.50")]),
+}
+ITEM_FIELDS = {}
+ITEM_VALUES = {}
+for _name, (_item_type, _items) in ITEM_CHOICES.items():
+    ITEM_FIELDS[f"{_name}_list"] = list[_item_type]
+    ITEM_VALUES[f"{_name}_list"] = _items
+    ITEM_FIELDS[f"{_name}_set"] = set[_item_type]
+    ITEM_VALUES[f"{_name}_set"] = set(_items)
+    ITEM_FIELDS[f"{_name}_dict"] = dict[str, _item_type]
+    ITEM_VALUES[f"{_name}_dict"] = dict(zip("ab", _items, strict=True))
+
+
+def _with_item_fields(base, name):
+    return type(
+        name, (base,), {"__module__": __name__, "__annotations__": dict(ITEM_FIELDS)}
+    )
+
+
+Branch = _with_item_fields(Aggregate, "Branch")
+BranchTerms = _with_item_fields(ValueObject, "BranchTerms")
+OpenBranch = _with_item_fields(Command, "OpenBranch")
+BranchOpened = _with_item_fields(Event, "BranchOpened")
+
+
+def _items_of(value):
+    return list(value.values()) if isinstance(value, dict) else list(value)
+
+
+class TestItemsOfASharedTypeWithChoices:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(Branch)
+        test_domain.register(BranchTerms)
+        test_domain.register(OpenBranch, part_of=Branch)
+        test_domain.register(BranchOpened, part_of=Branch)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize("name", ITEM_FIELDS)
+    @pytest.mark.parametrize(
+        "element_cls", [Branch, BranchTerms, OpenBranch, BranchOpened]
+    )
+    def test_an_element_rebuilds_from_its_own_json(self, element_cls, name):
+        payload = json.loads(json.dumps(element_cls(**ITEM_VALUES).to_dict()))
+        assert all(type(item) is str for item in _items_of(payload[name]))
+
+        # Only the field under test carries text, so each type fails alone.
+        rebuilt = getattr(element_cls(**{**ITEM_VALUES, name: payload[name]}), name)
+
+        assert rebuilt == ITEM_VALUES[name]
+        expected_type = type(_items_of(ITEM_VALUES[name])[0])
+        assert {type(item) for item in _items_of(rebuilt)} == {expected_type}
+
+    def test_raise_accepts_an_event_with_choice_items(self):
+        branch = Branch(**ITEM_VALUES)
+
+        branch.raise_(BranchOpened(**ITEM_VALUES))
+
+        [event] = branch._events
+        assert {name: getattr(event, name) for name in ITEM_VALUES} == ITEM_VALUES
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [("fares_list", ["2.0"]), ("fares_set", ["2.0"]), ("fares_dict", {"a": "2.0"})],
+    )
+    def test_another_text_of_the_value_gives_the_declared_choice(self, name, value):
+        [item] = _items_of(getattr(Branch(**{**ITEM_VALUES, name: value}), name))
+
+        assert str(item) == "2.00"
+
+    @pytest.mark.parametrize(
+        ("name", "text", "set_item"),
+        [
+            ("opens", "noon", "'noon'"),
+            ("opens", "10:00:00", "datetime.time(10, 0)"),
+            ("days", "June", "'June'"),
+            ("days", "2024-07-01", "datetime.date(2024, 7, 1)"),
+            ("shifts", "long", "'long'"),
+            ("shifts", "PT3H", "datetime.timedelta(seconds=10800)"),
+            ("fares", "cheap", "'cheap'"),
+            ("fares", "3.00", "Decimal('3.00')"),
+        ],
+    )
+    @pytest.mark.parametrize("container", ["list", "set", "dict"])
+    def test_text_of_no_choice_raises_and_names_the_item(
+        self, name, text, set_item, container
+    ):
+        field_name = f"{name}_{container}"
+        value = {"a": text} if container == "dict" else [text]
+        label = {"list": "item 0", "set": f"item {set_item}", "dict": "a"}[container]
+
+        with pytest.raises(ValidationError) as exc:
+            Branch(**{**ITEM_VALUES, field_name: value})
+
+        assert list(exc.value.messages) == [field_name]
+        [message] = exc.value.messages[field_name]
+        assert label in message.split(": Input should be")[0]
+
+    @pytest.mark.parametrize(
+        ("name", "number"),
+        [("opens", 39600), ("days", 1735689600), ("shifts", 7200)],
+    )
+    @pytest.mark.parametrize("container", ["list", "set", "dict"])
+    def test_a_number_raises_on_the_field(self, name, number, container):
+        field_name = f"{name}_{container}"
+        value = {"a": number} if container == "dict" else [number]
+
+        with pytest.raises(ValidationError) as exc:
+            Branch(**{**ITEM_VALUES, field_name: value})
+
+        assert list(exc.value.messages) == [field_name]
+
+
+type StartsAt = Annotated[
+    datetime.datetime,
+    field(choices=[datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)]),
+]
+type StartsAtOrNone = Annotated[
+    datetime.datetime | None,
+    field(choices=[datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)]),
+]
+
+
+class TestDatetimeItemsOnAStrictModel:
+    @pytest.mark.parametrize(
+        ("text", "reads_without_choices"),
+        [
+            ("2025-01-01T00:00:00+00:00", True),
+            ("2025-01-01T00:00:00Z", False),
+            ("2025-01-01T00:00+00:00", False),
+            ("2025-01-01 00:00:00", False),
+            ("2025-01-01", False),
+            ("1735689600", False),
+        ],
+    )
+    def test_choices_read_text_that_isoformat_does_not_write(
+        self, text, reads_without_choices
+    ):
+        class Plain(ValueObject):
+            model_config = ConfigDict(strict=True)
+            starts: set[datetime.datetime] = field(default_factory=set)
+            by_name: dict[str, datetime.datetime] = field(default_factory=dict)
+            optional: list[datetime.datetime | None] = field(default_factory=list)
+
+        class Limited(ValueObject):
+            model_config = ConfigDict(strict=True)
+            starts: set[StartsAt] = field(default_factory=set)
+            by_name: dict[str, StartsAt] = field(default_factory=dict)
+            optional: list[StartsAtOrNone] = field(default_factory=list)
+
+        midnight = datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)
+
+        assert Limited(starts={text}).starts == {midnight}
+        assert Limited(by_name={"a": text}).by_name == {"a": midnight}
+        assert Limited(optional=[text, None]).optional == [midnight, None]
+        if reads_without_choices:
+            assert Plain(starts={text}).starts == {midnight}
+            assert Plain(by_name={"a": text}).by_name == {"a": midnight}
+            assert Plain(optional=[text, None]).optional == [midnight, None]
+        else:
+            for name, value in (
+                ("starts", {text}),
+                ("by_name", {"a": text}),
+                ("optional", [text, None]),
+            ):
+                with pytest.raises(ValidationError) as exc:
+                    Plain(**{name: value})
+                assert list(exc.value.messages) == [name]
+
+
+NEW_YEAR = datetime.date(2025, 1, 1)
+
+
+def _calendar(content_type, base=ValueObject, **namespace):
+    return type(
+        "Calendar",
+        (base,),
+        {
+            "__module__": __name__,
+            "items": List(content_type=content_type),
+            **namespace,
+        },
+    )
+
+
+class TestItemsOfAListFieldFunctionWithChoices:
+    @pytest.mark.parametrize(
+        ("content_type", "text", "expected"),
+        [
+            (Date(choices=[NEW_YEAR]), "2025-01-01", NEW_YEAR),
+            (DecimalField(choices=[Decimal("2.00")]), "2.0", Decimal("2.00")),
+            (Integer(choices=[1, 2]), "1", 1),
+            (Integer(choices=Level), "1", 1),
+            (Float(choices=[0.5, 1.5]), "1.5", 1.5),
+            (Boolean(choices=[True]), "true", True),
+            (
+                DateTime(choices=[datetime.datetime(2025, 1, 1, 9)]),
+                "2025-01-01T09:00:00+00:00",
+                datetime.datetime(2025, 1, 1, 9, tzinfo=datetime.UTC),
+            ),
+        ],
+        ids=["date", "decimal", "int", "int-enum", "float", "bool", "datetime"],
+    )
+    def test_an_item_reads_the_text_of_a_choice(self, content_type, text, expected):
+        [item] = _calendar(content_type)(items=[text]).items
+
+        assert item == expected
+        assert type(item) is type(expected)
+        assert str(item) == str(expected)
+
+        nested = _calendar(List(content_type=content_type))(items=[[text], []])
+        assert nested.items == [[expected], []]
+
+    @pytest.mark.parametrize(
+        "content_type",
+        [Date(choices=[NEW_YEAR]), List(content_type=Date(choices=[NEW_YEAR]))],
+        ids=["flat", "nested"],
+    )
+    @pytest.mark.parametrize("base", [Aggregate, ValueObject, Command, Event])
+    def test_an_element_rebuilds_from_its_own_json(
+        self, test_domain, base, content_type
+    ):
+        element_cls = _calendar(content_type, base)
+        if base in (Command, Event):
+            test_domain.register(Slot)
+            test_domain.register(element_cls, part_of=Slot)
+        else:
+            test_domain.register(element_cls)
+        test_domain.init(traverse=False)
+        items = (
+            [NEW_YEAR] if content_type.python_type is datetime.date else [[NEW_YEAR]]
+        )
+        payload = json.loads(json.dumps(element_cls(items=items).to_dict()))
+
+        assert element_cls(items=payload["items"]).items == items
+
+    def test_raise_accepts_an_event_with_choice_items(self, test_domain):
+        event_cls = _calendar(Date(choices=[NEW_YEAR]), Event)
+        test_domain.register(Slot)
+        test_domain.register(event_cls, part_of=Slot)
+        test_domain.init(traverse=False)
+        slot = Slot(**SLOT)
+
+        slot.raise_(event_cls(items=[NEW_YEAR]))
+
+        [event] = slot._events
+        assert event.items == [NEW_YEAR]
+
+    @pytest.mark.parametrize(
+        "make_input",
+        [tuple, set, lambda texts: (text for text in texts)],
+        ids=["tuple", "set", "generator"],
+    )
+    def test_any_iterable_of_text_is_read(self, make_input):
+        calendar = _calendar(Date(choices=[NEW_YEAR]))
+        assert calendar(items=make_input(["2025-01-01"])).items == [NEW_YEAR]
+
+        nested = _calendar(List(content_type=Date(choices=[NEW_YEAR])))
+        assert nested(items=[make_input(["2025-01-01"])]).items == [[NEW_YEAR]]
+
+    def test_a_list_three_levels_deep_rebuilds_from_its_own_json(self):
+        content_type = List(content_type=List(content_type=Date(choices=[NEW_YEAR])))
+        calendar_cls = _calendar(content_type)
+        payload = json.loads(json.dumps(calendar_cls(items=[[[NEW_YEAR]]]).to_dict()))
+        assert payload["items"] == [[["2025-01-01"]]]
+
+        assert calendar_cls(**payload).items == [[[NEW_YEAR]]]
+
+    @pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+    def test_an_iterable_that_raises_gives_the_error_of_a_list_without_choices(
+        self, nested
+    ):
+        def failing():
+            yield "2025-01-01"
+            raise OSError("connection lost")
+
+        messages = []
+        for item_type in (Date(), Date(choices=[NEW_YEAR])):
+            content_type = List(content_type=item_type) if nested else item_type
+            with pytest.raises(ValidationError) as exc:
+                _calendar(content_type)(items=[failing()] if nested else failing())
+            messages.append(exc.value.messages)
+
+        assert messages[0] == messages[1]
+        assert "connection lost" in messages[1]["items"][0]
+
+    @pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+    @pytest.mark.parametrize(
+        "value",
+        ["2025-01-01", b"2025-01-01", {"2025-01-01": 1}, 20250101],
+        ids=["str", "bytes", "dict", "int"],
+    )
+    def test_a_value_that_is_no_list_gives_the_error_of_a_list_without_choices(
+        self, value, nested
+    ):
+        messages = []
+        for item_type in (Date(), Date(choices=[NEW_YEAR])):
+            content_type = List(content_type=item_type) if nested else item_type
+            with pytest.raises(ValidationError) as exc:
+                _calendar(content_type)(items=[value] if nested else value)
+            messages.append(exc.value.messages)
+
+        assert messages[0] == messages[1]
+        assert "valid list" in messages[1]["items"][0]
+
+    def test_a_generator_over_max_length_stops_as_a_list_without_choices(self):
+        read_counts = []
+        for item_type in (Date(), Date(choices=[NEW_YEAR])):
+            calendar_cls = type(
+                "Calendar",
+                (ValueObject,),
+                {
+                    "__module__": __name__,
+                    "items": List(content_type=item_type, max_length=2),
+                },
+            )
+            texts = iter(["2025-01-01"] * 1000)
+            with pytest.raises(ValidationError) as exc:
+                calendar_cls(items=(text for text in texts))
+            assert list(exc.value.messages) == ["items"]
+            read_counts.append(1000 - len(list(texts)))
+
+        assert read_counts[0] == read_counts[1] < 1000
+
+    def test_assigning_a_list_of_text_holds_the_choices(self, test_domain):
+        calendar_cls = _calendar(DecimalField(choices=[Decimal("2.00")]), Aggregate)
+        test_domain.register(calendar_cls)
+        test_domain.init(traverse=False)
+        calendar = calendar_cls()
+
+        calendar.items = ["2.0"]
+
+        assert [str(item) for item in calendar.items] == ["2.00"]
+
+    @pytest.mark.parametrize("text", ["June", "2024-07-01"])
+    def test_text_of_no_choice_raises_and_names_the_item(self, text):
+        with pytest.raises(ValidationError) as exc:
+            _calendar(Date(choices=[NEW_YEAR]))(items=["2025-01-01", text])
+
+        assert list(exc.value.messages) == ["items"]
+        [message] = exc.value.messages["items"]
+        assert message.startswith("item 1: ")
+
+    @pytest.mark.parametrize(
+        ("content_type", "value"),
+        [
+            (Date(choices=[NEW_YEAR]), 1735689600),
+            (Integer(choices=[1, 2]), True),
+            (Status(Level), "1"),
+            (List(content_type=Status(Level)), ["1"]),
+        ],
+        ids=["number-for-a-date", "bool-for-an-int", "status", "nested-status"],
+    )
+    def test_a_value_that_the_same_field_refuses_raises(self, content_type, value):
+        with pytest.raises(ValidationError) as exc:
+            _calendar(content_type)(items=[value])
+
+        assert list(exc.value.messages) == ["items"]
+
+    @pytest.mark.parametrize(
+        ("factory", "choice", "text"),
+        [
+            (Date, NEW_YEAR, "2025-01-01"),
+            (DecimalField, Decimal("2.00"), "2.00"),
+            (Integer, 1, "1"),
+            (Boolean, True, "true"),
+        ],
+    )
+    def test_a_strict_model_refuses_text_with_and_without_choices(
+        self, factory, choice, text
+    ):
+        for content_type in (factory(), factory(choices=[choice])):
+            calendar_cls = _calendar(content_type, model_config=ConfigDict(strict=True))
+
+            assert calendar_cls(items=[choice]).items == [choice]
+            for refused in ([text], (choice,)):
+                with pytest.raises(ValidationError) as exc:
+                    calendar_cls(items=refused)
+                assert list(exc.value.messages) == ["items"]

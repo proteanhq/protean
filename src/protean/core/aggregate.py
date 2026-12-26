@@ -900,7 +900,13 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             finfo = model_field_info.get(key)
             if finfo:
                 _project_resolved_field(
-                    key, value, finfo, annotations, namespace, key in time_roles
+                    element_cls,
+                    key,
+                    value,
+                    finfo,
+                    annotations,
+                    namespace,
+                    key in time_roles,
                 )
 
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}

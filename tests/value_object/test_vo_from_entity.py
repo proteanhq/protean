@@ -2,6 +2,7 @@ import json
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
+from typing import Annotated
 from uuid import UUID
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from protean import Aggregate, Command, Entity, ValueObject, value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
+    Date,
     DateTime,
     Float,
     HasMany,
@@ -21,6 +23,7 @@ from protean.fields import (
     ValueObjectFromEntity,
     field,
 )
+from protean.fields import Decimal as DecimalField
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -606,3 +609,155 @@ class TestFieldsWithChoices:
 
         assert Planting(season=Season.SPRING.value).season == datetime(2024, 3, 1)
         assert planting_vo(season=Season.SPRING.value).season == datetime(2024, 3, 1)
+
+
+type OpeningTime = Annotated[time, field(choices=[time(9), time(11)])]
+type Holiday = Annotated[date, field(choices=[date(2024, 12, 25), date(2025, 1, 1)])]
+type Shift = Annotated[
+    timedelta, field(choices=[timedelta(hours=-1), timedelta(hours=2)])
+]
+type Fare = Annotated[Decimal, field(choices=[Decimal("1.50"), Decimal("2.00")])]
+
+
+class Branch(Aggregate):
+    opens: list[OpeningTime]
+    closed_on: list[Holiday]
+    shifts: list[Shift]
+    fares: list[Fare]
+    holidays = List(content_type=Date(choices=[date(2024, 12, 25), date(2025, 1, 1)]))
+    prices = List(content_type=DecimalField(choices=[Decimal("2.00")]))
+    starts = List(content_type=DateTime(choices=[datetime(2025, 1, 1, 9)]))
+    levels = List(content_type=List(content_type=Integer(choices=[1, 2])))
+    zones: set[Holiday]
+    rates: dict[str, Fare]
+
+
+BRANCH = {
+    "opens": [time(11), time(9)],
+    "closed_on": [date(2025, 1, 1)],
+    "shifts": [timedelta(hours=2), timedelta(hours=-1)],
+    "fares": [Decimal("2.00")],
+    "holidays": [date(2025, 1, 1)],
+    "prices": [Decimal("2.00")],
+    "starts": [datetime(2025, 1, 1, 9, tzinfo=UTC)],
+    "levels": [[1, 2], [2]],
+    "zones": {date(2025, 1, 1)},
+    "rates": {"adult": Decimal("2.00")},
+}
+
+
+class TestItemsWithChoices:
+    @pytest.fixture(autouse=True)
+    def branch(self, test_domain):
+        test_domain.register(Branch)
+        test_domain.init(traverse=False)
+        return Branch(**BRANCH)
+
+    @pytest.mark.parametrize("name", BRANCH)
+    def test_each_field_reads_the_text_of_the_aggregate(self, branch, name):
+        branch_vo = value_object_from_entity(Branch, exclude={"id"})
+        payload = json.loads(json.dumps(branch.to_dict()))
+
+        vo = branch_vo(**{**BRANCH, name: payload[name]})
+
+        assert getattr(vo, name) == BRANCH[name]
+
+    @pytest.mark.parametrize(
+        ("name", "value", "expected"),
+        [
+            ("levels", [["1"]], [[1]]),
+            ("prices", ["2.0"], [Decimal("2.00")]),
+            ("starts", ["2025-01-01T09:00:00"], BRANCH["starts"]),
+        ],
+    )
+    def test_another_text_of_an_item_reads_as_on_the_aggregate(
+        self, name, value, expected
+    ):
+        branch_vo = value_object_from_entity(Branch, exclude={"id"})
+
+        for element_cls in (Branch, branch_vo):
+            held = getattr(element_cls(**{**BRANCH, name: value}), name)
+
+            assert held == expected
+            assert str(held) == str(expected)
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [
+            ("holidays", "2025-07-01"),
+            ("prices", "3.00"),
+            ("starts", "2025-01-02T09:00:00+00:00"),
+        ],
+    )
+    def test_the_text_of_an_item_outside_the_choices_raises(self, name, text):
+        branch_vo = value_object_from_entity(Branch, exclude={"id"})
+
+        with pytest.raises(ValidationError) as exc:
+            branch_vo(**{**BRANCH, name: [text]})
+
+        assert list(exc.value.messages) == [name]
+
+
+class Lamp(Enum):
+    OFF = 0
+    ON = 1
+
+
+class Term(Enum):
+    SPRING = datetime(2025, 3, 1, tzinfo=UTC)
+    AUTUMN = datetime(2025, 9, 1, tzinfo=UTC)
+
+
+class TestStatusItems:
+    @pytest.mark.parametrize(
+        ("name", "value", "text"),
+        [("lamps", [1], ["1"]), ("rows", [[1]], [["1"]])],
+        ids=["flat", "nested"],
+    )
+    def test_a_copy_refuses_the_text_that_the_aggregate_refuses(
+        self, test_domain, name, value, text
+    ):
+        class Panel(Aggregate):
+            lamps = List(content_type=Status(Lamp))
+            rows = List(content_type=List(content_type=Status(Lamp)))
+
+        class WallPanel(Panel):
+            wall: str | None = None
+
+        test_domain.register(Panel)
+        test_domain.register(WallPanel)
+        test_domain.init(traverse=False)
+        panel_vo, wall_panel_vo = (
+            value_object_from_entity(cls, exclude={"id"}) for cls in (Panel, WallPanel)
+        )
+
+        for element_cls in (Panel, panel_vo, WallPanel, wall_panel_vo):
+            assert getattr(element_cls(**{name: value}), name) == value
+            with pytest.raises(ValidationError) as exc:
+                element_cls(**{name: text})
+            assert list(exc.value.messages) == [name]
+
+    def test_a_copy_keeps_naive_datetimes(self, test_domain):
+        class Garden(Aggregate):
+            seasons = List(content_type=Status(Season))
+
+        test_domain.register(Garden)
+        test_domain.init(traverse=False)
+        garden_vo = value_object_from_entity(Garden, exclude={"id"})
+
+        assert garden_vo(seasons=[Season.SPRING.value]).seasons == [
+            datetime(2024, 3, 1)
+        ]
+
+    def test_a_copy_reads_the_text_of_aware_datetimes_as_the_aggregate_does(
+        self, test_domain
+    ):
+        class Course(Aggregate):
+            terms = List(content_type=Status(Term))
+
+        test_domain.register(Course)
+        test_domain.init(traverse=False)
+
+        for element_cls in (Course, value_object_from_entity(Course, exclude={"id"})):
+            course = element_cls(terms=["2025-09-01T00:00:00+00:00"])
+            assert course.terms == [Term.AUTUMN.value]
