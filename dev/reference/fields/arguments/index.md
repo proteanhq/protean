@@ -340,7 +340,9 @@ Unless the model sets `strict=True` in its `model_config`, a field with `choices
 ```
 # fragment
 class Ticket(Aggregate):
-    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+    price: Decimal = field(
+        precision=19, scale=4, choices=[Decimal("1.50"), Decimal("2.00")]
+    )
 ```
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and text of a value outside the choices, raises `ValidationError`. A number for a `time`, `date`, `datetime` or `timedelta` field with `choices` also raises `ValidationError`.
@@ -652,7 +654,7 @@ The IR records the bounds as `greater_than` and `less_than`. The generated JSON 
 
 ### `precision` and `scale`
 
-The total number of digits of a `Decimal` value, and the number of digits after the decimal point. They behave as they do on [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal).
+The total number of digits of a `Decimal` value, and the number of digits after the decimal point. Declare both or neither. They behave as they do on [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal).
 
 ### `pattern`
 

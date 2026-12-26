@@ -6589,23 +6589,47 @@ as the IR does.</p>
 <h2 id="decimal">Decimal</h2>
 <p>An exact decimal number, represented in Python by a <code>decimal.Decimal</code> instance.
 Prefer this over <code>Float</code> for money and other values where binary floating-point
-rounding is unacceptable. With <code>precision</code>/<code>scale</code> it is fixed-precision;
-without them it is arbitrary-precision where the backend supports it.</p>
+rounding is unacceptable.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">price</span> <span class="o">=</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
-<p>On SQL providers the field maps to <code>NUMERIC(precision, scale)</code>. Values are
-string-encoded in JSON and event payloads, so they never round-trip through a
-binary float and never lose precision.</p>
+<p>Declare <code>precision</code> and <code>scale</code> together, or neither. A field that sets only one
+raises <code>IncorrectUsageError</code>, on every element and every database. The error comes
+as Python creates the class, or at <code>domain.init()</code> when the annotation holds a
+name that Python cannot resolve while it creates the class. The rule also covers
+an item of a list or a set and a value of a dict.
+Protean checks the combined declaration, so a
+<a href="../defining-fields/#shared-field-types">shared type</a> can set <code>precision</code> and
+the field can add <code>scale</code>.</p>
+<p>A union of several types, such as <code>Custom(Decimal | int)</code>, takes neither number,
+and neither does a collection. To limit each item of a collection, use a shared
+type that declares both as the item type.</p>
+<p>On SQL providers the field maps to <code>NUMERIC(precision, scale)</code>. SQLite can change a
+value when it is read back, with or without the two numbers. With <code>precision=19</code>
+and <code>scale=4</code>, a saved <code>12345678901234.1234</code> loads as <code>12345678901234.1230</code>.</p>
+<p>When a field sets neither, the result depends on the database:</p>
+<ul>
+<li><strong>PostgreSQL and SQLite</strong>: The column is <code>NUMERIC</code>. PostgreSQL keeps every digit.</li>
+<li><strong>MySQL, MariaDB and SQL Server</strong>: Protean raises <code>IncorrectUsageError</code> for a
+  field that has a column of its own. The error comes when Protean builds the
+  table's model, because the database would round each value to a whole number. A
+  <a href="../../../guides/change-state/database-models/">custom database model</a> that
+  declares the column's type avoids the error.</li>
+</ul>
+<p>The field of a command or an event, and the items of a list, set or dict, need
+neither on any database. Nor does a field of a value object inside another value
+object, which is stored whole in one column.</p>
+<p>Values are string-encoded in JSON and event payloads, so they never round-trip
+through a binary float and never lose precision.</p>
 <p><strong>Optional Arguments</strong></p>
 <ul>
 <li><strong><code>precision</code></strong>: Total number of digits. Maps to <code>NUMERIC</code> precision and
-  Pydantic <code>max_digits</code>.</li>
+  Pydantic <code>max_digits</code>. Needs <code>scale</code>.</li>
 <li><strong><code>scale</code></strong>: Number of digits after the decimal point. Maps to <code>NUMERIC</code>
-  scale and Pydantic <code>decimal_places</code>.</li>
+  scale and Pydantic <code>decimal_places</code>. Needs <code>precision</code>.</li>
 <li><strong><code>max_value</code></strong>: The maximum numeric value of the field.</li>
 <li><strong><code>min_value</code></strong>: The minimum numeric value of the field.</li>
 </ul>

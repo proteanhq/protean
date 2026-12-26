@@ -5705,9 +5705,14 @@ adjustments:</p>
   target must be a class at projection time. A target still named by a
   string raises <code>IncorrectUsageError</code> (see <a href="#common-errors">Common errors</a>).</li>
 <li><strong>Private fields (prefixed with <code>_</code>) are skipped.</strong></li>
-<li><strong>Length and range limits are not copied</strong>: each field keeps its type,
-  <code>choices</code>, required flag, and default, but limits such as <code>max_length</code>
-  and <code>min_value</code> are left behind.</li>
+<li><strong>Most limits are not copied</strong>: each field keeps its type, <code>choices</code>, required
+  flag, default and <code>min_length</code>. The copy drops the field's own
+  <code>max_length</code>, <code>min_value</code>, <code>max_value</code>, <code>precision</code> and <code>scale</code>, with two
+  exceptions. A <a href="../../../reference/fields/custom-fields/"><code>Custom</code> field</a> still
+  checks each of these limits, and a field with a <code>converter</code> still checks
+  <code>min_value</code> and <code>max_value</code>. A collection still checks the limits that a
+  <a href="../../../reference/fields/defining-fields/#shared-field-types">shared type</a>
+  sets on its items.</li>
 </ul>
 <p>You can customize the generated class name and exclude specific fields:</p>
 <div class="highlight"><pre><span></span><code><span class="n">OrderItemVO</span> <span class="o">=</span> <span class="n">value_object_from_entity</span><span class="p">(</span>

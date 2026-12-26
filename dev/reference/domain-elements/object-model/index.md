@@ -86,11 +86,11 @@ order = Order.from_dict(
 
 ### Nested dicts
 
-`from_dict` builds a nested dict through the `from_dict` method of the class the field names. This covers a `ValueObject` field, a field annotated with a value object class, a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
+`from_dict` builds a nested dict through the `from_dict` method of the class the field names. This covers a `ValueObject` field, a field annotated with a value object class, a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. On an aggregate or entity, it also covers each item of a `ValueObjectList` of value objects. `ValueObjectList` is an [internal helper](https://docs.proteanhq.com/dev/api/fields/containers/#valueobjectlist). In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
 
 ### One error for the whole tree
 
-`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. Each failure keeps the key the constructor gives it:
+`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. Each failure keeps the key the constructor gives it, except a failed dict item of a `ValueObjectList` declared on an aggregate or entity:
 
 ```
 # fragment
@@ -109,6 +109,8 @@ ValidationError: {
     'customer': ['is required']
 }
 ```
+
+For a dict item of that `ValueObjectList`, the failure keeps the key that the item's own `from_dict` gives it, such as `city`. The constructor reports one `Invalid value` message under the name of the list field when an item fails a field check or an invariant, or holds an undeclared key.
 
 A nested value object runs its `post` invariants when `from_dict` builds it, so the one error also holds their failures. When the input has no failed key, nested build or field check, an outer aggregate runs its `post` invariants and those of its nested entities. The `min_length`, `max_length` and `validators` rules of the aggregate's own child entity fields run with them, and one error holds both failures. An omitted required child entity field is reported with failed field checks too. An outer entity runs no invariants. A nested entity's invariant error keeps the key that the invariant raises.
 

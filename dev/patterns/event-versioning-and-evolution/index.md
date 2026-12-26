@@ -140,7 +140,7 @@ When the renamed field keeps its type and gets a stricter check, such as a lower
 A stored `None` no longer loads when a renamed field stops accepting `None`. Write an upcaster that gives an empty field a value. What the checker reports depends on what else the rename changes:
 
 - **Type, value type and `Decimal` shape stay the same:** a breaking `field_made_non_nullable`. A string field that becomes required also gains a `min_length` of 1 when neither version declares a `min_length`. The checker reports that as a breaking `field_check_tightened`.
-- **A `Decimal` field's `precision` is raised or removed:** only the safe `field_renamed` and `field_precision_widened`. The checker does not report the lost `None`.
+- **A `Decimal` field's `precision` is raised and its `scale` stays the same:** only the safe `field_renamed` and `field_precision_widened`. The checker does not report the lost `None`.
 - **The type or value type changes, or the `Decimal` shape changes in a breaking way:** the `field_type_changed` described above, and no entry for the lost `None`.
 
 A rename on an event that moves a Protobuf field number needs a version bump too. See the [`field_number_changed` rule](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules).

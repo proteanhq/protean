@@ -6788,7 +6788,9 @@ type.</p>
 parsed value with each choice and holds the choice that is equal:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Ticket</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1.50"</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"2.00"</span><span class="p">)])</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
+        <span class="n">precision</span><span class="o">=</span><span class="mi">19</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">choices</span><span class="o">=</span><span class="p">[</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1.50"</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"2.00"</span><span class="p">)]</span>
+    <span class="p">)</span>
 </code></pre></div>
 <p><code>Ticket(price="2.0")</code> holds <code>Decimal("2.00")</code>. Text that does not parse, and
 text of a value outside the choices, raises <code>ValidationError</code>. A number for a
@@ -7298,7 +7300,8 @@ Schema writes them as <code>exclusiveMinimum</code> and <code>exclusiveMaximum</
 <code>Decimal</code> field, whose JSON value is a string.</p>
 <h3 id="precision-and-scale"><code>precision</code> and <code>scale</code></h3>
 <p>The total number of digits of a <code>Decimal</code> value, and the number of digits after
-the decimal point. They behave as they do on <a href="../simple-fields/#decimal"><code>Decimal</code></a>.</p>
+the decimal point. Declare both or neither. They behave as they do on
+<a href="../simple-fields/#decimal"><code>Decimal</code></a>.</p>
 <h3 id="pattern"><code>pattern</code></h3>
 <p>A regular expression, given as a string, that the whole value must match.
 Protean checks the value with <code>re.fullmatch</code>, so <code>pattern=r"[A-Z]{3}-\d{3}"</code>

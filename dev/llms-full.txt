@@ -17298,7 +17298,7 @@ The generated `OrderItemVO` has the same fields as `OrderItem`, with these adjus
 - **`Reference` fields are excluded**: Foreign key references are infrastructure concerns, not domain values.
 - **`HasOne`/`HasMany` associations are recursively converted**: Child entities become nested value objects or lists of value objects. The target must be a class at projection time. A target still named by a string raises `IncorrectUsageError` (see [Common errors](#common-errors)).
 - **Private fields (prefixed with `_`) are skipped.**
-- **Length and range limits are not copied**: each field keeps its type, `choices`, required flag, and default, but limits such as `max_length` and `min_value` are left behind.
+- **Most limits are not copied**: each field keeps its type, `choices`, required flag, default and `min_length`. The copy drops the field's own `max_length`, `min_value`, `max_value`, `precision` and `scale`, with two exceptions. A [`Custom` field](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) still checks each of these limits, and a field with a `converter` still checks `min_value` and `max_value`. A collection still checks the limits that a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) sets on its items.
 
 You can customize the generated class name and exclude specific fields:
 
@@ -44013,6 +44013,8 @@ The provider implements these members:
 
 `flush`, `close`, `create_schema` and `drop_schema` have defaults that do nothing. Override `flush` when the database runs a session's writes before the commit. Override `close` when the provider holds connections. Override `create_schema` and `drop_schema` when the database keeps tables or indices.
 
+`flush_early` calls `flush` by default. The Unit of Work calls `flush` during its commit, before it appends events. `DAO.flush()` calls `flush_early`, and a save that writes an aggregate with child entities calls `DAO.flush()`. Override `flush_early` when the adapter's `flush` holds a lock of its own until the session commits. The override flushes and takes no lock that lasts past its return. Without the override, two Units of Work that flush two databases early, in opposite orders, can deadlock. An adapter that wraps another adapter forwards both members.
+
 The provider class also sets `database_type`, a short name for the database, such as `"postgresql"`. A repository or a database model that a user registers with `database_type="..."` serves only the providers with that `database_type`. `Domain.init()` raises `ConfigurationError` when a repository or a database model names a `database_type` that no registered adapter has. An entry point in the `protean.databases` group that registered no class also counts, under its entry-point name.
 
 The provider class also sets `database_model_class` to the base class of its database models, such as `MemoryModel`. The class is a `DatabaseModel` subclass. Protean asks it which attributes a user's database model renames, with no connection open. The database registry raises `ConfigurationError` for a provider class that leaves `database_model_class` unset.
@@ -44151,6 +44153,9 @@ class DelegatingDatabase(RegisterLookupMixin, RawQueryDatabasePort):
 
     def flush(self, session: SessionProtocol) -> None:
         self._delegate.flush(session)
+
+    def flush_early(self, session: SessionProtocol) -> None:
+        self._delegate.flush_early(session)
 
     # Connection and health
     def get_connection(self) -> object:
@@ -46467,7 +46472,7 @@ class OrderItem(Entity, part_of=Order):
 
 ```
 class Money(ValueObject):
-    amount = Decimal(required=True, min_value=0)
+    amount = Decimal(required=True, precision=19, scale=4, min_value=0)
     currency: String(max_length=3, required=True)
 
     def add(self, other):
@@ -59183,7 +59188,7 @@ When the renamed field keeps its type and gets a stricter check, such as a lower
 A stored `None` no longer loads when a renamed field stops accepting `None`. Write an upcaster that gives an empty field a value. What the checker reports depends on what else the rename changes:
 
 - **Type, value type and `Decimal` shape stay the same:** a breaking `field_made_non_nullable`. A string field that becomes required also gains a `min_length` of 1 when neither version declares a `min_length`. The checker reports that as a breaking `field_check_tightened`.
-- **A `Decimal` field's `precision` is raised or removed:** only the safe `field_renamed` and `field_precision_widened`. The checker does not report the lost `None`.
+- **A `Decimal` field's `precision` is raised and its `scale` stays the same:** only the safe `field_renamed` and `field_precision_widened`. The checker does not report the lost `None`.
 - **The type or value type changes, or the `Decimal` shape changes in a breaking way:** the `field_type_changed` described above, and no entry for the lost `None`.
 
 A rename on an event that moves a Protobuf field number needs a version bump too. See the [`field_number_changed` rule](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules).
@@ -78247,6 +78252,14 @@ SQL Server refuses a `max` type as a key column of an index. A string field or `
 
 With `deprecate_large_types: false` in the database config, SQLAlchemy emits `Text` as `TEXT` and `LargeBinary` as `IMAGE` at any length. Protean refuses those as key columns too, along with `NTEXT` and `XML`. SQL Server also refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns. An `IMAGE` column stores and loads a `bytes` field, and an `exact` or `in` filter on the column fails with SQL Server's error 402.
 
+## Decimal columns
+
+A `Decimal` field maps to `NUMERIC(precision, scale)`. SQL Server reads a `NUMERIC` column with no precision as `NUMERIC(18, 0)` and rounds each value to a whole number. So Protean raises `IncorrectUsageError` when it builds the model of an element with a [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) field that sets neither `precision` nor `scale`. The check covers a link to a `Decimal` identifier and each value object field that has a column of its own. A value object inside another value object is stored whole in one column, and the check skips it.
+
+Protean also refuses a union of several types that holds `Decimal` and would get an `INTEGER` column, such as `Custom(int | Decimal)`.
+
+A list, set or dict of `Decimal` values is stored as `NVARCHAR(max)` and needs neither. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that declares the column's type keeps that type.
+
 ## Date and time columns
 
 | Field                          | Column      |
@@ -78490,6 +78503,14 @@ An association column holds the identity of the entity it references, so it has 
 A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares its own columns. InnoDB applies the cap to those declared columns. So when an aggregate has a custom model, the check reads each width from the column the model declares and not from the field. A model that narrows `String(max_length=900)` to `Column(String(100))` indexes fine, and one that widens a short field past the cap raises. `protean schema render` cannot see those columns, so it skips the check for an aggregate with a custom model and leaves it to `protean db setup`.
 
 `protean schema render --indexes` runs the same check for the `mysql` and `mariadb` dialects, so a rendered `.sql` file never carries DDL the server would reject on apply.
+
+## Decimal columns
+
+A `Decimal` field maps to `NUMERIC(precision, scale)`. MySQL and MariaDB read a `NUMERIC` column with no precision as `NUMERIC(10, 0)` and round each value to a whole number. So Protean raises `IncorrectUsageError` when it builds the model of an element with a [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) field that sets neither `precision` nor `scale`. The check covers a link to a `Decimal` identifier and each value object field that has a column of its own. A value object inside another value object is stored whole in one column, and the check skips it.
+
+Protean also refuses a union of several types that holds `Decimal` and would get an `INTEGER` column, such as `Custom(int | Decimal)`.
+
+A list, set or dict of `Decimal` values is stored as `JSON` and needs neither. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that declares the column's type keeps that type.
 
 ## Storage engine and row format
 
@@ -80277,6 +80298,7 @@ The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a s
 - The call unpacks arguments, passes too many positional arguments, repeats an argument, or declares both `default=` and a non-`None` `default_factory=`.
 - The call uses `referenced_as`.
 - The call uses an option that `field()` does not declare. The rules in [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and `identity_function` on `Auto`.
+- A `Decimal` call sets only one of `precision` and `scale`. Protean 0.19 [needs both or neither](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-decimal-field-declares-precision-and-scale-together). Add the missing one, then run the command again.
 - The `required` value is not one of the constants `True`, `False` and `None`.
 - A `List` call declares `Status` as its item type. The call needs a shared field type.
 - Another item type has options or has no supported annotation. A value object, an association, a custom field, or `List(content_type=list)` needs a shared field type.
@@ -84101,8 +84123,8 @@ Protean classifies changes to persisted domain elements using these rules:
 | Change the table name of a saved element                                                                                                                                                                       | **Breaking** (`stored_name_changed`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Rename a field *and* change its type                                                                                                                                                                           | **Breaking** (`field_type_changed`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Change field type                                                                                                                                                                                              | **Breaking**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Raise or remove a `Decimal` field's `precision`, same `scale`                                                                                                                                                  | Safe (`field_precision_widened`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Lower or add a `Decimal` field's `precision`, or change its `scale`                                                                                                                                            | **Breaking** (`field_type_changed`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19                                                               | Safe (`field_precision_widened`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Lower or add a `Decimal` field's `precision`, or change, add or remove its `scale`                                                                                                                             | **Breaking** (`field_type_changed`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Add a value type to a `List`, `Set` or `Dict` field                                                                                                                                                            | **Breaking** (`field_type_changed`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Change the value type of a `List`, `Set` or `Dict` field or a value-object collection                                                                                                                          | **Breaking** (`field_type_changed`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Remove a `List`, `Set` or `Dict` field's value type                                                                                                                                                            | **Breaking** (`field_type_changed`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -84181,7 +84203,7 @@ The check compares whether a field accepts `None`, and whether the items of a co
 | `scores: list[int]` | \`scores: list\[int | None\]\`            |
 | \`scores: list\[int | None\]\`            | `scores: list[int]` |
 
-When the same field also changes its type, its value type or its `Decimal` shape, the check reports no `None` change for it. So a `Decimal` field that gains precision and stops accepting `None` gets only the safe `field_precision_widened`, although a stored `None` no longer loads. The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for `field_made_non_nullable`.
+When the same field also changes its type, its value type or its `Decimal` shape, the check reports no `None` change for it. So a `Decimal` field whose `precision` is raised and that stops accepting `None` gets only the safe `field_precision_widened`, although a stored `None` no longer loads. The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for `field_made_non_nullable`.
 
 ### Field checks, validators and invariants
 
@@ -84261,10 +84283,12 @@ A `Decimal` field that stays `Decimal` is compared on its `precision` and `scale
 | From                             | To                               | Classification                      |
 | -------------------------------- | -------------------------------- | ----------------------------------- |
 | `Decimal(precision=10, scale=2)` | `Decimal(precision=19, scale=2)` | Safe (`field_precision_widened`)    |
-| `Decimal(precision=10, scale=2)` | `Decimal(scale=2)`               | Safe (`field_precision_widened`)    |
 | `Decimal(precision=19, scale=2)` | `Decimal(precision=10, scale=2)` | **Breaking** (`field_type_changed`) |
-| `Decimal(scale=2)`               | `Decimal(precision=19, scale=2)` | **Breaking** (`field_type_changed`) |
 | `Decimal(precision=19, scale=2)` | `Decimal(precision=19, scale=4)` | **Breaking** (`field_type_changed`) |
+| `Decimal()`                      | `Decimal(precision=19, scale=2)` | **Breaking** (`field_type_changed`) |
+| `Decimal(precision=19, scale=2)` | `Decimal()`                      | **Breaking** (`field_type_changed`) |
+
+An IR built before Protean 0.19 can hold a `Decimal` field with only `precision` or only `scale`. When the newer IR adds the missing one, the check reports a breaking `field_type_changed`. When the newer IR has neither, the result depends on the older one. An older IR with only `precision` gets a safe `field_precision_widened`, and one with only `scale` gets a breaking `field_type_changed`.
 
 Widening is safe because every old value still fits, both in a JSON payload and in a wider `NUMERIC(p, s)` column. The same rules apply to a field renamed with `renamed_from`. A widening rename reports `field_precision_widened` beside the entry for the rename. Any other shape change reports `field_type_changed`. On a [saved element](#stored-names), the report also holds the entry for the rename, which is `field_renamed` or `stored_name_changed`. On any other element, `field_type_changed` replaces `field_renamed`.
 
@@ -86062,11 +86086,11 @@ order = Order.from_dict(
 
 ### Nested dicts
 
-`from_dict` builds a nested dict through the `from_dict` method of the class the field names. This covers a `ValueObject` field, a field annotated with a value object class, a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
+`from_dict` builds a nested dict through the `from_dict` method of the class the field names. This covers a `ValueObject` field, a field annotated with a value object class, a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. On an aggregate or entity, it also covers each item of a `ValueObjectList` of value objects. `ValueObjectList` is an [internal helper](https://docs.proteanhq.com/dev/api/fields/containers/#valueobjectlist). In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
 
 ### One error for the whole tree
 
-`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. Each failure keeps the key the constructor gives it:
+`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. Each failure keeps the key the constructor gives it, except a failed dict item of a `ValueObjectList` declared on an aggregate or entity:
 
 ```
 # fragment
@@ -86085,6 +86109,8 @@ ValidationError: {
     'customer': ['is required']
 }
 ```
+
+For a dict item of that `ValueObjectList`, the failure keeps the key that the item's own `from_dict` gives it, such as `city`. The constructor reports one `Invalid value` message under the name of the list field when an item fails a field check or an invariant, or holds an undeclared key.
 
 A nested value object runs its `post` invariants when `from_dict` builds it, so the one error also holds their failures. When the input has no failed key, nested build or field check, an outer aggregate runs its `post` invariants and those of its nested entities. The `min_length`, `max_length` and `validators` rules of the aggregate's own child entity fields run with them, and one error holds both failures. An omitted required child entity field is reported with failed field checks too. An outer entity runs no invariants. A nested entity's invariant error keeps the key that the invariant raises.
 
@@ -86534,7 +86560,9 @@ Unless the model sets `strict=True` in its `model_config`, a field with `choices
 ```
 # fragment
 class Ticket(Aggregate):
-    price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
+    price: Decimal = field(
+        precision=19, scale=4, choices=[Decimal("1.50"), Decimal("2.00")]
+    )
 ```
 
 `Ticket(price="2.0")` holds `Decimal("2.00")`. Text that does not parse, and text of a value outside the choices, raises `ValidationError`. A number for a `time`, `date`, `datetime` or `timedelta` field with `choices` also raises `ValidationError`.
@@ -86846,7 +86874,7 @@ The IR records the bounds as `greater_than` and `less_than`. The generated JSON 
 
 ### `precision` and `scale`
 
-The total number of digits of a `Decimal` value, and the number of digits after the decimal point. They behave as they do on [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal).
+The total number of digits of a `Decimal` value, and the number of digits after the decimal point. Declare both or neither. They behave as they do on [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal).
 
 ### `pattern`
 
@@ -87735,6 +87763,7 @@ Some return types have a further rule or limit:
 - **`time`:** Protean refuses a value with a UTC offset.
 - **Free-form JSON:** Protean refuses a value that JSON cannot hold, such as a NaN.
 - **`bytes`:** a SQL database stores it in a [binary column](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#column-type-of-a-bytes-field), which MySQL, MariaDB and SQL Server refuse as a key.
+- **`Decimal`:** MySQL, MariaDB and SQL Server refuse a field that has a column of its own, unless a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares the column's type.
 
 A serializer can return an empty value, such as `""`, `[]` or `{}`. Protean stores the empty value, on a required field too. To refuse an empty value, raise `ValueError` in the converter.
 
@@ -88488,7 +88517,7 @@ Each bound must be a finite number. The field raises `ValidationError` when you 
 
 ## Decimal
 
-An exact decimal number, represented in Python by a `decimal.Decimal` instance. Prefer this over `Float` for money and other values where binary floating-point rounding is unacceptable. With `precision`/`scale` it is fixed-precision; without them it is arbitrary-precision where the backend supports it.
+An exact decimal number, represented in Python by a `decimal.Decimal` instance. Prefer this over `Float` for money and other values where binary floating-point rounding is unacceptable.
 
 ```
 from protean.fields import Decimal
@@ -88498,12 +88527,25 @@ class Product(Aggregate):
     price = Decimal(precision=19, scale=4, min_value=0)
 ```
 
-On SQL providers the field maps to `NUMERIC(precision, scale)`. Values are string-encoded in JSON and event payloads, so they never round-trip through a binary float and never lose precision.
+Declare `precision` and `scale` together, or neither. A field that sets only one raises `IncorrectUsageError`, on every element and every database. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. The rule also covers an item of a list or a set and a value of a dict. Protean checks the combined declaration, so a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) can set `precision` and the field can add `scale`.
+
+A union of several types, such as `Custom(Decimal | int)`, takes neither number, and neither does a collection. To limit each item of a collection, use a shared type that declares both as the item type.
+
+On SQL providers the field maps to `NUMERIC(precision, scale)`. SQLite can change a value when it is read back, with or without the two numbers. With `precision=19` and `scale=4`, a saved `12345678901234.1234` loads as `12345678901234.1230`.
+
+When a field sets neither, the result depends on the database:
+
+- **PostgreSQL and SQLite**: The column is `NUMERIC`. PostgreSQL keeps every digit.
+- **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` for a field that has a column of its own. The error comes when Protean builds the table's model, because the database would round each value to a whole number. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that declares the column's type avoids the error.
+
+The field of a command or an event, and the items of a list, set or dict, need neither on any database. Nor does a field of a value object inside another value object, which is stored whole in one column.
+
+Values are string-encoded in JSON and event payloads, so they never round-trip through a binary float and never lose precision.
 
 **Optional Arguments**
 
-- **`precision`**: Total number of digits. Maps to `NUMERIC` precision and Pydantic `max_digits`.
-- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale and Pydantic `decimal_places`.
+- **`precision`**: Total number of digits. Maps to `NUMERIC` precision and Pydantic `max_digits`. Needs `scale`.
+- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale and Pydantic `decimal_places`. Needs `precision`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
@@ -93756,6 +93798,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [A declared identifier gets a column of its own type](#a-declared-identifier-gets-a-column-of-its-own-type)
    - [`Auto(increment=True)` is removed](#autoincrementtrue-is-removed)
    - [A key `str` field needs a `max_length`](#a-key-str-field-needs-a-max_length)
+   - [A `Decimal` field declares `precision` and `scale` together](#a-decimal-field-declares-precision-and-scale-together)
    - [A free-form list is a `JSON` column on PostgreSQL](#a-free-form-list-is-a-json-column-on-postgresql)
    - [Enum and UUID fields store their values in typed columns](#enum-and-uuid-fields-store-their-values-in-typed-columns)
    - [Time, timedelta and set fields get columns of their own type](#time-timedelta-and-set-fields-get-columns-of-their-own-type)
@@ -94924,9 +94967,9 @@ An `INTEGER` column holds values up to 2147483647. When the stored values of
 an `Integer` identifier exceed it, the conversion fails. Declare that column
 as `BIGINT` in a custom database model, and convert the column to `BIGINT`.
 
-A `Decimal` identifier with no `precision` gets a `NUMERIC` column. MySQL,
-MariaDB and SQL Server give that column a scale of 0, and round each key to a
-whole number. Set `precision` and `scale` on a `Decimal` identifier.
+MySQL, MariaDB and SQL Server refuse a `Decimal` identifier with no `precision`
+and `scale`, unless a custom database model declares the column's type. See
+[A `Decimal` field declares `precision` and `scale` together](#a-decimal-field-declares-precision-and-scale-together).
 
 ### Convert the columns
 
@@ -95307,6 +95350,161 @@ operation and add them back after it. Find the constraint names in
 ALTER TABLE customer DROP CONSTRAINT \<primary_key_name>; ALTER TABLE customer DROP CONSTRAINT \<unique_name>; DROP INDEX \<index_name> ON customer; ALTER TABLE customer ALTER COLUMN id VARCHAR(36) NOT NULL; ALTER TABLE customer ADD PRIMARY KEY (id); ALTER TABLE customer ADD UNIQUE (id); CREATE INDEX \<index_name> ON customer (id);
 
 ```
+
+---
+
+## A `Decimal` field declares `precision` and `scale` together
+
+PostgreSQL, MySQL, MariaDB and SQL Server read a column with a precision and no
+scale as `NUMERIC(p, 0)`, so a field with only `precision=19` saved `10.55` as `11`
+with no error. MySQL, MariaDB and SQL Server also give a `NUMERIC` column with no
+precision a scale of 0. Protean 0.19 raises `IncorrectUsageError` for these
+declarations:
+
+| Declaration | Where it raises |
+| --- | --- |
+| A `Decimal` with only `precision` or only `scale` | When Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. The rule covers every element and every database. |
+| `precision` or `scale` on a union of several types that holds `Decimal`, such as `Custom(Decimal | int, precision=19, scale=4)` | The same as the row above |
+| `precision` or `scale` on a collection of `Decimal`, such as `List(content_type=Decimal, precision=19)` | The same as the row above |
+| A `Decimal` with neither, in a column of its own | When Protean builds the table's model on MySQL, MariaDB or SQL Server, unless a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares the column's type |
+| A union of several types whose column would be `INTEGER` and that holds `Decimal`, such as `Custom(int | Decimal)` | The same as the row above |
+
+Declare both numbers:
+
+```
+
+# fragment
+
+# Before
+
+from protean.fields import Decimal
+
+class Product(Aggregate): price = Decimal(precision=19, required=True)
+
+# After
+
+from decimal import Decimal
+
+from protean.fields import field
+
+class Product(Aggregate): price: Decimal = field(precision=19, scale=4)
+
+```
+
+`protean upgrade` leaves a `Decimal` call with only one of the two unchanged and
+reports it. Add the missing number, then run the command again.
+
+Remove both numbers from a union of several types. When the union has a column of
+its own, MySQL, MariaDB and SQL Server then refuse it if `Decimal` is its first
+type or if the column would be `INTEGER`. For such a union, declare the column's
+type in a custom database model.
+
+Remove both numbers from a collection. To limit each item, use a
+[shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) that declares both
+as the item type:
+
+```
+
+# fragment
+
+type Price = Annotated[Decimal, field(precision=19, scale=4)]
+
+class Product(Aggregate): prices: list[Price]
+
+```
+
+### Who is affected
+
+- **A declaration with one of the two**: Every element is affected, and so is a
+  list item, a set item or a dict value. A field passes when it adds the number
+  its [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) leaves out.
+- **A stored `Decimal` with neither, on MySQL, MariaDB or SQL Server**: The field
+  belongs to an aggregate, an entity or a projection that has a table, or to a
+  value object that one of them embeds. Each field of an embedded value object has
+  a column of its own. A value object inside another value object is stored whole
+  in one column, so its fields raise no error. An event-sourced aggregate and its
+  entities have no table, so their fields raise no error. PostgreSQL stores a
+  value with neither number exactly, and the declaration still works there.
+- **A value object class from `value_object_from_entity()`**: A `Decimal`
+  field of the class declares neither number, even when the entity's field declares
+  both. When a stored element on MySQL, MariaDB or SQL Server embeds the class,
+  write the value object by hand and declare both.
+
+The field of a command or an event, and a collection item, need neither.
+
+### Choose the two numbers
+
+`NUMERIC(19, 0)` holds 19 digits before the point, and `NUMERIC(19, 4)` holds 15.
+Choose a `precision` that leaves room for the longest whole part you store.
+
+Protean also checks both numbers when it loads a stored event. An event whose
+value has more digits than the declaration allows fails to load with
+`DeserializationError`. On an event, choose numbers that cover the events already
+stored.
+
+### Convert the column
+
+Protean does not change an existing table. These statements change the `price`
+column of a `product` table to 15 digits before the point and 4 after it. Check
+the stored values against both limits first:
+
+- **Digits before the point**: The column of an old `Decimal(precision=19)` holds
+  19 of them, and a bare `NUMERIC` column on SQL Server holds 18. The statement
+  fails when a stored value has more than 15. Raise the precision to fit, as in
+  `NUMERIC(23, 4)`.
+- **Digits after the point**: On PostgreSQL, the column of an old `Decimal(scale=4)`
+  keeps every digit. The statement rounds `1.123456789` to `1.1235` and raises no
+  error. Raise the scale to keep the digits.
+
+=== "PostgreSQL"
+
+```
+
+```sql
+ALTER TABLE product ALTER COLUMN price TYPE NUMERIC(19, 4);
+```
+
+```
+
+=== "MySQL and MariaDB"
+
+```
+
+```sql
+ALTER TABLE product MODIFY price DECIMAL(19, 4) NOT NULL;
+```
+
+```
+
+=== "SQL Server"
+
+```
+
+```sql
+ALTER TABLE product ALTER COLUMN price NUMERIC(19, 4) NOT NULL;
+```
+
+```
+
+On MySQL, MariaDB and SQL Server, the statement also sets the column's
+nullability. Write `NULL` in place of `NOT NULL` for an optional field. On MySQL and
+MariaDB, `MODIFY` also drops the column's `DEFAULT`, so repeat the `DEFAULT` in the
+statement. SQL Server refuses to alter a column that a primary key, a `UNIQUE`
+constraint or an index uses, so drop them first and create them again afterwards.
+
+Digits that the database already rounded cannot be recovered from the column.
+Restore them from another record of the value, such as a stored event.
+
+### Regenerate the IR
+
+On a `Decimal` field, the new number changes the IR, and `protean ir diff` reports
+a breaking `field_type_changed`. The IR entry of a list, set or dict field holds
+no `precision` or `scale` for its items. When the items use a shared type, the new
+number changes that type's entry in `shared_types`, and `protean ir diff` reports
+no breaking change for the collection field.
+
+Regenerate `.protean/ir.json` with the command in the
+[upgrade checklist](#upgrade-checklist).
 
 ---
 
@@ -108338,8 +108536,8 @@ Declaring `required=True` together with a default emits a warning: the field kee
 | `min_value`       | The lowest value allowed. **TYPE:** \`float                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `greater_than`    | A value the field's value must be greater than. The bound itself fails. **TYPE:** \`float                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `less_than`       | A value the field's value must be less than. The bound itself fails. **TYPE:** \`float                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `precision`       | The total number of digits of a Decimal. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `scale`           | The number of digits after the decimal point of a Decimal. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `precision`       | The total number of digits of a Decimal. It needs a scale. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `scale`           | The number of digits after the decimal point of a Decimal. It needs a precision. **TYPE:** \`int                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `content_type`    | The item type of a List, or the value type of a Dict. **TYPE:** `Any` **DEFAULT:** `None`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `sanitize`        | For a string or text field, as on String. **TYPE:** \`bool                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `auto_now_add`    | For a date or datetime field: set the value to the current time on the first save. **TYPE:** `bool` **DEFAULT:** `False`                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -111297,6 +111495,44 @@ def flush(self, session: SessionProtocol) -> None:
     # Mypy treats a Protocol member with a docstring-only body as abstract.
     # Without this return, every provider would have to implement `flush`.
     return None  # noqa: RET501
+```
+
+## flush_early
+
+```
+flush_early(session: SessionProtocol) -> None
+```
+
+Run `session`'s pending writes for `DAO.flush()`, without committing.
+
+A save that writes an aggregate with child entities calls `DAO.flush()`. Calls `flush` by default.
+
+Override it when the adapter's `flush` holds a lock of the adapter's own until the session commits. The override flushes and takes no hold that lasts past its return. Without the override, two Units of Work that flush two databases early, in opposite orders, can deadlock. An adapter that wraps another adapter forwards both members.
+
+| RAISES                 | DESCRIPTION                                                          |
+| ---------------------- | -------------------------------------------------------------------- |
+| `ExpectedVersionError` | A version-checked write in the session found a newer stored version. |
+
+Source code in `src/protean/port/database.py`
+
+```
+def flush_early(self, session: SessionProtocol) -> None:
+    """Run `session`'s pending writes for `DAO.flush()`, without committing.
+
+    A save that writes an aggregate with child entities calls `DAO.flush()`.
+    Calls `flush` by default.
+
+    Override it when the adapter's `flush` holds a lock of the adapter's own
+    until the session commits. The override flushes and takes no hold that
+    lasts past its return. Without the override, two Units of Work that
+    flush two databases early, in opposite orders, can deadlock. An adapter
+    that wraps another adapter forwards both members.
+
+    Raises:
+        ExpectedVersionError: A version-checked write in the session found
+            a newer stored version.
+    """
+    self.flush(session)
 ```
 
 ## get_connection

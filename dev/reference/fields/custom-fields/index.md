@@ -104,6 +104,7 @@ Some return types have a further rule or limit:
 - **`time`:** Protean refuses a value with a UTC offset.
 - **Free-form JSON:** Protean refuses a value that JSON cannot hold, such as a NaN.
 - **`bytes`:** a SQL database stores it in a [binary column](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#column-type-of-a-bytes-field), which MySQL, MariaDB and SQL Server refuse as a key.
+- **`Decimal`:** MySQL, MariaDB and SQL Server refuse a field that has a column of its own, unless a [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) declares the column's type.
 
 A serializer can return an empty value, such as `""`, `[]` or `{}`. Protean stores the empty value, on a required field too. To refuse an empty value, raise `ValueError` in the converter.
 

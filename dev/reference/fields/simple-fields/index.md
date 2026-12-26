@@ -99,7 +99,7 @@ Each bound must be a finite number. The field raises `ValidationError` when you 
 
 ## Decimal
 
-An exact decimal number, represented in Python by a `decimal.Decimal` instance. Prefer this over `Float` for money and other values where binary floating-point rounding is unacceptable. With `precision`/`scale` it is fixed-precision; without them it is arbitrary-precision where the backend supports it.
+An exact decimal number, represented in Python by a `decimal.Decimal` instance. Prefer this over `Float` for money and other values where binary floating-point rounding is unacceptable.
 
 ```
 from protean.fields import Decimal
@@ -109,12 +109,25 @@ class Product(Aggregate):
     price = Decimal(precision=19, scale=4, min_value=0)
 ```
 
-On SQL providers the field maps to `NUMERIC(precision, scale)`. Values are string-encoded in JSON and event payloads, so they never round-trip through a binary float and never lose precision.
+Declare `precision` and `scale` together, or neither. A field that sets only one raises `IncorrectUsageError`, on every element and every database. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. The rule also covers an item of a list or a set and a value of a dict. Protean checks the combined declaration, so a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) can set `precision` and the field can add `scale`.
+
+A union of several types, such as `Custom(Decimal | int)`, takes neither number, and neither does a collection. To limit each item of a collection, use a shared type that declares both as the item type.
+
+On SQL providers the field maps to `NUMERIC(precision, scale)`. SQLite can change a value when it is read back, with or without the two numbers. With `precision=19` and `scale=4`, a saved `12345678901234.1234` loads as `12345678901234.1230`.
+
+When a field sets neither, the result depends on the database:
+
+- **PostgreSQL and SQLite**: The column is `NUMERIC`. PostgreSQL keeps every digit.
+- **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` for a field that has a column of its own. The error comes when Protean builds the table's model, because the database would round each value to a whole number. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that declares the column's type avoids the error.
+
+The field of a command or an event, and the items of a list, set or dict, need neither on any database. Nor does a field of a value object inside another value object, which is stored whole in one column.
+
+Values are string-encoded in JSON and event payloads, so they never round-trip through a binary float and never lose precision.
 
 **Optional Arguments**
 
-- **`precision`**: Total number of digits. Maps to `NUMERIC` precision and Pydantic `max_digits`.
-- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale and Pydantic `decimal_places`.
+- **`precision`**: Total number of digits. Maps to `NUMERIC` precision and Pydantic `max_digits`. Needs `scale`.
+- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale and Pydantic `decimal_places`. Needs `precision`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 

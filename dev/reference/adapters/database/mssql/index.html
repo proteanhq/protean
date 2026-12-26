@@ -3052,6 +3052,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#decimal-columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decimal columns
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#date-and-time-columns" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6162,6 +6173,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#decimal-columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decimal columns
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#date-and-time-columns" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6455,6 +6477,19 @@ those as key columns too, along with <code>NTEXT</code> and <code>XML</code>. SQ
 refuses <code>TEXT</code>, <code>NTEXT</code> and <code>IMAGE</code> as <code>include=</code> columns. An <code>IMAGE</code> column
 stores and loads a <code>bytes</code> field, and an <code>exact</code> or <code>in</code> filter on the column
 fails with SQL Server's error 402.</p>
+<h2 id="decimal-columns">Decimal columns</h2>
+<p>A <code>Decimal</code> field maps to <code>NUMERIC(precision, scale)</code>. SQL Server reads a
+<code>NUMERIC</code> column with no precision as <code>NUMERIC(18, 0)</code> and rounds each value to a
+whole number. So Protean raises <code>IncorrectUsageError</code> when it builds the model of
+an element with a <a href="../../../fields/simple-fields/#decimal"><code>Decimal</code></a> field that
+sets neither <code>precision</code> nor <code>scale</code>. The check covers a link to a <code>Decimal</code>
+identifier and each value object field that has a column of its own. A value object
+inside another value object is stored whole in one column, and the check skips it.</p>
+<p>Protean also refuses a union of several types that holds <code>Decimal</code> and would get an
+<code>INTEGER</code> column, such as <code>Custom(int | Decimal)</code>.</p>
+<p>A list, set or dict of <code>Decimal</code> values is stored as <code>NVARCHAR(max)</code> and needs
+neither. A <a href="../../../../guides/change-state/database-models/">custom database model</a>
+that declares the column's type keeps that type.</p>
 <h2 id="date-and-time-columns">Date and time columns</h2>
 <table>
 <thead>

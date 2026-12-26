@@ -4881,6 +4881,14 @@ sessions and check capabilities before they call the adapter.</p>
 nothing. Override <code>flush</code> when the database runs a session's writes before
 the commit. Override <code>close</code> when the provider holds connections. Override
 <code>create_schema</code> and <code>drop_schema</code> when the database keeps tables or indices.</p>
+<p><code>flush_early</code> calls <code>flush</code> by default. The Unit of Work calls <code>flush</code> during
+its commit, before it appends events. <code>DAO.flush()</code> calls <code>flush_early</code>, and a
+save that writes an aggregate with child entities calls <code>DAO.flush()</code>. Override
+<code>flush_early</code> when the adapter's <code>flush</code> holds a lock of its own until the
+session commits. The override flushes and takes no lock that lasts past its
+return. Without the override, two Units of Work that flush two databases early,
+in opposite orders, can deadlock. An adapter that wraps another adapter
+forwards both members.</p>
 <p>The provider class also sets <code>database_type</code>, a short name for the database,
 such as <code>"postgresql"</code>. A repository or a database model that a user
 registers with <code>database_type="..."</code> serves only the providers with that
@@ -5137,6 +5145,9 @@ example forwards every call to the memory database:</p>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">flush</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session</span><span class="p">:</span> <span class="n">SessionProtocol</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_delegate</span><span class="o">.</span><span class="n">flush</span><span class="p">(</span><span class="n">session</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">flush_early</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session</span><span class="p">:</span> <span class="n">SessionProtocol</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_delegate</span><span class="o">.</span><span class="n">flush_early</span><span class="p">(</span><span class="n">session</span><span class="p">)</span>
 
     <span class="c1"># Connection and health</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_connection</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">object</span><span class="p">:</span>

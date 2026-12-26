@@ -6304,6 +6304,10 @@ takes a value.</p>
 <li><strong><code>bytes</code>:</strong> a SQL database stores it in a
   <a href="../simple-fields/#column-type-of-a-bytes-field">binary column</a>, which MySQL,
   MariaDB and SQL Server refuse as a key.</li>
+<li><strong><code>Decimal</code>:</strong> MySQL, MariaDB and SQL Server refuse a field that has a column of
+  its own, unless a
+  <a href="../../../guides/change-state/database-models/">custom database model</a> declares
+  the column's type.</li>
 </ul>
 <p>A serializer can return an empty value, such as <code>""</code>, <code>[]</code> or <code>{}</code>. Protean
 stores the empty value, on a required field too. To refuse an empty value, raise

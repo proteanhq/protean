@@ -567,7 +567,7 @@ The generated `OrderItemVO` has the same fields as `OrderItem`, with these adjus
 - **`Reference` fields are excluded**: Foreign key references are infrastructure concerns, not domain values.
 - **`HasOne`/`HasMany` associations are recursively converted**: Child entities become nested value objects or lists of value objects. The target must be a class at projection time. A target still named by a string raises `IncorrectUsageError` (see [Common errors](#common-errors)).
 - **Private fields (prefixed with `_`) are skipped.**
-- **Length and range limits are not copied**: each field keeps its type, `choices`, required flag, and default, but limits such as `max_length` and `min_value` are left behind.
+- **Most limits are not copied**: each field keeps its type, `choices`, required flag, default and `min_length`. The copy drops the field's own `max_length`, `min_value`, `max_value`, `precision` and `scale`, with two exceptions. A [`Custom` field](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) still checks each of these limits, and a field with a `converter` still checks `min_value` and `max_value`. A collection still checks the limits that a [shared type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) sets on its items.
 
 You can customize the generated class name and exclude specific fields:
 

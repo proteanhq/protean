@@ -6525,6 +6525,9 @@ unchanged and explains the manual fix in these cases:</p>
   <a href="#identifiers-and-time-roles">Identifiers and time roles</a> cover <code>auto_now</code> and
   <code>auto_now_add</code>, and cover <code>increment</code>, <code>identity_strategy</code>, <code>identity_type</code> and
   <code>identity_function</code> on <code>Auto</code>.</li>
+<li>A <code>Decimal</code> call sets only one of <code>precision</code> and <code>scale</code>. Protean 0.19
+  <a href="../../migration/v0-19/#a-decimal-field-declares-precision-and-scale-together">needs both or neither</a>.
+  Add the missing one, then run the command again.</li>
 <li>The <code>required</code> value is not one of the constants <code>True</code>, <code>False</code> and <code>None</code>.</li>
 <li>A <code>List</code> call declares <code>Status</code> as its item type. The call needs a shared
   field type.</li>

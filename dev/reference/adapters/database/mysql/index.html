@@ -3057,6 +3057,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#decimal-columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decimal columns
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#storage-engine-and-row-format" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6261,6 +6272,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#decimal-columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decimal columns
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#storage-engine-and-row-format" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6772,6 +6794,19 @@ leaves it to <code>protean db setup</code>.</p>
 <p><code>protean schema render --indexes</code> runs the same check for the <code>mysql</code> and
 <code>mariadb</code> dialects, so a rendered <code>.sql</code> file never carries DDL the server would
 reject on apply.</p>
+<h2 id="decimal-columns">Decimal columns</h2>
+<p>A <code>Decimal</code> field maps to <code>NUMERIC(precision, scale)</code>. MySQL and MariaDB read a
+<code>NUMERIC</code> column with no precision as <code>NUMERIC(10, 0)</code> and round each value to a
+whole number. So Protean raises <code>IncorrectUsageError</code> when it builds the model of
+an element with a <a href="../../../fields/simple-fields/#decimal"><code>Decimal</code></a> field that
+sets neither <code>precision</code> nor <code>scale</code>. The check covers a link to a <code>Decimal</code>
+identifier and each value object field that has a column of its own. A value object
+inside another value object is stored whole in one column, and the check skips it.</p>
+<p>Protean also refuses a union of several types that holds <code>Decimal</code> and would get an
+<code>INTEGER</code> column, such as <code>Custom(int | Decimal)</code>.</p>
+<p>A list, set or dict of <code>Decimal</code> values is stored as <code>JSON</code> and needs neither. A
+<a href="../../../../guides/change-state/database-models/">custom database model</a> that
+declares the column's type keeps that type.</p>
 <h2 id="storage-engine-and-row-format">Storage engine and row format</h2>
 <p>The provider creates tables with <code>ENGINE=InnoDB ROW_FORMAT=DYNAMIC</code> stated
 explicitly instead of taking the server defaults, because two of the provider's
