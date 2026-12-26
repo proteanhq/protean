@@ -92,9 +92,10 @@ out of every index:
 - remove it from the index if it does not need to be indexed.
 
 A `bytes` field takes no `max_length`, so remove it from the index. To keep the
-index, declare a `VARBINARY(n)` column for the field in a
+index, declare a sized column for the field in a
 [custom database model](../../../guides/change-state/database-models.md), then
-suppress the rule.
+suppress the rule. Declare `VARBINARY(n)` for a `payload: bytes` field. Declare
+`VARCHAR(n)` for a `Custom(bytes)` field, which stores base64 text.
 
 ## Suppressing
 

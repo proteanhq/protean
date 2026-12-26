@@ -110,8 +110,10 @@ column as a key.
 SQL Server ignores trailing zero bytes when it compares two binary values, so it
 counts `b"hi"` and `b"hi\x00"` as equal:
 
-- An `exact` or `in` filter compares the lengths too, and returns only the equal
-  value.
+- On a `VARBINARY` column that is neither unique nor the primary key, an `exact`
+  or `in` filter compares the lengths too, and returns only the equal value. When
+  a custom database model declares the column as `BINARY(n)` or as a
+  `TypeDecorator`, the filter does not compare lengths.
 - A unique or primary key column holds one of the two values. Protean raises
   `ValidationError` for the second, and an `exact` or `in` filter on the column
   finds the stored value for either.

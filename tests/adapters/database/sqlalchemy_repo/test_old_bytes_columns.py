@@ -270,10 +270,18 @@ OPTIONAL_STATEMENTS = {
 
 
 @on(POSTGRESQL, MYSQL, MARIADB, MSSQL)
-@pytest.mark.parametrize("old_type", [None, sa.String(255)], ids=["field", "link"])
-def test_the_optional_statements_keep_values_and_nulls(database, old_type):
-    """A link to a ``bytes`` identifier was a ``VARCHAR(255)`` column."""
-    database.old_type = old_type or database.old_type
+def test_the_optional_statements_keep_values_and_nulls(database):
+    assert_optional_statements_keep_values_and_nulls(database)
+
+
+@on(MYSQL, MARIADB)
+def test_the_optional_statements_convert_an_old_mysql_link_column(database):
+    """MySQL and MariaDB stored a link to a ``bytes`` identifier as ``VARCHAR(255)``."""
+    database.old_type = sa.String(255)
+    assert_optional_statements_keep_values_and_nulls(database)
+
+
+def assert_optional_statements_keep_values_and_nulls(database):
     database.table.c["content"].nullable = True
     database.create_old_table()
     database.save_as_before(None)
