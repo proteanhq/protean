@@ -43,7 +43,8 @@ CTX_LOG_CONFIGURED = "_protean_log_configured"
 # Typer context keys for the root callback's logging flags. ``server`` and
 # ``observatory`` pass them to ``Domain.configure_logging()`` as overrides.
 # ``CTX_LOG_DICT_CONFIG`` holds the parsed ``--log-config`` dict. ``server``
-# also hands this dict to its worker processes.
+# also hands this dict to its worker processes. ``mcp`` reads all three keys and
+# passes the settings to the process that each read tool starts.
 CTX_LOG_LEVEL = "_protean_log_level"
 CTX_LOG_FORMAT = "_protean_log_format"
 CTX_LOG_DICT_CONFIG = "_protean_log_dict_config"

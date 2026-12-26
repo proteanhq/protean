@@ -280,6 +280,10 @@ def _configure_child_logging(log_kwargs: dict[str, Any]) -> None:
         # keeps the reason, such as a broken filter module, in its cause.
         reason = f"{exc}: {exc.__cause__}" if exc.__cause__ else str(exc)
         raise McpToolError(f"Error configuring logging: {reason}") from exc
+    except SystemExit as exc:
+        raise McpToolError(
+            f"Error configuring logging: the code called sys.exit({exc.code!r})"
+        ) from exc
 
 
 def _child_result(

@@ -1,5 +1,7 @@
 import asyncio
 import json
+import os
+import py_compile
 import shutil
 from pathlib import Path
 
@@ -9,6 +11,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from protean import __version__
 from protean.mcp import tools
 from protean.mcp.server import _as_tool, build_server
+
+DOMAINS = Path(__file__).parent / "domains"
 
 EXPECTED_TOOLS = {"validate", "check", "introspect", "explain", "scaffold"}
 
@@ -54,6 +58,23 @@ def test_a_tool_call_round_trips_to_the_function():
     assert result.structured_content["code"] == "UNHANDLED_EVENT"
 
 
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    "tool_name, own_key",
+    [("validate", "valid"), ("check", "diagnostics"), ("introspect", "clusters")],
+)
+def test_each_read_tool_returns_its_own_result(tool_name, own_key, tmp_path):
+    module = tmp_path / "mcp_result_2859.py"
+    shutil.copyfile(DOMAINS / "edited_account.py", module)
+
+    result = asyncio.run(
+        build_server().call_tool(tool_name, {"domain": f"{module}:domain"})
+    )
+
+    # ``own_key`` is in the result of this tool and in no other read tool's.
+    assert own_key in result.structured_content
+
+
 def test_a_caller_facing_error_becomes_a_tool_error():
     server = build_server()
     # call_tool re-raises the ToolError. Over the wire, the kernel renders it as
@@ -92,7 +113,7 @@ STDLIB_WARNING = "STDLIB_WARNING_2859"
 STDLIB_INFO = "STDLIB_INFO_2859"
 
 
-def _dict_config(stream="ext://sys.stderr", **root):
+def _dict_config(stream="ext://sys.stderr"):
     return {
         "version": 1,
         "disable_existing_loggers": False,
@@ -104,7 +125,7 @@ def _dict_config(stream="ext://sys.stderr", **root):
                 "stream": stream,
             }
         },
-        "root": {"level": "INFO", "handlers": ["console"], **root},
+        "root": {"level": "INFO", "handlers": ["console"]},
     }
 
 
@@ -125,8 +146,23 @@ class TestReadToolsApplyTheServerLogging:
     @pytest.fixture
     def domain_path(self, tmp_path):
         module = tmp_path / "mcp_logging_2859.py"
-        shutil.copyfile(Path(__file__).parent / "domains" / "logging_domain.py", module)
+        shutil.copyfile(DOMAINS / "logging_domain.py", module)
         return f"{module}:domain"
+
+    @pytest.fixture
+    def filter_module(self, tmp_path, monkeypatch):
+        # The path of a module that ``_filter_config`` names. It has its own
+        # directory, so domain traversal does not import it.
+        directory = tmp_path / "filters"
+        directory.mkdir()
+        monkeypatch.syspath_prepend(str(directory))
+        return directory / "mcp_filter_2859.py"
+
+    def _filter_config(self):
+        config = _dict_config()
+        config["filters"] = {"project": {"()": "mcp_filter_2859.Tag"}}
+        config["handlers"]["console"]["filters"] = ["project"]
+        return {"dict_config": config}
 
     def _stderr_lines(self, capfd, domain_path, settings, tool="check", **arguments):
         server = build_server(settings)
@@ -176,11 +212,67 @@ class TestReadToolsApplyTheServerLogging:
             assert record["event"] == message
             assert record["level"] == "warning"
 
+    def test_the_level_and_the_format_apply_together(self, domain_path, capfd):
+        lines = self._stderr_lines(
+            capfd, domain_path, {"level": "WARNING", "format": "json"}
+        )
+
+        assert json.loads(self._line_with(lines, STDLIB_WARNING))
+        assert not [line for line in lines if STDLIB_INFO in line]
+
     @pytest.mark.parametrize("log_kwargs", [None, {}])
     def test_no_flag_shows_an_info_line(self, log_kwargs, domain_path, capfd):
         lines = self._stderr_lines(capfd, domain_path, log_kwargs)
 
-        self._line_with(lines, STDLIB_INFO)
+        line = self._line_with(lines, STDLIB_INFO)
+        # Development resolves to the console format.
+        assert not line.startswith("{")
+
+    def test_no_flag_reads_the_level_from_the_environment(
+        self, domain_path, capfd, monkeypatch
+    ):
+        monkeypatch.setenv("PROTEAN_LOG_LEVEL", "ERROR")
+
+        lines = self._stderr_lines(capfd, domain_path, None)
+
+        assert not [line for line in lines if "_2859" in line]
+
+    def test_no_flag_reads_the_format_from_the_environment(
+        self, domain_path, capfd, monkeypatch
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "production")
+
+        lines = self._stderr_lines(capfd, domain_path, None)
+
+        record = json.loads(self._line_with(lines, STDLIB_WARNING))
+        assert record["event"] == STDLIB_WARNING
+
+    def test_a_filter_module_that_prints_at_import_stays_off_stdout(
+        self, domain_path, filter_module, capfd
+    ):
+        shutil.copyfile(DOMAINS / "logging_filter.py", filter_module)
+
+        # ``_stderr_lines`` asserts that stdout is empty.
+        lines = self._stderr_lines(capfd, domain_path, self._filter_config())
+
+        self._line_with(lines, "FILTER_IMPORT_2859")
+        assert "TAG_A" in self._line_with(lines, STDLIB_WARNING)
+
+    def test_a_same_size_edit_to_a_filter_module_is_seen(
+        self, domain_path, filter_module, capfd
+    ):
+        # The stale ``.pyc`` matches the edited source's size and mtime, so only
+        # a load that skips the bytecode cache sees the edit.
+        shutil.copyfile(DOMAINS / "logging_filter.py", filter_module)
+        py_compile.compile(str(filter_module), doraise=True)
+        written = filter_module.stat()
+        shutil.copyfile(DOMAINS / "logging_filter_same_size.py", filter_module)
+        os.utime(filter_module, ns=(written.st_atime_ns, written.st_mtime_ns))
+        assert filter_module.stat().st_size == written.st_size
+
+        lines = self._stderr_lines(capfd, domain_path, self._filter_config())
+
+        assert "TAG_B" in self._line_with(lines, STDLIB_WARNING)
 
     def test_a_client_cannot_change_the_logging(self, domain_path, capfd):
         lines = self._stderr_lines(
@@ -189,20 +281,37 @@ class TestReadToolsApplyTheServerLogging:
 
         assert not [line for line in lines if "_2859" in line]
 
-    def test_a_logging_setup_that_fails_is_a_tool_error(
-        self, domain_path, tmp_path, monkeypatch
+    def test_a_filter_module_that_breaks_after_the_server_starts_is_a_tool_error(
+        self, domain_path, filter_module
     ):
-        # The filter module breaks after the server has started.
-        (tmp_path / "mcp_broken_filter_2859.py").write_text(
-            "this is not python(\n", encoding="utf-8"
-        )
-        monkeypatch.syspath_prepend(str(tmp_path))
-        config = _dict_config(filters=["broken"])
-        config["filters"] = {"broken": {"()": "mcp_broken_filter_2859.Filter"}}
-        server = build_server({"dict_config": config})
+        shutil.copyfile(DOMAINS / "logging_filter.py", filter_module)
+        server = build_server(self._filter_config())
+        filter_module.write_text("this is not python(\n", encoding="utf-8")
 
         with pytest.raises(
             ToolError,
-            match=r"Error configuring logging: .*'broken'.*was never closed",
+            match=r"Error configuring logging: .*'project'.*was never closed",
+        ):
+            asyncio.run(server.call_tool("check", {"domain": domain_path}))
+
+    def test_a_logging_error_without_a_cause_is_a_tool_error(self, domain_path):
+        server = build_server({"dict_config": {"version": 2}})
+
+        with pytest.raises(ToolError) as exc_info:
+            asyncio.run(server.call_tool("check", {"domain": domain_path}))
+
+        assert str(exc_info.value).endswith(
+            "Error configuring logging: Unsupported version: 2"
+        )
+
+    def test_a_filter_module_that_calls_sys_exit_is_a_logging_error(
+        self, domain_path, filter_module
+    ):
+        shutil.copyfile(DOMAINS / "sys_exit_domain.py", filter_module)
+        server = build_server(self._filter_config())
+
+        with pytest.raises(
+            ToolError,
+            match=r"Error configuring logging: the code called sys\.exit\(3\)",
         ):
             asyncio.run(server.call_tool("check", {"domain": domain_path}))
