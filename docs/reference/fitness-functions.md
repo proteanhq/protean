@@ -330,9 +330,9 @@ included. It reports an alias only when both of these hold:
 - A module in the domain's folder assigns the alias, at any depth. A subfolder
   with its own `domain.toml`, `.domain.toml` or `pyproject.toml` belongs to
   another domain, and the check reports no alias from it. The check also leaves
-  out each folder that `Domain.init()` skips: a hidden folder, `__pycache__`, a
-  symlinked folder, and a folder that holds `pyvenv.cfg`, `alembic.ini` or
-  `script.py.mako`.
+  out a hidden folder, `__pycache__`, and a folder that holds `pyvenv.cfg`,
+  `alembic.ini` or `script.py.mako`. For a module imported through a symlink, the
+  location of the real file decides.
 - Apart from `dict` keys, the alias is built only from simple types, such as
   `str`, `int` or `Decimal`, and from `list`, `set` and `dict`. A collection can
   hold `Any` or another collection, and a union counts too. Examples are
@@ -365,8 +365,8 @@ a custom class. The other main forms it skips are:
   `CustomerId: type[str] = str`,
 - an alias whose value is a quoted string, such as `CustomerId = "str"`,
 - a field annotated inside another statement of the class body, such as `if`,
-- a field of a class that shares its name with another class in the same scope of
-  the module,
+- a field annotated in a class that shares its name with another class in the same
+  scope of the module,
 - an alias or an element whose source file cannot be read or parsed.
 
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }

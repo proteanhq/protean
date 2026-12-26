@@ -286,6 +286,32 @@ class TestReportedFields:
 
         assert _fields(ir) == [("Order", "customer_id")]
 
+    def test_a_module_imported_through_a_symlink_is_placed_by_its_real_file(
+        self, shop, tmp_path
+    ):
+        for folder in (tmp_path / "alias_shop" / "real", tmp_path / "elsewhere"):
+            folder.mkdir(parents=True)
+            (folder / "names.py").write_text("CustomerId = str\n", encoding="utf-8")
+            link = tmp_path / "alias_shop" / f"{folder.name}_link"
+            link.symlink_to(folder, target_is_directory=True)
+
+        ir = shop(
+            {
+                "orders.py": """
+                    from protean import Aggregate
+                    from alias_shop.elsewhere_link.names import CustomerId as Outside
+                    from alias_shop.real_link.names import CustomerId as Inside
+
+                    class Order(Aggregate):
+                        inside: Inside
+                        outside: Outside
+                """
+            },
+            "orders:Order",
+        )
+
+        assert _fields(ir) == [("Order", "inside")]
+
     @pytest.mark.parametrize(
         ("imports", "annotation"),
         [
@@ -645,6 +671,30 @@ class TestInheritedFields:
 
         assert _fields(ir) == [("Order", "customer_id")]
         assert "from `alias_shop.mixins`" in _found(ir)[0]["message"]
+
+    def test_a_class_name_defined_twice_keeps_the_finding_of_an_inherited_field(
+        self, shop
+    ):
+        ir = shop(
+            {
+                "orders.py": """
+                    from protean import Aggregate
+                    CustomerId = str
+
+                    class Base(Aggregate):
+                        inherited: CustomerId
+
+                    class Order(Aggregate):
+                        own: CustomerId
+
+                    class Order(Base):
+                        own: CustomerId
+                """
+            },
+            "orders:Order",
+        )
+
+        assert _fields(ir) == [("Order", "inherited")]
 
     def test_an_annotated_field_beside_an_inherited_field_function(self, shop):
         """A plain default in the subclass keeps the annotation of the parent."""
