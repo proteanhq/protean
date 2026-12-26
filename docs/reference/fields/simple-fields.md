@@ -324,6 +324,11 @@ the same values, whatever the clock reads at the replay.
   `@apply` method added. `getattr()` with a default and `hasattr()` raise
   it too. `to_dict()`,
   `deepcopy`, `repr()` and `==` work on the unset field.
+- Before `domain.init()`, building an entity with a `timestamp()` field raises
+  `IncorrectUsageError` while its `part_of` chain names a class by string, as
+  in `part_of="Journal"`. The rule covers the entities of a state-stored
+  aggregate too. When `Journal` is event-sourced, an entity with
+  `part_of=Journal`, the class, builds with its time fields unset.
 - A fact event copies the time fields as the aggregate holds them at save.
 - A snapshot load keeps the stored times. When a snapshot holds no value for
   a time field of the aggregate or a child, the repository discards the

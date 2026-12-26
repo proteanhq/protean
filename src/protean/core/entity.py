@@ -831,6 +831,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        _refuse_unresolved_part_of(type(self))
         event_sourced = _in_event_sourced_cluster(type(self))
         if not is_rebuilding():
             # A time role with ``init=False`` gets the ``@apply`` message, so
@@ -1507,6 +1508,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
         other field is kept. The entity takes the value object's value for an
         ``init=False`` field.
+
+        An entity with a ``timestamp`` field raises ``IncorrectUsageError``
+        until ``Domain.init()`` resolves each string in its ``part_of`` chain.
         """
         data = vo.to_dict()
         if _in_event_sourced_cluster(cls):
@@ -1876,8 +1880,9 @@ def _separate_init_kwargs(
 def _in_event_sourced_cluster(entity_cls: type) -> bool:
     """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one.
 
-    Before ``Domain.init()``, an entity whose ``part_of`` chain names a class by
-    string counts as outside event sourcing.
+    The check follows ``part_of`` from class to class. An entity with a time-role
+    field cannot be built until ``Domain.init()`` resolves each string in that
+    chain.
     """
     meta = getattr(entity_cls, "meta_", None)
     # ``Domain.init()`` sets ``aggregate_cluster``. Before it, the ``part_of``
@@ -1891,6 +1896,23 @@ def _in_event_sourced_cluster(entity_cls: type) -> bool:
             return True
         element = getattr(element_meta, "part_of", None)
     return False
+
+
+def _refuse_unresolved_part_of(entity_cls: type) -> None:
+    """Raise ``IncorrectUsageError`` when ``entity_cls`` has a time-role field and its ``part_of`` chain ends on a string."""
+    if not time_role_fields(entity_cls):
+        return
+    element: Any = entity_cls
+    seen: set[type] = set()
+    while isinstance(element, type) and element not in seen:
+        seen.add(element)
+        element = getattr(getattr(element, "meta_", None), "part_of", None)
+    if isinstance(element, str):
+        name = entity_cls.__name__
+        raise IncorrectUsageError(
+            f"`{name}` belongs to `{element}`, which is not resolved to a class "
+            f"yet. Call `domain.init()` before building `{name}`."
+        )
 
 
 def _split_init_values(
