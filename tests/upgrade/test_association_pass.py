@@ -915,6 +915,19 @@ class TestIdentifiers:
 
         assert "does not settle the identifier of `Order`" in result.left("items = ")
 
+    def test_a_base_from_the_standard_library_settles_the_identifier(self, tmp_path):
+        imported = "from abc import ABC as Shared"
+        result = _shop(tmp_path, "base_imported.py", imported=imported)
+
+        assert result.exit_code == 0, result.output
+        assert result.has('items: list["Item"] = field(default_factory=list)')
+
+    def test_a_base_from_another_package_is_left(self, tmp_path):
+        imported = "from elsewhere import Shared"
+        result = _shop(tmp_path, "base_imported.py", imported=imported)
+
+        assert "does not settle the identifier of `Order`" in result.left("items = ")
+
     def test_a_star_import_of_protean_settles_the_base(self, tmp_path):
         result = _shop(tmp_path, "star_protean.py")
 

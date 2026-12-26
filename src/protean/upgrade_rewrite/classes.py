@@ -240,7 +240,8 @@ class ProjectClasses:
 
         ``None`` means the source does not settle it, as for two declarations, an
         option that is not a constant, a value that the source does not follow to a
-        field call, or a base class outside the project.
+        field call, or a base class that comes from none of the project, Protean, the
+        builtins and the standard library.
         """
         own = self._declared_identifiers(ref)
         if own:
