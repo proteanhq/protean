@@ -549,8 +549,9 @@ exit code by themselves.
 
 The readiness checks run under `--check` with `--domain`. They add up across
 releases, so the table spans 0.16 to 0.19, and each row names the release of
-its change. The checks write nothing: the command prints schema changes as SQL
-for you to review and run.
+its change. The checks write nothing. For each `OUTBOX_*` finding, the command
+prints SQL for you to review and run. `TEXT_ID_NEEDS_CONVERSION` prints a link to
+the SQL in the migration guide.
 
 | Code | Level | Surface | What it reports |
 |------|-------|---------|-----------------|

@@ -32,9 +32,9 @@ __all__ = [
 
 # The keys are the grammar's full primitive-type vocabulary (ADR-0041's vocabulary
 # table), and ``_validate_field_type`` uses this dict as the list of supported types.
-# The generated ``create`` factory annotates its parameters with the values. A field
-# with no rendered constraint, such as a plain ``String``, declares itself with one
-# directly.
+# The generated ``create`` factory annotates its parameters with the values. Each
+# generated field does too, except ``<slug>_id``, which takes the ``<Name>Id`` type
+# from ``identity.py``.
 _BASE_ANNOTATION: dict[str, str] = {
     "String": "str",
     "Integer": "int",
@@ -97,8 +97,8 @@ _KIND_FOR_TYPE: dict[str, str] = {
     "DateTime": "standard",
 }
 
-# ``max_length`` applies to ``String`` only (ADR-0050, decision 15). The renderers
-# drop it on any other type.
+# ``max_length`` applies to ``String`` only (ADR-0050, decision 15).
+# ``_validate_field_type`` refuses it on any other type.
 _BOUNDED_TYPES = frozenset({"String"})
 
 # The length of the UUID text that the ``uuid`` strategy generates under the
@@ -914,8 +914,8 @@ def _validate_field_type(
     if ir_field.max_length is not None and ir_field.type not in _BOUNDED_TYPES:
         raise SliceGeneratorError(
             f"Field {field_name!r} on {element.name!r} sets max_length on a "
-            f"{ir_field.type!r}, which takes no length bound. The renderers "
-            "would drop it. Remove it, or declare the field as a String."
+            f"{ir_field.type!r}, which takes no length bound. "
+            "Remove it, or declare the field as a String."
         )
     if ir_field.max_length is not None and not _is_positive_int(ir_field.max_length):
         raise SliceGeneratorError(
