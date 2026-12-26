@@ -531,9 +531,10 @@ such field raises when Protean builds it. A value object from
   name that is not a Python identifier, and the name of an attribute that every
   entity has, such as `to_dict`.
 - The source does not settle the parent's identifier, and a link takes its name
-  from that identifier. Examples are a base class outside the project or from a
-  star import, and a field that a function of the project returns. An annotation
-  that names a type from outside the project counts as no identifier. A
+  from that identifier. One example is a base class from a package other than
+  Protean and the standard library. Others are a base class from a star import of a
+  module outside Protean, and a field that a function of the project returns. An
+  annotation that names a type from outside the project counts as no identifier. A
   `HasMany` or `HasOne` with `via=`, or a `Reference` with `referenced_as=`, names
   its own link.
 - The call sets no `via`, the parent is abstract or another class extends it, and
