@@ -128,7 +128,7 @@ class User(Aggregate, event_sourced=True):
 
 ### Alternative: `_create_new()` for lean creation
 
-When not all required fields can be satisfied at construction time, use `_create_new()`. It creates a blank aggregate with only identity, and lets the creation event's `@apply` handler establish all state:
+When not all required fields can be satisfied at construction time, use `_create_new()`. It creates a blank aggregate that holds its identity, each constant default and an empty collection for each `list`, `set` or `dict` factory. The creation event's `@apply` handler sets the rest of the state:
 
 ```python
 @classmethod
@@ -138,7 +138,7 @@ def register(cls, user_id, name, email):
     return user
 ```
 
-With `_create_new()`, the `@apply` handler for `UserRegistered` must set every required field and the identity, or `raise_()` raises `ValidationError`. The handler runs once. On an aggregate built with its constructor, `raise_()` also applies the first event to a blank aggregate for this check, so the handler runs twice. This is the preferred pattern when the aggregate has many required fields.
+With `_create_new()`, the `@apply` handler for `UserRegistered` must set the identity and every other field that starts as `None` and does not accept `None`, or `raise_()` raises `ValidationError`. The handler runs once. When the aggregate already holds other values, such as an identity passed to its constructor, `raise_()` applies the first event to a blank aggregate first, so the handler runs twice. This is the preferred pattern when the aggregate has many required fields.
 
 ## State reconstruction
 

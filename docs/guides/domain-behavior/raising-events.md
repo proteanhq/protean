@@ -155,17 +155,22 @@ Key points for ES aggregates:
 - If the `@apply` handler or an invariant check raises, the event is not
   recorded. `raise_()` leaves the pending events and the version as they were.
   It then re-raises the error. When an invariant check fails, the field changes
-  the handler made are undone too. When the handler raises its own error, its
-  field changes stay.
-  If the handler breaks a post-invariant and then raises, the
-  invariant's `ValidationError` replaces the handler's error.
+  the handler made are undone too. When the handler raises its own error while it
+  runs on this aggregate, its field changes stay. If the handler breaks a
+  post-invariant there and then raises, the invariant's `ValidationError` replaces
+  the handler's error.
 - Factory methods use `_create_new()` to create a blank aggregate
   with identity. The creation event's `@apply` handler populates
   all remaining state.
-- The first event must set every required field and the identifier. When its
-  `@apply` handler leaves one unset, `raise_()` raises `ValidationError` keyed by
-  the field. On an aggregate built with its constructor, `raise_()` applies the
-  first event to a blank aggregate too, so the handler runs twice.
+- The first event must set the identifier and every other field that starts as
+  `None` and does not accept `None`. A field with a constant default, or with a
+  `list`, `set` or `dict` factory, starts with a value. When the `@apply` handler
+  leaves such a field unset, `raise_()` raises `ValidationError` keyed by the field.
+- The first event's `@apply` handler runs once on an unchanged aggregate from
+  `_create_new()`. It runs twice when the aggregate already holds other values, such
+  as an identifier passed to its constructor. `raise_()` then applies the event to a
+  blank aggregate first, with no invariant checks. An error the handler raises in that
+  first run propagates as it is, and the aggregate's own fields stay unchanged.
 
 !!! note
     For standard (non-ES) aggregates, `raise_()` only collects

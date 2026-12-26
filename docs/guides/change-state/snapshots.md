@@ -62,8 +62,9 @@ the aggregate name, its identifier, and the reason the snapshot was rejected.
 ## `Reference` links in a snapshot
 
 A snapshot holds the link of each `Reference` field, such as `customer_id`, on the
-aggregate and on its child entities. A load from a snapshot restores the same links
-as a replay of the full stream.
+aggregate and on its child entities. It leaves out a child entity's optional link to
+its parent, because the parent sets that link on load. A load from a snapshot restores
+the same links as a replay of the full stream.
 
 A snapshot written before 0.19 holds no links. A load from it gives `None` in an
 optional link, unless a later event sets it, and logs no warning. Protean discards

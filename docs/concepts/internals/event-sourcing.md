@@ -75,11 +75,18 @@ a field that refuses `None` still holds `None` after that event, `raise_()` rais
 `ValidationError` keyed by the field, and the event is never saved. The identifier
 counts too, because a rebuild takes it from the event.
 
-Protean runs this check on a blank aggregate. A constructor holds values that the
-event may leave out, so an aggregate built with it cannot show what a load would
-restore. `raise_()` therefore applies the first event to a new blank aggregate, and
-then to the aggregate itself. The `@apply` handler runs twice. An aggregate from
-`_create_new()` is already blank, so its handler runs once.
+Protean runs this check on a blank aggregate. An aggregate that already holds other
+values cannot show what a load would restore, because the event may leave those values
+out. `raise_()` compares the aggregate with a new blank one:
+
+- **Same values:** The `@apply` handler runs once, on the aggregate itself. An
+  unchanged aggregate from `_create_new()` takes this path.
+- **Other values, a child entity, or an identifier passed to the constructor:**
+  `raise_()` applies the event to the blank aggregate, and then to the aggregate
+  itself. The `@apply` handler runs twice.
+
+The comparison ignores an identifier that Protean generated or that `_create_new()`
+set.
 
 ## `_apply_handler()` vs `_apply()`
 
@@ -135,8 +142,9 @@ a removed field still raises.
 
 ### `_create_for_reconstitution()`
 
-Creates a blank aggregate instance for event replay, **bypassing all
-Pydantic validation**. Uses `__new__` to skip `__init__` entirely:
+Creates a blank aggregate instance for event replay. It uses `__new__` to skip
+`__init__`, so the constructor's checks do not run on the instance. Only the constant
+defaults pass through Pydantic, which converts each one to its field's type:
 
 1. Creates instance via `cls.__new__(cls)`
 2. Initializes Pydantic internals (`__dict__`, `__pydantic_extra__`, etc.)
@@ -293,7 +301,9 @@ architecture, chain building algorithm, and integration details.
 
 Protean writes each snapshot to the snapshot stream,
 `{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state
-from `to_dict()` and the link of each `Reference`. It has the type `"SNAPSHOT"`. A
+from `to_dict()` and the link of each `Reference`. It leaves out a child entity's
+optional link to its parent, because the parent sets that link on load. It has the
+type `"SNAPSHOT"`. A
 load that starts from a snapshot applies the later events and then runs the
 [final check](#from_eventsevents) once. The
 [Snapshots guide](../../guides/change-state/snapshots.md#how-snapshots-work)

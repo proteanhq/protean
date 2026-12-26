@@ -162,8 +162,9 @@ def _apply_after_snapshot(
 ) -> None:
     """Apply the events of ``event_stream`` to ``aggregate`` with invariant checks off, then check the final state as ``from_events`` does.
 
-    An empty ``event_stream`` runs no check, because building the aggregate from
-    the snapshot ran it. The checks get their previous setting back afterwards.
+    An empty ``event_stream`` runs no check. The aggregate then has only the
+    checks that rebuild mode ran on the snapshot. The invariant checks get their
+    previous setting back afterwards.
 
     Raises:
         ValidationError: The state after the last event fails a field check or a

@@ -506,14 +506,16 @@ class BaseAggregate(BaseEntity):
         go back to their values from before the call and the error
         propagates. When an invariant check fails, ``atomic_change`` also
         undoes the field changes the handler made. When the handler raises
-        its own error, its field changes stay.
+        its own error while it runs on this aggregate, its field changes stay.
 
         The first event on an event-sourced aggregate must set every field
         that refuses ``None`` and has no constant default and no ``list``,
-        ``set`` or ``dict`` factory, the identifier included. The check applies
-        that event to a blank aggregate, as a load does, so the handler runs
-        twice on an aggregate the constructor built. It runs once on an
-        aggregate from ``_create_new()``. A fact event is not checked.
+        ``set`` or ``dict`` factory, the identifier included. A fact event is
+        not checked. When the aggregate already holds other values than a blank
+        one, such as an identifier passed to its constructor, the handler runs
+        twice, first on a blank aggregate. An error in that first run leaves
+        this aggregate's fields unchanged. The handler runs once on an unchanged
+        aggregate from ``_create_new()``.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.
@@ -775,16 +777,17 @@ class BaseAggregate(BaseEntity):
 
     @classmethod
     def _create_for_reconstitution(cls) -> typing.Self:
-        """Create a blank aggregate for event replay, without field validation.
+        """Create a blank aggregate for event replay, without running its constructor.
 
         A field with a constant default holds that value, and a field with a
         ``list``, ``set`` or ``dict`` factory holds a new empty collection. Every
         other field holds ``None``. No other factory runs, because it could
         give a different value on each load.
 
-        The method calls ``__new__`` and skips ``__init__``. Neither Pydantic
-        validation nor the required-field checks run. It sets up the
-        internal state that lets ``@apply`` handlers change fields through
+        The method calls ``__new__`` and skips ``__init__``, so the
+        required-field checks do not run. Pydantic converts each constant
+        default to its field's type, and a default that fails its field's checks
+        stays unconverted. The method sets up the internal state that lets ``@apply`` handlers change fields through
         ``__setattr__``. The Pydantic internals are set up the same way as in
         ``BaseEntity.__deepcopy__``, so a change to one needs the same change in
         the other.
@@ -1551,12 +1554,12 @@ class _pre_persist_change(atomic_change):
 
 
 class _first_event_change(atomic_change):
-    """An ``atomic_change`` block for the first event on an aggregate from ``_create_new()``.
+    """An ``atomic_change`` block for the first event on an aggregate that holds only its starting values.
 
     On exit, a field that refuses ``None`` and holds ``None`` raises before any
     ``post`` invariant can fail on it. The identifier counts as unset when the
-    handler did not assign it, because ``_create_new()`` set it and a load
-    would not. A refusal undoes the block's changes.
+    handler did not assign it, because a load would not restore a generated
+    one. A refusal undoes the block's changes.
     """
 
     @override

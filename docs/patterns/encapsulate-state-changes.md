@@ -279,9 +279,9 @@ The method raises an event, and the `@apply` handler mutates state:
 In event-sourced aggregates, the method validates and raises the event, while
 the `@apply` handler performs the actual mutation. This separation is essential:
 the same `@apply` handler replays events when reconstructing the aggregate from
-its event stream. A replay starts from a blank aggregate, so the first event's
-handler sets every field that has no constant default. Here `open()` raises `AccountOpened`, and its handler
-sets `account_id` and `balance`.
+its event stream. A replay starts from a blank aggregate. The first event's handler
+must set each field that starts as `None` and does not accept `None`. Here `open()`
+raises `AccountOpened`, and its handler sets `account_id` and `balance`.
 
 ### The `atomic_change` Context Manager
 

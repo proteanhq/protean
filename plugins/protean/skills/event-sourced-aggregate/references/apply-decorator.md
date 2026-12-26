@@ -108,7 +108,7 @@ self.raise_(event)
   → @apply handler mutates state
 ```
 
-The first event of a new aggregate must set every required field and the identity, or `raise_()` raises `ValidationError`. On an aggregate built with its constructor, `raise_()` first applies that event to a blank aggregate, so the handler runs twice.
+The first event of a new aggregate must set the identity and every other field that starts as `None` and does not accept `None`, or `raise_()` raises `ValidationError`. The handler runs once on an unchanged aggregate from `_create_new()`. When the aggregate already holds other values, such as an identity passed to its constructor, `raise_()` first applies the event to a blank aggregate, so the handler runs twice.
 
 ### When replaying events (loading from event store)
 

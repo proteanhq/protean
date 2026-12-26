@@ -137,9 +137,9 @@ The pattern is: **command method raises an event, `@apply` method mutates
 state**. Because only the `@apply` method changes state, replaying events from
 the store produces the same aggregate state.
 
-`place()` is a class method. `_create_new()` gives the new order only its
-identity, so the constructor's required-field check does not run before the
-event. The `@apply` method then sets every field without a constant default, `id`
+`place()` is a class method. `_create_new()` gives the new order its identity and
+its constant defaults, so the constructor's required-field check does not run before
+the event. The `@apply` method then sets every field without a constant default, `id`
 included, because replay starts from a blank aggregate.
 
 ### Step 3: Update command handlers

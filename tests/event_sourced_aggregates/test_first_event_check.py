@@ -39,6 +39,10 @@ class OpenedWithWelcome(Event, part_of="Account"):
     owner = String()
 
 
+class OpenedAndFailed(Event, part_of="Account"):
+    account_id = Identifier(required=True)
+
+
 class Contact(Entity, part_of="Account"):
     name: str
 
@@ -77,10 +81,25 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
         self.raise_(Welcomed(account_id=event.account_id))
         self.id = event.account_id
 
+    @apply
+    def opened_and_failed(self, event: OpenedAndFailed) -> None:
+        handled.append("opened_and_failed")
+        self.status = "OPEN"
+        self.owner = "blocked"
+        raise RuntimeError("handler failed")
+
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    for element in (Account, Contact, Opened, Closed, Welcomed, OpenedWithWelcome):
+    for element in (
+        Account,
+        Contact,
+        Opened,
+        Closed,
+        Welcomed,
+        OpenedWithWelcome,
+        OpenedAndFailed,
+    ):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -183,6 +202,15 @@ class TestAggregateFromTheConstructor:
         assert handled == ["opened", "opened"]
         assert (account.status, account._version) == ("OPEN", 0)
         assert len(account._events) == 1
+
+    def test_an_error_the_handler_raises_leaves_the_fields_unchanged(self):
+        account = Account(id="a-1", owner="Ann")
+
+        with pytest.raises(RuntimeError, match="handler failed"):
+            account.raise_(OpenedAndFailed(account_id="a-1"))
+
+        assert handled == ["opened_and_failed"]
+        _assert_untouched(account, owner="Ann")
 
     def test_children_given_to_the_constructor_stay(self):
         account = Account(id="a-1", owner="Ann", contacts=[Contact(name="Bo")])
