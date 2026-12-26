@@ -389,6 +389,27 @@ class TestReportedFields:
             "type DecimalType = list[Decimal | None]\ndecimal: DecimalType"
         ]
 
+    def test_the_suggested_name_differs_from_a_star_imported_name(self, shop):
+        ir = shop(
+            {
+                "names.py": "CustomerIds = 3",
+                "types.py": "CustomerId = str",
+                "orders.py": """
+                    from protean import Aggregate
+                    from alias_shop.names import *
+                    from alias_shop.types import CustomerId
+
+                    class Order(Aggregate):
+                        customer_ids: list[CustomerId | None]
+                """,
+            },
+            "orders:Order",
+        )
+
+        assert [d["suggestion"] for d in _found(ir)] == [
+            "type CustomerIdsType = list[str | None]\ncustomer_ids: CustomerIdsType"
+        ]
+
     @pytest.mark.parametrize("value", ["String()", '"unknown"'])
     def test_an_annotation_and_a_later_value_in_one_class_body(self, shop, value):
         """Python joins ``x: T`` and a later ``x = v`` into one declaration."""

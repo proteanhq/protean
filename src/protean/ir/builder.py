@@ -4634,7 +4634,7 @@ class IRBuilder:
         )
 
     def _diagnose_plain_alias_field_type(self) -> None:
-        """Report PLAIN_ALIAS_FIELD_TYPE for a field whose type is a plain alias.
+        """Report PLAIN_ALIAS_FIELD_TYPE for a field whose type uses a plain alias.
 
         The rule reports an alias that the domain's own modules assign. Apart
         from ``dict`` keys, its value holds only simple types and collections.

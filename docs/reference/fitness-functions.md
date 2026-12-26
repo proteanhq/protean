@@ -315,8 +315,9 @@ class HasCustomer:
     customer_id: CustomerId = field()
 ```
 
-The check does not read the key of a `dict`, and a key cannot be a `type`
-statement. When the alias is also a key, as in `dict[CustomerId, int]`, write the
+The check does not read the key of a `dict`. For a field declared by annotation
+alone or with `field()`, Protean refuses a key that is a `type` statement. When the
+alias is also a key of such a field, as in `scores: dict[CustomerId, int]`, write the
 key as `str`.
 
 A field declared with a field function, such as

@@ -145,7 +145,8 @@ class PlainAliasFinder:
 
         Protean takes a ``type`` statement only in some positions of an
         annotation, and on a mixin only beside ``field()``. A field function,
-        such as ``String()``, takes any annotation.
+        such as ``String()``, accepts the returned statements in any position,
+        because none of them holds a ``field()`` call.
         """
         # One alias can be written under two names, such as after a rename.
         aliases = tuple(dict.fromkeys(used.values()))
@@ -298,10 +299,13 @@ class PlainAliasFinder:
     def _free_name(self, module: str, field_name: str, annotation: ast.expr) -> str:
         """Return a name for ``annotation``, made from the field's name.
 
-        The name is one that neither the module binds nor the annotation uses.
+        The name differs from each name in the annotation, each name a top-level
+        statement of the module binds and each name the loaded module holds.
         """
         taken = {node.id for node in ast.walk(annotation) if isinstance(node, ast.Name)}
         taken.update(self._last_bindings(module))
+        # A ``*`` import binds names that the source does not list.
+        taken.update(vars(sys.modules[module]))
         name = "".join(part[:1].upper() + part[1:] for part in field_name.split("_"))
         while name in taken:
             name += "Type"
@@ -476,7 +480,10 @@ def _annotations_of(field_name: str, node: ast.ClassDef) -> list[ast.AnnAssign]:
 
 
 def _value_in(node: ast.ClassDef, field_name: str) -> ast.expr | None:
-    """Return the last value the class body assigns to the field."""
+    """Return the last value a direct statement of the class body assigns to the field.
+
+    An assignment inside another statement, such as ``if``, does not count.
+    """
     values = [
         statement.value
         for statement in node.body
