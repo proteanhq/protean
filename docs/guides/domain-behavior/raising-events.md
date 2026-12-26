@@ -162,6 +162,10 @@ Key points for ES aggregates:
 - Factory methods use `_create_new()` to create a blank aggregate
   with identity. The creation event's `@apply` handler populates
   all remaining state.
+- The first event must set every required field and the identifier. When its
+  `@apply` handler leaves one unset, `raise_()` raises `ValidationError` keyed by
+  the field. On an aggregate built with its constructor, `raise_()` applies the
+  first event to a blank aggregate too, so the handler runs twice.
 
 !!! note
     For standard (non-ES) aggregates, `raise_()` only collects

@@ -59,6 +59,8 @@ class Counter(Aggregate, event_sourced=True):
 
     name = String(max_length=50)
     value = Integer(default=0)
+    # No handler sets it, so a replay takes the declared default.
+    step = Integer(default=5)
 
     @classmethod
     def create(cls, counter_id: str, name: str) -> Counter:
@@ -172,7 +174,7 @@ def expected_state(events: list[Event]) -> dict:
         else:
             # Histories hold only three event types, so this one is ``Renamed``.
             name = event.name
-    return {"name": name, "value": value}
+    return {"name": name, "value": value, "step": 5}
 
 
 def live_build(events: list[Event]) -> Counter:

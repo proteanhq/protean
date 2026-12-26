@@ -2,7 +2,7 @@
 
 ``Account.from_events()`` starts from a blank aggregate. It sets state only
 through the ``@apply`` methods, so the ``opened()`` handler has to set every
-field ``AccountOpened`` carries, plus ``status``. The snippet guard in
+field that needs a value. The snippet guard in
 ``tests/dx/test_skill_snippets.py`` runs the blocks without comparing state.
 """
 
@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from protean import dx
+from protean.exceptions import ValidationError
 from tests.dx.support import load_asset
 from tests.support.snippets import extract_blocks
 
@@ -80,13 +81,13 @@ def test_replayed_account_matches_the_original(tmp_path):
     assert replayed.status == original.status
 
 
-def test_status_only_opened_handler_loses_owner_name_on_replay(tmp_path):
+def test_status_only_opened_handler_is_refused_at_the_first_event(tmp_path):
     source = _account_source()
     assert FULL_OPENED in source, "the skill's opened() handler no longer matches"
     broken = source.replace(FULL_OPENED, STATUS_ONLY_OPENED)
     assert broken != source
 
-    original, replayed = _open_and_replay(broken, tmp_path)
+    with pytest.raises(ValidationError) as exc:
+        _open_and_replay(broken, tmp_path)
 
-    assert original.owner_name == "Alice"
-    assert replayed.owner_name != original.owner_name
+    assert set(exc.value.messages) == {"account_id", "owner_name"}

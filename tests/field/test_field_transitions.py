@@ -268,10 +268,12 @@ class ESOrder(Aggregate, event_sourced=True):
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
         self.status = OrderStatus.PLACED
 
     @apply
     def on_reopened(self, event: OrderReopened) -> None:
+        self.order_id = event.order_id
         self.status = OrderStatus.DRAFT
 
 

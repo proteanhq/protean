@@ -29,6 +29,7 @@ class User(Aggregate, event_sourced=True):
 
     @apply
     def on_registered(self, event: UserRegistered) -> None:
+        self.id = event.user_id
         self.email = event.email
 
 

@@ -288,13 +288,14 @@ The object differs from its source, or the build raises, in these cases:
 - **Required value object that holds `None` after a load:** On an aggregate or an
   entity, `to_dict()` leaves out the key, and the build raises `ValidationError`
   keyed by the field.
-- **Field that no event has set:** The replay of an event-sourced aggregate
-  ignores the default of a field. A `timestamp()` field that no event sets stays
-  unset in the new object. A list of child entities is empty, and the build raises
-  `ValidationError` keyed by the field when a
+- **Field that no event has set yet:** An event-sourced aggregate from
+  `_create_new()` has no events. A `timestamp()` field stays unset in the new
+  object. A list of child entities is empty, and the build raises `ValidationError`
+  keyed by the field when a
   [check of the field](../fields/association-fields.md#options) refuses an empty
-  list. Any other field holds `None`, and the build raises `ValidationError` keyed
-  by the field when the field does not accept `None`.
+  list. A field with a constant default, or with a `list`, `set` or `dict` factory,
+  holds that value. Any other field holds `None`, and the build raises
+  `ValidationError` keyed by the field when the field does not accept `None`.
 
 Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to
 keep it. A repository load reads the link from the stored row.

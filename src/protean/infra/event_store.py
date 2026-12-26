@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from protean.core._replay import rebuild_values
 from protean.core.entity import unset_time_roles
 from protean.exceptions import (
     ConfigurationError,
@@ -159,15 +160,23 @@ def _rebuild_snapshot(
 def _apply_after_snapshot(
     aggregate: BaseAggregate, event_stream: deque[RawMessage]
 ) -> None:
-    """Apply the events of ``event_stream`` to ``aggregate`` with invariant checks off, as ``from_events`` does.
+    """Apply the events of ``event_stream`` to ``aggregate`` with invariant checks off, then check the final state as ``from_events`` does.
 
-    The checks get their previous setting back afterwards.
+    An empty ``event_stream`` runs no check, because building the aggregate from
+    the snapshot ran it. The checks get their previous setting back afterwards.
+
+    Raises:
+        ValidationError: The state after the last event fails a field check or a
+            ``post`` invariant.
     """
+    if not event_stream:
+        return
     previous = aggregate._disable_invariant_checks
     aggregate._disable_invariant_checks = True
     try:
         for event_message in event_stream:
             aggregate._apply(Message.deserialize(event_message).to_domain_object())
+        aggregate._check_replayed_state()
     finally:
         aggregate._disable_invariant_checks = previous
 
@@ -723,7 +732,9 @@ class EventStore:
                 when the version asked for needs events that ``protean
                 eventstore prune`` deleted and no snapshot covers it.
             ValidationError: If the identifier field holds a ``UUID`` and
-                ``identifier`` is not a UUID.
+                ``identifier`` is not a UUID, or the rebuilt aggregate fails a
+                field check or a ``post`` invariant. The load then writes no
+                snapshot.
         """
         # The stream name carries the identity's canonical text, so upper-case
         # UUID text finds the same stream.
@@ -837,7 +848,7 @@ class EventStore:
             adapter.write_message(
                 f"{part_of.meta_.stream_category}:snapshot-{identifier}",
                 SNAPSHOT_TYPE,
-                aggregate.to_dict(),
+                rebuild_values(aggregate),
             )
 
         return aggregate
@@ -949,7 +960,9 @@ class EventStore:
             ObjectNotFoundError: If no events exist for the given identifier,
                 or ``protean eventstore prune`` has trimmed its stream.
             ValidationError: If the identifier field holds a ``UUID`` and
-                ``identifier`` is not a UUID.
+                ``identifier`` is not a UUID, or the rebuilt aggregate fails a
+                field check or a ``post`` invariant. No snapshot is then
+                written.
         """
         adapter = self._require_adapter()
         if not part_of.meta_.is_event_sourced:
@@ -977,7 +990,7 @@ class EventStore:
         adapter.write_message(
             f"{part_of.meta_.stream_category}:snapshot-{identifier}",
             SNAPSHOT_TYPE,
-            aggregate.to_dict(),
+            rebuild_values(aggregate),
         )
 
         return True
@@ -988,7 +1001,8 @@ class EventStore:
         Discovers all unique aggregate identifiers in the stream category,
         then creates a snapshot for each. A stream that ``protean eventstore
         prune`` has trimmed keeps its snapshot, is logged as a warning, and is
-        left out of the count.
+        left out of the count. So is a stream whose rebuilt aggregate fails a
+        field check or a ``post`` invariant.
 
         Args:
             part_of: The EventSourced Aggregate class
@@ -1025,6 +1039,15 @@ class EventStore:
                 self.create_snapshot(part_of, identifier)
             except ObjectNotFoundError as exc:
                 logger.warning("Snapshot not rebuilt: %s", exc.args[0])
+                continue
+            except ValidationError as exc:
+                logger.warning(
+                    "Snapshot not rebuilt: `%s` object with identifier %s fails "
+                    "its checks after the last event: %s",
+                    part_of.__name__,
+                    identifier,
+                    exc,
+                )
                 continue
             count += 1
 

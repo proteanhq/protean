@@ -139,8 +139,8 @@ the store produces the same aggregate state.
 
 `place()` is a class method. `_create_new()` gives the new order only its
 identity, so the constructor's required-field check does not run before the
-event. The `@apply` method then sets every field, `id` included, because
-replay starts from a blank aggregate.
+event. The `@apply` method then sets every field without a constant default, `id`
+included, because replay starts from a blank aggregate.
 
 ### Step 3: Update command handlers
 

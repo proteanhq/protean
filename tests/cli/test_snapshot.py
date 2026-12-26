@@ -148,6 +148,34 @@ class TestSnapshotCreateSingle:
             assert "Error" in result.output
             assert "badly formed hexadecimal UUID string" in result.output
 
+    def test_an_aggregate_that_fails_its_final_check_aborts(self):
+        change_working_directory_to("test7")
+
+        message = "holds `None` after the last event"
+        mock_domain = MagicMock()
+        mock_domain.create_snapshot.side_effect = ValidationError({"owner": [message]})
+        mock_record = MagicMock()
+        mock_record.cls.__name__ = "User"
+        mock_domain.registry._elements = {"AGGREGATE": {"some.fqn.User": mock_record}}
+
+        with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
+            result = runner.invoke(
+                app,
+                [
+                    "snapshot",
+                    "create",
+                    "--domain",
+                    "publishing7.py",
+                    "--aggregate",
+                    "User",
+                    "--identifier",
+                    "abc123",
+                ],
+            )
+
+        assert result.exit_code != 0
+        assert f"Error: {{'owner': ['{message}']}}" in " ".join(result.output.split())
+
 
 class TestSnapshotCreateBulk:
     @pytest.fixture(autouse=True)

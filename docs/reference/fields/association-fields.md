@@ -206,10 +206,9 @@ items accepts `order.items = [item_c]` and removes the two.
 
 A repository load builds the aggregate through its constructor, so a stored
 list that breaks a check raises `ValidationError` on load. A rebuild from
-events runs no checks, as it runs no `@invariant.post` method. A rebuild from
-an event store snapshot also goes through the constructor and runs the checks.
-When the snapshot breaks a check, the event store discards the snapshot and
-replays the events.
+events runs the checks once, after the last event. A rebuild from an event store
+snapshot runs them on the snapshot too. When the snapshot breaks a check, the event
+store discards the snapshot and replays the events.
 
 A child sits in one field of its parent, once. When a list given to the
 constructor holds one child twice, an annotated field raises `ValidationError`

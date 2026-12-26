@@ -140,6 +140,7 @@ def test_the_event_sourced_account_applies_deposits():
 
     with example.domain.domain_context():
         account = example.Account()
+        account.raise_(example.AccountOpened(account_id=account.id))
         account.raise_(example.Deposited(amount=50.0))
         account.raise_(example.Deposited(amount=25.5))
 

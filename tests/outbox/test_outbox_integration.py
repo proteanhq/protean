@@ -51,8 +51,10 @@ class ESOrder(Aggregate, event_sourced=True):
         self.raise_(ESOrderConfirmed(order_id=str(self.id)))
 
     @apply
-    def on_placed(self, _: ESOrderPlaced):
-        pass
+    def on_placed(self, event: ESOrderPlaced):
+        self.id = event.order_id
+        self.customer_id = event.customer_id
+        self.total = event.total
 
     @apply
     def on_confirmed(self, _: ESOrderConfirmed):

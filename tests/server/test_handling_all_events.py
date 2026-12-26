@@ -30,6 +30,7 @@ class User(Aggregate, event_sourced=True):
 
     @apply
     def on_registered(self, event: Registered) -> None:
+        self.id = event.id
         self.email = event.email
         self.name = event.name
         self.password_hash = event.password_hash
@@ -47,6 +48,7 @@ class Post(Aggregate, event_sourced=True):
 
     @apply
     def on_created(self, event: Created) -> None:
+        self.id = event.id
         self.topic = event.topic
         self.content = event.content
 

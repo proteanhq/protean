@@ -33,7 +33,7 @@ class User(Aggregate, event_sourced=True):
 
     @apply
     def on_registered(self, event: UserRegistered) -> None:
-        pass
+        self.id = event.user_id
 
     @apply
     def on_activated(self, event: UserActivated) -> None:

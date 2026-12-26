@@ -1,0 +1,265 @@
+"""``raise_()`` refuses a first event that leaves a field unset that needs a value."""
+
+import pytest
+
+from protean import Aggregate, Entity, Event, invariant
+from protean.core.aggregate import apply
+from protean.exceptions import ValidationError
+from protean.fields import HasMany, Identifier, String
+
+AFTER_FIRST = (
+    "holds `None` after the first event, and the field does not accept `None`. "
+    "The creation event must carry it, and its `@apply` method must set it"
+)
+
+handled: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def clear_handled():
+    handled.clear()
+
+
+class Opened(Event, part_of="Account"):
+    account_id = Identifier(required=True)
+    owner = String()
+    sets_id: bool = True
+
+
+class Closed(Event, part_of="Account"):
+    account_id = Identifier(required=True)
+
+
+class Welcomed(Event, part_of="Account"):
+    account_id = Identifier(required=True)
+
+
+class OpenedWithWelcome(Event, part_of="Account"):
+    account_id = Identifier(required=True)
+    owner = String()
+
+
+class Contact(Entity, part_of="Account"):
+    name: str
+
+
+class Account(Aggregate, event_sourced=True, fact_events=True):
+    owner = String(required=True)
+    status: str = "NEW"
+    contacts = HasMany(Contact)
+
+    @invariant.post
+    def owner_is_not_blocked(self):
+        if self.owner.lower() == "blocked":
+            raise ValidationError({"owner": ["is blocked"]})
+
+    @apply
+    def opened(self, event: Opened) -> None:
+        handled.append("opened")
+        self.status = "OPEN"
+        if event.sets_id:
+            self.id = event.account_id
+        if event.owner:
+            self.owner = event.owner
+
+    @apply
+    def closed(self, event: Closed) -> None:
+        handled.append("closed")
+        self.status = "CLOSED"
+
+    @apply
+    def welcomed(self, event: Welcomed) -> None:
+        handled.append("welcomed")
+
+    @apply
+    def opened_with_welcome(self, event: OpenedWithWelcome) -> None:
+        self.owner = event.owner
+        self.raise_(Welcomed(account_id=event.account_id))
+        self.id = event.account_id
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    for element in (Account, Contact, Opened, Closed, Welcomed, OpenedWithWelcome):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+
+def _assert_untouched(account, *, owner):
+    assert account._events == []
+    assert (account._version, account._event_position) == (-1, -1)
+    assert (account.owner, account.status) == (owner, "NEW")
+
+
+class TestAggregateFromCreateNew:
+    def test_a_required_field_left_unset_is_refused_and_undone(self):
+        account = Account._create_new(id="a-1")
+
+        with pytest.raises(ValidationError) as exc:
+            account.raise_(Opened(account_id="a-1"))
+
+        assert exc.value.messages == {"owner": [AFTER_FIRST]}
+        _assert_untouched(account, owner=None)
+        assert account.id == "a-1"
+
+    def test_a_corrected_event_passes_after_a_refusal(self):
+        account = Account._create_new(id="a-1")
+        with pytest.raises(ValidationError):
+            account.raise_(Opened(account_id="a-1"))
+
+        account.raise_(Opened(account_id="a-1", owner="Ann"))
+
+        assert (account.owner, account.status, account._version) == ("Ann", "OPEN", 0)
+        assert len(account._events) == 1
+
+    def test_a_second_incomplete_event_is_refused_again(self):
+        account = Account._create_new(id="a-1")
+        for _ in range(2):
+            with pytest.raises(ValidationError) as exc:
+                account.raise_(Opened(account_id="a-1"))
+            assert exc.value.messages == {"owner": [AFTER_FIRST]}
+
+    def test_an_identity_that_the_handler_does_not_set_is_refused(self):
+        account = Account._create_new(id="a-1")
+
+        with pytest.raises(ValidationError) as exc:
+            account.raise_(Opened(account_id="a-1", owner="Ann", sets_id=False))
+
+        assert exc.value.messages == {"id": [AFTER_FIRST]}
+        _assert_untouched(account, owner=None)
+
+    def test_a_complete_event_runs_the_handler_once(self):
+        account = Account._create_new(id="a-1")
+
+        account.raise_(Opened(account_id="a-1", owner="Ann"))
+
+        assert handled == ["opened"]
+        assert Account.from_events(account._events).to_dict() == account.to_dict()
+
+    def test_a_failing_post_invariant_still_raises(self):
+        account = Account._create_new(id="a-1")
+
+        with pytest.raises(ValidationError) as exc:
+            account.raise_(Opened(account_id="a-1", owner="Blocked"))
+
+        assert exc.value.messages == {"owner": ["is blocked"]}
+        _assert_untouched(account, owner=None)
+
+    def test_a_value_outside_the_event_does_not_hide_the_unset_field(self):
+        """A value set between ``_create_new()`` and ``raise_()`` is lost at the next load."""
+        account = Account._create_new(id="a-1")
+        account.__dict__["owner"] = "Ann"
+
+        with pytest.raises(ValidationError) as exc:
+            account.raise_(Opened(account_id="a-1"))
+
+        assert exc.value.messages == {"owner": [AFTER_FIRST]}
+        _assert_untouched(account, owner="Ann")
+
+
+class TestAggregateFromTheConstructor:
+    def test_a_required_field_left_unset_is_refused(self):
+        account = Account(id="a-1", owner="Ann")
+
+        with pytest.raises(ValidationError) as exc:
+            account.raise_(Opened(account_id="a-1"))
+
+        assert exc.value.messages == {"owner": [AFTER_FIRST]}
+        _assert_untouched(account, owner="Ann")
+
+    def test_one_error_names_every_unset_field(self):
+        account = Account(id="a-1", owner="Ann")
+
+        with pytest.raises(ValidationError) as exc:
+            account.raise_(Opened(account_id="a-1", sets_id=False))
+
+        assert exc.value.messages == {"id": [AFTER_FIRST], "owner": [AFTER_FIRST]}
+
+    def test_a_complete_event_runs_the_handler_twice(self):
+        account = Account(id="a-1", owner="Ann")
+
+        account.raise_(Opened(account_id="a-1", owner="Ann"))
+
+        assert handled == ["opened", "opened"]
+        assert (account.status, account._version) == ("OPEN", 0)
+        assert len(account._events) == 1
+
+    def test_children_given_to_the_constructor_stay(self):
+        account = Account(id="a-1", owner="Ann", contacts=[Contact(name="Bo")])
+
+        account.raise_(Opened(account_id="a-1", owner="Ann"))
+
+        assert [contact.name for contact in account.contacts] == ["Bo"]
+
+
+class TestEventsThatAreNotChecked:
+    def test_a_later_event_runs_its_handler_once(self):
+        account = Account(id="a-1", owner="Ann")
+        account.raise_(Opened(account_id="a-1", owner="Ann"))
+        handled.clear()
+
+        account.raise_(Closed(account_id="a-1"))
+
+        assert handled == ["closed"]
+        assert account.status == "CLOSED"
+
+    def test_an_event_on_a_loaded_aggregate_runs_its_handler_once(self, test_domain):
+        account = Account(id="a-1", owner="Ann")
+        account.raise_(Opened(account_id="a-1", owner="Ann"))
+        repo = test_domain.repository_for(Account)
+        repo.add(account)
+        loaded = repo.get("a-1")
+        handled.clear()
+
+        loaded.raise_(Closed(account_id="a-1"))
+
+        assert handled == ["closed"]
+        assert loaded.status == "CLOSED"
+
+    def test_a_fact_event_on_an_aggregate_without_events_is_recorded(self):
+        account = Account(id="a-1", owner="Ann")
+
+        account.raise_(account._fact_event_cls(**account.to_dict()))
+
+        assert len(account._events) == 1
+        assert handled == []
+
+    @pytest.mark.parametrize("built_by", ["create_new", "constructor"])
+    def test_an_event_that_the_creation_handler_raises(self, built_by):
+        """The nested event leaves the identifier unset, and the creation event sets it afterwards."""
+        account = (
+            Account._create_new(id="a-1")
+            if built_by == "create_new"
+            else Account(id="a-1", owner="Ann")
+        )
+
+        account.raise_(OpenedWithWelcome(account_id="a-1", owner="Ann"))
+
+        assert [type(event) for event in account._events] == [
+            OpenedWithWelcome,
+            Welcomed,
+        ]
+        assert (account.id, account.owner) == ("a-1", "Ann")
+
+    def test_a_creation_handler_that_raises_an_event_replays(self):
+        replayed = Account.from_events(
+            [OpenedWithWelcome(account_id="a-1", owner="Ann")]
+        )
+
+        assert (replayed.id, replayed.owner) == ("a-1", "Ann")
+
+    def test_a_state_based_aggregate_is_not_checked(self, test_domain):
+        class Posted(Event, part_of="Post"):
+            post_id = Identifier(required=True)
+
+        class Post(Aggregate):
+            title = String(required=True)
+
+        test_domain.register(Post)
+        test_domain.register(Posted)
+        test_domain.init(traverse=False)
+        post = Post(title="Hello")
+
+        post.raise_(Posted(post_id=post.id))
+
+        assert len(post._events) == 1

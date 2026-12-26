@@ -75,7 +75,7 @@ class Account(Aggregate, event_sourced=True):
 9. **Version auto-increments with each event**: Each raised domain event increments `_version`, which drives optimistic concurrency control. Fact-event snapshots (rule 11) do not increment `_version`
 10. **ES repository is selected automatically**: `domain.repository_for(Account)` returns an event-sourced repository when the aggregate has `event_sourced=True`
 11. **Fact events auto-generate state snapshots**: Use `class Account(Aggregate, event_sourced=True, fact_events=True)` to auto-publish complete state after each persist
-12. **First event's `@apply` must set ALL fields**: `from_events()` creates a blank aggregate and applies all events through `@apply`, so the first event's handler must establish all state including identity
+12. **First event's `@apply` must set every required field**: `from_events()` starts with each constant default and an empty `list`, `set` or `dict` for those factories. Every other field starts as `None`, the identity included. When a field that refuses `None` is still `None` after the first event, `raise_()` raises `ValidationError` keyed by the field, and so does a load after the last event. A field with `default_factory=datetime.date.today` or `auto()` needs its value on the creation event, because a replay calls no such factory
 13. **A failed handler writes no events**: Events added to the repository inside a command handler or a `with UnitOfWork():` block reach the event store only when the unit of work commits. If the handler raises after `repo.add(account)`, the unit of work rolls back and none of the new events reach the account's stream. A new account's stream stays empty; an existing account's stream keeps the events it already had. The `account` object in memory is not reset: it still holds the raised events in `_events` and the state its `@apply` handlers set. Do not reuse it.
 14. **`reserved=[...]` names removed fields**: `class Account(Aggregate, event_sourced=True, reserved=["nickname"])` marks `nickname` as a field that once existed. Declaring a live field with a reserved name fails at registration with `IncorrectUsageError`, message "Field(s) ['nickname'] on aggregate \`Account\` reuse a reserved name; a reserved name can never be declared again as a field". During replay (`from_events()` or `repo.get()`), an `@apply` handler for an old event can still run `self.nickname = event.nickname`. The assignment is dropped without an error, and the rebuilt aggregate has no `nickname` attribute. The same assignment on the live `raise_()` path raises a Pydantic `pydantic_core.ValidationError`, not `protean.exceptions.ValidationError`.
 
@@ -138,11 +138,11 @@ def register(cls, user_id, name, email):
     return user
 ```
 
-With `_create_new()`, the `@apply` handler for `UserRegistered` must set ALL fields. This is the preferred pattern when the aggregate has many required fields.
+With `_create_new()`, the `@apply` handler for `UserRegistered` must set every required field and the identity, or `raise_()` raises `ValidationError`. The handler runs once. On an aggregate built with its constructor, `raise_()` also applies the first event to a blank aggregate for this check, so the handler runs twice. This is the preferred pattern when the aggregate has many required fields.
 
 ## State reconstruction
 
-Event-sourced aggregates can be reconstructed from their event history. `User.from_events()` creates a blank aggregate via `_create_for_reconstitution()`, then applies all events sequentially through their `@apply` methods. The first event's `@apply` handler must set all fields, including identity. The repository reconstructs the aggregate the same way on load: `repo.add()` writes the raised events to the event store, and `repo.get()` reads them back and replays them to rebuild the aggregate.
+Event-sourced aggregates can be reconstructed from their event history. `User.from_events()` creates a blank aggregate via `_create_for_reconstitution()`, then applies all events sequentially through their `@apply` methods. The first event's `@apply` handler must set every required field, including identity. After the last event, `from_events()` runs every field check and every `post` invariant once and raises `ValidationError` when one fails. The repository reconstructs the aggregate the same way on load: `repo.add()` writes the raised events to the event store, and `repo.get()` reads them back and replays them to rebuild the aggregate.
 
 ```python
 domain.init()

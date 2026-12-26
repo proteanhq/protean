@@ -141,6 +141,7 @@ class Ledger(Aggregate, event_sourced=True, fact_events=True):
 
     @apply
     def opened(self, event: LedgerOpened) -> None:
+        self.id = event.ledger_id
         self.name = event.name
 
 

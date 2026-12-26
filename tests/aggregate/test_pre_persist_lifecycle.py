@@ -117,7 +117,7 @@ class Wallet(Aggregate, event_sourced=True):
 
     @apply
     def opened(self, event: WalletOpened) -> None:
-        pass
+        self.id = event.wallet_id
 
 
 class AccountSummary(Projection):

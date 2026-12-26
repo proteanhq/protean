@@ -33,6 +33,7 @@ class Activated(Event, part_of="User"):
 
 
 class Sent(Event, part_of="Email"):
+    id = Identifier()
     email = String()
     sent_at = DateTime()
 
@@ -60,6 +61,7 @@ class Email(Aggregate, event_sourced=True):
 
     @apply
     def on_sent(self, event: Sent) -> None:
+        self.id = event.id
         self.email = event.email
         self.sent_at = event.sent_at
 
@@ -120,7 +122,7 @@ async def test_write_position_after_interval(test_domain):
     email_address = "john.doe@gmail.com"
     sent_at = datetime.now(UTC)
     email = Email(id=str(uuid4()), email=email_address, sent_at=sent_at)
-    event = Sent(email=email_address, sent_at=sent_at)
+    event = Sent(id=email.id, email=email_address, sent_at=sent_at)
     email.raise_(event)
 
     last_written_position = await email_event_handler_subscription.fetch_last_position()
@@ -168,7 +170,7 @@ async def test_that_positions_are_not_written_when_already_in_sync(test_domain):
     email_address = "john.doe@gmail.com"
     sent_at = datetime.now(UTC)
     email = Email(id=str(uuid4()), email=email_address, sent_at=sent_at)
-    event = Sent(email=email_address, sent_at=sent_at)
+    event = Sent(id=email.id, email=email_address, sent_at=sent_at)
 
     # Fifteen messages pass the default position write interval of 10.
     for _ in range(15):
@@ -278,7 +280,7 @@ def test_shutdown_writes_the_position_reached_in_the_drain_window(test_domain):
     email_address = "john.doe@gmail.com"
     email = Email(id=str(uuid4()), email=email_address, sent_at=datetime.now(UTC))
     for _ in range(3):
-        email.raise_(Sent(email=email_address, sent_at=datetime.now(UTC)))
+        email.raise_(Sent(id=email.id, email=email_address, sent_at=datetime.now(UTC)))
         test_domain.event_store.append(email._events[-1])
 
     handle_message = engine.handle_message

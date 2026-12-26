@@ -415,7 +415,7 @@ class TestSubclassOfACopiedClass:
 class TestFieldsThatNoEventHasSet:
     def test_an_empty_child_list_is_rebuilt_empty(self):
         source = Fleet._create_for_reconstitution().to_dict()
-        assert (source["name"], source["trucks"]) == (None, [])
+        assert (source["name"], source["trucks"]) == ("none", [])
 
         built = Fleet.from_dict({**source, "id": "f-1", "name": "F"}, rebuild=True)
 
@@ -424,7 +424,7 @@ class TestFieldsThatNoEventHasSet:
     def test_a_none_and_a_refused_empty_child_list_raise(self):
         source = Fleet._create_for_reconstitution().to_dict()
 
-        assert _messages(Fleet, {**source, "id": "f-1"}) == {
+        assert _messages(Fleet, {**source, "id": "f-1", "name": None}) == {
             "name": ["Input should be a valid string"]
         }
         crew = Crew._create_for_reconstitution().to_dict()

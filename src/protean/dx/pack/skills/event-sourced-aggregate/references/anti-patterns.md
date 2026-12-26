@@ -85,7 +85,9 @@ def open(cls, account_id, owner_name):
 
 ### The Problem
 
-`from_events()` creates a blank aggregate by setting every field to `None` directly, bypassing declared field defaults, then applies all events through `@apply`. The first event's `@apply` handler must set ALL fields including identity: any field it leaves unset stays `None`, never its declared default.
+`from_events()` creates a blank aggregate and applies all events through `@apply`. A field with a constant default starts with that value, and a field with a `list`, `set` or `dict` factory starts with an empty collection. Every other field starts as `None`, the identity included.
+
+A field that refuses `None` and still holds `None` raises `ValidationError` keyed by the field. `raise_()` raises it at the first event, and a load raises it after the last event.
 
 ```python
 # fragment
@@ -93,12 +95,14 @@ def open(cls, account_id, owner_name):
 @apply
 def account_opened(self, event: AccountOpened):
     self.account_id = event.account_id
-    # Missing: self.owner_name, self.balance
+    # Missing: self.owner_name, so raise_() raises ValidationError
 ```
 
 ### The Fix
 
-Set every field in the first event's handler, as `account_opened` does in the `Account` class at the top of this page.
+Set every required field in the first event's handler, as `account_opened` does in the `Account` class at the top of this page.
+
+Put a value from any other factory on the event too. A replay never calls `default_factory=datetime.date.today` or an `auto()` generator, because the value would differ on each load.
 
 ## 4. Using Standard Repository with ES Aggregate
 

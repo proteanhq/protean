@@ -56,6 +56,7 @@ def _build(
 
         @apply
         def renamed(self, event: Renamed) -> None:
+            self.id = event.user_id
             self.name = event.name
 
     class RenamedHandler(EventHandler, domain=domain, part_of=User):

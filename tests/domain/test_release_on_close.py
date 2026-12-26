@@ -69,6 +69,7 @@ class Cart(Aggregate, event_sourced=True):
 
     @apply
     def opened(self, event: CartOpened) -> None:
+        self.id = event.cart_id
         self.name = event.name
 
 

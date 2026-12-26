@@ -3032,7 +3032,8 @@ class Domain:
             ObjectNotFoundError: If the aggregate instance does not exist, or
                 ``protean eventstore prune`` has trimmed its stream.
             ValidationError: If the identifier field holds a ``UUID`` and
-                ``identifier`` is not a UUID.
+                ``identifier`` is not a UUID, or the rebuilt aggregate fails a
+                field check or a ``post`` invariant.
         """
         if (
             fqn(aggregate_cls)
@@ -3056,7 +3057,9 @@ class Domain:
 
         Returns:
             Number of snapshots created. A stream that ``protean eventstore
-            prune`` has trimmed keeps its snapshot and is not counted.
+            prune`` has trimmed keeps its snapshot and is not counted. Nor is a
+            stream whose rebuilt aggregate fails a field check or a ``post``
+            invariant.
         """
         if (
             fqn(aggregate_cls)
@@ -3079,7 +3082,8 @@ class Domain:
         Returns:
             Number of snapshots created, keyed by aggregate class name. A
             stream that ``protean eventstore prune`` has trimmed keeps its
-            snapshot and is not counted.
+            snapshot and is not counted. Nor is a stream whose rebuilt aggregate
+            fails a field check or a ``post`` invariant.
         """
         results: dict[str, int] = {}
         for record in self.registry._elements[DomainObjects.AGGREGATE.value].values():

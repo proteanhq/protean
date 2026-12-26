@@ -114,6 +114,7 @@ class ESOrderWithStatus(Aggregate, event_sourced=True):
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
+        self.order_id = event.order_id
         self.status = "PLACED"
 
     @apply
@@ -199,6 +200,10 @@ class OrderWithOrderStatus(Aggregate):
     items = HasMany(LineItemWithReviewStatus)
 
 
+class ItemOrdered(Event, part_of="ESOrderWithItems"):
+    order_id = Identifier(required=True)
+
+
 class ItemReopened(Event, part_of="ESOrderWithItems"):
     order_id = Identifier(required=True)
 
@@ -215,11 +220,19 @@ class ESOrderWithItems(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     items = HasMany(ESLineItem)
 
+    def order_item(self):
+        self.raise_(ItemOrdered(order_id=self.order_id))
+
     def approve_item(self):
         self.raise_(ItemApproved(order_id=self.order_id))
 
     def reopen_item(self):
         self.raise_(ItemReopened(order_id=self.order_id))
+
+    @apply
+    def on_ordered(self, event: ItemOrdered) -> None:
+        self.order_id = event.order_id
+        self.add_items(ESLineItem())
 
     @apply
     def on_approved(self, event: ItemApproved) -> None:
@@ -459,7 +472,8 @@ class TestEventSourcedAggregate:
     def test_es_invalid_transition_via_raise(self):
         """raise_() wraps @apply in atomic_change, which validates transitions."""
         order = self.ESOrder(order_id="order-1")
-        # ship() sets status to SHIPPED, but DRAFT -> SHIPPED is invalid
+        order.place()
+        # PLACED to SHIPPED is not in TRANSITIONS.
         with pytest.raises(ValidationError) as exc:
             order.ship()
 
@@ -870,24 +884,26 @@ class TestStatusOnEntityInAtomicChange:
 class TestStatusOnEntityInEventSourcedAggregate:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
+        test_domain.register(ItemOrdered)
         test_domain.register(ItemReopened)
         test_domain.register(ItemApproved)
         test_domain.register(ESLineItem)
         test_domain.register(ESOrderWithItems)
 
         self.ESOrder = ESOrderWithItems
-        self.ESLineItem = ESLineItem
         test_domain.init(traverse=False)
 
     def test_valid_child_transition_in_apply_handler(self):
-        order = self.ESOrder(order_id="order-1", items=[self.ESLineItem()])
+        order = self.ESOrder(order_id="order-1")
+        order.order_item()
         order.approve_item()
 
         assert order.items[0].item_status == "APPROVED"
-        assert len(order._events) == 1
+        assert len(order._events) == 2
 
     def test_invalid_child_transition_in_apply_handler_raises(self):
-        order = self.ESOrder(order_id="order-1", items=[self.ESLineItem()])
+        order = self.ESOrder(order_id="order-1")
+        order.order_item()
         order.approve_item()
         events_before = list(order._events)
 

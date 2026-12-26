@@ -45,7 +45,9 @@ A stream that
 [`protean eventstore prune`](eventstore.md#protean-eventstore-prune) has
 trimmed no longer holds its early events, so the command cannot rebuild its
 snapshot. For such a stream the command prints an error, keeps the existing
-snapshot and exits with an error.
+snapshot and exits with an error. It does the same for an aggregate that
+[fails its checks](../../../guides/change-state/snapshots.md#aggregates-that-fail-their-checks)
+after the last event.
 
 ### All instances of one aggregate
 
@@ -54,8 +56,9 @@ protean snapshot create --domain=my_domain --aggregate=User
 ```
 
 Discovers all instances of the specified aggregate and creates a snapshot
-for each. The command skips each pruned stream, keeps its snapshot, logs a
-warning and leaves it out of the count.
+for each. The command skips each pruned stream and each aggregate that fails its
+checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out
+of the count.
 
 ### All event-sourced aggregates
 
@@ -64,8 +67,8 @@ protean snapshot create --domain=my_domain
 ```
 
 Creates snapshots for the instances of each event-sourced aggregate
-registered in the domain. The command skips each stream that
-`protean eventstore prune` has trimmed, as it does for one aggregate.
+registered in the domain. The command skips the same streams as it does for one
+aggregate.
 
 **Options**
 
@@ -99,6 +102,7 @@ Created 57 snapshot(s) across 2 aggregate(s).
 | Aggregate not found in registry | Aborts with "not found in domain" |
 | Non-event-sourced aggregate | Aborts with "not an event-sourced aggregate" |
 | No events for identifier | Aborts with "does not exist" |
+| Rebuilt aggregate fails a field check or a `post` invariant | Aborts with the failing fields and their messages |
 | No ES aggregates in domain | Prints informational message |
 
 ## Domain Discovery

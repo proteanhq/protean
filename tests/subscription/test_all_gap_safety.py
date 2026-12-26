@@ -40,7 +40,7 @@ class Thing(Aggregate, event_sourced=True):
 
     @apply
     def on_pinged(self, event: Pinged) -> None:
-        pass
+        self.id = event.id
 
 
 class AllHandler(EventHandler, stream_category="$all"):

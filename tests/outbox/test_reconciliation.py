@@ -50,11 +50,13 @@ from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, FrozenClock, provider_ada
 
 class Funded(Event, part_of="Wallet"):
     wallet_id = Identifier(required=True)
+    lane = Identifier()
     amount = Integer(required=True)
 
 
 class Credited(Event, part_of="Wallet", published=True):
     wallet_id = Identifier(required=True)
+    lane = Identifier()
     amount = Integer(required=True)
 
 
@@ -78,27 +80,31 @@ class WithdrawnPublished(Event, part_of="Wallet", published=True):
 class Wallet(Aggregate, event_sourced=True):
     balance = Integer(default=0)
 
-    # Any of these events can be a wallet's first, and a wallet rebuilt from
-    # its events starts with no balance, so each handler treats ``None`` as 0.
+    # Any of these events can be a wallet's first, so each handler sets the id.
     @apply
     def funded(self, event: Funded) -> None:
-        self.balance = (self.balance or 0) + event.amount
+        self.id = event.wallet_id
+        self.balance = self.balance + event.amount
 
     @apply
     def credited(self, event: Credited) -> None:
-        self.balance = (self.balance or 0) + event.amount
+        self.id = event.wallet_id
+        self.balance = self.balance + event.amount
 
     @apply
     def credited_unpublished(self, event: CreditedUnpublished) -> None:
-        self.balance = (self.balance or 0) + event.amount
+        self.id = event.wallet_id
+        self.balance = self.balance + event.amount
 
     @apply
     def withdrawn(self, event: Withdrawn) -> None:
-        self.balance = (self.balance or 0) - event.amount
+        self.id = event.wallet_id
+        self.balance = self.balance - event.amount
 
     @apply
     def withdrawn_published(self, event: WithdrawnPublished) -> None:
-        self.balance = (self.balance or 0) - event.amount
+        self.id = event.wallet_id
+        self.balance = self.balance - event.amount
 
 
 class Account(Aggregate):
@@ -645,7 +651,7 @@ class FundTrackerPM(ProcessManager, stream_categories=["reconcile::wallet"]):
         self.wallet_id = event.wallet_id
 
 
-class SequencedFundHandler(EventHandler, part_of=Wallet, sequential_by="wallet_id"):
+class SequencedFundHandler(EventHandler, part_of=Wallet, sequential_by="lane"):
     @handle(Funded)
     def on_funded(self, event):
         pass
@@ -668,6 +674,7 @@ class Ledger(Aggregate, event_sourced=True):
 
     @apply
     def posted(self, event: Posted) -> None:
+        self.id = event.ledger_id
         self.status = 1
 
 
@@ -680,7 +687,7 @@ class Report(Aggregate, database="analytics", event_sourced=True):
 
     @apply
     def filed(self, event: ReportFiled) -> None:
-        pass
+        self.id = event.report_id
 
 
 def _make_foreign_domain(**config):
@@ -991,7 +998,7 @@ class TestReconcilePartitionKey:
         A key read from the wrong field then fails to match.
         """
         wallet = Wallet()
-        wallet.raise_(Funded(wallet_id=key, amount=100))
+        wallet.raise_(Funded(wallet_id=wallet.id, lane=key, amount=100))
         domain.repository_for(Wallet).add(wallet)
         assert key != wallet.id
         return domain.event_store.read_last_message("$all").metadata.headers.id
@@ -1365,7 +1372,7 @@ class TestReconcileTwoDomainsOnSharedMessageDB:
             assert outbox_repo.find_all_by_message_id(foreign_id) == []
 
 
-class SequencedCreditHandler(EventHandler, part_of=Wallet, sequential_by="wallet_id"):
+class SequencedCreditHandler(EventHandler, part_of=Wallet, sequential_by="lane"):
     @handle(Credited)
     def on_credited(self, event):
         pass
@@ -1405,7 +1412,8 @@ class TestReconcileExternalBrokers:
 
     def _credit(self, domain, key=None, event_cls=Credited):
         wallet = Wallet()
-        wallet.raise_(event_cls(wallet_id=key or wallet.id, amount=100))
+        lane = {"lane": key} if key else {}
+        wallet.raise_(event_cls(wallet_id=wallet.id, amount=100, **lane))
         domain.repository_for(Wallet).add(wallet)
         return domain.event_store.read_last_message("$all").metadata.headers.id
 

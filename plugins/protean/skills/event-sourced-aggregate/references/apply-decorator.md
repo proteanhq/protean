@@ -108,6 +108,8 @@ self.raise_(event)
   → @apply handler mutates state
 ```
 
+The first event of a new aggregate must set every required field and the identity, or `raise_()` raises `ValidationError`. On an aggregate built with its constructor, `raise_()` first applies that event to a blank aggregate, so the handler runs twice.
+
 ### When replaying events (loading from event store)
 
 The same `@apply` methods run during replay via `from_events()` or `repo.get()`:
@@ -120,6 +122,7 @@ User.from_events(event_list)
     → calls matching @apply method(s)
     → method mutates aggregate state
     → increments _version
+  → runs every field check and every post invariant once
 ```
 
 ## Naming Conventions

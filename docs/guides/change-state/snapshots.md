@@ -61,10 +61,29 @@ the aggregate name, its identifier, and the reason the snapshot was rejected.
 
 ## `Reference` links in a snapshot
 
-A snapshot leaves out the link of a `Reference` field. An aggregate loaded from a
-snapshot holds `None` in an optional link, unless an event after the snapshot sets
-it. The load logs no warning. To keep the identifier of another aggregate in
-every load, declare the field as `Identifier()`.
+A snapshot holds the link of each `Reference` field, such as `customer_id`, on the
+aggregate and on its child entities. A load from a snapshot restores the same links
+as a replay of the full stream.
+
+A snapshot written before 0.19 holds no links. A load from it gives `None` in an
+optional link, unless a later event sets it, and logs no warning. Protean discards
+such a snapshot when the link is required, and replays the stream. To restore an
+optional link, rebuild the snapshot with `protean snapshot create`.
+
+---
+
+## Aggregates that fail their checks
+
+Protean checks a rebuilt aggregate once, after the last event. The check covers
+every field and every `post` invariant, child entities included. A load of an
+aggregate that fails raises `ValidationError` and writes no snapshot.
+`create_snapshot()` does the same.
+
+A bulk run skips each aggregate that fails. It logs one warning with the aggregate
+name, the identifier and the error, and leaves the aggregate out of the count.
+
+To fix an aggregate whose events leave a required field unset, see
+[the migration guide](../../reference/migration/v0-19.md#an-event-sourced-rebuild-checks-the-state-after-the-last-event).
 
 ---
 

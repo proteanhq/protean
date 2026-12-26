@@ -390,6 +390,7 @@ class TestChildren:
         self, test_domain, shallow_copy, action
     ):
         class LineChanged(BaseEvent):
+            cart_id = Identifier()
             action = String()
 
         class Line(Entity):
@@ -401,6 +402,7 @@ class TestChildren:
             @apply
             def changed(self, event: LineChanged) -> None:
                 if event.action == "create":
+                    self.id = event.cart_id
                     self.add_lines(Line(sku="first"))
                 elif event.action == "add":
                     self.add_lines(self.lines[0])
@@ -414,7 +416,7 @@ class TestChildren:
         test_domain.register(LineChanged, part_of=Cart)
         test_domain.init(traverse=False)
         source = Cart(id="1")
-        source.raise_(LineChanged(action="create"))
+        source.raise_(LineChanged(cart_id="1", action="create"))
 
         with pytest.raises(IncorrectUsageError):
             shallow_copy(source).raise_(LineChanged(action=action))
@@ -714,6 +716,7 @@ class TestReplay:
 
             @apply
             def renamed(self, event: WalletRenamed) -> None:
+                self.wallet_id = event.wallet_id
                 self.name = event.name
 
         test_domain.register(Wallet, event_sourced=True, reserved=("nickname", "cards"))

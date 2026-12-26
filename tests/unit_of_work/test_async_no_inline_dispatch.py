@@ -33,8 +33,8 @@ class User(Aggregate, event_sourced=True):
         return user
 
     @apply
-    def registered(self, _: Registered) -> None:
-        pass
+    def registered(self, event: Registered) -> None:
+        self.user_id = event.user_id
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

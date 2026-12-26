@@ -1000,6 +1000,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_renamed(self, event: AccountRenamed):
+        self.id = event.id
         self.name = event.name
 
 

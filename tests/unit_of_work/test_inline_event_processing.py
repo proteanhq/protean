@@ -59,7 +59,8 @@ class User(Aggregate, event_sourced=True):
         return user
 
     @apply
-    def registered(self, _: Registered) -> None:
+    def registered(self, event: Registered) -> None:
+        self.user_id = event.user_id
         self.is_registered = True
 
 

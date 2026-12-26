@@ -29,7 +29,8 @@ steps in order:
 3. **Build metadata**: Identity, stream name, sequence ID, headers, checksum
 4. **Append** the enriched event to `_events`
 5. **Invoke `@apply` handler**: Wrapped in `atomic_change()` so invariants
-   are checked before and after the handler runs
+   are checked before and after the handler runs. At the first event, a
+   [check for unset fields](#the-first-event) comes before the `post` invariants
 
 Step 5 is the key difference from non-ES aggregates, where `raise_()` only
 collects events without calling handlers.
@@ -66,6 +67,19 @@ def _rewind_events(self, mark):
 
 Fact events are excluded because they are auto-generated snapshots that don't
 carry domain semantics. They don't have `@apply` handlers.
+
+### The first event
+
+The first event of a new aggregate must set every field that a rebuild needs. When
+a field that refuses `None` still holds `None` after that event, `raise_()` raises
+`ValidationError` keyed by the field, and the event is never saved. The identifier
+counts too, because a rebuild takes it from the event.
+
+Protean runs this check on a blank aggregate. A constructor holds values that the
+event may leave out, so an aggregate built with it cannot show what a load would
+restore. `raise_()` therefore applies the first event to a new blank aggregate, and
+then to the aggregate itself. The `@apply` handler runs twice. An aggregate from
+`_create_new()` is already blank, so its handler runs once.
 
 ## `_apply_handler()` vs `_apply()`
 
@@ -130,10 +144,18 @@ Pydantic validation**. Uses `__new__` to skip `__init__` entirely:
 4. **Suppresses invariant checks** (`_disable_invariant_checks=True`).
    Intermediate states during replay may violate invariants that will be
    satisfied once all events are applied
-5. Initializes all model fields to `None`
+5. Gives each model field its starting value:
+    - A field with a constant default holds that value, converted as the
+      constructor converts it
+    - A field with a `list`, `set` or `dict` factory holds a new empty collection
+    - Every other field holds `None`
 6. Initializes each Reference's link value to `None`
 7. Sets up HasMany pseudo-methods (`add_*`, `remove_*`, etc.)
 8. Discovers invariants from the MRO
+
+A rebuild calls no other factory and generates no identity. A factory such as
+`datetime.date.today` returns another value on another day, so each load would
+give a different state. The creation event carries the value of such a field.
 
 `_create_for_reconstitution()` follows the same pattern as the
 `Entity.__deepcopy__` method.
@@ -152,8 +174,9 @@ Used by factory methods to create a new ES aggregate with identity:
    `field(identifier=True)` identifier raises `ValidationError`, and
    `_generate_identity()` supplies any other identifier
 
-All state beyond identity is populated by the creation event's `@apply`
-handler when the factory calls `raise_()`:
+The aggregate holds the starting values of `_create_for_reconstitution()`. The
+creation event's `@apply` handler sets the rest of the state when the factory
+calls `raise_()`:
 
 ```python
 --8<-- "concepts/internals/event-sourcing/001/domain.py:place"
@@ -166,7 +189,8 @@ Reconstructs an aggregate from a list of stored events:
 1. Raises `IncorrectUsageError` if the list is empty
 2. Calls `_create_for_reconstitution()` to get a blank aggregate
 3. Applies each event via `_apply()` (handler + version increment)
-4. Enables invariant checks after all events are applied
+4. Checks the state after the last event
+5. Enables invariant checks
 
 ```python
 # fragment
@@ -180,12 +204,23 @@ def from_events(cls, events):
     aggregate = cls._create_for_reconstitution()
     for event in events:
         aggregate._apply(event)
+    aggregate._check_replayed_state()
     aggregate._disable_invariant_checks = False
     return aggregate
 ```
 
-The first event's `@apply` handler must set **all** fields including identity.
-There is no special treatment of the first event.
+The final check has two steps:
+
+1. It raises one `ValidationError` that names every field that refuses `None` and
+   still holds `None`.
+2. It builds a copy of the aggregate in the
+   [rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) of
+   `from_dict` and discards the copy. The build runs every field check and every
+   `post` invariant, child entities included.
+
+The check runs once per rebuild. A state in the middle of the stream may break a
+rule, because a later event can repair it. No `pre` invariant runs, because a `pre`
+invariant guards a change and each stored change already passed it.
 
 ## Version Tracking
 
@@ -211,8 +246,9 @@ During live operations, `raise_()` wraps the `@apply` call in
 
 During replay, Protean turns off the invariant checks of the aggregate and of the
 entities it holds (`_disable_invariant_checks=True`). Intermediate states may
-violate invariants that hold only after all events are applied. Protean turns the
-checks on again when `from_events()` completes.
+violate invariants that hold only after all events are applied. After the last
+event, `from_events()` runs the [final check](#from_eventsevents) and turns the
+checks on again.
 
 A shallow copy of a child entity, from `copy.copy(item)` or `item.model_copy()`,
 belongs to no aggregate. When `item` has joined an aggregate, an assignment to a
@@ -257,7 +293,9 @@ architecture, chain building algorithm, and integration details.
 
 Protean writes each snapshot to the snapshot stream,
 `{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state
-from `to_dict()` and has the type `"SNAPSHOT"`. The
+from `to_dict()` and the link of each `Reference`. It has the type `"SNAPSHOT"`. A
+load that starts from a snapshot applies the later events and then runs the
+[final check](#from_eventsevents) once. The
 [Snapshots guide](../../guides/change-state/snapshots.md#how-snapshots-work)
 describes when a load reads or writes a snapshot, and
 [`snapshot_threshold`](../../reference/configuration/index.md#snapshot_threshold)
