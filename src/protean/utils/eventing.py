@@ -1226,9 +1226,9 @@ class Message(Element, BaseModel, OptionsMixin):
                 {"_metadata": ["A stored payload cannot hold the message metadata"]}
             )
         values = {**data, "_metadata": metadata}
-        # ``_version`` belongs to the aggregate, and ``_expected_version`` to one
-        # write. A rebuild of an event or a command refuses the first, and a rebuild
-        # of an event refuses the second.
+        # ``build_from_dict`` refuses both version keys. The constructors of an
+        # event and a command ignore ``_version``, and only the constructor of an
+        # event takes ``_expected_version``, so a load drops the same keys.
         values.pop("_version", None)
         if _message_kind(element_cls) == DomainObjects.EVENT:
             values.pop("_expected_version", None)

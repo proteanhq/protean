@@ -260,6 +260,14 @@ class TestStoredMessage:
         assert command.home == Address(city="Oslo")
         assert "_version" not in command.payload
 
+    def test_a_stored_expected_version_is_refused_for_a_command(self):
+        stored = _stored("Test.SendParcel.v1", _expected_version=3)
+        stored["metadata"]["domain"]["kind"] = "COMMAND"
+        message = Message.deserialize(stored, validate=False)
+
+        with pytest.raises(DeserializationError, match="_expected_version"):
+            message.to_domain_object()
+
     def test_read_only_metadata_loads_and_stays_as_it_is(self):
         stored = _stored("Test.ParcelSent.v1", home={"city": "Oslo"})
         metadata = stored["metadata"]

@@ -187,6 +187,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:
         order = Order(customer_id=command.customer_id)
+        # Each item is a plain dict. `place()` builds the `LineItem` from it.
         order.place(items=command.items)
         domain.repository_for(Order).add(order)
 ```
