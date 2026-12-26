@@ -349,7 +349,8 @@ names that differ from the defaults, sorted by key, such as
 `{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such
 a name. The default name of the link to a parent is `<parent>_<identifier>`, such
 as `order_id`. With `items = HasMany(Item, via="parent_ref")`, `Item` declares
-`parent_ref`, and that name is the default. A child field declared by annotation,
+`parent_ref`, and the key and the default name of the link are both `parent_ref`.
+A child field declared by annotation,
 when no other field holds the child, gives the link another name in two cases:
 
 - The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")`

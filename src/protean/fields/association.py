@@ -6,13 +6,15 @@ from abc import abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, NoReturn, Self, SupportsIndex, override
+from itertools import takewhile
+from typing import TYPE_CHECKING, Any, NoReturn, Self, SupportsIndex, cast, override
 
 from protean import exceptions
 from protean.exceptions import ValidationError
 from protean.utils.globals import _uow_context_stack, current_domain
 from protean.utils.inflection import underscore
 from protean.utils.reflection import (
+    association_fields,
     fields,
     id_field,
 )
@@ -81,11 +83,20 @@ def is_linked_now(element: Any) -> bool:
     return link is not None and link[0] is element
 
 
-def _is_same_identifier(one: Any, other: Any) -> bool:
-    if one is None or other is None:
-        return one is other
+def _holds_identifier(value: Any) -> bool:
+    # ``0`` is an identifier.
+    return value is not None and value != ""
+
+
+def _is_still_first(held: str, before: list[Any], after: list[Any]) -> bool:
+    """Return whether a read that resolved ``held`` from ``before`` resolves it from ``after`` too."""
     # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
-    return str(one) == str(other)
+    old = [str(value) for value in before]
+    new = [str(value) for value in after]
+    if held not in new:
+        return False
+    ahead = takewhile(lambda value: value != held, new)
+    return set(ahead) <= set(takewhile(lambda value: value != held, old))
 
 
 class _ReferenceField(Field):
@@ -107,7 +118,7 @@ class _ReferenceField(Field):
         if self.is_extra_link:
             # Another field of the parent reads this link. The reference's own
             # link stays as it is.
-            before = self.reference.link_value(instance)
+            before = self.reference.link_identifiers(instance)
             if value:
                 instance.__dict__[self.field_name] = value
             else:
@@ -122,7 +133,7 @@ class _ReferenceField(Field):
     @override
     def __delete__(self, instance: Any) -> None:
         if self.is_extra_link:
-            before = self.reference.link_value(instance)
+            before = self.reference.link_identifiers(instance)
             instance.__dict__.pop(self.field_name, None)
             self.reference.drop_parent_if_moved(instance, before)
         else:
@@ -152,12 +163,14 @@ class _ReferenceField(Field):
 class Reference(FieldCacheMixin, Field):
     """A field that refers to another entity, the reverse side of an association.
 
-    The entity also gets a shadow attribute that holds the referenced entity's
-    identifier. Its name is ``referenced_as`` when set, else
-    ``<field>_<identifier field>``. Assigning an unsaved entity, whose identifier is
-    ``None``, raises ``ValueError``. Assigning an object that is not an instance of
-    the resolved ``to_cls``, or passing one to the entity's constructor, raises
-    ``ValidationError``.
+    The entity holds the referenced entity's identifier in an attribute named
+    ``referenced_as`` when set, else ``<field>_<identifier field>``. The attribute is
+    a shadow attribute, or a field the entity declares when the ``via`` of a
+    parent's ``HasMany`` or ``HasOne`` names it.
+
+    Assigning an unsaved entity, whose identifier is ``None``, raises ``ValueError``.
+    Assigning an object that is not an instance of the resolved ``to_cls``, or
+    passing one to the entity's constructor, raises ``ValidationError``.
 
     Args:
         to_cls: The target entity class, or its name.
@@ -277,57 +290,84 @@ class Reference(FieldCacheMixin, Field):
         try:
             return self.get_cached_value(instance)
         except KeyError:
-            id_value = self.link_value(instance)
-            return self._resolve_link(instance, id_value) if id_value else None
+            identifiers = self.link_identifiers(instance)
+            return self._resolve_links(instance, identifiers) if identifiers else None
 
-    def link_value(self, instance: Any) -> Any:
-        """Return the identifier a read of the reference resolves, or ``None`` when no link holds one."""
-        return self._first_link(instance.__dict__)
+    def link_identifiers(self, instance: Any) -> list[Any]:
+        """Return each distinct identifier the links hold, in the order a read of the reference tries them."""
+        return self._identifiers_in(instance.__dict__)
 
-    def _first_link(self, values: Mapping[str, Any]) -> Any:
-        # The own link can be empty while another field of the parent holds the
-        # child.
-        names = (self.get_attribute_name(), *self.extra_links)
-        return next((value for name in names if (value := values.get(name))), None)
+    def _identifiers_in(self, values: Mapping[str, Any]) -> list[Any]:
+        identifiers: dict[str, Any] = {}
+        for name in (self.get_attribute_name(), *self.extra_links):
+            value = values.get(name)
+            if _holds_identifier(value):
+                identifiers.setdefault(str(value), value)
+        return list(identifiers.values())
 
-    def drop_parent_if_moved(self, instance: Any, before: Any) -> None:
-        """Drop the linked object of ``instance`` when its link no longer holds ``before``.
+    def drop_parent_if_moved(self, instance: Any, before: list[Any]) -> None:
+        """Drop the linked object of ``instance`` when a read no longer resolves it.
 
-        The next read resolves the link again.
+        ``before`` is what ``link_identifiers`` returned before the change. The
+        next read resolves the links again.
         """
-        if not _is_same_identifier(before, self.link_value(instance)):
+        self._drop_unless_first(instance, before, self.link_identifiers(instance))
+
+    def _drop_unless_first(
+        self, instance: Any, before: list[Any], after: list[Any]
+    ) -> None:
+        parent = self.get_cached_value(instance, None)
+        if parent is None or not _is_still_first(
+            str(getattr(parent, _id_field_name(parent))), before, after
+        ):
             self._drop_parent(instance)
 
     def _drop_parent(self, instance: Any) -> None:
         instance.__dict__.pop(self.field_name, None)
         self.delete_cached_value(instance)
 
-    def _resolve_link(self, instance: Any, id_value: Any) -> Any:
-        reference_obj = self._loading_owner(id_value)
+    def _resolve_links(self, instance: Any, identifiers: list[Any]) -> Any:
+        reference_obj = self._loading_owner(identifiers)
         if reference_obj is not None:
             _cache_link(self, instance, reference_obj)
             return reference_obj
 
-        reference_obj = self._fetch_objects(_id_field_name(self.to_cls), id_value)
+        reference_obj = self._fetch_first(identifiers)
         if reference_obj:
             self._set_own_value(instance, reference_obj)
         return reference_obj
 
-    def _loading_owner(self, id_value: Any) -> Any:
-        """Return the innermost loading owner of class ``to_cls`` with ``id_value``.
+    def _fetch_first(self, identifiers: list[Any]) -> Any:
+        """Return the stored target of the first of ``identifiers`` that has one.
+
+        Raises:
+            ObjectNotFoundError: No target is stored under any of them.
+        """
+        id_name = _id_field_name(self.to_cls)
+        # A link of a field that does not hold the child can carry a value that is
+        # no identifier, such as the default of the declared field.
+        for id_value in identifiers[:-1]:
+            try:
+                return self._fetch_objects(id_name, id_value)
+            except exceptions.ObjectNotFoundError:
+                continue
+        return self._fetch_objects(id_name, identifiers[-1])
+
+    def _loading_owner(self, identifiers: list[Any]) -> Any:
+        """Return the innermost loading owner of class ``to_cls`` with one of ``identifiers``.
 
         Returns ``None`` when no loading owner matches.
         """
         if isinstance(self.to_cls, str):
             return None
         # A SQL adapter can hand the child a ``UUID`` while the owner holds a ``str``.
-        wanted = str(id_value)
+        wanted = {str(id_value) for id_value in identifiers}
         return next(
             (
                 owner
                 for owner in reversed(_loading_owners.get())
                 if isinstance(owner, self.to_cls)
-                and str(getattr(owner, _id_field_name(owner), None)) == wanted
+                and str(getattr(owner, _id_field_name(owner), None)) in wanted
             ),
             None,
         )
@@ -389,17 +429,16 @@ class Reference(FieldCacheMixin, Field):
     ) -> None:
         """Drop the linked object of ``instance`` when its link ``name`` moved from ``before`` to ``after``.
 
-        With more than one link, the object stays while the identifier that a read
-        resolves is the same. The next read resolves the link from the stored
-        foreign key.
+        With more than one link, the object stays while a read still resolves its
+        identifier. The next read resolves the links from the stored foreign keys.
         """
-        if self.extra_links:
-            before = self._first_link({**instance.__dict__, name: before})
-            after = self._first_link({**instance.__dict__, name: after})
-        elif before is None:
+        if before is None and not self.extra_links:
             return
-        if not _is_same_identifier(before, after):
-            self._drop_parent(instance)
+        self._drop_unless_first(
+            instance,
+            self._identifiers_in({**instance.__dict__, name: before}),
+            self._identifiers_in({**instance.__dict__, name: after}),
+        )
 
     def _set_own_value(self, instance: Any, value: Any) -> None:
         if value is None:
@@ -428,6 +467,16 @@ class Reference(FieldCacheMixin, Field):
 
     def _reset_values(self, instance: Any) -> None:
         self._set_relation_value(instance, None)
+        # A read would resolve the old parent from any link left in place.
+        for name in self.extra_links:
+            if not _holds_identifier(instance.__dict__.get(name)):
+                continue
+            if name in self._declared_links:
+                from protean.core.entity import _write_declared_link  # noqa: PLC0415
+
+                _write_declared_link(instance, name, None)
+            else:
+                instance.__dict__[name] = None
         self._set_own_value(instance, None)
 
     @override
@@ -1301,6 +1350,7 @@ def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
         and getattr(value, linked_attribute) != id_value
     ):
         _write_link(value, linked_attribute, id_value)  # Replaces any link on purpose.
+    _clear_other_links(field, instance, value)
 
     # The link from the child to the parent object is temporary. It changes nothing
     # the save stores, so a stored child that was unchanged stays unchanged.
@@ -1353,6 +1403,7 @@ def _link_has_many_child(
         getattr(instance, instance_id_name),
     )
 
+    _clear_other_links(field, instance, item)
     # The link from the child to the parent object is temporary.
     _link_parent_object(field, instance, item)
 
@@ -1384,13 +1435,47 @@ def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> 
         return
     # Moved to another field, the child would otherwise keep this link and
     # load in both fields.
-    link = field._linked_attribute(type(instance))
+    _clear_link(child, field._linked_attribute(type(instance)))
+
+
+def _clear_other_links(field: Association, instance: Any, child: Any) -> None:
+    """Clear each link of an added ``child`` that no field of ``instance`` holds it through.
+
+    A child built with its parent object, or taken from another parent, can hold
+    the link of a field it is not in. A link that the child declares as a field
+    stays when that field takes no ``None``.
+    """
+    owner = type(instance)
+    reference = fields(child).get(field._linked_reference(owner))
+    if not isinstance(reference, Reference) or not reference.extra_links:
+        return
+    others = cast("Iterable[Association]", association_fields(instance).values())
+    kept = {
+        other._linked_attribute(owner)
+        for other in others
+        if other is field or _holds_child(other, instance, child)
+    }
+    for link, _ in reference.link_fields():
+        if link not in kept and _holds_identifier(child.__dict__.get(link)):
+            _clear_link(child, link)
+
+
+def _holds_child(field: Association, instance: Any, child: Any) -> bool:
+    """Return whether ``field`` of ``instance`` is loaded and holds ``child``."""
+    held = field.get_cached_value(instance, None)
+    children = held if isinstance(held, list) else [held]
+    return any(
+        child_key(item) == child_key(child) for item in children if item is not None
+    )
+
+
+def _clear_link(child: Any, link: str) -> None:
     if link in type(child).model_fields:
         from protean.core.entity import _clear_declared_link  # noqa: PLC0415
 
         _clear_declared_link(child, link)
     else:
-        setattr(child, link, None)
+        _write_link(child, link, None)
 
 
 def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) -> None:

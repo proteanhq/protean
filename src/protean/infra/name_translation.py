@@ -132,9 +132,10 @@ class QueryNames:
         }
         self._links: dict[str, list[str]] = {
             field_name: [
-                self._key_by_attribute[link]
+                key
                 for link, _ in cast("Reference", reference).link_fields()
-                if link in self._key_by_attribute
+                # A link declared with ``referenced_as`` is keyed by its field name.
+                if (key := self._key_by_attribute.get(link, link)) in self.names
             ]
             for field_name, reference in reference_fields(part_of).items()
         }

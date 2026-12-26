@@ -847,32 +847,36 @@ def _wire_shared_reference(
     domain: Domain, holders: list[tuple[type, Association]]
 ) -> None:
     """Give the ``Reference`` that ``holders`` read the declared ``via`` links of its descriptor fields."""
+    owner, first = holders[0]
+    child = cast(Any, first.to_cls)
     vias = [
-        (field_obj.to_cls, field_obj.via)
+        field_obj.via
         for _, field_obj in holders
         if field_obj.via
         and not getattr(field_obj, "_from_annotation", False)
-        and field_obj.via in cast(Any, field_obj.to_cls).model_fields
+        and field_obj.via in child.model_fields
     ]
     if not vias:
         return
     defaults = [
-        (field_obj.to_cls, link_name(owner, field_obj))
-        for owner, field_obj in holders
-        if not field_obj.via
+        link_name(owner, field_obj) for _, field_obj in holders if not field_obj.via
     ]
-    reference = cast(Reference, _generated_reference(holders[0][0], vias[0][0]))
-    child, own = (defaults or vias)[0]
-    changed = set()
-    if reference.attribute_name != own:
-        _rename_link(reference, cast(type, child), own)
-        changed.add(child)
-    for child, via in vias:
+    reference = cast(Reference, _generated_reference(owner, child))
+    own = (defaults or vias)[0]
+    changed = False
+    # A ``via`` can name the default link. The declared field then replaces the
+    # shadow field.
+    if reference.attribute_name != own or (
+        own in vias and own not in reference._declared_links
+    ):
+        _rename_link(reference, child, own)
+        changed = True
+    for via in vias:
         if via != own and via not in reference.extra_links:
-            reference.add_extra_link(cast(type, child), via)
-            changed.add(child)
-    for child in changed:
-        domain._replace_element_by_class(cast(type, child))
+            reference.add_extra_link(child, via)
+            changed = True
+    if changed:
+        domain._replace_element_by_class(child)
 
 
 def _declared_parent_references(owner: type, child: type) -> dict[str, Reference]:

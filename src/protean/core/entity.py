@@ -868,6 +868,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         )
         descriptor_kwargs = values.descriptor_kwargs
         shadow_kwargs = values.shadow_kwargs
+        values.kwargs.update(_declared_link_values(entity_cls, descriptor_kwargs))
 
         collected_errors: dict[str, list[str]] = {}
         collected_codes: list[str] = []
@@ -1794,6 +1795,27 @@ def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
     return names
 
 
+def _declared_link_values(
+    entity_cls: type[BaseEntity], descriptor_kwargs: dict[str, Any]
+) -> dict[str, Any]:
+    """Return the identifier of each given parent object whose link is a declared field, keyed by link.
+
+    Pydantic then checks the identifier as it checks a value given by name.
+    """
+    values: dict[str, Any] = {}
+    for name, parent in descriptor_kwargs.items():
+        reference = getattr(entity_cls, _FIELDS, {}).get(name)
+        if (
+            isinstance(reference, Reference)
+            and reference.attribute_name in reference._declared_links
+            and isinstance(parent, cast(type, reference.to_cls))
+        ):
+            identifier = getattr(parent, getattr(type(parent), _ID_FIELD_NAME))
+            if identifier is not None:
+                values[reference.attribute_name] = identifier
+    return values
+
+
 def _flattened_value_object_field(element_cls: type[Any], name: str) -> str | None:
     """Return the value object field that ``name`` flattens, or ``None``.
 
@@ -2496,7 +2518,8 @@ def _write_declared_link(entity: BaseEntity, name: str, value: Any) -> None:
     """Write ``value`` to ``name``, a declared field that holds the link of a ``Reference``.
 
     On a built entity, the field's own checks run. The caller runs the
-    invariants. During construction, a field that takes no ``None`` keeps its
+    invariants. During construction, ``_declared_link_values`` already gave the
+    field the parent's identifier, and a field that takes no ``None`` keeps its
     value.
 
     Raises:
@@ -2505,8 +2528,8 @@ def _write_declared_link(entity: BaseEntity, name: str, value: Any) -> None:
     if entity._initialized:
         with _checks_off(entity._root if entity._root is not None else entity):
             setattr(entity, name, value)
-    elif value is not None or _takes_none(type(entity), name):
-        entity.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
+    elif value is None and _takes_none(type(entity), name):
+        entity.__dict__[name] = None  # pyright: ignore[reportIndexIssue]
 
 
 def _clear_declared_link(entity: BaseEntity, name: str) -> None:
@@ -2572,6 +2595,17 @@ def _reference_field_name(part_of: Any) -> str:
     return inflection.underscore(part_of.__name__)
 
 
+def _is_inherited_parent_reference(
+    entity_cls: type[BaseEntity], name: str, field_obj: Any
+) -> bool:
+    return (
+        isinstance(field_obj, Reference)
+        and field_obj._auto_generated
+        and vars(entity_cls).get(name) is not field_obj
+        and same_target(field_obj.to_cls, entity_cls.meta_.part_of)
+    )
+
+
 def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     """Add a ``Reference`` to the ``part_of`` element unless one is declared.
 
@@ -2585,7 +2619,13 @@ def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     """
     part_of = entity_cls.meta_.part_of
     field_name = _reference_field_name(part_of)
-    declared = declared_fields(entity_cls)
+    # The parent's fields name the links of the ``Reference``, and they can differ
+    # for a base class and its subclass. So a subclass gets its own.
+    declared = {
+        name: field_obj
+        for name, field_obj in declared_fields(entity_cls).items()
+        if not _is_inherited_parent_reference(entity_cls, name, field_obj)
+    }
     if field_name in declared or any(
         isinstance(field_obj, Reference) and same_target(field_obj.to_cls, part_of)
         for field_obj in declared.values()

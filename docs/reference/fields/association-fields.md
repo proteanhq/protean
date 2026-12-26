@@ -224,7 +224,7 @@ another keeps its row and updates its link on save.
 Protean adds a `Reference` to the child named after the parent, such as
 `order`. The link field on the child is `<parent>_id`, such as `order_id`,
 whatever the parent's identifier field is called. `via` replaces that name.
-The `HasOne` and `HasMany` descriptors keep the name
+With no `via`, the `HasOne` and `HasMany` descriptors use the name
 `<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is
 `isbn`.
 
@@ -271,7 +271,9 @@ Protean adds a `Reference` field to every entity an aggregate holds. The field t
 
 ### Shadow Fields
 
-A `Reference` field stores the identifier in a shadow field, a foreign key attribute. The shadow field is named `<field_name>_<id_field>`, such as `post_id`. When one field of the parent holds the child and sets `via`, the shadow field is the `via` name. For a child entity annotation with no `via`, it is `<parent>_id`. When several fields of the parent hold the child, the `Reference` has one shadow field per link name.
+A `Reference` field stores the identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named `<field_name>_<id_field>`, such as `post_id`. For a child entity annotation with no `via`, the shadow field is `<parent>_id`.
+
+When one field of the parent holds the child and sets `via`, the `via` field is the link. The `via` name is a shadow field when Protean adds it, and a declared field when the child declares it. When several fields of the parent hold the child, the `Reference` has one link per link name.
 
 ```shell hl_lines="4"
 In [1]: from protean.utils.reflection import attributes
@@ -304,6 +306,13 @@ By default, association fields name the foreign key `<aggregate_name>_<identifie
 
 When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier. When no other field of the parent holds the child, the child's `Reference` to its parent reads and writes the `via` field. The child gets no `<aggregate_name>_<identifier_name>` field (`product_id` here) unless another field of the same parent links through that name.
 
-The child of a `HasMany` or `HasOne` field declares the `via` field, and the declared options apply to it. For a child entity annotation, Protean adds the `via` field, and a child that also declares it raises `IncorrectUsageError`. Assigning `None` to the `Reference` raises `ValidationError` when the link it writes is a declared field that takes no `None`.
+The child of a `HasMany` or `HasOne` field declares the `via` field, and the declared options apply to it. For a child entity annotation, Protean adds the `via` field, and a child that also declares it raises `IncorrectUsageError`. A parent object given to the child's constructor passes its identifier through the checks of a declared `via` field.
 
-When two fields of one parent hold the same child type through different links, a new child stores the parent's identifier only in the link of the field that holds it. Removing the child from a field clears that field's link. A link that the child declares as a field keeps its value when that field takes no `None`. Such a child, moved to the other field, loads in both.
+When two fields of one parent hold the same child type through different links:
+
+- Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.
+- Removing the child from a field clears that field's link.
+- In both cases, a link that the child declares as a field keeps its value when that field takes no `None`. A child that keeps the identifier of its parent in both links loads in both fields.
+- Assigning a parent object to the `Reference` writes one link. It is the link of the field with no `via`. When each field sets `via`, it is the link of the first `HasMany` or `HasOne` field, or of the first annotated field when the parent has only annotations. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
+
+Assigning `None` to the `Reference` clears each link. The assignment raises `ValidationError` when one of the links is a declared field that takes no `None`.

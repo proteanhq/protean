@@ -146,8 +146,8 @@ product's `sku` in `reviewed_sku` and loads a product's reviews by that field.
 review to another product.
 
 Two fields of one aggregate can hold the same child type. Give one of them a
-`via`, and a new review stores the product's `sku` only in the link of the field
-you add it to.
+`via`, so that each field has its own link. A new review stores the product's
+`sku` in the link of the field you add it to.
 
 ### The `referenced_as` Parameter
 

@@ -31,7 +31,8 @@ names a column of the parent entity's table:
 
 ### Reference fields
 
-Each `Reference` produces a shadow field, the foreign key:
+A `Reference` stores its link, the foreign key, in a shadow field. The link of a
+child can also be a field that the child declares, as described below for `via`.
 
 ```python
 --8<-- "concepts/internals/shadow-fields/001/domain.py:reference"
@@ -49,8 +50,9 @@ link share it. When the `Reference` holds more than one link, a query names each
 link by its own name, such as `lead_id` and `backup_id`.
 
 With `posts = HasMany("Post", via="writer_uuid")`, `Post` declares
-`writer_uuid` as a field of its own. `attributes()` returns that declared field
-for the link, so its column keeps the declared type, length and constraints.
+`writer_uuid` as a field of its own, and the link has no shadow field.
+`attributes()` returns the declared field for the link, so its column keeps the
+declared type, length and constraints.
 With the annotation `posts: list[Post] = field(via="writer_uuid")`, Protean adds
 `writer_uuid` to `Post`. If `Post` declares it too, Protean raises
 `IncorrectUsageError`.
@@ -99,7 +101,8 @@ the shadow fields become `addr_street` and `addr_city`.
 
 Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()`
 and `model_json_schema()` leave them out. `to_dict()` serializes a value
-object as a nested dict.
+object as a nested dict. A `via` link that the child declares is a model field,
+so each of these methods includes it.
 
 ### Value object columns
 
