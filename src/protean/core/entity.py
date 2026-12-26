@@ -80,6 +80,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    _split_optional,
     adopt_mixin_declarations,
     deferred_fields,
     field,
@@ -1782,16 +1783,14 @@ class _InitValues(NamedTuple):
 def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
     """Return the link field names of the ``Reference`` fields, such as ``post_id``.
 
+    A link that the class declares as a field is left out, so Pydantic checks it.
     Only these names are taken out of the ``__init__`` values. An unknown
     keyword still reaches Pydantic, which rejects it.
     """
     names: set[str] = set()
     for fobj in getattr(entity_cls, _FIELDS, {}).values():
         if isinstance(fobj, Reference):
-            attr_name = fobj.get_attribute_name()
-            if attr_name:
-                names.add(attr_name)
-            names |= set(fobj.extra_links)
+            names |= set(fobj._shadow_links())
     return names
 
 
@@ -2471,9 +2470,10 @@ def _is_shadow_field_write(entity: BaseEntity, name: str) -> bool:
 
 def _drop_stale_links(entity: BaseEntity, name: str, before: Any, after: Any) -> None:
     """Drop each linked object whose foreign key ``name`` moved from ``before`` to ``after``."""
-    for reference in reference_fields(entity).values():
-        if reference.get_attribute_name() == name:
-            cast(Reference, reference).drop_link_if_changed(entity, before, after)
+    for field_obj in reference_fields(entity).values():
+        reference = cast(Reference, field_obj)
+        if name == reference.get_attribute_name() or name in reference.extra_links:
+            reference.drop_link_if_changed(entity, name, before, after)
 
 
 def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
@@ -2485,6 +2485,35 @@ def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
     entity.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
     if hasattr(entity, "_state"):
         entity._state.mark_changed()
+
+
+def _takes_none(entity_cls: type[BaseEntity], name: str) -> bool:
+    annotation = entity_cls.model_fields[name].annotation
+    return annotation is Any or _split_optional(annotation)[1]
+
+
+def _write_declared_link(entity: BaseEntity, name: str, value: Any) -> None:
+    """Write ``value`` to ``name``, a declared field that holds the link of a ``Reference``.
+
+    On a built entity, the field's own checks run. The caller runs the
+    invariants. During construction, a field that takes no ``None`` keeps its
+    value.
+
+    Raises:
+        ValidationError: The field of a built entity refuses ``value``.
+    """
+    if entity._initialized:
+        with _checks_off(entity._root if entity._root is not None else entity):
+            setattr(entity, name, value)
+    elif value is not None or _takes_none(type(entity), name):
+        entity.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
+
+
+def _clear_declared_link(entity: BaseEntity, name: str) -> None:
+    """Set the declared link field ``name`` to ``None``, unless the field takes no ``None``."""
+    if _takes_none(type(entity), name):
+        # An assignment would run the invariants halfway through the change.
+        _set_shadow_field(entity, name, None)
 
 
 def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:

@@ -141,8 +141,13 @@ The `via` parameter allows you to specify which field in the child entity should
 Without `via`, the foreign key would be `product_sku`: the aggregate name joined
 to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the
 product's `sku` in `reviewed_sku` and loads a product's reviews by that field.
-It still adds the default `product_sku` field to `Review` and fills it with
-the same value.
+`Review` declares `reviewed_sku` and gets no `product_sku` field. The
+`review.product` reference reads `reviewed_sku`, so a new value in it links the
+review to another product.
+
+Two fields of one aggregate can hold the same child type. Give one of them a
+`via`, and each review stores the product's `sku` only in the link of the field
+that holds it.
 
 ### The `referenced_as` Parameter
 

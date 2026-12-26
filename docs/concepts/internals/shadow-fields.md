@@ -41,12 +41,16 @@ Each `Reference` produces a shadow field, the foreign key:
 
 - `order_id` (stores the referenced Order's identifier value)
 
-A child entity that more than one annotated field of its parent holds stores
-one link per annotated field. A field with no `via` keeps the default link,
-such as `order_id`, and each other field names its link with `via`. The parent
-`Reference` holds each link. Two `HasMany` or `HasOne` fields that hold one
-child type share one link. When the `Reference` holds more than one link, a query
-names each link by its own name, such as `lead_id` and `backup_id`.
+A child entity that more than one field of its parent holds stores one link
+per link name. A field with no `via` keeps the default link, such as
+`order_id`, and each other field names its link with `via`. The parent
+`Reference` holds each link. Two `HasMany` or `HasOne` fields that name the same
+link share it. When the `Reference` holds more than one link, a query names each
+link by its own name, such as `lead_id` and `backup_id`.
+
+The child of a `HasMany` or `HasOne` field with `via` declares the link as a
+field of its own. `attributes()` returns that declared field for the link, so
+its column keeps the declared type, length and constraints.
 
 If the target aggregate uses a custom identifier (e.g., `email` with
 `identifier=True`), the shadow field name of a `Reference`, `HasMany` or

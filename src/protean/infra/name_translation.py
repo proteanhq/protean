@@ -26,6 +26,7 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
+    from protean.fields.association import Reference
     from protean.fields.base import Field
     from protean.port.dao import HoldBack
 
@@ -131,9 +132,11 @@ class QueryNames:
         }
         self._links: dict[str, list[str]] = {
             field_name: [
-                key for key, entry in entries.items() if entry.field == field_name
+                self._key_by_attribute[link]
+                for link, _ in cast("Reference", reference).link_fields()
+                if link in self._key_by_attribute
             ]
-            for field_name in reference_fields(part_of)
+            for field_name, reference in reference_fields(part_of).items()
         }
         self._associations = set(association_fields(part_of))
         # A path whose default stored name another entry shares keeps its ``__``,

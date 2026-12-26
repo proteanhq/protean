@@ -19,6 +19,7 @@ from typing import (
     ClassVar,
     NamedTuple,
     TypeAliasType,
+    cast,
     get_args,
     get_origin,
 )
@@ -775,10 +776,11 @@ def _child_names(child: type, parent_object: str) -> set[str]:
 def wire_child_links(domain: Domain) -> None:
     """Give each child entity the link and the parent object that its parent's field reads.
 
-    The descriptor fields keep their links. The first field built from an
-    annotation that holds a child renames the child's generated ``Reference``
-    link to the field's link, unless a descriptor field holds the same child. Each
-    further field that holds the same child adds its own link. Running it
+    The child's generated ``Reference`` holds one link per name its parent's
+    fields read. Its own link is the one of the field with no ``via``, or of the
+    first field when each sets ``via``, and descriptor fields go before fields
+    built from an annotation. Each other name is an extra link. The ``via`` of a
+    descriptor field that the child does not declare gets no link. Running it
     again changes nothing.
 
     Raises:
@@ -795,6 +797,7 @@ def wire_child_links(domain: Domain) -> None:
     for owner, name, field_obj in associations:
         if not getattr(field_obj, "_from_annotation", False):
             _check_descriptor_link(owner, name, field_obj, claims)
+    _wire_descriptor_links(domain, associations)
     for owner, name, field_obj in associations:
         if getattr(field_obj, "_from_annotation", False):
             _wire_annotation_link(domain, owner, name, field_obj, claims)
@@ -810,6 +813,64 @@ def _resolved_associations(domain: Domain) -> Iterator[tuple[type, str, Associat
                     field_obj.to_cls, str
                 ):
                     yield owner, name, field_obj
+
+
+def _wire_descriptor_links(
+    domain: Domain, associations: Iterable[tuple[type, str, Association]]
+) -> None:
+    """Make each generated ``Reference`` hold the declared ``via`` links of the descriptor fields."""
+    held: dict[int, list[tuple[type, Association]]] = {}
+    for owner, _, field_obj in associations:
+        reference = _generated_reference(owner, field_obj.to_cls)
+        if reference is not None:
+            held.setdefault(id(reference), []).append((owner, field_obj))
+    for holders in held.values():
+        # Descriptor fields go first, in the order the parent declares them.
+        holders.sort(key=lambda holder: getattr(holder[1], "_from_annotation", False))
+        _wire_shared_reference(domain, holders)
+
+
+def _generated_reference(owner: type, child: Any) -> Reference | None:
+    reference = getattr(child, _FIELDS, {}).get(underscore(owner.__name__))
+    if (
+        isinstance(reference, Reference)
+        and getattr(reference, "_auto_generated", False)
+        and same_target(reference.to_cls, owner)
+    ):
+        return reference
+    return None
+
+
+def _wire_shared_reference(
+    domain: Domain, holders: list[tuple[type, Association]]
+) -> None:
+    """Give the ``Reference`` that ``holders`` read the declared ``via`` links of its descriptor fields."""
+    vias = [
+        (field_obj.to_cls, field_obj.via)
+        for _, field_obj in holders
+        if field_obj.via
+        and not getattr(field_obj, "_from_annotation", False)
+        and field_obj.via in cast(Any, field_obj.to_cls).model_fields
+    ]
+    if not vias:
+        return
+    defaults = [
+        (field_obj.to_cls, link_name(owner, field_obj))
+        for owner, field_obj in holders
+        if not field_obj.via
+    ]
+    reference = cast(Reference, _generated_reference(holders[0][0], vias[0][0]))
+    child, own = (defaults or vias)[0]
+    changed = set()
+    if reference.attribute_name != own:
+        _rename_link(reference, cast(type, child), own)
+        changed.add(child)
+    for child, via in vias:
+        if via != own and via not in reference.extra_links:
+            reference.add_extra_link(cast(type, child), via)
+            changed.add(child)
+    for child in changed:
+        domain._replace_element_by_class(cast(type, child))
 
 
 def _declared_parent_references(owner: type, child: type) -> dict[str, Reference]:
@@ -894,8 +955,7 @@ def _rename_link(reference: Reference, child: type, link: str) -> None:
     reference.referenced_as = link
     reference.attribute_name = link
     reference.relation = type(reference.relation)(reference)
-    setattr(child, link, reference.relation)
-    reference.relation.__set_name__(child, link)
+    reference._bind_link(child, link, reference.relation)
 
 
 def _check_descriptor_link(
@@ -930,7 +990,7 @@ def _check_descriptor_link(
                 f"not refer to `{owner.__name__}`. {expected}. Rename `{child.__name__}.{parent_object}`."
             )
         return
-    # The descriptor field keeps this link, so a field built from an
+    # The descriptor field reads this link, so a field built from an
     # annotation that holds the same child needs its own link.
     claims.setdefault((id(other), link), (owner, name))
 

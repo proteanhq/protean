@@ -271,7 +271,7 @@ Protean adds a `Reference` field to every entity an aggregate holds. The field t
 
 ### Shadow Fields
 
-A `Reference` field stores the identifier in a shadow field, a foreign key attribute. The shadow field is named `<field_name>_<id_field>`, such as `post_id`. For a child entity annotation, the shadow field is `<parent>_id` or the `via` name.
+A `Reference` field stores the identifier in a shadow field, a foreign key attribute. The shadow field is named `<field_name>_<id_field>`, such as `post_id`. For a child whose parent field sets `via`, the shadow field is the `via` name. For a child entity annotation with no `via`, it is `<parent>_id`.
 
 ```shell hl_lines="4"
 In [1]: from protean.utils.reflection import attributes
@@ -302,4 +302,8 @@ By default, association fields name the foreign key `<aggregate_name>_<identifie
 --8<-- "guides/domain-definition/fields/association-fields/005/domain.py:via"
 ```
 
-When the foreign key has to match a column name in an existing schema, use the `via` parameter. The value stored in the `via` field is still the parent's identifier, and Protean still adds the default `<aggregate_name>_<identifier_name>` field (`product_id` here) next to it.
+When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier, and the child's `Reference` to its parent reads and writes it. The child gets no `<aggregate_name>_<identifier_name>` field (`product_id` here) unless another field of the same parent holds the child without `via`.
+
+The child declares the `via` field, and the declared options apply to it. When the declared field takes no `None`, assigning `None` to the `Reference` raises `ValidationError`.
+
+When two fields of one parent hold the same child type through different links, a child stores the parent's identifier only in the link of the field that holds it. Removing the child from a field clears that field's link. A `via` field that takes no `None` keeps its value.
