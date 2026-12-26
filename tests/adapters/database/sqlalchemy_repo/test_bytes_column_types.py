@@ -6,6 +6,7 @@ over a ``bytes`` field. The live round trip is in
 ``tests/conformance/database/test_bytes_round_trip.py``.
 """
 
+from dataclasses import dataclass
 from typing import Literal
 
 import pytest
@@ -44,6 +45,15 @@ class Seal(ValueObject):
     stamp: bytes | None = None
 
 
+@dataclass(frozen=True)
+class Mark:
+    raw: bytes
+
+
+def mark_bytes(mark: Mark) -> bytes:
+    return mark.raw
+
+
 class Attachment(Aggregate):
     content: bytes
     preview: bytes | None = None
@@ -53,6 +63,7 @@ class Attachment(Aggregate):
     gaps: list[bytes | None] = field(default_factory=list)
     keys: set[bytes] = field(default_factory=set)
     seals = ValueObjectList(content_type=ValueObjectField(Seal), pickled=True)
+    mark: Mark | None = field(converter=Mark, serializer=mark_bytes, default=None)
 
 
 # ``field(identifier=True)`` refuses a ``bytes`` annotation, and ``FieldSpec`` accepts one.
@@ -86,7 +97,7 @@ class Drawer(Entity, part_of=Vault):
     label: String(max_length=20)
 
 
-BYTES_ATTRIBUTES = ["content", "preview", "kind", "seal_stamp"]
+BYTES_ATTRIBUTES = ["content", "preview", "kind", "seal_stamp", "mark"]
 
 
 class TestScalarColumns:
@@ -108,6 +119,7 @@ class TestScalarColumns:
 
         assert column_ddl(table, "content") == "content VARBINARY(max) NOT NULL"
         assert column_ddl(table, "preview") == "preview VARBINARY(max) NULL"
+        assert column_ddl(table, "mark") == "mark VARBINARY(max) NULL"
 
     @on(["mysql", "mariadb"])
     def test_a_pickled_list_keeps_its_blob_column(self, dialect):

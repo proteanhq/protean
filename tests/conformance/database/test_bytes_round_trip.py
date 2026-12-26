@@ -4,6 +4,8 @@ A ``bytes`` identifier or unique field is tested only on the adapters that
 accept one.
 """
 
+from dataclasses import dataclass
+
 import pytest
 
 from protean import Aggregate, ValueObject
@@ -37,6 +39,15 @@ class Digest(ValueObject):
     algorithm: str = field(default="sha256", max_length=20)
 
 
+@dataclass(frozen=True)
+class Mark:
+    raw: bytes
+
+
+def mark_bytes(mark: Mark) -> bytes:
+    return mark.raw
+
+
 class Attachment(Aggregate):
     content: bytes
     preview: bytes | None = None
@@ -45,6 +56,7 @@ class Attachment(Aggregate):
     seal = ValueObjectField(Seal)
     chunks: list[bytes] = field(default_factory=list)
     keys: set[bytes] = field(default_factory=set)
+    mark: Mark | None = field(converter=Mark, serializer=mark_bytes, default=None)
 
 
 class FieldKeyed(Aggregate):
@@ -126,6 +138,14 @@ class TestRoundTrip:
         repo.add(attachment)
 
         assert repo.get(attachment.id).seal == Seal(stamp=value)
+
+    def test_a_field_with_a_bytes_serializer_loads_and_filters(self, repo):
+        attachment = Attachment(content=b"x", mark=Mark(RAW))
+        repo.add(attachment)
+
+        assert repo.get(attachment.id).mark == Mark(RAW)
+        assert contents(repo, mark=Mark(RAW)) == [b"x"]
+        assert contents(repo, mark=Mark(b"\x00")) == []
 
     def test_a_list_and_a_set_load_equal(self, repo):
         attachment = Attachment(content=b"x", chunks=[RAW, b"", RAW], keys={RAW, b""})
