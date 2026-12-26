@@ -162,7 +162,8 @@ When no environment is named and nothing else sets the log level, the level is
 each time a command handler, event handler, query handler or projector completes
 in time. Under `"server"`, only a run in the
 [engine](../async-processing/engine.md) or in a request through
-`DomainContextMiddleware` prints it. `protean server` runs its handlers in the
+`DomainContextMiddleware` prints it. A script that calls `domain.process()` or
+`domain.dispatch()` prints none. `protean server` runs its handlers in the
 engine. Slow runs log at `WARNING` and failed runs at `ERROR` in every process,
 because both report a problem.
 

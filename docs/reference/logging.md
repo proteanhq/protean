@@ -123,7 +123,7 @@ Sets which handler runs log a line when they complete in time.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `scope` | str | `"always"` | `"always"` logs the INFO [`access.handler_completed`](#proteanaccess) event in every process. `"server"` logs it only for handlers that run in the [engine](../concepts/async-processing/engine.md) or in a request through [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). |
+| `scope` | str | `"always"` | `"always"` logs the INFO [`access.handler_completed`](#proteanaccess) event in every process. `"server"` logs it only for handlers that run in the [engine](../concepts/async-processing/engine.md) or in a request through [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). A query that a script passes to `domain.dispatch()` follows `scope` inside and outside a domain context. |
 
 `protean server` runs its handlers in the engine. So does a script or a test that
 calls `drain()` from `protean.testing`, and its handlers log under `"server"` too.
@@ -396,7 +396,8 @@ handler, event handler, query handler or projector method.
 Emitted once per successful or slow handler execution. With
 [`[logging.access] scope = "server"`](#loggingaccess), a successful run that is
 not slow emits it only in the engine, which `protean server` runs, or in a
-request through `DomainContextMiddleware`.
+request through `DomainContextMiddleware`. A query handler that a script runs
+through `domain.dispatch()` does not emit it.
 
 | Field | Type | Notes |
 |-------|------|-------|

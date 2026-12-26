@@ -956,7 +956,7 @@ _serving: ContextVar[bool] = ContextVar("protean_serving", default=False)
 
 @contextmanager
 def _mark_serving() -> Iterator[None]:
-    """Mark the handlers that run in the block as run by a serving process."""
+    """Let the handlers that run in the block log under ``scope = "server"``."""
     token = _serving.set(True)
     try:
         yield
@@ -976,8 +976,9 @@ def access_log_handler(
 ) -> Iterator[None]:
     """Time the handler in the block and log its wide event on exit.
 
-    With ``[logging.access] scope = "server"``, a run that completes in time logs
-    nothing unless the engine or ``DomainContextMiddleware`` started it.
+    With ``[logging.access] scope = "server"``, a run that completes in time, inside
+    or outside a domain context, logs nothing unless the engine or
+    ``DomainContextMiddleware`` started it.
 
     The block starts with empty structlog contextvars. The outer context, such as
     request bindings from ``add_context()``, is saved on entry and restored on exit.

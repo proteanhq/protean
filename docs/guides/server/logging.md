@@ -81,9 +81,10 @@ When no environment is named and nothing else sets the log level, the level is
 `INFO`. Under the default scope, every process then prints one
 `access.handler_completed` line each time a command handler, event handler,
 query handler or projector completes in time. That includes a script that calls
-`domain.process()`.
+`domain.process()` or `domain.dispatch()`.
 
-To keep these lines out of scripts, set the scope to `"server"`:
+To keep these lines out of scripts, for commands and queries alike, set the scope
+to `"server"`:
 
 ```toml
 --8<-- "reference/logging/access.toml"
