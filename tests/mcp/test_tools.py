@@ -707,14 +707,7 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
         # Traversal of the module's own folder would import all of
         # ``site-packages``, so the root path names no folder. A domain without a
         # folder holds only the elements that its decorators register.
-        account = (
-            b"from protean import Domain\n"
-            b"from protean.fields import String\n\n"
-            b'domain = Domain(name="Edited", root_path="no-such-folder")\n\n\n'
-            b"@domain.aggregate\n"
-            b"class Account:\n"
-            b"    name = String(max_length=50)\n"
-        )
+        account = (DOMAINS / "top_level_account.py").read_bytes()
         module.write_bytes(account)
         _edit_behind_the_cache(module, account.replace(b"Account", b"Invoice"))
 
@@ -724,14 +717,8 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
 
     def test_an_exit_in_an_import_finder_is_reported(self, tmp_path, monkeypatch):
         # The child runs ``sitecustomize`` at startup, before the domain lookup.
-        (tmp_path / "sitecustomize.py").write_text(
-            "import sys\n"
-            "class Finder:\n"
-            "    def find_spec(self, name, path=None, target=None):\n"
-            "        if name == 'mcp_exits_2860':\n"
-            "            sys.exit(7)\n"
-            "sys.meta_path.insert(0, Finder())\n",
-            encoding="utf-8",
+        shutil.copyfile(
+            DOMAINS / "exiting_import_finder.py", tmp_path / "sitecustomize.py"
         )
         monkeypatch.setenv("PYTHONPATH", str(tmp_path))
 
