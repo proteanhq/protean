@@ -6552,6 +6552,11 @@ aggregate. Each Protean field type is mapped to an appropriate
 <td></td>
 </tr>
 <tr>
+<td><code>Decimal</code></td>
+<td><code>keyword</code></td>
+<td>Holds the exact value as text, with no trailing zeros after the point and no exponent, such as <code>1.1</code> for <code>1.10</code></td>
+</tr>
+<tr>
 <td><code>Boolean</code></td>
 <td><code>boolean</code></td>
 <td></td>
@@ -6610,9 +6615,49 @@ reads the sub-field, except <code>isnull</code>. An <code>order_by</code> on the
 sub-field, in code point order, as <code>keyword</code> does. Identifier fields always map to <code>keyword</code>. A string field with <code>choices</code>,
 such as <code>Text(choices=...)</code> or a <code>Status</code> over an Enum with <code>str</code> values, also
 maps to <code>keyword</code>.</p>
+<p>A <code>list</code>, <code>set</code> or <code>dict</code> of <code>Decimal</code> holds the same text for each value. A
+saved <code>Decimal("1.10")</code> loads as <code>Decimal("1.1")</code>. The two are equal. An untyped
+<code>List()</code> loads the text <code>"1.1"</code> as a <code>str</code>. When you load an aggregate, a field
+with <code>choices</code> holds the choice as you declared it, such as <code>Decimal("1.50")</code>.
+<code>only()</code> returns <code>Decimal("1.5")</code> for the same choice.</p>
+<p>A value object inside a list, a set, a dict or another value object is stored as
+a JSON object. A <code>Decimal</code> in that object keeps the text of <code>str()</code>, such as
+<code>1.10</code> or <code>1E+25</code>, and loads as you saved it.</p>
+<p><code>exact</code> and <code>in</code> on a field match equal <code>Decimal</code> values, so
+<code>amount=Decimal("1.1")</code> finds a document saved with <code>Decimal("1.10")</code>. <code>any</code>,
+<code>overlap</code> and <code>contains</code> on a list or set do the same. These limits apply:</p>
+<ul>
+<li>Filters and <code>update_all()</code> use a <code>str</code> as you wrote it, so
+  <code>filter(amount="1.50")</code> misses the stored <code>1.5</code>. Pass a <code>Decimal</code>.</li>
+<li><code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code> and <code>order_by</code> compare the text, so <code>10</code> sorts before
+  <code>9</code>. To compare numbers, map the field to <code>Double</code> in a
+  <a href="#custom-elasticsearch-model">custom model</a>. A <code>Double</code> field stores, loads
+  and compares about 16 significant digits.</li>
+<li><code>startswith</code> and the other text lookups read the stored text, so
+  <code>startswith=Decimal("1.0")</code> finds every text that starts with <code>1</code>.</li>
+<li>By default, Elasticsearch gives the items of a list or set a <code>.keyword</code>
+  sub-field that leaves out a text longer than 256 characters. <code>any</code>, <code>overlap</code>
+  and <code>contains</code> do not find such an item. To find it, map the list or set to
+  <code>Keyword()</code> in a <a href="#custom-elasticsearch-model">custom model</a>.</li>
+<li>An index that first stored the list or set as JSON numbers maps its items to
+  <code>float</code>. <code>any</code>, <code>overlap</code> and <code>contains</code> compare about 7 significant digits
+  there, until you recreate the index.</li>
+<li><code>update_all()</code> raises <code>DatabaseError</code> for a <code>Decimal</code> that is <code>NaN</code> or infinite.</li>
+<li>In a <code>Decimal</code> field, or a list, set or dict of <code>Decimal</code>, a save and
+  <code>update_all()</code> raise <code>DatabaseError</code> for a value whose text is longer than
+  32766 characters, such as <code>1E+40000</code>. A filter raises it for the same
+  value. A value object stored as a JSON object accepts the value and holds the
+  text <code>1E+40000</code>.</li>
+<li>A <code>Decimal</code> identifier is also the document id, which Elasticsearch limits to
+  512 bytes. A save raises <code>DatabaseError</code> for a longer text, such as the one for
+  <code>1E-600</code>.</li>
+</ul>
+<p>Documents saved before 0.19 hold JSON numbers.
+<a href="../../../migration/v0-19/#elasticsearch-stores-a-decimal-as-exact-text">Save them again</a>
+so that filters find them.</p>
 <div class="admonition warning">
 <p class="admonition-title">Existing indexes</p>
-<p>An index that already maps such a field as <code>keyword</code> keeps that mapping.
+<p>An index that already maps a string field as <code>keyword</code> keeps that mapping.
 Elasticsearch cannot change a field's type in place. Drop and recreate the
 index, then reindex the data, to get the <code>text</code> mapping.</p>
 <p>Until then, every lookup on such a field except <code>isnull</code> reads
@@ -6674,12 +6719,19 @@ are not used. A custom model that already subclasses Protean's
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>When a custom model written as a plain class defines a <code>Text</code> field,
-every lookup on it except <code>isnull</code> reads its <code>.keyword</code> sub-field, and so
-does an <code>order_by</code> on it. Give each such field a <code>keyword</code> sub-field, as
-<code>fields={"keyword": Keyword()}</code> does. On a <code>Text</code> field without one, these
-lookups match nothing. A <code>filter</code> drops the sort, and <code>delete_top</code> raises
-<code>DatabaseError</code>. A custom model that subclasses <code>ElasticsearchModel</code>
-reads each field itself.</p>
+every lookup on it reads its <code>.keyword</code> sub-field, and so does an
+<code>order_by</code> on it. Two exceptions apply: <code>isnull</code>, and <code>any</code>, <code>overlap</code> and
+<code>contains</code> on a list or set of <code>Decimal</code>. Give each such field a <code>keyword</code>
+sub-field, as <code>fields={"keyword": Keyword()}</code> does. On a <code>Text</code> field
+without one, the lookups that need the sub-field match nothing. A <code>filter</code>
+drops the sort, and <code>delete_top</code> raises <code>DatabaseError</code>. A custom model
+that subclasses <code>ElasticsearchModel</code> reads each field itself, with the
+same <code>Decimal</code> exception.</p>
+<p>On a list or set of <code>Decimal</code>, <code>any</code>, <code>overlap</code> and <code>contains</code> read the
+<code>.keyword</code> sub-field in both kinds of model. On a <code>Text</code>, <code>MatchOnlyText</code> or
+<code>SearchAsYouType</code> field without one they match nothing. On a field of
+another type, such as <code>Keyword</code> or <code>Double</code>, they read the field itself when
+it has no such sub-field.</p>
 </div>
 <h2 id="limitations">Limitations</h2>
 <ul>

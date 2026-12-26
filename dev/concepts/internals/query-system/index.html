@@ -4305,9 +4305,12 @@ cross-adapter conformance suites exercise them under <code>tests/conformance/dat
 whose array field shares an element with the given values. SQLAlchemy maps them
 to native array operators (<code>= ANY(...)</code> and <code>&amp;&amp;</code>), so they need a backend with
 array columns such as PostgreSQL. Elasticsearch renders both as a <code>terms</code>
-query, because its fields are natively multivalued. The in-memory store
-compares elements by equality without hashing them, so it supports unhashable
-items such as dicts. <code>F()</code> column references work on the memory and SQLAlchemy
+query, because its fields are natively multivalued. On a list or set of
+<code>Decimal</code>, it combines a <code>terms</code> query on the <code>.keyword</code> sub-field with one on
+the field itself, for an index that has no such sub-field. When a custom model
+declares the field as analyzed text, such as <code>Text</code>, it queries the <code>.keyword</code>
+sub-field only. The in-memory store compares elements by equality without
+hashing them, so it supports unhashable items such as dicts. <code>F()</code> column references work on the memory and SQLAlchemy
 adapters but not on Elasticsearch. Full-text (<code>search</code>), geospatial, and
 vector-similarity lookups are backend-specific and are not part of the
 portable contract.</p>
@@ -4334,7 +4337,8 @@ every item in the given list. The query layer also accepts a tuple or an <code>F
 column reference. It raises <code>IncorrectUsageError</code> for any other value, and for
 a list, tuple or set on a <code>str</code> field. PostgreSQL runs <code>contains</code> as <code>@&gt;</code>.
 Elasticsearch runs one <code>term</code> query per item on the <code>.keyword</code> sub-field of a
-string item. The in-memory store compares items by equality. Every SQL database
+string item. For a <code>Decimal</code> item, it runs the combined query that <code>any</code> uses.
+The in-memory store compares items by equality. Every SQL database
 except PostgreSQL stores a list or set as JSON text. On these databases the
 SQLAlchemy lookups raise <code>NotImplementedError</code> for <code>contains</code>, <code>any</code> and
 <code>overlap</code> on a list or set field.</p>

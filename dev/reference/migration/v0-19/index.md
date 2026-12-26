@@ -39,6 +39,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [SQL Server stores `DateTime` as `DATETIME2`](#sql-server-stores-datetime-as-datetime2)
    - [Elasticsearch maps long string fields to `text`](#elasticsearch-maps-long-string-fields-to-text)
    - [Elasticsearch maps a field with `choices` by its values' type](#elasticsearch-maps-a-field-with-choices-by-its-values-type)
+   - [Elasticsearch stores a `Decimal` as exact text](#elasticsearch-stores-a-decimal-as-exact-text)
    - [A database model's `schema_name` names its table](#a-database-models-schema_name-names-its-table)
    - [A declared identifier gets a column of its own type](#a-declared-identifier-gets-a-column-of-its-own-type)
    - [`Auto(increment=True)` is removed](#autoincrementtrue-is-removed)
@@ -914,6 +915,180 @@ See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/e
 
 ---
 
+## Elasticsearch stores a `Decimal` as exact text
+
+The Elasticsearch adapter used to store a `Decimal` as a JSON number, which
+kept about 16 significant digits. It now stores the exact value as text, in a
+field, a list, a set and a dict. The text has no trailing zeros after the point
+and no exponent:
+
+| Value | Stored text |
+| --- | --- |
+| `Decimal("1.10")` | `1.1` |
+| `Decimal("2.0")` | `2` |
+| `Decimal("-3.10")` | `-3.1` |
+| `Decimal("1E+25")` | `10000000000000000000000000` |
+| `Decimal("-0")` | `0` |
+
+Saves, `update_all()` and filters turn a `Decimal`, an `int` or a `float` into
+this text. `update_all()` and filters use a `str` as you wrote it, so
+`filter(amount="1.50")` misses the stored `1.5`. Pass `Decimal("1.50")` instead.
+As before, `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or
+infinite.
+
+A `Decimal` field, and a list, set or dict of `Decimal`, loads a saved
+`Decimal("1.10")` as `Decimal("1.1")`. The two are equal. An untyped `List()`
+loads the text `"1.1"` as a `str`. When you load an aggregate, a field with
+`choices` holds the choice as you declared it, such as `Decimal("1.50")`.
+`only()` returns `Decimal("1.5")` for the same choice.
+
+A value object inside a list, a set, a dict or another value object is stored as
+a JSON object. A `Decimal` in that object is stored as the text of `str()`, such
+as `1.10` or `1E+25`, and loads as you saved it.
+
+### Who is affected
+
+- **Existing documents with a `Decimal` value**: They hold JSON numbers. They
+  load without an error, but some filters miss them. `amount=Decimal("2")` looks
+  for `2`, and the old document holds `2.0`. Save these documents again.
+- **Existing documents with a `Decimal` identifier**: A document saved for
+  `Decimal("1.10")` has the document id `1.10`, and Protean now looks for `1.1`.
+  An update or a delete of that aggregate raises `ObjectNotFoundError`. A
+  document saved for `Decimal("2")` holds the number `2.0`, so `get()` raises
+  `ObjectNotFoundError` too. Write these documents again under the new text.
+- **Existing documents with a link to a `Decimal` identifier**: The document of
+  an aggregate with `rate = Reference(ExchangeRate)` holds the link as a number
+  such as `2.0`. `filter(rate_value=Decimal("2"))` misses it. Save these documents
+  again.
+- **Code that prints a loaded value**: Format the value with a fixed number of
+  places, such as `f"{invoice.amount:.2f}"`.
+- **Code that reads `only()` results**: A `Decimal` field in a `Record` is now a
+  `Decimal`. It was the stored value, such as a `float`.
+- **Untyped `List()` fields that hold a `Decimal`**: A value saved by 0.19 loads
+  as a `str`, where it loaded as a `float`. Declare `list[Decimal]` to load a
+  `Decimal`.
+- **Untyped `Dict()` fields that hold a `Decimal`**: The field now
+  [refuses a `Decimal`](#dict-fields-accept-only-json-content) with
+  `ValidationError`. Declare `dict[str, Decimal]` to store one.
+- **Code outside Protean that reads the index**: It receives text where it
+  received a number.
+- **`Custom` fields whose type has a `to_dict()` or a `model_dump()` that returns a
+  `Decimal`**: The document holds that `Decimal` as text, so the field's validator
+  receives a `str` where it received a number. Make the validator accept both. A
+  `Decimal` field of a Pydantic model accepts both by default.
+- **Custom models that map a `Decimal` field to `Integer()` or `Long()`**:
+  Elasticsearch refuses the text of a value with a fraction, such as `1.5`, and
+  the save raises `DatabaseError`. Map the field to `Double()` or `Keyword()`,
+  and recreate the index.
+- **Identifiers with a long text**: A `Decimal` identifier is the document id,
+  which Elasticsearch limits to 512 bytes. `Decimal("1E-600")` was a short id and
+  is now too long, so the save raises `DatabaseError`.
+- **Values with a text over 32766 characters**: In a `Decimal` field, or a list,
+  set or dict of `Decimal`, a save and `update_all()` raise `DatabaseError` for a
+  value whose text is longer, such as `1E-40000`. A filter raises it for the same
+  value. The adapter used to store `1E-40000` as `0.0`. Round a value that small to
+  zero before you save it.
+
+Digits already lost cannot be recovered. A value with more than about 16
+significant digits was rounded when it was saved. To correct it, save the
+value again from its original source.
+
+### Save existing documents again
+
+Upgrade every process that writes to the index first, because a 0.18 process
+still writes numbers. Then run this code for each aggregate and projection that
+has a `Decimal` value or a link to a `Decimal` identifier. The next section covers
+an aggregate whose own identifier is a `Decimal`.
+
+```
+
+# fragment
+
+from protean import current_domain
+
+repository = current_domain.repository_for(Invoice) last_id = "" while True: page = ( repository.query.filter(id\_\_gt=last_id).order_by("id").limit(1000).all() ).items if not page: break for invoice in page: # The assignment marks the aggregate changed, so `add()` writes it. invoice.amount = invoice.amount repository.add(invoice) last_id = page[-1].id
+
+```
+
+The code reads the pages in the order of the identifier, which `Invoice` names
+`id`. When yours has another name, such as `invoice_number`, use that name in
+`id__gt`, `order_by("id")` and `page[-1].id`. Keep `last_id = ""` for an integer
+identifier too, because the index compares every identifier as text.
+
+One assignment is enough, because `add()` writes the whole document. When the
+aggregate holds only a link, assign any other field to itself. A child
+entity has a document of its own. Assign the child's field to itself in the same
+way, and then add the aggregate. Each save advances the aggregate's version. An
+aggregate with `fact_events=True` also raises a fact event.
+
+The index keeps its mapping. A list or set whose items the index maps to
+`float` still matches about 7 significant digits in `any`, `overlap` and
+`contains`. To match every digit, drop and recreate the index, then reindex the
+data.
+
+### Move a document with a `Decimal` identifier
+
+Every document saved before the upgrade needs these steps. The examples move each
+`ExchangeRate`, whose identifier is `value`. Back up the index first, because
+step 3 deletes each old document before it saves the new one.
+
+1. Find the identifiers that are equal as numbers. The index could hold `1.10`
+   and `1.1` as two documents, and both now have the text `1.1`.
+
+```
+
+# fragment
+
+from collections import Counter from decimal import Decimal
+
+from elasticsearch.helpers import scan
+
+from protean import current_domain
+
+rates = current_domain.repository_for(ExchangeRate) client = current_domain.databases["default"].get_connection() index = "exchange_rate" # With NAMESPACE_PREFIX = "prod": "prod_exchange_rate"
+
+counts = Counter( Decimal(document["\_id"]) for document in scan(client, index=index) ) repeated = [value for value, count in counts.items() if count > 1] if repeated: raise ValueError(f"Merge these identifiers first: {repeated}")
+
+```
+
+When this code raises, keep one document for each number and delete the
+others. Then run it again.
+2. When the aggregate has child entities, write the new link into each child
+document. This example has the child index `rate_tier`:
+
+```
+
+# fragment
+
+def stored_text(value): text = f"{value:f}" if "." in text: text = text.rstrip("0").rstrip(".") return text if value else "0"
+
+new_links = { document["\_source"]\["value"\]: stored_text(Decimal(document["\_id"])) for document in scan(client, index=index) } for child in scan(client, index="rate_tier"): link = child["\_source"]["exchange_rate_value"] if link in new_links: client.update( index="rate_tier", id=child["\_id"], doc={"exchange_rate_value": new_links[link]}, refresh=True, )
+
+```
+
+The old link kept about 16 significant digits. When two identifiers differ
+only after those digits, their children hold the same link. Set the link of
+those children by hand.
+3. Move each document. Pass every field of your aggregate to the new object.
+Read each one with `source.get()`, because 0.18 stored no key for an empty
+field.
+
+```
+
+# fragment
+
+for document in scan(client, index=index): source = document["\_source"] if isinstance(source["value"], str): continue # This document already holds the new text. rate = ExchangeRate( value=Decimal(document["\_id"]), label=source.get("label") ) client.delete(index=index, id=document["\_id"], refresh=True) rates.add(rate)
+
+```
+
+The new document starts at version 0.
+4. When a child entity has a `Decimal` value of its own, load each aggregate,
+assign the child's field to itself, and add the aggregate.
+
+See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
+
+---
+
 ## A database model's `schema_name` names its table
 
 A database model can set `schema_name`, as in
@@ -922,27 +1097,27 @@ SQL providers already stored rows in that table. Protean now reads the
 model's `schema_name` in every other place that names the table.
 
 - **Memory provider**: Rows are kept under `crm_customers`, where they were
-  kept under `customer`.
+kept under `customer`.
 - **`has_table()`**: Looks for `crm_customers` on the SQL providers.
 - **`protean schema render --indexes`**: The statements name `crm_customers`,
-  the default index name is `ix_crm_customers_email`, and the output file is
-  `crm_customers.indexes.<dialect>.sql`. For the `mariadb` dialect, the
-  renderer reads the model registered for `mysql`.
+the default index name is `ix_crm_customers_email`, and the output file is
+`crm_customers.indexes.<dialect>.sql`. For the `mariadb` dialect, the
+renderer reads the model registered for `mysql`.
 - **Elasticsearch**: The refresh after `delete_all()` and `delete_top()`
-  targets the index the delete used. A model that subclasses
-  `ElasticsearchModel` and declares no inner `Index` takes its index name from
-  its `schema_name`, or from the aggregate's schema name when the model sets
-  none. `NAMESPACE_PREFIX` applies to either name. Such a model used to read
-  and write with no index name.
+targets the index the delete used. A model that subclasses
+`ElasticsearchModel` and declares no inner `Index` takes its index name from
+its `schema_name`, or from the aggregate's schema name when the model sets
+none. `NAMESPACE_PREFIX` applies to either name. Such a model used to read
+and write with no index name.
 
 ### Who is affected
 
 - **Projects that applied rendered index DDL for an aggregate whose custom
-  model sets `schema_name`**: The earlier output named the aggregate's table, which the SQL
-  providers never created. Render the DDL again and apply it.
+model sets `schema_name`**: The earlier output named the aggregate's table, which the SQL
+providers never created. Render the DDL again and apply it.
 - **Elasticsearch models that subclass `ElasticsearchModel` with no inner
-  `Index`**: Create the named index with `protean db setup`, then reindex the
-  data into it.
+`Index`**: Create the named index with `protean db setup`, then reindex the
+data into it.
 
 ---
 
@@ -1005,23 +1180,23 @@ identifier that had `increment=True`, follow
 [`Auto(increment=True)` is removed](#autoincrementtrue-is-removed).
 
 - **An `Integer` identifier on a `string` domain**: PostgreSQL refuses to
-  compare a `VARCHAR` column with an integer, so a lookup fails until you
-  convert the column. MySQL, MariaDB and SQLite convert the value in a
-  lookup. Until you convert the column, they still sort and compare its
-  values as text.
+compare a `VARCHAR` column with an integer, so a lookup fails until you
+convert the column. MySQL, MariaDB and SQLite convert the value in a
+lookup. Until you convert the column, they still sort and compare its
+values as text.
 - **A `String` identifier on a `uuid` domain**: The column held only
-  UUID-shaped strings. Convert the column and rewrite its values in the form
-  Protean returned on load: lowercase hex digits in groups of 8, 4, 4, 4 and
-  12, joined with `-`.
+UUID-shaped strings. Convert the column and rewrite its values in the form
+Protean returned on load: lowercase hex digits in groups of 8, 4, 4, 4 and
+12, joined with `-`.
 - **A `String` identifier on an `integer` domain**: The column held only
-  numeric strings. Convert it to `VARCHAR(n)`, where `n` is the field's
-  `max_length`. `String()` sets 255.
+numeric strings. Convert it to `VARCHAR(n)`, where `n` is the field's
+`max_length`. `String()` sets 255.
 - **An `Integer` identifier on a `uuid` domain**: Saves failed before, so the
-  table holds no rows. Drop it and let Protean create it again.
+table holds no rows. Drop it and let Protean create it again.
 - **Any other identifier whose column changes type**: Convert the column to
-  the type in the table above, the same way as `invoice` below.
+the type in the table above, the same way as `invoice` below.
 - **A link to a converted identifier**: Convert the link column to the same
-  base type as the identifier.
+base type as the identifier.
 
 An `INTEGER` column holds values up to 2147483647. When the stored values of
 an `Integer` identifier exceed it, the conversion fails. Declare that column
