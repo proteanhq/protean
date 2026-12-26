@@ -358,6 +358,11 @@ def fill_generated_values(cls: type, data: dict[str, Any]) -> None:
             for item in _nested_dicts(nested, value):
                 fill_generated_values(nested.target, item)
     _drop_unset_values(cls, data)
+    _generate_identity_values(cls, data)
+    _set_new_times(cls, data)
+
+
+def _generate_identity_values(cls: type, data: dict[str, Any]) -> None:
     for name, field in _generated_identity_fields(cls).items():
         if name in data:
             continue
@@ -366,6 +371,10 @@ def fill_generated_values(cls: type, data: dict[str, Any]) -> None:
         )
         if value is not PydanticUndefined:
             data[name] = value
+
+
+def _set_new_times(cls: type, data: dict[str, Any]) -> None:
+    """Fill the absent time fields of ``cls`` from the clock, or drop them all if an event sets them."""
     if _events_set_times(cls):
         # A value object fills its own time fields from the clock, and a replay
         # would read a later clock.
