@@ -1781,8 +1781,9 @@ class IRBuilder:
             return {"kind": "auto", "type": self._identity_ir_type()}
         stored = field._stored_type
         # A fact event, or a value object built from an entity, copies the
-        # annotation of the injected identifier without its flags.
-        if self._is_added_id_annotation(stored):
+        # annotation of the injected identifier without its flags. An authored
+        # ``Custom`` field can have the same union, and its kind is ``custom``.
+        if field.field_kind == "standard" and self._is_added_id_annotation(stored):
             return {"kind": "standard", "type": self._identity_ir_type()}
         # The class of a field with a serializer is no IR type, so the entry
         # names the type the serializer returns.
@@ -1802,8 +1803,7 @@ class IRBuilder:
     def _is_added_id_annotation(python_type: Any) -> bool:
         """Return whether ``python_type`` is the annotation of the ``id`` Protean adds, with or without ``None``."""
         # The union names every identity type, so only the domain's setting
-        # says which one a value has. An authored field cannot have this union,
-        # because Protean refuses it at class creation.
+        # says which one a value has.
         members = set(typing.get_args(python_type)) - {type(None)}
         return members == {str, int, UUID}
 

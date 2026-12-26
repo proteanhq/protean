@@ -562,8 +562,9 @@ Data fields use these type names: `String`, `Integer`, `Float`, `Decimal`,
 `Integer`, `str` gives `String` and `uuid.UUID` gives `UUID`. The `id` that
 Protean adds to an aggregate, an entity or a projection has the type of the
 domain's `identity_type`: `Integer` for `integer`, `String` for `string` and
-`UUID` for `uuid`. A fact event's copy of that `id` has the same type. An `Auto()` field has the type `String` on
-every domain. A `Text`, `Identifier` or `Status` field has the type of the value
+`UUID` for `uuid`. The copy of that `id` in a fact event, or in a value object
+built with `value_object_from_entity()`, has the same type. An `Auto()` field has
+the type `String` on every domain. A `Text`, `Identifier` or `Status` field has the type of the value
 it holds, such as `String`. An `Enum` field has the type of its values, so an
 enum with integer values gives `Integer`. `Decimal` was added in v0.3.0. Earlier versions recorded a `Decimal`
 field as `String`. v0.5.0 added `Time`, `Duration`, `UUID`, `Bytes` and `Set`,

@@ -16,10 +16,18 @@ import jsonschema
 import pytest
 from typer.testing import CliRunner
 
-from protean import Aggregate, Domain, Entity, Event, Index, Projection
+from protean import (
+    Aggregate,
+    Domain,
+    Entity,
+    Event,
+    Index,
+    Projection,
+    value_object_from_entity,
+)
 from protean.cli import app
 from protean.cli.ir import EXIT_DIFF_NON_BREAKING
-from protean.fields import Auto, String, auto
+from protean.fields import Auto, Custom, String, auto
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schemas
@@ -101,6 +109,10 @@ class Member(Aggregate, fact_events=True):
 
 class Badge(Aggregate, fact_events=True):
     id = Auto(identifier=True)
+
+
+class Import(Aggregate):
+    source_ref = Custom(str | int | uuid.UUID)
 
 
 class CustomerJoined(Event, part_of=Customer, published=True):
@@ -285,6 +297,31 @@ class TestGeneratedSchemas:
         assert _avro_types(ir, fact_cls)["id"] == ["null", avro_type]
         assert _proto_lines(ir, fact_cls)["id"] == proto_type
         jsonschema.validate(payload, generate_schemas(ir)[fqn(fact_cls)])
+
+    def test_a_value_object_built_from_an_entity_types_its_copy_of_the_added_id(self):
+        copy_cls = value_object_from_entity(Address)
+        with _domain("integer", Customer, Address, copy_cls) as domain:
+            ir = domain.to_ir()
+            with domain.domain_context():
+                address = Address(city="Pune")
+                payload = copy_cls(id=address.id, city=address.city).to_dict()
+
+        assert isinstance(payload["id"], int)
+        assert _json_types(ir, copy_cls)["id"] == {
+            "anyOf": [{"type": "integer"}, {"type": "null"}]
+        }
+        assert _avro_types(ir, copy_cls)["id"] == ["null", "long"]
+        assert _proto_lines(ir, copy_cls)["id"] == "optional int64"
+        jsonschema.validate(payload, generate_schemas(ir)[fqn(copy_cls)])
+
+    def test_a_custom_field_over_the_identity_types_ignores_the_identity_type(self):
+        ir = _ir("integer", Import)
+
+        assert _fields(ir, Import)["source_ref"] == {
+            "kind": "standard",
+            "nullable": True,
+            "type": "String",
+        }
 
     @pytest.mark.parametrize("cls", [Customer, Account])
     def test_the_json_schema_accepts_the_payload(self, cls):

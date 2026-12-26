@@ -433,9 +433,10 @@ class DomainValidator:
     def _validate_auto_identity_types(self) -> None:
         """Check each ``auto`` field's resolved type against ``identity_type``.
 
-        Nothing instantiates an abstract element, so its field may have the type
-        of any ``identity_type``. A concrete subclass is checked against the
-        domain's.
+        On an abstract element, the field may have the type of any
+        ``identity_type``. On a concrete element, the domain's ``identity_type``
+        decides: ``string`` accepts ``str``, ``integer`` accepts ``int``, and
+        ``uuid`` accepts ``UUID`` or ``str``.
         """
         identity_type = self._domain.config["identity_type"]
         expected = {

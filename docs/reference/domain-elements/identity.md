@@ -32,8 +32,9 @@ under the `uuid` strategy.
 
 On a concrete element, `Domain.init()` accepts only the `auto()` annotations that
 the table lists for the domain's type. On an abstract element, it accepts `str`,
-`int` and `uuid.UUID` under every type. It raises `ConfigurationError` for any
-other annotation.
+`int` and `uuid.UUID` under every type. Any other annotation raises
+`IncorrectUsageError` when Protean creates the class, or `ConfigurationError`
+from `Domain.init()`.
 
 Under the `function` strategy, the function has to return a value of the
 configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for
