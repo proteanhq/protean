@@ -300,7 +300,7 @@ def held_type(identity_type: str) -> list[tuple[str, str]]:
 def linked_identity(
     identifier: IdentifierField, settings: IdentitySettings | None
 ) -> tuple[str, bool] | None:
-    """Return the identity type of a link to ``identifier``, and whether the old link held text.
+    """Return the type of ``identifier``, and whether an old link to it held text.
 
     ``settings`` are those of the domain that holds the identifier's class.
     ``None`` means the source does not settle the type.
