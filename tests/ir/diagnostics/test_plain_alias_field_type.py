@@ -248,6 +248,33 @@ class TestReportedFields:
             f"type CustomerId = {simple.__name__}"
         ]
 
+    def test_the_key_of_a_dict_alias_can_be_an_enum(self, shop):
+        """A field function lets a class hold a ``dict`` whose key is not ``str``."""
+        ir = shop(
+            {
+                "orders.py": """
+                    from enum import Enum
+                    from protean import Aggregate
+                    from protean.fields import Dict
+
+                    class Status(Enum):
+                        OPEN = "open"
+
+                    Counts = dict[Status, int]
+                    Latest = dict[str, Status]
+
+                    class Order(Aggregate):
+                        counts: Counts = Dict()
+                        latest: Latest = Dict()
+                """
+            },
+            "orders:Order",
+        )
+
+        assert [(d["field"], d["suggestion"]) for d in _found(ir)] == [
+            ("counts", "type Counts = dict[Status, int]")
+        ]
+
     def test_an_alias_under_a_symlinked_folder_is_reported(self, shop, tmp_path):
         """The domain's root path goes through a link, and the modules' own paths do not."""
         shop({"orders.py": _order("CustomerId = str")}, "orders:Order")

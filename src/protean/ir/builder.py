@@ -4636,11 +4636,11 @@ class IRBuilder:
     def _diagnose_plain_alias_field_type(self) -> None:
         """Report PLAIN_ALIAS_FIELD_TYPE for a field whose type is a plain alias.
 
-        The rule reports an alias that the domain's own modules assign and whose
-        value holds only simple types and collections. It emits one diagnostic
-        for each field and names every such alias in the field's annotation. The
-        message and the suggestion hold the lines to write. The rule skips a
-        field whose source it cannot read.
+        The rule reports an alias that the domain's own modules assign. Apart
+        from ``dict`` keys, its value holds only simple types and collections.
+        The rule emits one diagnostic for each field and names every such alias
+        in the field's annotation. The message and the suggestion hold the lines
+        to write. The rule skips a field whose source it cannot read.
         """
         finder = PlainAliasFinder(self._domain, self.source, self.index)
         for element_fqn, cls in self._registered_elements_by_key():

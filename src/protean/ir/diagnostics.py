@@ -694,8 +694,9 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         category="aggregate_design",
         level="warning",
         meaning=(
-            "A field's type uses a plain alias that the domain's folder assigns and "
-            "that is built only from simple types and collections."
+            "A field's type uses a plain alias that a module in the domain's folder "
+            "assigns. Apart from `dict` keys, the alias is built only from simple "
+            "types and collections."
         ),
         rationale=(
             "Python replaces a plain alias such as `CustomerId = str` with its "

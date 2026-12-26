@@ -302,9 +302,10 @@ class Staff(Aggregate):
 - The IR records on each field the name of the shared field type it uses, so
   the name says what the value is.
 - A plain alias with no `field()` inside (`CustomerId = str`) is legal, and the
-  IR records no name for it. `protean check` reports one that is built only
-  from simple types and collections, declared in the domain's own modules and
-  used as a field type, and names the `type` statement.
+  IR records no name for it. `protean check` reports one that is declared in
+  the domain's own modules and used as a field type, and names the `type`
+  statement. Apart from `dict` keys, the reported alias is built only from
+  simple types and collections.
 - Protean's floor is Python 3.12, for the `type` statement.
 
 Pydantic and SQLAlchemy read `Annotated` metadata, and attrs and dataclasses

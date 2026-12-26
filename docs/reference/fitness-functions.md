@@ -333,10 +333,11 @@ included. It reports an alias only when both of these hold:
   out each folder that `Domain.init()` skips: a hidden folder, `__pycache__`, a
   symlinked folder, and a folder that holds `pyvenv.cfg`, `alembic.ini` or
   `script.py.mako`.
-- The alias is built only from simple types, such as `str`, `int` or `Decimal`,
-  and from `list`, `set` and `dict`. A collection can hold `Any` or another
-  collection, and a union counts too. Examples are `list[dict[str, Any]]` and
-  `dict[str, Any] | list[Any]`.
+- Apart from `dict` keys, the alias is built only from simple types, such as
+  `str`, `int` or `Decimal`, and from `list`, `set` and `dict`. A collection can
+  hold `Any` or another collection, and a union counts too. Examples are
+  `list[dict[str, Any]]` and `dict[str, Any] | list[Any]`. A `dict` key can be
+  of any type, such as the Enum `Status` in `dict[Status, int]`.
 
 The check reads the names written in the field's annotation. It does not read the
 value of a `type` statement that the annotation names. Annotations that it reports

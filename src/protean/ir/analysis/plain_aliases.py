@@ -110,10 +110,10 @@ class PlainAliasFinder:
         """Return the reportable plain aliases in a field's annotation.
 
         A plain alias is reportable only when a module in the domain's folder assigns
-        it, its value holds only simple types and collections, and no class body
-        or function hides its name. An inherited field is read in the class that
-        declares it. The result is ``None`` when the annotation uses no such
-        alias or the source of that class cannot be read.
+        it, its value holds only simple types and collections apart from ``dict``
+        keys, and no class body or function hides its name. An inherited field is
+        read in the class that declares it. The result is ``None`` when the
+        annotation uses no such alias or the source of that class cannot be read.
         """
         try:
             return self._read(cls, field_name)
