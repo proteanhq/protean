@@ -63,6 +63,19 @@ def visible_deprecations() -> Iterator[None]:
         yield
 
 
+def log_flag_overrides(parent_obj: dict[str, Any]) -> dict[str, Any]:
+    """Return the ``level`` and ``format`` given by ``--log-level`` and ``--log-format``.
+
+    The dict leaves out each flag that was not given.
+    """
+    overrides: dict[str, Any] = {}
+    if parent_obj.get(CTX_LOG_LEVEL) is not None:
+        overrides["level"] = parent_obj[CTX_LOG_LEVEL]
+    if parent_obj.get(CTX_LOG_FORMAT) is not None:
+        overrides["format"] = parent_obj[CTX_LOG_FORMAT]
+    return overrides
+
+
 def apply_domain_logging(domain: "Domain", parent_obj: dict[str, Any]) -> None:
     """Apply the domain's ``[logging]`` configuration for a long-running command.
 
@@ -77,12 +90,7 @@ def apply_domain_logging(domain: "Domain", parent_obj: dict[str, Any]) -> None:
     if os.environ.get("PROTEAN_NO_AUTO_LOGGING", "").lower() in ("1", "true"):
         return
 
-    kwargs: dict[str, Any] = {}
-    if parent_obj.get(CTX_LOG_LEVEL) is not None:
-        kwargs["level"] = parent_obj[CTX_LOG_LEVEL]
-    if parent_obj.get(CTX_LOG_FORMAT) is not None:
-        kwargs["format"] = parent_obj[CTX_LOG_FORMAT]
-    domain.configure_logging(**kwargs)
+    domain.configure_logging(**log_flag_overrides(parent_obj))
 
 
 @contextmanager

@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 from protean.cli.result import stdout_to_stderr
 from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import _find_module_paths, derive_domain
+from protean.utils.logging import configure_logging
 
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
@@ -248,29 +249,51 @@ _CHILD_EXIT_WAIT_SECONDS = 5.0
 
 
 def _child_main(
-    conn: Connection, operation: Callable[[str], dict[str, Any]], domain: str
+    conn: Connection,
+    operation: Callable[[str], dict[str, Any]],
+    domain: str,
+    log_kwargs: dict[str, Any],
 ) -> None:
     """Run ``operation`` in the child and send ``("ok", json)`` or ``("error", message)`` to the parent.
+
+    The child calls ``configure_logging(**log_kwargs)`` before ``operation``
+    imports the domain.
 
     The result travels as JSON text, so the parent never unpickles an object
     whose class lives in a domain or lint rule module.
     """
     # The child inherits the server's stdout, which carries the MCP messages.
     # Pointing file descriptor 1 at stderr for the child's whole life keeps
-    # every write off that channel, including one from an ``atexit`` callback.
+    # every write off that channel, including one from an ``atexit`` callback
+    # or from a dictConfig handler on ``ext://sys.stdout``.
     os.dup2(2, 1)
-    message = _child_result(operation, domain)
+    message = _child_result(operation, domain, log_kwargs)
     conn.send(message)
     conn.close()
 
 
+def _configure_child_logging(log_kwargs: dict[str, Any]) -> None:
+    try:
+        configure_logging(**log_kwargs)
+    except Exception as exc:
+        # ``dictConfig`` raises a ``ValueError`` that names the failing entry and
+        # keeps the reason, such as a broken filter module, in its cause.
+        reason = f"{exc}: {exc.__cause__}" if exc.__cause__ else str(exc)
+        raise McpToolError(f"Error configuring logging: {reason}") from exc
+
+
 def _child_result(
-    operation: Callable[[str], dict[str, Any]], domain: str
+    operation: Callable[[str], dict[str, Any]],
+    domain: str,
+    log_kwargs: dict[str, Any],
 ) -> tuple[str, str]:
     try:
         # The lookup of the domain can run an installed import finder, so an exit
-        # there is reported like one in the domain's code.
+        # there is reported like one in the domain's code. A dictConfig can import
+        # a filter or handler class from the project, so the bytecode patch comes
+        # before the logging setup.
         _import_sources_without_bytecode_cache(domain)
+        _configure_child_logging(log_kwargs)
         result = operation(domain)
     except McpToolError as exc:
         return ("error", str(exc))
@@ -285,7 +308,9 @@ def _child_result(
 
 
 def _in_fresh_process(
-    operation: Callable[[str], dict[str, Any]], domain: str | None
+    operation: Callable[[str], dict[str, Any]],
+    domain: str | None,
+    log_kwargs: dict[str, Any],
 ) -> dict[str, Any]:
     """Run ``operation`` on the domain in a new process and return its result.
 
@@ -293,12 +318,16 @@ def _in_fresh_process(
     imports the domain from the files as they are now. ``spawn`` starts the
     child from a clean interpreter: ``fork`` would copy the parent's
     ``sys.modules``, and the default start method differs by platform. The
-    child gets the parent's working directory and a copy of ``sys.path``.
+    child gets the parent's working directory and a copy of ``sys.path``. It
+    inherits no logging setup, so ``log_kwargs`` carries the arguments for its
+    own ``configure_logging`` call.
     """
     path = _resolve_path(domain, "domain")
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
-    process = context.Process(target=_child_main, args=(sender, operation, path))
+    process = context.Process(
+        target=_child_main, args=(sender, operation, path, log_kwargs)
+    )
     process.start()
     # The parent closes its copy of the sending end, so ``recv`` raises
     # ``EOFError`` when the child dies before it sends.
@@ -322,6 +351,32 @@ def _in_fresh_process(
     return result
 
 
+# ``build_server`` binds ``log_kwargs`` to these private versions. The SDK builds
+# each tool's input schema from the public signature, so a ``log_kwargs``
+# parameter there would let the calling agent change the server's logging.
+def _check(domain: str | None = None, *, log_kwargs: dict[str, Any]) -> dict[str, Any]:
+    return _in_fresh_process(_check_in_process, domain, log_kwargs)
+
+
+def _validate(
+    domain: str | None = None, *, log_kwargs: dict[str, Any]
+) -> ValidateResult:
+    report = _check(domain, log_kwargs=log_kwargs)
+    return {
+        "domain": report["domain"],
+        "valid": report["counts"]["errors"] == 0,
+        "status": report["status"],
+        "errors": report["errors"],
+        "counts": report["counts"],
+    }
+
+
+def _introspect(
+    domain: str | None = None, *, log_kwargs: dict[str, Any]
+) -> dict[str, Any]:
+    return _in_fresh_process(_introspect_in_process, domain, log_kwargs)
+
+
 def check(domain: str | None = None) -> dict[str, Any]:
     """Run the full diagnostic report over the domain.
 
@@ -329,7 +384,7 @@ def check(domain: str | None = None) -> dict[str, Any]:
     ``domain``, ``status``, ``errors``, ``diagnostics``, and ``counts``. The
     domain loads in a new process, so the report reflects the current files.
     """
-    return _in_fresh_process(_check_in_process, domain)
+    return _check(domain, log_kwargs={})
 
 
 def validate(domain: str | None = None) -> ValidateResult:
@@ -340,14 +395,7 @@ def validate(domain: str | None = None) -> ValidateResult:
     ``valid`` is ``True`` when ``counts["errors"]`` is 0. That count also
     holds error-level diagnostics, which ``errors`` does not list.
     """
-    report = check(domain)
-    return {
-        "domain": report["domain"],
-        "valid": report["counts"]["errors"] == 0,
-        "status": report["status"],
-        "errors": report["errors"],
-        "counts": report["counts"],
-    }
+    return _validate(domain, log_kwargs={})
 
 
 def introspect(domain: str | None = None) -> dict[str, Any]:
@@ -357,7 +405,7 @@ def introspect(domain: str | None = None) -> dict[str, Any]:
     topology of the domain: its elements, their fields, and how they connect.
     The domain loads in a new process, so the IR reflects the current files.
     """
-    return _in_fresh_process(_introspect_in_process, domain)
+    return _introspect(domain, log_kwargs={})
 
 
 def explain(code: str) -> ExplainResult:

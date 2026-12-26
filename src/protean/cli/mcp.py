@@ -1,18 +1,28 @@
 """The `protean mcp` command."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
 from protean.cli._helpers import (
     CTX_LOG_CONFIGURED,
+    CTX_LOG_DICT_CONFIG,
     abort_for_missing_dependency,
     handle_cli_exceptions,
+    log_flag_overrides,
 )
 from protean.cli.result import route_logs_to_stderr
 from protean.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+def _child_log_kwargs(parent_obj: dict[str, Any]) -> dict[str, Any]:
+    """Return the ``configure_logging`` arguments the global logging flags resolve to."""
+    dict_config = parent_obj.get(CTX_LOG_DICT_CONFIG)
+    if dict_config is not None:
+        return {"dict_config": dict_config}
+    return log_flag_overrides(parent_obj)
 
 
 @handle_cli_exceptions("mcp")
@@ -62,7 +72,9 @@ def mcp(
     except ImportError as exc:
         abort_for_missing_dependency("mcp", "'protean mcp'", exc)
 
-    server = build_server()
+    # ``validate``, ``check`` and ``introspect`` load the domain in a new process,
+    # which inherits none of the logging set up above.
+    server = build_server(_child_log_kwargs(parent_obj))
 
     if http:
         logger.info("mcp.serving", transport="streamable-http", host=host, port=port)

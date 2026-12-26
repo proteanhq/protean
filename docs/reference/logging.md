@@ -211,6 +211,13 @@ itself. Do not put a file handler on a named logger in a multi-worker run,
 because every worker then writes to and rotates the same file. Put file
 handlers on the root logger.
 
+The three flags also reach the process that the `validate`, `check` and
+`introspect` tools of [`protean mcp`](./cli/runtime/mcp.md) start on each call.
+That process applies the flags before it imports the domain. With no flag, it
+calls `configure_logging()` with no arguments, as the server does. With
+`--log-config`, each process opens the handlers of the `dictConfig` itself. A
+file handler with mode `w` therefore truncates its file on each call.
+
 ---
 
 ## Environment variables
