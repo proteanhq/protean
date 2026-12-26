@@ -8,6 +8,7 @@ from typing import Any, NamedTuple, Protocol, TypeGuard, cast
 from protean.exceptions import ValidationError
 from protean.fields.association import HasMany, HasOne
 from protean.fields.base import flatten_field_messages, merge_field_messages
+from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField, _sole_member
 from protean.utils import DomainObjects, _ensure_from_dict_input
@@ -42,6 +43,8 @@ class _Nested(NamedTuple):
     shape: _Shape
     # The constructor keys a nested error under the field name, as in
     # ``addr.city``, for a value object descriptor and a ``HasOne`` field.
+    # A ``ValueObjectList`` item's error keeps the item's own key, though an
+    # aggregate's or entity's constructor keys it under the field name.
     prefixed: bool
 
 
@@ -166,6 +169,11 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
         return (
             _Nested(target, _Shape.SINGLE, True) if isinstance(target, type) else None
         )
+    if isinstance(field, ValueObjectList):
+        item = field.content_type
+        if isinstance(item, ValueObject) and isinstance(item.value_object_cls, type):
+            return _Nested(item.value_object_cls, _Shape.LIST, False)
+        return None
     if isinstance(field, (HasOne, HasMany)):
         target = field.to_cls
         if not isinstance(target, type):
@@ -210,7 +218,7 @@ def _merge_nested_error(
     err: ValidationError,
     prefixed: bool,
 ) -> None:
-    """Add a nested build's messages and codes, keyed as the constructor keys them."""
+    """Add a nested build's messages and codes, under ``name`` when ``prefixed`` is set."""
     if prefixed or not isinstance(err.messages, dict):
         merge_field_messages(errors, flatten_field_messages(name, err.messages))
     else:
