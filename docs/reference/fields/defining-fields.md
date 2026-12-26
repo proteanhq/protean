@@ -151,9 +151,11 @@ itself:
   resolution order (`Memo.__mro__`).
 - A plain value with no annotation, such as `note = "yo"` on the element class,
   replaces the default of a `field()` or an `auto()`. The other options stay.
-  With Pydantic 2.13 or earlier, `None` or a `datetime` in the body of the
+  With Pydantic 2.13 or earlier, `None`, a `datetime` or an instance of a
+  [converted class](custom-fields.md#converter-and-serializer) in the body of the
   element class raises `PydanticUserError`. Annotate the field there, as in
-  `note: str | None = None`.
+  `note: str | None = None`. A converted field also needs its `converter` and
+  `serializer` again.
 - A plain value with no annotation raises `IncorrectUsageError` when the mixin
   declares the field with `timestamp()` or as an identifier. Protean fills a
   `timestamp()` field from the domain clock, and an identifier takes no default.
@@ -392,6 +394,8 @@ field's type is one of these:
 - an Enum whose member values are all `str` or all `int`,
 - a value object class,
 - an entity class,
+- a plain class, with both `converter` and `serializer` in its `field()`. See
+  [Converter and serializer](custom-fields.md#converter-and-serializer),
 - `list[T]`, `set[T]` or `dict[str, T]`, with an item type that follows the
   item rules below,
 - a shared type, in the positions that
@@ -402,6 +406,10 @@ field's type is one of these:
 Each of these types is also legal as `T | None`. `Optional[int]` reads as
 `int | None`, and `typing.List[int]` reads as `list[int]`. A scalar type
 matches exactly, so a subclass of `str` that is not an Enum is a plain class.
+A plain class is a class that is not in this list and that no other row in the
+table of refused annotations below covers. Other rows cover a Pydantic type, an
+aggregate class, a `TypedDict`, a `Protocol` without `@runtime_checkable`, and an
+Enum outside this list, so Protean refuses each of them with both options too.
 
 A free-form JSON field holds any JSON value:
 
@@ -411,10 +419,13 @@ A free-form JSON field holds any JSON value:
 
 The items of a collection follow these rules:
 
-- A `list` or a `set` holds a scalar type, an Enum or a value object.
+- A `list` or a `set` holds a scalar type, an Enum, a value object or a
+  converted class.
+- A converted class is a plain class in a shared type that sets `converter` and
+  `serializer`. It is an item or a `dict` value only through that shared type.
 - A `list` also holds a child entity, as in `items: list[LineItem]`.
-- A `dict` has `str` keys. Its values are a scalar type, an Enum or a value
-  object.
+- A `dict` has `str` keys. Its values are a scalar type, an Enum, a value
+  object or a converted class.
 - A scalar, Enum or value object item may be `| None`, as in
   `list[str | None]`.
 - A child entity item is never `| None`.
@@ -434,8 +445,10 @@ names the class, the field and the form to write:
 | a union of two types, such as <code>int &#124; str</code> | one type, or a value object |
 | `Literal[...]` | the value type, with the values in `field(choices=[...])` |
 | a Pydantic type, such as `EmailStr` or `HttpUrl` | `str` |
+| an aggregate class | a field that holds the aggregate's identifier, or a value object on a command, event, value object, projection or query |
+| a `TypedDict`, or a `Protocol` without `@runtime_checkable` | a value object |
 | `NewType("Sku", str)` | the base type, `str` |
-| a plain class | a value object |
+| a plain class | a value object, or the class with [`field(converter=..., serializer=...)`](custom-fields.md#converter-and-serializer) |
 | a generic `type` statement alias, such as `type Many[T] = list[T]` | the alias's value, written on the field |
 | a shared type in another position, such as <code>list[Email &#124; None]</code> | the shared type alone, with <code>&#124; None</code>, as a `list` or `set` item, or as a `dict` value |
 | `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
@@ -449,7 +462,7 @@ names the class, the field and the form to write:
 | `None` | the type of the value, with <code>&#124; None</code> when it may be empty |
 | `Final[T]` or `InitVar[T]` | `T` |
 | `Self` or another `typing` special form | the type the field holds |
-| an Enum with mixed member value types, with no members, or with `bool` or `float` values | an Enum whose values are all `str` or all `int` |
+| an Enum with no members, or whose values are not all `str` or all `int`, such as `float` values or a mix of `str` and `int` | an Enum whose values are all `str` or all `int` |
 
 Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and

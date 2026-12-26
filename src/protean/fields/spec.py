@@ -81,12 +81,16 @@ from protean.fields.base import (
     _FieldValidatorError,
     normalize_field_renamed_from,
 )
+from protean.fields.conversion import Conversion, callable_name, find_conversion
 from protean.fields.legal_types import (
     _is_json_dict,
     _is_json_list,
     _is_json_union,
     check_annotation,
+    check_conversion_callable,
     check_element_reference,
+    is_custom_class,
+    read_stored_type,
     refuse_association_field,
     refuse_pydantic_default,
 )
@@ -214,6 +218,8 @@ class FieldSpec:
             fills a time-role field from the domain clock when the
             constructor gets no value for it, and refreshes a ``"save"``
             field before each save.
+        conversion: The converter, the serializer and the stored type of a
+            field declared with ``field(converter=..., serializer=...)``.
 
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
@@ -288,8 +294,10 @@ class FieldSpec:
         init: bool = True,
         frozen: bool = False,
         time_role: TimeRole | None = None,
+        conversion: Conversion | None = None,
     ) -> None:
         self.python_type = python_type
+        self.conversion = conversion
         self.field_kind = field_kind
         self.required = required
         _check_one_default(default, default_factory)
@@ -392,6 +400,9 @@ class FieldSpec:
         custom_metadata = getattr(self, "_custom_metadata", ())
         if custom_metadata:
             resolved = Annotated[(resolved, *custom_metadata)]
+        # Inside ``| None``, so a field that accepts ``None`` keeps it.
+        if self.conversion is not None:
+            resolved = Annotated[resolved, self.conversion]
 
         accepts_none = self._accepts_none
         if accepts_none is None:
@@ -517,7 +528,7 @@ def _annotated(spec: FieldSpec, field_kwargs: dict[str, Any]) -> Any:
     if sanitize_validator is not None:
         extra_validators.append(sanitize_validator)
 
-    if spec.pattern is not None and _is_plain_str(spec.python_type):
+    if spec.pattern is not None and _holds_text(spec):
         extra_validators.append(
             AfterValidator(_make_pattern_check(PatternValidator(spec.pattern)))
         )
@@ -632,6 +643,11 @@ def _check_auto_now(spec: FieldSpec) -> None:
             )
 
 
+def _bounded_type(spec: FieldSpec) -> Any:
+    """Return the type a value bound limits: the serializer's return type on a converted field."""
+    return spec.conversion.stored_type if spec.conversion else spec.python_type
+
+
 def _check_new_rules(spec: FieldSpec) -> None:
     """Raise when ``greater_than``, ``less_than`` or ``pattern`` does not fit the spec.
 
@@ -644,7 +660,7 @@ def _check_new_rules(spec: FieldSpec) -> None:
     factory = _factory_name(spec)
     for exclusive in ("greater_than", "less_than"):
         if getattr(spec, exclusive) is not None and not any(
-            spec.python_type is tp for tp in _NUMERIC_TYPES
+            _bounded_type(spec) is tp for tp in _NUMERIC_TYPES
         ):
             raise IncorrectUsageError(
                 f"`{factory}` declares `{exclusive}`, which fits only `Integer`, "
@@ -672,7 +688,7 @@ def _check_bounds(spec: FieldSpec) -> None:
     """Raise ``ValidationError`` keyed on a bound the IR cannot write as JSON."""
     if all(getattr(spec, name) is None for name in _BOUND_NAMES):
         return
-    python_type: Any = spec.python_type
+    python_type = _bounded_type(spec)
     if spec.choices is not None:
         python_type = Literal[_choice_values(spec.choices, spec.python_type)]
     ir_type = ir_mapping.resolve_type_name(
@@ -776,6 +792,14 @@ def _is_plain_str(python_type: Any) -> bool:
     )
 
 
+def _holds_text(spec: FieldSpec) -> bool:
+    """Return whether the length, pattern and sanitize rules of a string apply to the field.
+
+    They do not apply to a class with a converter, even one that subclasses ``str``.
+    """
+    return spec.conversion is None and _is_plain_str(spec.python_type)
+
+
 def _is_collection_type(python_type: Any) -> bool:
     """Return whether the type is a ``list``, a ``set``, a ``dict``, or a union of lists and dicts.
 
@@ -800,7 +824,7 @@ def _is_one_of(tp: Any, choices: tuple[type, ...]) -> bool:
 def _add_length_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
     # Pydantic counts the characters of a string, the items of a list or set
     # and the keys of a dict.
-    is_str = _is_plain_str(spec.python_type)
+    is_str = _holds_text(spec)
     if not (is_str or _is_collection_type(spec.python_type)):
         return
     if spec.max_length is not None:
@@ -820,7 +844,7 @@ def _effective_min_length(spec: FieldSpec) -> int | None:
     """
     if spec.min_length is not None:
         return spec.min_length
-    is_str = _is_plain_str(spec.python_type)
+    is_str = _holds_text(spec)
     if spec._accepts_none is None:
         return 1 if is_str and spec.required else None
     if is_str:
@@ -832,6 +856,9 @@ def _effective_min_length(spec: FieldSpec) -> int | None:
 
 def _add_length_and_value_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
     _add_length_bounds(spec, kwargs)
+    if spec.conversion is not None:
+        # The conversion checks its bounds on the serialized value.
+        return
     if spec.max_value is not None:
         kwargs["le"] = spec.max_value
     if spec.min_value is not None:
@@ -969,7 +996,7 @@ def _add_protean_metadata(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
     # ``ResolvedField`` reads the pattern back for the IR. The key is
     # ``_pattern``, so ``model_json_schema()`` publishes no ``pattern``
     # keyword, which a JSON Schema reader matches anywhere in the value.
-    if spec.pattern is not None and _is_plain_str(spec.python_type):
+    if spec.pattern is not None and _holds_text(spec):
         json_extra["_pattern"] = spec.pattern
 
 
@@ -1066,9 +1093,7 @@ def _sanitize_after_validator(spec: FieldSpec) -> AfterValidator | None:
     sanitize_applies = spec.sanitize is True or (
         spec.sanitize is None and spec.field_kind in ("standard", "text")
     )
-    if not (
-        sanitize_applies and spec.choices is None and _is_plain_str(spec.python_type)
-    ):
+    if not (sanitize_applies and spec.choices is None and _holds_text(spec)):
         return None
 
     return AfterValidator(
@@ -1305,6 +1330,8 @@ class _FieldDeclaration(MixinDeclaration):
             if keyword == "validators":
                 names = ", ".join(_callable_name(fn) for fn in value)
                 parts.append(f"validators=[{names}]")
+            elif keyword in _CONVERSION_KEYWORDS:
+                parts.append(f"{keyword}={callable_name(value)}")
             elif keyword == "time_role":
                 parts.insert(0, f"on={value!r}")
             else:
@@ -1361,6 +1388,8 @@ def field[T](
     frozen: bool = False,
     error_messages: dict[str, str] | None = None,
     via: str | None = None,
+    converter: Callable[[Any], Any] | None = None,
+    serializer: Callable[[Any], Any] | None = None,
     transitions: Mapping[T, Sequence[T]] | None,
 ) -> T: ...  # pragma: no cover
 
@@ -1391,6 +1420,8 @@ def field(
     frozen: bool = False,
     error_messages: dict[str, str] | None = None,
     via: str | None = None,
+    converter: Callable[[Any], Any] | None = None,
+    serializer: Callable[[Any], Any] | None = None,
 ) -> Any: ...  # pragma: no cover
 
 
@@ -1423,6 +1454,8 @@ def field(
     error_messages: dict[str, str] | None = None,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
     via: str | None = None,
+    converter: Callable[[Any], Any] | None = None,
+    serializer: Callable[[Any], Any] | None = None,
 ) -> _FieldDeclaration:
     """Declare the rules of a field whose annotation states its type.
 
@@ -1445,7 +1478,10 @@ def field(
     child entity field. A child entity field takes ``validators``, ``frozen``,
     ``init``, ``error_messages``, ``description``, ``deprecated``,
     ``renamed_from`` and ``via``, and a child list also takes ``min_length``
-    and ``max_length``. The other keywords fit any other type.
+    and ``max_length``. ``converter`` and ``serializer`` fit only a class
+    outside the legal field types, and such a class needs both. The value
+    bounds of that field fit the type its serializer returns. The other
+    keywords fit any other type.
     So ``bool`` takes no value bound, and an Enum takes no length bound.
 
     Args:
@@ -1529,12 +1565,24 @@ def field(
             an entity, a projection and a process manager enforce the map.
         via: For a child entity field: the name of the child's attribute
             that holds the parent's identifier, in place of ``<parent>_id``.
+        converter: For a class outside the legal field types: a function that
+            takes a passed or stored value and returns an instance of the
+            class. Protean calls it only with a value that is neither an
+            instance of the class nor ``None``. Its ``ValueError``, and a
+            result of another type, raise ``ValidationError`` under the
+            field's name.
+        serializer: For a class outside the legal field types: a function that
+            takes an instance and returns the value Protean stores, publishes
+            and filters by. Its return annotation names the stored type: a
+            scalar type, or a free-form JSON ``dict`` or ``list``. ``min_value``,
+            ``max_value``, ``greater_than`` and ``less_than`` limit its result.
 
     Raises:
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
             ``default_factory`` is not callable, or ``default_factory`` has a
             positional or keyword-only parameter with no default. When the
-            class is created: a
+            class is created, or in ``Domain.init()`` for an annotation quoted
+            as a whole that does not resolve before then: a
             rule keyword does not fit the annotated type, a bound is a ``bool``,
             ``min_value`` and ``greater_than`` are both set, ``max_value`` and
             ``less_than`` are both set, ``pattern`` is not a string, not a
@@ -1558,9 +1606,17 @@ def field(
             other than its own key, a placeholder under a key that takes none,
             or a malformed brace. ``identifier=True`` is set with a
             ``default``, or on an annotation that accepts ``None`` or is not
-            exactly ``str``, ``int`` or ``uuid.UUID``.
-        ValidationError: When the class is created: a value bound is NaN,
-            infinite or too large for the IR to write.
+            exactly ``str``, ``int`` or ``uuid.UUID``. One of ``converter`` and
+            ``serializer`` is set and neither the field nor its shared type
+            sets the other. Either is set on a legal field type or with
+            ``choices``, is not callable, or is an ``async def`` or a
+            generator function. The serializer's return annotation is
+            missing, does not evaluate, or is neither a scalar type nor a
+            free-form JSON form.
+        ValidationError: When the class is created, or in ``Domain.init()`` for
+            an annotation quoted as a whole that does not resolve before then: a
+            value bound is
+            NaN, infinite or too large for the IR to write.
     """
     _check_one_default(default, default_factory)
     if default_factory is not None:
@@ -1593,6 +1649,8 @@ def field(
         ),
         "transitions": transitions,
         "via": via,
+        "converter": converter,
+        "serializer": serializer,
     }
     options = {
         keyword: value for keyword, value in declared.items() if value is not None
@@ -1662,7 +1720,8 @@ def timestamp(
     ``@apply`` method added.
 
     ``on`` is required. The other keywords are those of
-    [`field()`][protean.fields.spec.field], with the same meaning.
+    [`field()`][protean.fields.spec.field], with the same meaning, except
+    ``converter`` and ``serializer``, which do not fit ``datetime.datetime``.
 
     Raises:
         TypeError: ``on`` is missing, or ``default`` or ``default_factory``
@@ -1751,6 +1810,9 @@ _KEYWORD_FITS: dict[str, tuple[type, ...]] = {
 # These fit ``str`` and every type ``_is_collection_type`` accepts.
 _LENGTH_KEYWORDS = ("max_length", "min_length")
 
+# These fit only a class outside the legal field types.
+_CONVERSION_KEYWORDS = ("converter", "serializer")
+
 # Two keywords that each bound the same side of the value.
 _ONE_SIDE_BOUNDS = (("min_value", "greater_than"), ("max_value", "less_than"))
 
@@ -1784,6 +1846,8 @@ def _check_options_fit(
             with a global flag, ``choices`` has a form ``_check_choices_form``
             refuses, or ``transitions`` is set and the type is not an Enum
             class. ``via`` is set, which fits only a child entity field.
+            ``converter`` or ``serializer`` is set on a legal field type, or
+            with ``choices``.
     """
     if "via" in options:
         raise IncorrectUsageError(
@@ -1793,6 +1857,7 @@ def _check_options_fit(
         )
     python_type = _split_optional(annotation)[0]
     _check_keyword_types(owner, name, options, annotation, python_type)
+    _check_conversion_fits(owner, name, options, annotation, python_type)
     _check_bounds_form(owner, name, options)
     if "pattern" in options:
         _check_pattern(f"Field `{name}`", options["pattern"])
@@ -1806,9 +1871,42 @@ def _check_options_fit(
         )
 
 
+def _check_conversion_fits(
+    owner: str,
+    name: str,
+    options: Mapping[str, Any],
+    annotation: Any,
+    python_type: Any,
+) -> None:
+    """Raise when ``converter`` or ``serializer`` is set on a legal field type or with ``choices``, or is no plain callable."""
+    declared = [keyword for keyword in _CONVERSION_KEYWORDS if keyword in options]
+    if not declared:
+        return
+    named = " and ".join(f"`{keyword}`" for keyword in declared)
+    if not is_custom_class(python_type):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares {named}, and its annotation "
+            f"is `{_type_name(annotation)}`. A converter and a serializer fit "
+            f"only a class outside the legal field types. To check the value, "
+            f"pass `validators=[...]`."
+        )
+    if "choices" in options:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `choices` and {named}. "
+            f"The `converter` checks the value in place of `choices`. Remove "
+            f"`choices`, and raise `ValueError` in the converter for a value it "
+            f"refuses."
+        )
+    for keyword in declared:
+        check_conversion_callable(owner, name, keyword, options[keyword])
+
+
 def _is_type_checked(keyword: str) -> bool:
     return (
-        keyword in _KEYWORD_FITS or keyword in _LENGTH_KEYWORDS or keyword == "choices"
+        keyword in _KEYWORD_FITS
+        or keyword in _LENGTH_KEYWORDS
+        or keyword in _CONVERSION_KEYWORDS
+        or keyword == "choices"
     )
 
 
@@ -1828,6 +1926,10 @@ def _check_keyword_types(
                 f"`{python_type.__forward_arg__!r}`. Write the type without "
                 f"quotes, so `{keyword}` can be checked against it."
             )
+        if keyword in _BOUND_NAMES and "serializer" in options:
+            # ``_declared_conversion`` checks the bound against the
+            # serializer's return type.
+            continue
         allowed = _keyword_misfit(keyword, python_type)
         if allowed is not None:
             raise IncorrectUsageError(
@@ -2169,7 +2271,7 @@ def _choice_error_key(spec: FieldSpec, value: Any) -> str:
     """
     if spec.choices is None:
         return "type"
-    if value == "" and _is_plain_str(spec.python_type) and _effective_min_length(spec):
+    if value == "" and _holds_text(spec) and _effective_min_length(spec):
         return "required" if spec.min_length is None else "min_length"
     try:
         _choice_kind_adapter(spec.python_type).validate_python(value)
@@ -2659,8 +2761,12 @@ def _spec_from_annotation(
     default_factory: Callable[[], Any] | None,
     options: Mapping[str, Any] | None = None,
     annotated_auto: bool = False,
+    conversion: Conversion | None = None,
 ) -> FieldSpec:
-    """Build the spec an annotation, its default and its declaration options declare."""
+    """Build the spec an annotation, its default and its declaration options declare.
+
+    ``conversion`` stands for the ``converter`` and ``serializer`` options.
+    """
     python_type, accepts_none = _split_optional(annotation)
     none_default = default is None and accepts_none
     if none_default:
@@ -2685,7 +2791,12 @@ def _spec_from_annotation(
         content_type=next(iter(get_args(python_type)), None)
         if get_origin(python_type) is list
         else None,
-        **(options or {}),
+        conversion=conversion,
+        **{
+            keyword: value
+            for keyword, value in (options or {}).items()
+            if keyword not in _CONVERSION_KEYWORDS
+        },
     )
     if annotated_auto:
         spec.field_kind = "auto"
@@ -2798,7 +2909,61 @@ def _spec_from_declaration(
         declaration.default_factory,
         declaration.options,
         annotated_auto=declaration._auto,
+        conversion=_declared_conversion(owner, name, declaration.options, python_type),
     )
+
+
+def _declared_conversion(
+    owner: str, name: str, options: Mapping[str, Any], python_type: Any
+) -> Conversion | None:
+    """Return the conversion the ``converter`` and ``serializer`` options declare, or ``None``.
+
+    Raises:
+        IncorrectUsageError: The serializer's return annotation is missing,
+            does not evaluate, or is neither a scalar type nor a free-form
+            JSON form. A value bound does not fit it.
+    """
+    if "converter" not in options or "serializer" not in options:
+        return None
+    serializer = options["serializer"]
+    stored_type = read_stored_type(owner, name, serializer)
+    bounds = {
+        keyword: options[keyword] for keyword in _BOUND_NAMES if keyword in options
+    }
+    for keyword in bounds:
+        allowed = _keyword_misfit(keyword, stored_type)
+        if allowed is not None:
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `{keyword}`, and its "
+                f"serializer `{callable_name(serializer)}` returns "
+                f"`{_type_name(stored_type)}`. `{keyword}` fits only {allowed}."
+            )
+    return Conversion(
+        python_type,
+        options["converter"],
+        serializer,
+        stored_type,
+        _stored_rule(stored_type),
+        bounds,
+    )
+
+
+def _stored_rule(stored_type: Any) -> Callable[[Any], Any]:
+    """Return the ``stored_rule`` of a conversion to ``stored_type``.
+
+    A ``datetime`` becomes UTC, a ``time`` must be naive, and free-form JSON must
+    hold JSON values only. Any other value comes back unchanged.
+    """
+    if stored_type is _dt.datetime:
+        return _utc_datetime
+    if stored_type is _dt.time:
+        return read_naive_time
+    json_check: Any = _free_form_json_validator(stored_type)
+    return _unchanged if json_check is None else json_check.func
+
+
+def _unchanged(value: Any) -> Any:
+    return value
 
 
 # An identifier holds one of these types, compared exactly, so ``bool`` and a
@@ -3007,8 +3172,8 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     """
     owner = cls.__name__
     check_element_reference(owner, getattr(cls, "element_type", None), name, annotation)
-    check_annotation(owner, name, annotation)
     declaration = vars(cls)[DEFERRED_FIELDS][name]
+    check_annotation(owner, name, annotation, declaration.options)
     spec = _spec_from_declaration(owner, name, declaration, annotation)
     _check_transition_states(owner, name, spec)
     _check_counts(owner, name, spec)
@@ -3167,6 +3332,14 @@ class _SharedUse(NamedTuple):
     levels: tuple[_SharedLevel, ...]
     item_levels: tuple[_SharedLevel, ...]
     item: Any
+
+    def option_names(self) -> set[str]:
+        """Return the options the field's own shared types set."""
+        return {key for level in self.levels for key in level.own_options()}
+
+    def item_option_names(self) -> set[str]:
+        """Return the options the shared types of each item set."""
+        return {key for level in self.item_levels for key in level.own_options()}
 
     def declares_options(self) -> bool:
         return any(
@@ -3494,16 +3667,25 @@ def _spec_from_shared_use(
     declaration = _FieldDeclaration(default, factory, options)
     declaration._auto = isinstance(value, _FieldDeclaration) and value._auto
     spec = _spec_from_declaration(owner, name, declaration, annotation)
-    if any(level.declaration is not None for level in use.item_levels):
-        item_options = _merge_shared_options(owner, name, use.item_levels, {})
-        item_spec = _spec_from_declaration(
-            owner, name, _FieldDeclaration(_UNSET, None, item_options), use.item
-        )
+    item_spec = _item_spec_from_shared_use(owner, name, use)
+    if item_spec is not None:
         _check_counts(owner, name, item_spec)
         _check_choice_types(owner, name, item_spec)
         _check_error_messages(owner, name, item_spec)
         spec._item_spec = item_spec
     return spec
+
+
+def _item_spec_from_shared_use(
+    owner: str, name: str, use: _SharedUse
+) -> FieldSpec | None:
+    """Return the spec of each item, or ``None`` when no shared type of the item holds a ``field()``."""
+    if all(level.declaration is None for level in use.item_levels):
+        return None
+    options = _merge_shared_options(owner, name, use.item_levels, {})
+    return _spec_from_declaration(
+        owner, name, _FieldDeclaration(_UNSET, None, options), use.item
+    )
 
 
 def _name_shared_types(
@@ -3552,13 +3734,13 @@ class SharedTypeParts(NamedTuple):
     """What one ``type`` statement declares.
 
     ``spec`` holds the base type and the options of the statement's own
-    ``field()``, which ``own_options`` names. ``inner`` is the shared type the
-    statement is built from. ``item`` is the shared type of each item, when the
-    statement itself names the collection.
+    ``field()``, and ``own_options`` holds those options alone. ``inner`` is the
+    shared type the statement is built from. ``item`` is the shared type of each
+    item, when the statement itself names the collection.
     """
 
     spec: FieldSpec
-    own_options: frozenset[str]
+    own_options: dict[str, Any]
     inner: TypeAliasType | None
     item: TypeAliasType | None
 
@@ -3585,15 +3767,30 @@ def read_shared_type(alias: TypeAliasType, resolved: Any = None) -> SharedTypePa
     replaces a base type that holds a quoted type.
     """
     base, use = _shared_base(alias)
-    if resolved is not None and _holds_string(base):
+    is_quoted = resolved is not None and _holds_string(base)
+    if is_quoted:
         base = resolved
     options = use.levels[-1].own_options()
+    # A shared type built from one with a converter needs that converter to
+    # read its base type.
+    conversion = {
+        keyword: value
+        for level in use.levels
+        for keyword, value in level.own_options().items()
+        if keyword in _CONVERSION_KEYWORDS
+    }
     spec = _spec_from_declaration(
-        alias.__name__, "value", _FieldDeclaration(_UNSET, None, options), base
+        alias.__name__,
+        "value",
+        _FieldDeclaration(_UNSET, None, {**conversion, **options}),
+        base,
     )
+    if not is_quoted:
+        # A resolved type already holds the options of its item's shared type.
+        spec._item_spec = _item_spec_from_shared_use(alias.__name__, "value", use)
     inner = use.levels[-2].alias if len(use.levels) > 1 else None
     item = use.item_levels[-1].alias if use.item_levels and inner is None else None
-    return SharedTypeParts(spec, frozenset(options), inner, item)
+    return SharedTypeParts(spec, options, inner, item)
 
 
 # ``TypeAdapter`` reads only a field's constraints. Given these model-field
@@ -4036,6 +4233,53 @@ def _reassigned_defaults(
         yield _DeclaredDefault(name, value, annotation, _type_name(info.annotation))
 
 
+def _reassigned_conversions(cls: type, own_annots: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the annotation of each inherited converted field that the class body assigns a plain value.
+
+    Pydantic drops the conversion of such a field unless the class body
+    annotates the field again. It refuses an assigned instance of the class too.
+    """
+    inherited: Mapping[str, FieldInfo] = getattr(cls, "model_fields", {})
+    return {
+        declared.name: declared.annotation
+        for declared in _reassigned_defaults(cls, own_annots)
+        if find_conversion(
+            inherited[declared.name].annotation, inherited[declared.name].metadata
+        )
+    }
+
+
+def _refuse_mixin_defaults_on_conversions(
+    cls: type, own_annots: Mapping[str, Any]
+) -> None:
+    """Raise when a mixin gives a plain value to a converted field that ``cls`` inherits.
+
+    Pydantic rebuilds the field from the mixin's value and the base's bare
+    annotation, which drops the conversion.
+
+    Raises:
+        IncorrectUsageError: A mixin of ``cls`` holds a value for the field.
+    """
+    inherited: Mapping[str, FieldInfo] = getattr(cls, "model_fields", {})
+    for name, info in inherited.items():
+        if name in own_annots or not find_conversion(info.annotation, info.metadata):
+            continue
+        holder = next((base for base in cls.__mro__ if name in vars(base)), None)
+        # Pydantic skips a deprecated method of ``BaseModel``, such as ``schema``.
+        if holder is None or holder in (cls, BaseModel):
+            continue
+        # A mixin value that a base replaced reads as no attribute.
+        if getattr(cls, name, _UNSET) is _UNSET:
+            continue
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{cls.__name__}` gets its default from "
+            f"`{holder.__name__}`, and an inherited `field()` declares its "
+            f"converter. Set the default in the body of `{cls.__name__}`, or "
+            f"declare the field there with "
+            f"`field(default=..., converter=..., serializer=...)`."
+        )
+
+
 def _mixin_defaults(
     cls: type, mixin: type, mixin_annots: Mapping[str, Any]
 ) -> Iterator[_DeclaredDefault]:
@@ -4160,7 +4404,7 @@ def _check_empty_default(
         or declared.annotation is _UNSET
         or spec._accepts_none is not False
         or spec.min_length is not None
-        or not _is_plain_str(spec.python_type)
+        or not _holds_text(spec)
         or not isinstance(declared.default, str)
         or declared.default != ""
     ):
@@ -4239,16 +4483,20 @@ def _check_init_false(owner: str, name: str, spec: FieldSpec) -> None:
 
 
 def _check_legal_annotations(
-    cls: type, annotations: Mapping[str, Any], reader: _AnnotationReader
+    cls: type,
+    annotations: Mapping[str, Any],
+    reader: _AnnotationReader,
+    shared_uses: Mapping[str, _SharedUse],
 ) -> None:
     """Raise when an annotation the class takes as a type is not a legal field type.
 
     The check reads the class's own annotations and those of each base that is
     not a Pydantic model, since Pydantic folds both into the class's fields.
+    ``shared_uses`` holds the shared types of the class's own annotations.
     """
     if _is_framework_class(cls):
         return
-    _check_each_annotation(cls, cls, annotations, reader)
+    _check_each_annotation(cls, cls, annotations, reader, shared_uses)
     for mixin, mixin_annots in _mixin_annotations(cls, annotations):
         if _is_framework_class(mixin):
             continue
@@ -4256,7 +4504,7 @@ def _check_legal_annotations(
         evaluated = {
             name: mixin_reader.evaluate(raw) for name, raw in mixin_annots.items()
         }
-        _check_each_annotation(cls, mixin, evaluated, mixin_reader)
+        _check_each_annotation(cls, mixin, evaluated, mixin_reader, {})
 
 
 def _check_each_annotation(
@@ -4264,6 +4512,7 @@ def _check_each_annotation(
     owner: type,
     annotations: Mapping[str, Any],
     reader: _AnnotationReader,
+    shared_uses: Mapping[str, _SharedUse],
 ) -> None:
     for name, annotation in annotations.items():
         # Pydantic reads the default from ``cls``, so a class earlier in the MRO
@@ -4285,9 +4534,29 @@ def _check_each_annotation(
                 _check_element_reference(cls, owner, name, annotation, reader)
             continue
         checked = _check_element_reference(cls, owner, name, annotation, reader)
-        check_annotation(owner.__name__, name, checked)
+        # Pydantic gives the owner's bare annotation none of the options that a
+        # later class in the MRO declares.
+        declared = default if _holds_before(cls, owner, name) else _UNSET
+        options, item_options = _option_names(declared, shared_uses.get(name))
+        check_annotation(owner.__name__, name, checked, options, item_options)
         if isinstance(default, FieldInfo):
             refuse_pydantic_default(owner.__name__, name, annotation)
+
+
+def _holds_before(cls: type, owner: type, name: str) -> bool:
+    """Return whether ``owner``, or a class before it in the MRO of ``cls``, holds a value for ``name``."""
+    up_to_owner = cls.__mro__[: cls.__mro__.index(owner) + 1]
+    return any(name in vars(held) for held in up_to_owner)
+
+
+def _option_names(
+    default: Any, shared_use: _SharedUse | None
+) -> tuple[set[str], set[str]]:
+    """Return the names of the options set on a field, and of those set on its item's shared type."""
+    options = set(default.options if isinstance(default, _FieldDeclaration) else ())
+    if shared_use is None:
+        return options, set()
+    return options | shared_use.option_names(), shared_use.item_option_names()
 
 
 def _check_element_reference(
@@ -4925,8 +5194,15 @@ def resolve_fieldspecs(
             ``field(identifier=True)`` or ``auto(identifier=True)`` whose
             annotation accepts ``None`` or is not exactly ``str``, ``int`` or
             ``uuid.UUID``. A ``field(identifier=True)`` that has a
-            ``default``. A refused
-            annotation raises before any check on its ``field()`` call.
+            ``default``. A class outside the legal types whose field and
+            shared type together set only one of ``converter`` and
+            ``serializer``. Either option on a legal type or with
+            ``choices``, or one that is not callable, or is an ``async def``
+            or a generator function. A serializer whose return annotation is
+            missing, does not evaluate, or is neither a scalar type nor a
+            free-form JSON form. An inherited field with a converter that
+            gets its default from a mixin. A refused annotation raises
+            before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -4942,7 +5218,7 @@ def resolve_fieldspecs(
     evaluated, shared_uses = _expand_shared_types(cls, evaluated)
     # The legal-type check runs before the ``field()`` checks, so a refused
     # annotation raises its own message whatever its default.
-    _check_legal_annotations(cls, evaluated, reader)
+    _check_legal_annotations(cls, evaluated, reader, shared_uses)
     shared_specs = _specs_from_shared_types(cls, evaluated, shared_uses)
     assigned, deferred = _specs_from_namespace(cls, evaluated, shared_specs)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
@@ -4978,6 +5254,8 @@ def resolve_fieldspecs(
     resolved_annots.update(floors)
     for name, json_check in _free_form_json_checks(evaluated, field_meta):
         resolved_annots[name] = Annotated[floors.get(name, evaluated[name]), json_check]
+    _refuse_mixin_defaults_on_conversions(cls, own_annots)
+    resolved_annots.update(_reassigned_conversions(cls, own_annots))
 
     # Pydantic reads a class attribute as a field default. The spec carries the
     # default, so the declarations and plain defaults leave the namespace.

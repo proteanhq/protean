@@ -90,8 +90,9 @@ same quoted names. When no class has the name, `domain.init()` raises
 
 `domain.init()` also raises `ConfigurationError` when two registered value
 objects share the name. A quoted name of a registered event, command or other
-element that is not a value object raises `IncorrectUsageError`, because the
-class is not a legal field type. A quoted name that holds a value other than a
+element that is not a value object raises `IncorrectUsageError` on a field
+with no `converter` and `serializer`, because the class alone is not a legal
+field type. A quoted name that holds a value other than a
 type, such as a module constant, also raises `IncorrectUsageError`:
 
 ```text
@@ -381,7 +382,7 @@ A database stores the set as a list, in the column a `list[T]` field takes:
 
 | Database | Column |
 |---|---|
-| PostgreSQL | `ARRAY` of the item type |
+| PostgreSQL | `ARRAY` of the item type, or `JSON` when the item's [serializer](custom-fields.md#collections) returns a `dict` or a `list` |
 | SQLite and MySQL | `JSON` |
 | MariaDB | `LONGTEXT` holding JSON |
 | SQL Server | `NVARCHAR` holding JSON |

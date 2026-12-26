@@ -92,6 +92,7 @@ from protean.fields.resolved import (
     ResolvedField,
     enum_value_type,
     generated_uuid_text_length,
+    holds_json_items,
     is_free_form_list,
     is_free_form_list_type,
     is_list_or_set_field,
@@ -700,6 +701,7 @@ def _literal_value_type(literal: typing.Any) -> type | None:
 def _resolve_python_type(shim: ResolvedField) -> type | None:
     """Return the core Python type of a resolved field.
 
+    A class with a serializer gives the type the serializer returns.
     An Optional or Union annotation gives one arm. ``list[X]`` and ``set[X]``
     give ``list``, because a set is stored as a list, and ``dict[K, V]`` gives
     ``dict``. A field with ``choices`` resolves to a
@@ -708,7 +710,7 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     type, because the column holds the member's value. Any other ``Literal``, or
     any other annotation that is not a class, gives ``None``.
     """
-    python_type = _union_column_arm(shim._python_type)
+    python_type = _union_column_arm(shim._stored_type)
     if python_type is None:
         return None
     origin = typing.get_origin(python_type)
@@ -2503,15 +2505,27 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
         return sa_types.String
 
 
+def _array_content_type(field_obj: typing.Any) -> typing.Any:
+    """Return the item type of a list field as the column stores it, or ``None``."""
+    if isinstance(field_obj, ResolvedField):
+        return field_obj._stored_content_type
+    return getattr(field_obj, "content_type", None)
+
+
 def _is_json_list(field_obj: typing.Any) -> bool:
     """Return whether a list field takes a ``JSON`` column on PostgreSQL.
 
     A union whose column arm is a free-form list, such as
-    ``list[Any] | dict[str, Any]``, takes one too.
+    ``list[Any] | dict[str, Any]``, takes one too. So does a list or a set whose
+    serializer returns a dict or a list for each item.
     """
-    return is_free_form_list(field_obj) or (
-        isinstance(field_obj, ResolvedField)
-        and is_free_form_list_type(_union_column_arm(field_obj._python_type))
+    return (
+        is_free_form_list(field_obj)
+        or holds_json_items(field_obj)
+        or (
+            isinstance(field_obj, ResolvedField)
+            and is_free_form_list_type(_union_column_arm(field_obj._stored_type))
+        )
     )
 
 
@@ -2525,8 +2539,10 @@ def _postgresql_column_type(
 
     A free-form list, such as ``List()`` or ``list[Any]``, maps to ``JSON``. A
     union maps to ``JSON`` when its first non-``None`` arm is a free-form list,
-    such as ``list[Any] | dict[str, Any]``. A JSON item, such as a string, a
-    number, a boolean, ``None``, a list or a dict, reads back as the same type.
+    such as ``list[Any] | dict[str, Any]``. A list or a set whose serializer
+    returns a dict or a list for each item maps to ``JSON``. A JSON item, such as
+    a string, a number, a boolean, ``None``, a list or a dict, reads back as the
+    same type.
 
     Returns the type class and its positional arguments.
     """
@@ -2539,7 +2555,7 @@ def _postgresql_column_type(
     elif resolved_type is list and not pickled:
         sa_type_cls = psql.ARRAY
 
-        content_type = getattr(field_obj, "content_type", None)
+        content_type = _array_content_type(field_obj)
         if content_type:
             type_args.append(_postgresql_array_item_type(content_type, pickled))
         else:

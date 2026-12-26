@@ -33,6 +33,7 @@ from protean.fields import ir_mapping
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.child import child_rules
+from protean.fields.conversion import callable_name
 from protean.fields.embedded import ValueObject
 from protean.fields.resolved import (
     ResolvedField,
@@ -1419,6 +1420,12 @@ class IRBuilder:
         )
         for key in _FIELD_ONLY_KEYS:
             entry.pop(key, None)
+        # The spec holds the pair of the whole chain, and only when the chain
+        # sets both.
+        for key in ("converter", "serializer"):
+            entry.pop(key, None)
+            if key in parts.own_options:
+                entry[key] = callable_name(parts.own_options[key])
         if "min_length" not in parts.own_options:
             entry.pop("min_length", None)
         if parts.inner is not None:
@@ -1472,7 +1479,7 @@ class IRBuilder:
     def _add_field_options(
         self, owner: str, field_obj: Any, spec: Any | None, entry: dict[str, Any]
     ) -> None:
-        """Add ``init``, ``frozen``, ``timestamp``, ``error_messages`` and ``validators``, each only when the field sets it.
+        """Add ``init``, ``frozen``, ``timestamp``, ``error_messages``, ``validators``, ``converter`` and ``serializer``, each only when the field sets it.
 
         ``owner`` names the field in an error message.
 
@@ -1492,6 +1499,10 @@ class IRBuilder:
             entry["validators"] = [
                 validator_entry(validator, owner) for validator in options["validators"]
             ]
+        conversion = options.get("conversion")
+        if conversion is not None:
+            entry["converter"] = callable_name(conversion.converter)
+            entry["serializer"] = callable_name(conversion.serializer)
 
     @staticmethod
     def _declared_options(field_obj: Any, spec: Any | None) -> dict[str, Any]:
@@ -1513,6 +1524,7 @@ class IRBuilder:
                 "timestamp": getattr(spec, "time_role", None),
                 "error_messages": field_obj._error_messages,
                 "validators": field_obj._validators,
+                "conversion": field_obj._conversion,
             }
         return {
             "error_messages": _authored_error_messages(field_obj),
@@ -1765,12 +1777,15 @@ class IRBuilder:
         # gives an authored ``Auto()`` field.
         if field.field_kind == "auto" or (field._auto_generated and field.identifier):
             return {"kind": "auto", "type": "Auto"}
-        origin = self._collection_origin(field._python_type)
+        stored = field._stored_type
+        # The class of a field with a serializer is no IR type, so the entry
+        # names the type the serializer returns.
+        origin = self._collection_origin(stored)
         if origin is not None:
-            return self._standard_collection_entry(origin, field.content_type)
+            return self._standard_collection_entry(origin, field._stored_content_type)
         return {
             "kind": "standard",
-            "type": ir_mapping.value_type_name(self._unwrap_type(field._python_type)),
+            "type": ir_mapping.value_type_name(self._unwrap_type(stored)),
         }
 
     @staticmethod
@@ -1930,8 +1945,8 @@ class IRBuilder:
         """Add the field's default, when it has one."""
         # The FieldSpec holds the default as declared. ``_default_entry`` passes
         # a default that JSON cannot encode (a custom type instance, a
-        # ``decimal.Decimal``) through the field's ``as_dict``. The persistence
-        # and event paths use the same serialization.
+        # ``decimal.Decimal``) through the field's ``default_as_dict``. The
+        # persistence and event paths use the same serialization.
         if spec is not None:
             if spec.default is not _UNSET:
                 entry["default"] = self._default_entry(field, spec.default)
@@ -1961,10 +1976,11 @@ class IRBuilder:
 
         The IR is written out as JSON (and hashed into the canonical baselines),
         so a default that JSON cannot encode, such as a custom type instance or
-        a ``decimal.Decimal``, goes through the field's ``as_dict``. JSON-native
-        defaults come back unchanged.
+        a ``decimal.Decimal``, goes through the field's ``default_as_dict``. The
+        default of a field with a converter takes its stored form. Any other
+        JSON-native default comes back unchanged.
         """
-        return field.as_dict(default)
+        return field.default_as_dict(default)
 
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:

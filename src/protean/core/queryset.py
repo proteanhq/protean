@@ -15,10 +15,14 @@ from protean.fields.naive_time import (
     stored_update_value,
 )
 from protean.fields.resolved import (
+    holds_json_items,
     holds_one_str,
     holds_one_uuid,
+    is_converted_instance,
     is_free_form_list,
     is_list_or_set_field,
+    is_whole_collection,
+    serializer_output,
     whole_collection_value,
 )
 from protean.utils.globals import _find_uow
@@ -59,15 +63,22 @@ def _refuse_element_lookup(
     """Refuse a lookup the field's stored form cannot run the same way on every adapter.
 
     Raises:
-        NotImplementedError: The lookup filters a free-form list by element, or
-            a ``uuid.UUID`` field that is not an identifier by text.
-        IncorrectUsageError: A ``contains``, ``exact`` or ``in`` value does not
-            fit the field, as ``_check_contains_value`` and
-            ``_check_whole_collection`` state.
+        NotImplementedError: The lookup filters a free-form list, or a list
+            or a set whose serializer returns a dict or a list, by element.
+            Or it filters a ``uuid.UUID`` field that is not an identifier by
+            text.
+        IncorrectUsageError: A ``contains`` value does not fit the field, as
+            ``_check_contains_value`` states.
     """
     if isinstance(field_obj, _ShadowField):
         # A value object's field reaches the query as the column that holds it.
         field_obj = field_obj.field_obj
+    if lookup_name in _ELEMENT_LOOKUPS and holds_json_items(field_obj):
+        raise NotImplementedError(
+            f"Lookup `{lookup_name}` on `{name}` is not supported: the serializer "
+            f"of `{name}` returns a dict or a list for each item. Return a "
+            f"scalar, such as `str`, to filter by element."
+        )
     if lookup_name in _ELEMENT_LOOKUPS and is_free_form_list(field_obj):
         raise NotImplementedError(
             f"Lookup `{lookup_name}` on `{name}` is not supported: `{name}` is a "
@@ -82,36 +93,47 @@ def _refuse_element_lookup(
         )
     if lookup_name == "contains":
         _check_contains_value(field_obj, name, value)
-    if lookup_name in _WHOLE_COLLECTION_LOOKUPS and is_list_or_set_field(field_obj):
-        _check_whole_collection(field_obj, name, lookup_name, value)
 
 
 def _check_whole_collection(
     field_obj: Any, name: str, lookup_name: str, value: Any
 ) -> None:
-    """Raise ``IncorrectUsageError`` for a value a list or set field cannot equal.
+    """Raise ``IncorrectUsageError`` for an ``exact`` or ``in`` value a list or set field cannot equal.
 
-    ``exact`` takes a list, a tuple or a set. ``in`` takes a collection whose
-    members are each a list, a tuple, a set or ``None``. For both lookups,
-    ``None`` and an ``F`` column reference pass this check.
+    ``value`` is the caller's value, before any serializer runs. ``exact`` takes
+    a whole field value, as ``is_whole_collection`` states. ``in`` takes a
+    collection whose members are each a whole field value or ``None``. For both
+    lookups, ``None`` and an ``F`` column reference pass this check.
     """
+    if isinstance(field_obj, _ShadowField):
+        field_obj = field_obj.field_obj
+    if lookup_name not in _WHOLE_COLLECTION_LOOKUPS or not is_list_or_set_field(
+        field_obj
+    ):
+        return
     if value is None or isinstance(value, F):
         return
     hint = f"To match one item, use `{name}__any`."
-    if is_free_form_list(field_obj):
+    if holds_json_items(field_obj):
+        hint = "No lookup matches one item, because its serializer returns a dict or a list."
+    elif is_free_form_list(field_obj):
         hint = (
             f"To match one item, declare the item type, such as `list[str]`, and "
             f"use `{name}__any`."
         )
     if lookup_name == "exact":
-        if not isinstance(value, _ITEM_COLLECTIONS):
+        if not is_whole_collection(field_obj, value):
             raise IncorrectUsageError(
                 f"`exact` on `{name}` compares the whole collection, and "
                 f"{value!r} is not a list, a tuple or a set. {hint}"
             )
         return
-    if not isinstance(value, _ITEM_COLLECTIONS) or not all(
-        member is None or isinstance(member, _ITEM_COLLECTIONS) for member in value
+    if (
+        not isinstance(value, _ITEM_COLLECTIONS)
+        or is_converted_instance(field_obj, value)
+        or not all(
+            member is None or is_whole_collection(field_obj, member) for member in value
+        )
     ):
         raise IncorrectUsageError(
             f"`in` on `{name}` compares the whole collection and takes a list of "
@@ -431,11 +453,11 @@ class QuerySet:
         Raises:
             KeyError: A leaf's key or ``F`` target is no domain name of a
                 stored attribute.
-            NotImplementedError: A leaf filters a free-form list by element, or
-                a ``uuid.UUID`` field that is not an identifier by text.
+            NotImplementedError: ``_refuse_element_lookup`` refuses a leaf's
+                lookup.
             IncorrectUsageError: A leaf's value does not fit its field, as
-                ``_refuse_element_lookup`` states, or is a collection that
-                holds an ``F``.
+                ``_check_whole_collection`` and ``_refuse_element_lookup``
+                state, or is a collection that holds an ``F``.
             ValidationError: A leaf's field refuses an aware ``time``, and its
                 value is or holds one.
         """
@@ -457,6 +479,11 @@ class QuerySet:
         name, lookup_name = self._names.parse(key)
         if isinstance(value, F):
             self._names.resolve(value.name)
+        # A serializer can return a list for one item, which would then pass for
+        # the whole collection, so this check runs before the serializer.
+        _check_whole_collection(name.field, name.key, lookup_name, value)
+        # ``_refuse_element_lookup`` checks the value in its stored form.
+        value = serializer_output(name.field, lookup_name, value)
         _refuse_element_lookup(name.field, name.key, lookup_name, value)
         refuse_f_in_collection(key, value)
         return key, _filter_value(name.field, name.key, lookup_name, value)

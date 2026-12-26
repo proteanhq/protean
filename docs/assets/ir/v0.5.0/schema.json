@@ -325,6 +325,16 @@
         "sanitize": { "type": "boolean" },
         "error_messages": { "$ref": "#/$defs/error_messages" },
         "validators": { "$ref": "#/$defs/validators" },
+        "converter": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the function that converts a passed value to the annotated class."
+        },
+        "serializer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the function that returns the stored form of an instance. Its return annotation gives type."
+        },
         "description": { "type": "string" },
         "targets": {
           "type": "array",
@@ -397,6 +407,16 @@
         "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
         "error_messages": { "$ref": "#/$defs/error_messages" },
         "validators": { "$ref": "#/$defs/validators" },
+        "converter": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the function that converts a passed value to the annotated class."
+        },
+        "serializer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the function that returns the stored form of an instance. Its return annotation gives type."
+        },
         "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
