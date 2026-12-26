@@ -684,9 +684,6 @@ class TestBeforeConversion:
             ("uniforms", "2"),
             ("rests", "-1 days +23:00:00"),
             ("start_times", "09:30:00+00"),
-            ("stations", "2"),
-            ("approvals", "true"),
-            ("holidays", "2026-01-01"),
             ("gates", "2"),
             ("clearances", "true"),
             ("teams", "2"),
@@ -704,6 +701,23 @@ class TestBeforeConversion:
             domain.repository_for(Shift).get(shift_id)
 
         assert list(error.value.messages) == [attribute]
+
+    @pytest.mark.parametrize(
+        ("attribute", "stored", "loaded"),
+        [
+            ("stations", "2", 2),
+            ("approvals", "true", True),
+            ("holidays", "2026-01-01", NEW_YEAR),
+        ],
+    )
+    def test_an_item_of_a_field_function_with_choices_loads(
+        self, domain, attribute, stored, loaded
+    ):
+        shift_id = store_as_text(domain, attribute, [stored])
+
+        items = getattr(domain.repository_for(Shift).get(shift_id), attribute)
+
+        assert items == [loaded]
 
     @pytest.mark.parametrize("attribute", ["grades", "chosen_grades"])
     def test_an_int_enum_item_loads(self, domain, attribute):
