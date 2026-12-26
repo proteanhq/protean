@@ -43,6 +43,7 @@ Source code in `src/protean/core/entity.py`
 def __init__(self, *args: Any, **kwargs: Any) -> None:
     if args:
         _refuse_positional(type(self))
+    _refuse_unresolved_part_of(type(self))
     event_sourced = _in_event_sourced_cluster(type(self))
     if not is_rebuilding():
         # A time role with ``init=False`` gets the ``@apply`` message, so
@@ -354,6 +355,8 @@ items = [OrderItem.from_value_object(item) for item in command.items]
 
 A `None` on an identifier or unique field is dropped, so an auto-generated identity field gets its default and passes validation. A `None` on a `timestamp` field is dropped, so the entity fills it from the domain clock. On an event-sourced aggregate, the entity takes no `timestamp` value from the value object, and the event whose `@apply` handler adds the entity sets it. An explicit `None` on any other field is kept. The entity takes the value object's value for an `init=False` field.
 
+An entity with a `timestamp` field raises `IncorrectUsageError` until every class in its `part_of` chain is registered and `Domain.init()` has resolved each string in the chain.
+
 Source code in `src/protean/core/entity.py`
 
 ```
@@ -375,7 +378,15 @@ def from_value_object(cls, vo: "BaseValueObject") -> Self:
     ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
     other field is kept. The entity takes the value object's value for an
     ``init=False`` field.
+
+    An entity with a ``timestamp`` field raises ``IncorrectUsageError``
+    until every class in its ``part_of`` chain is registered and
+    ``Domain.init()`` has resolved each string in the chain.
     """
+    # The constructor's own check is too late here. ``init()`` on another
+    # thread could resolve the chain after the cluster check below, and the
+    # entity would keep the value object's time.
+    _refuse_unresolved_part_of(cls)
     data = vo.to_dict()
     if _in_event_sourced_cluster(cls):
         # A value object fills its own time fields from the clock, and a

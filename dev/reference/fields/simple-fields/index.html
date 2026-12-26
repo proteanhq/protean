@@ -6743,6 +6743,9 @@ the rules under <strong>Event-sourced aggregates</strong> below.</p>
 <li>The constructor fills each <code>timestamp()</code> field the caller passes no value
   for. All the fields of one object take one clock reading, so a new <code>Order</code>
   holds equal <code>placed_at</code> and <code>updated_at</code> values.</li>
+<li>Before <code>domain.init()</code>, the constructor of an entity with a string <code>part_of</code>
+  raises <code>IncorrectUsageError</code>. The list under <strong>Event-sourced aggregates</strong>
+  gives the full rule.</li>
 <li>The constructor keeps a value the caller passes. A passed <code>None</code> raises
   <code>ValidationError</code> on the field.</li>
 <li>A value object compares by its field values. Two value objects built from
@@ -6802,6 +6805,12 @@ the same values, whatever the clock reads at the replay.</p>
   <code>@apply</code> method added. <code>getattr()</code> with a default and <code>hasattr()</code> raise
   it too. <code>to_dict()</code>,
   <code>deepcopy</code>, <code>repr()</code> and <code>==</code> work on the unset field.</li>
+<li>Before <code>domain.init()</code>, building an entity with a <code>timestamp()</code> field raises
+  <code>IncorrectUsageError</code> while its <code>part_of</code> chain names a class by string, as
+  in <code>part_of="Journal"</code>. The rule covers the entities of a state-stored
+  aggregate too. With <code>part_of=Journal</code>, the class, the entity raises
+  <code>IncorrectUsageError</code> until <code>Journal</code> is registered. Once <code>Journal</code> is
+  registered as event-sourced, the entity builds with its time fields unset.</li>
 <li>A fact event copies the time fields as the aggregate holds them at save.</li>
 <li>A snapshot load keeps the stored times. When a snapshot holds no value for
   a time field of the aggregate or a child, the repository discards the
