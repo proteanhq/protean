@@ -341,6 +341,8 @@ A database stores the set as a list, in the column a `list[T]` field takes:
 
 The stored list holds the items in sorted order, whatever order the set was built in. Items that do not compare with each other are sorted by their `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field loads the list back as a `set`.
 
+To convert a column that Protean 0.18 created, see the [0.19 migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+
 An `exact` filter on the field takes a set, a list or a tuple. An `in` filter takes a list of them, such as `[{"a", "b"}, {"c"}]`. Both ignore the order of the items in each collection and repeated items. Elasticsearch [refuses both lookups](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#limitations) on a set field.
 
 A JSON column holds each item in its [JSON form](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms). A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite, MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.

@@ -6859,6 +6859,8 @@ field class of its own.</p>
 <p>On SQLite, MySQL, MariaDB and SQL Server, 1970-01-01 plus the duration must
 fall in the years 1 to 9999. A save of a longer duration raises
 <code>TransactionError</code>, whose message names the <code>OverflowError</code>.</p>
+<p>To convert a column that Protean 0.18 created, see the
+<a href="../../migration/v0-19/#time-timedelta-and-set-fields-get-columns-of-their-own-type">0.19 migration guide</a>.</p>
 <p>A filter compares the values as times and durations on every database. So
 <code>length__gt=timedelta(hours=1, minutes=30)</code> matches a ten-hour slot.</p>
 <p>A <code>time</code> field that you declare on an element class, or with <code>field()</code> on a

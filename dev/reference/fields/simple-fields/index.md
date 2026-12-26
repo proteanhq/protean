@@ -310,6 +310,8 @@ Each database stores both types to the microsecond:
 
 On SQLite, MySQL, MariaDB and SQL Server, 1970-01-01 plus the duration must fall in the years 1 to 9999. A save of a longer duration raises `TransactionError`, whose message names the `OverflowError`.
 
+To convert a column that Protean 0.18 created, see the [0.19 migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+
 A filter compares the values as times and durations on every database. So `length__gt=timedelta(hours=1, minutes=30)` matches a ten-hour slot.
 
 A `time` field that you declare on an element class, or with `field()` on a plain mixin, holds a time with no `tzinfo` or UTC offset. The field raises `ValidationError` for an aware `time`, for text with an offset, such as `"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or a dict. An element that inherits the field can lose these checks when a plain mixin gives the same name a plain value, such as `opens = time(1)`. Remove the value from the mixin to keep them.

@@ -6665,6 +6665,8 @@ index, then reindex the data, to get the <code>text</code> mapping.</p>
 rows and raise no error. A <code>filter</code> that sorts on the field drops the
 sort. <code>delete_top</code> with the field as its sort key raises
 <code>DatabaseError</code>.</p>
+<p>For an index with a <code>timedelta</code> or set field that Protean 0.18 created, see the
+<a href="../../../migration/v0-19/#time-timedelta-and-set-fields-get-columns-of-their-own-type">0.19 migration guide</a>.</p>
 </div>
 <p>If you need full-text search with analyzers, define a custom Elasticsearch
 Model (see below).</p>
