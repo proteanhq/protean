@@ -83,6 +83,43 @@ they were saved with; see
 [Datetimes are compared and stored as UTC](../../migration/v0-18.md#datetimes-are-compared-and-stored-as-utc)
 to convert them.
 
+## Decimals
+
+A [`Decimal`](../../fields/simple-fields.md#decimal) field is stored as text that
+holds the exact value. `Decimal("10.50")` is stored as `10.50` and loads as
+`Decimal("10.50")`. The column takes no `precision` or `scale`. The field checks
+both numbers. A [custom model](#sqlalchemy-model) that declares the column's type
+keeps that type.
+
+The column has the collation `protean_decimal`, a function that compares two
+texts as numbers. Protean registers it on each SQLite connection it opens. With
+it, `order_by()` sorts by number, `exact`, `in`, `gt`, `gte`, `lt` and `lte`
+compare numbers, and `10.5` matches a stored `10.50`. A `unique=True` field that
+holds `1.0` refuses `1.00`.
+
+`iexact`, `contains`, `icontains`, `startswith` and `endswith` search the stored
+text. `iexact="10.5"` does not match a stored `10.50`.
+
+SQLite calls a Python function for each comparison in a sort. An
+[`Index`](../../domain-elements/indexes.md) on the field speeds up sorting,
+because the index already holds the rows in order.
+
+### Other tools
+
+A tool such as the `sqlite3` shell opens a connection without the collation. It
+can read the column. These statements fail with
+`no such collation sequence: protean_decimal`:
+
+- A query that sorts or filters by the column.
+- An `INSERT`, a `DELETE`, or an `UPDATE` of the column, when the column has an
+  index or a unique constraint.
+- A `CREATE TABLE` that names the collation.
+
+### Existing tables
+
+A table created before 0.19 keeps its `NUMERIC` column until you
+[convert it](../../migration/v0-19.md#sqlite-stores-a-decimal-as-exact-text).
+
 ## Indexes
 
 `protean db setup` creates SQLite indexes with most of the

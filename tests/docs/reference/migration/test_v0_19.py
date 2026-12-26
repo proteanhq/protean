@@ -4,10 +4,12 @@ import importlib
 import json
 import pathlib
 import re
+import shlex
 import sqlite3
 import textwrap
 import types
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
@@ -45,13 +47,14 @@ from protean.utils.reflection import fields
 from tests.docs.support import load_example
 from tests.shared import MSSQL_URI, POSTGRES_URI
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
-from tests.support.migrations import fresh_database
+from tests.support.migrations import execute, fresh_database, make_project
 
 pytestmark = pytest.mark.no_test_domain
 
 PAGE = (
     pathlib.Path(__file__).parents[4] / "docs" / "reference" / "migration" / "v0-19.md"
 )
+MIGRATION_MODELS = pathlib.Path(__file__).parents[3] / "support" / "migration_models"
 OLD_ANCHORS = pathlib.Path(__file__).with_name("v0_19_anchors.txt")
 
 
@@ -1225,6 +1228,56 @@ class TestTextIdentityOnTheFrameworkTables:
             "UPDATE outbox SET target_broker = 'default' WHERE target_broker IS NULL;"
             in fill
         )
+
+
+class TestExactDecimalsOnSqlite:
+    HEADING = "### Convert the column"
+
+    def _commands(self) -> list[list[str]]:
+        """Return the arguments of each ``protean db`` command in the steps."""
+        text = _page()
+        section = text[text.index("\n## SQLite stores a `Decimal` as exact text\n") :]
+        steps = section[section.index(self.HEADING) : section.index("\n---\n")]
+        lines = re.findall(
+            r"^ +protean db (.+) --domain=my_domain$", steps, re.MULTILINE
+        )
+        return [shlex.split(line) for line in lines]
+
+    @pytest.mark.sqlite
+    def test_the_steps_convert_a_numeric_column(self, tmp_path, monkeypatch):
+        url = f"sqlite:///{tmp_path / 'shop.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+        )
+        project.copy_model(MIGRATION_MODELS / "invoice.py")
+        execute(
+            url,
+            "CREATE TABLE invoice (note VARCHAR(50) NOT NULL, total NUMERIC NOT NULL, "
+            "number NUMERIC NOT NULL UNIQUE, discount NUMERIC(30, 20), "
+            "id VARCHAR(36) NOT NULL PRIMARY KEY, _version INTEGER)",
+            "INSERT INTO invoice VALUES ('old', 123456789012345.125, 1, NULL, '1', 0)",
+        )
+        project.run_ok("init")
+        commands = self._commands()
+
+        assert [command[0] for command in commands] == ["migrate", "upgrade"]
+        for command in commands:
+            project.run_ok(*command)
+
+        long_value = Decimal("123456789012345.1234")
+        with project.domain() as domain:
+            invoice_cls = domain.registry.aggregates["domain.Invoice"].cls
+            repository = domain.repository_for(invoice_cls)
+            repository.add(invoice_cls(id="2", total=long_value, number=Decimal(2)))
+            new = repository.get("2").total
+            old = repository.get("1").total
+        project.forget_modules()
+
+        assert new == long_value
+        # The digits of a converted float depend on the SQLite version.
+        assert abs(old - Decimal("123456789012345.125")) < 1
 
 
 class TestPageShape:

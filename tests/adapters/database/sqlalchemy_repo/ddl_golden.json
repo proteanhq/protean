@@ -1938,7 +1938,7 @@
   "sqlite/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice VARCHAR COLLATE protean_decimal, \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1965,7 +1965,7 @@
   "sqlite/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice NUMERIC(10, 2), \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice VARCHAR COLLATE protean_decimal, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj_amount FLOAT, \n\tmeasure_obj_unit VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2007,7 +2007,7 @@
   "sqlite/generic_column_elements/Money": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount VARCHAR COLLATE protean_decimal, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2103,7 +2103,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount VARCHAR COLLATE protean_decimal, \n\tloose_amount VARCHAR COLLATE protean_decimal, \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2131,7 +2131,7 @@
         "CREATE INDEX ix_unsized_decimal_key_amount ON unsized_decimal_key (amount)",
         "CREATE INDEX ix_unsized_decimal_key_amount_nl ON unsized_decimal_key (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount)"
       ],
-      "table": "CREATE TABLE unsized_decimal_key (\n\tamount NUMERIC, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE unsized_decimal_key (\n\tamount VARCHAR COLLATE protean_decimal, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2382,7 +2382,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC(19, 4), \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount VARCHAR COLLATE protean_decimal, \n\tloose_amount VARCHAR COLLATE protean_decimal, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [

@@ -356,6 +356,7 @@ def _run(context: Any, provider: SADatabase) -> None:
     # Alembic is running, so the module that imports it can be imported.
     from protean.adapters.database.schema_migrator.autogenerate import (  # noqa: PLC0415
         configure_options,
+        decimal_collation_reflected,
         differences,
         expression_index_warnings_hidden,
     )
@@ -375,7 +376,10 @@ def _run(context: Any, provider: SADatabase) -> None:
             return
 
         checking = CHECK_ATTRIBUTE in context.config.attributes
-        with provider._engine.connect() as connection:
+        with (
+            provider._engine.connect() as connection,
+            decimal_collation_reflected(connection),
+        ):
             context.configure(
                 connection=connection,
                 **configure_options(metadata, dialect_name, connection),

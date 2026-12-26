@@ -19,8 +19,10 @@ from sqlalchemy import (
     Index,
     MetaData,
     PrimaryKeyConstraint,
+    String,
     Table,
     UniqueConstraint,
+    event,
     inspect,
     text,
 )
@@ -28,9 +30,12 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import SAWarning
 from sqlalchemy.sql import ClauseElement
 from sqlalchemy.sql.schema import ColumnCollectionConstraint
+from sqlalchemy.types import TypeEngine
 
 from protean.adapters.database.sqlalchemy import (
+    DECIMAL_COLLATION,
     NULL_SORT_INDEX_INFO_KEY,
+    _DecimalText,
     _fit_identifier,
     _max_identifier_length,
     _raw_indexes_of,
@@ -42,7 +47,8 @@ if TYPE_CHECKING:
     from alembic.autogenerate.api import AutogenContext
     from alembic.runtime.migration import MigrationContext
     from alembic.script import ScriptDirectory
-    from sqlalchemy.engine import Connection
+    from sqlalchemy.engine import Connection, Inspector
+    from sqlalchemy.engine.interfaces import ReflectedColumn
 
 
 def configure_options(
@@ -58,7 +64,7 @@ def configure_options(
     comparison = _Comparison(metadata, connection)
     return {
         "target_metadata": metadata,
-        "compare_type": True,
+        "compare_type": _differs_in_decimal_collation,
         # SQLite alters most columns only by copying the table.
         "render_as_batch": dialect_name == "sqlite",
         "version_table_schema": metadata.schema,
@@ -70,16 +76,53 @@ def configure_options(
     }
 
 
-def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | bool:
-    """Render a PostgreSQL JSON type with the SQLAlchemy prefix on its text type.
+def _differs_in_decimal_collation(
+    context: MigrationContext,
+    inspected_column: Column[Any],
+    metadata_column: Column[Any],
+    inspected_type: TypeEngine[Any],
+    metadata_type: TypeEngine[Any],
+) -> bool | None:
+    """Return True when only one of the two types sorts decimal text by number.
 
+    Returns None otherwise, and Alembic then compares the types itself.
+    """
+    # Alembic compares no collations, so it finds a ``str`` column that became
+    # a SQLite ``Decimal`` column unchanged.
+    if _sorts_decimals(inspected_type) != _sorts_decimals(metadata_type):
+        return True
+    return None
+
+
+def _sorts_decimals(type_: TypeEngine[Any]) -> bool:
+    return isinstance(type_, _DecimalText) or (
+        isinstance(type_, String) and type_.collation == DECIMAL_COLLATION
+    )
+
+
+def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | bool:
+    """Render a type that Alembic's own rendering would leave a migration unable to load.
+
+    A PostgreSQL JSON type gets the SQLAlchemy prefix on its text type. The type
+    of a SQLite ``Decimal`` column becomes a string type with its collation.
     Returns False for every other item, which Alembic then renders itself.
     """
+    if type_ != "type":
+        return False
+    if isinstance(obj, _DecimalText):
+        prefix = autogen_context.opts["sqlalchemy_module_prefix"] or ""
+        return f"{prefix}{obj.impl_instance!r}"
+    if isinstance(obj, postgresql.JSON):
+        return _render_postgresql_json(obj, autogen_context)
+    return False
+
+
+def _render_postgresql_json(
+    obj: postgresql.JSON, autogen_context: AutogenContext
+) -> str:
     # Alembic adds the ``sa.`` prefix to ``astext_type`` only when it migrates
     # PostgreSQL. A JSONB variant of a column on another database would
     # otherwise render a bare ``Text()``, which the migration does not import.
-    if type_ != "type" or not isinstance(obj, postgresql.JSON):
-        return False
     if autogen_context.imports is not None:
         autogen_context.imports.add("from sqlalchemy.dialects import postgresql")
     prefix = autogen_context.opts["sqlalchemy_module_prefix"] or ""
@@ -1024,15 +1067,120 @@ def _stored_index_sql(
 def _sqlite_indexes(
     connection: Connection, table_name: str, schema: str | None
 ) -> list[tuple[str, str | None]]:
-    master = "sqlite_master"
-    if schema is not None:
-        quoted = connection.dialect.identifier_preparer.quote_schema(schema)
-        master = f"{quoted}.sqlite_master"
     rows = connection.execute(
-        text(f"SELECT name, sql FROM {master} WHERE type = 'index' AND tbl_name = :t"),
+        text(
+            f"SELECT name, sql FROM {_sqlite_master(connection, schema)} WHERE type = 'index' AND tbl_name = :t"
+        ),
         {"t": table_name},
     )
     return [(row[0], row[1]) for row in rows]
+
+
+def _sqlite_master(connection: Connection, schema: str | None) -> str:
+    """Return the name of the table in which SQLite keeps the statements of ``schema``."""
+    if schema is None:
+        return "sqlite_master"
+    quoted = connection.dialect.identifier_preparer.quote_schema(schema)
+    return f"{quoted}.sqlite_master"
+
+
+# A comment, a quoted name or string, a word, or a character that shapes a
+# ``CREATE TABLE`` statement. A comment and a quoted token can hold any of the others.
+_SQL_TOKEN = re.compile(
+    r"""
+    (?P<comment>--[^\n]*|/\*.*?\*/)
+    |(?P<quoted>'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\])
+    |(?P<word>[\w$]+)
+    |(?P<mark>[(),])
+    """,
+    re.VERBOSE | re.DOTALL,
+)
+
+
+def _unquoted(token: str) -> str:
+    """Return the name that a quoted SQLite identifier stands for."""
+    quote = token[0]
+    if quote == "[":
+        return token[1:-1]
+    return token[1:-1].replace(quote * 2, quote)
+
+
+def _column_definitions(create_table: str) -> Iterator[list[re.Match[str]]]:
+    """Yield the tokens of each column and table constraint of a ``CREATE TABLE``.
+
+    The tokens inside nested parentheses are left out.
+    """
+    depth = 0
+    definition: list[re.Match[str]] = []
+    for token in _SQL_TOKEN.finditer(create_table):
+        mark = token["mark"]
+        if mark == "(":
+            depth += 1
+        elif mark == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        elif depth == 1 and mark == ",":
+            yield definition
+            definition = []
+        elif depth == 1 and not token["comment"]:
+            definition.append(token)
+    yield definition
+
+
+def _decimal_columns(create_table: str) -> set[str]:
+    """Return the columns that a ``CREATE TABLE`` gives the decimal collation."""
+    found: set[str] = set()
+    for definition in _column_definitions(create_table):
+        names = [
+            _unquoted(token["quoted"]) if token["quoted"] else token["word"]
+            for token in definition
+        ]
+        if any(
+            (token["word"] or "").upper() == "COLLATE"
+            and name.lower() == DECIMAL_COLLATION
+            for token, name in zip(definition, names[1:], strict=False)
+        ):
+            found.add(names[0])
+    return found
+
+
+@contextlib.contextmanager
+def decimal_collation_reflected(connection: Connection) -> Iterator[None]:
+    """Give each SQLite ``Decimal`` column its collation when ``connection`` reflects it.
+
+    SQLAlchemy reflects no collation. Alembic copies a table from its reflected
+    columns, so without this the copy would sort a ``Decimal`` column as text.
+    Has no effect on any other database or connection.
+    """
+    if connection.dialect.name != "sqlite":
+        yield
+        return
+
+    def restore(
+        inspector: Inspector, table: Table, column_info: ReflectedColumn
+    ) -> None:
+        reflected = column_info["type"]
+        if inspector.bind is not connection or not isinstance(reflected, String):
+            return
+        # A migration can name the table in another case than its statement.
+        create_table = connection.execute(
+            text(
+                f"SELECT sql FROM {_sqlite_master(connection, table.schema)} "
+                "WHERE type = 'table' AND name = :t COLLATE NOCASE"
+            ),
+            {"t": table.name},
+        ).scalar()
+        if create_table and column_info["name"] in _decimal_columns(create_table):
+            column_info["type"] = type(reflected)(
+                length=reflected.length, collation=DECIMAL_COLLATION
+            )
+
+    event.listen(Table, "column_reflect", restore)
+    try:
+        yield
+    finally:
+        event.remove(Table, "column_reflect", restore)
 
 
 @contextlib.contextmanager

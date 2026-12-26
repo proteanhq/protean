@@ -257,9 +257,15 @@ class TestColumnDdl:
     def test_a_boolean_with_choices_is_a_boolean_column(self, dialect):
         assert compiled_type(Graded, dialect, "flag") == "BOOLEAN"
 
-    @on(["sqlite", "postgresql", "mysql"])
+    @on(["postgresql", "mysql"])
     def test_a_decimal_with_choices_keeps_precision_and_scale(self, dialect):
         assert compiled_type(Graded, dialect, "price") == "NUMERIC(5, 2)"
+
+    @on(["sqlite"])
+    def test_a_decimal_with_choices_is_exact_text_on_sqlite(self, dialect):
+        assert (
+            compiled_type(Graded, dialect, "price") == "VARCHAR COLLATE protean_decimal"
+        )
 
     @on(["mysql", "mariadb"])
     def test_the_whole_create_table_has_no_text_for_a_sized_choice(self, dialect):

@@ -375,17 +375,29 @@ class TestRefusal:
 
 
 class TestAcceptedDeclarations:
-    @on(["sqlite", "postgresql"])
-    def test_the_other_databases_build_a_bare_numeric(self, dialect):
+    @on(["postgresql"])
+    def test_postgresql_builds_a_bare_numeric(self, dialect):
         assert column_types(dialect, Product)["price"] == "NUMERIC"
 
-    @on(list(PROVIDERS))
+    @on([name for name in PROVIDERS if name != "sqlite"])
     def test_a_scale_of_zero_builds(self, dialect):
         assert column_types(dialect, WholeAmount)["amount"] == "NUMERIC(19, 0)"
 
-    @on(list(PROVIDERS))
+    @on([name for name in PROVIDERS if name != "sqlite"])
     def test_a_type_that_accepts_none_keeps_both_numbers(self, dialect):
         assert column_types(dialect, SizedPair)["price"] == "NUMERIC(19, 4)"
+
+    @on(["sqlite"])
+    @pytest.mark.parametrize(
+        ("element", "attribute"),
+        [(Product, "price"), (WholeAmount, "amount"), (SizedPair, "price")],
+        ids=["bare", "scale-of-zero", "sized-and-optional"],
+    )
+    def test_sqlite_stores_exact_text(self, dialect, element, attribute):
+        assert (
+            column_types(dialect, element)[attribute]
+            == "VARCHAR COLLATE protean_decimal"
+        )
 
     @on(list(PROVIDERS))
     def test_collection_items_and_messages_need_neither(self, dialect):

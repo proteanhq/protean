@@ -1,39 +1,382 @@
-import pytest
-from sqlalchemy import Numeric
+"""A SQLite ``Decimal`` column holds exact text that sorts and compares by number."""
 
-from protean import Aggregate
-from protean.fields import Decimal, String
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import (
+    Column,
+    Integer,
+    MetaData,
+    Numeric,
+    Table,
+    create_engine,
+    event,
+    text,
+)
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.schema import CreateTable
+
+from protean import Aggregate, DatabaseModel, Index, ValueObject
+from protean.adapters.database.sqlalchemy import (
+    _compare_decimal_text,
+    _DecimalText,
+    render_index_ddl,
+)
+from protean.exceptions import ValidationError
+from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+from protean.utils.query import F, Q
 from tests.shared import provider_adapter
 
+pytestmark = pytest.mark.sqlite
 
-class Invoice(Aggregate):
-    name = String(max_length=50)
-    total = Decimal(precision=19, scale=4)
-    discount = Decimal()
+# In ascending order.
+AMOUNTS = ["-3.1", "1E-11", "9", "10.50", "123456789012345.1234"]
+
+
+class Money(ValueObject):
+    amount: Decimal | None = None
+
+
+class Invoice(
+    Aggregate,
+    indexes=[
+        Index("total"),
+        Index("discount", where=Q(total__gt=Decimal("5.5"))),
+        Index("rounded", where=Q(rounded__gt=5)),
+    ],
+):
+    total: Decimal
+    discount: Decimal | None = None
+    fee: Decimal | None = field(default=None, precision=19, scale=4)
+    number: Decimal | None = field(default=None, unique=True)
+    note: str | None = None
+    rate: float | None = None
+    rounded: int | None = None
+    paid = ValueObjectField(Money)
 
 
 @pytest.fixture
-def invoice_columns(test_domain):
+def repository(test_domain):
     test_domain.register(Invoice)
     test_domain.init(traverse=False)
-    dao = test_domain.repository_for(Invoice)._dao
     provider = provider_adapter(test_domain, "default")
+    repository = test_domain.repository_for(Invoice)
+    _ = repository._dao
     provider._metadata.create_all(provider._engine)
-    return dao.database_model_cls.__table__.columns
+    return repository
 
 
-@pytest.mark.sqlite
-class TestDecimalColumnDDL:
-    def test_decimal_maps_to_numeric_with_precision_scale(self, invoice_columns):
-        col = invoice_columns["total"]
-        assert isinstance(col.type, Numeric)
-        assert col.type.precision == 19
-        assert col.type.scale == 4
+@pytest.fixture
+def engine(test_domain, repository):
+    return provider_adapter(test_domain, "default")._engine
 
-    def test_decimal_without_precision_scale_is_unbounded_numeric(
-        self, invoice_columns
+
+def totals(query):
+    """Return the text of each total that ``query`` finds, in order."""
+    return [str(invoice.total) for invoice in query.all().items]
+
+
+class TestColumnDefinition:
+    @pytest.mark.parametrize("name", ["total", "discount", "fee", "number"])
+    def test_each_decimal_column_holds_text_with_the_decimal_collation(
+        self, repository, engine, name
     ):
-        col = invoice_columns["discount"]
-        assert isinstance(col.type, Numeric)
-        assert col.type.precision is None
-        assert col.type.scale is None
+        table = repository._dao.database_model_cls.__table__
+        assert isinstance(table.columns[name].type, _DecimalText)
+
+        ddl = str(CreateTable(table).compile(engine))
+        line = next(
+            line for line in ddl.splitlines() if line.strip().startswith(f"{name} ")
+        )
+        assert "VARCHAR COLLATE protean_decimal" in line
+
+    def test_a_text_column_keeps_the_default_collation(self, repository):
+        column = repository._dao.database_model_cls.__table__.columns["note"]
+        assert column.type.collation is None
+
+    def test_a_column_type_of_a_custom_model_is_kept(self, test_domain):
+        class Quote(Aggregate):
+            price: Decimal
+
+        class QuoteModel(DatabaseModel):
+            price = Column(Numeric(10, 2))
+
+        test_domain.register(Quote)
+        test_domain.register(QuoteModel, part_of=Quote)
+        test_domain.init(traverse=False)
+
+        model_cls = test_domain.repository_for(Quote)._dao.database_model_cls
+        provider = provider_adapter(test_domain, "default")
+        provider._metadata.create_all(provider._engine)
+
+        assert isinstance(model_cls.__table__.columns["price"].type, Numeric)
+
+
+class TestSort:
+    @pytest.fixture(autouse=True)
+    def invoices(self, repository):
+        for amount in ["10.50", "9", "-3.1", "123456789012345.1234", "1E-11"]:
+            repository.add(
+                Invoice(total=Decimal(amount), paid=Money(amount=Decimal(amount)))
+            )
+
+    def test_ascending_sort_follows_the_number(self, repository):
+        assert totals(repository.query.order_by("total")) == AMOUNTS
+
+    def test_descending_sort_follows_the_number(self, repository):
+        assert totals(repository.query.order_by("-total")) == AMOUNTS[::-1]
+
+    def test_a_value_object_field_sorts_by_number(self, repository):
+        assert totals(repository.query.order_by("paid__amount")) == AMOUNTS
+
+    def test_the_declared_index_provides_the_sort_order(self, engine):
+        with engine.connect() as connection:
+            plan = connection.execute(
+                text("EXPLAIN QUERY PLAN SELECT total FROM invoice ORDER BY total")
+            ).all()
+
+        details = [row[3] for row in plan]
+        assert details == ["SCAN invoice USING COVERING INDEX ix_invoice_total"]
+
+
+def test_a_sort_on_an_optional_decimal_places_none_last(repository):
+    for discount in ["10", None, "9"]:
+        repository.add(
+            Invoice(total=Decimal(1), discount=discount and Decimal(discount))
+        )
+
+    found = repository.query.order_by("discount").all().items
+
+    assert [invoice.discount for invoice in found] == [Decimal(9), Decimal(10), None]
+
+
+class TestFilter:
+    @pytest.fixture(autouse=True)
+    def invoices(self, repository):
+        for amount in AMOUNTS:
+            repository.add(
+                Invoice(
+                    total=Decimal(amount),
+                    discount=Decimal("9.50"),
+                    rate=float(amount),
+                    paid=Money(amount=Decimal(amount)),
+                )
+            )
+
+    @pytest.mark.parametrize(
+        ("lookup", "expected"),
+        [
+            ({"total": Decimal("10.5")}, ["10.50"]),
+            ({"total": Decimal("10.500")}, ["10.50"]),
+            ({"total": 10.5}, ["10.50"]),
+            ({"total": "10.5"}, ["10.50"]),
+            ({"total": 9}, ["9"]),
+            ({"total": Decimal("123456789012345.1234")}, ["123456789012345.1234"]),
+            ({"total": Decimal("123456789012345.1235")}, []),
+            ({"total": Decimal("0.00000000001")}, ["1E-11"]),
+            ({"total__in": [Decimal("10.5"), 9, None]}, ["9", "10.50"]),
+            ({"total__gt": Decimal("9.0")}, ["10.50", "123456789012345.1234"]),
+            ({"total__gte": Decimal("9.0")}, ["9", "10.50", "123456789012345.1234"]),
+            ({"total__lt": Decimal("9.0")}, ["-3.1", "1E-11"]),
+            ({"total__lte": Decimal("9.0")}, ["-3.1", "1E-11", "9"]),
+            ({"total": "abc"}, []),
+            ({"total__gt": "9.0"}, ["10.50", "123456789012345.1234"]),
+            ({"total__in": [9, "10.5"]}, ["9", "10.50"]),
+            ({"total__gt": F("discount")}, ["10.50", "123456789012345.1234"]),
+            ({"paid__amount__gte": 10}, ["10.50", "123456789012345.1234"]),
+        ],
+    )
+    def test_a_lookup_compares_numbers(self, repository, lookup, expected):
+        assert totals(repository.query.filter(**lookup).order_by("total")) == expected
+
+    @pytest.mark.parametrize(
+        ("lookup", "expected"),
+        [
+            ({"total__contains": "0.5"}, ["10.50"]),
+            ({"total__icontains": "0.5"}, ["10.50"]),
+            ({"total__contains": ".5"}, ["10.50"]),
+            ({"total__startswith": "10"}, ["10.50"]),
+            ({"total__startswith": "1E"}, ["1E-11"]),
+            ({"total__iexact": "1e-11"}, ["1E-11"]),
+            ({"total__endswith": ".1"}, ["-3.1"]),
+            ({"total__contains": Decimal("0.5")}, ["10.50"]),
+        ],
+    )
+    def test_a_text_lookup_searches_the_stored_text(self, repository, lookup, expected):
+        assert totals(repository.query.filter(**lookup)) == expected
+
+    def test_an_exact_filter_uses_the_declared_index(self, repository, engine):
+        statements = []
+
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append((statement, parameters))
+
+        event.listen(engine, "before_cursor_execute", capture)
+        try:
+            query = repository.query.filter(total=Decimal("10.5"))
+            assert totals(query.order_by("total")) == ["10.50"]
+        finally:
+            event.remove(engine, "before_cursor_execute", capture)
+
+        filters = [found for found in statements if "WHERE" in found[0]]
+        assert filters
+        statement, parameters = filters[0]
+        with engine.connect() as connection:
+            plan = connection.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            ).all()
+        assert [row[3] for row in plan] == [
+            "SEARCH invoice USING INDEX ix_invoice_total (total=?)"
+        ]
+
+
+class TestStoredValue:
+    def test_the_column_holds_the_text_of_the_value(self, repository, engine):
+        repository.add(Invoice(total=Decimal("10.50"), discount=Decimal("1E-11")))
+
+        with engine.connect() as connection:
+            row = connection.execute(
+                text("SELECT total, typeof(total), discount, fee FROM invoice")
+            ).one()
+
+        assert tuple(row) == ("10.50", "text", "1E-11", None)
+
+    def test_update_all_writes_a_float_as_its_shortest_text(self, repository, engine):
+        repository.add(Invoice(total=Decimal(1)))
+
+        repository._dao.update_all(Q(total=1), {"total": 0.1})
+
+        with engine.connect() as connection:
+            stored = connection.execute(text("SELECT total FROM invoice")).scalar_one()
+        assert stored == "0.1"
+
+    def test_a_unique_decimal_refuses_an_equal_number_with_other_digits(
+        self, repository
+    ):
+        repository.add(Invoice(total=Decimal(1), number=Decimal("1.0")))
+
+        with pytest.raises(ValidationError) as refused:
+            repository.add(Invoice(total=Decimal(2), number=Decimal("1.00")))
+
+        assert "number" in refused.value.messages
+        assert totals(repository.query) == ["1"]
+
+
+class TestConnections:
+    def test_each_connection_of_the_pool_can_filter_and_sort(self, repository, engine):
+        repository.add(Invoice(total=Decimal("10.50")))
+        query = text("SELECT total FROM invoice WHERE total = '10.5' ORDER BY total")
+
+        with engine.connect() as first, engine.connect() as second:
+            assert (
+                first.connection.dbapi_connection
+                is not second.connection.dbapi_connection
+            )
+            assert first.execute(query).scalars().all() == ["10.50"]
+            assert second.execute(query).scalars().all() == ["10.50"]
+
+    def test_a_connection_without_the_collation_can_only_read(
+        self, test_domain, repository, plain_engine
+    ):
+        repository.add(Invoice(total=Decimal("10.50"), rounded=1))
+
+        with plain_engine.connect() as connection:
+            rows = connection.execute(text("SELECT total FROM invoice"))
+            assert rows.scalars().all() == ["10.50"]
+
+        for statement in [
+            "SELECT total FROM invoice ORDER BY total",
+            "SELECT total FROM invoice WHERE total = '10.50'",
+            f"INSERT INTO invoice (id, total, _version) VALUES ('{uuid4()}', '1', 0)",
+            "UPDATE invoice SET total = '2'",
+        ]:
+            with (
+                plain_engine.connect() as connection,
+                pytest.raises(OperationalError, match="no such collation sequence"),
+            ):
+                connection.execute(text(statement))
+
+    @pytest.fixture
+    def plain_engine(self, database_uri):
+        """Yield an engine that registers no collation."""
+        engine = create_engine(database_uri)
+        yield engine
+        engine.dispose()
+
+
+class TestPartialIndexPredicate:
+    def test_a_decimal_value_is_quoted_text_in_the_database(self, repository, engine):
+        with engine.connect() as connection:
+            statement = connection.execute(
+                text("SELECT sql FROM sqlite_master WHERE name = 'ix_invoice_discount'")
+            ).scalar_one()
+
+        assert statement.endswith("WHERE total > '5.5'")
+
+    def test_rendered_ddl_quotes_a_decimal_value_and_no_integer(self):
+        ddl = render_index_ddl(Invoice, "sqlite")
+
+        assert [line.partition("WHERE ")[2] for line in ddl if "WHERE" in line] == [
+            "total > '5.5'",
+            "rounded > 5",
+        ]
+
+    def test_rendered_ddl_for_postgresql_leaves_a_decimal_unquoted(self):
+        ddl = render_index_ddl(Invoice, "postgresql")
+
+        assert "CREATE INDEX ix_invoice_discount" in "\n".join(ddl)
+        assert any(line.endswith("WHERE total > 5.5") for line in ddl)
+
+
+class TestCompareDecimalText:
+    @pytest.mark.parametrize(
+        ("left", "right", "expected"),
+        [
+            ("9", "10.50", -1),
+            ("10.50", "9", 1),
+            ("1.0", "1.00", 0),
+            ("-0", "0", 0),
+            ("1E-11", "0.00000000001", 0),
+            ("-3.1", "1E-11", -1),
+        ],
+    )
+    def test_numbers_compare_by_value(self, left, right, expected):
+        assert _compare_decimal_text(left, right) == expected
+
+    @pytest.mark.parametrize(
+        "other", ["NaN", "sNaN", "Infinity", "-Infinity", "", "abc"]
+    )
+    def test_any_other_text_sorts_after_every_number(self, other):
+        assert _compare_decimal_text(other, "123456789012345.1234") == 1
+        assert _compare_decimal_text("-3.1", other) == -1
+        assert _compare_decimal_text(other, other) == 0
+
+    def test_two_other_texts_sort_as_text(self):
+        assert _compare_decimal_text("abc", "abd") == -1
+        assert _compare_decimal_text("sNaN", "NaN") == 1
+
+
+def test_a_numeric_column_loads_and_filters_through_the_decimal_type(engine):
+    # The table predates the text column, so it holds a float.
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TEMP TABLE legacy (id INTEGER, total NUMERIC)"))
+        connection.execute(text("INSERT INTO legacy VALUES (1, 10.5), (2, 9)"))
+        legacy = Table(
+            "legacy",
+            MetaData(),
+            Column("id", Integer),
+            Column("total", _DecimalText()),
+        )
+
+        found = (
+            connection.execute(
+                legacy.select().where(legacy.c.total > 8).order_by(legacy.c.total)
+            )
+            .scalars("total")
+            .all()
+        )
+
+    assert found == [Decimal(9), Decimal("10.5")]
+    assert all(isinstance(value, Decimal) for value in found)
