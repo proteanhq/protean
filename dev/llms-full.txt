@@ -18875,7 +18875,7 @@ Initialize the domain and run every step, from the command to the query. The com
 if __name__ == "__main__":
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
-    domain.config["logging"]["level"] = "WARNING"
+    domain.config["logging"]["access"]["scope"] = "server"
 
     domain.init()
 
@@ -18896,7 +18896,7 @@ if __name__ == "__main__":
 
 With the two `"sync"` lines, `domain.process()` runs the command handler, the event handlers and the projector before it returns. The default is `"async"`. In async mode, Protean stores the command in the [event store](https://docs.proteanhq.com/dev/glossary/#event-store), and the [Protean server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) handles it later. This script runs no server. Without the two lines, the command handler never runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
 
-The `logging` line sets the log level to `WARNING`. Protean logs one access line per handler call at `INFO`, and the higher level hides those lines.
+By default, Protean logs one access line at `INFO` when a command handler, an event handler or a projector completes in time. The `scope` line turns off those `INFO` lines in this script. A slow or failed run still logs a line.
 
 Run it:
 
@@ -19000,7 +19000,7 @@ class PublishedPostsFeedProjector(
 if __name__ == "__main__":
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
-    domain.config["logging"]["level"] = "WARNING"
+    domain.config["logging"]["access"]["scope"] = "server"
 
     domain.init()
 
@@ -38796,7 +38796,7 @@ Keyword arguments become structured fields in JSON output and colored key-value 
 
 ### What a wide event looks like
 
-When a command handler runs, Protean emits one wide event on the `protean.access` logger. Under `PROTEAN_ENV=production` the renderer writes [one JSON object](https://docs.proteanhq.com/dev/reference/logging/#sample-rendered-output) with the handler, the aggregate, the events raised, the duration and the outcome.
+When a command handler runs, Protean emits one wide event on the `protean.access` logger. You can [turn off the events of completed runs in scripts](#which-processes-print-access-lines). Under `PROTEAN_ENV=production` the renderer writes [one JSON object](https://docs.proteanhq.com/dev/reference/logging/#sample-rendered-output) with the handler, the aggregate, the events raised, the duration and the outcome.
 
 When a handler fails, Protean sets the level to `error` and `status` to `"failed"`, and keeps the traceback:
 
@@ -38818,6 +38818,21 @@ When a handler fails, Protean sets the level to `error` and `status` to `"failed
 ```
 
 Running under `PROTEAN_ENV=development` swaps the JSON renderer for a colored `ConsoleRenderer`, with the same fields inline as `key=value` pairs. See the [Logging reference](https://docs.proteanhq.com/dev/reference/logging/#proteanaccess) for the full field list.
+
+### Which processes print access lines
+
+When `domain.init()` configures logging, no environment is named and nothing else sets the log level, the level is `INFO`. Under the default scope, the process then prints one `access.handler_completed` line each time a command handler, event handler, query handler or projector completes in time. That includes a script that calls `domain.process()` or `domain.dispatch()`.
+
+`domain.init()` does not configure logging when the root logger already has a handler, or when you [disable auto-configuration](#disable-auto-configuration). Your own logging setup then decides which lines print.
+
+To keep these lines out of scripts, for commands and queries alike, set the scope to `"server"`:
+
+```
+[logging.access]
+scope = "server"
+```
+
+Handlers that run in the [engine](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) or in an HTTP request through `DomainContextMiddleware` still print them. `protean server` runs its handlers in the engine, and so does a script that calls `drain()` from `protean.testing`. A slow run logs a `WARNING` line and a failed run logs an `ERROR` line in every process, whatever the scope is.
 
 ______________________________________________________________________
 
@@ -38870,7 +38885,7 @@ ______________________________________________________________________
 
 ## Enrich wide events with business context
 
-Protean emits one wide event per handled command, event, query, or projector on the `protean.access` logger. The framework fills in domain context automatically; application code adds business-specific fields with `bind_event_context()`:
+Under the default [scope](#which-processes-print-access-lines), Protean emits one wide event on the `protean.access` logger each time a command handler, event handler, query handler or projector runs. The framework fills in domain context automatically; application code adds business-specific fields with `bind_event_context()`:
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain
@@ -38942,7 +38957,7 @@ ______________________________________________________________________
 
 ## Control wide event volume with tail sampling
 
-By default Protean emits one wide event per handled message. At scale (millions of messages per day) this can become expensive to store and query. **Tail sampling** keeps every error and slow request (the events that actually help you debug) and samples the happy path at a configurable rate.
+By default, Protean emits one wide event each time a command handler, event handler, query handler or projector runs. At scale (millions of messages per day) this can become expensive to store and query. **Tail sampling** keeps every error and slow request (the events that actually help you debug) and samples the happy path at a configurable rate.
 
 Enable it declaratively:
 
@@ -49915,6 +49930,12 @@ Protean knows the aggregate, the events it raised and the outcome of the Unit of
 
 The two layers merge into a single event emitted when the handler returns. The framework reserves its own field names. Before emission, the framework drops any application key that collides with a framework-reserved name. The meaning of `handler` or `uow_outcome` therefore never depends on what the caller bound.
 
+### Which completed runs are logged
+
+An access line for a completed run helps the operator of a process that handles messages or requests. In a script, the same line mixes with the script's own output. The [`scope` key](https://docs.proteanhq.com/dev/reference/logging/#loggingaccess) therefore separates the two cases.
+
+When `domain.init()` configures logging, no environment is named and nothing else sets the log level, the level is `INFO`. Under the default scope, `"always"`, the process then prints one line each time a command handler, event handler, query handler or projector completes in time. Under `"server"`, only a run in the [engine](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) or in an HTTP request through `DomainContextMiddleware` prints it. A script that calls `domain.process()` or `domain.dispatch()` prints none for a run that completes in time. `protean server` runs its handlers in the engine. Slow runs log at `WARNING` and failed runs at `ERROR` in every process, because both report a problem.
+
 ______________________________________________________________________
 
 ## Query-oriented field design
@@ -50011,10 +50032,10 @@ ______________________________________________________________________
 
 Protean emits wide events at **two** layers, deliberately kept as separate loggers so operators can route them independently:
 
-| Logger                | Answers                                                                                       | Emitted from                                                |
-| --------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `protean.access`      | *"What did my handler do?"*, aggregate, events raised, repo operations, UoW outcome.          | Every command / event / query / projector handler dispatch. |
-| `protean.access.http` | *"What happened at the HTTP boundary?"*, method, path, status, duration, commands dispatched. | FastAPI requests routed through `DomainContextMiddleware`.  |
+| Logger                | Answers                                                                                       | Emitted from                                                                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protean.access`      | *"What did my handler do?"*, aggregate, events raised, repo operations, UoW outcome.          | Every command / event / query / projector handler dispatch, under the default [`scope`](https://docs.proteanhq.com/dev/reference/logging/#loggingaccess). |
+| `protean.access.http` | *"What happened at the HTTP boundary?"*, method, path, status, duration, commands dispatched. | FastAPI requests routed through `DomainContextMiddleware`.                                                                                                |
 
 A single HTTP request that dispatches three commands produces **one** `access.http_completed` event and **three** `access.handler_completed` events. All four events share the same `correlation_id`, so operators can fetch every event for the request with a single log-aggregator query:
 
@@ -74460,19 +74481,19 @@ redact = ["password", "token", "secret", "api_key", "authorization", "cookie", "
 "protean.server.engine" = "WARNING"
 ```
 
-| Key                         | Type      | Default                     | Description                                                                                                                                                                |
-| --------------------------- | --------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `level`                     | str       | `""` (environment default)  | Root log level. `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. Empty = use the environment-based default.                                                             |
-| `format`                    | str       | `"auto"`                    | Output format. `"json"` forces JSON; `"console"` forces colored console; `"auto"` picks based on `PROTEAN_ENV`.                                                            |
-| `log_dir`                   | str       | `""`                        | Directory for rotating file handlers. Empty disables file logging, leaving only the console handler.                                                                       |
-| `log_file_prefix`           | str       | `"protean"`                 | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`.                                                                                               |
-| `max_bytes`                 | int       | `10485760` (10 MB)          | Max size per rotating log file before rotation.                                                                                                                            |
-| `backup_count`              | int       | `5`                         | Number of rotated files to retain.                                                                                                                                         |
-| `slow_handler_threshold_ms` | float     | `500`                       | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. |
-| `slow_query_threshold_ms`   | float     | `100`                       | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING.                                                           |
-| `slow_query_truncate_chars` | int       | `500`                       | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation.                                                |
-| `redact`                    | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone.             |
-| `per_logger`                | table     | `{}`                        | Map of logger name → level. Applied after the global setup so individual loggers can be tuned.                                                                             |
+| Key                         | Type      | Default                     | Description                                                                                                                                                                                                              |
+| --------------------------- | --------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `level`                     | str       | `""` (environment default)  | Root log level. `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. Empty = use the environment-based default.                                                                                                           |
+| `format`                    | str       | `"auto"`                    | Output format. `"json"` forces JSON; `"console"` forces colored console; `"auto"` picks based on `PROTEAN_ENV`.                                                                                                          |
+| `log_dir`                   | str       | `""`                        | Directory for rotating file handlers. Empty disables file logging, leaving only the console handler.                                                                                                                     |
+| `log_file_prefix`           | str       | `"protean"`                 | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`.                                                                                                                                             |
+| `max_bytes`                 | int       | `10485760` (10 MB)          | Max size per rotating log file before rotation.                                                                                                                                                                          |
+| `backup_count`              | int       | `5`                         | Number of rotated files to retain.                                                                                                                                                                                       |
+| `slow_handler_threshold_ms` | float     | `500`                       | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. A value that is not a number counts as `500`. |
+| `slow_query_threshold_ms`   | float     | `100`                       | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING.                                                                                                         |
+| `slow_query_truncate_chars` | int       | `500`                       | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation.                                                                                              |
+| `redact`                    | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone.                                                           |
+| `per_logger`                | table     | `{}`                        | Map of logger name → level. Applied after the global setup so individual loggers can be tuned.                                                                                                                           |
 
 Console logs go to stderr
 
@@ -74480,7 +74501,7 @@ The console handler writes to **stderr**, not stdout. This keeps stdout clean fo
 
 ### `[logging.sampling]`
 
-Opt-in tail sampling for `protean.access` wide events. Disabled by default; every handled message produces one wide event. When wide-event volume becomes a cost concern at scale, enable sampling.
+Opt-in tail sampling for `protean.access` wide events. Disabled by default, so Protean keeps every wide event that [`scope`](#loggingaccess) lets through. When wide-event volume becomes a cost concern at scale, enable sampling.
 
 ```
 [logging.sampling]
@@ -74535,6 +74556,32 @@ Leave `sampling_decision` for Protean to set. When your code sets it on a `struc
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `protean.access`, `protean.access.http` | Always, when your code also sets `sampling_rule` and `sampling_rate`. Otherwise at level `ERROR` or above with `always_keep_errors` on, and at `default_rate` for the rest. |
 | Any other logger under `protean.access` | Always.                                                                                                                                                                     |
+
+### `[logging.access]`
+
+Sets which handler runs log a line when they complete in time.
+
+```
+[logging.access]
+scope = "server"
+```
+
+| Key     | Type | Default    | Description                                                                                                                                                                                                                                                                                                                                                               |
+| ------- | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scope` | str  | `"always"` | `"always"` logs the INFO [`access.handler_completed`](#proteanaccess) event in every process. `"server"` logs it only for handlers that run in the [engine](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) or in an HTTP request through [`DomainContextMiddleware`](https://docs.proteanhq.com/dev/guides/fastapi/http-wide-events/index.md). |
+
+`protean server` runs its handlers in the engine. So does a script or a test that calls `drain()` from `protean.testing`, and its handlers log under `"server"` too.
+
+Under `"server"`, these handler runs log no INFO line:
+
+- A run that a WebSocket endpoint starts. `DomainContextMiddleware` covers HTTP requests only.
+- A run in a thread that your code starts with `threading.Thread` or `loop.run_in_executor()`, even during a request or an engine run. Neither call copies context variables to the new thread. `asyncio.to_thread()` copies them, so a run in its thread logs the line.
+
+The `scope` of the active domain context applies. When no domain context is active, `domain.dispatch()` applies the `scope` of the domain it is called on. For example, `orders.dispatch()` called inside `shipping.domain_context()` applies the `scope` of `shipping`.
+
+`scope` does not apply to slow runs, failed runs or the [`protean.access.http`](#proteanaccesshttp) events. When sampling is on, it applies to the events that `scope` lets through.
+
+`domain.init()` raises `ConfigurationError` for any other `scope` value, and when `access` is not a table.
 
 ### `[logging.http]`
 
@@ -74755,11 +74802,11 @@ Field types in each subsection describe the values emitted via the `extra` dict.
 
 Level: INFO on success, WARNING on `status="slow"`, ERROR on `status="failed"`.
 
-One wide event per handled command, event, query, or projector invocation.
+Under the default [`scope`](#loggingaccess), one wide event per run of a command handler, event handler, query handler or projector method.
 
 #### `access.handler_completed`
 
-Emitted once per successful or slow handler execution.
+Emitted once per successful or slow handler execution. With [`[logging.access] scope = "server"`](#loggingaccess), a successful run that is not slow emits it only in the engine, which `protean server` runs, or in an HTTP request through `DomainContextMiddleware`.
 
 | Field                  | Type                           | Notes                                                                                                                                                                                                                                                               |
 | ---------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -94205,6 +94252,9 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`get_logger()` access events are sampled once**                              | With `[logging.sampling]` enabled, more `structlog.get_logger()` events on `protean.access` and the loggers under it, such as `protean.access.http`, reach the logs. In 0.18, the filter on `protean.access` sampled an event a second time, and the formatter on Protean's handlers did the same for a logger under it. A `default_rate` of `0.5` now keeps half of them, where 0.18 kept a quarter. The always-keep rules now keep slow events, failed events logged below `ERROR`, and events that match `critical_streams`, where 0.18 dropped most of them at a low `default_rate`. An event on which your code sets `sampling_decision`, `sampling_rule` and `sampling_rate` is now always kept, where 0.18 sampled it. On a logger under `protean.access` other than `protean.access.http`, [`sampling_decision` alone](https://docs.proteanhq.com/dev/reference/logging/#events-that-carry-sampling_decision) has the same effect. | Lower `default_rate` if the log volume is too high. The setting also applies to Protean's own `protean.access` and `protean.access.http` events. Create and bind your loggers after `domain.configure_logging()` runs, because a logger bound earlier [keeps its old processor chain](https://docs.proteanhq.com/dev/reference/logging/#loggers-created-before-configuration).                                                                                                                                                                                               |
 | **An empty `redact` list masks the default keys**                              | With `redact = []` or `redact = false` under `[logging]`, or `configure_logging(redact=[])`, the values of the [default redact keys](https://docs.proteanhq.com/dev/reference/logging/#default-redact-keys), such as `password` and `session`, are logged as `[REDACTED]`. In 0.18 these settings turned redaction off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Log a value you need to read under a field name that is not a default redact key. To turn redaction off in your own process, call `domain.configure_logging(redact=None)` before `domain.init()`. Commands that apply `[logging]`, such as `protean server`, still mask the keys.                                                                                                                                                                                                                                                                                            |
 | **Each `configure_logging()` call sets the access sampling filters**           | Each `Domain.configure_logging()` call removes every `TailSamplingFilter` from the `protean.access` and `protean.access.http` loggers, including one you attached by hand or declared in the call's `dict_config`. The call then attaches a new filter to both loggers when its own `[logging.sampling]` settings enable sampling. `domain.init()` does the same when it configures logging. In 0.18 a filter you attached stayed, and `protean.access` kept the filter of the first call that enabled sampling.                                                                                                                                                                                                                                                                                                                                                                                                                           | Move the settings of a filter you attached to `[logging.sampling]`, or attach the filter after the last `Domain.configure_logging()` call. When several domains share a process, give each one the same `[logging.sampling]` settings, or call `configure_logging()` last on the domain whose settings you want.                                                                                                                                                                                                                                                             |
+| **Access lines can come from serving processes only**                          | Nothing changes in 0.19 until you set the new `scope` key under [`[logging.access]`](https://docs.proteanhq.com/dev/reference/logging/#loggingaccess). Its default, `"always"`, logs one INFO `access.handler_completed` line in every process each time a command handler, event handler, query handler or projector completes in time. A later release warns when `scope` is unset. A release after that one changes the default to `"server"`. After that change, a handler that a script runs through `domain.process()` or `domain.dispatch()` logs no INFO access line. A projector logs none either when `protean projection rebuild` runs it, or when a script calls `domain.rebuild_projection()`.                                                                                                                                                                                                                                | Set `scope = "server"` to adopt the coming default now. Handlers that run in the engine, as under `protean server`, or in an HTTP request through `DomainContextMiddleware` keep the lines. Set `scope = "always"` to keep the lines in every process after the default changes.                                                                                                                                                                                                                                                                                             |
+| **A query outside a domain context follows the `[logging]` settings**          | A query handler that `domain.dispatch()` runs outside a domain context now uses the `[logging]` settings of its domain. In 0.18 it used the built-in defaults, 500 ms for `slow_handler_threshold_ms`, 100 ms for `slow_query_threshold_ms` and 500 characters for `slow_query_truncate_chars`. With a lower handler threshold, such a run can now log at `WARNING`, where 0.18 logged it at `INFO`. With a higher handler threshold, or `0`, a run that 0.18 logged as slow can now log at `INFO`. The SQLAlchemy `slow_query` lines of such a run follow the two slow-query keys.                                                                                                                                                                                                                                                                                                                                                        | Check `slow_handler_threshold_ms` and `slow_query_threshold_ms` if you alert on slow queries that run outside a domain context.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A malformed `slow_handler_threshold_ms` counts as 500 ms**                   | When [`slow_handler_threshold_ms`](https://docs.proteanhq.com/dev/reference/logging/#logging-config-section) is not a number, such as an empty string from an unset environment variable, the threshold is 500 ms. A handler run then logs its access line, and a run over 500 ms logs at `WARNING`. In 0.18, a run inside a domain context logged no access line with such a value, unless the run failed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Set `slow_handler_threshold_ms` to a number, or to `0` to turn off slow-handler lines.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ### Testing
 

@@ -10014,6 +10014,21 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Each <code>Domain.configure_logging()</code> call removes every <code>TailSamplingFilter</code> from the <code>protean.access</code> and <code>protean.access.http</code> loggers, including one you attached by hand or declared in the call's <code>dict_config</code>. The call then attaches a new filter to both loggers when its own <code>[logging.sampling]</code> settings enable sampling. <code>domain.init()</code> does the same when it configures logging. In 0.18 a filter you attached stayed, and <code>protean.access</code> kept the filter of the first call that enabled sampling.</td>
 <td>Move the settings of a filter you attached to <code>[logging.sampling]</code>, or attach the filter after the last <code>Domain.configure_logging()</code> call. When several domains share a process, give each one the same <code>[logging.sampling]</code> settings, or call <code>configure_logging()</code> last on the domain whose settings you want.</td>
 </tr>
+<tr>
+<td><strong id="access-lines-can-come-from-serving-processes-only">Access lines can come from serving processes only</strong></td>
+<td>Nothing changes in 0.19 until you set the new <code>scope</code> key under <a href="../../logging/#loggingaccess"><code>[logging.access]</code></a>. Its default, <code>"always"</code>, logs one INFO <code>access.handler_completed</code> line in every process each time a command handler, event handler, query handler or projector completes in time. A later release warns when <code>scope</code> is unset. A release after that one changes the default to <code>"server"</code>. After that change, a handler that a script runs through <code>domain.process()</code> or <code>domain.dispatch()</code> logs no INFO access line. A projector logs none either when <code>protean projection rebuild</code> runs it, or when a script calls <code>domain.rebuild_projection()</code>.</td>
+<td>Set <code>scope = "server"</code> to adopt the coming default now. Handlers that run in the engine, as under <code>protean server</code>, or in an HTTP request through <code>DomainContextMiddleware</code> keep the lines. Set <code>scope = "always"</code> to keep the lines in every process after the default changes.</td>
+</tr>
+<tr>
+<td><strong id="a-query-outside-a-domain-context-follows-the-logging-settings">A query outside a domain context follows the <code>[logging]</code> settings</strong></td>
+<td>A query handler that <code>domain.dispatch()</code> runs outside a domain context now uses the <code>[logging]</code> settings of its domain. In 0.18 it used the built-in defaults, 500 ms for <code>slow_handler_threshold_ms</code>, 100 ms for <code>slow_query_threshold_ms</code> and 500 characters for <code>slow_query_truncate_chars</code>. With a lower handler threshold, such a run can now log at <code>WARNING</code>, where 0.18 logged it at <code>INFO</code>. With a higher handler threshold, or <code>0</code>, a run that 0.18 logged as slow can now log at <code>INFO</code>. The SQLAlchemy <code>slow_query</code> lines of such a run follow the two slow-query keys.</td>
+<td>Check <code>slow_handler_threshold_ms</code> and <code>slow_query_threshold_ms</code> if you alert on slow queries that run outside a domain context.</td>
+</tr>
+<tr>
+<td><strong id="a-malformed-slow_handler_threshold_ms-counts-as-500-ms">A malformed <code>slow_handler_threshold_ms</code> counts as 500 ms</strong></td>
+<td>When <a href="../../logging/#logging-config-section"><code>slow_handler_threshold_ms</code></a> is not a number, such as an empty string from an unset environment variable, the threshold is 500 ms. A handler run then logs its access line, and a run over 500 ms logs at <code>WARNING</code>. In 0.18, a run inside a domain context logged no access line with such a value, unless the run failed.</td>
+<td>Set <code>slow_handler_threshold_ms</code> to a number, or to <code>0</code> to turn off slow-handler lines.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="testing">Testing</h3>

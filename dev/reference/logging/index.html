@@ -1715,6 +1715,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#loggingaccess" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [logging.access]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#logginghttp" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6486,6 +6497,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#loggingaccess" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [logging.access]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#logginghttp" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7149,7 +7171,7 @@ page.</p>
 <td><code>slow_handler_threshold_ms</code></td>
 <td>float</td>
 <td><code>500</code></td>
-<td>Duration in ms above which a handler emits a <code>protean.perf.slow_handler</code> WARNING and the wide event is tagged <code>status="slow"</code>. Set to <code>0</code> to disable slow-handler tagging.</td>
+<td>Duration in ms above which a handler emits a <code>protean.perf.slow_handler</code> WARNING and the wide event is tagged <code>status="slow"</code>. Set to <code>0</code> to disable slow-handler tagging. A value that is not a number counts as <code>500</code>.</td>
 </tr>
 <tr>
 <td><code>slow_query_threshold_ms</code></td>
@@ -7186,9 +7208,9 @@ that output stays safe to pipe. Container runtimes capture stderr alongside
 stdout, so server log collection is unaffected.</p>
 </div>
 <h3 id="loggingsampling"><code>[logging.sampling]</code></h3>
-<p>Opt-in tail sampling for <code>protean.access</code> wide events. Disabled by default;
-every handled message produces one wide event. When wide-event volume becomes a
-cost concern at scale, enable sampling.</p>
+<p>Opt-in tail sampling for <code>protean.access</code> wide events. Disabled by default, so
+Protean keeps every wide event that <a href="#loggingaccess"><code>scope</code></a> lets through. When
+wide-event volume becomes a cost concern at scale, enable sampling.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[logging.sampling]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">default_rate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
@@ -7321,6 +7343,49 @@ and the logger's name determines which events are kept:</p>
 </tr>
 </tbody>
 </table>
+<h3 id="loggingaccess"><code>[logging.access]</code></h3>
+<p>Sets which handler runs log a line when they complete in time.</p>
+<div class="highlight"><pre><span></span><code><span class="k">[logging.access]</span>
+<span class="n">scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"server"</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scope</code></td>
+<td>str</td>
+<td><code>"always"</code></td>
+<td><code>"always"</code> logs the INFO <a href="#proteanaccess"><code>access.handler_completed</code></a> event in every process. <code>"server"</code> logs it only for handlers that run in the <a href="../../concepts/async-processing/engine/">engine</a> or in an HTTP request through <a href="../../guides/fastapi/http-wide-events/"><code>DomainContextMiddleware</code></a>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>protean server</code> runs its handlers in the engine. So does a script or a test that
+calls <code>drain()</code> from <code>protean.testing</code>, and its handlers log under <code>"server"</code> too.</p>
+<p>Under <code>"server"</code>, these handler runs log no INFO line:</p>
+<ul>
+<li>A run that a WebSocket endpoint starts. <code>DomainContextMiddleware</code> covers HTTP
+  requests only.</li>
+<li>A run in a thread that your code starts with <code>threading.Thread</code> or
+  <code>loop.run_in_executor()</code>, even during a request or an engine run. Neither call
+  copies context variables to the new thread. <code>asyncio.to_thread()</code> copies them,
+  so a run in its thread logs the line.</li>
+</ul>
+<p>The <code>scope</code> of the active domain context applies. When no domain context is
+active, <code>domain.dispatch()</code> applies the <code>scope</code> of the domain it is called on. For
+example, <code>orders.dispatch()</code> called inside <code>shipping.domain_context()</code> applies the
+<code>scope</code> of <code>shipping</code>.</p>
+<p><code>scope</code> does not apply to slow runs, failed runs or the
+<a href="#proteanaccesshttp"><code>protean.access.http</code></a> events. When sampling is on, it
+applies to the events that <code>scope</code> lets through.</p>
+<p><code>domain.init()</code> raises <code>ConfigurationError</code> for any other <code>scope</code> value, and when
+<code>access</code> is not a table.</p>
 <h3 id="logginghttp"><code>[logging.http]</code></h3>
 <p>Controls HTTP-layer wide event emission by
 <a href="../../guides/fastapi/http-wide-events/"><code>DomainContextMiddleware</code></a>. Enabled by
@@ -7704,9 +7769,13 @@ and console output share a single rendering pass.</p>
 dict. Every record also carries <code>correlation_id</code>, <code>causation_id</code>, and (when <code>telemetry.enabled = true</code>) <code>trace_id</code>, <code>span_id</code>, <code>trace_flags</code>.</p>
 <h3 id="proteanaccess"><code>protean.access</code></h3>
 <p>Level: INFO on success, WARNING on <code>status="slow"</code>, ERROR on <code>status="failed"</code>.</p>
-<p>One wide event per handled command, event, query, or projector invocation.</p>
+<p>Under the default <a href="#loggingaccess"><code>scope</code></a>, one wide event per run of a command
+handler, event handler, query handler or projector method.</p>
 <h4 id="accesshandler_completed"><code>access.handler_completed</code></h4>
-<p>Emitted once per successful or slow handler execution.</p>
+<p>Emitted once per successful or slow handler execution. With
+<a href="#loggingaccess"><code>[logging.access] scope = "server"</code></a>, a successful run that is
+not slow emits it only in the engine, which <code>protean server</code> runs, or in an HTTP
+request through <code>DomainContextMiddleware</code>.</p>
 <table>
 <thead>
 <tr>

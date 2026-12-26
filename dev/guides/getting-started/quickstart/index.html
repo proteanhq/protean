@@ -2623,7 +2623,7 @@ projector recorded:</p>
 <div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"access"</span><span class="p">][</span><span class="s2">"scope"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"server"</span>
 
     <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
@@ -2648,8 +2648,9 @@ In async mode, Protean stores the command in the
 <a href="../../../concepts/async-processing/">Protean server</a> handles it later.
 This script runs no server. Without the two lines, the command handler never
 runs, and <code>repository_for(Post).get()</code> raises <code>ObjectNotFoundError</code>.</p>
-<p>The <code>logging</code> line sets the log level to <code>WARNING</code>. Protean logs one access
-line per handler call at <code>INFO</code>, and the higher level hides those lines.</p>
+<p>By default, Protean logs one access line at <code>INFO</code> when a command handler, an
+event handler or a projector completes in time. The <code>scope</code> line turns off those
+<code>INFO</code> lines in this script. A slow or failed run still logs a line.</p>
 <p>Run it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>blog.py
 Event<span class="w"> </span>handled:<span class="w"> </span>post<span class="w"> </span>published<span class="w"> </span><span class="o">(</span>Hello,<span class="w"> </span>Protean!<span class="o">)</span>
@@ -2751,7 +2752,7 @@ When you are ready for production, swap in real adapters with
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"access"</span><span class="p">][</span><span class="s2">"scope"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"server"</span>
 
     <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 

@@ -2544,6 +2544,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="How Protean builds wide events automatically">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-completed-runs-are-logged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which completed runs are logged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3625,6 +3642,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="How Protean builds wide events automatically">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-completed-runs-are-logged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which completed runs are logged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3922,6 +3956,20 @@ returns. The framework reserves its own field names. Before emission, the
 framework drops any application key that collides with a framework-reserved
 name. The meaning of <code>handler</code> or <code>uow_outcome</code> therefore never depends on what
 the caller bound.</p>
+<h3 id="which-completed-runs-are-logged">Which completed runs are logged</h3>
+<p>An access line for a completed run helps the operator of a process that handles
+messages or requests. In a script, the same line mixes with the script's own
+output. The <a href="../../../reference/logging/#loggingaccess"><code>scope</code> key</a> therefore
+separates the two cases.</p>
+<p>When <code>domain.init()</code> configures logging, no environment is named and nothing else
+sets the log level, the level is <code>INFO</code>. Under the default scope, <code>"always"</code>, the
+process then prints one line each time a command handler, event handler, query
+handler or projector completes in time. Under <code>"server"</code>, only a run in the
+<a href="../../async-processing/engine/">engine</a> or in an HTTP request through
+<code>DomainContextMiddleware</code> prints it. A script that calls <code>domain.process()</code> or
+<code>domain.dispatch()</code> prints none for a run that completes in time. <code>protean server</code>
+runs its handlers in the engine. Slow runs log at <code>WARNING</code> and failed runs at
+<code>ERROR</code> in every process, because both report a problem.</p>
 <hr />
 <h2 id="query-oriented-field-design">Query-oriented field design</h2>
 <p>When choosing what to <code>bind_event_context()</code>, favour fields that:</p>
@@ -4108,7 +4156,7 @@ loggers so operators can route them independently:</p>
 <tr>
 <td><code>protean.access</code></td>
 <td><em>"What did my handler do?"</em>, aggregate, events raised, repo operations, UoW outcome.</td>
-<td>Every command / event / query / projector handler dispatch.</td>
+<td>Every command / event / query / projector handler dispatch, under the default <a href="../../../reference/logging/#loggingaccess"><code>scope</code></a>.</td>
 </tr>
 <tr>
 <td><code>protean.access.http</code></td>

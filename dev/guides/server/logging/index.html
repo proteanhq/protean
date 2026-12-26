@@ -3325,6 +3325,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#which-processes-print-access-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which processes print access lines
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4765,6 +4776,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#which-processes-print-access-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which processes print access lines
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4987,7 +5009,9 @@ logs?</a> for the
 rationale.</p>
 <h3 id="what-a-wide-event-looks-like">What a wide event looks like</h3>
 <p>When a command handler runs, Protean emits one wide event on the
-<code>protean.access</code> logger. Under <code>PROTEAN_ENV=production</code> the renderer writes
+<code>protean.access</code> logger. You can
+<a href="#which-processes-print-access-lines">turn off the events of completed runs in scripts</a>.
+Under <code>PROTEAN_ENV=production</code> the renderer writes
 <a href="../../../reference/logging/#sample-rendered-output">one JSON object</a> with the
 handler, the aggregate, the events raised, the duration and the outcome.</p>
 <p>When a handler fails, Protean sets the level to <code>error</code> and <code>status</code> to
@@ -5011,6 +5035,26 @@ handler, the aggregate, the events raised, the duration and the outcome.</p>
 colored <code>ConsoleRenderer</code>, with the same fields inline as
 <code>key=value</code> pairs. See the <a href="../../../reference/logging/#proteanaccess">Logging reference</a>
 for the full field list.</p>
+<h3 id="which-processes-print-access-lines">Which processes print access lines</h3>
+<p>When <code>domain.init()</code> configures logging, no environment is named and nothing else
+sets the log level, the level is <code>INFO</code>. Under the default scope, the process then
+prints one <code>access.handler_completed</code> line each time a command handler, event
+handler, query handler or projector completes in time. That includes a script that
+calls <code>domain.process()</code> or <code>domain.dispatch()</code>.</p>
+<p><code>domain.init()</code> does not configure logging when the root logger already has a
+handler, or when you
+<a href="#disable-auto-configuration">disable auto-configuration</a>. Your own logging setup
+then decides which lines print.</p>
+<p>To keep these lines out of scripts, for commands and queries alike, set the scope
+to <code>"server"</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[logging.access]</span>
+<span class="n">scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"server"</span>
+</code></pre></div>
+<p>Handlers that run in the <a href="../../../concepts/async-processing/engine/">engine</a> or in
+an HTTP request through <code>DomainContextMiddleware</code> still print them. <code>protean server</code>
+runs its handlers in the engine, and so does a script that calls <code>drain()</code> from
+<code>protean.testing</code>. A slow run logs a <code>WARNING</code> line and a failed run logs an
+<code>ERROR</code> line in every process, whatever the scope is.</p>
 <hr />
 <h2 id="configure-via-domaintoml">Configure via <code>domain.toml</code></h2>
 <p>You configure logging declaratively in the <code>[logging]</code> section. A typical
@@ -5056,10 +5100,11 @@ replaces the handlers and re-installs the correlation filter. This is safe
 to do in tests to reset state.</p>
 <hr />
 <h2 id="enrich-wide-events-with-business-context">Enrich wide events with business context</h2>
-<p>Protean emits one wide event per handled command, event, query, or
-projector on the <code>protean.access</code> logger. The framework fills in domain
-context automatically; application code adds business-specific fields
-with <code>bind_event_context()</code>:</p>
+<p>Under the default <a href="#which-processes-print-access-lines">scope</a>, Protean emits
+one wide event on the <code>protean.access</code> logger each time a command handler, event
+handler, query handler or projector runs. The framework fills in domain context
+automatically; application code adds business-specific fields with
+<code>bind_event_context()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
 
@@ -5123,10 +5168,10 @@ given name. Events are keyword arguments, not f-strings:</p>
 <code>await</code> boundaries and thread-local scope.</p>
 <hr />
 <h2 id="control-wide-event-volume-with-tail-sampling">Control wide event volume with tail sampling</h2>
-<p>By default Protean emits one wide event per handled message. At scale (millions
-of messages per day) this can become expensive to store and query. <strong>Tail
-sampling</strong> keeps every error and slow request (the events that actually help
-you debug) and samples the happy path at a configurable rate.</p>
+<p>By default, Protean emits one wide event each time a command handler, event
+handler, query handler or projector runs. At scale (millions of messages per day)
+this can become expensive to store and query. <strong>Tail sampling</strong> keeps every error
+and slow request (the events that actually help you debug) and samples the happy path at a configurable rate.</p>
 <p>Enable it declaratively:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[logging.sampling]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>

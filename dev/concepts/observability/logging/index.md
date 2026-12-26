@@ -84,6 +84,12 @@ Protean knows the aggregate, the events it raised and the outcome of the Unit of
 
 The two layers merge into a single event emitted when the handler returns. The framework reserves its own field names. Before emission, the framework drops any application key that collides with a framework-reserved name. The meaning of `handler` or `uow_outcome` therefore never depends on what the caller bound.
 
+### Which completed runs are logged
+
+An access line for a completed run helps the operator of a process that handles messages or requests. In a script, the same line mixes with the script's own output. The [`scope` key](https://docs.proteanhq.com/dev/reference/logging/#loggingaccess) therefore separates the two cases.
+
+When `domain.init()` configures logging, no environment is named and nothing else sets the log level, the level is `INFO`. Under the default scope, `"always"`, the process then prints one line each time a command handler, event handler, query handler or projector completes in time. Under `"server"`, only a run in the [engine](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md) or in an HTTP request through `DomainContextMiddleware` prints it. A script that calls `domain.process()` or `domain.dispatch()` prints none for a run that completes in time. `protean server` runs its handlers in the engine. Slow runs log at `WARNING` and failed runs at `ERROR` in every process, because both report a problem.
+
 ______________________________________________________________________
 
 ## Query-oriented field design
@@ -180,10 +186,10 @@ ______________________________________________________________________
 
 Protean emits wide events at **two** layers, deliberately kept as separate loggers so operators can route them independently:
 
-| Logger                | Answers                                                                                       | Emitted from                                                |
-| --------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `protean.access`      | *"What did my handler do?"*, aggregate, events raised, repo operations, UoW outcome.          | Every command / event / query / projector handler dispatch. |
-| `protean.access.http` | *"What happened at the HTTP boundary?"*, method, path, status, duration, commands dispatched. | FastAPI requests routed through `DomainContextMiddleware`.  |
+| Logger                | Answers                                                                                       | Emitted from                                                                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protean.access`      | *"What did my handler do?"*, aggregate, events raised, repo operations, UoW outcome.          | Every command / event / query / projector handler dispatch, under the default [`scope`](https://docs.proteanhq.com/dev/reference/logging/#loggingaccess). |
+| `protean.access.http` | *"What happened at the HTTP boundary?"*, method, path, status, duration, commands dispatched. | FastAPI requests routed through `DomainContextMiddleware`.                                                                                                |
 
 A single HTTP request that dispatches three commands produces **one** `access.http_completed` event and **three** `access.handler_completed` events. All four events share the same `correlation_id`, so operators can fetch every event for the request with a single log-aggregator query:
 

@@ -136,7 +136,7 @@ Initialize the domain and run every step, from the command to the query. The com
 if __name__ == "__main__":
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
-    domain.config["logging"]["level"] = "WARNING"
+    domain.config["logging"]["access"]["scope"] = "server"
 
     domain.init()
 
@@ -157,7 +157,7 @@ if __name__ == "__main__":
 
 With the two `"sync"` lines, `domain.process()` runs the command handler, the event handlers and the projector before it returns. The default is `"async"`. In async mode, Protean stores the command in the [event store](https://docs.proteanhq.com/dev/glossary/#event-store), and the [Protean server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) handles it later. This script runs no server. Without the two lines, the command handler never runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
 
-The `logging` line sets the log level to `WARNING`. Protean logs one access line per handler call at `INFO`, and the higher level hides those lines.
+By default, Protean logs one access line at `INFO` when a command handler, an event handler or a projector completes in time. The `scope` line turns off those `INFO` lines in this script. A slow or failed run still logs a line.
 
 Run it:
 
@@ -261,7 +261,7 @@ class PublishedPostsFeedProjector(
 if __name__ == "__main__":
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
-    domain.config["logging"]["level"] = "WARNING"
+    domain.config["logging"]["access"]["scope"] = "server"
 
     domain.init()
 
