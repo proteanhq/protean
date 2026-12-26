@@ -4248,7 +4248,7 @@ class IRBuilder:
             )
 
     def _diagnose_unbounded_indexed_string(self, ir: dict[str, Any]) -> None:
-        """Report UNBOUNDED_INDEXED_STRING for each indexed string field with no bound.
+        """Report UNBOUNDED_INDEXED_STRING for each indexed string or bytes field with no bound.
 
         The rule checks the aggregate fields a declared index includes. A
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
@@ -4301,10 +4301,14 @@ class IRBuilder:
 
             if field_type == "Bytes":
                 problem = (
-                    "is an unbounded binary field (`Bytes`). The SQL Server and "
-                    "MySQL providers refuse the index"
+                    "is an unbounded `Bytes` field. The SQL Server and MySQL "
+                    "providers refuse the index, unless a custom database model "
+                    "declares a sized column for the field"
                 )
-                suggestion = f"Leave {field_name} out of the index"
+                suggestion = (
+                    f"Leave {field_name} out of the index, or declare a sized "
+                    f"column for it in a custom database model"
+                )
             else:
                 problem = (
                     f"is an unbounded string (`{field_type}`). SQL Server rejects "

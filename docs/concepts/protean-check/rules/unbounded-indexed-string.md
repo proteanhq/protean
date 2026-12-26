@@ -9,8 +9,8 @@
 ## What it flags
 
 An aggregate field that is **both** included in a declared index **and** an
-unbounded string or `bytes` field. `protean check` reports one finding per flagged field per
-index occurrence.
+unbounded string or `bytes` field. `protean check` reports one finding per
+flagged field per index occurrence.
 
 The rule flags a field whose IR type is `String` or `Bytes` and that carries no
 `max_length`. Each declaration in this list gives such a field:

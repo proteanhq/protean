@@ -6,6 +6,8 @@ over a ``bytes`` field. The live round trip is in
 ``tests/conformance/database/test_bytes_round_trip.py``.
 """
 
+from typing import Literal
+
 import pytest
 import sqlalchemy
 from sqlalchemy import types as sa_types
@@ -66,6 +68,13 @@ class UniqueBlob(Aggregate):
 class TextBlob(Aggregate):
     digest: Custom(bytes, identifier=True)
     content: Custom(bytes, max_length=10)
+    mark: Custom(Literal[b"a", b"b"], max_length=10)
+
+
+class PickledKey(Aggregate):
+    seals = ValueObjectList(
+        content_type=ValueObjectField(Seal), pickled=True, unique=True
+    )
 
 
 class Vault(Aggregate):
@@ -108,23 +117,23 @@ class TestScalarColumns:
 class TestCustomColumns:
     """A ``Custom(bytes)`` field stores base64 text, so its column stays text."""
 
-    @pytest.mark.parametrize("attribute", ["digest", "content"])
+    @pytest.mark.parametrize("attribute", ["digest", "content", "mark"])
     @pytest.mark.parametrize(
         ("dialect", "expected"),
         [
             pytest.param(
                 "sqlite",
-                {"digest": "VARCHAR(255)", "content": "VARCHAR"},
+                {"digest": "VARCHAR(255)", "content": "VARCHAR", "mark": "VARCHAR"},
                 id="on-sqlite",
             ),
             pytest.param(
                 "postgresql",
-                {"digest": "VARCHAR(255)", "content": "VARCHAR"},
+                {"digest": "VARCHAR(255)", "content": "VARCHAR", "mark": "VARCHAR"},
                 id="on-postgresql",
             ),
             pytest.param(
                 "mysql",
-                {"digest": "VARCHAR(255)", "content": "TEXT"},
+                {"digest": "VARCHAR(255)", "content": "TEXT", "mark": "TEXT"},
                 id="on-mysql",
             ),
         ],
@@ -139,6 +148,7 @@ class TestCustomColumns:
 
         assert "digest VARCHAR(255)" in column_ddl(table, "digest")
         assert column_ddl(table, "content") == "content VARCHAR(max) NULL"
+        assert column_ddl(table, "mark") == "mark VARCHAR(max) NULL"
 
 
 class TestCollectionColumns:
@@ -152,17 +162,39 @@ class TestCollectionColumns:
         assert compiled_type(Attachment, "postgresql", attribute) == "VARCHAR[]"
 
 
+IDENTIFIER_REMEDY = (
+    "Use a str identifier with a max_length, or a generated identifier, or "
+    "declare a VARBINARY(n) column for the field in a custom database model."
+)
+UNIQUE_REMEDY = (
+    "Drop the constraint, or declare a VARBINARY(n) column for the field in a "
+    "custom database model."
+)
+
+
 class TestKeyColumns:
     @on(["mysql", "mariadb"])
-    @pytest.mark.parametrize("aggregate_cls", [Blob, UniqueBlob])
-    def test_mysql_refuses_a_bytes_key(self, dialect, aggregate_cls):
+    @pytest.mark.parametrize(
+        ("aggregate_cls", "remedy"),
+        [(Blob, IDENTIFIER_REMEDY), (UniqueBlob, UNIQUE_REMEDY)],
+    )
+    def test_mysql_refuses_a_bytes_key(self, dialect, aggregate_cls, remedy):
         with pytest.raises(IncorrectUsageError) as exc:
             table_and_engine(aggregate_cls, dialect)
 
         message = str(exc.value)
         assert f"Field 'digest' on '{aggregate_cls.__name__}'" in message
         assert "stored as a BLOB" in message
-        assert "max_length" not in message
+        assert message.endswith(f"so it cannot carry a key. {remedy}")
+
+    @on(["mysql", "mariadb"])
+    def test_a_pickled_key_gets_the_string_remedy(self, dialect):
+        with pytest.raises(IncorrectUsageError) as exc:
+            table_and_engine(PickledKey, dialect)
+
+        assert str(exc.value).endswith(
+            "Drop the constraint, or store the value in a bounded String column."
+        )
 
     def test_sql_server_refuses_a_bytes_identifier(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -171,8 +203,7 @@ class TestKeyColumns:
         assert str(exc.value) == (
             "Field 'digest' on 'Blob' is mapped to a VARBINARY(max) column and "
             "marked as primary key. SQL Server cannot use a VARBINARY(max) "
-            "column as a key. Use a str identifier with a max_length, or a "
-            "generated identifier."
+            f"column as a key. {IDENTIFIER_REMEDY}"
         )
 
     def test_sql_server_refuses_a_unique_bytes_field(self):
@@ -182,7 +213,7 @@ class TestKeyColumns:
         assert str(exc.value) == (
             "Field 'digest' on 'UniqueBlob' is mapped to a VARBINARY(max) column "
             "and marked as unique. SQL Server cannot use a VARBINARY(max) column "
-            "as a key. Drop the constraint."
+            f"as a key. {UNIQUE_REMEDY}"
         )
 
     @on(["mysql", "mariadb", "mssql"])

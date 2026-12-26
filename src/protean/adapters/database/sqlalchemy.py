@@ -715,15 +715,17 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     python_type = _union_column_arm(shim._stored_type)
     if python_type is None:
         return None
+    origin = typing.get_origin(python_type)
+    value_type: type | None = (
+        _literal_value_type(python_type) if origin is typing.Literal else python_type
+    )
     # ``serialize_custom_value`` gives the adapter base64 text for such a field.
     # That text is longer than the value, so the field's ``max_length`` must not
     # size the column, as it would for ``str``.
-    if python_type is bytes and shim.field_kind == "custom":
+    if value_type is bytes and shim.field_kind == "custom":
         return None
-    origin = typing.get_origin(python_type)
-
     if origin is typing.Literal:
-        return _literal_value_type(python_type)
+        return value_type
 
     if origin in (list, set) or python_type in (list, set):
         return list
@@ -2369,6 +2371,7 @@ def _mysql_column_type(
     attribute_name: str,
     owner_name: str,
     is_key_column: bool,
+    is_primary_key: bool,
 ) -> tuple[typing.Any, dict[str, typing.Any]]:
     """Adjust a mapped column type for MySQL and MariaDB.
 
@@ -2416,11 +2419,16 @@ def _mysql_column_type(
         and isinstance(sa_type_cls, type)
         and issubclass(sa_type_cls, (sa_types.LargeBinary, sa_types.PickleType))
     ):
+        if resolved_type is bytes:
+            remedy = _bytes_key_remedy(is_primary_key)
+        else:
+            remedy = (
+                "Drop the constraint, or store the value in a bounded String column."
+            )
         raise IncorrectUsageError(
             f"Field '{attribute_name}' on '{owner_name}' is a primary key or "
             f"unique column stored as a BLOB. InnoDB cannot index a BLOB "
-            f"without a prefix length, so it cannot carry a key. Drop the "
-            f"constraint, or store the value in a bounded String column."
+            f"without a prefix length, so it cannot carry a key. {remedy}"
         )
 
     if sa_type_cls is sa_types.LargeBinary:
@@ -2730,6 +2738,19 @@ def _column_type_kwargs(
     return type_kwargs
 
 
+def _bytes_key_remedy(is_primary_key: bool) -> str:
+    """Return the advice for a ``bytes`` key column with no length."""
+    first = (
+        "Use a str identifier with a max_length, or a generated identifier"
+        if is_primary_key
+        else "Drop the constraint"
+    )
+    return (
+        f"{first}, or declare a VARBINARY(n) column for the field in a custom "
+        f"database model."
+    )
+
+
 def _refuse_mssql_unbounded_key(
     sa_type_cls: typing.Any,
     type_kwargs: dict[str, typing.Any],
@@ -2751,17 +2772,13 @@ def _refuse_mssql_unbounded_key(
     # SQL Server's own error, "invalid for use as a key column", names neither
     # the entity nor the remedy.
     if sa_type_cls is sa_types.LargeBinary:
-        if col_args.get("primary_key"):
-            key, remedy = (
-                "primary key",
-                "Use a str identifier with a max_length, or a generated identifier.",
-            )
-        else:
-            key, remedy = "unique", "Drop the constraint."
+        is_primary_key = bool(col_args.get("primary_key"))
         raise IncorrectUsageError(
             f"Field '{attribute_name}' on '{owner_name}' is mapped to a "
-            f"VARBINARY(max) column and marked as {key}. SQL Server cannot "
-            f"use a VARBINARY(max) column as a key. {remedy}"
+            f"VARBINARY(max) column and marked as "
+            f"{'primary key' if is_primary_key else 'unique'}. SQL Server cannot "
+            f"use a VARBINARY(max) column as a key. "
+            f"{_bytes_key_remedy(is_primary_key)}"
         )
     if sa_type_cls == sa_types.String and not type_kwargs.get("length"):
         raise IncorrectUsageError(
@@ -2832,6 +2849,7 @@ def _derived_column_type(
             attribute_name=attribute_name,
             owner_name=entity_cls.__name__,
             is_key_column=is_key_column,
+            is_primary_key=bool(col_args.get("primary_key")),
         )
     # SQL Server's DATETIME rounds to about 3 ms, so two
     # timestamps written microseconds apart can read back
@@ -5636,17 +5654,43 @@ class MSSQLStringLookupMixin:
         return source_col
 
 
-def _is_varbinary(column: typing.Any) -> bool:
-    """Return whether ``column`` stores ``bytes`` at their own length on SQL Server.
+def _compares_length(column: typing.Any) -> bool:
+    """Return whether ``exact`` and ``in`` compare the length of ``column`` too.
 
-    SQL Server ignores trailing zero bytes when it compares two binary values,
-    so ``exact`` and ``in`` compare the lengths of such a column too. A
-    ``BINARY(n)`` column pads each value to ``n`` bytes, and a ``TypeDecorator``
-    can store a value of another length. Neither counts.
+    SQL Server ignores trailing zero bytes when it compares two binary values.
+    A ``BINARY(n)`` column pads each value to ``n`` bytes, and a
+    ``TypeDecorator`` can store a value of another length, so neither counts. A
+    key column does not count either. Its unique index ignores trailing zero
+    bytes, and the check for a stored duplicate has to match the index.
     """
-    return isinstance(
+    if not isinstance(
         getattr(column, "type", None), (sa_types.LargeBinary, sa_types.VARBINARY)
+    ):
+        return False
+    return not (
+        getattr(column, "primary_key", False) or getattr(column, "unique", False)
     )
+
+
+# The longest value that pyodbc binds as ``VARBINARY``. It binds a longer one as
+# ``IMAGE``, which SQL Server cannot compare.
+_MSSQL_MAX_BOUND_VARBINARY = 8000
+
+
+def _mssql_comparable(value: typing.Any) -> typing.Any:
+    """Return ``value`` in a form that SQL Server compares with a binary column."""
+    if isinstance(value, bytes) and len(value) > _MSSQL_MAX_BOUND_VARBINARY:
+        return func.convert(
+            literal_column("VARBINARY(max)"), literal(value, sa_types.LargeBinary)
+        )
+    return value
+
+
+def _mssql_has_length(column: typing.Any, length: int) -> typing.Any:
+    """Return the condition that ``column`` holds ``length`` bytes."""
+    # The length is written into the SQL, because SQL Server takes at most 2,100
+    # parameters and an ``in`` list can hold a value of each length.
+    return func.datalength(column) == literal_column(str(length))
 
 
 @MssqlDatabase.register_lookup
@@ -5658,11 +5702,13 @@ class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
     @override
     def as_expression(self) -> typing.Any:
         source, target = self.process_source(), self.process_target()
-        condition = source == target
-        if not _is_varbinary(source):
+        if isinstance(target, bytearray):
+            target = bytes(target)
+        condition = source == _mssql_comparable(target)
+        if not _compares_length(source):
             return condition
         if isinstance(target, bytes):
-            return and_(condition, func.datalength(source) == len(target))
+            return and_(condition, _mssql_has_length(source, len(target)))
         if _is_sql_expression(target):
             return and_(condition, func.datalength(source) == func.datalength(target))
         return condition
@@ -5684,24 +5730,33 @@ class MSSQLIn(MSSQLStringLookupMixin, In):
 
     @override
     def as_expression(self) -> typing.Any:
-        source, values = self.process_source(), self.process_target()
-        if not _is_varbinary(source) or not any(
-            isinstance(value, bytes) for value in values
+        source = self.process_source()
+        if not isinstance(
+            getattr(source, "type", None), (sa_types.LargeBinary, sa_types.VARBINARY)
         ):
             return super().as_expression()
 
-        by_length: dict[int, list[bytes]] = {}
+        values = [
+            bytes(value) if isinstance(value, bytearray) else value
+            for value in self.process_target()
+        ]
+        if not _compares_length(source):
+            return source.in_([_mssql_comparable(value) for value in values])
+
+        by_length: dict[int, list[typing.Any]] = {}
         others = []
         for value in values:
             if isinstance(value, bytes):
-                by_length.setdefault(len(value), []).append(value)
+                by_length.setdefault(len(value), []).append(_mssql_comparable(value))
             else:
                 others.append(value)
         conditions = [
-            and_(source.in_(same_length), func.datalength(source) == length)
+            and_(source.in_(same_length), _mssql_has_length(source, length))
             for length, same_length in by_length.items()
         ]
-        if others:
+        # ``None`` in the list makes a negated ``in`` match no row, as it does on
+        # the other databases.
+        if others or not conditions:
             conditions.append(source.in_(others))
         return or_(*conditions)
 

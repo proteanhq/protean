@@ -6,6 +6,8 @@ the way 0.18 did, by binding ``bytes`` to a text column. SQLite needs no
 statement.
 """
 
+from uuid import uuid4
+
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DataError, DBAPIError
@@ -21,6 +23,7 @@ from tests.shared import (
 )
 
 pytest.importorskip("alembic")
+from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 
 from protean.adapters.database.schema_migrator.autogenerate import (
@@ -39,6 +42,11 @@ class Attachment(Aggregate):
 
 
 # The statements in docs/reference/migration/v0-19.md.
+POSTGRESQL_RESTORE = r"""
+UPDATE attachment
+SET content = convert_from(content::bytea, 'UTF8')
+WHERE content ~ '^\\x5c78((3[0-9]|6[1-6]){2})*$'
+"""
 POSTGRESQL_STATEMENTS = [
     "ALTER TABLE attachment ALTER COLUMN content TYPE bytea USING content::bytea",
 ]
@@ -97,14 +105,14 @@ class Database:
 
     def save_as_before(self, value):
         """Insert a row the way 0.18 did, and return its identifier."""
-        attachment = Attachment(name="old", content=value)
+        attachment_id = str(uuid4())
         with self.engine.begin() as connection:
             connection.execute(
                 sa.insert(self.old_table).values(
-                    id=attachment.id, name="old", content=value, _version=0
+                    id=attachment_id, name="old", content=value, _version=0
                 )
             )
-        return attachment.id
+        return attachment_id
 
     def convert(self):
         for statement in STATEMENTS[self.provider_name]:
@@ -188,6 +196,61 @@ def test_postgresql_held_the_hex_text_of_each_value(database):
     assert database.repo.get("b").content == b""
 
 
+# The text that Protean 0.18.2 stored for each value: after the first save, and
+# after each later load and save of the same aggregate.
+STORED_BY_0_18 = [
+    (RAW, [r"\x00ff", r"\x5c7830306666", r"\x5c78356337383330333036363636"]),
+    (b"hi", [r"\x6869", r"\x5c7836383639"]),
+    (b"", [r"\x", r"\x5c78"]),
+]
+
+
+@on(POSTGRESQL)
+@pytest.mark.parametrize(
+    ("value", "stored"), STORED_BY_0_18, ids=["raw", "hi", "empty"]
+)
+def test_the_restore_statement_recovers_rows_saved_again(database, value, stored):
+    database.create_old_table()
+    with database.engine.begin() as connection:
+        connection.execute(
+            sa.insert(database.old_table),
+            [
+                {"id": str(saves), "name": "old", "content": text, "_version": saves}
+                for saves, text in enumerate(stored)
+            ],
+        )
+
+    updated = []
+    while not updated or updated[-1]:
+        with database.engine.begin() as connection:
+            updated.append(connection.execute(sa.text(POSTGRESQL_RESTORE)).rowcount)
+    database.convert()
+
+    assert updated == list(range(len(stored) - 1, -1, -1))
+    assert [database.repo.get(str(saves)).content for saves in range(len(stored))] == [
+        value
+    ] * len(stored)
+
+
+@on(POSTGRESQL)
+def test_the_generated_alter_column_call_takes_the_cast(database):
+    database.create_old_table()
+    attachment_id = database.save_as_before(RAW)
+
+    with database.engine.begin() as connection:
+        Operations(MigrationContext.configure(connection)).alter_column(
+            "attachment",
+            "content",
+            type_=sa.LargeBinary(),
+            existing_type=sa.String(),
+            existing_nullable=False,
+            postgresql_using="content::bytea",
+        )
+
+    assert database.repo.get(attachment_id).content == RAW
+    assert database.drift() == []
+
+
 @on(MYSQL, MARIADB)
 @pytest.mark.parametrize("value", [b"hi", b"", b"\x00", "é漢".encode()])
 def test_a_converted_mysql_column_loads_each_old_value(database, value):
@@ -197,6 +260,33 @@ def test_a_converted_mysql_column_loads_each_old_value(database, value):
     database.convert()
 
     assert database.repo.get(attachment_id).content == value
+
+
+OPTIONAL_STATEMENTS = {
+    "postgresql": POSTGRESQL_STATEMENTS,
+    "mysql": ["ALTER TABLE attachment MODIFY content LONGBLOB NULL"],
+    "mssql": [s for s in MSSQL_STATEMENTS if "NOT NULL" not in s],
+}
+
+
+@on(POSTGRESQL, MYSQL, MARIADB, MSSQL)
+@pytest.mark.parametrize("old_type", [None, sa.String(255)], ids=["field", "link"])
+def test_the_optional_statements_keep_values_and_nulls(database, old_type):
+    """A link to a ``bytes`` identifier was a ``VARCHAR(255)`` column."""
+    database.old_type = old_type or database.old_type
+    database.table.c["content"].nullable = True
+    database.create_old_table()
+    database.save_as_before(None)
+    database.save_as_before(b"hi")
+
+    for statement in OPTIONAL_STATEMENTS[database.provider_name]:
+        with database.engine.begin() as connection:
+            connection.execute(sa.text(statement))
+
+    with database.engine.connect() as connection:
+        contents = connection.scalars(sa.select(database.table.c["content"])).all()
+    assert sorted(contents, key=lambda value: value is None) == [b"hi", None]
+    assert database.drift() == []
 
 
 @on(MYSQL, MARIADB)

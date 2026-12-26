@@ -23,6 +23,10 @@ ZERO_TAILS = [b"", b"\x00", b"\x00\x00"]
 # These 70,000 bytes are more than a MySQL ``BLOB`` holds.
 LARGE = b"\xffab\x00" * 17_500
 
+# SQL Server compares a bound value of up to 8,000 bytes. A longer value has to
+# be cast first.
+LONGER_THAN_8000 = b"\xff" * 8_001
+
 
 class Seal(ValueObject):
     stamp: bytes
@@ -169,6 +173,24 @@ class TestFilters:
             b"hi",
         ]
 
+    @pytest.mark.parametrize("value", [LONGER_THAN_8000, LARGE])
+    def test_a_long_value_filters(self, repo, value):
+        repo.add(Attachment(content=value))
+        repo.add(Attachment(content=value + b"\x00"))
+
+        assert contents(repo, content=value) == [value]
+        assert contents(repo, content__in=[value, b"hi"]) == [b"hi", value]
+
+    def test_a_bytearray_filters_as_bytes(self, repo):
+        assert contents(repo, content=bytearray(b"\x00")) == [b"\x00"]
+        assert contents(repo, content__in=[bytearray(b"\x00")]) == [b"\x00"]
+
+    def test_in_a_list_of_many_lengths_returns_each_listed_value(self, repo):
+        # SQL Server takes at most 2,100 parameters.
+        values = [b"z" * length for length in range(1_201)]
+
+        assert contents(repo, content__in=[*values, b"hi"]) == [b"", b"hi"]
+
     def test_in_an_empty_list_returns_nothing(self, repo):
         assert contents(repo, content__in=[]) == []
 
@@ -224,7 +246,7 @@ class TestUniqueValueObject:
 
         assert [repo.get(aggregate.id).digest for aggregate in saved] == digests
 
-    @pytest.mark.parametrize("value", [RAW, b""])
+    @pytest.mark.parametrize("value", [RAW, b"", None, LONGER_THAN_8000])
     def test_a_duplicate_is_refused_under_the_field_name(
         self, test_domain, db, aggregate_cls, value
     ):

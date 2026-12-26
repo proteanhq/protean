@@ -382,7 +382,7 @@ Architectural theory and the building blocks of domain-driven systems.
 
 - [Behavioral Analysis](./concepts/protean-check/behavioral-analysis.md): How `protean check` reads method bodies through read-only layers over the parsed source.
 - [`ADAPTER_CALL_IN_DOMAIN`](./concepts/protean-check/rules/adapter-call-from-domain.md): A domain element method that calls a concrete adapter under `protean.adapters`.
-- [`UNBOUNDED_INDEXED_STRING`](./concepts/protean-check/rules/unbounded-indexed-string.md): An aggregate field that is both indexed and an unbounded string.
+- [`UNBOUNDED_INDEXED_STRING`](./concepts/protean-check/rules/unbounded-indexed-string.md): An aggregate field that is both indexed and an unbounded string or `bytes` field.
 - [`UNINDEXED_FILTER_PATH`](./concepts/protean-check/rules/unindexed-filter-path.md): An aggregate field that a repository query filters on and no declared index covers.
 - [`ENUM_COMPARED_WITH_RAW_VALUE`](./concepts/protean-check/rules/enum-compared-with-raw-value.md): A method that compares an Enum field with a raw value, such as a text or an `int`.
 
