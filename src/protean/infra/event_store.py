@@ -192,8 +192,9 @@ def _aggregate_from_snapshot(
 
     snapshot_data = snapshot_message["data"] or {}
     snapshot_version = snapshot_data.get("_version")
-    # The build below refuses a version that is not an ``int``.
-    if isinstance(snapshot_version, int) and snapshot_version > at_version:
+    # The build below refuses a version that is not a plain ``int``. A ``bool``
+    # passes ``isinstance(..., int)``.
+    if type(snapshot_version) is int and snapshot_version > at_version:
         return None
 
     try:

@@ -502,7 +502,7 @@ class TestSnapshotOfAClassWithItsOwnFromDict:
         assert _discard_records(caplog, box) == []
 
     @pytest.mark.parametrize(
-        "version", [None, "0", ...], ids=["none", "text", "absent"]
+        "version", [None, "0", True, ...], ids=["none", "text", "bool", "absent"]
     )
     def test_a_snapshot_without_a_usable_version_is_discarded(
         self, test_domain, caplog, box, version, past_version
