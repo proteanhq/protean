@@ -22,7 +22,7 @@ from protean import (
 from protean.core.aggregate import apply
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import DeserializationError
-from protean.fields import HasMany, Identifier, List, String, field, timestamp
+from protean.fields import HasMany, Identifier, List, String, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.testing import given
 from protean.utils.eventing import Message
@@ -93,6 +93,11 @@ class ParcelWeighed(Event, part_of=Parcel):
     weighed_at: datetime = timestamp(on="create")
 
 
+class ParcelLabelled(Event, part_of=Parcel):
+    parcel_id: Identifier()
+    label_id: str = auto()
+
+
 class LenientParcelSent(Event, part_of=Parcel, lenient=True):
     parcel_id: Identifier()
     destination: Address | None = field(default=None, renamed_from="home")
@@ -137,6 +142,7 @@ def register_elements(test_domain):
     test_domain.register(Parcel)
     test_domain.register(ParcelSent)
     test_domain.register(ParcelWeighed)
+    test_domain.register(ParcelLabelled)
     test_domain.register(LenientParcelSent)
     test_domain.register(SendParcel)
     test_domain.register(SendParcelHandler)
@@ -250,13 +256,22 @@ class TestStoredMessage:
 
         assert "A stored payload cannot hold the message metadata" in str(exc.value)
 
-    def test_a_stored_message_with_no_value_for_a_timestamp_field_is_refused(self):
-        stored = _stored("Test.ParcelWeighed.v1")
+    @pytest.mark.parametrize(
+        "type_string, name",
+        [
+            ("Test.ParcelWeighed.v1", "weighed_at"),
+            ("Test.ParcelLabelled.v1", "label_id"),
+        ],
+    )
+    def test_a_stored_message_with_no_value_for_a_generated_field_is_refused(
+        self, type_string, name
+    ):
+        stored = _stored(type_string)
 
         with pytest.raises(DeserializationError) as exc:
             Message.deserialize(stored, validate=False).to_domain_object()
 
-        assert "weighed_at" in str(exc.value)
+        assert f"{{'{name}': ['is required']}}" in str(exc.value)
 
     def test_the_legacy_flat_metadata_format_loads(self):
         stored = _stored("Test.ParcelSent.v1", home={"city": "Oslo"})
