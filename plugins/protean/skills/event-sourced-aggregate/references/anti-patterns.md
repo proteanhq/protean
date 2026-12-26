@@ -85,7 +85,7 @@ def open(cls, account_id, owner_name):
 
 ### The Problem
 
-`from_events()` creates a blank aggregate and applies all events through `@apply`. A field with a constant default starts with that value, and a field with a `list`, `set` or `dict` factory starts with an empty collection. Every other field starts as `None`, the identity included.
+`from_events()` creates a blank aggregate and applies all events through `@apply`. A field with a constant default starts with that value, and a field with a `list`, `set` or `dict` factory starts with an empty collection. Protean sets a `timestamp()` field from the event's time. Every other field starts as `None`, the identity included.
 
 A field that refuses `None` and still holds `None` raises `ValidationError` keyed by the field. `raise_()` raises it at the first event, and a load raises it after the last event.
 

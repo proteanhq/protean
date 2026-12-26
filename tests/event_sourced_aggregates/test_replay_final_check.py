@@ -1,6 +1,7 @@
-"""``from_events`` starts from the declared defaults and checks the state after the last event."""
+"""``from_events`` starts from repeatable defaults and checks the state after the last event."""
 
 import datetime
+import warnings
 from decimal import Decimal
 from enum import Enum
 from uuid import uuid4
@@ -9,6 +10,7 @@ import pytest
 from pydantic import field_validator
 
 from protean import Aggregate, Entity, Event, ValueObject, invariant
+from protean.core._replay import _same_value
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
 from protean.fields import (
@@ -342,10 +344,27 @@ class TestInvariants:
 
     def test_the_checks_are_on_after_a_rebuild(self):
         cart = Cart.from_events(_cart_events())
+        calls.clear()
+        cart.raise_(LimitSet(cart_id="c-1", limit=6))
+        assert calls == ["pre", "post"]
 
         with pytest.raises(ValidationError) as exc:
             cart.raise_(LimitSet(cart_id="c-1", limit=1))
         assert exc.value.messages == {"limit": ["is below 5"]}
+
+    def test_a_child_field_that_fails_its_check_raises(self, monkeypatch):
+        def add_untyped_line(self, event):
+            self.add_lines(Line(quantity=1))
+            self.lines[0].__dict__["quantity"] = "many"
+
+        key = next(k for k in Cart._projections if k.endswith("LineAdded"))
+        monkeypatch.setitem(Cart._projections, key, {add_untyped_line})
+
+        with pytest.raises(ValidationError) as exc:
+            Cart.from_events(
+                [CartOpened(cart_id="c-1"), LineAdded(cart_id="c-1", quantity=1)]
+            )
+        assert set(exc.value.messages) == {"quantity"}
 
     def test_an_assignment_that_the_field_refuses_raises(self, monkeypatch):
         def set_text(self, event):
@@ -503,6 +522,66 @@ def test_fields_that_accept_none_may_stay_unset(test_domain):
     assert (person.name, person.nickname, person.addresses) == (None, None, None)
     assert (person.email, person.address, person.profile) == (None, None, None)
     assert person.to_dict()["addresses"] is None
+
+
+class Unequal:
+    """A value whose ``==`` raises, as the ``==`` of some array types does."""
+
+    def __eq__(self, other):
+        raise RuntimeError("cannot compare")
+
+    __hash__ = None
+
+
+def test_values_that_cannot_be_compared_count_as_different():
+    assert _same_value(Unequal(), Unequal()) is False
+    assert _same_value("a", "a") is True
+
+
+def test_a_default_passes_through_the_field_validators(test_domain):
+    class PageAdded(Event, part_of="Page"):
+        page_id = Identifier(required=True)
+
+    class Page(Aggregate, event_sourced=True):
+        slug: str = "Home"
+
+        @field_validator("slug")
+        @classmethod
+        def lower(cls, value):
+            return value.lower()
+
+        @apply
+        def added(self, event: PageAdded) -> None:
+            self.id = event.page_id
+
+    _register(test_domain, Page, PageAdded)
+
+    page = Page.from_events([PageAdded(page_id="p-1")])
+
+    assert page.slug == Page(id="p-1").slug == "home"
+
+
+def test_a_field_named_like_a_pydantic_method_converts_without_a_warning(test_domain):
+    class FormAdded(Event, part_of="Form"):
+        form_id = Identifier(required=True)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+
+        class Form(Aggregate, event_sourced=True):
+            schema: Decimal = field(default="1.50", precision=5, scale=2)
+
+            @apply
+            def added(self, event: FormAdded) -> None:
+                self.id = event.form_id
+
+        _register(test_domain, Form, FormAdded)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        form = Form.from_events([FormAdded(form_id="f-1")])
+
+    assert form.__dict__["schema"] == Decimal("1.50")
 
 
 class TestDefaultThatFailsItsOwnCheck:

@@ -164,13 +164,16 @@ Key points for ES aggregates:
   all remaining state.
 - The first event must set the identifier and every other field that starts as
   `None` and does not accept `None`. A field with a constant default, or with a
-  `list`, `set` or `dict` factory, starts with a value. When the `@apply` handler
+  `list`, `set` or `dict` factory, starts with a value. Protean sets a
+  `timestamp()` field from the event's time. When the `@apply` handler
   leaves such a field unset, `raise_()` raises `ValidationError` keyed by the field.
 - The first event's `@apply` handler runs once on an unchanged aggregate from
   `_create_new()`. It runs twice when the aggregate already holds other values, such
   as an identifier passed to its constructor. `raise_()` then applies the event to a
   blank aggregate first, with no invariant checks. An error the handler raises in that
   first run propagates as it is, and the aggregate's own fields stay unchanged.
+- The identifier reads as `None` in the first event's `@apply` handler until the
+  handler assigns it, as it does on a load. Read the identifier from the event.
 
 !!! note
     For standard (non-ES) aggregates, `raise_()` only collects

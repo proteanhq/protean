@@ -2,10 +2,18 @@
 
 import pytest
 
-from protean import Aggregate, Entity, Event, invariant
+from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply
-from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, String
+from protean.exceptions import InvalidOperationError, ValidationError
+from protean.fields import (
+    HasMany,
+    Identifier,
+    Reference,
+    String,
+    ValueObjectList,
+)
+from protean.fields import ValueObject as ValueObjectField
+from protean.utils.reflection import declared_fields
 
 AFTER_FIRST = (
     "holds `None` after the first event, and the field does not accept `None`. "
@@ -108,6 +116,8 @@ def _assert_untouched(account, *, owner):
     assert account._events == []
     assert (account._version, account._event_position) == (-1, -1)
     assert (account.owner, account.status) == (owner, "NEW")
+    assert account._disable_invariant_checks is False
+    assert account._atomic_snapshots == []
 
 
 class TestAggregateFromCreateNew:
@@ -174,6 +184,204 @@ class TestAggregateFromCreateNew:
 
         assert exc.value.messages == {"owner": [AFTER_FIRST]}
         _assert_untouched(account, owner="Ann")
+
+
+class SlugMade(Event, part_of="Ticket"):
+    ticket_id = Identifier(required=True)
+    fails: bool = False
+
+
+class SlugNoted(Event, part_of="Ticket"):
+    slug = String()
+
+
+class Ticket(Aggregate, event_sourced=True):
+    slug = String()
+    seen = String()
+
+    @apply
+    def made(self, event: SlugMade) -> None:
+        self.slug = f"ord-{self.id}"
+        self.raise_(SlugNoted(slug=self.slug))
+        if event.fails:
+            raise RuntimeError("handler failed")
+        if self.id is None:
+            self.id = event.ticket_id
+
+    @apply
+    def noted(self, event: SlugNoted) -> None:
+        self.seen = event.slug
+
+
+class TestIdentifierInTheCreationHandler:
+    @pytest.fixture(autouse=True)
+    def register_ticket(self, test_domain):
+        for element in (Ticket, SlugMade, SlugNoted):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    def test_it_reads_as_none_until_the_handler_assigns_it(self):
+        """The live handler sees what a load sees, so both give the same state."""
+        ticket = Ticket._create_new(id="1")
+
+        ticket.raise_(SlugMade(ticket_id="1"))
+
+        assert (ticket.id, ticket.slug) == ("1", "ord-None")
+        assert Ticket.from_events(ticket._events[:1]).slug == ticket.slug
+
+    def test_an_event_raised_before_the_assignment_keeps_the_stream(self):
+        ticket = Ticket._create_new(id="1")
+
+        ticket.raise_(SlugMade(ticket_id="1"))
+
+        streams = [event._metadata.headers.stream for event in ticket._events]
+        assert len(streams) == 2
+        assert set(streams) == {f"{Ticket.meta_.stream_category}-1"}
+
+    def test_another_identifier_is_refused_and_undone(self):
+        ticket = Ticket._create_new(id="1")
+
+        with pytest.raises(InvalidOperationError, match="cannot be changed"):
+            ticket.raise_(SlugMade(ticket_id="2"))
+
+        assert (ticket.id, ticket.slug) == ("1", None)
+        assert (ticket._events, ticket._version) == ([], -1)
+
+    def test_an_error_in_the_handler_leaves_the_identifier(self):
+        ticket = Ticket._create_new(id="1")
+
+        with pytest.raises(RuntimeError, match="handler failed"):
+            ticket.raise_(SlugMade(ticket_id="1", fails=True))
+
+        assert ticket.id == "1"
+        assert ticket._events == []
+
+
+class Address(ValueObject):
+    city: str
+
+
+class Carrier(Aggregate):
+    name = String()
+
+
+class Label(Entity, part_of="Parcel"):
+    text: str
+
+
+class ParcelBooked(Event, part_of="Parcel"):
+    parcel_id = Identifier(required=True)
+    leaves_out = String()
+
+
+class Parcel(Aggregate, event_sourced=True):
+    carrier = Reference(Carrier, required=True)
+    label: Label
+    stops = ValueObjectList(content_type=ValueObjectField(Address), required=True)
+
+    @apply
+    def booked(self, event: ParcelBooked) -> None:
+        self.id = event.parcel_id
+        if event.leaves_out != "carrier":
+            self.carrier_id = "c-1"
+        if event.leaves_out != "label":
+            self.label = Label(text="L")
+        if event.leaves_out != "stops":
+            self.stops = [Address(city="Pune")]
+
+
+class TestValuesThatOnlyTheConstructorSet:
+    @pytest.fixture(autouse=True)
+    def register_parcel(self, test_domain):
+        for element in (Address, Carrier, Parcel, Label, ParcelBooked):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize("built_by", ["create_new", "constructor"])
+    @pytest.mark.parametrize("name", ["carrier", "label", "stops"])
+    def test_a_field_the_event_leaves_out_is_refused(self, built_by, name):
+        parcel = (
+            Parcel._create_new(id="p-1")
+            if built_by == "create_new"
+            else Parcel(
+                id="p-1",
+                carrier_id="c-1",
+                label=Label(text="L"),
+                stops=[Address(city="Pune")],
+            )
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            parcel.raise_(ParcelBooked(parcel_id="p-1", leaves_out=name))
+
+        assert exc.value.messages == {name: [AFTER_FIRST]}
+
+    def test_a_link_set_outside_the_event_does_not_hide_the_unset_link(self):
+        parcel = Parcel._create_new(id="p-1")
+        parcel.__dict__["carrier_id"] = "c-1"
+
+        with pytest.raises(ValidationError) as exc:
+            parcel.raise_(ParcelBooked(parcel_id="p-1", leaves_out="carrier"))
+
+        assert exc.value.messages == {"carrier": [AFTER_FIRST]}
+
+    def test_a_child_set_outside_the_event_does_not_hide_the_unset_child(self):
+        parcel = Parcel._create_new(id="p-1")
+        declared_fields(Parcel)["label"].set_cached_value(parcel, Label(text="L"))
+
+        with pytest.raises(ValidationError) as exc:
+            parcel.raise_(ParcelBooked(parcel_id="p-1", leaves_out="label"))
+
+        assert exc.value.messages == {"label": [AFTER_FIRST]}
+
+    def test_an_identifier_given_to_the_constructor_does_not_hide_an_unset_one(
+        self, test_domain
+    ):
+        class NoteAdded(Event, part_of="Note"):
+            text = String()
+
+        class Note(Aggregate, event_sourced=True):
+            text = String()
+
+            @apply
+            def added(self, event: NoteAdded) -> None:
+                handled.append("added")
+                self.text = event.text
+
+        test_domain.register(Note)
+        test_domain.register(NoteAdded)
+        test_domain.init(traverse=False)
+        note = Note(id="n-1")
+
+        with pytest.raises(ValidationError) as exc:
+            note.raise_(NoteAdded(text="Hi"))
+
+        assert exc.value.messages == {"id": [AFTER_FIRST]}
+        assert handled == ["added"]
+        assert (note.id, note.text) == ("n-1", None)
+
+    def test_an_identifier_given_to_the_constructor_runs_the_handler_twice(
+        self, test_domain
+    ):
+        class NoteAdded(Event, part_of="Note"):
+            note_id = Identifier(required=True)
+
+        class Note(Aggregate, event_sourced=True):
+            @apply
+            def added(self, event: NoteAdded) -> None:
+                handled.append("added")
+                self.id = event.note_id
+
+        test_domain.register(Note)
+        test_domain.register(NoteAdded)
+        test_domain.init(traverse=False)
+
+        Note(id="n-1").raise_(NoteAdded(note_id="n-1"))
+        assert handled == ["added", "added"]
+
+        handled.clear()
+        Note._create_new(id="n-1").raise_(NoteAdded(note_id="n-1"))
+        assert handled == ["added"]
 
 
 class TestAggregateFromTheConstructor:

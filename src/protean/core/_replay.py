@@ -1,5 +1,6 @@
 """Helpers for the state an event-sourced aggregate starts a replay with and ends it with."""
 
+import warnings
 import weakref
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Annotated, Any, cast
@@ -7,7 +8,7 @@ from typing import TYPE_CHECKING, Annotated, Any, cast
 from pydantic import BaseModel, create_model, field_validator
 from pydantic_core import PydanticUndefined
 
-from protean.fields import HasOne, Reference, ValueObject
+from protean.fields import HasMany, HasOne, Reference
 from protean.fields.association import Association
 from protean.fields.child import child_rules
 from protean.fields.resolved import ResolvedField, json_form
@@ -34,9 +35,10 @@ _DEFAULT_CONVERTERS: weakref.WeakKeyDictionary[type, dict[str, type[BaseModel]]]
 def starting_values(cls: type["BaseAggregate"]) -> dict[str, Any]:
     """Return a new value for each model field of ``cls`` that a replay starts with.
 
-    A constant default gives the value the constructor sets for an omitted
-    field. A ``list``, ``set`` or ``dict`` factory gives a new empty collection.
-    Every other field gets ``None``, and no other factory runs.
+    A constant default passes through the field's own type and validators. A
+    validator that reads other fields sees none of them. A ``list``, ``set`` or
+    ``dict`` factory gives a new empty collection. Every other field gets
+    ``None``, and no other factory runs.
     """
     values: dict[str, Any] = dict.fromkeys(cls.model_fields)
     time_roles = time_role_fields(cls)
@@ -49,7 +51,7 @@ def starting_values(cls: type["BaseAggregate"]) -> dict[str, Any]:
     return values
 
 
-def _repeatable_default(cls: type["BaseAggregate"], name: str) -> Any:
+def _repeatable_default(cls: type["BaseEntity"], name: str) -> Any:
     """Return the default of ``name`` when each call gives the same value, else ``PydanticUndefined``."""
     info = cls.model_fields[name]
     factory: Any = info.default_factory
@@ -71,14 +73,41 @@ def _repeatable_default(cls: type["BaseAggregate"], name: str) -> Any:
     return PydanticUndefined
 
 
+def unstored_factory_fields(
+    entity_cls: type["BaseEntity"], values: Mapping[str, Any]
+) -> list[str]:
+    """Return the fields absent from the data ``values`` that only a non-repeatable factory could fill.
+
+    A child's field is named by its path from ``entity_cls``, such as
+    ``items.placed_on``.
+    """
+    names = [
+        name
+        for name, info in entity_cls.model_fields.items()
+        if info.default_factory is not None
+        and name not in values
+        and _repeatable_default(entity_cls, name) is PydanticUndefined
+    ]
+    for name, descriptor in association_fields(entity_cls).items():
+        loaded = values.get(name)
+        child_cls = cast(Association, descriptor).to_cls
+        for child in loaded if isinstance(loaded, list) else [loaded]:
+            if isinstance(child, Mapping) and isinstance(child_cls, type):
+                names.extend(
+                    f"{name}.{path}"
+                    for path in unstored_factory_fields(child_cls, child)
+                )
+    return list(dict.fromkeys(names))
+
+
 def _converted_default(cls: type["BaseAggregate"], name: str, default: Any) -> Any:
     """Return ``default`` as the constructor converts it.
 
     A default that fails its own field's checks comes back unconverted, because
     an event may still replace it.
     """
+    converter = _default_converter(cls, name)
     try:
-        converter = _default_converter(cls, name)
         return getattr(converter.model_validate({name: default}), name)
     except Exception:  # noqa: BLE001 - a converter of the class can raise any error
         return default
@@ -93,18 +122,23 @@ def _default_converter(cls: type["BaseAggregate"], name: str) -> type[BaseModel]
         if info.metadata:
             annotation = Annotated[(annotation, *info.metadata)]
         definitions: dict[str, Any] = {name: (annotation, ...)}
-        converters[name] = create_model(
-            f"{cls.__name__}Default",
-            __config__=cls.model_config,
-            __validators__={
-                key: cast(Any, field_validator)(name, mode=declared.info.mode)(
-                    declared.func
-                )
-                for key, declared in cls.__pydantic_decorators__.field_validators.items()
-                if name in declared.info.fields or "*" in declared.info.fields
-            },
-            **definitions,
-        )
+        validators = {
+            key: cast(Any, field_validator)(name, mode=declared.info.mode)(
+                declared.func
+            )
+            for key, declared in cls.__pydantic_decorators__.field_validators.items()
+            if name in declared.info.fields or "*" in declared.info.fields
+        }
+        with warnings.catch_warnings():
+            # Pydantic already warned about a name such as ``schema`` when the
+            # aggregate class was built.
+            warnings.simplefilter("ignore", UserWarning)
+            converters[name] = create_model(
+                f"{cls.__name__}Default",
+                __config__=cls.model_config,
+                __validators__=validators,
+                **definitions,
+            )
     return converters[name]
 
 
@@ -142,7 +176,12 @@ def _stored_names(cls: type["BaseEntity"]) -> list[str]:
 
 def _same_value(left: Any, right: Any) -> bool:
     # ``1 == True``, and an unequal type is a value someone assigned.
-    return type(left) is type(right) and bool(left == right)
+    if type(left) is not type(right):
+        return False
+    try:
+        return bool(left == right)
+    except Exception:  # noqa: BLE001 - the ``__eq__`` of a value can raise any error
+        return False
 
 
 def _held_children(entity: "BaseEntity") -> Iterator["BaseEntity"]:
@@ -181,12 +220,10 @@ def _refuses_none(declared: Any) -> bool:
     """
     if isinstance(declared, ResolvedField):
         return not _accepts_none(declared)
-    if isinstance(declared, (Reference, ValueObject)):
-        return bool(declared.required)
     if isinstance(declared, HasOne):
         rules = child_rules(declared)
         return rules is not None and not rules.accepts_none
-    return False
+    return not isinstance(declared, HasMany) and bool(declared.required)
 
 
 def rebuild_values(entity: "BaseEntity") -> dict[str, Any]:

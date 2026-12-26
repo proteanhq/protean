@@ -35,11 +35,15 @@ the change may no longer match the class. When you rename a field, remove one,
 or add a required one, the stored snapshot no longer matches the current
 schema. Protean can then no longer construct the aggregate from that snapshot.
 A snapshot whose values break a field check or a `post` invariant is discarded
-in the same way, and so is a snapshot with no `_version`.
+in the same way, and so is a snapshot with no `_version`. Protean also discards a
+snapshot that holds no value for a field with a `default_factory` other than `list`,
+`set` or `dict`, because the factory could give another value on each load.
 
 Protean handles this on load. It reads the snapshot first. When the snapshot no
 longer constructs the aggregate, Protean discards the snapshot and rebuilds the
-aggregate from the event stream, the authoritative record. On a pruned stream
+aggregate from the event stream, the authoritative record. When no event sets a
+new required field, the load raises
+[`ValidationError`](#aggregates-that-fail-their-checks). On a pruned stream
 the early events are gone, so the load raises `ObjectNotFoundError` instead.
 Once the replayed
 event count reaches the threshold, a fresh snapshot in the current schema
@@ -63,13 +67,17 @@ the aggregate name, its identifier, and the reason the snapshot was rejected.
 
 A snapshot holds the link of each `Reference` field, such as `customer_id`, on the
 aggregate and on its child entities. It leaves out a child entity's optional link to
-its parent, because the parent sets that link on load. A load from a snapshot restores
-the same links as a replay of the full stream.
+its parent, because the parent sets that link on load.
+
+A snapshot stores each link as text. When an `@apply` method sets a link to a `UUID`
+object, a replay of the events gives a `UUID`, and a load from a snapshot gives a
+`str`. Set the link to text in the `@apply` method to get a `str` on both paths.
 
 A snapshot written before 0.19 holds no links. A load from it gives `None` in an
-optional link, unless a later event sets it, and logs no warning. Protean discards
-such a snapshot when the link is required, and replays the stream. To restore an
-optional link, rebuild the snapshot with `protean snapshot create`.
+optional link, unless a later event sets it, and logs no warning. A snapshot that
+such a load writes still lacks the link. Protean discards a snapshot that lacks a
+required link, and replays the stream. To restore an optional link, rebuild the
+snapshot with `protean snapshot create`.
 
 ---
 
@@ -81,7 +89,9 @@ aggregate that fails raises `ValidationError` and writes no snapshot.
 `create_snapshot()` does the same.
 
 A bulk run skips each aggregate that fails. It logs one warning with the aggregate
-name, the identifier and the error, and leaves the aggregate out of the count.
+name, the identifier and the error, and leaves the aggregate out of the count. It
+also skips an aggregate whose invariant raises an error other than
+`ValidationError`, and the warning then holds the traceback.
 
 To fix an aggregate whose events leave a required field unset, see
 [the migration guide](../../reference/migration/v0-19.md#an-event-sourced-rebuild-checks-the-state-after-the-last-event).

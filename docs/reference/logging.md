@@ -622,6 +622,8 @@ aggregate schema.
 
 Emitted when a stored snapshot no longer constructs against the current
 aggregate schema, so the load path rebuilds the aggregate from its event stream.
+The load raises `ValidationError` when the rebuilt aggregate
+[fails its checks](../guides/change-state/snapshots.md#aggregates-that-fail-their-checks).
 Rebuild the snapshots that this warning names with `protean snapshot create`.
 On a stream that
 [`protean eventstore prune`](cli/data/eventstore.md#protean-eventstore-prune)

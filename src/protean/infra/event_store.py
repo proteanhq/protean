@@ -8,7 +8,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from protean.core._replay import rebuild_values
+from protean.core._replay import rebuild_values, unstored_factory_fields
 from protean.core.entity import unset_time_roles
 from protean.exceptions import (
     ConfigurationError,
@@ -134,6 +134,24 @@ def _log_snapshot_discarded(
     )
 
 
+def _log_failed_check(
+    part_of: type[BaseAggregate], identifier: str, error: Exception
+) -> None:
+    """Log a warning that a bulk snapshot run skips an aggregate that fails its checks.
+
+    An error other than ``ValidationError`` adds its type and traceback.
+    """
+    refused = isinstance(error, ValidationError)
+    logger.warning(
+        "Snapshot not rebuilt: `%s` object with identifier %s fails its checks "
+        "after the last event: %s",
+        part_of.__name__,
+        identifier,
+        error if refused else f"{type(error).__name__}: {error}",
+        exc_info=None if refused else error,
+    )
+
+
 def _rebuild_snapshot(
     part_of: type[BaseAggregate], data: Mapping[str, Any]
 ) -> BaseAggregate:
@@ -141,8 +159,9 @@ def _rebuild_snapshot(
 
     Raises:
         ValidationError: The data no longer validates, or it holds no value
-            for ``_version`` or for a time field of the aggregate or of a child
-            entity.
+            for ``_version``, for a time field of the aggregate or of a child
+            entity, or for a field whose factory can give a different value on
+            each load.
     """
     # The check runs first, because an invariant that reads a missing time
     # during construction raises ``IncorrectUsageError``.
@@ -150,6 +169,9 @@ def _rebuild_snapshot(
     if data.get("_version") is None:
         # A load would apply every event again on top of the snapshot's state.
         unset.append("_version")
+    unset.extend(
+        name for name in unstored_factory_fields(part_of, data) if name not in unset
+    )
     if unset:
         raise ValidationError(
             {name: ["has no value in the snapshot"] for name in unset}
@@ -846,11 +868,7 @@ class EventStore:
             # A snapshot row carries only the aggregate's data and no metadata.
             # The load builds the aggregate from that data directly. The write
             # needs no filler values for ``Metadata``.
-            adapter.write_message(
-                f"{part_of.meta_.stream_category}:snapshot-{identifier}",
-                SNAPSHOT_TYPE,
-                rebuild_values(aggregate),
-            )
+            self._write_snapshot(part_of, identifier, aggregate)
 
         return aggregate
 
@@ -965,13 +983,27 @@ class EventStore:
                 field check or a ``post`` invariant. No snapshot is then
                 written.
         """
-        adapter = self._require_adapter()
+        self._require_adapter()
         if not part_of.meta_.is_event_sourced:
             raise IncorrectUsageError(
                 f"`{part_of.__name__}` is not an event-sourced aggregate"
             )
 
         identifier = identity_value(id_field(part_of), identifier)
+        aggregate = part_of.from_events(self._full_stream_events(part_of, identifier))
+        self._write_snapshot(part_of, identifier, aggregate)
+
+        return True
+
+    def _full_stream_events(
+        self, part_of: type[BaseAggregate], identifier: str
+    ) -> list[BaseEvent | BaseCommand]:
+        """Read every event of one aggregate.
+
+        Raises:
+            ObjectNotFoundError: The stream holds no event, or ``protean
+                eventstore prune`` has trimmed it.
+        """
         # The rebuild reads only events and ignores any existing snapshot.
         stream = f"{part_of.meta_.stream_category}-{identifier}"
         event_stream = self._read_stream_fully(stream)
@@ -985,16 +1017,16 @@ class EventStore:
         # A rebuild of a pruned stream would overwrite the snapshot, the only
         # record of the pruned events, with the wrong state.
         _check_not_pruned(part_of, stream, event_stream)
-        events = [Message.deserialize(msg).to_domain_object() for msg in event_stream]
-        aggregate = part_of.from_events(events)
+        return [Message.deserialize(msg).to_domain_object() for msg in event_stream]
 
-        adapter.write_message(
+    def _write_snapshot(
+        self, part_of: type[BaseAggregate], identifier: str, aggregate: BaseAggregate
+    ) -> None:
+        self._require_adapter().write_message(
             f"{part_of.meta_.stream_category}:snapshot-{identifier}",
             SNAPSHOT_TYPE,
             rebuild_values(aggregate),
         )
-
-        return True
 
     def create_snapshots(self, part_of: type[BaseAggregate]) -> int:
         """Create snapshots for all instances of an event-sourced aggregate.
@@ -1003,7 +1035,9 @@ class EventStore:
         then creates a snapshot for each. A stream that ``protean eventstore
         prune`` has trimmed keeps its snapshot, is logged as a warning, and is
         left out of the count. So is a stream whose rebuilt aggregate fails a
-        field check or a ``post`` invariant.
+        field check or a ``post`` invariant, or whose invariant raises any other
+        error in that check. An error other than ``ValidationError`` that an
+        ``@apply`` handler raises ends the run.
 
         Args:
             part_of: The EventSourced Aggregate class
@@ -1036,23 +1070,30 @@ class EventStore:
 
         count = 0
         for identifier in identifiers:
-            try:
-                self.create_snapshot(part_of, identifier)
-            except ObjectNotFoundError as exc:
-                logger.warning("Snapshot not rebuilt: %s", exc.args[0])
-                continue
-            except ValidationError as exc:
-                logger.warning(
-                    "Snapshot not rebuilt: `%s` object with identifier %s fails "
-                    "its checks after the last event: %s",
-                    part_of.__name__,
-                    identifier,
-                    exc,
-                )
-                continue
-            count += 1
+            count += self._create_snapshot_or_warn(part_of, identifier)
 
         return count
+
+    def _create_snapshot_or_warn(
+        self, part_of: type[BaseAggregate], identifier: str
+    ) -> bool:
+        """Write one snapshot of a bulk run, or log a warning and return ``False``."""
+        try:
+            identifier = identity_value(id_field(part_of), identifier)
+            aggregate = part_of._replay(self._full_stream_events(part_of, identifier))
+        except ObjectNotFoundError as exc:
+            logger.warning("Snapshot not rebuilt: %s", exc.args[0])
+            return False
+        except ValidationError as exc:
+            _log_failed_check(part_of, identifier, exc)
+            return False
+        try:
+            aggregate._check_replayed_state()
+        except Exception as exc:  # noqa: BLE001 - an invariant can raise any error
+            _log_failed_check(part_of, identifier, exc)
+            return False
+        self._write_snapshot(part_of, identifier, aggregate)
+        return True
 
     def trace_causation(self, message_id: str | Message) -> list[Message]:
         """Return the causation chain from the root message down to ``message_id``.

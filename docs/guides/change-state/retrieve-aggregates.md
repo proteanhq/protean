@@ -824,6 +824,8 @@ its kind:
 - A list of child entities is empty, and `from_dict` raises `ValidationError` when
   a [check of the field](../../reference/fields/association-fields.md#options)
   refuses an empty list.
+- A field with a constant default holds that value, and a field with a `list`,
+  `set` or `dict` factory holds an empty collection.
 - Any other field holds `None`, and `from_dict` raises `ValidationError` when the
   field does not accept `None`.
 

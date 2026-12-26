@@ -2,13 +2,14 @@
 
 import logging
 from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
 
 from protean import Aggregate, Entity, Event, invariant
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, Reference, String
+from protean.fields import HasMany, Identifier, Reference, String, field
 from protean.utils import fqn
 from protean.utils.eventing import (
     DomainMeta,
@@ -186,6 +187,9 @@ class TestLoadFromASnapshot:
     def test_the_checks_are_on_after_the_load(self, test_domain):
         _write(test_domain, *_limits(6), start=1)
         account = test_domain.repository_for(Account).get("a-1")
+        calls.clear()
+        account.raise_(LimitSet(account_id="a-1", limit=7))
+        assert calls == ["pre", "post"]
 
         with pytest.raises(ValidationError) as exc:
             account.raise_(LimitSet(account_id="a-1", limit=1))
@@ -232,13 +236,51 @@ class TestAStreamThatLeavesARequiredFieldUnset:
         assert count == 1
         assert _snapshots(test_domain, "a-1") == []
         assert len(_snapshots(test_domain, "a-2")) == 1
-        [warning] = [
-            r.getMessage()
+        [record] = [
+            r
             for r in caplog.records
             if r.getMessage().startswith("Snapshot not rebuilt")
         ]
-        assert "`Account` object with identifier a-1" in warning
-        assert AFTER_REPLAY in warning
+        assert record.levelno == logging.WARNING
+        assert "`Account` object with identifier a-1" in record.getMessage()
+        assert AFTER_REPLAY in record.getMessage()
+        assert record.exc_info is None
+
+    def test_a_bulk_run_skips_an_aggregate_whose_invariant_raises_another_error(
+        self, test_domain, caplog, monkeypatch
+    ):
+        _write(test_domain, Opened(account_id="a-2", owner="Bo"))
+        _write(test_domain, Opened(account_id="a-3", owner="Cy"))
+        check = Account._check_replayed_state
+
+        def fail_for_bo(account):
+            if account.owner == "Bo":
+                raise TypeError("cannot compare None")
+            check(account)
+
+        monkeypatch.setattr(Account, "_check_replayed_state", fail_for_bo)
+
+        with caplog.at_level(logging.WARNING):
+            count = test_domain.create_snapshots(Account)
+
+        assert count == 1
+        assert _snapshots(test_domain, "a-2") == []
+        assert len(_snapshots(test_domain, "a-3")) == 1
+        [record] = [r for r in caplog.records if "identifier a-2" in r.getMessage()]
+        assert "TypeError: cannot compare None" in record.getMessage()
+        assert record.exc_info is not None
+
+    def test_an_error_of_an_apply_handler_ends_a_bulk_run(
+        self, test_domain, monkeypatch
+    ):
+        def fail(account, event):
+            raise RuntimeError("handler failed")
+
+        key = next(k for k in Account._projections if k.endswith("Opened"))
+        monkeypatch.setitem(Account._projections, key, {fail})
+
+        with pytest.raises(RuntimeError, match="handler failed"):
+            test_domain.create_snapshots(Account)
 
 
 def test_a_default_that_no_event_sets_keeps_the_snapshot_usable(test_domain, caplog):
@@ -263,10 +305,73 @@ def test_a_default_that_no_event_sets_keeps_the_snapshot_usable(test_domain, cap
     assert repo.get("a-1").limit == 15
 
 
+factory_calls: list[str] = []
+
+
+def _next_number() -> int:
+    factory_calls.append("number")
+    return len(factory_calls)
+
+
+class Issued(Event, part_of="Invoice"):
+    invoice_id = Identifier(required=True)
+    number: int
+
+
+class InvoiceLine(Entity, part_of="Invoice"):
+    number: int = field(default_factory=_next_number)
+
+
+class Invoice(Aggregate, event_sourced=True):
+    number: int = field(default_factory=_next_number)
+    lines = HasMany(InvoiceLine)
+
+    @apply
+    def issued(self, event: Issued) -> None:
+        self.id = event.invoice_id
+        self.number = event.number
+        self.add_lines(InvoiceLine(id="l-1", number=event.number))
+
+
+@pytest.mark.parametrize("absent_from", ["aggregate", "child"])
+def test_a_snapshot_without_a_factory_field_is_discarded(
+    test_domain, caplog, absent_from
+):
+    """The factory would give another value on each load, and the events hold the real one."""
+    for element in (Invoice, InvoiceLine, Issued):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+    invoice = Invoice._create_new(id="i-1")
+    invoice.raise_(Issued(invoice_id="i-1", number=77))
+    test_domain.repository_for(Invoice).add(invoice)
+    test_domain.create_snapshot(Invoice, "i-1")
+    data = dict(_snapshots(test_domain, "i-1", Invoice)[0]["data"])
+    if absent_from == "aggregate":
+        del data["number"]
+    else:
+        data["lines"] = [
+            {k: v for k, v in line.items() if k != "number"} for line in data["lines"]
+        ]
+    test_domain.event_store._adapter.write_message(
+        f"{Invoice.meta_.stream_category}:snapshot-i-1", "SNAPSHOT", data
+    )
+    factory_calls.clear()
+
+    with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+        loaded = test_domain.repository_for(Invoice).get("i-1")
+
+    assert (loaded.number, [line.number for line in loaded.lines]) == (77, [77])
+    assert factory_calls == []
+    [discard] = _discards(caplog)
+    path = "number" if absent_from == "aggregate" else "lines.number"
+    assert f"'{path}': ['has no value in the snapshot']" in discard.reason
+
+
 class TeamJoined(Event, part_of="Player"):
     player_id = Identifier(required=True)
     team_id = Identifier(required=True)
     coach_id = Identifier()
+    has_agent: bool = False
 
 
 class Nicknamed(Event, part_of="Player"):
@@ -286,11 +391,16 @@ class Loan(Entity, part_of="Player"):
     team = Reference(Team, required=True)
 
 
+class Agent(Entity, part_of="Player"):
+    team = Reference(Team, required=True)
+
+
 class Player(Aggregate, event_sourced=True):
     nickname = String(default="none")
     team = Reference(Team, required=True)
     coach = Reference(Coach)
     loans = HasMany(Loan)
+    agent: Agent | None = None
 
     @apply
     def joined(self, event: TeamJoined) -> None:
@@ -298,16 +408,21 @@ class Player(Aggregate, event_sourced=True):
         self.team_id = event.team_id
         self.coach_id = event.coach_id
         self.add_loans(Loan(team_id=event.team_id))
+        if event.has_agent:
+            self.agent = Agent(team_id=UUID(AGENT_TEAM))
 
     @apply
     def nicknamed(self, event: Nicknamed) -> None:
         self.nickname = event.nickname
 
 
+AGENT_TEAM = "6f1c1a52-7c57-4b6e-9d5e-1b1d3f0c2a11"
+
+
 class TestLinksInASnapshot:
     @pytest.fixture(autouse=True)
     def player(self, test_domain):
-        for element in (Team, Coach, Player, Loan, TeamJoined, Nicknamed):
+        for element in (Team, Coach, Player, Loan, Agent, TeamJoined, Nicknamed):
             test_domain.register(element)
         test_domain.init(traverse=False)
         player = Player._create_new(id="p-1")
@@ -337,6 +452,29 @@ class TestLinksInASnapshot:
 
         assert self._links(loaded) == ("t-1", "c-1", ["t-1"])
         assert _discards(caplog) == []
+
+    def test_a_snapshot_holds_the_link_of_a_single_child_as_text(self, test_domain):
+        player = Player._create_new(id="p-2")
+        player.raise_(TeamJoined(player_id="p-2", team_id="t-1", has_agent=True))
+        repo = test_domain.repository_for(Player)
+        repo.add(player)
+        assert repo.get("p-2").agent.team_id == UUID(AGENT_TEAM)
+
+        test_domain.create_snapshot(Player, "p-2")
+
+        [snapshot] = _snapshots(test_domain, "p-2", Player)
+        assert snapshot["data"]["agent"]["team_id"] == AGENT_TEAM
+        assert repo.get("p-2").agent.team_id == AGENT_TEAM
+
+    def test_a_snapshot_leaves_out_the_optional_link_to_the_parent(self, test_domain):
+        test_domain.create_snapshot(Player, "p-1")
+
+        [snapshot] = _snapshots(test_domain, "p-1", Player)
+        [loan] = snapshot["data"]["loans"]
+        assert loan["team_id"] == "t-1"
+        assert "player_id" not in loan
+        [loaded] = test_domain.repository_for(Player).get("p-1").loans
+        assert loaded.player_id == "p-1"
 
     def test_a_snapshot_without_a_required_link_is_discarded(self, test_domain, caplog):
         test_domain.create_snapshot(Player, "p-1")

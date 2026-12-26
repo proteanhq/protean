@@ -29,7 +29,7 @@ snapshot_threshold = 10
 
 Snapshots are written only on load. After a load, if the events replayed since the last snapshot reach the threshold, the event store writes a new snapshot.
 
-A snapshot that no longer constructs the aggregate (a field was renamed, removed or made required) is discarded with a WARNING log, and the load falls back to a full replay.
+A snapshot that no longer constructs the aggregate (a field was renamed, removed or made required) is discarded with a WARNING log, and the load falls back to a full replay. When no event sets a newly required field, that replay raises `ValidationError`.
 
 ### Snapshot Stream Naming
 

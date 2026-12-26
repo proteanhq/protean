@@ -39,8 +39,9 @@ If any of steps 2 to 5 raises, `raise_()` sets `_version` and
 `_event_position` back to their values from before the call, removes the
 event from `_events`, and re-raises the error. That covers a failing event
 enricher as well as the `@apply` handler and the invariant checks around it.
-Events the handler raised itself are removed too. Field changes the handler
-made stay in place.
+Events the handler raised itself are removed too. When an invariant check or the
+check for unset fields fails, the field changes the handler made are undone too.
+When the handler raises its own error, its field changes stay in place.
 
 ```python
 # fragment
@@ -86,7 +87,12 @@ out. `raise_()` compares the aggregate with a new blank one:
   itself. The `@apply` handler runs twice.
 
 The comparison ignores an identifier that Protean generated or that `_create_new()`
-set.
+set. The aggregate's identifier reads as `None` while the first event's handler runs,
+until the handler assigns it. A load runs the handler with no identifier too, so a
+value the handler builds from the identifier is the same on both paths.
+
+Protean sets each `timestamp()` field from the event's `headers.time` before the
+handler runs, so the event does not need to carry it.
 
 ## `_apply_handler()` vs `_apply()`
 
@@ -143,8 +149,9 @@ a removed field still raises.
 ### `_create_for_reconstitution()`
 
 Creates a blank aggregate instance for event replay. It uses `__new__` to skip
-`__init__`, so the constructor's checks do not run on the instance. Only the constant
-defaults pass through Pydantic, which converts each one to its field's type:
+`__init__`, so the constructor's checks do not run on the instance. Pydantic converts
+each starting value other than `None` to its field's type and runs the field's
+validators on it:
 
 1. Creates instance via `cls.__new__(cls)`
 2. Initializes Pydantic internals (`__dict__`, `__pydantic_extra__`, etc.)
@@ -153,8 +160,8 @@ defaults pass through Pydantic, which converts each one to its field's type:
    Intermediate states during replay may violate invariants that will be
    satisfied once all events are applied
 5. Gives each model field its starting value:
-    - A field with a constant default holds that value, converted as the
-      constructor converts it
+    - A field with a constant default holds that value. A validator that reads
+      other fields through `info.data` finds none of them
     - A field with a `list`, `set` or `dict` factory holds a new empty collection
     - Every other field holds `None`
 6. Initializes each Reference's link value to `None`
@@ -225,6 +232,9 @@ The final check has two steps:
    [rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode) of
    `from_dict` and discards the copy. The build runs every field check and every
    `post` invariant, child entities included.
+
+The copy holds the values of `to_dict()` and the links. It holds no events and no
+private attributes, and a child entity's invariant runs before the child has a parent.
 
 The check runs once per rebuild. A state in the middle of the stream may break a
 rule, because a later event can repair it. No `pre` invariant runs, because a `pre`

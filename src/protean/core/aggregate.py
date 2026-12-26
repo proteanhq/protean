@@ -46,6 +46,7 @@ from protean.core.value_object import _project_resolved_field, value_object_from
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
+    InvalidOperationError,
     NotSupportedError,
     ValidationError,
 )
@@ -390,6 +391,10 @@ class BaseAggregate(BaseEntity):
     _next_version: int = PrivateAttr(default=0)
     _event_position: int = PrivateAttr(default=-1)
 
+    # The identity from ``_create_new()``, held here while the first event's
+    # handler runs with the identifier unset.
+    _held_identity: Any = PrivateAttr(default=None)
+
     # ``repo.get(id, at_version=...)`` and ``repo.get(id, as_of=...)`` set this
     # marker. A temporal aggregate is read-only. ``raise_()`` refuses new
     # events on it.
@@ -510,17 +515,20 @@ class BaseAggregate(BaseEntity):
 
         The first event on an event-sourced aggregate must set every field
         that refuses ``None`` and has no constant default and no ``list``,
-        ``set`` or ``dict`` factory, the identifier included. A fact event is
-        not checked. When the aggregate already holds other values than a blank
+        ``set`` or ``dict`` factory, the identifier included. A time field takes
+        the event's time. A fact event is not checked. When the aggregate already holds other values than a blank
         one, such as an identifier passed to its constructor, the handler runs
         twice, first on a blank aggregate. An error in that first run leaves
         this aggregate's fields unchanged. The handler runs once on an unchanged
-        aggregate from ``_create_new()``.
+        aggregate from ``_create_new()``. The identifier reads as ``None`` in the
+        first event's handler until the handler assigns it, as on a load.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.
             IncorrectUsageError: The aggregate was loaded at a version or a
                 time, or the event has no ``@apply`` handler.
+            InvalidOperationError: The handler assigns an identifier other than
+                the one the aggregate holds.
             ValidationError: The first event leaves such a field unset, or an
                 invariant or a field check fails.
         """
@@ -540,6 +548,10 @@ class BaseAggregate(BaseEntity):
 
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         identifier = getattr(self, id_field_name) if id_field_name else None
+        if identifier is None:
+            # The creation handler can raise this event before it assigns the
+            # identifier.
+            identifier = self._held_identity
 
         if event.__class__.meta_.is_fact_event:
             stream = f"{self.meta_.stream_category}-fact-{identifier}"
@@ -799,10 +811,11 @@ class BaseAggregate(BaseEntity):
         object.__setattr__(aggregate, "__pydantic_extra__", None)
         object.__setattr__(aggregate, "__pydantic_fields_set__", set())
 
-        private = {
+        private: dict[str, Any] = {
             "_version": -1,
             "_next_version": 0,
             "_event_position": -1,
+            "_held_identity": None,
             "_is_temporal": False,
             "_initialized": False,
             "_state": _EntityState(),
@@ -951,13 +964,17 @@ class BaseAggregate(BaseEntity):
                 f"Cannot reconstitute `{cls.__name__}` from an empty event list"
             )
 
-        aggregate = cls._create_for_reconstitution()
-
-        for event in events:
-            aggregate._apply(event)
-
+        aggregate = cls._replay(events)
         aggregate._check_replayed_state()
         aggregate._disable_invariant_checks = False
+        return aggregate
+
+    @classmethod
+    def _replay(cls, events: list[Any]) -> typing.Self:
+        """Apply ``events`` to a blank aggregate and return it unchecked, with invariant checks off."""
+        aggregate = cls._create_for_reconstitution()
+        for event in events:
+            aggregate._apply(event)
         return aggregate
 
     def _check_replayed_state(self) -> None:
@@ -1556,11 +1573,24 @@ class _pre_persist_change(atomic_change):
 class _first_event_change(atomic_change):
     """An ``atomic_change`` block for the first event on an aggregate that holds only its starting values.
 
-    On exit, a field that refuses ``None`` and holds ``None`` raises before any
-    ``post`` invariant can fail on it. The identifier counts as unset when the
-    handler did not assign it, because a load would not restore a generated
-    one. A refusal undoes the block's changes.
+    The identifier holds ``None`` until the handler assigns it, because a load
+    runs the handler with no identifier. On exit, a field that refuses ``None``
+    and holds ``None`` raises before any ``post`` invariant can fail on it. A
+    refusal undoes the block's changes.
     """
+
+    @override
+    def __enter__(self) -> None:
+        super().__enter__()
+        # The block's snapshots hold the identity, so an undo restores it.
+        name = self._id_field_name
+        self.aggregate._held_identity = self.aggregate.__dict__[name]
+        self.aggregate.__dict__[name] = None
+
+    @property
+    def _id_field_name(self) -> str:
+        name: str = getattr(type(self.aggregate), _ID_FIELD_NAME)
+        return name
 
     @override
     def __exit__(
@@ -1569,21 +1599,30 @@ class _first_event_change(atomic_change):
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
+        held = self.aggregate._held_identity
+        self.aggregate._held_identity = None
         if exc_type is None:
-            id_field_name = getattr(type(self.aggregate), _ID_FIELD_NAME, None)
-            assigned = id_field_name in self.aggregate.__pydantic_fields_set__
             try:
-                _refuse_unset_fields(
-                    self.aggregate,
-                    _UNSET_BY_FIRST_EVENT,
-                    also_unset=None if assigned else id_field_name,
-                )
-            except ValidationError:
+                self._check_first_state(held)
+            except (InvalidOperationError, ValidationError):
                 self.aggregate._atomic_snapshots.pop()
                 self.aggregate._disable_invariant_checks = self._checks_were_disabled
                 self._undo_changes()
                 raise
+        elif self.aggregate.__dict__.get(self._id_field_name) is None:
+            self.aggregate.__dict__[self._id_field_name] = held
         super().__exit__(exc_type, exc_val, exc_tb)
+
+    def _check_first_state(self, held: Any) -> None:
+        """Raise when the handler left a field unset or assigned an identity other than ``held``."""
+        identity = self.aggregate.__dict__[self._id_field_name]
+        _refuse_unset_fields(
+            self.aggregate,
+            _UNSET_BY_FIRST_EVENT,
+            also_unset=self._id_field_name if identity is None else None,
+        )
+        if identity != held:
+            raise InvalidOperationError("Identifiers cannot be changed once set")
 
 
 def apply[F: typing.Callable[..., None]](fn: F) -> F:
