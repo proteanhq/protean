@@ -956,7 +956,19 @@ def _project_resolved_field(
     elif finfo.default is not PydanticUndefined:
         namespace[key] = finfo.default
     elif finfo.default_factory is not None:
-        namespace[key] = PydanticField(default_factory=finfo.default_factory)
+        namespace[key] = PydanticField(
+            default_factory=finfo.default_factory,
+            json_schema_extra=_copied_marker(value),
+        )
+
+
+def _copied_marker(source: ResolvedField) -> dict[str, Any] | None:
+    """Return the ``json_schema_extra`` that marks a copy of ``source``, or ``None`` when it needs no mark."""
+    if source.field_kind == "custom":
+        return {"field_kind": "custom"}
+    if source._auto_generated and source.identifier:
+        return {"_added_id_copy": True}
+    return None
 
 
 def _make_identity_fields_optional(
@@ -975,12 +987,10 @@ def _make_identity_fields_optional(
             field_obj.identifier or field_obj.unique
         ):
             annotations[key] = annotations[key] | None
-            # A unique custom field lands here too, and a bare ``None`` would
-            # discard the kind marker ``_project_resolved_field`` carried over.
-            namespace[key] = (
-                PydanticField(default=None, json_schema_extra={"field_kind": "custom"})
-                if field_obj.field_kind == "custom"
-                else None
+            # A bare ``None`` would discard the marker that
+            # ``_project_resolved_field`` carried over.
+            namespace[key] = PydanticField(
+                default=None, json_schema_extra=_copied_marker(field_obj)
             )
 
 

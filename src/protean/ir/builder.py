@@ -20,7 +20,6 @@ from datetime import datetime
 from enum import Enum
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, cast
-from uuid import UUID
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
@@ -1780,10 +1779,9 @@ class IRBuilder:
         if field._auto_generated and field.identifier:
             return {"kind": "auto", "type": self._identity_ir_type()}
         stored = field._stored_type
-        # A fact event, or a value object built from an entity, copies the
-        # annotation of the injected identifier without its flags. An authored
-        # ``Custom`` field can have the same union, and its kind is ``custom``.
-        if field.field_kind == "standard" and self._is_added_id_annotation(stored):
+        # The annotation of a copied ``id`` is a union of every identity type,
+        # so only the domain's setting says which one a value has.
+        if field._added_id_copy:
             return {"kind": "standard", "type": self._identity_ir_type()}
         # The class of a field with a serializer is no IR type, so the entry
         # names the type the serializer returns.
@@ -1798,14 +1796,6 @@ class IRBuilder:
     def _identity_ir_type(self) -> str:
         """Return the IR type that the domain's ``identity_type`` gives."""
         return IDENTITY_IR_TYPES[self._domain.config["identity_type"]]
-
-    @staticmethod
-    def _is_added_id_annotation(python_type: Any) -> bool:
-        """Return whether ``python_type`` is the annotation of the ``id`` Protean adds, with or without ``None``."""
-        # The union names every identity type, so only the domain's setting
-        # says which one a value has.
-        members = set(typing.get_args(python_type)) - {type(None)}
-        return members == {str, int, UUID}
 
     @staticmethod
     def _add_nullable(field: Any, entry: dict[str, Any]) -> None:

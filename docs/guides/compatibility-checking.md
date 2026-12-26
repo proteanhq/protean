@@ -378,7 +378,8 @@ record counts as a stricter check. An example is the `max_length` of 36 on an
 `Identifier(identifier=True)` field. The exception is the `max_length` of 36 on
 an `Auto` identifier or on the `id` that Protean adds. It does not count when the
 old baseline's domain has the `identity_type` `string` and the
-`identity_strategy` `uuid`, and the baseline records no `increment` on the field.
+`identity_strategy` `uuid`, and the baseline records no `increment` and no
+`default` on the field.
 Regenerate the baseline before you rename a field or change a field check. The
 reference lists
 [what the command compares with an older IR](../reference/compatibility/index.md#comparing-with-an-older-ir).

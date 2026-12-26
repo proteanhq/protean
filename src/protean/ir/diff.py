@@ -95,8 +95,8 @@ class _VersionRules:
         compares equal. An older *left* gets its ``type`` as stored, its own
         ``nullable`` when its entry shows whether it accepts ``None``. When the
         left domain's identity settings give UUID text, an older ``Auto``
-        identifier with no length and no ``increment`` also gets the length of
-        that text if *right* records it.
+        identifier with no length, ``increment`` or default also gets the length
+        of that text if *right* records it.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left
@@ -106,7 +106,9 @@ class _VersionRules:
         if self.left_records_stored_form:
             return read
         read["type"] = self._stored_form_type(left)
-        if _nullability_is_known(left):
+        if "nullable" in left:
+            read["nullable"] = left["nullable"]
+        elif _nullability_is_known(left):
             read["nullable"] = _is_optional(left)
         length = GENERATED_UUID_TEXT_LENGTH
         if right.get("max_length") == length and self._held_generated_uuid_text(left):
@@ -142,8 +144,10 @@ class _VersionRules:
         if identifier not in fields:
             return event
         # The older IR gives the copy no ``identifier`` flag. Without one, the
-        # copy reads as an optional field.
-        copied = {**fields[identifier], "required": True}
+        # copy reads as a field that accepts ``None``. ``required`` stays unset,
+        # because the older Avro schema gave the copy a ``null`` default, so an
+        # old reader accepts an event without it.
+        copied = {**fields[identifier], "nullable": False}
         if added and copied.get("type") == "String":
             copied["type"] = IDENTITY_IR_TYPES.get(self.identity_type, "String")
         return {**event, "fields": {**fields, identifier: copied}}
@@ -161,12 +165,14 @@ class _VersionRules:
     def _held_generated_uuid_text(self, field: dict[str, Any]) -> bool:
         """Return whether *field* is an ``Auto`` identifier with no length on a domain of UUID text.
 
-        An ``increment`` identifier held an integer, so it is none.
+        An ``increment`` identifier held an integer, and one with a default held
+        a value of any length, so neither is one.
         """
         return (
             field.get("type") == "Auto"
             and bool(field.get("identifier"))
             and not field.get("increment")
+            and "default" not in field
             and "max_length" not in field
             and self.identity_type == "string"
             and self.identity_strategy == "uuid"

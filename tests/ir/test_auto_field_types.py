@@ -14,6 +14,7 @@ from typing import Any
 
 import jsonschema
 import pytest
+from pydantic import BaseModel
 from typer.testing import CliRunner
 
 from protean import (
@@ -113,6 +114,14 @@ class Badge(Aggregate, fact_events=True):
 
 class Import(Aggregate):
     source_ref = Custom(str | int | uuid.UUID)
+
+
+class ScanReading(BaseModel):
+    code: str | int | uuid.UUID
+
+
+class ScanRecorded(Event, ScanReading, part_of=Customer):
+    note = String()
 
 
 class CustomerJoined(Event, part_of=Customer, published=True):
@@ -322,6 +331,15 @@ class TestGeneratedSchemas:
             "nullable": True,
             "type": "String",
         }
+
+    def test_a_union_inherited_from_a_pydantic_model_ignores_the_identity_type(self):
+        with _domain("integer", Customer, ScanRecorded) as domain:
+            ir = domain.to_ir()
+            with domain.domain_context():
+                payload = ScanRecorded(code="scan-1").payload
+
+        assert _json_types(ir, ScanRecorded)["code"] == {"type": "string"}
+        jsonschema.validate(payload, generate_schemas(ir)[fqn(ScanRecorded)])
 
     @pytest.mark.parametrize("cls", [Customer, Account])
     def test_the_json_schema_accepts_the_payload(self, cls):
@@ -537,6 +555,8 @@ class TestDiffWithAnOlderIR:
         [
             (INCREMENT_IDENTIFIER, "field_check_tightened"),
             ({**AUTO_IDENTIFIER, "max_length": 20}, "field_check_loosened"),
+            ({**AUTO_IDENTIFIER, "default": "x" * 40}, "field_check_tightened"),
+            ({**AUTO_IDENTIFIER, "default": "<callable>"}, "field_check_tightened"),
         ],
     )
     def test_an_identifier_that_held_no_36_characters_reports_the_length(
@@ -560,6 +580,25 @@ class TestDiffWithAnOlderIR:
         left = _as_0_18(right, Badge, {"id": AUTO_IDENTIFIER})
 
         assert _changes(left, right) == []
+
+    @pytest.mark.parametrize("renamed", [False, True])
+    def test_an_old_reader_accepts_a_fact_event_without_the_added_id(self, renamed):
+        right = _ir("string", Member)
+        left = _as_0_18(right, Member, {"id": ADDED_ID})
+        _fact_event_fields(left, Member)["id"]["type"] = "String"
+        (fact_event,) = left["clusters"][fqn(Member)]["events"]
+        old_id = generate_avro_schemas(left)[fact_event]["fields"][0]
+        assert (old_id["name"], old_id["default"]) == ("id", None)
+        fields = _fact_event_fields(right, Member)
+        copied = fields.pop("id")
+        if renamed:
+            fields["member_id"] = {**copied, "renamed_from": ["id"]}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        (change,) = [*report.breaking_changes, *report.safe_changes]
+        assert change.change_type == ("field_renamed" if renamed else "field_removed")
+        assert change.forward_safe is True
 
     def test_a_fact_event_field_that_is_no_identifier_still_reports_none(self):
         right = _ir("string", Member)
