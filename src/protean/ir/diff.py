@@ -11,6 +11,7 @@ Public API::
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -21,7 +22,7 @@ from protean.exceptions import ConfigurationError
 from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
-from protean.ir.generators.avro import _scalar_avro_type, has_emittable_default
+from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
@@ -1495,8 +1496,8 @@ class CompatibilityReport:
 
         The verdict is the intersection across all changes, breaking and safe
         alike, because a safe change such as a rename can still be
-        forward-incompatible. It includes ``avro_type_changes``. :meth:`avro_verdicts_by_element` gives the verdict
-        of each element.
+        forward-incompatible. It includes ``avro_type_changes``.
+        :meth:`avro_verdicts_by_element` gives the verdict of each element.
         """
         return _avro_verdict(self._avro_changes)
 
@@ -1591,7 +1592,7 @@ def classify_changes(
     # at all. They also depend on what moved.
     _classify_replay_hazards(report, left_ir, right_ir)
     _classify_field_number_changes(report, left_ir, right_ir)
-    _record_avro_type_changes(report, left_ir, right_ir, comparison.rules)
+    _rate_avro_types_of_older_ir(report, left_ir, right_ir, comparison.rules)
 
     _apply_upcaster_mitigation(report, left_ir, right_ir)
 
@@ -1950,22 +1951,24 @@ def _classify_field_number_changes(
             )
 
 
-def _record_avro_type_changes(
+def _rate_avro_types_of_older_ir(
     report: CompatibilityReport,
     left_ir: dict[str, Any],
     right_ir: dict[str, Any],
     rules: _VersionRules,
 ) -> None:
-    """Record each field that compares as unchanged and has another Avro type.
+    """Rate each kept field by the Avro types in the older and the newer schema.
 
     ``_VersionRules`` reads an older field in the form the newer IR records, so
-    the report holds no type change for it. The older Avro schema still has the
-    type of the older entry.
+    the report can miss a changed Avro type, or hold a type change for a field
+    whose Avro type stays the same. A reported ``field_type_changed`` gets its
+    Avro safety from the two schemas. Any other field with another Avro type
+    goes in ``avro_type_changes``.
     """
     if rules.left_records_stored_form or not rules.right_records_stored_form:
         return
     reported = {
-        (change.element_fqn, change.field_name)
+        (change.element_fqn, change.field_name): change
         for change in report.breaking_changes
         if change.change_type == "field_type_changed"
     }
@@ -1974,23 +1977,41 @@ def _record_avro_type_changes(
         left_fields = left_elements.get(fqn, {}).get("fields", {})
         for old_name, new_name in _kept_fields(left_fields, right["fields"]).items():
             old, new = left_fields[old_name], right["fields"][new_name]
-            if old.get("type") == new.get("type") or (fqn, old_name) in reported:
-                continue
-            old_type, new_type = _older_avro_primitive(old), _avro_primitive(new)
-            if old_type != new_type:
-                report.avro_type_changes.append(
-                    CompatibilityChange(
-                        severity="safe",
-                        element_fqn=fqn,
-                        change_type="field_type_changed",
-                        message=(
-                            f"Field '{new_name}' Avro type changed from "
-                            f"'{old_type}' to '{new_type}' in "
-                            f"{right['element_type']} '{fqn}'"
-                        ),
-                        field_name=new_name,
-                    )
+            change = reported.get((fqn, old_name))
+            if change is None:
+                old_type, new_type = _older_avro_type(old), _avro_type(new)
+                # The report already rates a changed precision or scale.
+                if old_type == new_type or old.get("type") == "Decimal":
+                    continue
+                change = CompatibilityChange(
+                    severity="safe",
+                    element_fqn=fqn,
+                    change_type="field_type_changed",
+                    message=(
+                        f"Field '{new_name}' Avro type changed from "
+                        f"{_avro_type_text(old_type)} to "
+                        f"{_avro_type_text(new_type)} in "
+                        f"{right['element_type']} '{fqn}'"
+                    ),
+                    field_name=new_name,
                 )
+                report.avro_type_changes.append(change)
+            change.backward_safe, change.forward_safe = _older_field_avro_safety(
+                old, new, renamed=old_name != new_name
+            )
+
+
+def _older_field_avro_safety(
+    old: dict[str, Any], new: dict[str, Any], *, renamed: bool
+) -> tuple[bool, bool]:
+    """Return ``(backward_safe, forward_safe)`` for a field of an older IR and its newer form."""
+    same_type = _older_avro_type(old) == _avro_type(new)
+    old_required, new_required = _is_avro_required(old), _is_avro_required(new)
+    backward = same_type and (old_required or not new_required)
+    if renamed:
+        # An old reader finds no field of the old name, so it needs a default.
+        return backward, _absence_is_readable(old)
+    return backward, same_type and (new_required or not old_required)
 
 
 def _kept_fields(left: dict[str, Any], right: dict[str, Any]) -> dict[str, str]:
@@ -2000,20 +2021,44 @@ def _kept_fields(left: dict[str, Any], right: dict[str, Any]) -> dict[str, str]:
     return {n: n for n in left if n in right} | _detect_field_renames(added, removed)
 
 
-def _avro_primitive(field: dict[str, Any]) -> str:
+def _avro_type(field: dict[str, Any]) -> Any:
     """Return the Avro type that decides whether a reader can decode the field.
 
-    A reader ignores the logical type when it matches two types.
+    A reader ignores every logical type but ``decimal`` when it matches two types.
+    The type leaves out the ``null`` branch of an optional field.
     """
-    avro_type = _scalar_avro_type(field)
-    return str(avro_type["type"] if isinstance(avro_type, dict) else avro_type)
+    return _without_logical_type(_field_to_avro_type(field, {}, set()))
 
 
-def _older_avro_primitive(field: dict[str, Any]) -> str:
-    # Protean 0.18 wrote an ``Auto(increment=True)`` field as a ``long``.
+def _without_logical_type(avro_type: Any) -> Any:
+    if not isinstance(avro_type, dict) or avro_type.get("logicalType") == "decimal":
+        return avro_type
+    if "logicalType" in avro_type:
+        return avro_type["type"]
+    return {
+        key: _without_logical_type(value) if key in {"items", "values"} else value
+        for key, value in avro_type.items()
+    }
+
+
+def _older_avro_type(field: dict[str, Any]) -> Any:
+    """Return the ``_avro_type`` of a field in the schema that Protean 0.18 wrote."""
     if field.get("type") == "Auto" and field.get("increment"):
         return "long"
-    return _avro_primitive(field)
+    if field.get("kind") == "dict":
+        return {"type": "map", "values": "string"}
+    return _avro_type(field)
+
+
+def _avro_type_text(avro_type: Any) -> str:
+    if isinstance(avro_type, dict):
+        return f"'{json.dumps(avro_type)}'"
+    return f"'{avro_type}'"
+
+
+def _is_avro_required(field: Mapping[str, Any]) -> bool:
+    """Return whether the Avro type of *field* has no ``null`` branch."""
+    return bool(field.get("required") or field.get("identifier"))
 
 
 def _is_generated_event(entry: dict[str, Any]) -> bool:
@@ -2497,8 +2542,7 @@ def _absence_is_readable(field: Mapping[str, Any]) -> bool:
     identifier fields as required (see ``generators/avro.py``). The function
     counts them as required too.
     """
-    is_required = field.get("required") or field.get("identifier")
-    return not is_required or _has_static_default(field)
+    return not _is_avro_required(field) or _has_static_default(field)
 
 
 def _classify_field_changes(

@@ -457,6 +457,7 @@ ADDED_ID = {
 AUTO_IDENTIFIER = {"identifier": True, "kind": "auto", "type": "Auto"}
 AUTO_FIELD = {"kind": "auto", "type": "Auto"}
 INCREMENT_IDENTIFIER = {**AUTO_IDENTIFIER, "increment": True}
+INCREMENT_FIELD = {**AUTO_FIELD, "increment": True}
 
 
 def _as_0_18(ir: dict, cls: type, entries: dict[str, dict]) -> dict:
@@ -755,6 +756,109 @@ class TestDiffWithAnOlderIR:
 
         assert report.avro_verdict == "NONE"
         assert report.avro_type_changes == []
+
+    @pytest.mark.parametrize(
+        ("older", "newer", "verdict"),
+        [
+            (INCREMENT_IDENTIFIER, {"identifier": True}, "FULL"),
+            (INCREMENT_FIELD, {"nullable": True}, "FULL"),
+            (INCREMENT_FIELD, {"required": True}, "FORWARD"),
+            ({**INCREMENT_FIELD, "required": True}, {"nullable": True}, "BACKWARD"),
+        ],
+    )
+    def test_an_increment_field_that_becomes_an_int_keeps_its_avro_type(
+        self, older, newer, verdict
+    ):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        _fields(left, Customer)["number"] = older
+        _fields(right, Customer)["number"] = {
+            "kind": "standard",
+            "type": "Integer",
+            **newer,
+        }
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert [(c.change_type, c.field_name) for c in report.breaking_changes] == [
+            ("field_type_changed", "number")
+        ]
+        assert report.avro_verdict == verdict
+
+    @pytest.mark.parametrize(
+        ("older", "new_type", "verdict"),
+        [
+            (INCREMENT_FIELD, "String", "FORWARD"),
+            ({**INCREMENT_FIELD, "required": True}, "String", "NONE"),
+            (INCREMENT_FIELD, "Integer", "FULL"),
+        ],
+    )
+    def test_the_avro_verdict_of_a_renamed_increment_field(
+        self, older, new_type, verdict
+    ):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        _fields(left, Customer)["number"] = older
+        _fields(right, Customer)["code"] = {
+            "kind": "standard",
+            "nullable": True,
+            "renamed_from": ["number"],
+            "type": new_type,
+        }
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_verdict == verdict
+
+    @pytest.mark.parametrize(
+        ("content_type", "verdict"),
+        [("Integer", "NONE"), ("Date", "NONE"), ("String", "FULL"), (None, "FULL")],
+    )
+    def test_the_avro_verdict_of_an_unchanged_dict_compares_the_map_values(
+        self, content_type, verdict
+    ):
+        content = {"content_type": content_type} if content_type else {}
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"required": True, "type": "Dict", **content}
+        _fields(left, Customer)["scores"] = {**entry, "kind": "dict"}
+        _fields(right, Customer)["scores"] = {**entry, "kind": "standard"}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert not [*report.breaking_changes, *report.safe_changes]
+        assert report.avro_verdict == verdict
+
+    def test_an_unchanged_list_of_dates_keeps_its_avro_type(self):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"content_type": "Date", "required": True, "type": "List"}
+        _fields(left, Customer)["days"] = {**entry, "kind": "list"}
+        _fields(right, Customer)["days"] = {**entry, "kind": "standard"}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_verdict == "FULL"
+
+    @pytest.mark.parametrize(
+        ("new_precision", "change_type"),
+        [(12, "field_precision_widened"), (8, "field_type_changed")],
+    )
+    def test_a_changed_decimal_precision_is_rated_once(
+        self, new_precision, change_type
+    ):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"kind": "standard", "required": True, "scale": 2, "type": "Decimal"}
+        _fields(left, Customer)["price"] = {**entry, "precision": 10}
+        _fields(right, Customer)["price"] = {**entry, "precision": new_precision}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        (change,) = [*report.breaking_changes, *report.safe_changes]
+        assert change.change_type == change_type
+        assert report.avro_type_changes == []
+        assert report.avro_verdict == "NONE"
 
     def test_an_upcaster_keeps_the_avro_type_change_backward_compatible(self):
         right = _ir("integer", Customer, CustomerCounted)
