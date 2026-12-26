@@ -3,14 +3,16 @@
 from datetime import datetime
 
 from protean import Projection
-from protean.fields import Identifier, String
+from protean.fields import field
+
+from .identity import ExampleId
 
 
 class ExampleSummary(Projection):
     """Read-optimized projection of Example aggregates."""
 
-    example_id: Identifier(identifier=True)
-    name: str = String(max_length=100, required=True)
-    description: str | None = String(max_length=500, default=None)
+    example_id: ExampleId = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    description: str | None = field(max_length=500, default=None)
     status: str
     created_at: datetime

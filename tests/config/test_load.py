@@ -8,6 +8,7 @@ import pytest
 
 from protean import Domain
 from protean.domain.config import Config2, _find_config_file
+from protean.exceptions import ConfigurationError
 from protean.utils.domain_discovery import derive_domain
 from tests.shared import change_working_directory_to
 
@@ -182,6 +183,43 @@ class TestLoadingDefaults:
         # default config rather than a mutable import-time default.
         config = Config2.load_from_dict()
         assert config["databases"]["default"]["provider"] == "memory"
+
+
+class TestASectionThatIsNotATable:
+    @pytest.mark.parametrize("value", ['"x"', "7", "false", '""', "[]"])
+    def test_an_environment_section_raises(self, tmp_path, monkeypatch, value):
+        monkeypatch.setenv("PROTEAN_ENV", "prod")
+        (tmp_path / "domain.toml").write_text(f"prod = {value}\n", encoding="utf-8")
+
+        with pytest.raises(ConfigurationError, match=r"\[prod\] must be a table"):
+            Config2.load_from_path(str(tmp_path))
+
+    @pytest.mark.parametrize("load", [Config2.load_from_dict, Config2().from_object])
+    def test_an_environment_section_in_a_dict_raises(self, monkeypatch, load):
+        monkeypatch.setenv("PROTEAN_ENV", "prod")
+
+        with pytest.raises(ConfigurationError, match=r"\[prod\] must be a table"):
+            load({"prod": "x"})
+
+    def test_an_environment_section_of_another_environment_is_not_read(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("PROTEAN_ENV", "staging")
+        (tmp_path / "domain.toml").write_text('prod = "x"\n', encoding="utf-8")
+
+        config = Config2.load_from_path(str(tmp_path))
+
+        assert config["identity_type"] == "string"
+
+    @pytest.mark.parametrize(
+        ("text", "section"),
+        [("tool = 1\n", "tool"), ('[tool]\nprotean = "x"\n', "tool.protean")],
+    )
+    def test_a_pyproject_section_raises(self, tmp_path, text, section):
+        (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+
+        with pytest.raises(ConfigurationError, match=rf"\[{section}\] must be a table"):
+            Config2.load_from_path(str(tmp_path))
 
 
 def test_that_config_is_loaded_from_1st_parent_folder_of_path():

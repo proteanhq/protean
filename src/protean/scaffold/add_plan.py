@@ -34,8 +34,9 @@ def plan_add_slice(project_path: str, element_type: str, name: str) -> ChangePla
 
     The CLI applies the plan. Under ``--dry-run``, the CLI renders it instead.
 
-    For an aggregate, the slice holds the aggregate, its create command, its
-    created event, the command handler, and a projection with its projector.
+    For an aggregate, the slice holds the aggregate and its identity type, its
+    create command, its created event, the command handler, and a projection
+    with its projector.
     The projector handles the created event, so ``protean verify`` passes on
     the applied slice. The aggregate is split into a generated base and a
     hand-owned subclass (ADR-0035), so a later run of ``add`` never overwrites
@@ -61,7 +62,8 @@ def plan_add_slice(project_path: str, element_type: str, name: str) -> ChangePla
             generator rejects the name for the slice. Also raised when the
             project cannot be resolved: no ``src/<package>/domain.py``, more
             than one candidate, or a ``domain.py`` that does not construct a
-            ``Domain``.
+            ``Domain``. Also raised when the project's configuration does not
+            load or holds identity settings the generator cannot use.
     """
     normalized_type = element_type.lower()
     if normalized_type not in SUPPORTED_ELEMENT_TYPES:
@@ -129,7 +131,7 @@ def plan_add_slice(project_path: str, element_type: str, name: str) -> ChangePla
     )
 
     try:
-        return generate_slice_plan(fragment, package)
+        return generate_slice_plan(fragment, package, project_root=project_path)
     except SliceGeneratorError as exc:
         # Callers catch ``AddPlanError`` and report a usage error, so a generator
         # rejection must arrive as one. The generator rejects an aggregate named

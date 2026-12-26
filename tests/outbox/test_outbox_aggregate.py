@@ -930,10 +930,7 @@ class TestFieldDefaults:
 
 
 class TestNaiveDatetimeHandling:
-    """A database round trip can return naive datetimes.
-
-    The time comparisons must not raise TypeError on them.
-    """
+    """A naive time assigned to a row is taken as UTC, so comparisons work."""
 
     def test_is_ready_with_naive_next_retry_at_in_past(self, sample_outbox):
         sample_outbox.status = OutboxStatus.FAILED.value

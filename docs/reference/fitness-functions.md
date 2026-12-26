@@ -53,9 +53,9 @@ the two into one object graph and invites a single transaction to span both
 clusters.
 
 **Fix.** Hold the other aggregate by its identifier instead of a `Reference`.
-Replace `Reference(<Other>)` with an `Identifier` field (for example
-`<other>_id: Identifier()`) and load the other aggregate through its own
-repository when needed.
+Replace the `Reference` with a field of the other aggregate's shared identity
+type (for example `<other>_id: <Other>Id`) and load the other aggregate through
+its own repository when needed.
 
 ### ES_AGGREGATE_NO_EVENTS { #es-aggregate-no-events }
 
@@ -996,7 +996,7 @@ DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is
 inefficient on PostgreSQL. The SQL Server and MySQL providers raise `IncorrectUsageError` when
 they hit one, so this rule is the build-time warning for the same mismatch.
 
-**Fix.** Give the field a bounded length (`String(max_length=N)`) sized to its
+**Fix.** Give the field a bounded length (`field(max_length=N)`) sized to its
 domain, or remove it from the index if it does not need to be indexed. A `bytes`
 field takes no `max_length`, so remove it from the index or declare a sized
 column for it in a custom database model.

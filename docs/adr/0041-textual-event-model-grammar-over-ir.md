@@ -89,9 +89,9 @@ The rules:
   Python identifier, read verbatim, because the generator writes it as a class
   attribute. `<type>` is one of the eight primitive types below. Field names are
   unique within a block.
-- A **field is required and has no default**, except the projection's identity
-  `key`, which carries the framework identity default. Optional fields and author
-  defaults are a later addition to the grammar.
+- A **field is required and has no default**. The framework requires the
+  projection's identity `key` because it is the identifier. Optional fields and
+  author defaults are a later addition to the grammar.
 - A **constraint list** is comma-separated inside the parentheses. A constraint
   is either `max_length=<positive-integer>` or the bare flag `key`.
   `max_length` is valid only on `string` and `text`, and `key` is valid only on
@@ -148,8 +148,8 @@ The two constraints map onto the same IR field entry:
 | `key` (flag) | `identifier: true` |
 
 Every authored field carries `required: true` in its IR entry. The projection's
-identity `key` is the one field without `required`, since it takes the framework
-identity default.
+identity `key` is the one field without `required`. It carries `identifier: true`,
+and the framework requires a projection's identifier.
 
 The framework applies an implicit `min_length=1` to required string-based
 fields (ADR-0026) as pydantic `MinLen(1)` metadata, and `IRBuilder` reads that
@@ -179,8 +179,9 @@ not by FQN. It is not a schema-valid IR on its own.
 
 The generator promotes the fragment to a full IR and then to code (#1472). Promotion
 fills the derived keys the author never writes. These include the FQNs and `module`; each
-message's `__type__` and `__version__`; `part_of`; the aggregate's injected identity
-(`id`, IR kind `auto`, `auto_generated: true`); the aggregate and projection `options`
+message's `__type__` and `__version__`; `part_of`; the aggregate's identifier
+(`<slug>_id`, IR kind `auto`) and its shared identity type
+`<Name>Id`; the aggregate and projection `options`
 and the aggregate's `stream_category`; the projector's `aggregates`,
 `stream_categories`, and `subscription` (a projector carries no `options`);
 `invariants`; the empty element maps every cluster requires; the domain metadata;
@@ -194,16 +195,18 @@ grammar to a new IR field kind, a Protean maintainer still updates the type
 table, the parser, the emitter, and the eligibility check together. The gain is
 that no second field representation exists to drift from the IR.
 
-v1 targets the default identity (`identity_type = string`, `identity_strategy =
-uuid`), so the aggregate id is a UUID stored as a string and the surfaced `<slug>_id`
-reference is an unconstrained `string` or `identifier`. The author writes that
+The generator reads the project's `identity_type` and `identity_strategy`. The
+aggregate, the event and the projection share the identity type `<Name>Id`, which
+is `str`, `int` or `uuid.UUID`. The surfaced `<slug>_id` reference is a `string` in
+the grammar on every `identity_type`. The author writes that
 `<slug>_id` field on the event and projection, and promotion does not inject
 it. Promotion instead wires the generated `create` to set the field from the
 aggregate's id, so promotion validates the relationship. The read side is
 optional, and when the model omits it, the generator derives a default
 projection and projector. The default projection mirrors the event's fields
-(the `<slug>_id` becoming the `Identifier` key), and the default projector
-consumes the event, so a write-side-only model still passes `protean verify`.
+(the `<slug>_id` becoming the key, `field(identifier=True)`, with `max_length=36`
+on a `string` domain), and the default projector consumes the event, so a
+write-side-only model still passes `protean verify`.
 The derived-code mechanics (the command handler, the generation-gap seam of
 ADR-0035, `Meta.stream_name`, and the per-field declaration forms the generator
 writes) are the generator's contract, and `protean verify` checks them.
@@ -345,8 +348,11 @@ referenced by name; the `fields` maps are unordered):
 
 The field-entry shape is what `IRBuilder` emits: the `String` with `max_length` matches
 `customer_name` in `ir/examples/ordering-ir.json`.
-`protean add aggregate Order` generates the plain-`String` `order_id` reference
-on the event and the `Identifier` `key` on the projection
+On a domain with `identity_type = "string"`, `protean add aggregate Order`
+generates `order_id: OrderId` on the event and
+`order_id: OrderId = field(identifier=True, max_length=36)` on the projection,
+where `OrderId` is the shared identity type. On the other identity types, the
+projection key has no `max_length`
 (`scaffold/add_plan.py`, ADR-0030, ADR-0035). A hand-written aggregate in
 `ordering-ir.json` instead carries its event reference as an `Identifier`.
 When the generator promotes this fragment, the result is the default slice that

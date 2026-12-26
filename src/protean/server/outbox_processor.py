@@ -179,8 +179,8 @@ class OutboxProcessor(BaseSubscription):
         # change takes effect on restart, for both sides together.
         self._lanes = OutboxLanes.from_config(engine.domain.config)
 
-        # Without external brokers, every row's ``target_broker`` is None, and a
-        # filter on the broker name would skip every row.
+        # Without external brokers, every row is for the internal broker, so the
+        # claim needs no filter on the broker name.
         external_brokers = engine.domain.config.get("outbox", {}).get(
             "external_brokers", []
         )

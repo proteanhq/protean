@@ -160,6 +160,24 @@ class TestGeneratedProjectStarts:
             f"project is not green on nothing:\n{completed.stdout}"
         )
 
+    @pytest.mark.postgresql
+    def test_generated_suite_runs_and_passes_on_postgresql(self, tmp_path):
+        """The example's columns hold the project's identities on PostgreSQL."""
+        project = _generate(tmp_path, ["-d", "database=postgresql"])
+
+        with fresh_database(POSTGRES_URI) as url:
+            completed = subprocess.run(
+                [sys.executable, "-m", "pytest", "-p", "no:randomly", "-q", "tests"],
+                cwd=project,
+                env={**project_env(project), "DATABASE_URL": url},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        assert completed.returncode == 0, f"{completed.stdout}\n{completed.stderr}"
+        assert passed_count(completed) >= 2, completed.stdout
+
     def test_generated_suite_passes_without_the_example(self, tmp_path):
         project = _generate(tmp_path, ["-d", "include_example=false"])
 
@@ -363,9 +381,9 @@ class TestGeneratedCodeUsesTheClassForm:
 
         assert statement in modules[path]
 
-    def test_fields_use_a_legal_annotation(self, tmp_path):
+    def test_fields_are_written_in_the_field_form(self, tmp_path):
         modules = self._element_modules(_generate(tmp_path, []))
-        line = "description: str | None = String(max_length=500, default=None)"
+        line = "description: str | None = field(max_length=500, default=None)"
 
         for path in [
             "example/aggregate.py",
@@ -375,7 +393,31 @@ class TestGeneratedCodeUsesTheClassForm:
         ]:
             assert line in modules[path], path
         for path, text in modules.items():
-            assert "Annotated[str, Field(" not in text, path
+            assert not re.search(r"\b(String|Identifier|Auto|DateTime)\(", text), path
+            assert "required=True" not in text, path
+
+    def test_protean_upgrade_finds_nothing_to_rewrite(self, tmp_path):
+        project = _generate(tmp_path, [])
+        before = self._element_modules(project)
+
+        completed = _run_protean(project, "upgrade", "src", "--check")
+
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+        assert completed.stdout == "No old forms found.\n"
+        assert self._element_modules(project) == before
+
+
+class TestGeneratedExampleIdentity:
+    def test_example_slice_shares_one_identity_type(self, tmp_path):
+        """The aggregate, its event and its projection declare ``ExampleId``."""
+        project = _generate(tmp_path, [])
+
+        result = run_tests_in(
+            project, [_CHECKS / "test_example_identity.py"], "tests/scaffolded"
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert passed_count(result) == 5, result.stdout
 
 
 class TestCommandsFindTheGeneratedDomain:

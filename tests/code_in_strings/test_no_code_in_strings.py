@@ -167,6 +167,12 @@ EXEMPT: dict[str, str] = {
     "test_reconcile_takes_the_first_of_two_module_level_domains#1": _MANIFEST_INPUT,
     "tests/scaffold/test_slice_generator.py::"
     "test_default_fragment_reproduces_plan_add_slice#1": _ADD_PLAN_INPUT,
+    "tests/scaffold/test_slice_identity.py::project#1": _ADD_PLAN_INPUT,
+    "tests/scaffold/test_slice_identity.py::"
+    "test_a_field_is_written_as_protean_upgrade_writes_it#1": (
+        "parse-only: protean upgrade rewrites the source without importing it, "
+        "and nothing runs it"
+    ),
     "tests/test_provider_access_goes_through_helper.py::"
     "test_guard_reports_path_line_and_member:source": (
         "parse-only: find_violations reads it with ast to find provider access, "

@@ -1,10 +1,12 @@
 """Example aggregate demonstrating the pattern."""
 
-from datetime import UTC, datetime
+from datetime import datetime
+
 from protean import Aggregate
-from protean.fields import String, field
+from protean.fields import auto, field, timestamp
 
 from .events import ExampleCreated
+from .identity import ExampleId
 
 
 class Example(Aggregate):
@@ -15,10 +17,11 @@ class Example(Aggregate):
     """
 
     # Fields
-    name: str = String(max_length=100, required=True)
-    description: str | None = String(max_length=500, default=None)
+    example_id: ExampleId = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str | None = field(max_length=500, default=None)
     status: str | None = "DRAFT"
-    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = timestamp(on="create")
 
     # Business methods
     @classmethod
@@ -28,7 +31,7 @@ class Example(Aggregate):
 
         example.raise_(
             ExampleCreated(
-                example_id=example.id,
+                example_id=example.example_id,
                 name=example.name,
                 description=example.description,
                 created_at=example.created_at,

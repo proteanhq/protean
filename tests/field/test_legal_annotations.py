@@ -38,6 +38,7 @@ from protean.fields import (
     field,
 )
 from protean.fields.embedded import _ValueObjectFromDict
+from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
@@ -675,6 +676,26 @@ class TestInheritance:
 
 
 class TestFrameworkBuiltClasses:
+    def test_a_class_in_a_protean_module_is_checked(self):
+        namespace = {
+            "__module__": "protean.utils.shipping",
+            "__annotations__": {"pair": tuple[int, int]},
+        }
+
+        with pytest.raises(IncorrectUsageError, match="`pair` of `Parcel`"):
+            type(BaseAggregate)("Parcel", (BaseAggregate,), namespace)
+
+    def test_a_class_with_the_framework_mark_is_not_checked(self):
+        namespace = {
+            "__module__": "shop.shipping",
+            "__annotations__": {"pair": tuple[int, int]},
+            FRAMEWORK_BUILT: True,
+        }
+
+        parcel = type(BaseAggregate)("Parcel", (BaseAggregate,), namespace)
+
+        assert "pair" in declared_fields(parcel)
+
     def test_fact_events_build_for_a_list_field(self, test_domain):
         @test_domain.aggregate(fact_events=True)
         class Ledger:

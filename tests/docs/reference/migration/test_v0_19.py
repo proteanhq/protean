@@ -1,12 +1,17 @@
+import contextlib
 import functools
 import importlib
 import json
 import pathlib
 import re
+import sqlite3
+import textwrap
 import types
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
+from sqlalchemy import create_engine, text
 
 from protean import (
     Aggregate,
@@ -15,6 +20,8 @@ from protean import (
     Event,
     EventHandler,
     Projection,
+    Projector,
+    on,
 )
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
@@ -33,7 +40,9 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
+from tests.shared import MSSQL_URI, POSTGRES_URI
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
+from tests.support.migrations import fresh_database
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -772,6 +781,353 @@ class TestEveryOldAnchorResolves:
             for row_id in row_ids
             if (match := repeat.fullmatch(row_id)) and match.group(1) in heading_slugs
         ] == []
+
+
+class TestTextIdentityOnTheFrameworkTables:
+    """The SQLite statements rebuild tables that an `integer` domain created."""
+
+    SECTION = "### Convert the `id` columns"
+
+    def _sqlite_scripts(self) -> list[str]:
+        tab = _section(self.SECTION).split('=== "SQLite"')[1]
+        return [
+            textwrap.dedent(body)
+            for body in re.findall(
+                r"^ *```sql\n(.*?)^ *```$", tab, re.DOTALL | re.MULTILINE
+            )
+        ]
+
+    @staticmethod
+    def _domain(path: pathlib.Path, *, idempotent: bool = True) -> Domain:
+        class Account(Aggregate):
+            name: str = field(max_length=20)
+
+        class Opened(Event):
+            name: str = field(max_length=20)
+
+        class AccountView(Projection):
+            name: str = field(identifier=True, max_length=20)
+
+        class AccountProjector(Projector):
+            @on(Opened)
+            def on_opened(self, event: Opened) -> None: ...
+
+        domain = Domain(name="Rebuilt")
+        domain.config["databases"]["default"] = {
+            "provider": "sqlite",
+            "database_uri": f"sqlite:///{path}",
+        }
+        domain.config["enable_outbox"] = True
+        domain.config["server"]["default_subscription_type"] = "stream"
+        domain.register(Account)
+        domain.register(Opened, part_of=Account)
+        domain.register(AccountView)
+        domain.register(
+            AccountProjector,
+            projector_for=AccountView,
+            aggregates=[Account],
+            idempotent=idempotent,
+        )
+        domain.init(traverse=False)
+        return domain
+
+    @staticmethod
+    def _outbox_row() -> Outbox:
+        return Outbox.create_message(
+            message_id=f"m-{uuid4()}",
+            stream_name="account",
+            message_type="Opened",
+            data={"name": "a"},
+            metadata=Metadata(headers=MessageHeaders(id="m", type="Opened")),
+        )
+
+    @staticmethod
+    def _give_integer_ids(connection: sqlite3.Connection, table: str) -> None:
+        """Recreate *table* with the `INTEGER` id column of 0.18, keeping its rows."""
+        (ddl,) = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+        ).fetchone()
+        assert "id VARCHAR(36)" in ddl
+        columns = [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
+        rows = connection.execute(f"SELECT * FROM {table}").fetchall()
+        indexes = [
+            sql
+            for (sql,) in connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'index' "
+                "AND tbl_name = ? AND sql IS NOT NULL",
+                (table,),
+            )
+        ]
+        connection.execute(f"DROP TABLE {table}")
+        connection.execute(ddl.replace("id VARCHAR(36)", "id INTEGER"))
+        for sql in indexes:
+            connection.execute(sql)
+        id_at = columns.index("id")
+        marks = ", ".join("?" * len(columns))
+        for number, row in enumerate(rows, start=1):
+            values = [*row[:id_at], number, *row[id_at + 1 :]]
+            connection.execute(f"INSERT INTO {table} VALUES ({marks})", values)
+
+    @staticmethod
+    def _records(connection: sqlite3.Connection, table: str) -> list[dict]:
+        cursor = connection.execute(f"SELECT * FROM {table}")
+        names = [column[0] for column in cursor.description]
+        return [dict(zip(names, row, strict=True)) for row in cursor]
+
+    @staticmethod
+    def _tab_sql(heading: str, label: str) -> str:
+        tab = _section(heading).split(f'=== "{label}"')[1].split("\n=== ")[0]
+        body = re.search(r"^ *```sql\n(.*?)^ *```$", tab, re.DOTALL | re.MULTILINE)
+        assert body is not None
+        return textwrap.dedent(body[1])
+
+    @staticmethod
+    def _brokers(connection: sqlite3.Connection) -> list[tuple]:
+        return connection.execute(
+            "SELECT id, message_id, target_broker, status FROM outbox ORDER BY id"
+        ).fetchall()
+
+    def test_the_repair_leaves_one_row_of_each_pair(self):
+        """A server started too early wrote a second row for each NULL one."""
+        fill, repair = (
+            textwrap.dedent(body)
+            for body in re.findall(
+                r"^```sql\n(.*?)^```$",
+                _section("### Fill `target_broker`"),
+                re.DOTALL | re.MULTILINE,
+            )
+        )
+        with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+            connection.executescript(
+                "CREATE TABLE outbox (id, message_id, target_broker, status);"
+                "CREATE UNIQUE INDEX uq ON outbox (message_id, target_broker);"
+                "INSERT INTO outbox VALUES"
+                " ('1', 'both-out', NULL, 'published'),"
+                " ('2', 'both-out', 'default', 'published'),"
+                " ('3', 'old-out', NULL, 'published'),"
+                " ('4', 'old-out', 'default', 'pending'),"
+                " ('5', 'new-out', NULL, 'pending'),"
+                " ('6', 'new-out', 'default', 'published'),"
+                " ('7', 'alone', NULL, 'pending'),"
+                " ('8', 'fine', 'default', 'pending'),"
+                " ('9', 'both-out', 'partner', 'published');"
+            )
+            with pytest.raises(sqlite3.IntegrityError):
+                connection.executescript(fill)
+
+            connection.executescript(repair)
+            connection.executescript(fill)
+
+            assert self._brokers(connection) == [
+                ("2", "both-out", "default", "published"),
+                ("3", "old-out", "default", "published"),
+                ("6", "new-out", "default", "published"),
+                ("7", "alone", "default", "pending"),
+                ("8", "fine", "default", "pending"),
+                ("9", "both-out", "partner", "published"),
+            ]
+
+    def test_the_sqlite_statements_replace_only_long_ids(self):
+        script = self._tab_sql(
+            "### Replace an `id` longer than 36 characters", "SQLite"
+        )
+        long_id, short_id = "x" * 37, "y" * 36
+        with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+            for table in ("outbox", "processed_message"):
+                connection.execute(f"CREATE TABLE {table} (id)")
+                connection.executemany(
+                    f"INSERT INTO {table} VALUES (?)", [(long_id,), (short_id,)]
+                )
+
+            connection.executescript(script)
+
+            for table in ("outbox", "processed_message"):
+                replaced, kept = (
+                    row[0] for row in connection.execute(f"SELECT id FROM {table}")
+                )
+                assert kept == short_id
+                assert re.fullmatch(r"[0-9a-f]{32}", replaced)
+
+    @pytest.mark.postgresql
+    @pytest.mark.parametrize(
+        ("id_type", "old_id"),
+        [("INTEGER", "7"), ("UUID", "5f3b1c2e-8a4d-4c6b-9e2f-1a2b3c4d5e6f")],
+    )
+    def test_the_postgresql_statements_convert_the_ids(self, id_type, old_id):
+        with fresh_database(POSTGRES_URI) as uri:
+            engine = create_engine(uri)
+            try:
+                with engine.begin() as connection:
+                    for table in ("outbox", "processed_message"):
+                        connection.execute(
+                            text(f"CREATE TABLE {table} (id {id_type} PRIMARY KEY)")
+                        )
+                        connection.execute(
+                            text(f"INSERT INTO {table} VALUES ('{old_id}')")
+                        )
+                    connection.execute(text(self._tab_sql(self.SECTION, "PostgreSQL")))
+                    for table in ("outbox", "processed_message"):
+                        assert connection.scalar(text(f"SELECT id FROM {table}")) == (
+                            old_id
+                        )
+                    lengths = connection.scalars(
+                        text(
+                            "SELECT character_maximum_length "
+                            "FROM information_schema.columns WHERE column_name = 'id' "
+                            "AND table_name IN ('outbox', 'processed_message')"
+                        )
+                    ).all()
+                assert lengths == [36, 36]
+            finally:
+                engine.dispose()
+
+    @pytest.mark.mssql
+    @pytest.mark.parametrize(
+        ("id_type", "old_ids", "new_ids"),
+        [
+            ("INTEGER IDENTITY", None, ["1", "2"]),
+            (
+                "UNIQUEIDENTIFIER",
+                ["5F3B1C2E-8A4D-4C6B-9E2F-1A2B3C4D5E6F"],
+                ["5f3b1c2e-8a4d-4c6b-9e2f-1a2b3c4d5e6f"],
+            ),
+            ("VARCHAR(255)", ["MarkerA", "markera"], ["MarkerA", "markera"]),
+        ],
+    )
+    def test_the_sql_server_statements_convert_the_ids(self, id_type, old_ids, new_ids):
+        """Ids that differ only in case stay distinct on a case-sensitive database."""
+        script = self._tab_sql(self.SECTION, "SQL Server")
+        with fresh_database(MSSQL_URI) as uri:
+            engine = create_engine(uri, isolation_level="AUTOCOMMIT")
+            try:
+                with engine.connect() as connection:
+                    connection.execute(
+                        text(
+                            "ALTER DATABASE CURRENT COLLATE SQL_Latin1_General_CP1_CS_AS"
+                        )
+                    )
+                    for table in ("outbox", "processed_message"):
+                        connection.execute(
+                            text(
+                                f"CREATE TABLE {table} (id {id_type} NOT NULL, note INT,"
+                                f" CONSTRAINT pk_{table} PRIMARY KEY (id),"
+                                f" CONSTRAINT uq_{table} UNIQUE (id))"
+                            )
+                        )
+                        for old_id in old_ids or [None] * len(new_ids):
+                            columns, value = (
+                                ("note", "0")
+                                if old_id is None
+                                else ("id", f"'{old_id}'")
+                            )
+                            connection.execute(
+                                text(
+                                    f"INSERT INTO {table} ({columns}) VALUES ({value})"
+                                )
+                            )
+                        statements = (
+                            script.replace("outbox", table)
+                            .replace("<primary_key_name>", f"pk_{table}")
+                            .replace("<unique_name>", f"uq_{table}")
+                        )
+                        for batch in re.split(r"^GO$", statements, flags=re.MULTILINE):
+                            connection.execute(text(batch))
+                        stored = connection.scalars(text(f"SELECT id FROM {table}"))
+                        assert sorted(stored) == sorted(new_ids)
+            finally:
+                engine.dispose()
+
+    def test_the_sqlite_statements_keep_the_rows(self, tmp_path):
+        path = tmp_path / "old.db"
+        domain = self._domain(path)
+        with domain.domain_context():
+            domain.setup_database()
+            domain._get_outbox_repo("default").add(self._outbox_row())
+        with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+            connection.execute(
+                "INSERT INTO processed_message (id, message_id, handler) "
+                "VALUES ('x', 'm-1', 'h')"
+            )
+            for table in ("outbox", "processed_message"):
+                self._give_integer_ids(connection, table)
+
+            old = {
+                table: self._records(connection, table)
+                for table in ("outbox", "processed_message")
+            }
+
+        before, after = self._sqlite_scripts()
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(before)
+        domain = self._domain(path)
+        with domain.domain_context():
+            domain.setup_database()
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(after)
+            new = {table: self._records(connection, table) for table in old}
+            tables = {
+                name
+                for (name,) in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+
+        for table, records in old.items():
+            assert len(records) == 1
+            assert new[table] == [{**record, "id": "1"} for record in records]
+        assert not {"outbox_old", "processed_message_old"} & tables
+        with domain.domain_context():
+            repo = domain._get_outbox_repo("default")
+            repo.add(self._outbox_row())
+            ids = [row.id for row in repo._dao.query.all().items]
+        assert len(ids) == 2
+        assert "1" in ids
+
+    def test_the_sqlite_statements_run_without_a_processed_message_table(
+        self, tmp_path
+    ):
+        """The page says to leave out the statements for a table that is absent."""
+        path = tmp_path / "old.db"
+        domain = self._domain(path, idempotent=False)
+        with domain.domain_context():
+            domain.setup_database()
+            domain._get_outbox_repo("default").add(self._outbox_row())
+        with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+            self._give_integer_ids(connection, "outbox")
+
+        before, after = (
+            ";".join(
+                statement
+                for statement in script.split(";")
+                if "processed_message" not in statement
+            )
+            for script in self._sqlite_scripts()
+        )
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(before)
+        domain = self._domain(path, idempotent=False)
+        with domain.domain_context():
+            domain.setup_database()
+        with contextlib.closing(sqlite3.connect(path)) as connection:
+            connection.executescript(after)
+            tables = {
+                name
+                for (name,) in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            (record,) = self._records(connection, "outbox")
+
+        assert record["id"] == "1"
+        assert not {"outbox_old", "processed_message"} & tables
+
+    def test_the_fill_statement_sets_the_default_broker(self):
+        fill = _section("### Fill `target_broker`")
+
+        assert (
+            "UPDATE outbox SET target_broker = 'default' WHERE target_broker IS NULL;"
+            in fill
+        )
 
 
 class TestPageShape:

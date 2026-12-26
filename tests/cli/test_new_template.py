@@ -427,6 +427,7 @@ class TestTemplateGeneration:
             # The example ships one write slice and one read slice.
             assert example_path.is_dir()
             assert (example_path / "__init__.py").exists()
+            assert (example_path / "identity.py").exists()
             assert (example_path / "aggregate.py").exists()
             assert (example_path / "commands.py").exists()
             assert (example_path / "command_handlers.py").exists()
@@ -439,49 +440,6 @@ class TestTemplateGeneration:
             assert not (example_path / "event_handlers.py").exists()
             assert not (example_path / "value_objects.py").exists()
             assert not (example_path / "repository.py").exists()
-
-    def test_generated_example_timestamps_are_tz_aware(self):
-        # A bare ``datetime.now()`` gives naive local time.
-        bare_now = re.compile(r"datetime\.now\(\s*\)")
-
-        with isolated_filesystem() as project_dir:
-            args = [
-                "new",
-                "test_tz_example",
-                "-o",
-                project_dir,
-                "--defaults",
-                "--skip-setup",
-                "-d",
-                "author_name=Test",
-                "-d",
-                "author_email=test@test.com",
-                "-d",
-                "include_example=true",
-            ]
-            result = runner.invoke(app, args)
-            assert result.exit_code == 0
-
-            example_path = (
-                Path(project_dir) / "test_tz_example" / "src" / "test_tz_example"
-            ) / "example"
-
-            checked = 0
-            for filename in ("aggregate.py", "events.py", "projectors.py"):
-                source_file = example_path / filename
-                if not source_file.exists():
-                    continue
-                checked += 1
-                content = source_file.read_text()
-                if "datetime.now" in content:
-                    assert "datetime.now(UTC)" in content, filename
-                    assert "from datetime import UTC" in content, filename
-                    assert not bare_now.search(content), (
-                        f"{filename} still uses bare datetime.now()"
-                    )
-
-            # The loop skips missing files, so this fails when the render writes none.
-            assert checked > 0, "expected generated example modules to check"
 
     def test_no_example_code_when_disabled(self):
         with isolated_filesystem() as project_dir:

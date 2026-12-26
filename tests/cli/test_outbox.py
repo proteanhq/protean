@@ -352,8 +352,8 @@ class TestOutboxRetryAndDiscardRefuse:
         outbox_repo.add(row)
         load_row = cli_outbox._load_row
 
-        def load_then_claim(domain, repo, row_id):
-            loaded = load_row(domain, repo, row_id)
+        def load_then_claim(repo, row_id):
+            loaded = load_row(repo, row_id)
             claimed = repo.claim_batch("worker-1", limit=10)
             assert [claimed_row.id for claimed_row in claimed] == [row.id]
             return loaded
@@ -384,8 +384,8 @@ class TestOutboxRetryAndDiscardRefuse:
         load_row = cli_outbox._load_row
         versions = []
 
-        def load_then_retry_and_fail(domain, repo, row_id):
-            loaded = load_row(domain, repo, row_id)
+        def load_then_retry_and_fail(repo, row_id):
+            loaded = load_row(repo, row_id)
             other = repo.get(row.id)
             assert other.reset_for_retry() is True
             assert repo.save_operator_change(other, OutboxStatus.FAILED.value, 1)
@@ -411,31 +411,31 @@ class TestOutboxRetryAndDiscardRefuse:
         assert stored._version == versions[0]
 
 
-class TestRowIdShape:
+class TestRowIdOnEveryIdentityType:
+    @pytest.mark.parametrize("identity_type", ["string", "uuid", "integer"])
     @pytest.mark.parametrize(
-        "identity_type, row_id, well_formed",
-        [
-            ("uuid", "not-a-uuid", False),
-            ("uuid", "4f6c8a3e-1b2d-4c5e-9f00-1234567890ab", True),
-            ("integer", "abc", False),
-            ("integer", "42", True),
-            ("string", "anything", True),
-        ],
+        "args", [("retry",), ("discard", "--reason", "skip")], ids=["retry", "discard"]
     )
-    def test_the_id_is_checked_against_the_identity_type(
-        self, test_domain, identity_type, row_id, well_formed
+    def test_the_command_finds_the_row(
+        self, outbox_domain, outbox_repo, identity_type, args
     ):
-        test_domain.config["identity_type"] = identity_type
+        outbox_domain.config["identity_type"] = identity_type
+        row = _halted_key(outbox_repo)
 
-        assert cli_outbox._is_well_formed(test_domain, row_id) is well_formed
+        result = _invoke(args[0], str(row.id), *args[1:])
 
-    def test_a_malformed_id_is_reported_as_unknown(self, outbox_domain, outbox_repo):
-        outbox_domain.config["identity_type"] = "uuid"
+        assert result.exit_code == 0, result.output
+        assert _reload(outbox_repo, row).status != OutboxStatus.ABANDONED.value
+
+    @pytest.mark.parametrize("identity_type", ["string", "uuid", "integer"])
+    def test_an_id_that_is_no_uuid_is_reported_as_unknown(
+        self, outbox_domain, outbox_repo, identity_type
+    ):
+        outbox_domain.config["identity_type"] = identity_type
 
         result = _invoke("retry", "not-a-uuid")
 
         assert result.exit_code == 1
-        assert isinstance(result.exception, SystemExit)
         assert "No outbox row with id not-a-uuid." in _flat(result.output)
 
 

@@ -406,14 +406,14 @@ class TestParseRejections:
         assert "'protean add aB'" in str(exc.value)
         assert "Name the aggregate 'AB'" in str(exc.value)
 
-    def test_reserved_identity_field_name_on_the_aggregate(self):
-        # The framework injects the aggregate's ``id`` and replaces an authored ``id``
-        # with it, so the generator would drop the declaration here.
-        model = "aggregate Order:\n    field id: string\n"
-        with pytest.raises(ModelParseError) as exc:
-            parse_model(model)
-        assert exc.value.line == 2
-        assert "is reserved" in str(exc.value)
+    def test_an_aggregate_id_is_left_for_the_generator_to_refuse(self):
+        # The generator's error names the identifier it writes, which the parser
+        # does not know.
+        model = ORDER_MODEL
+        for header in ("aggregate Order:\n", "command CreateOrder:\n"):
+            model = model.replace(header, header + "    field id: string\n")
+
+        assert "id" in parse_model(model)["aggregate"]["fields"]
 
     def test_reserved_factory_field_name_on_the_aggregate(self):
         model = "aggregate Order:\n    field create: string\n"

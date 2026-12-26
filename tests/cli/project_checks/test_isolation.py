@@ -14,7 +14,7 @@ def test_1_writes_an_example() -> None:
     example = Example.create(name="Leaky")
     domain.repository_for(Example).add(example)
 
-    assert domain.repository_for(Example).get(example.id).name == "Leaky"
+    assert domain.repository_for(Example).get(example.example_id).name == "Leaky"
 
 
 def test_2_sees_no_example() -> None:

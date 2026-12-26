@@ -116,7 +116,8 @@ class ResolvedField:
         self.renamed_from: list[str] | None = extra.get("_renamed_from")
         # A framework table stores a value object field in one column, so its
         # layout does not change with the value object's fields.
-        self._stored_whole: bool = extra.get("_stored_whole", False)
+        # The entity base sets it from ``STORED_WHOLE`` on the class.
+        self._stored_whole = False
 
         # Whether the author wrote ``unique=True``, which an identifier implies.
         self._declared_unique: bool = self.unique

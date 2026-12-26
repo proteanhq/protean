@@ -9,24 +9,19 @@ from scaffolded.thing.aggregate import Thing
 from scaffolded.thing.commands import CreateThing
 
 
-def test_the_thing_is_read_back_by_its_authored_id() -> None:
-    scaffolded.process(
-        CreateThing(
-            id="thing-1",
-            name="a name",
-            String="a",
-            note="b",
-        )
+def test_the_thing_is_read_back_by_the_id_its_command_returns() -> None:
+    thing_id = scaffolded.process(
+        CreateThing(name="a name", field="a", note="b"), asynchronous=False
     )
 
-    found = scaffolded.repository_for(Thing).get("thing-1")
+    found = scaffolded.repository_for(Thing).get(thing_id)
 
-    assert (found.id, found.String, found.note) == ("thing-1", "a", "b")
+    assert (found.thing_id, found.field, found.note) == (thing_id, "a", "b")
 
 
-def test_the_thing_raises_its_created_event_with_the_authored_id() -> None:
-    thing = Thing.create(id="thing-1", name="a name", String="a", note="b")
+def test_the_thing_raises_its_created_event_with_its_id() -> None:
+    thing = Thing.create(name="a name", field="a", note="b")
 
     assert [(type(event).__name__, event.thing_id) for event in thing._events] == [
-        ("ThingCreated", "thing-1")
+        ("ThingCreated", thing.thing_id)
     ]

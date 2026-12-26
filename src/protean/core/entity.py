@@ -113,6 +113,7 @@ from protean.utils import (
 )
 from protean.utils.class_form import (
     CLASS_KEYWORDS,
+    STORED_WHOLE,
     ElementModelMetaclass,
     check_held,
 )
@@ -771,6 +772,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         fields_dict: dict[str, Any] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
+        for fname in getattr(cls, STORED_WHOLE, ()):
+            fields_dict[fname]._stored_whole = True
 
         for klass in cls.__mro__:
             for name, attr in vars(klass).items():

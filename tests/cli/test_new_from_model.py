@@ -9,6 +9,7 @@ The in-process tests stub ``run_verify`` or stop before verify runs.
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 import subprocess
@@ -98,16 +99,14 @@ def test_from_model_builds_and_verifies_a_project(tmp_path):
     )
     # The model's own field types show that the pipeline rendered this model.
     aggregate_source = aggregate_base.read_text(encoding="utf-8")
-    assert "name: str = String(max_length=100, required=True)" in aggregate_source, (
-        aggregate_source
-    )
+    assert "name: str = field(max_length=100)" in aggregate_source, aggregate_source
     assert "quantity: int" in aggregate_source, aggregate_source
     projection_source = (project / "src/modelapp/item/projection.py").read_text(
         encoding="utf-8"
     )
-    assert "item_id: Identifier(identifier=True)" in projection_source, (
-        projection_source
-    )
+    assert (
+        "item_id: ItemId = field(identifier=True, max_length=36)" in projection_source
+    ), projection_source
     assert "PASS" in completed.stdout, completed.stdout
 
 
@@ -224,6 +223,61 @@ def test_parse_ok_but_slice_fails_reports_cleanly_and_leaves_the_dir(tmp_path):
     # purpose.
     assert project.is_dir()
     assert "was left in place" in result.output
+
+
+@pytest.mark.parametrize("name", ["id", "item_id"])
+def test_a_model_that_declares_the_identifier_exits_1(tmp_path, name):
+    """The generator writes the aggregate's identifier, so the model declares none."""
+    declared = f"    field {name}: string\n"
+    model = _VALID_MODEL
+    for header in ("aggregate Item:\n", "command CreateItem:\n"):
+        assert header in model
+        model = model.replace(header, header + declared)
+    model_file = tmp_path / "model.txt"
+    model_file.write_text(model, encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        ["new", "idapp", "-o", str(tmp_path), "--from-model", str(model_file)],
+    )
+
+    assert result.exit_code == 1, result.output
+    assert f"declares {name!r}" in result.output
+    assert "item_id: ItemId = auto(identifier=True)" in result.output
+    assert not (tmp_path / "idapp" / "src" / "idapp" / "item").exists()
+
+
+def test_from_model_reads_the_new_projects_identity_settings(tmp_path, monkeypatch):
+    """A bounded key is refused where the generated project's ids are integers."""
+    new = importlib.import_module("protean.cli.new")
+
+    real_create = new.create_project
+
+    def create_with_integer_ids(name, folder, *args, **kwargs):
+        real_create(name, folder, *args, **kwargs)
+        config = tmp_path / name / "src" / name / "domain.toml"
+        text = config.read_text(encoding="utf-8")
+        assert 'identity_type = "string"' in text
+        config.write_text(
+            text.replace('identity_type = "string"', 'identity_type = "integer"'),
+            encoding="utf-8",
+        )
+
+    monkeypatch.setattr(new, "create_project", create_with_integer_ids)
+    model_file = tmp_path / "model.txt"
+    assert "(key)" in _VALID_MODEL
+    model_file.write_text(
+        _VALID_MODEL.replace("(key)", "(key, max_length=64)"), encoding="utf-8"
+    )
+
+    result = runner.invoke(
+        app,
+        ["new", "intapp", "-o", str(tmp_path), "--from-model", str(model_file)],
+    )
+
+    assert result.exit_code == 1, result.output
+    output = " ".join(result.output.split())
+    assert "'integer', which takes no length. Drop max_length." in output
 
 
 def test_from_model_prints_the_failure_detail_on_a_failed_verify(tmp_path, monkeypatch):

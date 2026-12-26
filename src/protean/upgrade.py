@@ -10,6 +10,7 @@ from protean.upgrade_uow import scan_domain_source
 from protean.utils.outbox import DEFAULT_TARGET_BROKER, Outbox
 
 if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine, Inspector
     from sqlalchemy.engine.interfaces import ReflectedColumn, ReflectedIndex
 
     from protean.domain import Domain
@@ -136,8 +137,14 @@ def _check_health_port(domain: Domain) -> list[UpgradeFinding]:
 
 
 def _outbox_string_bounds() -> dict[str, int]:
+    """Return the length of each bounded outbox column except ``id``.
+
+    :func:`_check_text_ids` covers ``id``, which can need more than a new length.
+    """
     bounds: dict[str, int] = {}
     for fname, field_info in Outbox.model_fields.items():
+        if fname == "id":
+            continue
         # Pydantic keeps a ``Field(max_length=N)`` bound as a ``MaxLen`` entry in
         # the field's metadata.
         for meta in getattr(field_info, "metadata", []):
@@ -302,6 +309,113 @@ def _needs_alter_finding(name: str, dialect: str, alters: list[str]) -> UpgradeF
         ),
         element=f"databases.{name}",
         sql=sql,
+    )
+
+
+# The tables whose ``id`` 0.19 declares as text.
+_TEXT_ID_TABLES = ("outbox", "processed_message")
+
+
+def _refuses_text_id(
+    engine: Engine, inspector: Inspector, table: str, schema: str | None
+) -> bool:
+    """Return whether the ``id`` column of *table* cannot hold a 36-character string."""
+    from sqlalchemy.types import String  # noqa: PLC0415
+
+    if engine.dialect.name == "sqlite":
+        return _id_is_sqlite_rowid(engine, inspector, table, schema)
+    for column in inspector.get_columns(table, schema=schema):
+        if column["name"] == "id":
+            col_type = column["type"]
+            if not isinstance(col_type, String):
+                return True
+            return col_type.length is not None and col_type.length < 36
+    return False
+
+
+def _id_is_sqlite_rowid(
+    engine: Engine, inspector: Inspector, table: str, schema: str | None
+) -> bool:
+    """Return whether ``id`` is an alias of the SQLite rowid, which holds integers only."""
+    from sqlalchemy import text  # noqa: PLC0415
+
+    key = inspector.get_pk_constraint(table, schema=schema)
+    if key["constrained_columns"] != ["id"]:
+        return False
+    # The declared type does not settle it: ``INT PRIMARY KEY`` and
+    # ``INTEGER PRIMARY KEY DESC`` hold text. SQLite builds an index for every
+    # primary key except a rowid alias.
+    with engine.connect() as connection:
+        key_index = connection.execute(
+            text(
+                "SELECT 1 FROM pragma_index_list(:table, :schema) WHERE origin = 'pk'"
+            ),
+            {"table": table, "schema": schema or "main"},
+        ).first()
+    return key_index is None
+
+
+def _check_text_ids(domain: Domain) -> list[UpgradeFinding]:
+    """Flag each outbox and processed-message table that cannot hold a text ``id``.
+
+    A table the check cannot read gets a ``CHECK_FAILED`` finding.
+    """
+    try:
+        from sqlalchemy import inspect as sa_inspect  # noqa: PLC0415
+    except ImportError:
+        return []
+
+    findings: list[UpgradeFinding] = []
+    for name, engine, schema in _sa_outbox_engines(domain):
+        try:
+            inspector = sa_inspect(engine)
+            tables = [
+                table
+                for table in _TEXT_ID_TABLES
+                if inspector.has_table(table, schema=schema)
+                and _refuses_text_id(engine, inspector, table, schema)
+            ]
+        except Exception as exc:  # noqa: BLE001 - reported as a CHECK_FAILED finding
+            findings.append(_text_id_check_failed(name, exc))
+            continue
+        findings += [_text_id_finding(name, table) for table in tables]
+    return findings
+
+
+def _text_id_finding(name: str, table: str) -> UpgradeFinding:
+    return UpgradeFinding(
+        code="TEXT_ID_NEEDS_CONVERSION",
+        level="warning",
+        title=f"The `id` column of `{table}` on `{name}` cannot hold a text id",
+        detail=(
+            f"0.19 writes a 36-character string to `{table}.id`. The column has "
+            "another type or is too short, so saving a row fails until you "
+            "convert it."
+        ),
+        remediation=(
+            "Stop the server and convert the column with the statements in "
+            "https://docs.proteanhq.com/reference/migration/v0-19/"
+            "#convert-the-id-columns."
+        ),
+        element=f"databases.{name}",
+    )
+
+
+def _text_id_check_failed(name: str, exc: Exception) -> UpgradeFinding:
+    return UpgradeFinding(
+        code="CHECK_FAILED",
+        level="warning",
+        title=f"Could not inspect the `id` columns on `{name}`",
+        detail=(
+            f"Reading the schema raised {type(exc).__name__}: {exc}. "
+            "The text id check did not run for this database, so this report says "
+            "nothing about the `id` columns of `outbox` and `processed_message`."
+        ),
+        remediation=(
+            "Check the database is reachable and the credentials can read "
+            "table metadata, then run `protean upgrade --check` again."
+        ),
+        element=f"databases.{name}",
     )
 
 
@@ -555,8 +669,9 @@ def _target_broker_nullable_finding(
                 "0.16.2 makes `Outbox.target_broker` NOT NULL. A NULL row "
                 "bypasses the (message_id, target_broker) idempotency index "
                 "(NULLs compare as distinct), silently reopening the "
-                "duplicate-publish window. The existing column keeps working; "
-                "backfill and add the constraint to match the new schema."
+                "duplicate-publish window. From 0.19, loading a NULL row raises "
+                "`ValidationError`, so backfill before you start the upgraded "
+                "server."
             ),
             remediation=(
                 "Review the generated SQL, then run it. The backfill uses "
@@ -622,6 +737,7 @@ _CHECKS: tuple[Callable[[Domain], list[UpgradeFinding]], ...] = (
     _check_elasticsearch_server,
     _check_health_port,
     _check_outbox_schema,
+    _check_text_ids,
     _check_outbox_migrations,
     _check_unit_of_work_transaction,
 )

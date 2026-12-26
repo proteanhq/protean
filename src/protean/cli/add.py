@@ -54,15 +54,17 @@ def add(
     """Scaffold a new element slice, or preview the plan with ``--dry-run``.
 
     Only ``aggregate`` is supported. The slice holds the package
-    ``__init__.py``, the aggregate, its create command, its created event and
-    the command handler. It also holds a projector and a projection that
-    consume the created event. ``protean verify`` passes on the new slice.
+    ``__init__.py``, the aggregate and its identity type, its create command,
+    its created event and the command handler. It also holds a projector and a
+    projection that consume the created event. ``protean verify`` passes on the
+    new slice.
 
     The command does not overwrite an existing file. When a target exists, the
     command exits 1. When a write fails partway, the command removes what it
     wrote and exits 1. The error names anything it could not remove. An
-    unsupported element type, an invalid name, a project it cannot resolve, or
-    ``--dry-run`` with ``--apply`` exits 2.
+    unsupported element type, an invalid name, a project it cannot resolve,
+    identity settings the generator cannot use, or ``--dry-run`` with
+    ``--apply`` exits 2.
     """
     # One flag previews and the other writes, so the pair is a usage error.
     if dry_run and apply:
@@ -72,7 +74,6 @@ def add(
     try:
         plan = plan_add_slice(path, element_type, name)
     except AddPlanError as exc:
-        # Every planning failure comes from the arguments or the project layout.
         # typer.echo prints bracketed tokens such as `Annotated[str, Field(...)]`
         # as they are. Rich's print parses them as markup.
         typer.echo(f"Error: {exc}")

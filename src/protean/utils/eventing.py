@@ -22,7 +22,6 @@ from typing import (
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
-from pydantic import Field as PydanticField
 
 from protean.core.value_object import BaseValueObject, ReadOnlyFields
 from protean.exceptions import (
@@ -44,6 +43,7 @@ from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     adopt_mixin_declarations,
+    field,
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_frozen,
@@ -51,7 +51,7 @@ from protean.fields.spec import (
     refuse_transitions,
     resolve_fieldspecs,
 )
-from protean.utils import DomainObjects, OptionalStdlibDatetime, _reject_invariants
+from protean.utils import DomainObjects, _reject_invariants
 from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.from_dict import build_from_dict
@@ -162,7 +162,7 @@ class MessageHeaders(BaseValueObject):
     # event sourcing. Command: a UUID4.
     id: str | None = None
 
-    time: OptionalStdlibDatetime = None
+    time: datetime | None = None
 
     # Format: <domain-name>.<event-class-name>.<event-version>
     type: str | None = None
@@ -176,7 +176,7 @@ class MessageHeaders(BaseValueObject):
 
     # The absolute UTC time after which a command must not run. Downstream commands
     # in the message chain carry the same deadline.
-    deadline: OptionalStdlibDatetime = None
+    deadline: datetime | None = None
 
     @classmethod
     def build(cls, **kwargs: Any) -> "MessageHeaders":
@@ -271,10 +271,10 @@ class Metadata(BaseValueObject):
     """
 
     headers: MessageHeaders
-    envelope: MessageEnvelope | None = PydanticField(default_factory=MessageEnvelope)
+    envelope: MessageEnvelope | None = field(default_factory=MessageEnvelope)
     domain: DomainMeta | None = None
     event_store: EventStoreMeta | None = None
-    extensions: dict[str, Any] = PydanticField(default_factory=dict)
+    extensions: dict[str, Any] = field(default_factory=dict)
 
 
 def _resolve_message_lineage(

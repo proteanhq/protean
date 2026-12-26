@@ -4,14 +4,14 @@ from decimal import Decimal
 
 from protean import ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import String, field
+from protean.fields import field
 
 
 class Money(ValueObject):
     """Value object representing monetary values."""
 
     amount: Decimal = field(precision=19, scale=4)
-    currency: str | None = String(max_length=3, default="USD")
+    currency: str | None = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         """Add two money values."""
@@ -29,7 +29,7 @@ class Money(ValueObject):
 class EmailAddress(ValueObject):
     """Value object for email addresses."""
 
-    email: str = String(max_length=254, required=True)
+    email: str = field(max_length=254)
 
     @invariant.post
     def email_must_contain_at_sign(self):

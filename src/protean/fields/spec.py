@@ -4690,15 +4690,8 @@ def _check_assigned_references(cls: type, assigned: Mapping[str, FieldSpec]) -> 
 
 
 def _is_framework_class(cls: type) -> bool:
-    """Return whether the framework declares ``cls`` or builds it with ``type()``."""
-    # The module test exempts framework elements, such as ``Outbox`` and
-    # ``Metadata``, that still declare annotations outside the legal types.
-    module = cls.__module__
-    return (
-        bool(vars(cls).get(FRAMEWORK_BUILT))
-        or module == "protean"
-        or module.startswith("protean.")
-    )
+    """Return whether ``cls`` itself carries the mark of a class the framework builds."""
+    return bool(vars(cls).get(FRAMEWORK_BUILT))
 
 
 def _skips_legal_check(name: str, annotation: Any, default: Any) -> bool:

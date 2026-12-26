@@ -175,8 +175,8 @@ class BaseProcessManager(
 
         @domain.process_manager(stream_categories=["ecommerce::order", "ecommerce::payment"])
         class OrderFulfillmentPM:
-            order_id = Identifier()
-            status = String(default="new")
+            order_id: OrderId | None = None
+            status: str = "new"
 
             @handle(OrderPlaced, start=True, correlate="order_id")
             def on_order_placed(self, event: OrderPlaced) -> None:

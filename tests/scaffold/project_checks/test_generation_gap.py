@@ -45,14 +45,14 @@ def test_the_subclass_has_one_identity_field(order_class: type) -> None:
         if getattr(field, "identifier", False)
     ]
 
-    assert identities == ["id"]
+    assert identities == ["order_id"]
 
 
 def test_the_base_field_accepts_a_valid_name(order_class: type) -> None:
     order = order_class.create(name="Widget")
 
     assert order.name == "Widget"
-    assert order.id
+    assert order.order_id
 
 
 def test_the_base_field_constraint_holds_on_the_subclass(order_class: type) -> None:

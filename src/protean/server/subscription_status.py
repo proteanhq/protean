@@ -728,10 +728,8 @@ def _outbox_processor_names(
 
     providers = _outbox_provider_names(domain)
 
-    # Same rule as ``OutboxProcessor._filter_by_broker``. With a single
-    # processor, filtering would drop legacy rows that hold NULL in
-    # ``target_broker``: ``_coerce_target_broker`` fills those in on read, in
-    # Python, which a SQL predicate never sees.
+    # Same rule as ``OutboxProcessor._filter_by_broker``. A single processor
+    # claims every row, so its backlog counts every row.
     filter_by_broker = bool(external_brokers)
 
     names: list[tuple[str, str, str, str | None]] = [
