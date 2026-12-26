@@ -95,8 +95,8 @@ class _VersionRules:
         compares equal. An older *left* gets its ``type`` as stored, its own
         ``nullable`` when its entry shows whether it accepts ``None``. When the
         left domain's identity settings give UUID text, an older ``Auto``
-        identifier with no length also gets the length of that text if *right*
-        records it.
+        identifier with no length and no ``increment`` also gets the length of
+        that text if *right* records it.
         """
         if self.left_records_stored_form == self.right_records_stored_form:
             return left

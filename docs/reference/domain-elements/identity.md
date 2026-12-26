@@ -30,8 +30,10 @@ under the `uuid` strategy.
 | `integer` | `int` | `int`: `int` | `str` of digits | A number for an `int`, text for a `str` |
 | `uuid` | `uuid.UUID` | `uuid.UUID`: `uuid.UUID`<br>`str`: `str` | `str` | Text |
 
-`Domain.init()` accepts only the `auto()` annotations that the table lists for
-each type, and raises `ConfigurationError` for any other.
+On a concrete element, `Domain.init()` accepts only the `auto()` annotations that
+the table lists for the domain's type. On an abstract element, it accepts `str`,
+`int` and `uuid.UUID` under every type. It raises `ConfigurationError` for any
+other annotation.
 
 Under the `function` strategy, the function has to return a value of the
 configured type. Under `string`, `Domain.init()` raises `ConfigurationError` for

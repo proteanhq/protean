@@ -305,7 +305,7 @@ applies these rules:
 - An identifier of type `Auto` with no `max_length` compares as one with a
   `max_length` of 36 when the newer IR records 36. This rule needs an older IR
   whose domain has the `identity_strategy` `uuid` and the `identity_type`
-  `string`. The older IR does not record an `identity_strategy` or
+  `string`, and an identifier with no `increment` option. The older IR does not record an `identity_strategy` or
   `identity_type` that the field sets itself.
 - A fact event's copy of the aggregate's identifier never accepts `None`. When it
   copies the `id` that Protean adds, it compares as the type that the domain's
