@@ -587,10 +587,11 @@ class BaseValueObject(
 
         Rebuild mode also takes ``init=False`` fields. It calls no ``auto``
         generator and fills no time field, so it raises when a time field, or a
-        copy of an entity's ``auto()`` field, is absent. A time field copied from
-        an event-sourced aggregate or its entity stays unset. Any other absent
-        field takes its default or the value of its factory, and a required field
-        with neither raises.
+        copy of an entity's ``auto()`` field, is absent. The copy of an
+        identifier or a unique field takes ``None`` instead. A time field copied
+        from an event-sourced aggregate or its entity stays unset. Any other
+        absent field takes its default or the value of its factory, and a
+        required field with neither raises.
 
         Args:
             data: The field values, keyed by field name.

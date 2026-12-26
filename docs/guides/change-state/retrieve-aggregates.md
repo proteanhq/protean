@@ -811,10 +811,17 @@ data = {**order.to_dict(), "customer_id": order.customer_id}
 copy = Order.from_dict(data, rebuild=True)
 ```
 
-An event-sourced aggregate holds `None` in a field that no event has set. A
-`timestamp()` field stays unset in the copy. For any other field that does not
-accept `None`, `from_dict` raises `ValidationError`. See
-[rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode).
+`from_dict` treats a field of an event-sourced aggregate that no event has set by
+its kind:
+
+- A `timestamp()` field stays unset in the copy.
+- A list of child entities is empty, and `from_dict` raises `ValidationError` when
+  a [check of the field](../../reference/fields/association-fields.md#options)
+  refuses an empty list.
+- Any other field holds `None`, and `from_dict` raises `ValidationError` when the
+  field does not accept `None`.
+
+See [rebuild mode](../../reference/domain-elements/object-model.md#rebuild-mode).
 
 ## Raw queries
 

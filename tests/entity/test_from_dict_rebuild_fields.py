@@ -44,6 +44,12 @@ class Machine(Aggregate, fact_events=True):
     made_at: datetime.datetime = timestamp(on="create")
 
 
+class Badge(Aggregate):
+    code: str = auto(identifier=True)
+    number: str = auto(unique=True, max_length=50)
+    batch: str = auto()
+
+
 class Entry(Entity):
     amount: int
     entered_at: datetime.datetime = timestamp(on="create")
@@ -112,6 +118,23 @@ class Wheel(Entity):
 class Car(Aggregate):
     engine = HasOne(Engine)
     wheels = HasMany(Wheel)
+
+
+class Truck(Entity):
+    size: int = 1
+
+
+class Fleet(Aggregate, event_sourced=True):
+    name: str = "none"
+    trucks: list[Truck] = field(default_factory=list)
+
+
+class Member(Entity):
+    name: str
+
+
+class Crew(Aggregate, event_sourced=True):
+    members: list[Member]
 
 
 class Box(Entity):
@@ -206,6 +229,9 @@ def register_elements(test_domain):
     for element in (
         Machine,
         Ledger,
+        Badge,
+        Fleet,
+        Crew,
         ExtendedCopy,
         LooserCopy,
         LabelSummary,
@@ -231,6 +257,8 @@ def register_elements(test_domain):
     test_domain.register(Engine, part_of=Car)
     test_domain.register(Wheel, part_of=Car)
     test_domain.register(Box, part_of=Shelf)
+    test_domain.register(Truck, part_of=Fleet)
+    test_domain.register(Member, part_of=Crew)
     test_domain.register(OwnItem, part_of=Tagged)
     test_domain.init(traverse=False)
     test_domain.clock = FrozenClock(T1)
@@ -271,6 +299,14 @@ class TestSubclassOfACopiedClass:
             "made_at": ["is required"],
             "checked_at": ["is required"],
         }
+
+    def test_the_copy_of_an_identifier_or_a_unique_field_takes_none(self):
+        copy_class = value_object_from_entity(Badge)
+
+        built = copy_class.from_dict({"batch": "B"}, rebuild=True)
+
+        assert (built.code, built.number, built.batch) == (None, None, "B")
+        assert _messages(copy_class, {}) == {"batch": ["is required"]}
 
     def test_stored_values_are_kept(self):
         data = {"name": "M", "serial": "S", "made_at": T1, "checked_at": T2}
@@ -321,6 +357,26 @@ class TestSubclassOfACopiedClass:
         built = copy_class.from_dict({"id": "l-1", "name": "L", **stored}, rebuild=True)
 
         assert (built.id, built.opened_at) == ("l-1", None)
+
+
+class TestFieldsThatNoEventHasSet:
+    def test_an_empty_child_list_is_rebuilt_empty(self):
+        source = Fleet._create_for_reconstitution().to_dict()
+        assert (source["name"], source["trucks"]) == (None, [])
+
+        built = Fleet.from_dict({**source, "id": "f-1", "name": "F"}, rebuild=True)
+
+        assert built.trucks == []
+
+    def test_a_none_and_a_refused_empty_child_list_raise(self):
+        source = Fleet._create_for_reconstitution().to_dict()
+
+        assert _messages(Fleet, {**source, "id": "f-1"}) == {
+            "name": ["Input should be a valid string"]
+        }
+        crew = Crew._create_for_reconstitution().to_dict()
+        assert crew["members"] == []
+        assert _messages(Crew, {**crew, "id": "c-1"}) == {"members": ["is required"]}
 
 
 class TestDefaultOfAnAutoField:

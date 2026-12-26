@@ -211,11 +211,13 @@ The object differs from its source, or the build raises, in these cases:
 - **Required value object that holds `None` after a load:** On an aggregate or an
   entity, `to_dict()` leaves out the key, and the build raises `ValidationError`
   keyed by the field.
-- **Field that no event has set:** An event-sourced aggregate that is replayed
-  from its events holds `None` in a field that no event sets, also when the field
-  has a default. A `timestamp()` field stays unset in the new object. For any
-  other field that does not accept `None`, the build raises `ValidationError`
-  keyed by the field.
+- **Field that no event has set:** The replay of an event-sourced aggregate
+  ignores the default of a field. A `timestamp()` field that no event sets stays
+  unset in the new object. A list of child entities is empty, and the build raises
+  `ValidationError` keyed by the field when a
+  [check of the field](../fields/association-fields.md#options) refuses an empty
+  list. Any other field holds `None`, and the build raises `ValidationError` keyed
+  by the field when the field does not accept `None`.
 
 Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to
 keep it. A repository load reads the link from the stored row.
@@ -233,6 +235,7 @@ The kind of field decides what an absent key does:
 | Time field, declared with `timestamp()` | `ValidationError` keyed by the field |
 | Time field of an event-sourced aggregate or its entity, and its copy in a fact event or in a value object class made by `value_object_from_entity()` | The field stays unset, because an event sets it. A stored `None` also leaves it unset |
 | Field declared with `auto()` | `ValidationError` keyed by the field |
+| Copy of an identifier or a unique field in a value object class made by `value_object_from_entity()` | `None` |
 | Field declared with `Auto()` and no default | `None` |
 | Field with a default or a `default_factory` | The default |
 | Child entity field | The children stored for the identifier in the dict. When none are stored, an empty list, or `None` for a single child. The [checks of the field](../fields/association-fields.md#options) then run, and raise for a required field with no child |
