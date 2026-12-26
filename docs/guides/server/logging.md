@@ -44,9 +44,9 @@ rationale.
 ### What a wide event looks like
 
 When a command handler runs, Protean emits one wide event on the
-`protean.access` logger, unless you
-[limit the scope](#which-processes-print-access-lines). Under
-`PROTEAN_ENV=production` the renderer writes
+`protean.access` logger. You can
+[turn off the events of completed runs in scripts](#which-processes-print-access-lines).
+Under `PROTEAN_ENV=production` the renderer writes
 [one JSON object](../../reference/logging.md#sample-rendered-output) with the
 handler, the aggregate, the events raised, the duration and the outcome.
 
@@ -77,11 +77,16 @@ for the full field list.
 
 ### Which processes print access lines
 
-When no environment is named and nothing else sets the log level, the level is
-`INFO`. Under the default scope, every process then prints one
-`access.handler_completed` line each time a command handler, event handler,
-query handler or projector completes in time. That includes a script that calls
-`domain.process()` or `domain.dispatch()`.
+When `domain.init()` configures logging, no environment is named and nothing else
+sets the log level, the level is `INFO`. Under the default scope, the process then
+prints one `access.handler_completed` line each time a command handler, event
+handler, query handler or projector completes in time. That includes a script that
+calls `domain.process()` or `domain.dispatch()`.
+
+`domain.init()` does not configure logging when the root logger already has a
+handler, or when you
+[disable auto-configuration](#disable-auto-configuration). Your own logging setup
+then decides which lines print.
 
 To keep these lines out of scripts, for commands and queries alike, set the scope
 to `"server"`:
@@ -91,7 +96,7 @@ to `"server"`:
 ```
 
 Handlers that run in the [engine](../../concepts/async-processing/engine.md) or in
-a request through `DomainContextMiddleware` still print them. `protean server`
+an HTTP request through `DomainContextMiddleware` still print them. `protean server`
 runs its handlers in the engine, and so does a script that calls `drain()` from
 `protean.testing`. A slow run logs a `WARNING` line and a failed run logs an
 `ERROR` line in every process, whatever the scope is.

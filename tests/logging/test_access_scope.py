@@ -1,10 +1,12 @@
 """``[logging.access] scope`` decides which processes log a completed handler run."""
 
+import asyncio
 import logging
+import threading
 import time
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 from starlette.responses import Response
@@ -101,6 +103,10 @@ class AuditSummary(Query, part_of=OrderSummary):
     order_id = Identifier(required=True)
 
 
+class RejectSummary(Query, part_of=OrderSummary):
+    order_id = Identifier(required=True)
+
+
 class OrderQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(GetOrder)
     def get(self, query: GetOrder) -> str:
@@ -109,6 +115,10 @@ class OrderQueryHandler(QueryHandler, part_of=OrderSummary):
     @read(AuditSummary)
     def audit(self, query: AuditSummary) -> None:
         time.sleep(0.02)
+
+    @read(RejectSummary)
+    def reject(self, query: RejectSummary) -> None:
+        raise ValueError("summary rejected")
 
 
 class CartSubscriber(Subscriber, stream="carts"):
@@ -133,6 +143,7 @@ ELEMENTS = (
     OrderSummaryProjector,
     GetOrder,
     AuditSummary,
+    RejectSummary,
     OrderQueryHandler,
     CartSubscriber,
     RejectingSubscriber,
@@ -158,6 +169,21 @@ def _completed_handlers(caplog) -> list[str]:
         and r.levelno == logging.INFO
         and r.getMessage() == "access.handler_completed"
     )
+
+
+def _access_and_perf_lines(caplog) -> list[tuple[str, int, str]]:
+    return [
+        (r.name, r.levelno, r.getMessage())
+        for r in caplog.records
+        if r.name in ("protean.access", "protean.perf")
+    ]
+
+
+SLOW_RUN_LINES = [
+    ("protean.access", logging.WARNING, "access.handler_completed"),
+    ("protean.perf", logging.WARNING, "slow_handler"),
+]
+FAILED_RUN_LINES = [("protean.access", logging.ERROR, "access.handler_failed")]
 
 
 @pytest.fixture(autouse=True)
@@ -210,24 +236,14 @@ class TestScript:
         with pytest.raises(ValueError, match="order rejected"):
             domain.process(RejectOrder(order_id="order-1"))
 
-        [record] = [r for r in caplog.records if r.name == "protean.access"]
-        assert record.levelno == logging.ERROR
-        assert record.getMessage() == "access.handler_failed"
+        assert _access_and_perf_lines(caplog) == FAILED_RUN_LINES
 
     def test_server_scope_keeps_the_slow_run(self, domain, caplog):
         domain.config["logging"]["slow_handler_threshold_ms"] = 5
 
         domain.process(AuditOrder(order_id="order-1"))
 
-        lines = [
-            (r.name, r.levelno, r.getMessage())
-            for r in caplog.records
-            if r.name in ("protean.access", "protean.perf")
-        ]
-        assert lines == [
-            ("protean.access", logging.WARNING, "access.handler_completed"),
-            ("protean.perf", logging.WARNING, "slow_handler"),
-        ]
+        assert _access_and_perf_lines(caplog) == SLOW_RUN_LINES
 
 
 @pytest.mark.no_test_domain
@@ -267,15 +283,18 @@ class TestQueryOutsideADomainContext:
 
         domain.dispatch(AuditSummary(order_id="order-1"))
 
-        lines = [
-            (r.name, r.levelno, r.getMessage())
-            for r in caplog.records
-            if r.name in ("protean.access", "protean.perf")
-        ]
-        assert lines == [
-            ("protean.access", logging.WARNING, "access.handler_completed"),
-            ("protean.perf", logging.WARNING, "slow_handler"),
-        ]
+        assert _access_and_perf_lines(caplog) == SLOW_RUN_LINES
+
+    @pytest.mark.parametrize("threshold", ["abc", "", None])
+    def test_a_threshold_that_is_not_a_number_keeps_the_access_line(
+        self, domain, caplog, threshold
+    ):
+        domain.config["logging"]["access"]["scope"] = "always"
+        domain.config["logging"]["slow_handler_threshold_ms"] = threshold
+
+        domain.dispatch(GetOrder(order_id="order-1"))
+
+        assert _completed_handlers(caplog) == ["OrderQueryHandler.get"]
 
     def test_the_config_is_not_read_after_the_dispatch(self, domain):
         domain.config["logging"]["slow_handler_threshold_ms"] = 5
@@ -283,6 +302,34 @@ class TestQueryOutsideADomainContext:
         domain.dispatch(GetOrder(order_id="order-1"))
 
         assert get_logging_config_value("slow_handler_threshold_ms", 500) == 500
+
+    def test_the_config_is_not_read_after_a_failed_dispatch(self, domain):
+        domain.config["logging"]["slow_handler_threshold_ms"] = 5
+
+        with pytest.raises(ValueError, match="summary rejected"):
+            domain.dispatch(RejectSummary(order_id="order-1"))
+
+        assert get_logging_config_value("slow_handler_threshold_ms", 500) == 500
+
+    @pytest.mark.parametrize(
+        ("active_scope", "logged"),
+        [("always", ["OrderQueryHandler.get"]), ("server", [])],
+    )
+    def test_the_scope_of_the_active_domain_context_applies(
+        self, domain, caplog, active_scope, logged
+    ):
+        domain.config["logging"]["access"]["scope"] = (
+            "server" if active_scope == "always" else "always"
+        )
+        shipping = Domain(name="Shipping")
+        shipping.config["logging"]["access"]["scope"] = active_scope
+        shipping.init(traverse=False)
+
+        with shipping.domain_context():
+            domain.dispatch(GetOrder(order_id="order-1"))
+        shipping.close()
+
+        assert _completed_handlers(caplog) == logged
 
 
 class TestEngine:
@@ -339,6 +386,24 @@ class TestEngine:
 
         assert _completed_handlers(caplog) == []
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("command_cls", "lines"),
+        [(AuditOrder, SLOW_RUN_LINES), (RejectOrder, FAILED_RUN_LINES)],
+    )
+    async def test_server_scope_keeps_slow_and_failed_runs(
+        self, domain, caplog, command_cls, lines
+    ):
+        domain.config["logging"]["slow_handler_threshold_ms"] = 5
+        domain.config["command_processing"] = "async"
+        domain.process(command_cls(order_id="order-1"))
+        [message] = domain.event_store.read("test::order:command")
+        engine = Engine(domain=domain, test_mode=True)
+
+        await engine.handle_message(OrderCommandHandler, message)
+
+        assert _access_and_perf_lines(caplog) == lines
+
 
 @pytest.mark.fastapi
 class TestFastAPI:
@@ -363,7 +428,45 @@ class TestFastAPI:
             with domain.domain_context():
                 domain.process(_place())
 
-        return TestClient(app)
+        @app.get("/orders/query")
+        async def get_order() -> str:
+            return current_domain.dispatch(GetOrder(order_id="order-1"))
+
+        @app.post("/orders/slow")
+        async def audit_order() -> None:
+            current_domain.process(AuditOrder(order_id="order-1"))
+
+        @app.post("/orders/failed")
+        async def reject_order() -> None:
+            current_domain.process(RejectOrder(order_id="order-1"))
+
+        def place_in_worker_thread() -> None:
+            with domain.domain_context():
+                domain.process(_place())
+
+        @app.post("/orders/to-thread")
+        async def place_with_to_thread() -> None:
+            await asyncio.to_thread(place_in_worker_thread)
+
+        @app.post("/orders/executor")
+        async def place_with_executor() -> None:
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, place_in_worker_thread)
+
+        @app.post("/orders/thread")
+        async def place_with_thread() -> None:
+            thread = threading.Thread(target=place_in_worker_thread)
+            thread.start()
+            thread.join()
+
+        @app.websocket("/orders/socket")
+        async def place_from_socket(websocket: WebSocket) -> None:
+            await websocket.accept()
+            with domain.domain_context():
+                domain.process(_place())
+            await websocket.send_text("placed")
+
+        return TestClient(app, raise_server_exceptions=False)
 
     @pytest.mark.parametrize(
         "path", ["/orders/async", "/orders/threadpool", "/unmapped"]
@@ -372,6 +475,49 @@ class TestFastAPI:
         assert client.post(path).status_code == 200
 
         assert _completed_handlers(caplog) == SYNC_HANDLERS
+
+    def test_a_query_in_a_request_logs_its_line(self, client, caplog):
+        assert client.get("/orders/query").json() == "order-1"
+
+        assert _completed_handlers(caplog) == ["OrderQueryHandler.get"]
+
+    @pytest.mark.parametrize(
+        ("path", "status_code", "lines"),
+        [
+            ("/orders/slow", 200, SLOW_RUN_LINES),
+            ("/orders/failed", 500, FAILED_RUN_LINES),
+        ],
+    )
+    def test_server_scope_keeps_slow_and_failed_runs(
+        self, domain, client, caplog, path, status_code, lines
+    ):
+        domain.config["logging"]["slow_handler_threshold_ms"] = 5
+
+        assert client.post(path).status_code == status_code
+
+        assert _access_and_perf_lines(caplog) == lines
+
+    @pytest.mark.parametrize(
+        ("path", "logged"),
+        [
+            ("/orders/to-thread", SYNC_HANDLERS),
+            ("/orders/executor", []),
+            ("/orders/thread", []),
+        ],
+    )
+    def test_only_a_thread_with_the_request_context_logs(
+        self, domain, client, caplog, path, logged
+    ):
+        assert client.post(path).status_code == 200
+
+        assert domain.repository_for(OrderSummary).get("order-1")
+        assert _completed_handlers(caplog) == logged
+
+    def test_a_websocket_endpoint_logs_no_completed_run(self, client, caplog):
+        with client.websocket_connect("/orders/socket") as websocket:
+            assert websocket.receive_text() == "placed"
+
+        assert _completed_handlers(caplog) == []
 
     @pytest.mark.asyncio
     async def test_a_script_call_after_a_request_logs_nothing(self, domain, caplog):

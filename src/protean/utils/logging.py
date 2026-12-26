@@ -744,8 +744,14 @@ def get_logging_config_value[T](key: str, default: T) -> T:
 
 
 def _get_slow_handler_threshold() -> float:
-    """Return ``slow_handler_threshold_ms`` from the domain config, or 0 to disable."""
-    return float(get_logging_config_value("slow_handler_threshold_ms", 500))
+    """Return ``slow_handler_threshold_ms`` from the domain config, or 0 to disable.
+
+    A value that is not a number gives 500.
+    """
+    try:
+        return float(get_logging_config_value("slow_handler_threshold_ms", 500))
+    except (TypeError, ValueError):
+        return 500.0
 
 
 #: Level names that mean ERROR or above. ``structlog.stdlib.add_log_level`` maps

@@ -23,7 +23,7 @@ page.
 | `log_file_prefix` | str | `"protean"` | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`. |
 | `max_bytes` | int | `10485760` (10 MB) | Max size per rotating log file before rotation. |
 | `backup_count` | int | `5` | Number of rotated files to retain. |
-| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. |
+| `slow_handler_threshold_ms` | float | `500` | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. A value that is not a number counts as `500`. |
 | `slow_query_threshold_ms` | float | `100` | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING. |
 | `slow_query_truncate_chars` | int | `500` | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation. |
 | `redact` | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone. |
@@ -123,10 +123,24 @@ Sets which handler runs log a line when they complete in time.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `scope` | str | `"always"` | `"always"` logs the INFO [`access.handler_completed`](#proteanaccess) event in every process. `"server"` logs it only for handlers that run in the [engine](../concepts/async-processing/engine.md) or in a request through [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). A query that a script passes to `domain.dispatch()` follows `scope` inside and outside a domain context. |
+| `scope` | str | `"always"` | `"always"` logs the INFO [`access.handler_completed`](#proteanaccess) event in every process. `"server"` logs it only for handlers that run in the [engine](../concepts/async-processing/engine.md) or in an HTTP request through [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). |
 
 `protean server` runs its handlers in the engine. So does a script or a test that
 calls `drain()` from `protean.testing`, and its handlers log under `"server"` too.
+
+Under `"server"`, these handler runs log no INFO line:
+
+- A run that a WebSocket endpoint starts. `DomainContextMiddleware` covers HTTP
+  requests only.
+- A run in a thread that your code starts with `threading.Thread` or
+  `loop.run_in_executor()`, even during a request or an engine run. Neither call
+  copies context variables to the new thread. `asyncio.to_thread()` copies them,
+  so a run in its thread logs the line.
+
+The `scope` of the active domain context applies. When no domain context is
+active, `domain.dispatch()` applies the `scope` of the domain it is called on. For
+example, `orders.dispatch()` called inside `shipping.domain_context()` applies the
+`scope` of `shipping`.
 
 `scope` does not apply to slow runs, failed runs or the
 [`protean.access.http`](#proteanaccesshttp) events. When sampling is on, it
@@ -395,9 +409,8 @@ handler, event handler, query handler or projector method.
 
 Emitted once per successful or slow handler execution. With
 [`[logging.access] scope = "server"`](#loggingaccess), a successful run that is
-not slow emits it only in the engine, which `protean server` runs, or in a
-request through `DomainContextMiddleware`. A query handler that a script runs
-through `domain.dispatch()` does not emit it.
+not slow emits it only in the engine, which `protean server` runs, or in an HTTP
+request through `DomainContextMiddleware`.
 
 | Field | Type | Notes |
 |-------|------|-------|

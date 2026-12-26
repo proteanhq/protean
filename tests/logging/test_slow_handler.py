@@ -100,6 +100,12 @@ class TestThresholdDefaultIs500ms:
 
         assert _get_slow_handler_threshold() == 500
 
+    @pytest.mark.parametrize("threshold", ["abc", "", None])
+    def test_a_value_that_is_not_a_number_gives_500(self, test_domain, threshold):
+        test_domain.config["logging"]["slow_handler_threshold_ms"] = threshold
+
+        assert _get_slow_handler_threshold() == 500
+
 
 class TestThresholdZeroDisablesSlowDetection:
     @pytest.fixture(autouse=True)

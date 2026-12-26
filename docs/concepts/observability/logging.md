@@ -157,15 +157,15 @@ messages or requests. In a script, the same line mixes with the script's own
 output. The [`scope` key](../../reference/logging.md#loggingaccess) therefore
 separates the two cases.
 
-When no environment is named and nothing else sets the log level, the level is
-`INFO`. Under the default scope, `"always"`, every process then prints one line
-each time a command handler, event handler, query handler or projector completes
-in time. Under `"server"`, only a run in the
-[engine](../async-processing/engine.md) or in a request through
+When `domain.init()` configures logging, no environment is named and nothing else
+sets the log level, the level is `INFO`. Under the default scope, `"always"`, the
+process then prints one line each time a command handler, event handler, query
+handler or projector completes in time. Under `"server"`, only a run in the
+[engine](../async-processing/engine.md) or in an HTTP request through
 `DomainContextMiddleware` prints it. A script that calls `domain.process()` or
-`domain.dispatch()` prints none. `protean server` runs its handlers in the
-engine. Slow runs log at `WARNING` and failed runs at `ERROR` in every process,
-because both report a problem.
+`domain.dispatch()` prints none for a run that completes in time. `protean server`
+runs its handlers in the engine. Slow runs log at `WARNING` and failed runs at
+`ERROR` in every process, because both report a problem.
 
 ---
 
