@@ -793,16 +793,17 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
     DiagnosticCode.UNBOUNDED_INDEXED_STRING: CodeMeta(
         category="persistence",
         level="warning",
-        meaning="An indexed String field has no max_length.",
+        meaning="An indexed string or bytes field has no max_length.",
         rationale=(
-            "An index over an unbounded string field is unportable: the DDL "
+            "An index over an unbounded string or bytes field is unportable: the DDL "
             "fails on SQL Server, needs a prefix length on MySQL, and is "
             "inefficient on PostgreSQL."
         ),
         fix=(
             "Give the field a bounded length (`String(max_length=N)`) sized to "
             "its domain, or remove it from the index if it does not need to be "
-            "indexed."
+            "indexed. A bytes field takes no max_length, so remove it from the "
+            "index or declare a sized column for it in a custom database model."
         ),
     ),
     DiagnosticCode.UNHANDLED_EVENT: CodeMeta(

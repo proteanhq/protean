@@ -500,7 +500,8 @@ def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
     The implicit ``id``, and an ``Auto`` or ``Identifier`` field, take the
     ``identity_type`` the field sets, or the domain's when it sets none. An
     annotation-driven ``auto`` field and any other identifier take the column
-    of their own Python type. A union of several types takes a string column.
+    of their own Python type. A union of several types and a ``Custom`` field
+    over ``bytes`` take a string column.
     """
     if not field_obj._annotated_auto and (
         field_obj._auto_generated or field_obj.field_kind in ("auto", "identifier")
@@ -708,15 +709,23 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     ``Literal``. A ``Literal`` whose values share one mapped type gives that
     type. An Enum whose values are all ``str`` or all ``int`` gives that value
     type, because the column holds the member's value. Any other ``Literal``, or
-    any other annotation that is not a class, gives ``None``.
+    any other annotation that is not a class, gives ``None``. So does a
+    ``Custom`` field over ``bytes``, which keeps a string column.
     """
     python_type = _union_column_arm(shim._stored_type)
     if python_type is None:
         return None
     origin = typing.get_origin(python_type)
-
+    value_type: type | None = (
+        _literal_value_type(python_type) if origin is typing.Literal else python_type
+    )
+    # ``serialize_custom_value`` gives the adapter base64 text for such a field.
+    # That text is longer than the value, so the field's ``max_length`` must not
+    # size the column, as it would for ``str``.
+    if value_type is bytes and shim.field_kind == "custom":
+        return None
     if origin is typing.Literal:
-        return _literal_value_type(python_type)
+        return value_type
 
     if origin in (list, set) or python_type in (list, set):
         return list
@@ -735,6 +744,7 @@ _PYTHON_TYPE_TO_SA: dict[type, type] = {
     float: sa_types.Float,
     decimal.Decimal: sa_types.Numeric,
     str: sa_types.String,
+    bytes: sa_types.LargeBinary,
     _datetime: sa_types.DateTime,
     _date: sa_types.Date,
     _time: sa_types.Time,
@@ -1777,6 +1787,10 @@ def _mysql_field_key_width(
     ``TEXT`` or BLOB, and to ``json_columns`` when it is stored as ``JSON``.
     Such a field, and a field that is not a mapped column, gives 0.
     """
+    if _column_resolved_type(field_obj) is bytes:
+        unbounded.append(field_name)
+        return 0
+
     identifier_width = _mysql_identifier_key_width(field_obj)
     if identifier_width is not None:
         return identifier_width
@@ -1826,12 +1840,7 @@ def _mysql_index_key_width(
     json_columns: list[str] = []
     names = QueryNames(entity_cls)
     for field_name in index.fields:
-        field_obj: typing.Any = names.resolve(field_name).field
-        # A value-object attribute arrives as a ``_ShadowField`` wrapping the
-        # value object's own field. Unwrap it the way the model mapper does.
-        if isinstance(field_obj, _ShadowField):
-            field_obj = field_obj.field_obj
-
+        field_obj = _index_field(field_name, names)
         width += _mysql_field_key_width(field_name, field_obj, unbounded, json_columns)
     return width, unbounded, json_columns
 
@@ -1868,10 +1877,18 @@ def _mysql_index_key_width_from_columns(
         # its ``length`` is not read. A binary column is a BLOB and has the
         # same problem, with the same error, 1170. ``PickleType`` is named
         # because it is a ``TypeDecorator`` over ``LargeBinary`` and so is not
-        # an instance of it.
+        # an instance of it. MySQL's own BLOB types do not subclass
+        # ``LargeBinary`` either.
         if isinstance(
             column_type,
-            (sa_types.Text, sa_types.LargeBinary, sa_types.PickleType),
+            (
+                sa_types.Text,
+                sa_types.LargeBinary,
+                sa_types.PickleType,
+                mysql.TINYBLOB,
+                mysql.MEDIUMBLOB,
+                mysql.LONGBLOB,
+            ),
         ):
             unbounded.append(field_name)
             continue
@@ -1917,6 +1934,40 @@ def _check_mysql_index_key_widths(
         _reject_unindexable_mysql_key(index, entity_cls, width, unbounded, json_columns)
 
 
+def _unbounded_key_remedy(
+    unbounded: list[str], names: QueryNames, string_remedy: str
+) -> str:
+    """Return the advice for an index over the ``unbounded`` fields.
+
+    ``string_remedy`` advises on a string field, and names it as ``{field}``.
+    No length bounds a ``bytes`` field, so it gets advice of its own.
+    """
+    binary = [
+        field_name
+        for field_name in unbounded
+        if _column_resolved_type(_index_field(field_name, names)) is bytes
+    ]
+    if not binary:
+        return string_remedy.format(field="the field")
+
+    remedy = (
+        f"Leave {', '.join(binary)} out of the index, or declare a "
+        f"VARBINARY(n) column for it in a custom database model."
+    )
+    others = [field_name for field_name in unbounded if field_name not in binary]
+    if not others:
+        return remedy
+    return f"{remedy} {string_remedy.format(field=', '.join(others))}"
+
+
+def _index_field(field_name: str, names: QueryNames) -> typing.Any:
+    """Return the field an index names, unwrapped from any ``_ShadowField``."""
+    field_obj: typing.Any = names.resolve(field_name).field
+    # A value-object attribute arrives as a ``_ShadowField`` wrapping the
+    # value object's own field. Unwrap it the way the model mapper does.
+    return field_obj.field_obj if isinstance(field_obj, _ShadowField) else field_obj
+
+
 def _reject_unindexable_mysql_key(
     index: ProteanIndex,
     entity_cls: typing.Any,
@@ -1943,13 +1994,18 @@ def _reject_unindexable_mysql_key(
         )
 
     if unbounded:
+        remedy = _unbounded_key_remedy(
+            unbounded,
+            QueryNames(entity_cls),
+            "Give {field} a max_length (e.g. max_length=255), or "
+            "map it to a VARCHAR column.",
+        )
         raise IncorrectUsageError(
             f"Index {name!r} on '{entity_cls.__name__}' covers "
             f"{', '.join(unbounded)}, which "
             f"{'map' if len(unbounded) > 1 else 'maps'} to a TEXT or BLOB "
             f"column. InnoDB cannot index either without a prefix length. "
-            f"Give the field a max_length (e.g. max_length=255), or "
-            f"map it to a VARCHAR column."
+            f"{remedy}"
         )
 
     if width > _MYSQL_MAX_INDEX_KEY_BYTES:
@@ -2033,10 +2089,7 @@ def _unbounded_mssql_key_fields(
         if column_for is not None:
             column_type = getattr(column_for(field_name), "type", None)
         else:
-            field_obj: typing.Any = names.resolve(field_name).field
-            if isinstance(field_obj, _ShadowField):
-                field_obj = field_obj.field_obj
-            column_type = _mssql_field_column_type(field_obj)
+            column_type = _mssql_field_column_type(_index_field(field_name, names))
 
         if _is_unbounded_mssql_type(column_type, deprecate_large_types):
             unbounded.append(field_name)
@@ -2094,6 +2147,7 @@ def _reject_unbounded_mssql_key(
         field_name
         for field_name in unbounded
         if type(names.resolve(field_name).field) is _ReferenceField
+        and _column_resolved_type(names.resolve(field_name).field) is not bytes
     ]
     if references:
         remedy = (
@@ -2104,9 +2158,11 @@ def _reject_unbounded_mssql_key(
             f"model."
         )
     else:
-        remedy = (
-            "Give the field a max_length (e.g. max_length=255), or "
-            "narrow the column in its custom database model."
+        remedy = _unbounded_key_remedy(
+            unbounded,
+            names,
+            "Give {field} a max_length (e.g. max_length=255), or "
+            "narrow the column in its custom database model.",
         )
 
     raise IncorrectUsageError(
@@ -2315,6 +2371,7 @@ def _mysql_column_type(
     attribute_name: str,
     owner_name: str,
     is_key_column: bool,
+    is_primary_key: bool,
 ) -> tuple[typing.Any, dict[str, typing.Any]]:
     """Adjust a mapped column type for MySQL and MariaDB.
 
@@ -2329,8 +2386,11 @@ def _mysql_column_type(
       3072-byte key limit.
     * A ``JSON`` column is indexable only through a generated column on a JSON
       path, so a ``Dict`` or ``List`` used as a key column raises.
-    * A ``PickleType`` column is a BLOB, which has the same prefix-length
-      problem as ``TEXT``, so a key column stored as one raises too.
+    * A ``PickleType`` or ``LargeBinary`` column is a BLOB, which has the same
+      prefix-length problem as ``TEXT``, so a key column stored as one raises
+      too.
+    * A ``BLOB`` holds at most 65,535 bytes, so a ``bytes`` field becomes a
+      ``LONGBLOB``.
 
     Returns the (possibly replaced) type class and its keyword arguments.
     """
@@ -2349,22 +2409,30 @@ def _mysql_column_type(
         )
 
     # ``_field_mapping_for`` maps ``ValueObjectList(..., pickled=True)`` to
-    # ``PickleType``, which MySQL stores as a BLOB. InnoDB cannot index a BLOB
-    # without a prefix length, and a unique constraint on one fails at
-    # ``CREATE TABLE`` with error 1170. ``_check_mysql_index_key_widths``
-    # refuses a declared ``Index`` over one. This check covers ``identifier``
-    # and ``unique`` fields.
+    # ``PickleType`` and a ``bytes`` field to ``LargeBinary``. MySQL stores
+    # both as a BLOB. InnoDB cannot index a BLOB without a prefix length, and
+    # a unique constraint on one fails at ``CREATE TABLE`` with error 1170.
+    # ``_check_mysql_index_key_widths`` refuses a declared ``Index`` over one.
+    # This check covers ``identifier`` and ``unique`` fields.
     if (
         is_key_column
         and isinstance(sa_type_cls, type)
         and issubclass(sa_type_cls, (sa_types.LargeBinary, sa_types.PickleType))
     ):
+        if resolved_type is bytes:
+            remedy = _bytes_key_remedy(is_primary_key)
+        else:
+            remedy = (
+                "Drop the constraint, or store the value in a bounded String column."
+            )
         raise IncorrectUsageError(
             f"Field '{attribute_name}' on '{owner_name}' is a primary key or "
             f"unique column stored as a BLOB. InnoDB cannot index a BLOB "
-            f"without a prefix length, so it cannot carry a key. Drop the "
-            f"constraint, or store the value in a bounded String column."
+            f"without a prefix length, so it cannot carry a key. {remedy}"
         )
+
+    if sa_type_cls is sa_types.LargeBinary:
+        return mysql.LONGBLOB, kwargs
 
     if sa_type_cls is not sa_types.String:
         return sa_type_cls, kwargs
@@ -2471,6 +2539,9 @@ def _array_item_sa_type(python_type: typing.Any) -> typing.Any:
     # scalar ``DateTime`` column.
     if python_type is _datetime:
         return UTCDateTime()
+    # A collection binds each ``bytes`` item as base64 text.
+    if python_type is bytes:
+        return sa_types.String
     # An Enum item is stored as its member's value.
     python_type = enum_value_type(python_type) or python_type
     return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
@@ -2667,6 +2738,19 @@ def _column_type_kwargs(
     return type_kwargs
 
 
+def _bytes_key_remedy(is_primary_key: bool) -> str:
+    """Return the advice for a ``bytes`` key column with no length."""
+    first = (
+        "Use a str identifier with a max_length, or a generated identifier"
+        if is_primary_key
+        else "Drop the constraint"
+    )
+    return (
+        f"{first}, or declare a VARBINARY(n) column for the field in a custom "
+        f"database model."
+    )
+
+
 def _refuse_mssql_unbounded_key(
     sa_type_cls: typing.Any,
     type_kwargs: dict[str, typing.Any],
@@ -2677,20 +2761,26 @@ def _refuse_mssql_unbounded_key(
     owner_name: str,
     dialect_name: str,
 ) -> None:
-    """Refuse a SQL Server key column mapped to a ``VARCHAR`` with no length.
+    """Refuse a SQL Server key column mapped to ``VARBINARY(max)`` or an unsized ``VARCHAR``.
 
     Raises:
-        IncorrectUsageError: The column is a primary key or unique, and has
-            no ``max_length``.
+        IncorrectUsageError: The column is a primary key or unique, and holds
+            ``bytes`` or a string with no ``max_length``.
     """
+    if dialect_name != "mssql" or not is_key_column:
+        return
     # SQL Server's own error, "invalid for use as a key column", names neither
     # the entity nor the remedy.
-    if (
-        dialect_name == "mssql"
-        and sa_type_cls == sa_types.String
-        and is_key_column
-        and not type_kwargs.get("length")
-    ):
+    if sa_type_cls is sa_types.LargeBinary:
+        is_primary_key = bool(col_args.get("primary_key"))
+        raise IncorrectUsageError(
+            f"Field '{attribute_name}' on '{owner_name}' is mapped to a "
+            f"VARBINARY(max) column and marked as "
+            f"{'primary key' if is_primary_key else 'unique'}. SQL Server cannot "
+            f"use a VARBINARY(max) column as a key. "
+            f"{_bytes_key_remedy(is_primary_key)}"
+        )
+    if sa_type_cls == sa_types.String and not type_kwargs.get("length"):
         raise IncorrectUsageError(
             f"Field '{attribute_name}' on "
             f"'{owner_name}' is mapped to a "
@@ -2759,6 +2849,7 @@ def _derived_column_type(
             attribute_name=attribute_name,
             owner_name=entity_cls.__name__,
             is_key_column=is_key_column,
+            is_primary_key=bool(col_args.get("primary_key")),
         )
     # SQL Server's DATETIME rounds to about 3 ms, so two
     # timestamps written microseconds apart can read back
@@ -3118,13 +3209,16 @@ class SADAO(
     def __repr__(self) -> str:
         return f"SQLAlchemyDAO <{self.entity_cls.__name__}>"
 
-    def _build_filters(self, criteria: Q, model: typing.Any = None) -> typing.Any:
+    def _build_filters(
+        self, criteria: Q, model: typing.Any = None, *, as_key: bool = False
+    ) -> typing.Any:
         """Build a SQLAlchemy filter expression from ``criteria``.
 
         ``model`` is the mapped class (or an ``orm.aliased`` copy of it) whose
         columns the filters read. It defaults to the DAO's own model. The
         ``hold_back`` queries pass an alias to filter a second copy of the
-        table.
+        table. With ``as_key``, an ``exact`` filter compares two values as a
+        unique index does.
         """
         model = self.database_model_cls if model is None else model
         func = and_ if criteria.connector == criteria.AND else or_
@@ -3132,13 +3226,14 @@ class SADAO(
         for child in criteria.children:
             if isinstance(child, Q):
                 # A negated node negates a nested node as a whole.
-                nested = self._build_filters(child, model)
+                nested = self._build_filters(child, model, as_key=as_key)
                 params.append(~nested if criteria.negated else nested)
             else:
                 stripped_key, lookup_name = split_lookup_key(child[0])
                 lookup = _sql_lookup(
                     self.provider, lookup_name, stripped_key, child[1], model
                 )
+                lookup.as_key = as_key
                 if criteria.negated:
                     expression = lookup.as_expression()
                     assert expression is not None
@@ -3317,7 +3412,7 @@ class SADAO(
                 self.provider.flush(session)
         except IntegrityError:
             self._forget_created(session, [model])
-            if not self._key_held_elsewhere(session, model):
+            if not self._unique_key_held(session, model):
                 raise
             return False
         return True
@@ -3365,12 +3460,17 @@ class SADAO(
                 if not any(entry[1] is model for model in models)
             ]
 
-    def _key_held_elsewhere(self, session: Session, model: typing.Any) -> bool:
+    @override
+    def _unique_key_held(self, session: SessionProtocol, model: typing.Any) -> bool:
         criteria = _unique_key_criteria(self.entity_cls, self.database_model_cls, model)
         if criteria is None:
             return False
-        names = query_names(self.database_model_cls)
-        return self.count(session, names.stored_criteria(criteria)) > 0
+        stored = query_names(self.database_model_cls).stored_criteria(criteria)
+        query = typing.cast(Session, session).query(func.count())
+        held = query.select_from(self.database_model_cls).filter(
+            self._build_filters(stored, as_key=True)
+        )
+        return bool(held.scalar())
 
     def _begin_sqlite_transaction(self, session: Session) -> None:
         """Open the transaction on a SQLite connection that has none yet."""
@@ -5074,6 +5174,9 @@ class DefaultLookup(LookupPort):
         database_model_cls: The model whose column ``source`` names.
     """
 
+    # Whether ``exact`` compares two values as a unique index does.
+    as_key = False
+
     def __init__(
         self,
         source: typing.Any,
@@ -5563,6 +5666,80 @@ class MSSQLStringLookupMixin:
         return source_col
 
 
+def _declared_type(column: typing.Any, dialect: typing.Any) -> typing.Any:
+    """Return the type or variant ``column`` declares for the database of ``dialect``.
+
+    A ``TypeDecorator`` stays, where ``_database_type`` returns the type it wraps.
+    """
+    column_type = getattr(column, "type", None)
+    if column_type is None or dialect is None:
+        return column_type
+    return column_type.dialect_impl(dialect)
+
+
+def _compares_length(column: typing.Any, dialect: typing.Any) -> bool:
+    """Return whether ``exact`` and ``in`` compare the length of ``column`` too.
+
+    SQL Server ignores trailing zero bytes when it compares two binary values.
+    A ``BINARY(n)`` column pads each value to ``n`` bytes, and a
+    ``TypeDecorator`` can store a value of another length, so neither counts. A
+    key column does not count either. Its unique index ignores trailing zero
+    bytes, and the check for a stored duplicate has to match the index.
+    """
+    if not isinstance(
+        _declared_type(column, dialect), (sa_types.LargeBinary, sa_types.VARBINARY)
+    ):
+        return False
+    return not (
+        getattr(column, "primary_key", False) or getattr(column, "unique", False)
+    )
+
+
+def _holds_binary(column: typing.Any, dialect: typing.Any) -> bool:
+    """Return whether ``column`` is a binary column on the database of ``dialect``."""
+    return isinstance(
+        _database_type(getattr(column, "type", None), dialect),
+        (sa_types.LargeBinary, sa_types.VARBINARY, sa_types.BINARY),
+    )
+
+
+# The longest value that pyodbc binds as ``VARBINARY``. It binds a longer one as
+# ``IMAGE``, which SQL Server cannot compare.
+_MSSQL_MAX_BOUND_VARBINARY = 8000
+
+
+def _as_bytes(value: typing.Any) -> typing.Any:
+    """Return a ``bytearray`` or ``memoryview`` as ``bytes``, and any other value as is."""
+    return bytes(value) if isinstance(value, (bytearray, memoryview)) else value
+
+
+def _mssql_comparable(
+    column: typing.Any, value: typing.Any, dialect: typing.Any
+) -> typing.Any:
+    """Return ``value`` in a form that SQL Server compares with ``column``.
+
+    On a binary column, a value that can bind as more than 8,000 bytes is
+    converted to ``VARBINARY(max)``. It still binds through the column's type.
+    """
+    if value is None or _is_sql_expression(value) or not _holds_binary(column, dialect):
+        return value
+    # A ``TypeDecorator`` can bind more bytes than ``value`` has.
+    if isinstance(_declared_type(column, dialect), TypeDecorator) or (
+        isinstance(value, bytes) and len(value) > _MSSQL_MAX_BOUND_VARBINARY
+    ):
+        return func.convert(
+            literal_column("VARBINARY(max)"), literal(value, column.type)
+        )
+    return value
+
+
+def _mssql_has_length(column: typing.Any, length: int) -> typing.Any:
+    """Return the condition that ``column`` holds ``length`` bytes."""
+    # The length is written into the SQL, because SQL Server takes at most 2,100
+    # parameters and an ``in`` list can hold a value of each length.
+    return func.datalength(column) == literal_column(str(length))
+
+
 @MssqlDatabase.register_lookup
 class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
     """A case-sensitive exact match on MSSQL."""
@@ -5571,7 +5748,16 @@ class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
 
     @override
     def as_expression(self) -> typing.Any:
-        return self.process_source() == self.process_target()
+        source, target = self.process_source(), _as_bytes(self.process_target())
+        dialect = _dialect_of(self.database_model_cls)
+        condition = source == _mssql_comparable(source, target, dialect)
+        if self.as_key or not _compares_length(source, dialect):
+            return condition
+        if isinstance(target, bytes):
+            return and_(condition, _mssql_has_length(source, len(target)))
+        if _is_sql_expression(target):
+            return and_(condition, func.datalength(source) == func.datalength(target))
+        return condition
 
 
 @MssqlDatabase.register_lookup
@@ -5587,6 +5773,38 @@ class MSSQLIn(MSSQLStringLookupMixin, In):
         if isinstance(self._source_type(), MSSQLJSON):
             return super().process_source()
         return source_col
+
+    @override
+    def as_expression(self) -> typing.Any:
+        source = self.process_source()
+        dialect = _dialect_of(self.database_model_cls)
+        if not _holds_binary(source, dialect):
+            return super().as_expression()
+
+        values = [_as_bytes(value) for value in self.process_target()]
+        if not _compares_length(source, dialect):
+            return source.in_(
+                [_mssql_comparable(source, value, dialect) for value in values]
+            )
+
+        by_length: dict[int, list[typing.Any]] = {}
+        others = []
+        for value in values:
+            if isinstance(value, bytes):
+                by_length.setdefault(len(value), []).append(
+                    _mssql_comparable(source, value, dialect)
+                )
+            else:
+                others.append(value)
+        conditions = [
+            and_(source.in_(same_length), _mssql_has_length(source, length))
+            for length, same_length in by_length.items()
+        ]
+        # ``None`` in the list makes a negated ``in`` match no row, as it does on
+        # the other databases.
+        if others or not conditions:
+            conditions.append(source.in_(others))
+        return or_(*conditions)
 
 
 @MssqlDatabase.register_lookup

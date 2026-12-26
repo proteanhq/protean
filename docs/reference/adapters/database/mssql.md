@@ -99,9 +99,34 @@ no length. That is fine on MSSQL as an ordinary column. Protean raises
 declared `Index`. An Enum field with `str` values takes no `max_length`, so it
 cannot be a key column.
 
+A `bytes` field maps to `VARBINARY(max)`, which SQL Server refuses as a key.
+Protean raises `IncorrectUsageError` for a `bytes` field with `unique=True`,
+unless a [custom database model](../../../guides/change-state/database-models.md)
+declares the type of the field's column. No `max_length` fits a `bytes` field, so
+remove the constraint or declare a `VARBINARY(n)` column for it. The check skips a
+declared type of any kind. SQL Server itself refuses a declared `LargeBinary`
+column as a key.
+
+SQL Server ignores trailing zero bytes when it compares two binary values, so it
+counts `b"hi"` and `b"hi\x00"` as equal:
+
+- On a `VARBINARY` column that is neither unique nor the primary key, an `exact`
+  or `in` filter compares the lengths too, and returns only the equal value. When
+  a custom database model declares the column as `BINARY(n)` or as a
+  `TypeDecorator`, the filter does not compare lengths.
+- A unique or primary key column holds one of the two values. Protean raises
+  `ValidationError` for the second, and an `exact` or `in` filter on the column
+  finds the stored value for either.
+- A unique `Index` over the column refuses the second value too. A filter on the
+  column still compares the lengths.
+- The `gt`, `gte`, `lt` and `lte` filters and `order_by` treat the two values as
+  equal. These four filters fail with SQL Server's error 402 for a value longer
+  than 8,000 bytes.
+
 SQL Server refuses a `max` type as a key column of an index. A string field
 or `Text` field that has no `max_length` and is not the identifier maps to
-`VARCHAR(max)`, and a `Dict` or `List` field maps to `NVARCHAR(max)`. When a
+`VARCHAR(max)`, a `Dict` or `List` field maps to `NVARCHAR(max)`, and a `bytes`
+field maps to `VARBINARY(max)`. When a
 declared `Index` names such a field as a key column, Protean raises
 `IncorrectUsageError` with the index and the field. The model builder raises,
 and so does `protean schema render --indexes` for `mssql`. The model builder
@@ -113,7 +138,9 @@ column.
 With `deprecate_large_types: false` in the database config, SQLAlchemy emits
 `Text` as `TEXT` and `LargeBinary` as `IMAGE` at any length. Protean refuses
 those as key columns too, along with `NTEXT` and `XML`. SQL Server also
-refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns.
+refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns. An `IMAGE` column
+stores and loads a `bytes` field, and an `exact` or `in` filter on the column
+fails with SQL Server's error 402.
 
 ## Date and time columns
 

@@ -4248,7 +4248,7 @@ class IRBuilder:
             )
 
     def _diagnose_unbounded_indexed_string(self, ir: dict[str, Any]) -> None:
-        """Report UNBOUNDED_INDEXED_STRING for each indexed string field with no bound.
+        """Report UNBOUNDED_INDEXED_STRING for each indexed string or bytes field with no bound.
 
         The rule checks the aggregate fields a declared index includes. A
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
@@ -4291,11 +4291,34 @@ class IRBuilder:
             if field is None:
                 continue
 
-            # A ``Bytes`` field is stored as an unbounded string column, so its
-            # index has the same DDL problem.
+            # The SQLAlchemy adapter gives a ``bytes`` field a binary column with
+            # no length, so an index over it has the same DDL problem. The IR
+            # records a ``Custom(bytes)`` field as ``Bytes`` too, so the rule
+            # cannot tell the two apart.
             field_type = field.get("type")
             if field_type not in ("String", "Bytes") or "max_length" in field:
                 continue
+
+            if field_type == "Bytes":
+                problem = (
+                    "is an unbounded `Bytes` field. The SQL Server and MySQL "
+                    "providers refuse the index, unless a custom database model "
+                    "declares a sized column for the field"
+                )
+                suggestion = (
+                    f"Leave {field_name} out of the index, or declare a sized "
+                    f"column for it in a custom database model"
+                )
+            else:
+                problem = (
+                    f"is an unbounded string (`{field_type}`). SQL Server rejects "
+                    f"indexes on unbounded strings, MySQL requires an explicit "
+                    f"prefix length"
+                )
+                suggestion = (
+                    f"{field_name} = String(max_length=255)  "
+                    f"# size to the field's domain"
+                )
 
             self._diagnostics.append(
                 build_diagnostic(
@@ -4303,14 +4326,10 @@ class IRBuilder:
                     element=aggregate["fqn"],
                     message=f"Field `{field_name}` on aggregate "
                     f"`{aggregate['name']}` is included in index "
-                    f"`{index_name}` but is an unbounded string "
-                    f"(`{field_type}`). SQL Server rejects indexes "
-                    f"on unbounded strings, MySQL requires an "
-                    f"explicit prefix length, and PostgreSQL builds "
+                    f"`{index_name}` but {problem}, and PostgreSQL builds "
                     f"the index with storage and performance overhead.",
                     field=field_name,
-                    suggestion=f"{field_name} = String(max_length=255)  "
-                    f"# size to the field's domain",
+                    suggestion=suggestion,
                 )
             )
 

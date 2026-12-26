@@ -113,7 +113,7 @@ its full entry (rationale, fix, and configuration) in the
 | Code | Level | Flags |
 |------|-------|-------|
 | [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../reference/fitness-functions.md#es-append-mixed-with-database-write) | error | One Unit of Work appends an event-sourced aggregate and writes to a database. The Unit of Work refuses the commit when the event store commits on its own connection. |
-| [`UNBOUNDED_INDEXED_STRING`](../reference/fitness-functions.md#unbounded-indexed-string) | warning | An index over an unbounded string field. |
+| [`UNBOUNDED_INDEXED_STRING`](../reference/fitness-functions.md#unbounded-indexed-string) | warning | An index over an unbounded string or `bytes` field. |
 | [`UPCASTER_GAP`](../reference/fitness-functions.md#upcaster-gap) | warning | Stored event version with no upcaster path. |
 | [`DEPRECATED_ELEMENT`](../reference/fitness-functions.md#deprecated-element) | info | Element scheduled for removal. |
 | [`DEPRECATED_FIELD`](../reference/fitness-functions.md#deprecated-field) | info | Field scheduled for removal. |

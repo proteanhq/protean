@@ -309,6 +309,13 @@ class InsertIfAbsentPort(Protocol):
         """
         return None
 
+    def _unique_key_held(self, session: SessionProtocol, model: Any) -> bool | None:
+        """Return whether another row holds a unique key of ``model``.
+
+        Returns ``None``, the default, when the adapter has no check of its own.
+        """
+        return None
+
 
 class NativeClaimPort(Protocol):
     """A DAO that claims rows in one statement.
