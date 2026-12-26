@@ -761,7 +761,6 @@ class TestFieldsThatAreNotReported:
         ids=str,
     )
     def test_a_value_that_is_more_than_simple_types_is_not_plain(self, value):
-        """Protean refuses some of these as a field type, so no element can hold them."""
         assert _is_plain(value) is False
 
     @pytest.mark.parametrize(

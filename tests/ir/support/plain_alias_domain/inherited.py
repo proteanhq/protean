@@ -1,4 +1,4 @@
-"""Elements that inherit a field from a class in another module."""
+"""Elements for the tests of inherited fields."""
 
 from protean import Aggregate
 from protean.fields import String
