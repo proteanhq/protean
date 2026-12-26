@@ -3,6 +3,7 @@
 # The gate is the cited subset, in q-docclaim.log. A line here that is not
 # there was dropped for citing no contradicting code line, and fixing it
 # clears nothing.
-# Re-run the gate yourself: /Users/subhashb/wspace/subhashb/dotagents/harness/bin/doc-claim-check . origin/main...HEAD
+# Re-run the gate yourself: /home/subhash/wspace/subhashb/dotagents/harness/bin/doc-claim-check . origin/main...HEAD
 
+usage-governor: nested call; the caller's governor already holds the personal lock
 CLEAN

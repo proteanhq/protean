@@ -159,3 +159,46 @@ No code behaviour changed in this pass.
 - The new test case passes on the old source, because it guards behaviour that was already right.
 - **Doc-claim check:** one run, after the first commit. It cleared the gate claim and cited the four above. It was not run again, so the final text is unchecked by the tool.
 - The full test suite was not run.
+
+## Resume run, 2026-12-25 (no code change)
+
+The branch already satisfies the current plan, and the issue thread holds no new decision. This run made no commit. The sections above come from the earlier runs on another machine.
+
+### Why the last gate failed
+- The SQL Server ODBC driver on that machine could not load OpenSSL (fifth and sixth passes above).
+- On this machine the driver loads. A login with a deliberately wrong password reached the server at `localhost:51433`, and the server refused the login. The SQL Server tests themselves were not run in this session.
+
+### Checks run on the rebased branch
+- The oracle's first command, under `coverage run`: 1107 passed, 5 skipped. The 5 skips are PostgreSQL tests in `tests/upgrade/test_upgrade_checks.py`, so the SQLite child-row test ran.
+- The adapter manifest test and four sets of docs tests (`tests/docs/reference/migration`, `test_no_removed_port_names.py`, `test_pages_use_the_class_form.py`): 306 passed, 1 skipped (Elasticsearch).
+- Ruff check and format on the changed files, mypy on `upgrade_rewrite`, and `mkdocs build --strict`: passed.
+- `git diff --stat origin/main` is empty for `src/protean/fields`, `src/protean/core`, the two test files that the plan protects, `pyproject.toml`, `uv.lock` and `.github`.
+
+### Not run
+- The full test suite (`uv run protean test`), which the gate runs next.
+- The doc-claim check. The four sentences corrected in the sixth pass are still unchecked by the tool.
+- The one-time failure of `tests/test_test_map.py::test_a_change_during_the_run_leaves_no_maps` still has no known cause. That test was not run here.
+
+## Seventh fix pass, 2026-12-25 (doc claims)
+
+No code behaviour changed in this pass.
+
+- **Gate claim (`upgrade.md`, `part_of` that the command cannot resolve):** the rule now covers an entity that takes the `Reference` from a base class, and an entity with no `part_of`. A new test covers a plain base class of both kinds of entity. With `_parent_reason` changed to check only the holding class, both cases fail.
+- **Two new claims from this pass's doc-claim check (`upgrade.md` and the docstring of `Classes.identifier`):** both said that any base class outside the project leaves the identifier unsettled. Bases from Protean, the builtins and the standard library settle it. Both texts now say so. Two new tests cover a base from `abc` and a base from another package.
+
+### Checks run
+- `test_association_pass.py`, `test_uow_upgrade_checks.py` and `tests/docs/reference` with `--sqlite`: 909 passed, 61 skipped. The two tests on imported bases were added afterwards and pass. They guard behaviour that was already right, so they also pass on the old source.
+- `test_upgrade_rewrite.py` and the docs tests that scan pages passed before the second commit. Ruff, mypy on `upgrade_rewrite` and `mkdocs build --strict` passed.
+- **Doc-claim check:** one run, after the first commit. It cleared the gate claim and cited the two above. The tool refused a second run, so the final text of those two is unchecked by the tool.
+- The full test suite was not run.
+
+## Eighth fix pass, 2026-12-25 (doc claims)
+
+- **Two gate claims, one code bug (`associations.py`, `upgrade.md`):** `_WRITTEN_NAMES` lacked `date`, `Decimal` and `UUID`. The pass writes these names when the module's own names rule out `datetime.date`, `decimal.Decimal` or `uuid.UUID`. A `Reference` with `referenced_as="date"` was rewritten to a field that hid the type from the next annotation. The set now holds the three names, so the `Reference` is left and reported. The rule in `upgrade.md` was right, and now names `date` as an example.
+- The other names that `field_types.py` can write were compared with the set. `Any`, `typing` and the module names were already in it. The `_protean_` aliases start with `_`, which another rule refuses.
+
+### Checks run
+- One new test with three cases. All three fail with the old `associations.py` and pass with the new one.
+- **Doc-claim check:** one run on the committed change. It passed with no claim left.
+- Ruff and mypy on `upgrade_rewrite` passed. The full test suite was not run in this pass.
+- `tests/upgrade`, `test_upgrade_rewrite.py`, `test_upgrade.py` and `tests/docs/reference` with `--sqlite`: 1699 passed, 66 skipped. `mkdocs build --strict` passed.

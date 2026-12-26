@@ -1,2 +1,2 @@
 pyproject.toml: note: unused section(s): module = ['message_db', 'psycopg2.*']
-Success: no issues found in 284 source files
+Success: no issues found in 286 source files
