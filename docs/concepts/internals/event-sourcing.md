@@ -142,9 +142,12 @@ Pydantic validation**. Uses `__new__` to skip `__init__` entirely:
 
 Used by factory methods to create a new ES aggregate with identity:
 
-1. Calls `_create_for_reconstitution()` to get a blank aggregate
-2. **Enables invariant checks** (`_disable_invariant_checks=False`)
-3. Sets identity, from `identity_kwargs` if provided, otherwise auto-generates via `_generate_identity()`
+1. Raises `IncorrectUsageError` if a Pydantic field validator applies to the
+   identifier, or if the class has a `model_config` that differs from the one
+   Protean sets
+2. Calls `_create_for_reconstitution()` to get a blank aggregate
+3. **Enables invariant checks** (`_disable_invariant_checks=False`)
+4. Sets identity, from `identity_kwargs` if provided, otherwise auto-generates via `_generate_identity()`
 
 All state beyond identity is populated by the creation event's `@apply`
 handler when the factory calls `raise_()`:

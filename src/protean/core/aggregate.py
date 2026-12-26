@@ -106,6 +106,44 @@ def _identity_validator(
     return model
 
 
+def _refuse_pydantic_hooks_on_identity(
+    cls: type["BaseAggregate"], id_field_name: str
+) -> None:
+    """Raise when a Pydantic validator or ``model_config`` setting of *cls* applies to its identifier.
+
+    Raises:
+        IncorrectUsageError: A ``@field_validator`` or ``@validator`` of *cls*
+            names the identifier or ``"*"``, or the ``model_config`` of *cls*
+            differs from the one ``BaseAggregate`` sets.
+    """
+    decorators = cls.__pydantic_decorators__
+    # Pydantic records ``@validator`` in ``validators`` only.
+    hooks = [*decorators.field_validators.items(), *decorators.validators.items()]
+    validator = next(
+        (
+            name
+            for name, decorator in hooks
+            if id_field_name in decorator.info.fields or "*" in decorator.info.fields
+        ),
+        None,
+    )
+    if validator is not None:
+        cause = f"its Pydantic validator `{validator}` applies to `{id_field_name}`"
+    elif cls.model_config != BaseAggregate.model_config:
+        cause = "its `model_config` differs from the one Protean sets"
+    else:
+        return
+
+    raise IncorrectUsageError(
+        f"`{cls.__name__}._create_new()` cannot set the identity, because {cause}. "
+        f"`_create_new()` does not run Pydantic validators or `model_config` on "
+        f"the identity. Remove the validator or the setting. To check the "
+        f"identity, declare the identifier with `field(validators=[...])`. To "
+        f"change it, normalize it in a factory method before you pass it to "
+        f"`_create_new()`."
+    )
+
+
 def _takes_identity_from_caller(cls: type["BaseAggregate"], id_field_name: str) -> bool:
     """Return whether *cls* declares its identifier with ``field(identifier=True)``.
 
@@ -757,14 +795,22 @@ class BaseAggregate(BaseEntity):
             order.raise_(OrderCreated(order_id=str(order.id), ...))
 
         Raises:
+            IncorrectUsageError: A Pydantic ``@field_validator`` or
+                ``@validator`` applies to the identifier, or the class has a
+                ``model_config`` that differs from the one Protean sets. This
+                method runs neither on the identity.
             ValidationError: The identity fails the identifier field's
                 validation, or it runs past 36 characters on an identifier
                 that Protean sizes to 36.
         """
+        # An unregistered class gets the registration error first.
+        check_held(cls)
+        id_field_name = getattr(cls, _ID_FIELD_NAME)
+        _refuse_pydantic_hooks_on_identity(cls, id_field_name)
+
         aggregate = cls._create_for_reconstitution()
         aggregate._disable_invariant_checks = False  # A new aggregate runs its checks.
 
-        id_field_name = getattr(cls, _ID_FIELD_NAME)
         aggregate.__dict__[id_field_name] = cls._new_identity(  # pyright: ignore[reportIndexIssue]
             id_field_name, identity_kwargs
         )
