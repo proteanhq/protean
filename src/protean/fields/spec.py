@@ -544,7 +544,7 @@ def _annotated(spec: FieldSpec, field_kwargs: dict[str, Any]) -> Any:
 
     # Pydantic runs the last before-validator of an annotation first, so no other
     # check in the annotation sees a dict given in place of a value object. A
-    # class's own ``@field_validator`` runs before the annotation's checks.
+    # class's own ``@field_validator`` in ``before`` or ``wrap`` mode still runs first.
     if holds_value_object(resolved_type) or _holds_string(resolved_type):
         extra_validators.append(_RefusesDict())
 

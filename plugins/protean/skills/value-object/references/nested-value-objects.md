@@ -102,7 +102,7 @@ address = Address.from_dict(
 )
 ```
 
-A dict with a wrong or missing key raises `ValidationError`.
+A dict that has an unknown key or lacks a required key raises `ValidationError`.
 
 ### Deep Nesting
 
