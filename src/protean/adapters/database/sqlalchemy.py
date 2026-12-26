@@ -2559,8 +2559,45 @@ def _array_item_sa_type(python_type: typing.Any) -> typing.Any:
     return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
 
 
+def _union_arms(annotation: typing.Any) -> list[typing.Any]:
+    """Return the arms of ``annotation``, with each union, alias and ``Annotated`` expanded.
+
+    ``Literal[2] | None`` gives ``Literal[2]`` and ``NoneType``. An annotation
+    that is none of these is its own only arm.
+    """
+    if isinstance(annotation, typing.TypeAliasType):
+        return _union_arms(annotation.__value__)
+    origin = typing.get_origin(annotation)
+    if origin is typing.Annotated:
+        return _union_arms(typing.get_args(annotation)[0])
+    if origin is types.UnionType or origin is typing.Union:
+        return [
+            inner for arm in typing.get_args(annotation) for inner in _union_arms(arm)
+        ]
+    return [annotation]
+
+
+def _choices_literal(content_type: typing.Any) -> typing.Any:
+    """Return one ``Literal`` of every choice in ``content_type``, without ``None``.
+
+    ``Literal[2] | Literal[10] | None`` gives ``Literal[2, 10]``. A type with an
+    arm that is neither a ``Literal`` nor ``None``, or with no choice besides
+    ``None``, gives ``None``.
+    """
+    arms = [arm for arm in _union_arms(content_type) if arm is not type(None)]
+    if any(typing.get_origin(arm) is not typing.Literal for arm in arms):
+        return None
+    choices = tuple(
+        choice for arm in arms for choice in typing.get_args(arm) if choice is not None
+    )
+    return typing.Literal[choices] if choices else None
+
+
 def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typing.Any:
     """Return the SQLAlchemy type of one element in a PostgreSQL ``ARRAY`` column."""
+    choices = _choices_literal(content_type)
+    if choices is not None:
+        return _array_item_sa_type(_literal_value_type(choices))
     # A column typed for the first arm of a union of several types would convert
     # or refuse the items of the other arms, so that union keeps ``String``.
     if not _is_multi_type_union(content_type):
@@ -2582,8 +2619,6 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
         if origin is types.UnionType or origin is typing.Union:
             ct_type = typing.get_args(ct_type)[0]
         return _array_item_sa_type(ct_type)
-    elif typing.get_origin(content_type) is typing.Literal:
-        return _array_item_sa_type(_literal_value_type(content_type))
     elif content_type is not None and isinstance(content_type, type):
         return _array_item_sa_type(content_type)
     else:

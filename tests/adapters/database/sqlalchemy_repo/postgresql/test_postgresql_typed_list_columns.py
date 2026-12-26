@@ -8,17 +8,19 @@ from typing import Annotated, Literal
 import pytest
 from sqlalchemy import text
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.exc import InvalidRequestError, ProgrammingError
+from sqlalchemy.exc import DataError, InvalidRequestError, ProgrammingError
 
 from protean import Aggregate, ValueObject
 from protean.domain import Domain
-from protean.exceptions import ValidationError
+from protean.exceptions import TransactionError, ValidationError
 from protean.fields import (
     Boolean,
     Date,
+    DateTime,
     Decimal,
     Integer,
     List,
+    Status,
     String,
     field,
 )
@@ -50,6 +52,11 @@ class Size(enum.Enum):
     LARGE = 10
 
 
+class Grade(enum.IntEnum):
+    JUNIOR = 1
+    SENIOR = 2
+
+
 class Color(enum.Enum):
     RED = "red"
 
@@ -67,6 +74,8 @@ NINE_IN_CAIRO = datetime.datetime(
 )
 
 type CountChoice = Annotated[int, field(choices=[2, 10])]
+type CountLiteral = Literal[2, 10]
+type GradeChoice = Annotated[Grade, field(choices=[Grade.JUNIOR])]
 type OptionalCountChoice = Annotated[int | None, field(choices=[2, 10])]
 type RatioChoice = Annotated[float, field(choices=[1.5, 2.5])]
 type FlagChoice = Annotated[bool, field(choices=[True])]
@@ -125,6 +134,12 @@ class ChosenItems(Aggregate):
     integers = List(content_type=Integer(choices=[2, 10]))
     days = List(content_type=Date(choices=[NEW_YEAR]))
     decimals = List(content_type=Decimal(choices=[decimal.Decimal("1.50")]))
+    statuses = List(content_type=Status(Size))
+    aliased = List(content_type=CountLiteral)
+    optional_aliased = List(content_type=CountLiteral | None)
+    joined = List(content_type=Literal[2] | Literal[10])  # noqa: PYI030
+    literal_with_none = List(content_type=Literal[2, None] | None)  # noqa: PYI061
+    large = List(content_type=Integer(choices=[2147483647, 2147483648]))
 
 
 class OptionalItems(Aggregate):
@@ -177,6 +192,18 @@ class Shift(Aggregate):
     holidays = List(content_type=Date(choices=[NEW_YEAR]))
     gates = List(content_type=Literal[2, 10] | None)
     clearances = List(content_type=Literal[True] | None)
+    teams = List(content_type=CountLiteral)
+    closures = List(content_type=Literal[NEW_YEAR] | None)
+    alarms = List(content_type=Literal[datetime.time(9, 30)] | None)
+    reviews = List(
+        content_type=Literal[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)]
+        | None
+    )
+    delays = List(content_type=Literal[TWO_DAYS_TWO_HOURS] | None)
+    stages = List(content_type=Status(Size))
+    audits = List(content_type=DateTime(choices=[NINE_IN_CAIRO]))
+    grades: list[Grade] | None = None
+    chosen_grades: list[GradeChoice] | None = None
 
 
 MIGRATION_GUIDE = (
@@ -368,6 +395,12 @@ class TestItemsWithChoices:
         ("integers", "integer[]", [2, 10]),
         ("days", "date[]", [NEW_YEAR]),
         ("decimals", "numeric[]", [decimal.Decimal("1.50")]),
+        ("statuses", "integer[]", [2, 10]),
+        ("aliased", "integer[]", [2, 10]),
+        ("optional_aliased", "integer[]", [2, None]),
+        ("joined", "integer[]", [2, 10]),
+        ("literal_with_none", "integer[]", [2, None]),
+        ("large", "integer[]", [2147483647]),
     ]
 
     @pytest.mark.parametrize(
@@ -388,6 +421,12 @@ class TestItemsWithChoices:
 
         assert column_type_of(domain, "chosen_items", attribute) == column_type
         assert getattr(repo.get(saved.id), attribute) == items
+
+    def test_a_choice_above_the_integer_range_fails_to_save(self, domain):
+        with pytest.raises(TransactionError, match="integer out of range") as error:
+            domain.repository_for(ChosenItems).add(ChosenItems(large=[2147483648]))
+
+        assert isinstance(error.value.__cause__, DataError)
 
     def test_an_update_of_a_loaded_aggregate_loads_back(self, domain):
         repo = domain.repository_for(ChosenItems)
@@ -476,7 +515,9 @@ class TestConvertingATextColumn:
         assert column_type_of(domain, "shift", "headcounts") == "integer[]"
         assert items == [2, None, 10]
 
-    @pytest.mark.parametrize("attribute", ["crew_sizes", "stations", "gates"])
+    @pytest.mark.parametrize(
+        "attribute", ["crew_sizes", "stations", "gates", "teams", "stages"]
+    )
     def test_int_items_with_choices(self, domain, attribute):
         statement = cast_statement(attribute, "integer[]")
 
@@ -648,6 +689,12 @@ class TestBeforeConversion:
             ("holidays", "2026-01-01"),
             ("gates", "2"),
             ("clearances", "true"),
+            ("teams", "2"),
+            ("closures", "2026-01-01"),
+            ("alarms", "09:30:00"),
+            ("reviews", "2026-01-01T09:00:00+00:00"),
+            ("delays", "P2DT2H"),
+            ("stages", "2"),
         ],
     )
     def test_an_item_fails_to_load(self, domain, attribute, stored):
@@ -657,6 +704,14 @@ class TestBeforeConversion:
             domain.repository_for(Shift).get(shift_id)
 
         assert list(error.value.messages) == [attribute]
+
+    @pytest.mark.parametrize("attribute", ["grades", "chosen_grades"])
+    def test_an_int_enum_item_loads(self, domain, attribute):
+        shift_id = store_as_text(domain, attribute, ["1"])
+
+        items = getattr(domain.repository_for(Shift).get(shift_id), attribute)
+
+        assert items == [Grade.JUNIOR]
 
     def test_datetime_items_load_as_stored(self, domain):
         shift_id = store_as_text(
@@ -681,13 +736,14 @@ class TestBeforeConversion:
 
         assert repo.get(shift.id).checkins == [datetime.datetime(2026, 1, 1, 7)]
 
-    def test_a_new_datetime_item_with_choices_loads_in_utc(self, domain):
-        store_as_text(domain, "handovers", None)
+    @pytest.mark.parametrize("attribute", ["handovers", "audits"])
+    def test_a_new_datetime_item_with_choices_loads_in_utc(self, domain, attribute):
+        store_as_text(domain, attribute, None)
         repo = domain.repository_for(Shift)
-        shift = Shift(handovers=[NINE_IN_CAIRO])
+        shift = Shift(**{attribute: [NINE_IN_CAIRO]})
         repo.add(shift)
 
-        assert repo.get(shift.id).handovers == [NINE_IN_CAIRO]
+        assert getattr(repo.get(shift.id), attribute) == [NINE_IN_CAIRO]
 
     @pytest.mark.parametrize(
         "criteria",
@@ -743,6 +799,8 @@ class TestGeneratedMigration:
             "crew_sizes",
             "stations",
             "gates",
+            "teams",
+            "stages",
         ],
     )
     def test_it_alters_a_list_column(self, domain, attribute):

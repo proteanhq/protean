@@ -24,7 +24,7 @@ from protean.adapters.database.sqlalchemy import (
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, List, String, field
+from protean.fields import Integer, List, Status, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
@@ -72,6 +72,11 @@ class Swatch(Aggregate):
     tag = ValueObjectField(Tag)
 
 
+class MixedStage(enum.Enum):
+    DRAFT = 1
+    DONE = "done"
+
+
 class Money(ValueObject):
     currency: str
     amount: int
@@ -95,6 +100,8 @@ type TokenChoice = Annotated[uuid.UUID, field(choices=[uuid.UUID(int=1)])]
 type DigestChoice = Annotated[bytes, field(choices=[b"ab"])]
 type SizeChoice = Annotated[Size, field(choices=[Size.SMALL])]
 type ColorChoice = Annotated[Color, field(choices=[Color.RED])]
+type CountLiteral = Literal[2, 10]
+type OptionalCountLiteral = CountLiteral | None
 type OptionalCountChoice = Annotated[int | None, field(choices=[2, 10])]
 
 
@@ -310,10 +317,39 @@ class TestArrayColumns:
         [
             (Integer(choices=[2, 10]), "INTEGER[]"),
             (Literal[2, 10] | None, "INTEGER[]"),
+            (CountLiteral, "INTEGER[]"),
+            (CountLiteral | None, "INTEGER[]"),
+            (OptionalCountLiteral, "INTEGER[]"),
+            (Literal[2] | Literal[10], "INTEGER[]"),  # noqa: PYI030
+            (Literal[2] | CountLiteral | None, "INTEGER[]"),
+            (Annotated[Literal[2, 10], "crew size"] | None, "INTEGER[]"),
+            (Literal[2, None] | None, "INTEGER[]"),  # noqa: PYI061
+            (Status(Size), "INTEGER[]"),
             (Literal[2, "a"] | None, "VARCHAR[]"),
+            (Literal[2] | Literal["a"], "VARCHAR[]"),  # noqa: PYI030
+            (Literal[2] | str, "VARCHAR[]"),
             (Literal[True, 1] | None, "VARCHAR[]"),
+            (Literal[None] | None, "VARCHAR[]"),  # noqa: PYI061
+            (Status(MixedStage), "VARCHAR[]"),
         ],
-        ids=["integer-field", "int", "int-and-str", "bool-and-int"],
+        ids=[
+            "integer-field",
+            "literal",
+            "alias",
+            "optional-alias",
+            "alias-of-an-optional-alias",
+            "union-of-literals",
+            "union-of-a-literal-and-an-alias",
+            "annotated-literal",
+            "literal-with-none",
+            "status-with-int-values",
+            "int-and-str",
+            "union-of-int-and-str-literals",
+            "literal-or-str",
+            "bool-and-int",
+            "only-none",
+            "status-with-mixed-values",
+        ],
     )
     def test_a_content_type_with_choices_takes_the_type_the_choices_share(
         self, content_type, expected
