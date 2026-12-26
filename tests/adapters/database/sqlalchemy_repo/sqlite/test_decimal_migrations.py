@@ -37,7 +37,7 @@ INVOICE_WITH_TAX = MODELS / "invoice_with_tax.py"
 LONG = Decimal("123456789012345.1234")
 INDEXES = {"ix_invoice_total", "ix_invoice_discount", "ix_invoice_total_desc"}
 
-# The table that a release with ``NUMERIC`` columns created for ``invoice.py``.
+# The table of ``invoice.py`` with ``NUMERIC`` columns and only one of its indexes.
 NUMERIC_TABLE = [
     """
     CREATE TABLE invoice (
