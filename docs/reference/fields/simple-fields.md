@@ -132,13 +132,12 @@ On SQL providers the field maps to `NUMERIC(precision, scale)`. SQLite can chang
 value when it is read back, with or without the two numbers. With `precision=19`
 and `scale=4`, a saved `12345678901234.1234` loads as `12345678901234.1230`.
 
-When a field with a column of its own sets neither, the result depends on the
-database:
+When a field sets neither, the result depends on the database:
 
 - **PostgreSQL and SQLite**: The column is `NUMERIC`. PostgreSQL keeps every digit.
-- **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` when it
-  builds the table's model, because the database would round each value to a
-  whole number. A
+- **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` for a
+  field that has a column of its own. The error comes when Protean builds the
+  table's model, because the database would round each value to a whole number. A
   [custom database model](../../guides/change-state/database-models.md) that
   declares the column's type avoids the error.
 
