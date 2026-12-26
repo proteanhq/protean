@@ -931,9 +931,9 @@ def _project_resolved_field(
         metadata.append(BeforeValidator(base64_reader))
     if isoformat_reader := _isoformat_reader(finfo.annotation):
         metadata.append(BeforeValidator(isoformat_reader))
-    # The source's ``Status`` field has no such reader, and neither has its list of
-    # ``Status`` items. The ``datetime`` reader would make a naive value UTC-aware,
-    # and it would match no naive choice.
+    # The source's ``Status`` field has no such reader. A list of ``Status`` items
+    # has one only for UTC-aware datetimes. The ``datetime`` reader would make a
+    # naive value UTC-aware, and it would match no naive choice.
     spec: FieldSpec | None = getattr(entity_cls, "__protean_field_meta__", {}).get(key)
     refuses_text = value.field_kind == "status" or (
         spec is not None and _status_items_refuse_text(spec)
