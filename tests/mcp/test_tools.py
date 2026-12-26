@@ -770,8 +770,8 @@ class TestReadToolsSeeEditsToAnInstalledDomain:
     def test_libraries_inside_the_project_folder_keep_their_bytecode_cache(
         self, tmp_path, monkeypatch
     ):
-        # The project is a package, so its folder is the domain's source root,
-        # and that folder contains the virtual environment.
+        # The project is a package that contains the virtual environment, and it
+        # lies outside every cached root.
         project = tmp_path / "mcp_project_with_venv_2860"
         libraries = project / ".venv" / "site-packages"
         libraries.mkdir(parents=True)
