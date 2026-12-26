@@ -3,7 +3,7 @@ import decimal
 import enum
 import pathlib
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 import pytest
 from sqlalchemy import text
@@ -175,6 +175,8 @@ class Shift(Aggregate):
     stations = List(content_type=Integer(choices=[2, 10]))
     approvals = List(content_type=Boolean(choices=[True]))
     holidays = List(content_type=Date(choices=[NEW_YEAR]))
+    gates = List(content_type=Literal[2, 10] | None)
+    clearances = List(content_type=Literal[True] | None)
 
 
 MIGRATION_GUIDE = (
@@ -474,7 +476,7 @@ class TestConvertingATextColumn:
         assert column_type_of(domain, "shift", "headcounts") == "integer[]"
         assert items == [2, None, 10]
 
-    @pytest.mark.parametrize("attribute", ["crew_sizes", "stations"])
+    @pytest.mark.parametrize("attribute", ["crew_sizes", "stations", "gates"])
     def test_int_items_with_choices(self, domain, attribute):
         statement = cast_statement(attribute, "integer[]")
 
@@ -644,6 +646,8 @@ class TestBeforeConversion:
             ("stations", "2"),
             ("approvals", "true"),
             ("holidays", "2026-01-01"),
+            ("gates", "2"),
+            ("clearances", "true"),
         ],
     )
     def test_an_item_fails_to_load(self, domain, attribute, stored):
@@ -738,6 +742,7 @@ class TestGeneratedMigration:
             "pauses",
             "crew_sizes",
             "stations",
+            "gates",
         ],
     )
     def test_it_alters_a_list_column(self, domain, attribute):
