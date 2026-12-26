@@ -262,6 +262,7 @@ paths = [
     "tests/support/migrations.py",
     "docs_src/adapters/database/mssql/",
     "tests/docs/reference/adapters/database/test_mssql.py",
+    "tests/docs/reference/migration/test_v0_19.py",
 ]
 markers = ["mssql"]
 conformance = ["database:mssql"]
