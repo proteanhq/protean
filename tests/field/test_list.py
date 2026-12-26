@@ -1,3 +1,5 @@
+from typing import Annotated, Literal, Optional, Union
+
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
@@ -117,3 +119,31 @@ class TestListFieldFactory:
         spec = List(content_type=Integer(required=True))
         assert isinstance(spec, FieldSpec)
         assert spec.python_type == list[int]
+
+    @pytest.mark.parametrize(
+        "content_type",
+        [
+            Literal[2, 10],
+            Literal[2] | Literal[10],  # noqa: PYI030
+            Union[int, str],  # noqa: UP007
+            Optional[int],  # noqa: UP045
+            int | None,
+            Annotated[int, "crew size"],
+            list[int],
+            dict[str, int],
+        ],
+        ids=str,
+    )
+    def test_a_typing_form_is_the_item_type(self, content_type):
+        spec = List(content_type=content_type)
+
+        assert spec.python_type == list[content_type]
+        assert spec.content_type == content_type
+
+    def test_items_are_checked_against_a_literal_content_type(self):
+        class Crew(ValueObject):
+            sizes: List(content_type=Literal[2, 10])
+
+        assert Crew(sizes=[2, 10]).sizes == [2, 10]
+        with pytest.raises(ValidationError):
+            Crew(sizes=[3])

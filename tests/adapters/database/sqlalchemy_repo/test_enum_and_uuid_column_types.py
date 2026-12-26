@@ -10,6 +10,7 @@ import datetime
 import decimal
 import enum
 import uuid
+from typing import Annotated, Literal
 
 import pytest
 from sqlalchemy import types as sa_types
@@ -18,11 +19,12 @@ from sqlalchemy.dialects import postgresql as psql
 from protean import Aggregate, Index, ValueObject
 from protean.adapters.database.sqlalchemy import (
     GUID,
+    UTCDateTime,
     _check_mysql_index_key_widths,
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import List, String, field
+from protean.fields import Integer, List, Status, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
@@ -70,9 +72,63 @@ class Swatch(Aggregate):
     tag = ValueObjectField(Tag)
 
 
+class MixedStage(enum.Enum):
+    DRAFT = 1
+    DONE = "done"
+
+
 class Money(ValueObject):
     currency: str
     amount: int
+
+
+type CountChoice = Annotated[int, field(choices=[2, 10])]
+type RatioChoice = Annotated[float, field(choices=[1.5, 2.5])]
+type FlagChoice = Annotated[bool, field(choices=[True])]
+type TimeChoice = Annotated[datetime.time, field(choices=[datetime.time(9, 30)])]
+type DateChoice = Annotated[datetime.date, field(choices=[datetime.date(2026, 1, 1)])]
+type MomentChoice = Annotated[
+    datetime.datetime,
+    field(choices=[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)]),
+]
+type DurationChoice = Annotated[
+    datetime.timedelta, field(choices=[datetime.timedelta(hours=-1)])
+]
+type RateChoice = Annotated[decimal.Decimal, field(choices=[decimal.Decimal("1.50")])]
+type LabelChoice = Annotated[str, field(choices=["urgent", "late"])]
+type TokenChoice = Annotated[uuid.UUID, field(choices=[uuid.UUID(int=1)])]
+type DigestChoice = Annotated[bytes, field(choices=[b"ab"])]
+type SizeChoice = Annotated[Size, field(choices=[Size.SMALL])]
+type ColorChoice = Annotated[Color, field(choices=[Color.RED])]
+type CountLiteral = Literal[2, 10]
+type OptionalCountLiteral = CountLiteral | None
+type SelfReference = Literal[2] | SelfReference
+type Unresolved = DeclaredNowhere | None  # noqa: F821
+type OptionalCountChoice = Annotated[int | None, field(choices=[2, 10])]
+
+
+def holder_with(**annotations):
+    """Build an aggregate with one optional field for each annotation."""
+    return type(
+        "Holder",
+        (Aggregate,),
+        {
+            "__module__": __name__,
+            "__annotations__": {
+                name: annotation | None for name, annotation in annotations.items()
+            },
+            **dict.fromkeys(annotations),
+        },
+    )
+
+
+def holder_of_content(content_type):
+    """Build an aggregate whose ``items`` list has the given ``content_type``."""
+    return type(
+        "Holder",
+        (Aggregate,),
+        {"__module__": __name__, "items": List(content_type=content_type)},
+    )
 
 
 def holder_of(collection, item_type):
@@ -218,13 +274,104 @@ class TestArrayColumns:
         ],
     )
     def test_a_content_type_of_several_types_takes_string_items(self, content_type):
-        holder = type(
-            "Holder",
-            (Aggregate,),
-            {"__module__": __name__, "items": List(content_type=content_type)},
-        )
+        holder = holder_of_content(content_type)
 
         assert compiled_type(holder, "postgresql", "items") == "VARCHAR[]"
+
+    @pytest.mark.parametrize("collection", [list, set])
+    @pytest.mark.parametrize(
+        ("choice_type", "item_type", "expected"),
+        [
+            (CountChoice, int, "INTEGER[]"),
+            (RatioChoice, float, "FLOAT[]"),
+            (FlagChoice, bool, "BOOLEAN[]"),
+            (TimeChoice, datetime.time, "TIME WITHOUT TIME ZONE[]"),
+            (DateChoice, datetime.date, "DATE[]"),
+            (MomentChoice, datetime.datetime, "TIMESTAMP WITHOUT TIME ZONE[]"),
+            (DurationChoice, datetime.timedelta, "INTERVAL[]"),
+            (RateChoice, decimal.Decimal, "NUMERIC[]"),
+            (SizeChoice, Size, "INTEGER[]"),
+            (LabelChoice, str, "VARCHAR[]"),
+            (TokenChoice, uuid.UUID, "VARCHAR[]"),
+            (DigestChoice, bytes, "VARCHAR[]"),
+            (ColorChoice, Color, "VARCHAR[]"),
+        ],
+        ids=lambda value: getattr(value, "__name__", None),
+    )
+    def test_items_with_choices_take_the_column_of_their_item_type(
+        self, collection, choice_type, item_type, expected
+    ):
+        holder = holder_with(
+            chosen=collection[choice_type], plain=collection[item_type]
+        )
+
+        assert compiled_type(holder, "postgresql", "chosen") == expected
+        assert compiled_type(holder, "postgresql", "plain") == expected
+
+    @pytest.mark.parametrize("collection", [list, set])
+    def test_optional_items_with_int_choices_take_integer_items(self, collection):
+        holder = holder_with(chosen=collection[OptionalCountChoice])
+
+        assert compiled_type(holder, "postgresql", "chosen") == "INTEGER[]"
+
+    @pytest.mark.parametrize(
+        ("content_type", "expected"),
+        [
+            (Integer(choices=[2, 10]), "INTEGER[]"),
+            (Literal[2, 10] | None, "INTEGER[]"),
+            (CountLiteral, "INTEGER[]"),
+            (CountLiteral | None, "INTEGER[]"),
+            (OptionalCountLiteral, "INTEGER[]"),
+            (Literal[2] | Literal[10], "INTEGER[]"),  # noqa: PYI030
+            (Literal[2] | CountLiteral | None, "INTEGER[]"),
+            (Annotated[Literal[2, 10], "crew size"] | None, "INTEGER[]"),
+            (Annotated[CountLiteral, "crew size"] | None, "INTEGER[]"),
+            (Literal[2, None] | None, "INTEGER[]"),  # noqa: PYI061
+            (Status(Size), "INTEGER[]"),
+            (Literal[2, "a"] | None, "VARCHAR[]"),
+            (Literal[2] | Literal["a"], "VARCHAR[]"),  # noqa: PYI030
+            (Literal[2] | str, "VARCHAR[]"),
+            (Literal[True, 1] | None, "VARCHAR[]"),
+            (Literal[None] | None, "VARCHAR[]"),  # noqa: PYI061
+            (Status(MixedStage), "VARCHAR[]"),
+            (SelfReference, "VARCHAR[]"),
+            (Unresolved, "VARCHAR[]"),
+        ],
+        ids=[
+            "integer-field",
+            "literal",
+            "alias",
+            "optional-alias",
+            "alias-of-an-optional-alias",
+            "union-of-literals",
+            "union-of-a-literal-and-an-alias",
+            "annotated-literal",
+            "annotated-alias",
+            "literal-with-none",
+            "status-with-int-values",
+            "int-and-str",
+            "union-of-int-and-str-literals",
+            "literal-or-str",
+            "bool-and-int",
+            "only-none",
+            "status-with-mixed-values",
+            "alias-that-names-itself",
+            "alias-that-does-not-evaluate",
+        ],
+    )
+    def test_a_content_type_with_choices_takes_the_type_the_choices_share(
+        self, content_type, expected
+    ):
+        holder = holder_of_content(content_type)
+
+        assert compiled_type(holder, "postgresql", "items") == expected
+
+    def test_datetime_items_with_choices_are_stored_in_utc(self):
+        table, _ = table_and_engine(
+            holder_with(chosen=list[MomentChoice]), "postgresql"
+        )
+
+        assert isinstance(table.c["chosen"].type.item_type, UTCDateTime)
 
 
 class TestMysqlKeyWidths:
