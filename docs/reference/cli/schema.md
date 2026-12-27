@@ -483,8 +483,8 @@ In Protobuf, a list or set field takes `repeated` and a `Dict` field is a `map`,
 and proto3 allows `optional` on neither. So `None` and an empty collection encode
 the same.
 
-A list or set whose items accept `None` gets the `null` branch under `items`.
-This is the schema of a `tags: list[str | None]` field:
+When the items of a list or set accept `None`, the schema under `items` has the
+`null` branch. This is the schema of a `tags: list[str | None]` field:
 
 ```json
 {
@@ -502,6 +502,10 @@ A `Dict` of value objects whose values accept `None`, such as
 `dict[str, Address | None]`, gets the `null` branch under
 `additionalProperties`. The schema of a `list[str]` or a `dict[str, Address]`
 has no such branch and rejects a `null` item or value.
+
+An array schema has no `items` when Protean has no JSON Schema for the item
+type, such as a class whose serializer returns a `dict`. That array accepts any
+item, including `null`.
 
 #### Decimal fields
 

@@ -399,12 +399,13 @@ def generate_element_schema(
     """Return the JSON Schema (Draft 2020-12) of one IR element, with ``x-protean-*`` extensions.
 
     The schema of an optional field, and of a required field that accepts
-    ``None``, is wrapped in ``anyOf`` with ``{"type": "null"}``. A list or set
-    item that accepts ``None``, and a value of a ``Dict`` of value objects that
-    accepts ``None``, get the same wrapper under ``items`` or
-    ``additionalProperties``. A referenced value object or entity goes in
-    ``$defs`` under its fully qualified name (FQN). The field that refers to it
-    holds a ``$ref`` to that entry. Every dict key in the output is sorted.
+    ``None``, is wrapped in ``anyOf`` with ``{"type": "null"}``. The ``items`` schema of a list or set whose items
+    accept ``None`` gets the same wrapper, and so does the
+    ``additionalProperties`` schema of a ``Dict`` of value objects whose
+    values accept ``None``. An array has no ``items`` when its item type has
+    no JSON form. A referenced value object or entity goes in ``$defs`` under
+    its fully qualified name (FQN). The field that refers to it holds a
+    ``$ref`` to that entry. Every dict key in the output is sorted.
 
     Args:
         element: The IR of an aggregate, entity, value object, command, event
