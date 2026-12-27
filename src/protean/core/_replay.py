@@ -145,8 +145,8 @@ def _default_converter(cls: type["BaseAggregate"], name: str) -> type[BaseModel]
 def holds_starting_state(aggregate: "BaseAggregate", blank: "BaseAggregate") -> bool:
     """Return whether ``aggregate`` holds the values of ``blank``, its identity aside.
 
-    The identity must be one that ``_create_new`` set, which leaves the
-    identifier out of the assigned fields.
+    An identifier the caller passed to the constructor gives ``False``. One that
+    Protean generated or that ``_create_new`` set does not.
     """
     cls = type(aggregate)
     id_field_name = getattr(cls, _ID_FIELD_NAME, None)

@@ -516,12 +516,16 @@ class BaseAggregate(BaseEntity):
         The first event on an event-sourced aggregate must set every field
         that refuses ``None`` and has no constant default and no ``list``,
         ``set`` or ``dict`` factory, the identifier included. A time field takes
-        the event's time. A fact event is not checked. When the aggregate already holds other values than a blank
-        one, such as an identifier passed to its constructor, the handler runs
-        twice, first on a blank aggregate. An error in that first run leaves
-        this aggregate's fields unchanged. The handler runs once on an unchanged
-        aggregate from ``_create_new()``. The identifier reads as ``None`` in the
-        first event's handler until the handler assigns it, as on a load.
+        the event's time. The state the event gives a blank aggregate must also
+        pass every field check and every ``post`` invariant, as on a load. A
+        later event cannot repair that state. A fact event is not checked.
+
+        When the aggregate already holds other values than a blank one, such as
+        an identifier passed to its constructor, the handler runs twice, first on
+        a blank aggregate. An error in that first run leaves this aggregate's
+        fields unchanged. The handler runs once on an unchanged aggregate from
+        ``_create_new()``. The identifier reads as ``None`` in the first event's
+        handler until the handler assigns it, as on a load.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.
@@ -529,8 +533,9 @@ class BaseAggregate(BaseEntity):
                 time, or the event has no ``@apply`` handler.
             InvalidOperationError: The handler assigns an identifier other than
                 the one the aggregate holds.
-            ValidationError: The first event leaves such a field unset, or an
-                invariant or a field check fails.
+            ValidationError: The first event leaves such a field unset or gives
+                a state that a load refuses, or an invariant or a field check
+                fails.
         """
         if self._is_temporal:
             raise IncorrectUsageError(
@@ -630,6 +635,7 @@ class BaseAggregate(BaseEntity):
             if not holds_starting_state(self, blank):
                 blank._apply(event_with_metadata)
                 _refuse_unset_fields(blank, _UNSET_BY_FIRST_EVENT)
+                _run_rebuild_checks(blank)
 
         # A fact event goes to its own stream and is appended without a
         # version check, so it does not move this stream's position.
@@ -860,7 +866,8 @@ class BaseAggregate(BaseEntity):
         Factory methods call it. The creation event's ``@apply`` handler sets
         the rest of the state through ``raise_()``, so the constructor does
         not need every required field. ``raise_()`` refuses a creation event
-        that leaves such a field, or the identifier, unset::
+        that leaves such a field, or the identifier, unset, or that gives a
+        state a load would refuse::
 
             order = Order._create_new()
             order.raise_(OrderCreated(order_id=str(order.id), ...))
@@ -986,8 +993,7 @@ class BaseAggregate(BaseEntity):
                 the state fails a field check or a ``post`` invariant.
         """
         _refuse_unset_fields(self, _UNSET_AFTER_REPLAY)
-        # A class can define its own ``from_dict(cls, data)``.
-        build_from_dict(type(self), rebuild_values(self), rebuild=True)
+        _run_rebuild_checks(self)
 
 
 _UNSET_AFTER_REPLAY = (
@@ -1012,6 +1018,12 @@ def _refuse_unset_fields(
         names.append(also_unset)
     if names:
         raise ValidationError({name: [message] for name in names})
+
+
+def _run_rebuild_checks(aggregate: BaseAggregate) -> None:
+    """Build a copy of ``aggregate`` in rebuild mode, which raises when a load of its state would."""
+    # A class can define its own ``from_dict(cls, data)``.
+    build_from_dict(type(aggregate), rebuild_values(aggregate), rebuild=True)
 
 
 def element_to_fact_event(element_cls: type[Any]) -> Any:
@@ -1573,8 +1585,8 @@ class _first_event_change(atomic_change):
 
     The identifier holds ``None`` until the handler assigns it, because a load
     runs the handler with no identifier. On exit, a field that refuses ``None``
-    and holds ``None`` raises before any ``post`` invariant can fail on it. A
-    refusal undoes the block's changes.
+    and holds ``None`` raises before any ``post`` invariant can fail on it. The
+    checks a load runs come next, on a copy. An error undoes the block's changes.
     """
 
     @override
@@ -1602,7 +1614,7 @@ class _first_event_change(atomic_change):
         if exc_type is None:
             try:
                 self._check_first_state(held)
-            except (InvalidOperationError, ValidationError):
+            except BaseException:
                 self.aggregate._atomic_snapshots.pop()
                 self.aggregate._disable_invariant_checks = self._checks_were_disabled
                 self._undo_changes()
@@ -1612,7 +1624,7 @@ class _first_event_change(atomic_change):
         super().__exit__(exc_type, exc_val, exc_tb)
 
     def _check_first_state(self, held: Any) -> None:
-        """Raise when the handler left a field unset or assigned an identity other than ``held``."""
+        """Raise when a load would refuse the state, or the identity differs from ``held``."""
         identity = self.aggregate.__dict__[self._id_field_name]
         _refuse_unset_fields(
             self.aggregate,
@@ -1621,6 +1633,7 @@ class _first_event_change(atomic_change):
         )
         if identity != held:
             raise InvalidOperationError("Identifiers cannot be changed once set")
+        _run_rebuild_checks(self.aggregate)
 
 
 def apply[F: typing.Callable[..., None]](fn: F) -> F:

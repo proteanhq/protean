@@ -1,13 +1,14 @@
-"""``raise_()`` refuses a first event that leaves a field unset that needs a value."""
+"""``raise_()`` refuses a first event whose state a load would refuse."""
 
 import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject, invariant
-from protean.core.aggregate import apply
+from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import InvalidOperationError, ValidationError
 from protean.fields import (
     HasMany,
     Identifier,
+    Integer,
     Reference,
     String,
     ValueObjectList,
@@ -432,6 +433,125 @@ class TestAggregateFromTheConstructor:
         account.raise_(Opened(account_id="a-1", owner="Ann"))
 
         assert [contact.name for contact in account.contacts] == ["Bo"]
+
+
+class GiftOrdered(Event, part_of="Gift"):
+    gift_id = Identifier(required=True)
+    note: str | None = None
+    size: int | None = None
+
+
+class NoteWritten(Event, part_of="Gift"):
+    note: str
+
+
+class Gift(Aggregate, event_sourced=True):
+    note: str | None = None
+    size = Integer(default=0, min_value=1)
+
+    @invariant.post
+    def note_is_needed(self):
+        handled.append("invariant")
+        if self.note is None:
+            raise ValidationError({"note": ["is needed"]})
+        if self.note == "crash":
+            raise RuntimeError("invariant failed")
+
+    @apply
+    def ordered(self, event: GiftOrdered) -> None:
+        self.id = event.gift_id
+        if event.note is not None:
+            self.note = event.note
+        if event.size is not None:
+            self.size = event.size
+
+    @apply
+    def written(self, event: NoteWritten) -> None:
+        self.note = event.note
+
+
+def _gift(built_by):
+    if built_by == "create_new":
+        return Gift._create_new(id="g-1")
+    return Gift(id="g-1", note="gift", size=2)
+
+
+def _stored_events(domain):
+    return domain.event_store.read(f"{Gift.meta_.stream_category}-g-1")
+
+
+@pytest.mark.parametrize("built_by", ["create_new", "constructor"])
+class TestStateThatALoadRefuses:
+    @pytest.fixture(autouse=True)
+    def register_gift(self, test_domain):
+        for element in (Gift, GiftOrdered, NoteWritten):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize(
+        ("carried", "refused"),
+        [({"size": 2}, "note"), ({"note": "gift"}, "size")],
+        ids=["post_invariant", "default_that_fails_its_field_check"],
+    )
+    def test_the_event_is_refused_and_not_stored(
+        self, test_domain, built_by, carried, refused
+    ):
+        gift = _gift(built_by)
+        before = (gift.id, gift.note, gift.size)
+
+        with pytest.raises(ValidationError) as exc:
+            gift.raise_(GiftOrdered(gift_id="g-1", **carried))
+
+        assert set(exc.value.messages) == {refused}
+        assert (gift.id, gift.note, gift.size) == before
+        assert (gift._events, gift._version, gift._event_position) == ([], -1, -1)
+        assert gift._disable_invariant_checks is False
+        assert gift._atomic_snapshots == []
+        test_domain.repository_for(Gift).add(gift)
+        assert _stored_events(test_domain) == []
+
+    def test_a_corrected_event_is_stored_and_loads(self, test_domain, built_by):
+        gift = _gift(built_by)
+        with pytest.raises(ValidationError):
+            gift.raise_(GiftOrdered(gift_id="g-1", size=2))
+
+        gift.raise_(GiftOrdered(gift_id="g-1", note="gift", size=2))
+
+        repo = test_domain.repository_for(Gift)
+        repo.add(gift)
+        assert len(_stored_events(test_domain)) == 1
+        assert repo.get("g-1").to_dict() == gift.to_dict()
+
+    def test_an_error_from_an_invariant_undoes_the_event(self, built_by):
+        gift = _gift(built_by)
+        before = (gift.id, gift.note, gift.size)
+
+        with pytest.raises(RuntimeError, match="invariant failed"):
+            gift.raise_(GiftOrdered(gift_id="g-1", note="crash", size=2))
+
+        assert (gift.id, gift.note, gift.size) == before
+        assert (gift._events, gift._version) == ([], -1)
+        assert gift._atomic_snapshots == []
+
+    def test_a_second_event_in_one_change_does_not_repair_the_first(self, built_by):
+        gift = _gift(built_by)
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(gift):
+                gift.raise_(GiftOrdered(gift_id="g-1", size=2))
+                gift.raise_(NoteWritten(note="later"))
+
+        assert exc.value.messages == {"note": ["is needed"]}
+        assert gift._events == []
+
+    def test_a_second_event_runs_no_check_of_a_load(self, built_by):
+        gift = _gift(built_by)
+        gift.raise_(GiftOrdered(gift_id="g-1", note="gift", size=2))
+        handled.clear()
+
+        gift.raise_(NoteWritten(note="later"))
+
+        assert handled == ["invariant"]
 
 
 class TestEventsThatAreNotChecked:

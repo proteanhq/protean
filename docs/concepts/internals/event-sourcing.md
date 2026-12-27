@@ -29,8 +29,8 @@ steps in order:
 3. **Build metadata**: Identity, stream name, sequence ID, headers, checksum
 4. **Append** the enriched event to `_events`
 5. **Invoke `@apply` handler**: Wrapped in `atomic_change()` so invariants
-   are checked before and after the handler runs. At the first event, a
-   [check for unset fields](#the-first-event) comes before the `post` invariants
+   are checked before and after the handler runs. At the first event,
+   [the checks of a load](#the-first-event) come before the `post` invariants
 
 Step 5 is the key difference from non-ES aggregates, where `raise_()` only
 collects events without calling handlers.
@@ -39,8 +39,8 @@ If any of steps 2 to 5 raises, `raise_()` sets `_version` and
 `_event_position` back to their values from before the call, removes the
 event from `_events`, and re-raises the error. That covers a failing event
 enricher as well as the `@apply` handler and the invariant checks around it.
-Events the handler raised itself are removed too. When an invariant check or the
-check for unset fields fails, the field changes the handler made are undone too.
+Events the handler raised itself are removed too. When an invariant check or a
+first-event check fails, the field changes the handler made are undone too.
 When the handler raises its own error while it runs on the aggregate itself, its
 field changes stay in place.
 
@@ -77,9 +77,15 @@ a field that refuses `None` still holds `None` after that event, `raise_()` rais
 `ValidationError` keyed by the field, and the event is never saved. The identifier
 counts too, because a rebuild takes it from the event.
 
-Protean runs this check on a blank aggregate. An aggregate that already holds other
-values cannot show what a load would restore, because the event may leave those values
-out. `raise_()` compares the aggregate with a new blank one:
+`raise_()` then runs the [final check](#from_eventsevents) of a rebuild on the same
+state. A failed field check or `post` invariant raises, and the event is never saved.
+A new stream can therefore load after its first event. A second event cannot repair the
+state, even when one `atomic_change` block raises both events.
+
+Protean runs these checks on the state that the event gives a blank aggregate. An
+aggregate that already holds other values cannot show what a load would restore,
+because the event may leave those values out. `raise_()` compares the aggregate with a
+new blank one:
 
 - **Same values:** The `@apply` handler runs once, on the aggregate itself. An
   unchanged aggregate from `_create_new()` takes this path.
@@ -88,9 +94,10 @@ out. `raise_()` compares the aggregate with a new blank one:
   itself. The `@apply` handler runs twice.
 
 The comparison ignores an identifier that Protean generated or that `_create_new()`
-set. The aggregate's identifier reads as `None` while the first event's handler runs,
-until the handler assigns it. A load runs the handler with no identifier too, so a
-value the handler builds from the identifier is the same on both paths.
+set. Each run of the first event's handler reads the identifier as `None` until the
+handler assigns it, on the blank aggregate and on the aggregate itself. A load runs
+the handler with no identifier too, so a value the handler builds from the identifier
+is the same on both paths.
 
 Protean sets each `timestamp()` field from the event's `headers.time` before the
 handler runs, so the event does not need to carry it.
