@@ -1251,13 +1251,14 @@ class TestExactDecimalsOnSqlite:
             monkeypatch,
             {"default": {"provider": "sqlite", "database_uri": url}},
         )
-        project.copy_model(MIGRATION_MODELS / "invoice.py")
+        project.copy_model(MIGRATION_MODELS / "priced_invoice.py")
         execute(
             url,
             "CREATE TABLE invoice (note VARCHAR(50) NOT NULL, total NUMERIC NOT NULL, "
-            "number NUMERIC NOT NULL UNIQUE, discount NUMERIC(30, 20), "
+            "number NUMERIC NOT NULL UNIQUE, fee NUMERIC(19, 4), "
             "id VARCHAR(36) NOT NULL PRIMARY KEY, _version INTEGER)",
-            "INSERT INTO invoice VALUES ('old', 123456789012345.125, 1, NULL, '1', 0)",
+            "INSERT INTO invoice VALUES "
+            "('old', 123456789012345.125, 1, 4134311520.8435, '1', 0)",
         )
         project.run_ok("init")
         commands = self._commands()
@@ -1272,12 +1273,14 @@ class TestExactDecimalsOnSqlite:
             repository = domain.repository_for(invoice_cls)
             repository.add(invoice_cls(id="2", total=long_value, number=Decimal(2)))
             new = repository.get("2").total
-            old = repository.get("1").total
+            old = repository.get("1")
+            by_fee = repository.query.filter(fee=Decimal("4134311520.8435")).all().items
         project.forget_modules()
 
         assert new == long_value
-        # The digits of a converted float depend on the SQLite version.
-        assert abs(old - Decimal("123456789012345.125")) < 1
+        assert old.total == Decimal("123456789012345.12")
+        assert old.fee == Decimal("4134311520.8435")
+        assert [invoice.id for invoice in by_fee] == ["1"]
 
 
 class TestPageShape:

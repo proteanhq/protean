@@ -435,6 +435,20 @@ def _compare_decimal_text(left: str, right: str) -> int:
     return -1 if left_key < right_key else 1
 
 
+def _exact_decimal(value: typing.Any) -> decimal.Decimal:
+    """Return ``value`` as a ``Decimal``, a float by the shortest text that names it."""
+    # ``Decimal(0.1)`` holds the binary value of the float in full.
+    return decimal.Decimal(str(value) if isinstance(value, float) else value)
+
+
+def decimal_column_text(value: typing.Any) -> typing.Any:
+    """Return the text that a SQLite ``Decimal`` column holds for a stored number.
+
+    Returns a value that is no number unchanged.
+    """
+    return str(_exact_decimal(value)) if isinstance(value, (int, float)) else value
+
+
 class _DecimalText(TypeDecorator[decimal.Decimal]):
     """A ``Decimal`` column stored as exact text that compares by number.
 
@@ -442,6 +456,7 @@ class _DecimalText(TypeDecorator[decimal.Decimal]):
     digits. The column uses the ``DECIMAL_COLLATION`` collation, so each
     connection that sorts or compares it must register that collation.
     A number loaded from an older ``NUMERIC`` column becomes a ``Decimal`` too.
+    Raises ``ValueError`` when a write holds a NaN or an infinity.
     """
 
     impl = sa_types.String
@@ -454,20 +469,43 @@ class _DecimalText(TypeDecorator[decimal.Decimal]):
     def coerce_compared_value(self, op: typing.Any, value: typing.Any) -> typing.Any:
         # A text binds as written, because a lookup such as ``contains`` searches
         # for it. In a comparison, the collation of the column reads its number.
-        return sa_types.String() if isinstance(value, str) else self
+        return sa_types.String() if isinstance(value, str) else _DecimalOperand()
 
     @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
         if value is None:
             return None
-        # ``Decimal(0.1)`` holds the binary value of the float in full.
-        return str(decimal.Decimal(str(value) if isinstance(value, float) else value))
+        number = _exact_decimal(value)
+        if not number.is_finite():
+            # The field refuses to load such a value.
+            raise ValueError(f"A Decimal column holds only finite numbers, not {value}")
+        return str(number)
 
     @override
     def process_result_value(
         self, value: typing.Any, dialect: typing.Any
     ) -> typing.Any:
-        return None if value is None else decimal.Decimal(str(value))
+        return None if value is None else _exact_decimal(value)
+
+
+class _DecimalOperand(_DecimalText):
+    """The value that a condition compares a ``_DecimalText`` column with.
+
+    An infinity lies beyond every stored number, and a NaN matches no row.
+    """
+
+    cache_ok = True
+
+    @override
+    def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
+        number = None if value is None else _exact_decimal(value)
+        if number is None or number.is_nan():
+            return None
+        if number.is_infinite():
+            # A ``NUMERIC`` column reads this text as an infinity, and would sort
+            # the text ``Infinity`` after every number.
+            return f"{'-' if number.is_signed() else ''}9E+{decimal.MAX_EMAX}"
+        return str(number)
 
 
 class _IntegerIdentity(TypeDecorator[int]):
@@ -2324,15 +2362,27 @@ def _index_field_names(declared: typing.Any, names: QueryNames) -> set[str]:
 
 
 def _rendered_column_type(
-    field_obj: typing.Any, dialect_name: str
+    name: QueryName, model_cls: typing.Any, dialect_name: str
 ) -> sa_types.TypeEngine[typing.Any]:
-    """Return the type that ``render_index_ddl`` writes a ``where=`` value in."""
+    """Return the type that ``render_index_ddl`` writes a ``where=`` value in.
+
+    ``model_cls`` is the registered database model, or ``None``.
+    """
+    field_obj: typing.Any = name.field
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
+    if (
+        dialect_name != "sqlite"
+        or _column_resolved_type(field_obj) is not decimal.Decimal
+    ):
+        return sa_types.String()
+    declared = None if model_cls is None else vars(model_cls).get(name.attribute)
+    if _declares_column_type(declared, name.attribute):
+        return typing.cast(
+            sa_types.TypeEngine[typing.Any], _declared_column(declared).type
+        )
     # A SQLite ``Decimal`` column holds text, so its value needs quotes.
-    if dialect_name == "sqlite" and _column_resolved_type(field_obj) is decimal.Decimal:
-        return _DecimalText()
-    return sa_types.String()
+    return _DecimalText()
 
 
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
@@ -2396,7 +2446,7 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     columns = [
         Column(
             names.stored_name(field),
-            _rendered_column_type(names.resolve(field).field, dialect_name),
+            _rendered_column_type(names.resolve(field), model_cls, dialect_name),
         )
         for field in _index_field_names(declared, names)
     ]

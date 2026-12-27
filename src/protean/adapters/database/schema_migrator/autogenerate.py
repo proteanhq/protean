@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import re
 import warnings
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any
 
 from alembic.autogenerate import compare_metadata, renderers
@@ -23,6 +23,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     event,
+    func,
     inspect,
     text,
 )
@@ -30,6 +31,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import SAWarning
 from sqlalchemy.sql import ClauseElement
 from sqlalchemy.sql.schema import ColumnCollectionConstraint
+from sqlalchemy.sql.visitors import iterate
 from sqlalchemy.types import TypeEngine
 
 from protean.adapters.database.sqlalchemy import (
@@ -39,12 +41,14 @@ from protean.adapters.database.sqlalchemy import (
     _fit_identifier,
     _max_identifier_length,
     _raw_indexes_of,
+    decimal_column_text,
 )
 from protean.core.index import RawIndex
 from protean.exceptions import ConfigurationError
 
 if TYPE_CHECKING:
     from alembic.autogenerate.api import AutogenContext
+    from alembic.ddl.impl import DefaultImpl
     from alembic.runtime.migration import MigrationContext
     from alembic.script import ScriptDirectory
     from sqlalchemy.engine import Connection, Inspector
@@ -89,14 +93,19 @@ def _differs_in_decimal_collation(
     """
     # Alembic compares no collations, so it finds a ``str`` column that became
     # a SQLite ``Decimal`` column unchanged.
-    if _sorts_decimals(inspected_type) != _sorts_decimals(metadata_type):
+    # The implementation of a type is its variant for the database, if it has one.
+    if _sorts_decimals(inspected_type.dialect_impl(context.dialect)) != _sorts_decimals(
+        metadata_type.dialect_impl(context.dialect)
+    ):
         return True
     return None
 
 
-def _sorts_decimals(type_: TypeEngine[Any]) -> bool:
+def _sorts_decimals(type_: TypeEngine[Any] | None) -> bool:
+    # SQLite finds a collation by its name in any case.
     return isinstance(type_, _DecimalText) or (
-        isinstance(type_, String) and type_.collation == DECIMAL_COLLATION
+        isinstance(type_, String)
+        and (type_.collation or "").lower() == DECIMAL_COLLATION
     )
 
 
@@ -738,7 +747,9 @@ def _rebuild_indexes_after_copy(
     each op that copies a table in the upgrade, each index the database holds
     before the migration is dropped and created again from the model when it
     is a named raw index or a declared index with an expression, such as a DESC
-    column. A new index with an expression is created after the copy too. After
+    column. A partial index whose condition reads a column that the op turns into
+    decimal text is rebuilt in the same way. A new index with an expression is
+    created after the copy too. After
     each op that copies a table in the downgrade, each index the database holds
     before the migration is dropped and created again from the statement SQLite
     stored for it, so the downgrade restores the old definition of an index the
@@ -756,7 +767,7 @@ def _rebuild_indexes_after_copy(
         for position in range(len(container.ops) - 1, -1, -1):
             op = container.ops[position]
             if isinstance(op, ops.ModifyTableOps) and _copies_table(op):
-                rebuilt = rebuild(connection, owned, op.schema, op.table_name)
+                rebuilt = rebuild(connection, owned, op)
                 recreated = {
                     child.index_name
                     for child in rebuilt
@@ -786,26 +797,35 @@ def _take_expression_index_creates(
 
 
 def _index_rebuild(
-    connection: Connection, owned: _OwnedTables, schema: str | None, table_name: str
+    connection: Connection, owned: _OwnedTables, op: ops.ModifyTableOps
 ) -> list[Any]:
-    """Return the drop and create ops of each index lost in a table copy.
+    """Return the drop and create ops of each index that the table copy of ``op`` loses.
 
     Only the indexes the database holds are rebuilt. The others are created by
     the migration's own ops.
     """
-    table = owned.table(schema, table_name)
+    table = owned.table(op.schema, op.table_name)
     assert table is not None
-    present = _index_names(connection, table_name, schema)
+    present = _index_names(connection, op.table_name, op.schema)
     rebuilt: list[Any] = []
-    for name, create in _lossy_indexes(table):
+    for name, create in _lossy_indexes(table, _columns_made_decimal_text(op)):
         if name in present:
             # The copy keeps an index it can reflect, in its reflected form.
-            rebuilt += [_drop_if_exists(connection, owned, name, schema), create]
+            rebuilt += [_drop_if_exists(connection, owned, name, op.schema), create]
     return rebuilt
 
 
+def _columns_made_decimal_text(op: ops.ModifyTableOps) -> set[str]:
+    """Return the columns whose type ``op`` changes to the type of a SQLite ``Decimal``."""
+    return {
+        child.column_name
+        for child in op.ops
+        if isinstance(child, ops.AlterColumnOp) and _sorts_decimals(child.modify_type)
+    }
+
+
 def _stored_index_rebuild(
-    connection: Connection, owned: _OwnedTables, schema: str | None, table_name: str
+    connection: Connection, owned: _OwnedTables, op: ops.ModifyTableOps
 ) -> list[Any]:
     """Return the drop and create ops of each current index of the table.
 
@@ -814,10 +834,10 @@ def _stored_index_rebuild(
     statement, and the copy keeps it.
     """
     rebuilt: list[Any] = []
-    for name, sql in _stored_index_sql(connection, table_name, schema):
+    for name, sql in _stored_index_sql(connection, op.table_name, op.schema):
         rebuilt += [
-            _drop_if_exists(connection, owned, name, schema),
-            _execute_sql(_in_schema(connection, sql, schema)),
+            _drop_if_exists(connection, owned, name, op.schema),
+            _execute_sql(_in_schema(connection, sql, op.schema)),
         ]
     return rebuilt
 
@@ -881,18 +901,34 @@ def _copies_table(op: ops.ModifyTableOps) -> bool:
     return False
 
 
-def _lossy_indexes(table: Table) -> list[tuple[str, Any]]:
-    """Return each named index of ``table`` a SQLite copy loses, with its create op."""
+def _lossy_indexes(table: Table, decimal_columns: set[str]) -> list[tuple[str, Any]]:
+    """Return each named index of ``table`` a SQLite copy loses, with its create op.
+
+    The copy keeps the condition of a partial index as the database holds it. A
+    condition on one of ``decimal_columns`` then compares a number, and SQLite
+    does not use the index for a filter that compares text.
+    """
     lossy: list[tuple[str, Any]] = [
         (index.name, ops.CreateIndexOp.from_index(index))
         for index in sorted(table.indexes, key=lambda index: str(index.name))
         if index.name
-        and not all(isinstance(column, Column) for column in index.expressions)
+        and (
+            not all(isinstance(column, Column) for column in index.expressions)
+            or _condition_columns(index) & decimal_columns
+        )
     ]
     lossy += [
         (raw.name, _execute_sql(raw.ddl)) for raw in _raw_indexes(table) if raw.name
     ]
     return lossy
+
+
+def _condition_columns(index: Index) -> set[str]:
+    """Return the names of the columns in the condition of a SQLite partial index."""
+    condition = index.dialect_options["sqlite"]["where"]
+    if condition is None:
+        return set()
+    return {part.name for part in iterate(condition) if isinstance(part, Column)}
 
 
 def _add_missing_indexes(
@@ -1106,9 +1142,10 @@ def _unquoted(token: str) -> str:
 
 
 def _column_definitions(create_table: str) -> Iterator[list[re.Match[str]]]:
-    """Yield the tokens of each column and table constraint of a ``CREATE TABLE``.
+    """Yield the words and quoted tokens of each column and table constraint.
 
-    The tokens inside nested parentheses are left out.
+    ``create_table`` is a ``CREATE TABLE`` statement. The tokens inside nested
+    parentheses are left out.
     """
     depth = 0
     definition: list[re.Match[str]] = []
@@ -1181,6 +1218,40 @@ def decimal_collation_reflected(connection: Connection) -> Iterator[None]:
         yield
     finally:
         event.remove(Table, "column_reflect", restore)
+
+
+_DECIMAL_TEXT_FUNCTION = "protean_decimal_text"
+
+
+def write_converted_decimals_exactly(connection: Connection, impl: DefaultImpl) -> None:
+    """Make a migration on ``impl`` turn a stored number into the text it loads as.
+
+    ``impl`` is the Alembic implementation that runs the migration on
+    ``connection``. Has no effect on any database but SQLite.
+    """
+    if connection.dialect.name != "sqlite":
+        return
+    # SQLite's own ``CAST`` writes 15 or 17 digits of a float, depending on its
+    # version. The text can then name another number, or hold more digits than
+    # the field's ``scale`` allows.
+    driver_connection: Any = connection.connection.dbapi_connection
+    driver_connection.create_function(
+        _DECIMAL_TEXT_FUNCTION, 1, decimal_column_text, deterministic=True
+    )
+    alembic_cast: Callable[..., None] = impl.cast_for_batch_migrate
+
+    def cast_for_batch_migrate(
+        existing: Column[Any], existing_transfer: dict[str, Any], new_type: Any
+    ) -> None:
+        if _sorts_decimals(new_type) and not isinstance(existing.type, String):
+            existing_transfer["expr"] = getattr(func, _DECIMAL_TEXT_FUNCTION)(
+                existing_transfer["expr"]
+            )
+        else:
+            alembic_cast(existing, existing_transfer, new_type)
+
+    # Alembic makes one implementation per run, so this ends with the run.
+    impl.cast_for_batch_migrate = cast_for_batch_migrate  # type: ignore[method-assign]
 
 
 @contextlib.contextmanager

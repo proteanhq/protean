@@ -359,6 +359,7 @@ def _run(context: Any, provider: SADatabase) -> None:
         decimal_collation_reflected,
         differences,
         expression_index_warnings_hidden,
+        write_converted_decimals_exactly,
     )
 
     with provider.domain.domain_context():
@@ -392,5 +393,6 @@ def _run(context: Any, provider: SADatabase) -> None:
                         context, metadata
                     )
                 return
+            write_converted_decimals_exactly(connection, context.get_impl())
             with expression_index_warnings_hidden(), context.begin_transaction():
                 context.run_migrations()

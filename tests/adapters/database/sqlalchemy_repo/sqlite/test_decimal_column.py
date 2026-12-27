@@ -9,13 +9,16 @@ from sqlalchemy import (
     Integer,
     MetaData,
     Numeric,
+    String,
     Table,
     create_engine,
     event,
     text,
 )
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.schema import CreateTable
+from sqlalchemy.dialects import sqlite
+from sqlalchemy.exc import OperationalError, StatementError
+from sqlalchemy.pool import NullPool
+from sqlalchemy.schema import CreateIndex, CreateTable
 
 from protean import Aggregate, DatabaseModel, Index, ValueObject
 from protean.adapters.database.sqlalchemy import (
@@ -45,6 +48,8 @@ class Invoice(
         Index("total"),
         Index("discount", where=Q(total__gt=Decimal("5.5"))),
         Index("rounded", where=Q(rounded__gt=5)),
+        Index("rate", where=Q(paid__amount__gt=Decimal("7.5"))),
+        Index("tax"),
     ],
 ):
     total: Decimal
@@ -54,6 +59,7 @@ class Invoice(
     note: str | None = None
     rate: float | None = None
     rounded: int | None = None
+    tax: Decimal | None = None
     paid = ValueObjectField(Money)
 
 
@@ -186,6 +192,16 @@ class TestFilter:
             ({"total__in": [9, "10.5"]}, ["9", "10.50"]),
             ({"total__gt": F("discount")}, ["10.50", "123456789012345.1234"]),
             ({"paid__amount__gte": 10}, ["10.50", "123456789012345.1234"]),
+            ({"total__gt": Decimal("-Infinity")}, AMOUNTS),
+            ({"total__lt": Decimal("-Infinity")}, []),
+            ({"total__gt": Decimal("Infinity")}, []),
+            ({"total__lt": Decimal("Infinity")}, AMOUNTS),
+            ({"total__lte": float("inf")}, AMOUNTS),
+            ({"total": Decimal("Infinity")}, []),
+            ({"total": Decimal("NaN")}, []),
+            ({"total__gt": Decimal("NaN")}, []),
+            ({"total__lt": Decimal("NaN")}, []),
+            ({"total__in": [Decimal("NaN"), Decimal(9)]}, ["9"]),
         ],
     )
     def test_a_lookup_compares_numbers(self, repository, lookup, expected):
@@ -254,6 +270,19 @@ class TestStoredValue:
             stored = connection.execute(text("SELECT total FROM invoice")).scalar_one()
         assert stored == "0.1"
 
+    @pytest.mark.parametrize("field_name", ["total", "discount"])
+    @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+    def test_update_all_refuses_a_value_that_is_not_finite(
+        self, repository, field_name, value
+    ):
+        repository.add(Invoice(total=Decimal(1), discount=Decimal(2)))
+
+        with pytest.raises(StatementError, match="holds only finite numbers"):
+            repository._dao.update_all(Q(total=1), {field_name: Decimal(value)})
+
+        (invoice,) = repository.query.all().items
+        assert (invoice.total, invoice.discount) == (Decimal(1), Decimal(2))
+
     def test_a_unique_decimal_refuses_an_equal_number_with_other_digits(
         self, repository
     ):
@@ -285,7 +314,14 @@ class TestConnections:
         repository.add(Invoice(total=Decimal("10.50"), rounded=1))
 
         with plain_engine.connect() as connection:
-            for condition in ["1 = 1", "total IS NOT NULL", "total LIKE '10%'"]:
+            for condition in [
+                "1 = 1",
+                "total IS NOT NULL",
+                "fee IS NULL",
+                "tax IS NULL",
+                "number IS NULL",
+                "total LIKE '10%'",
+            ]:
                 rows = connection.execute(
                     text(f"SELECT total FROM invoice WHERE {condition}")
                 )
@@ -298,6 +334,17 @@ class TestConnections:
             "SELECT MIN(total) FROM invoice",
             "SELECT MAX(total) FROM invoice",
             "SELECT total FROM invoice WHERE total = '10.50'",
+            "SELECT total FROM invoice WHERE tax IS NOT NULL",
+            "SELECT total FROM invoice WHERE number IS NOT NULL",
+            "SELECT a.id FROM invoice a JOIN invoice b ON a.total = b.total",
+            "CREATE INDEX ix_fee ON invoice (fee)",
+            "REINDEX",
+            "ANALYZE",
+            "PRAGMA integrity_check",
+            "VACUUM",
+            "CREATE TABLE copied AS SELECT * FROM invoice",
+            "ALTER TABLE invoice RENAME COLUMN note TO remark",
+            "UPDATE invoice SET rate = 1",
             f"INSERT INTO invoice (id, total, _version) VALUES ('{uuid4()}', '1', 0)",
             "UPDATE invoice SET total = '2'",
             "DELETE FROM invoice WHERE rounded = 1",
@@ -315,7 +362,8 @@ class TestConnections:
     @pytest.fixture
     def plain_engine(self, database_uri):
         """Yield an engine that registers no collation."""
-        engine = create_engine(database_uri)
+        # An earlier ``IS NULL`` on a connection makes a later ``IS NOT NULL`` work.
+        engine = create_engine(database_uri, poolclass=NullPool)
         yield engine
         engine.dispose()
 
@@ -335,7 +383,40 @@ class TestPartialIndexPredicate:
         assert [line.partition("WHERE ")[2] for line in ddl if "WHERE" in line] == [
             "total > '5.5'",
             "rounded > 5",
+            "paid_amount > '7.5'",
         ]
+
+    @pytest.mark.parametrize(
+        ("column", "condition"),
+        [
+            (Column(Numeric(10, 2)), "price > 1.5"),
+            (Column("price_text", String), "price_text > 1.5"),
+            (Column("cost"), "cost > '1.5'"),
+        ],
+    )
+    def test_rendered_ddl_matches_the_index_of_a_custom_model(
+        self, test_domain, column, condition
+    ):
+        class Offer(
+            Aggregate, indexes=[Index("id", where=Q(price__gt=Decimal("1.5")))]
+        ):
+            price: Decimal
+
+        class OfferModel(DatabaseModel):
+            price = column
+
+        test_domain.register(Offer)
+        test_domain.register(OfferModel, part_of=Offer, database_type="sqlite")
+        test_domain.init(traverse=False)
+        table = test_domain.repository_for(Offer)._dao.database_model_cls.__table__
+        table.metadata.create_all(provider_adapter(test_domain, "default")._engine)
+        (index,) = table.indexes
+
+        with test_domain.domain_context():
+            (rendered,) = render_index_ddl(Offer, "sqlite")
+
+        assert rendered.partition(" WHERE ")[2] == condition
+        assert rendered == str(CreateIndex(index).compile(dialect=sqlite.dialect()))
 
     def test_rendered_ddl_for_postgresql_leaves_a_decimal_unquoted(self):
         ddl = render_index_ddl(Invoice, "postgresql")
@@ -372,25 +453,59 @@ class TestCompareDecimalText:
         assert _compare_decimal_text("sNaN", "NaN") == 1
 
 
-def test_a_numeric_column_loads_and_filters_through_the_decimal_type(engine):
-    # The table predates the text column, so it holds a float.
-    with engine.begin() as connection:
-        connection.execute(text("CREATE TEMP TABLE legacy (id INTEGER, total NUMERIC)"))
-        connection.execute(text("INSERT INTO legacy VALUES (1, 10.5), (2, 9)"))
-        legacy = Table(
+class TestNumericColumn:
+    """The table predates the text column, so it holds a float."""
+
+    @pytest.fixture
+    def legacy(self):
+        return Table(
             "legacy",
             MetaData(),
             Column("id", Integer),
             Column("total", _DecimalText()),
         )
 
-        found = (
+    @pytest.fixture
+    def connection(self, engine):
+        with engine.connect() as connection:
             connection.execute(
-                legacy.select().where(legacy.c.total > 8).order_by(legacy.c.total)
+                text("CREATE TEMP TABLE legacy (id INTEGER, total NUMERIC)")
             )
-            .scalars("total")
-            .all()
+            connection.execute(
+                text(
+                    "INSERT INTO legacy VALUES (1, 10.5), (2, 9), (3, 0.1), (4, 1E-11)"
+                )
+            )
+            yield connection
+
+    @staticmethod
+    def found(connection, legacy, *conditions):
+        query = legacy.select().where(*conditions).order_by(legacy.c.total)
+        return [str(value) for value in connection.execute(query).scalars("total")]
+
+    def test_a_number_loads_with_its_shortest_digits(self, connection, legacy):
+        assert self.found(connection, legacy) == ["1E-11", "0.1", "9", "10.5"]
+
+    def test_a_filter_compares_numbers(self, connection, legacy):
+        total = legacy.c.total
+
+        assert self.found(connection, legacy, total > 8) == ["9", "10.5"]
+        assert self.found(connection, legacy, total == Decimal("0.10")) == ["0.1"]
+
+    @pytest.mark.parametrize("sign", ["", "-"])
+    def test_an_infinite_bound_lies_beyond_every_number(self, connection, legacy, sign):
+        total, bound = legacy.c.total, Decimal(f"{sign}Infinity")
+        everything = ["1E-11", "0.1", "9", "10.5"]
+
+        above = self.found(connection, legacy, total > bound)
+        below = self.found(connection, legacy, total < bound)
+
+        assert (above, below) == ((everything, []) if sign else ([], everything))
+
+    def test_a_long_value_is_rounded_when_it_is_saved(self, connection, legacy):
+        connection.execute(legacy.delete())
+        connection.execute(
+            legacy.insert().values(id=1, total=Decimal("123456789012345.1234"))
         )
 
-    assert found == [Decimal(9), Decimal("10.5")]
-    assert all(isinstance(value, Decimal) for value in found)
+        assert self.found(connection, legacy) == ["123456789012345.12"]

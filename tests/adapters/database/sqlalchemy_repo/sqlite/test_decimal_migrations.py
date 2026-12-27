@@ -37,7 +37,7 @@ INVOICE_WITH_TAX = MODELS / "invoice_with_tax.py"
 LONG = Decimal("123456789012345.1234")
 INDEXES = {"ix_invoice_total", "ix_invoice_discount", "ix_invoice_total_desc"}
 
-# The table of ``invoice.py`` with ``NUMERIC`` columns and only one of its indexes.
+# The table of ``invoice.py`` with ``NUMERIC`` columns and two of its indexes.
 NUMERIC_TABLE = [
     """
     CREATE TABLE invoice (
@@ -52,6 +52,7 @@ NUMERIC_TABLE = [
     )
     """,
     "CREATE INDEX ix_invoice_total ON invoice (total)",
+    "CREATE INDEX ix_invoice_discount ON invoice (discount) WHERE total > 5.5",
     "INSERT INTO invoice VALUES ('a', 10.50, 1, NULL, '1', 0)",
     "INSERT INTO invoice VALUES ('b', 9, 2.5, 0.25, '2', 0)",
     "INSERT INTO invoice VALUES ('c', 123456789012345.125, 3, NULL, '3', 0)",
@@ -88,11 +89,20 @@ def assert_no_change(project: MigrationsProject) -> None:
 
 
 def table_sql(url: str) -> str:
+    return stored_sql(url, "invoice")
+
+
+def index_sql(url: str, name: str) -> str:
+    return stored_sql(url, name)
+
+
+def stored_sql(url: str, name: str) -> str:
+    """Return the statement that SQLite keeps for the table or index ``name``."""
     engine = create_engine(url)
     try:
         with engine.connect() as connection:
             return connection.execute(
-                text("SELECT sql FROM sqlite_master WHERE name = 'invoice'")
+                text("SELECT sql FROM sqlite_master WHERE name = :name"), {"name": name}
             ).scalar_one()
     finally:
         engine.dispose()
@@ -147,12 +157,50 @@ class TestNumericTable:
 
         totals = stored(project, "total")
         assert totals[:2] == [Decimal(9), Decimal("10.5")]
-        # SQLite wrote the float as text, which can round the last digits.
-        assert abs(totals[2] - Decimal("123456789012345.125")) < 1
+        assert totals[2] == Decimal(str(123456789012345.125))
 
         execute(url, "DELETE FROM invoice")
         add_invoices(project, str(LONG))
         assert stored(project, "total") == [LONG]
+
+    def test_the_conversion_changes_no_value_that_a_float_holds(self, project, url):
+        # SQLite writes each of these floats with 17 digits, which name more
+        # decimal places than the value has.
+        amounts = ["0.1", "4134311520.8435", "953225381443.753", "1E-11"]
+        execute(
+            url,
+            "DELETE FROM invoice",
+            *(
+                f"INSERT INTO invoice VALUES ('n', {amount}, {amount}, NULL, '{i}', 0)"
+                for i, amount in enumerate(amounts)
+            ),
+        )
+        before = stored(project, "total")
+
+        migrate(project, INVOICE, "exact decimals")
+
+        expected = sorted(Decimal(amount) for amount in amounts)
+        assert before == expected
+        assert stored(project, "total") == expected
+        assert stored(project, "number") == expected
+        with project.domain() as domain:
+            invoice_cls = domain.registry.aggregates["domain.Invoice"].cls
+            query = domain.repository_for(invoice_cls).query
+            for amount in amounts:
+                (found,) = query.filter(total=Decimal(amount)).all().items
+                assert found.total == Decimal(amount)
+
+    def test_the_conversion_compares_text_in_a_partial_index(self, project, url):
+        assert index_sql(url, "ix_invoice_discount").endswith("WHERE total > 5.5")
+
+        migrate(project, INVOICE, "exact decimals")
+
+        assert index_sql(url, "ix_invoice_discount").endswith("WHERE total > '5.5'")
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert index_sql(url, "ix_invoice_discount").endswith("WHERE total > 5.5")
 
     def test_the_downgrade_restores_the_numeric_columns(self, project, url):
         migrate(project, INVOICE, "exact decimals")
@@ -187,6 +235,8 @@ class TestNewTable:
 
         assert "batch_op.alter_column('note'" in source
         assert "'total'" not in source
+        # The copy already keeps the text that this condition compares.
+        assert "'ix_invoice_discount'" not in source.partition("def downgrade")[0]
         assert "note VARCHAR(100)" in table_sql(url)
         assert _decimal_columns(table_sql(url)) == {"total", "number", "discount"}
         expected = sorted(Decimal(amount) for amount in amounts)
@@ -247,6 +297,39 @@ class TestFieldChanges:
 
 
 @pytest.mark.parametrize(
+    "column_type",
+    [
+        "Numeric(10, 2).with_variant(String(collation='protean_decimal'), 'sqlite')",
+        "String(collation='PROTEAN_DECIMAL')",
+    ],
+)
+def test_a_custom_model_with_the_collation_gets_one_migration(
+    project, url, column_type
+):
+    project.write(f"""
+from decimal import Decimal
+from sqlalchemy import Column, Numeric, String
+
+
+@domain.aggregate
+class Invoice:
+    total: Decimal
+
+
+@domain.database_model(part_of=Invoice)
+class InvoiceModel:
+    total = Column({column_type})
+""")
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("upgrade")
+
+    assert _decimal_columns(table_sql(url)) == {"total"}
+    assert_no_change(project)
+    assert_check_is_clean(project)
+
+
+@pytest.mark.parametrize(
     ("create_table", "expected"),
     [
         ("CREATE TABLE t (a VARCHAR COLLATE protean_decimal)", {"a"}),
@@ -259,6 +342,7 @@ class TestFieldChanges:
             "CREATE TABLE t (a NUMERIC(10, 2), b VARCHAR(5) COLLATE protean_decimal)",
             {"b"},
         ),
+        ("CREATE TABLE t (a NUMERIC(10, 2) COLLATE protean_decimal)", {"a"}),
         (
             """
             CREATE TABLE t (
@@ -289,10 +373,10 @@ class TestReflection:
         event.listen(engine, "connect", _register_decimal_collation)
         with engine.connect() as connection:
             connection.exec_driver_sql("ATTACH ':memory:' AS billing")
-            for schema in ("main", "billing"):
+            for schema, decimal_column in (("main", "total"), ("billing", "due")):
                 connection.exec_driver_sql(
                     f"CREATE TABLE {schema}.invoice "
-                    "(note VARCHAR(9), total VARCHAR COLLATE protean_decimal)"
+                    f"(note VARCHAR(9), {decimal_column} VARCHAR COLLATE protean_decimal)"
                 )
             yield connection
         engine.dispose()
@@ -303,16 +387,20 @@ class TestReflection:
         return {column.name: column.type.collation for column in table.columns}
 
     @pytest.mark.parametrize(
-        ("name", "schema"),
-        [("invoice", None), ("Invoice", None), ("invoice", "billing")],
+        ("name", "schema", "decimal_column"),
+        [
+            ("invoice", None, "total"),
+            ("Invoice", None, "total"),
+            ("invoice", "billing", "due"),
+        ],
     )
     def test_only_the_decimal_column_gains_the_collation(
-        self, connection, name, schema
+        self, connection, name, schema, decimal_column
     ):
         with decimal_collation_reflected(connection):
             found = self.collations(connection, name, schema)
 
-        assert found == {"note": None, "total": DECIMAL_COLLATION}
+        assert found == {"note": None, decimal_column: DECIMAL_COLLATION}
 
     def test_the_length_of_the_column_is_kept(self, connection):
         connection.exec_driver_sql(

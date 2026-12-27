@@ -107,16 +107,27 @@ because the index already holds the rows in order.
 ### Other tools
 
 A tool such as the `sqlite3` shell opens a connection without the collation. It
-can read the column. These statements fail with
-`no such collation sequence: protean_decimal`:
+can read the column. A statement that compares values of the column fails with
+`no such collation sequence: protean_decimal`, and so does one that checks or
+rebuilds the whole database. Examples:
 
-- A query that sorts, groups or removes duplicates by the column, or takes its
-  `min()` or `max()`.
+- A query that sorts, groups or removes duplicates by the column, takes its
+  `min()` or `max()`, or joins on it.
 - A filter that compares the column with a value, such as `=`, `>` or `IN`. A
-  filter with `IS NULL`, `IS NOT NULL` or `LIKE` works.
+  filter with `IS NULL` or `LIKE` works. A filter with `IS NOT NULL` can fail on an
+  optional column that has an index or a unique constraint.
 - An `INSERT`, a `DELETE` with a `WHERE` clause, or an `UPDATE` of the column, when
   the column has an index or a unique constraint.
-- A `CREATE TABLE` that names the collation.
+- An `UPDATE` of another column that a partial index covers, when the index's
+  condition reads the `Decimal` column.
+- `CREATE INDEX` on the column.
+- `CREATE TABLE`, when it names the collation or copies the column with
+  `AS SELECT`.
+- `ALTER TABLE` that renames the table, or renames or drops a column, when the
+  `Decimal` column has an index.
+- `REINDEX`, `ANALYZE` and `PRAGMA integrity_check`, when the `Decimal` column has
+  an index or a unique constraint.
+- `VACUUM`.
 
 ### Existing tables
 
