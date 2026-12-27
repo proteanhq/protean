@@ -982,9 +982,10 @@ class BaseAggregate(BaseEntity):
         """Rebuild an event-sourced aggregate from its events.
 
         The aggregate starts with each constant default and an empty collection
-        for each ``list``, ``set`` or ``dict`` factory. The identifier starts
-        with ``None``, whatever its default. The events must set it and every
-        other field that refuses ``None``.
+        for each ``list``, ``set`` or ``dict`` factory. Every other field
+        starts with ``None``. So does the identifier, whatever its default. A
+        ``timestamp()`` field takes its value from the time of an event. After
+        the last event, no field that refuses ``None`` may hold ``None``.
 
         Invariants are off while the events apply. After the last event, every
         field check and every ``post`` invariant of the aggregate and its child
@@ -1617,10 +1618,10 @@ class _first_event_change(atomic_change):
     """An ``atomic_change`` block for the first event on an aggregate.
 
     The identifier, even one with a constant default, holds ``None`` until the
-    handler assigns it, because a load starts it with ``None``. On exit, a field that refuses ``None``
-    and holds ``None`` raises before any ``post`` invariant can fail on it. The
-    checks a load runs come next, on a copy. A failed check undoes the block's
-    changes.
+    handler assigns it, because a load starts it with ``None``. On exit, a field
+    that refuses ``None`` and holds ``None`` raises before any ``post`` invariant
+    can fail on it. The checks a load runs come next, on a copy. A failed check
+    undoes the block's changes.
     """
 
     @override

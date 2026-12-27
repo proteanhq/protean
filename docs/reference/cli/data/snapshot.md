@@ -47,8 +47,8 @@ trimmed no longer holds its early events, so the command cannot rebuild its
 snapshot. For such a stream the command prints an error, keeps the existing
 snapshot and exits with an error. It does the same for an aggregate that
 [fails its checks](../../../guides/change-state/snapshots.md#aggregates-that-fail-their-checks)
-after the last event. When an invariant raises an error other than `ValidationError`,
-the command ends with that error and its traceback.
+after the last event. When an invariant raises an unexpected error, such as
+`TypeError`, the command ends with that error and its traceback.
 
 ### All instances of one aggregate
 

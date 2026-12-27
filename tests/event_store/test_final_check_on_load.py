@@ -8,7 +8,7 @@ import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply
-from protean.exceptions import ValidationError
+from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import (
     HasMany,
     Identifier,
@@ -292,6 +292,25 @@ class TestAStreamThatLeavesARequiredFieldUnset:
         [record] = [r for r in caplog.records if "identifier a-1" in r.getMessage()]
         assert "fails its checks: {'limit': [" in record.getMessage()
         assert record.exc_info is None
+
+    def test_a_bulk_run_skips_an_aggregate_whose_handler_finds_no_object(
+        self, test_domain, caplog, monkeypatch
+    ):
+        _write(test_domain, Opened(account_id="a-3", owner="Cy"))
+
+        def look_up(account, event):
+            raise ObjectNotFoundError("no such plan")
+
+        key = next(k for k in Account._projections if k.endswith("LimitSet"))
+        monkeypatch.setitem(Account._projections, key, {look_up})
+
+        with caplog.at_level(logging.WARNING):
+            count = test_domain.create_snapshots(Account)
+
+        assert count == 1
+        assert _snapshots(test_domain, "a-1") == []
+        assert len(_snapshots(test_domain, "a-3")) == 1
+        assert "Snapshot not rebuilt: no such plan" in caplog.messages
 
     def test_an_error_of_an_apply_handler_ends_a_bulk_run(
         self, test_domain, monkeypatch

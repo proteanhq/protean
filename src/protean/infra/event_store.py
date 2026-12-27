@@ -1036,8 +1036,9 @@ class EventStore:
         prune`` has trimmed keeps its snapshot, is logged as a warning, and is
         left out of the count. So is a stream whose rebuilt aggregate fails a
         field check or a ``post`` invariant, or whose invariant raises any other
-        error in that check. An error other than ``ValidationError`` that an
-        ``@apply`` handler raises ends the run.
+        error in that check, and a stream whose ``@apply`` handler raises
+        ``ValidationError`` or ``ObjectNotFoundError``. Any other error that a
+        handler raises ends the run.
 
         Args:
             part_of: The EventSourced Aggregate class
