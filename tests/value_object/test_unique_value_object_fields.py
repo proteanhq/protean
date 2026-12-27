@@ -4,6 +4,7 @@ import hashlib
 import typing
 from datetime import date
 from decimal import Decimal as D
+from enum import Enum
 from typing import Any
 
 import pytest
@@ -165,6 +166,14 @@ class TestText:
         one = {"a": [D("1.0"), {D("2.50"), D(10)}]}
         other = {"a": [D(1), {D("2.5"), D("1E+1")}]}
         assert unique_digest(one) == unique_digest(other)
+
+    def test_a_decimal_held_by_an_enum_member_is_equal_to_the_decimal(self):
+        rate = Enum("Rate", {"HIGH": D("10.50"), "STEPS": (D("1.0"), D("2.50"))})
+
+        assert unique_digest(rate.HIGH) == unique_digest(D("10.5"))
+        assert unique_digest({"a": [rate.HIGH]}) == unique_digest({"a": [D("10.5")]})
+        assert unique_digest(rate.STEPS) == unique_digest([D(1), D("2.5")])
+        assert json_form(rate.HIGH) == D("10.50")
 
     def test_text_keeps_its_trailing_zeros(self):
         assert unique_digest("10.50") != unique_digest("10.5")

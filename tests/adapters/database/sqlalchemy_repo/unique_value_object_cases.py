@@ -1,6 +1,7 @@
 """The unique value object cases that SQLite and PostgreSQL both run."""
 
 from decimal import Decimal as D
+from enum import Enum
 from typing import Any
 from unittest import mock
 from uuid import uuid4
@@ -23,6 +24,7 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import (
+    Custom,
     Decimal,
     Dict,
     Float,
@@ -142,6 +144,23 @@ class Tag(ValueObject):
         return value.upper() if value else value
 
 
+class Band(Enum):
+    LOW = D(1)
+    HIGH = D("10.50")
+
+
+class Fee(ValueObject):
+    amount = Custom(Any)
+    currency: String(max_length=3)
+    steps = Custom(list[Any], default=list)
+    label = Custom(str, default="fee")
+
+
+class Levy(ValueObject):
+    amount = Custom(Any)
+    currency: String(max_length=3)
+
+
 class UniqueInvoice(Aggregate):
     stock: Integer(default=0)
     price: Price = field(unique=True)
@@ -166,6 +185,14 @@ class UniqueLabel(Aggregate):
 
 class UniqueProbe(Aggregate):
     reading = ValueObjectField(Reading, unique=True)
+
+
+class UniqueLoan(Aggregate):
+    fee = ValueObjectField(Fee, unique=True)
+
+
+class UniqueTax(Aggregate):
+    levy = ValueObjectField(Levy, unique=True)
 
 
 class UniqueOffice(Aggregate):
@@ -193,6 +220,8 @@ VALUE_OBJECTS = (
     Batch,
     Card,
     Tag,
+    Fee,
+    Levy,
 )
 AGGREGATES = (
     UniqueContact,
@@ -210,6 +239,8 @@ AGGREGATES = (
     UniqueWallet,
     UniqueLabel,
     UniqueProbe,
+    UniqueLoan,
+    UniqueTax,
     UniqueOffice,
 )
 ELEMENTS = (*AGGREGATES, UniqueDesk, UniqueListing)
@@ -263,7 +294,12 @@ def registered(domain):
     class ShipmentModel(DatabaseModel, part_of=UniqueShipment):
         parcel_amount = sa.Column(sa.Numeric(12, 2))
 
-    for element_cls in (*VALUE_OBJECTS, *ELEMENTS, InvoiceModel, ShipmentModel):
+    # SQLite cannot bind the ``Decimal`` of an Enum member to a text column.
+    class TaxModel(DatabaseModel, part_of=UniqueTax, database_type="sqlite"):
+        levy_amount = sa.Column(sa.Numeric(12, 2))
+
+    models = (InvoiceModel, ShipmentModel, TaxModel)
+    for element_cls in (*VALUE_OBJECTS, *ELEMENTS, *models):
         domain.register(element_cls)
     domain.init(traverse=False)
     for element_cls in ELEMENTS:
@@ -574,6 +610,72 @@ class UniqueValueObjectCases:
         with unchecked(), pytest.raises(TransactionError):
             repo.add(UniqueBatch(batch=expected))
 
+    @pytest.mark.parametrize("operation", ["update_all", "claim"])
+    def test_a_bulk_write_keeps_a_decimal_that_the_field_loads_as_text(
+        self, sql_domain, operation
+    ):
+        repo = sql_domain.repository_for(UniqueLoan)
+        loan = UniqueLoan(fee=Fee(amount=D(1), currency="USD"))
+        repo.add(loan)
+        values = {
+            "fee__amount": D("10.50"),
+            "fee__currency": "USD",
+            "fee__steps": (D("7.50"), "7.50"),
+            "fee__label": "fee",
+        }
+        args: list[Any] = [Q(id=loan.id), values]
+        if operation == "claim":
+            args.append(1)
+
+        getattr(repo._dao, operation)(*args)
+
+        def equal_fee():
+            return Fee(amount=D("10.5"), currency="USD", steps=[D("7.5"), "7.50"])
+
+        assert repo.get(loan.id).fee.amount == "10.50"
+        assert row_of(sql_domain, loan).fee_digest == unique_digest(equal_fee())
+        with pytest.raises(ValidationError) as exc:
+            repo.add(UniqueLoan(fee=equal_fee()))
+        assert list(exc.value.messages) == ["fee"]
+        with unchecked(), pytest.raises(TransactionError):
+            repo.add(UniqueLoan(fee=equal_fee()))
+
+    def test_a_bulk_write_reads_a_decimal_as_text_in_a_text_field(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueLoan)
+        loan = UniqueLoan(fee=Fee(amount="a", currency="USD"))
+        repo.add(loan)
+        values = {
+            "fee__amount": "a",
+            "fee__currency": "USD",
+            "fee__steps": [],
+            "fee__label": D("10.50"),
+        }
+
+        repo._dao.update_all(Q(id=loan.id), values)
+
+        loaded = repo.get(loan.id).fee
+        assert loaded.label == "10.50"
+        assert row_of(sql_domain, loan).fee_digest == unique_digest(loaded)
+
+    @pytest.mark.parametrize("operation", ["add", "update_all", "claim"])
+    def test_a_decimal_held_by_an_enum_member_has_the_digest_of_the_decimal(
+        self, sql_domain, operation
+    ):
+        repo = sql_domain.repository_for(UniqueTax)
+        amount = Band.HIGH if operation == "add" else Band.LOW
+        tax = UniqueTax(levy=Levy(amount=amount, currency="USD"))
+        repo.add(tax)
+        values = {"levy__amount": Band.HIGH, "levy__currency": "USD"}
+        if operation == "update_all":
+            repo._dao.update_all(Q(id=tax.id), values)
+        elif operation == "claim":
+            repo._dao.claim(Q(id=tax.id), values, 1)
+
+        expected = unique_digest({"amount": D("10.5"), "currency": "USD"})
+        assert row_of(sql_domain, tax).levy_digest == expected
+        with pytest.raises(ValidationError):
+            repo.add(UniqueTax(levy=Levy(amount=Band.HIGH, currency="USD")))
+
     def test_a_bulk_write_reads_the_validators_of_the_value_object(self, sql_domain):
         repo = sql_domain.repository_for(UniqueLabel)
         label = UniqueLabel(tag=Tag(name="x"))
@@ -597,6 +699,34 @@ class UniqueValueObjectCases:
 
         loaded = repo.get(policy.id).rule
         assert row_of(sql_domain, policy).rule_digest == unique_digest(loaded)
+
+    @pytest.mark.parametrize(
+        "amount",
+        [
+            {"a": [D("10.50")], "b": "10.50"},
+            {D("10.50"), D(2)},
+            [Price(amount=D("10.50"))],
+            [Fee(amount=D("10.50"))],
+            [Band.HIGH],
+        ],
+        ids=["dict", "set", "value-object", "value-object-with-any", "enum"],
+    )
+    def test_the_digest_of_a_bulk_write_reads_decimals_at_every_depth(
+        self, sql_domain, amount
+    ):
+        repo = sql_domain.repository_for(UniqueLoan)
+
+        digests = dao_write.unique_digests(
+            repo._dao,
+            {
+                "fee__amount": amount,
+                "fee__currency": None,
+                "fee__steps": [],
+                "fee__label": "fee",
+            },
+        )
+
+        assert digests == {"fee_digest": unique_digest(Fee(amount=amount))}
 
     def test_an_overridden_to_dict_does_not_decide(self, sql_domain):
         repo = sql_domain.repository_for(UniqueWallet)

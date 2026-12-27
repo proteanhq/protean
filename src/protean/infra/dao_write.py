@@ -73,7 +73,9 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
+from protean.fields.canonical_json import canonical_json
 from protean.fields.embedded import embedded_value_object_cls, stored_columns
+from protean.fields.resolved import json_form
 from protean.fields.spec import time_role_fields
 from protean.fields.unique_value import (
     refuse_non_finite,
@@ -819,7 +821,8 @@ def unique_digests(dao: DAO, values: Mapping[str, Any]) -> dict[str, str | None]
             continue
         digest: str | None = None
         if not skips_unique_check(field_obj, given, given):
-            loaded = _loaded_value(field_obj, dao.query._stored_form_values(given))
+            stored = dao.query._stored_form_values(given)
+            loaded = _assigned_value_object(field_obj, given, stored)
             refuse_non_finite(field_name, loaded)
             # The stored form of a ``Custom`` column can hold a ``Decimal`` NaN
             # as text.
@@ -852,20 +855,52 @@ def _refuse_partial_value(dao: DAO, field_name: str, missing: list[str]) -> None
     )
 
 
+def _assigned_value_object(
+    field_obj: Any, given: Mapping[str, Any], stored: Mapping[str, Any]
+) -> Any:
+    """Return the value object that a load builds from ``stored``, with each ``Decimal`` of ``given`` kept.
+
+    ``stored`` holds the stored form of ``given``. Both are keyed by path.
+    """
+    # A field such as ``Custom(Any)`` loads a ``Decimal`` as text, and the digest
+    # of a save comes from the ``Decimal``.
+    try:
+        exact = {path: _with_decimals(given[path], stored[path]) for path in stored}
+        return _built_value_object(field_obj, _inner_columns(field_obj, exact))
+    except Exception:  # noqa: BLE001 - a converter can raise any error
+        # A text field refuses a ``Decimal`` and takes its stored text.
+        return _loaded_value(field_obj, stored)
+
+
+def _with_decimals(given: Any, stored: Any) -> Any:
+    """Return ``stored``, the stored form of ``given``, with the ``Decimal`` in place of its text."""
+    if isinstance(given, Decimal):
+        return given if stored == str(given) else stored
+    if isinstance(given, BaseValueObject):
+        given = {name: getattr(given, name, None) for name in getattr(given, _FIELDS)}
+    if isinstance(given, dict) and isinstance(stored, dict):
+        return {key: _with_decimals(given.get(key), stored[key]) for key in stored}
+    if isinstance(given, (set, frozenset)):
+        # The stored form of a set is a list in this order.
+        given = sorted(given, key=lambda item: canonical_json(json_form(item)))
+    if (
+        isinstance(given, (list, tuple))
+        and isinstance(stored, list)
+        and len(given) == len(stored)
+    ):
+        return list(map(_with_decimals, given, stored))
+    return stored
+
+
 def _loaded_value(field_obj: Any, stored: Mapping[str, Any]) -> Any:
     """Return the value object that a load builds from ``stored``.
 
     ``stored`` holds the stored form of every column, keyed by path. When the
     value object refuses the columns, the result is a dict of them.
     """
-    columns = {
-        inner: _with_text_keys(stored[f"{field_obj.field_name}__{inner}"])
-        for inner in stored_columns(field_obj)
-    }
-    value_object_cls = embedded_value_object_cls(field_obj)
-    assert value_object_cls is not None
+    columns = _inner_columns(field_obj, stored)
     try:
-        return build_from_dict(value_object_cls, columns, rebuild=True)
+        return _built_value_object(field_obj, columns)
     except Exception:  # noqa: BLE001 - a converter can raise any error
         # A bulk write stores a value that the field refuses, such as text over
         # ``max_length``.
@@ -875,6 +910,19 @@ def _loaded_value(field_obj: Any, stored: Mapping[str, Any]) -> Any:
             )
             for inner, column in stored_columns(field_obj).items()
         }
+
+
+def _inner_columns(field_obj: Any, stored: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        inner: _with_text_keys(stored[f"{field_obj.field_name}__{inner}"])
+        for inner in stored_columns(field_obj)
+    }
+
+
+def _built_value_object(field_obj: Any, columns: dict[str, Any]) -> Any:
+    value_object_cls = embedded_value_object_cls(field_obj)
+    assert value_object_cls is not None
+    return build_from_dict(value_object_cls, columns, rebuild=True)
 
 
 def _with_text_keys(value: Any) -> Any:

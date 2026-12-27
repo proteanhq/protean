@@ -336,7 +336,8 @@ def _scalar_json_form(value: Any) -> Any:
     if isinstance(value, decimal.Decimal):
         return _plain_digits(value) if UNIQUE_FORM.get() else str(value)
     if isinstance(value, Enum):
-        return value.value
+        # A member can hold a ``Decimal``.
+        return json_form(value.value) if UNIQUE_FORM.get() else value.value
     # ``str()`` gives the lowercase hyphenated RFC 4122 text.
     if isinstance(value, uuid.UUID):
         return str(value)
