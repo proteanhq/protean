@@ -102,7 +102,7 @@ class _StateUndo:
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
         self._fact_events: list[tuple[str, Any, Any]] = []
-        self._loaded: list[tuple[str, Any, str, list[Any]]] = []
+        self._loaded: list[tuple[str, Any, str, dict[int, Any]]] = []
 
     def record_flags(self, provider_name: str, entity: Any) -> None:
         """Keep the new and destroyed flags of ``entity`` from before its first save.
@@ -144,7 +144,7 @@ class _StateUndo:
         provider_name: str,
         entity: Any,
         field_name: str,
-        children: list[Any],
+        children: dict[int, Any],
     ) -> None:
         """Keep the ``children`` that ``take_loaded`` took out of a field."""
         self._loaded.append((provider_name, entity, field_name, children))

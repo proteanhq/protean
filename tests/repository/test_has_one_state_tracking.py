@@ -534,6 +534,23 @@ class TestHasOneUpdateStateTracking:
         _save(order)
         _assert_stored(order, text="n2", tags=["t2"], stamp="s1", seals=["w1"])
 
+    @pytest.mark.parametrize("given", ["a", "b", "c"])
+    def test_rollback_keeps_the_order_of_the_loaded_tags(self, order, given):
+        order.note = Note(text="n1", tags=[Tag(name=name) for name in "abc"])
+        _save(order)
+        order = _load(order)
+        note = order.note = Note(id=order.note.id, text="n2")
+        names = [tag.name for tag in note.tags]
+        note.add_tags(next(tag for tag in note.tags if tag.name == given))
+
+        with pytest.raises(RuntimeError, match="roll back"):
+            with UnitOfWork():
+                _save(order)
+                assert [tag.name for tag in note.tags] == [given]
+                raise RuntimeError("roll back")
+
+        assert [tag.name for tag in note.tags] == names
+
     def test_replacement_assigned_again_after_a_saved_none(self, order):
         note = order.note = Note(id=order.note.id, text="n2")
         assert (note.tags[0].name, note.stamp.name) == ("t1", "s1")
@@ -612,6 +629,29 @@ def test_new_child_takes_the_enclosed_entity_of_another_field():
     stored = repo.get(binder.id)
     assert stored.front.seal is None
     assert (stored.back.text, stored.back.seal.name) == ("b2", "s")
+    assert _stored(PageSeal) == ["s"]
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+@pytest.mark.parametrize("target, source", [("back", "front"), ("front", "back")])
+def test_replacement_with_the_stored_identity_takes_the_entity_of_another_field(
+    target, source
+):
+    repo = current_domain.repository_for(Binder)
+    binder = Binder(front=Page(text="p1"), back=Page(text="p1"))
+    getattr(binder, source).seal = PageSeal(name="s")
+    repo.add(binder)
+    binder = repo.get(binder.id)
+    page_id, seal = getattr(binder, target).id, getattr(binder, source).seal
+
+    setattr(binder, target, Page(id=page_id, text="p2", seal=seal))
+    repo.add(binder)
+
+    stored = repo.get(binder.id)
+    assert getattr(stored, source).seal is None
+    page = getattr(stored, target)
+    assert (page.id, page.text, page.seal.id) == (page_id, "p2", seal.id)
     assert _stored(PageSeal) == ["s"]
 
 

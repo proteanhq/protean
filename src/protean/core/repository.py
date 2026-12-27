@@ -2,6 +2,8 @@
 
 import logging
 from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
@@ -330,15 +332,13 @@ class BaseRepository(Element, OptionsMixin):
             for child in _direct_children(entity)
         )
 
-    def _sync_children(
-        self, entity: Any, deleted: set[tuple[type[Any], Any]] | None = None
-    ) -> None:
+    def _sync_children(self, entity: Any, rows: "_SavedRows | None" = None) -> None:
         """Write the changes to child entities at every depth.
 
-        ``deleted`` collects the ``(class, identity)`` of each row this save
-        deletes, so a row reached twice is deleted once. A child that moved
-        from one field of ``entity`` to another keeps its row. So does a child
-        that moved to another entity of the aggregate and back.
+        ``rows`` collects the key of each row this save deletes, so a row
+        reached twice is deleted once. A child that moved from one field of
+        ``entity`` to another keeps its row. So does a child that moved to
+        another entity of the aggregate and back.
 
         The association temp caches are cleared only after every DAO operation
         succeeds. On a failure, ``add`` rolls back a Unit of Work it started
@@ -348,8 +348,8 @@ class BaseRepository(Element, OptionsMixin):
         entities' new, changed and destroyed flags back, and a retry of
         ``repo.add()`` writes every change again.
         """
-        if deleted is None:
-            deleted = _kept_rows(entity)
+        if rows is None:
+            rows = _SavedRows(kept=_kept_rows(entity))
         # A save that fails leaves the trackers uncleared, but the rollback puts back
         # the rows it deleted. The copies tell the rollback what was removed.
         for field_name, changes in entity._temp_cache.items():
@@ -361,19 +361,19 @@ class BaseRepository(Element, OptionsMixin):
         moved = _moved_children(entity)
         # A child that one field removed and another field holds keeps its
         # row, and the field that holds it now updates the row.
-        deleted |= moved
+        rows.kept |= moved
 
         for field_name, field in association_fields(entity).items():
             if isinstance(field, HasMany):
-                _sync_has_many(self, entity, field_name, field, deleted, moved)
+                _sync_has_many(self, entity, field_name, field, rows, moved)
                 cache_clears.append((entity, field_name))
-                _sync_grandchildren(self, entity, field_name, field, deleted)
+                _sync_grandchildren(self, entity, field_name, field, rows)
             else:
                 # ``HasOne`` and ``HasMany`` are the only association fields.
                 assert isinstance(field, HasOne)
-                if _sync_has_one(self, entity, field_name, field, deleted):
+                if _sync_has_one(self, entity, field_name, field, rows):
                     cache_clears.append((entity, field_name))
-                _sync_grandchildren(self, entity, field_name, field, deleted)
+                _sync_grandchildren(self, entity, field_name, field, rows)
 
         _clear_caches(self._provider.name, cache_clears)
 
@@ -451,6 +451,14 @@ class BaseRepository(Element, OptionsMixin):
             except Exception as exc:
                 set_span_error(span, exc)
                 raise
+
+
+@dataclass(slots=True)
+class _SavedRows:
+    """The ``(class, identity)`` of each child row that one save keeps or has deleted."""
+
+    kept: set[tuple[type[Any], Any]]
+    deleted: set[tuple[type[Any], Any]] = dataclass_field(default_factory=set)
 
 
 def _save_root(repo: BaseRepository, item: Any) -> bool:
@@ -535,7 +543,7 @@ def _sync_has_many(
     entity: Any,
     field_name: str,
     field: HasMany,
-    deleted: set[tuple[type[Any], Any]],
+    rows: _SavedRows,
     moved: set[tuple[type[Any], Any]],
 ) -> None:
     """Write the direct updates, removals, updates and additions of one ``HasMany``.
@@ -553,7 +561,7 @@ def _sync_has_many(
         repo._persist_child(child_cls, item)
 
     for item in cache.removed.values():
-        _remove_with_descendants(repo, child_cls, item, deleted)
+        _remove_with_descendants(repo, child_cls, item, rows)
 
     for item in cache.updated.values():
         # A child the field holds is already written, and has no change left.
@@ -686,7 +694,7 @@ def _sync_has_one(
     entity: Any,
     field_name: str,
     field: HasOne,
-    deleted: set[tuple[type[Any], Any]],
+    rows: _SavedRows,
 ) -> bool:
     """Write the change of one ``HasOne``, and return whether its cache needs clearing.
 
@@ -703,7 +711,7 @@ def _sync_has_one(
         # ``item`` can hold a stored entity of the child it replaces. Marking ``item``
         # first would mark that entity deleted while it still has its row.
         if cache.old_value is not None:
-            _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
+            _remove_with_descendants(repo, child_cls, cache.old_value, rows)
         _mark_for_insert(repo, item)
         if not cache.change:
             repo._persist_child(child_cls, item)
@@ -718,7 +726,7 @@ def _sync_has_one(
     if not cache.change:
         return False
 
-    _sync_has_one_change(repo, child_cls, item, cache, deleted)
+    _sync_has_one_change(repo, child_cls, item, cache, rows)
     return True
 
 
@@ -727,7 +735,7 @@ def _sync_has_one_change(
     child_cls: type[Any],
     item: Any,
     cache: HasOneChanges,
-    deleted: set[tuple[type[Any], Any]],
+    rows: _SavedRows,
 ) -> None:
     """Write the assignment a ``HasOne`` cache recorded: an add, an update or a delete."""
     if cache.change == "ADDED":
@@ -735,9 +743,9 @@ def _sync_has_one_change(
     elif cache.change == "UPDATED":
         if cache.old_value is not None:
             # The object was replaced, so delete the old record
-            _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
+            _remove_with_descendants(repo, child_cls, cache.old_value, rows)
             if _identity_of(item) == _identity_of(cache.old_value):
-                _mark_deleted_children(repo, item, deleted)
+                _mark_deleted_children(repo, item, rows)
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
@@ -745,7 +753,7 @@ def _sync_has_one_change(
 
         repo._persist_child(child_cls, item)
     else:  # "DELETED"
-        _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
+        _remove_with_descendants(repo, child_cls, cache.old_value, rows)
 
 
 def _drop_loaded_children(repo: BaseRepository, item: Any) -> None:
@@ -778,7 +786,7 @@ def _drop_loaded_children(repo: BaseRepository, item: Any) -> None:
 
 def _take_loaded_children(
     entity: Any, *, replaces: bool = False
-) -> Iterator[tuple[Any, str, list[Any]]]:
+) -> Iterator[tuple[Any, str, dict[int, Any]]]:
     """Take the loaded children out, and yield ``(entity, field name, children)`` for each field that had any.
 
     ``replaces`` is true for a new entity that a ``HasOne`` holds, and for the new
@@ -797,9 +805,7 @@ def _take_loaded_children(
                 )
 
 
-def _mark_deleted_children(
-    repo: BaseRepository, item: Any, deleted: set[tuple[type[Any], Any]]
-) -> None:
+def _mark_deleted_children(repo: BaseRepository, item: Any, rows: _SavedRows) -> None:
     """Mark each stored entity under a new ``item`` deleted when the save deleted its row.
 
     The save then inserts the entity when it reaches it. The new entities under
@@ -813,8 +819,8 @@ def _mark_deleted_children(
             if child is None:
                 continue
             if child.state_.is_new:
-                _mark_deleted_children(repo, child, deleted)
-            elif has_row(child) and (child_cls, _identity_of(child)) in deleted:
+                _mark_deleted_children(repo, child, rows)
+            elif has_row(child) and (child_cls, _identity_of(child)) in rows.deleted:
                 current_uow._state_undo.record_flags(repo._provider.name, child)
                 child.state_.mark_destroyed()
 
@@ -823,17 +829,17 @@ def _remove_with_descendants(
     repo: BaseRepository,
     child_cls: type[Any],
     item: Any,
-    deleted: set[tuple[type[Any], Any]],
+    rows: _SavedRows,
 ) -> None:
     """Delete ``item`` and every stored entity under it, each row after the rows under it.
 
-    A row whose ``(class, identity)`` is in ``deleted`` is skipped, and each
-    deleted row's key is added to it.
+    A row that ``rows`` holds as kept or deleted is skipped, and each deleted
+    row's key is added to ``rows.deleted``.
     """
     key = (child_cls, _identity_of(item))
-    if key in deleted:
+    if key in rows.kept or key in rows.deleted:
         return
-    deleted.add(key)
+    rows.deleted.add(key)
 
     # A child that was never stored has no row, and ``delete`` would raise.
     descendants = [
@@ -842,7 +848,7 @@ def _remove_with_descendants(
         if descendant.state_.is_persisted
     ]
     for descendant_cls, descendant in descendants:
-        _remove_with_descendants(repo, descendant_cls, descendant, deleted)
+        _remove_with_descendants(repo, descendant_cls, descendant, rows)
 
     if descendants:
         # The generated models carry no foreign-key metadata, so the ORM cannot
@@ -895,7 +901,7 @@ def _sync_grandchildren(
     entity: Any,
     field_name: str,
     field: HasMany | HasOne,
-    deleted: set[tuple[type[Any], Any]],
+    rows: _SavedRows,
 ) -> None:
     """Flush, then sync the children of each child in one association field.
 
@@ -909,9 +915,9 @@ def _sync_grandchildren(
     repo._dao.flush()
     if isinstance(field, HasMany):
         for item in getattr(entity, field_name):
-            repo._sync_children(item, deleted)
+            repo._sync_children(item, rows)
     elif getattr(entity, field_name):
-        repo._sync_children(getattr(entity, field_name), deleted)
+        repo._sync_children(getattr(entity, field_name), rows)
 
 
 def _clear_caches(provider_name: str, cache_clears: list[tuple[Any, str]]) -> None:
