@@ -571,10 +571,13 @@ def _sync_has_many(
 def _mark_for_insert(repo: BaseRepository, item: Any) -> None:
     """Mark ``item`` new, and mark the stored entities it holds as deleted.
 
-    Its row is gone, and the delete of a row deletes the rows under it. The save
-    inserts each of those entities when it reaches it. The pending removals of
-    ``item`` are dropped, because an entity removed from it can have a new row
-    under another parent.
+    The save inserts each of those entities when it reaches it. The pending
+    removals of ``item`` are dropped, because an entity removed from it can have a
+    new row under another parent.
+
+    The caller inserts ``item`` next. The insert fails when the row of ``item``
+    still exists, as it does for an entity moved from a parent that this save has
+    not reached yet.
     """
     undo = current_uow._state_undo
     if item.state_.is_persisted:

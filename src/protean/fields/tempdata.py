@@ -87,8 +87,9 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
     get its identity after it was tracked.
     A child that ``older`` added and ``newer`` removed leaves ``added``, unless
     ``newer`` added it again. It leaves ``removed`` unless it has a row, such as
-    a stored child moved from another field. ``_settle_has_many`` takes out a
-    stored child that ``older`` removed and ``newer`` added back.
+    a stored child moved from another field. A child that ``older`` removed and
+    ``newer`` added stays in both, and ``_settle_has_many`` then decides whether
+    it keeps its row.
     """
     older_added, newer_added = _by_key(older.added), _by_key(newer.added)
     newer_removed = _by_key(newer.removed)

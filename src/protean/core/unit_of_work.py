@@ -184,9 +184,10 @@ class _StateUndo:
 def _restore_tracker(
     entity: Any, field_name: str, copies: list[HasManyChanges | HasOneChanges]
 ) -> None:
-    """Merge the cleared ``copies`` and then the tracker ``entity`` holds now into that tracker.
+    """Merge ``copies`` and then the tracker ``entity`` holds now into that tracker.
 
-    A change made after the save in the same transaction is kept.
+    ``copies`` runs from the oldest to the newest. A change made after the save in
+    the same transaction is kept.
     """
     current = entity._temp_cache.setdefault(field_name, type(copies[0])())
     merged = copies[0]

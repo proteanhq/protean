@@ -1001,12 +1001,13 @@ class HasMany(Association):
         entity that is persisted and changed as updated. The repository reads this
         record to decide what to persist.
 
-        Adding the removed object back before the save cancels its removal, so the
-        entity keeps its row and the entities enclosed in it. Another stored copy
-        cancels it when the same entities are stored under both. Any other entity
-        with the identity of the removed one replaces it. When one call gives the
-        identity of a removed entity twice, the field holds only the last entity
-        given.
+        When the field holds no entity with the identity of a removed one, adding
+        the removed object back before the save cancels its removal. The entity then
+        keeps its row and the entities enclosed in it. Another stored copy cancels
+        the removal when the same entities are stored under both. Any other entity
+        with that identity replaces the removed one, and the removal stays pending.
+        When one call gives the identity of a removed entity twice, the field holds
+        only the last entity given.
 
         Each child's link field takes the parent's identity. An empty list removes
         every current child. The aggregate checks its invariants before and after
