@@ -1597,7 +1597,7 @@ class _CustomStatement(_Statement):
         return fix
 
     def _type_notes(self) -> str:
-        """Return what the first finding of a custom type adds about its class and its converter."""
+        """Return the notes on the class and the converter of a custom type, or an empty text."""
         notes = ""
         if self.type.needs_functions and not self.type.resolved:
             notes += f" The source does not show the class `{self.type_name}`, or one of its base classes. When `{self.type_name}` is an Enum, a value object or another name for a type such as `int`, it takes neither option. The class raises until you remove any that this statement has."

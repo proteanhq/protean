@@ -204,8 +204,8 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   the field. A `Custom` call there needs an annotation with `field(...)` on each of
   those classes. Any other field call there needs a shared field type.
 - The statement holds more than one field call.
-- A quoted annotation holds the field call, such as `name: "String(max_length=50)"`.
-  Remove the quotes, then run the command again.
+- A quoted annotation holds the field call, such as `name: "String(max_length=50)"` or
+  `name: "String(max_length=50)" = None`. Remove the quotes, then run the command again.
 - An argument spans lines in a way that the new statement cannot hold. Write it on one
   line, then run the command again.
 - A conditional import binds the field function.
@@ -761,9 +761,11 @@ specific to `Custom`:
   custom type or `min_value` on `bool`. The same rule covers an option that an
   embedded value object does not take, such as `max_length`.
 - The field holds a custom type, is unique or can be named by an `Index`, and has a
-  serializer. The call stays unless the return annotation is a scalar type other than
-  `str`, such as `int`. A `str` key needs a length, and a field with a `serializer`
-  takes no `max_length`. Hold the key in a `str` field of its own.
+  serializer. The pass rewrites the call only when the source shows that the serializer
+  returns a scalar type other than `str`, such as `int`. For an undecorated function of
+  the same module, the pass reads the return annotation. For a lambda or any other
+  function, it reads `return_type=`. A `str` key needs a length, and a field with a
+  `serializer` takes no `max_length`. Hold the key in a `str` field of its own.
 - The type is given twice, by position and as `python_type=`.
 - The call sets `choices`, which `Custom` refuses.
 - The call sets `identifier=True` on a type other than `str`, `int` or `uuid.UUID`.

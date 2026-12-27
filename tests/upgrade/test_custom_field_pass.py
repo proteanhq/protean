@@ -340,6 +340,18 @@ class TestConverterAndSerializer:
             "at: Color | None = field(converter=parse_color, serializer=count_color, unique=True, default=None)"
         )
 
+    def test_a_unique_field_reads_the_return_type_of_a_lambda(self, tmp_path):
+        result = _field(
+            tmp_path,
+            f"at = Custom(Color, {PARSE}, serializers=[PlainSerializer(lambda c: 1, return_type=int)], unique=True)",
+        )
+
+        assert result.exit_code == 0
+        assert result.has(
+            "at: Color | None = field(converter=parse_color, serializer=lambda c: 1, unique=True, default=None)"
+        )
+        assert "SERIALIZER_RETURN_UNANNOTATED" in result.listed("at = ")
+
     def test_the_type_of_the_call_wins_over_the_annotation(self, tmp_path):
         result = _field(tmp_path, f"at: object = Custom(Color, {PARSE}, {DUMP})")
 
