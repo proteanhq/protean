@@ -80,6 +80,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    _split_optional,
     adopt_mixin_declarations,
     deferred_fields,
     field,
@@ -867,6 +868,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         )
         descriptor_kwargs = values.descriptor_kwargs
         shadow_kwargs = values.shadow_kwargs
+        values.kwargs.update(_declared_link_values(entity_cls, descriptor_kwargs))
 
         collected_errors: dict[str, list[str]] = {}
         collected_codes: list[str] = []
@@ -1782,17 +1784,36 @@ class _InitValues(NamedTuple):
 def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
     """Return the link field names of the ``Reference`` fields, such as ``post_id``.
 
+    A link that the class declares as a field is left out, so Pydantic checks it.
     Only these names are taken out of the ``__init__`` values. An unknown
     keyword still reaches Pydantic, which rejects it.
     """
     names: set[str] = set()
     for fobj in getattr(entity_cls, _FIELDS, {}).values():
         if isinstance(fobj, Reference):
-            attr_name = fobj.get_attribute_name()
-            if attr_name:
-                names.add(attr_name)
-            names |= set(fobj.extra_links)
+            names |= set(fobj._shadow_links())
     return names
+
+
+def _declared_link_values(
+    entity_cls: type[BaseEntity], descriptor_kwargs: dict[str, Any]
+) -> dict[str, Any]:
+    """Return the identifier of each given parent object whose link is a declared field, keyed by link.
+
+    Pydantic then checks the identifier as it checks a value given by name.
+    """
+    values: dict[str, Any] = {}
+    for name, parent in descriptor_kwargs.items():
+        reference = getattr(entity_cls, _FIELDS, {}).get(name)
+        if (
+            isinstance(reference, Reference)
+            and reference.attribute_name in reference._declared_links
+            and isinstance(parent, cast(type, reference.to_cls))
+        ):
+            identifier = getattr(parent, getattr(type(parent), _ID_FIELD_NAME))
+            if identifier is not None:
+                values[reference.attribute_name] = identifier
+    return values
 
 
 def _flattened_value_object_field(element_cls: type[Any], name: str) -> str | None:
@@ -2471,9 +2492,10 @@ def _is_shadow_field_write(entity: BaseEntity, name: str) -> bool:
 
 def _drop_stale_links(entity: BaseEntity, name: str, before: Any, after: Any) -> None:
     """Drop each linked object whose foreign key ``name`` moved from ``before`` to ``after``."""
-    for reference in reference_fields(entity).values():
-        if reference.get_attribute_name() == name:
-            cast(Reference, reference).drop_link_if_changed(entity, before, after)
+    for field_obj in reference_fields(entity).values():
+        reference = cast(Reference, field_obj)
+        if name == reference.get_attribute_name() or name in reference.extra_links:
+            reference.drop_link_if_changed(entity, name, before, after)
 
 
 def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
@@ -2485,6 +2507,36 @@ def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
     entity.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
     if hasattr(entity, "_state"):
         entity._state.mark_changed()
+
+
+def _takes_none(entity_cls: type[BaseEntity], name: str) -> bool:
+    annotation = entity_cls.model_fields[name].annotation
+    return annotation is Any or _split_optional(annotation)[1]
+
+
+def _write_declared_link(entity: BaseEntity, name: str, value: Any) -> None:
+    """Write ``value`` to ``name``, a declared field that holds the link of a ``Reference``.
+
+    On a built entity, the field's own checks run. The caller runs the
+    invariants. During construction, ``_declared_link_values`` already gave the
+    field the parent's identifier, and a field that takes no ``None`` keeps its
+    value.
+
+    Raises:
+        ValidationError: The field of a built entity refuses ``value``.
+    """
+    if entity._initialized:
+        with _checks_off(entity._root if entity._root is not None else entity):
+            setattr(entity, name, value)
+    elif value is None and _takes_none(type(entity), name):
+        entity.__dict__[name] = None  # pyright: ignore[reportIndexIssue]
+
+
+def _clear_declared_link(entity: BaseEntity, name: str) -> None:
+    """Set the declared link field ``name`` to ``None``, unless the field is frozen or takes no ``None``."""
+    if _takes_none(type(entity), name) and not _is_frozen_now(entity, name):
+        # An assignment would run the invariants halfway through the change.
+        _set_shadow_field(entity, name, None)
 
 
 def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
@@ -2543,6 +2595,17 @@ def _reference_field_name(part_of: Any) -> str:
     return inflection.underscore(part_of.__name__)
 
 
+def _is_inherited_parent_reference(
+    entity_cls: type[BaseEntity], name: str, field_obj: Any
+) -> bool:
+    return (
+        isinstance(field_obj, Reference)
+        and field_obj._auto_generated
+        and vars(entity_cls).get(name) is not field_obj
+        and same_target(field_obj.to_cls, entity_cls.meta_.part_of)
+    )
+
+
 def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     """Add a ``Reference`` to the ``part_of`` element unless one is declared.
 
@@ -2556,7 +2619,13 @@ def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     """
     part_of = entity_cls.meta_.part_of
     field_name = _reference_field_name(part_of)
-    declared = declared_fields(entity_cls)
+    # The parent's fields name the links of the ``Reference``, and they can differ
+    # for a base class and its subclass. So a subclass gets its own.
+    declared = {
+        name: field_obj
+        for name, field_obj in declared_fields(entity_cls).items()
+        if not _is_inherited_parent_reference(entity_cls, name, field_obj)
+    }
     if field_name in declared or any(
         isinstance(field_obj, Reference) and same_target(field_obj.to_cls, part_of)
         for field_obj in declared.values()
@@ -2672,22 +2741,29 @@ def refuse_frozen_child_change(entity: BaseEntity, field_name: str) -> None:
     raise ValidationError({field_name: [text]})
 
 
-def refuse_frozen_assignment(element: Any, field_name: str) -> None:
-    """Raise ``ValidationError`` when ``field_name`` is frozen.
+def _is_frozen_now(element: Any, field_name: str) -> bool:
+    """Return whether ``field_name`` is frozen and no exception lets a write through.
 
     A write passes inside an ``@apply`` handler of the aggregate that holds the
     element, and inside a ``filling_on_save`` block for this element and field.
+    """
+    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
+    if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
+        return False
+    fill = _filling_on_save.get()
+    if fill is not None and fill[0] is element and fill[1] == field_name:
+        return False
+    return not _applying_to(element)
+
+
+def refuse_frozen_assignment(element: Any, field_name: str) -> None:
+    """Raise ``ValidationError`` when ``_is_frozen_now`` holds for ``field_name``.
+
     The caller runs it on a model field write or delete after the element is
     built, and after ``refuse_event_sourced_assignment``, so the field keeps its
     value.
     """
-    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
-    if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
-        return
-    fill = _filling_on_save.get()
-    if fill is not None and fill[0] is element and fill[1] == field_name:
-        return
-    if _applying_to(element):
+    if not _is_frozen_now(element, field_name):
         return
     text = field_text(type(element), field_name, "frozen")
     if text is None:

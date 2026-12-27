@@ -157,7 +157,7 @@ def _apply_values(
     # A reference reads its parent through any of its links, so its links are
     # compared once every value is written.
     links = [
-        (reference, reference.link_value(entity))
+        (reference, reference.link_identifiers(entity))
         for reference in cast(
             "Iterable[Reference]", reference_fields(type(entity)).values()
         )

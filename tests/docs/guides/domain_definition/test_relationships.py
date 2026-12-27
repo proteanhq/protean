@@ -107,7 +107,7 @@ def test_via_stores_the_product_sku_in_reviewed_sku():
     assert "product_sku" not in stored
 
 
-def test_via_keeps_the_default_foreign_key_alongside_it():
+def test_via_replaces_the_default_foreign_key():
     example = load_example("guides/domain-definition/relationships/004/domain.py")
 
     with example.domain.domain_context():
@@ -117,10 +117,11 @@ def test_via_keeps_the_default_foreign_key_alongside_it():
         repo.add(product)
         stored = repo.get("LAMP-01")
 
-    assert {"reviewed_sku", "product_sku"} <= set(attributes(example.Review))
+    assert "reviewed_sku" in attributes(example.Review)
+    assert "product_sku" not in attributes(example.Review)
     assert len(stored.reviews) == 1
     assert stored.reviews[0].reviewed_sku == "LAMP-01"
-    assert stored.reviews[0].product_sku == "LAMP-01"
+    assert stored.reviews[0].product is stored
 
 
 def test_review_rejects_a_rating_above_five():
