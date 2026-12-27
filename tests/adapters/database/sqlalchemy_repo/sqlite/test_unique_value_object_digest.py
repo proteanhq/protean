@@ -1,12 +1,14 @@
 """SQLite stores a unique digest for each unique value object field."""
 
+from collections import defaultdict, deque
+from collections.abc import Hashable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, NewType, TypedDict
 
 import pytest
 import sqlalchemy as sa
-from pydantic import AfterValidator, BaseModel, PlainSerializer
+from pydantic import AfterValidator, BaseModel, PlainSerializer, PlainValidator
 
 from protean import Aggregate, DatabaseModel, ValueObject
 from protean.exceptions import IncorrectUsageError
@@ -79,6 +81,32 @@ class Wax:
         return core_schema.is_instance_schema(cls)
 
 
+class Casket[T]:
+    """A generic type with no JSON form."""
+
+
+class Locket[T]:
+    """A generic type that writes its own items."""
+
+    def to_dict(self) -> dict[str, str]:
+        return {"item": "wax"}
+
+
+class WaxLabel(TypedDict):
+    wax: Wax
+
+
+WaxType = NewType("WaxType", Wax)
+type WaxAlias = list[Wax]
+type ItemsAlias[T] = list[T]
+type WaxTree = dict[str, WaxTree | Wax]
+type DateTree = dict[str, DateTree | date]
+
+
+def _as_given(value: Any) -> Any:
+    return value
+
+
 class Seal(ValueObject):
     mark = Custom(Wax)
 
@@ -117,14 +145,35 @@ def test_a_unique_value_object_with_no_json_form_is_refused_at_init(test_domain)
         Annotated[Wax, AfterValidator(lambda wax: wax)],
         Annotated[Wax, PlainSerializer(lambda wax: "wax", return_type=str)],
         list[Annotated[Wax, PlainSerializer(lambda wax: "wax", return_type=str)]],
+        Sequence[Wax],
+        Mapping[str, Wax],
+        defaultdict[str, Wax],
+        WaxType,
+        WaxAlias,
+        ItemsAlias[Wax],
+        WaxTree,
     ],
-    ids=["list", "dict", "optional", "validated", "serialized", "serialized-list"],
+    ids=[
+        "list",
+        "dict",
+        "optional",
+        "validated",
+        "serialized",
+        "serialized-list",
+        "sequence",
+        "mapping",
+        "defaultdict",
+        "new-type",
+        "alias",
+        "generic-alias",
+        "recursive-alias",
+    ],
 )
 def test_a_class_with_no_json_form_is_refused_inside_another_type(
     test_domain, custom_type
 ):
     class Stamp(ValueObject):
-        marks = Custom(custom_type)
+        marks = Custom(custom_type, validators=[PlainValidator(_as_given)])
 
     class Parchment(Aggregate):
         stamp = ValueObjectField(Stamp, unique=True)
@@ -136,6 +185,55 @@ def test_a_class_with_no_json_form_is_refused_inside_another_type(
         test_domain.init(traverse=False)
 
     assert "its field `marks` holds `Wax`" in str(exc.value)
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize(
+    ("custom_type", "class_name"),
+    [
+        (Casket[int], "Casket"),
+        (Casket[int] | None, "Casket"),
+        (list[Casket[int]], "Casket"),
+        (deque[int], "deque"),
+    ],
+    ids=["generic", "optional-generic", "generic-list", "deque"],
+)
+def test_a_class_with_type_arguments_and_no_json_form_is_refused(
+    test_domain, custom_type, class_name
+):
+    class Stamp(ValueObject):
+        mark = Custom(custom_type, validators=[PlainValidator(_as_given)])
+
+    class Parchment(Aggregate):
+        stamp = ValueObjectField(Stamp, unique=True)
+
+    test_domain.register(Stamp)
+    test_domain.register(Parchment)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert f"its field `mark` holds `{class_name}`" in str(exc.value)
+
+
+@pytest.mark.sqlite
+def test_a_class_with_no_json_form_in_a_typed_dict_fails_the_save(test_domain):
+    class Stamp(ValueObject):
+        label = Custom(WaxLabel, validators=[PlainValidator(_as_given)])
+
+    class Parchment(Aggregate):
+        stamp = ValueObjectField(Stamp, unique=True)
+
+    test_domain.register(Stamp)
+    test_domain.register(Parchment)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(Parchment)
+    repo._dao
+    provider = provider_adapter(test_domain, "default")
+    provider._metadata.create_all(provider._engine)
+
+    with pytest.raises(TypeError):
+        repo.add(Parchment(stamp=Stamp(label={"wax": Wax()})))
 
 
 @pytest.mark.sqlite
@@ -174,12 +272,26 @@ class Postage(BaseModel):
         Any,
         list[date],
         Postage,
+        Sequence,
+        Sequence[int],
+        Hashable,
+        Locket[Wax],
+        DateTree,
     ],
-    ids=["any", "dates", "pydantic"],
+    ids=[
+        "any",
+        "dates",
+        "pydantic",
+        "bare-sequence",
+        "sequence",
+        "hashable",
+        "generic-with-to-dict",
+        "recursive-alias",
+    ],
 )
 def test_a_type_with_a_json_form_is_accepted_at_init(test_domain, custom_type):
     class Stamp(ValueObject):
-        mark = Custom(custom_type)
+        mark = Custom(custom_type, validators=[PlainValidator(_as_given)])
 
     class Parchment(Aggregate):
         stamp = ValueObjectField(Stamp, unique=True)

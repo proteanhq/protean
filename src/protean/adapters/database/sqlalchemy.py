@@ -843,9 +843,11 @@ def _refuse_undigested_types(element_cls: type) -> None:
     """Refuse ``element_cls`` when a unique value object field holds a ``Custom`` class with no JSON form.
 
     Such a class is outside ``_JSON_FORM_TYPES`` and has neither ``to_dict()``
-    nor ``model_dump()``. The check finds the class alone, in a union, or as an
-    item type of a list, tuple, set or dict. It reads the fields of a nested
-    value object, and of the value objects that a list or dict field holds.
+    nor ``model_dump()``. The check finds the class alone, with type arguments,
+    in a union, or as an item type of a collection. It reads the fields of a
+    nested value object, and of the value objects that a list or dict field
+    holds. It accepts a type that a value with a JSON form can have, such as
+    ``Any`` or ``Sequence``.
 
     Raises:
         IncorrectUsageError: The error names the field and the type.
@@ -890,19 +892,46 @@ def _field_classes(field_obj: typing.Any) -> Iterator[type]:
     )
 
 
-def _classes_in(annotation: typing.Any) -> Iterator[type]:
-    """Yield each class that ``annotation`` names, alone, in a union or as an item of a collection."""
+def _classes_in(
+    annotation: typing.Any, seen: tuple[typing.TypeAliasType, ...] = ()
+) -> Iterator[type]:
+    """Yield each class that ``annotation`` names, alone, in a union or as an item of a collection.
+
+    ``Box[int]`` gives ``Box``. A ``NewType`` and a ``type`` statement give the
+    classes of the type they name.
+    """
     origin = typing.get_origin(annotation)
-    args = typing.get_args(annotation)
+    if isinstance(annotation, typing.NewType):
+        yield from _classes_in(annotation.__supertype__, seen)
+    elif isinstance(annotation, typing.TypeAliasType):
+        # ``seen`` stops an alias built from itself.
+        if annotation not in seen:
+            yield from _classes_in(annotation.__value__, (*seen, annotation))
+    elif origin is not None:
+        yield from _classes_in_alias(origin, typing.get_args(annotation), seen)
+    # ``Any`` says nothing about the class of the value.
+    elif isinstance(annotation, type) and annotation is not typing.Any:
+        yield annotation
+
+
+def _classes_in_alias(
+    origin: typing.Any,
+    args: tuple[typing.Any, ...],
+    seen: tuple[typing.TypeAliasType, ...],
+) -> Iterator[type]:
+    """Yield the classes in the subscripted type ``origin[args]``."""
     if origin is typing.Annotated:
         # Protean never applies a Pydantic serializer to a ``Custom`` value.
-        yield from _classes_in(args[0])
-    elif origin in (list, tuple, set, frozenset, dict, types.UnionType, typing.Union):
-        for arg in args:
-            yield from _classes_in(arg)
-    # ``Any`` and ``object`` say nothing about the class of the value.
-    elif isinstance(annotation, type) and annotation not in (typing.Any, object):
-        yield annotation
+        args = args[:1]
+    elif isinstance(origin, typing.TypeAliasType):
+        args = (origin, *args)
+    elif isinstance(origin, type) and origin is not types.UnionType:
+        yield origin
+        # ``to_dict()`` writes the items itself, whatever their class.
+        if hasattr(origin, "to_dict") or not _has_json_form(origin):
+            return
+    for arg in args:
+        yield from _classes_in(arg, seen)
 
 
 def _has_json_form(python_type: type) -> bool:
@@ -910,6 +939,15 @@ def _has_json_form(python_type: type) -> bool:
         issubclass(python_type, _JSON_FORM_TYPES)
         or hasattr(python_type, "to_dict")
         or hasattr(python_type, "model_dump")
+        or _covers_json_form(python_type)
+    )
+
+
+def _covers_json_form(python_type: type) -> bool:
+    """Return whether a type with a JSON form is a subclass of ``python_type``, as ``list`` is of ``Sequence``."""
+    # ``issubclass()`` raises for a ``Protocol`` that is not runtime-checkable.
+    return not getattr(python_type, "_is_protocol", False) and any(
+        issubclass(json_type, python_type) for json_type in _JSON_FORM_TYPES
     )
 
 
