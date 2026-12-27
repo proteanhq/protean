@@ -51,9 +51,9 @@ currency = String(default="USD")
 In Protean, a field with a default is **optional**: Protean uses the default
 when the field is absent. Under a schema registry's rules, adding such a field
 is **fully compatible**: a new-schema reader supplies the default for old data,
-and an old-schema reader ignores the added field. Protean records the default
-in the generated JSON Schema; in Avro, the field becomes a nullable, null-first
-union (Avro's mechanism for "may be absent").
+and an old-schema reader ignores the added field. Protean writes the default
+`"USD"` in the generated JSON Schema and the generated Avro schema. The field
+refuses `None`, so its type in both schemas is a plain `string`.
 
 !!! note "Schema compatibility vs. Protean's runtime"
     "An old reader ignores the added field" is a property of the *emitted

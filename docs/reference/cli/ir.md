@@ -233,9 +233,9 @@ also gives `NONE`, because 0.18 wrote each `datetime` there as a `long`. An
 `Auto(identifier=True, increment=True)` field that becomes an `int` identifier
 is a breaking `field_type_changed` with the verdict `FULL`, because both schemas
 hold a `long`. 0.18 also gave every field that is
-not required a `null` branch and the default `null`. So an unchanged `count: int = 0`
-or `HasMany` field, which has no `null` branch from 0.19, gives `FORWARD` and is listed
-in `avro_type_changes`.
+neither required nor an identifier a `null` branch and the default `null`. So an
+unchanged `count: int = 0` or `HasMany` field, which has no `null` branch from 0.19,
+gives `FORWARD` and is listed in `avro_type_changes`.
 
 One rule is **Protean-specific**: an upcaster that covers the version bump
 makes an otherwise-incompatible change `BACKWARD`, because Protean rewrites old
