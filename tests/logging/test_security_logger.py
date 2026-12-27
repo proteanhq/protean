@@ -470,9 +470,14 @@ class TestSyncEventHandlerLogged:
     ):
         self._init_with(test_domain, OverdrawOnOpen)
 
-        with pytest.raises(TransactionError):
-            self._open_account_without_command(test_domain)
+        with caplog.at_level(logging.WARNING, logger="protean.security"):
+            with pytest.raises(TransactionError):
+                self._open_account_without_command(test_domain)
 
+        # The record shows that the handler ran.
+        assert [r.getMessage() for r in _security_records(caplog)] == [
+            "invariant_failed"
+        ]
         self._assert_failures_are_not_logged(caplog)
 
     def test_failures_after_the_handler_completes_are_not_logged(
