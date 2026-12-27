@@ -225,7 +225,8 @@ def _merge_has_one(
     ``value`` is the child the field holds now. Each child must carry the
     flags it had before ``older`` was saved. The stored child is the first
     replaced child, of ``older`` and then ``newer``, that is persisted. An
-    update in place records no replaced child.
+    update in place records no replaced child. A ``value`` that has no row
+    replaces the stored child, also under the same identity.
     """
     if newer.change is None:
         return older.copy()
@@ -242,7 +243,9 @@ def _merge_has_one(
     if value is None:
         merged.change = "DELETED" if stored is not None else None
         merged.old_value = stored
-    elif stored is not None and _identity(stored) == _identity(value):
+    elif (
+        stored is not None and _identity(stored) == _identity(value) and has_row(value)
+    ):
         merged.change = "UPDATED" if value.state_.is_changed else None
     elif stored is not None:
         merged.change = "UPDATED"

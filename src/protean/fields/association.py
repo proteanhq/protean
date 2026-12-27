@@ -674,6 +674,8 @@ class HasOne(Association):
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
     removing a stored child also records that child, so the save deletes it. A later
     replacement keeps the recorded stored child.
+    A new object that carries the stored child's identity replaces the stored child
+    and the entities enclosed in it, also when ``None`` is assigned in between.
     Assigning a stored, unchanged child back records no change for the child and marks
     the parent changed. Assigning an unsaved child back keeps its pending ``ADDED``.
 
@@ -706,6 +708,10 @@ class HasOne(Association):
             _link_has_one_child(self, instance, value)
             value._stamp_added()
 
+        # A new parent has no stored child. The read below would load the child of a
+        # stored parent that has the same identity.
+        if instance.state_.is_new and not self.is_cached(instance):
+            self.set_cached_value(instance, None)
         assert self.field_name is not None
         current_value = getattr(instance, self.field_name)
         if current_value is not None and current_value is not value:
@@ -1432,7 +1438,11 @@ def _record_has_one_change(
     if value is None:
         cache.change = "DELETED" if stored_old is not None else None
         cache.old_value = stored_old
-    elif stored_old is not None and _identity_or_none(stored_old) == value_id:
+    elif (
+        stored_old is not None
+        and _identity_or_none(stored_old) == value_id
+        and has_row(value)
+    ):
         # The stored child is assigned back, so it stays stored.
         cache.change = "UPDATED" if value.state_.is_changed else None
         cache.old_value = None

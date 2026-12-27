@@ -18,6 +18,7 @@ from protean.fields.tempdata import (
     HasManyChanges,
     HasOneChanges,
     child_key,
+    has_row,
     stored_children,
 )
 from protean.infra.dao import DAO
@@ -693,7 +694,9 @@ def _sync_has_one(
             repo._persist_child(child_cls, item)
             return False
 
-    if item is not None and item.state_.is_changed:
+    # A child marked for insert above can still carry the changed flag. The child it
+    # replaces is deleted first, so the recorded change writes it.
+    if item is not None and item.state_.is_changed and not item.state_.is_new:
         repo._persist_child(child_cls, item)
         return False
 
@@ -718,6 +721,8 @@ def _sync_has_one_change(
         if cache.old_value is not None:
             # The object was replaced, so delete the old record
             _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
+            if _identity_of(item) == _identity_of(cache.old_value):
+                _release_deleted_children(repo, item, deleted)
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
@@ -726,6 +731,60 @@ def _sync_has_one_change(
         repo._persist_child(child_cls, item)
     else:  # "DELETED"
         _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
+
+
+def _release_deleted_children(
+    repo: BaseRepository, item: Any, deleted: set[tuple[type[Any], Any]]
+) -> None:
+    """Make a new ``item`` hold no entity as stored when the save deleted its row.
+
+    ``item`` has the identity of the child it replaces, so a read of its fields
+    loads the entities enclosed in that child. Each one that was only loaded leaves
+    its field. Each one that was assigned or added is marked deleted, and the save
+    then inserts it. The new entities under ``item`` are treated the same way.
+    """
+    for field_name, field in association_fields(item).items():
+        if field_name not in item.state_.fields_cache:
+            continue
+        # ``HasOne`` and ``HasMany`` are the only association fields.
+        assert isinstance(field, (HasMany, HasOne))
+        _drop_loaded_children(item, field_name, field)
+        # Associations resolve ``to_cls`` to a class when the domain initializes.
+        child_cls = cast("type[Any]", field.to_cls)
+        for child in _held_children(item, field_name, field):
+            if child.state_.is_new:
+                _release_deleted_children(repo, child, deleted)
+            elif has_row(child) and (child_cls, _identity_of(child)) in deleted:
+                current_uow._state_undo.record_flags(repo._provider.name, child)
+                child.state_.mark_destroyed()
+
+
+def _drop_loaded_children(
+    entity: Any, field_name: str, field: HasMany | HasOne
+) -> None:
+    """Take each stored child that no pending change of the field records out of the field."""
+    changes = entity._temp_cache.get(field_name)
+    if isinstance(field, HasOne):
+        child = getattr(entity, field_name)
+        if child is not None and has_row(child) and not (changes and changes.change):
+            field._set_own_value(entity, None)
+        return
+
+    tracked = [*changes.added.values(), *changes.updated.values()] if changes else []
+    tracked_ids = {id(child) for child in tracked}
+    children = getattr(entity, field_name)
+    kept = [
+        child for child in children if id(child) in tracked_ids or not has_row(child)
+    ]
+    # The list's own calls would record each dropped child as removed.
+    list.__setitem__(children, slice(None), kept)
+
+
+def _held_children(entity: Any, field_name: str, field: HasMany | HasOne) -> list[Any]:
+    held = getattr(entity, field_name)
+    if isinstance(field, HasMany):
+        return list(held)
+    return [] if held is None else [held]
 
 
 def _remove_with_descendants(
