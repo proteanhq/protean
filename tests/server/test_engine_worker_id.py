@@ -48,13 +48,12 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
+        self.id = event.order_id
         self.customer = event.customer
 
     @apply
     def on_failing_placed(self, event: FailingOrderPlaced) -> None:
-        # The event exists only to make FailingHandler fail, so applying it
-        # changes nothing.
-        pass
+        self.id = event.order_id
 
 
 handler_invocations: list = []
