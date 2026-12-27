@@ -1,13 +1,21 @@
 """JSON Schema of a collection whose items or values accept ``None``."""
 
 import json
+from datetime import date
+from decimal import Decimal
+from enum import Enum
 
 import jsonschema
 import pytest
 
 from protean import Aggregate, Event, ValueObject
 from protean.domain import Domain
-from protean.ir.generators.schema import generate_element_schema, generate_schemas
+from protean.fields import List
+from protean.ir.generators.schema import (
+    DECIMAL_PATTERN,
+    generate_element_schema,
+    generate_schemas,
+)
 from protean.ir.generators.schema_writer import write_schemas
 from protean.utils import fqn
 
@@ -17,6 +25,11 @@ type MaybeText = str | None
 type MaybeTexts = list[str | None]
 
 
+class Cut(Enum):
+    ROUND = "round"
+    OVAL = "oval"
+
+
 class Gem(ValueObject):
     name: str
 
@@ -24,6 +37,8 @@ class Gem(ValueObject):
 class Setting(ValueObject):
     stones: list[Gem | None]
     marks: list[str | None]
+    sizes: set[int | None]
+    by_slot: dict[str, Gem | None]
 
 
 class Vault(Aggregate):
@@ -57,6 +72,23 @@ class Noted(Event, part_of=Vault):
     aliased_list: MaybeTexts
 
 
+class Typed(Event, part_of=Vault):
+    dates: list[date | None]
+    weights: list[Decimal | None]
+    seals: list[bytes | None]
+    cuts: list[Cut | None]
+
+
+class Spare(Event, part_of=Vault):
+    gems: list[Gem | None] | None = None
+    gem_set: set[Gem | None] | None = None
+    by_key: dict[str, Gem | None] | None = None
+
+
+class Capped(Event, part_of=Vault):
+    tags: List(content_type=str | None, max_length=2, required=True)
+
+
 class Counted(Event, part_of=Vault):
     counts: dict[str, int | None]
 
@@ -79,6 +111,9 @@ def domain():
             Sealed,
             Mounted,
             Noted,
+            Typed,
+            Spare,
+            Capped,
             Counted,
         ):
             domain.register(cls)
@@ -178,11 +213,18 @@ def test_a_nullable_collection_inside_a_value_object(domain, schemas):
     setting = schema["$defs"][fqn(Setting)]["properties"]
     assert setting["stones"]["items"] == MAYBE_GEM
     assert setting["marks"]["items"] == MAYBE_STRING
+    assert setting["sizes"]["items"] == {"anyOf": [{"type": "integer"}, NULL]}
+    assert setting["by_slot"]["additionalProperties"] == MAYBE_GEM
 
     payload = _payload(
         domain,
         Mounted,
-        setting=Setting(stones=[None, Gem(name="a")], marks=[None]),
+        setting=Setting(
+            stones=[None, Gem(name="a")],
+            marks=[None],
+            sizes={1, None},
+            by_slot={"a": Gem(name="x"), "b": None},
+        ),
     )
     assert _error_paths(schema, payload) == []
 
@@ -200,6 +242,41 @@ def test_a_written_file_keeps_the_null_branch_around_a_file_reference(ir, tmp_pa
 def test_an_optional_collection_has_a_null_branch_at_both_levels(schemas):
     notes = schemas[fqn(Noted)]["properties"]["notes"]
     assert notes["anyOf"] == [{"type": "array", "items": MAYBE_STRING}, NULL]
+
+
+def test_an_optional_value_object_collection_has_a_null_branch_at_both_levels(schemas):
+    properties = schemas[fqn(Spare)]["properties"]
+    assert properties["gems"]["anyOf"] == [{"type": "array", "items": MAYBE_GEM}, NULL]
+    assert properties["gem_set"]["anyOf"] == [
+        {"type": "array", "items": MAYBE_GEM, "uniqueItems": True},
+        NULL,
+    ]
+    assert properties["by_key"]["anyOf"] == [
+        {"type": "object", "additionalProperties": MAYBE_GEM},
+        NULL,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "item"),
+    [
+        ("dates", {"type": "string", "format": "date"}),
+        ("weights", {"type": "string", "pattern": DECIMAL_PATTERN}),
+        ("seals", {"type": "string", "contentEncoding": "base64"}),
+        ("cuts", {"type": "string"}),
+    ],
+)
+def test_the_null_branch_keeps_the_item_schema_whole(schemas, name, item):
+    items = schemas[fqn(Typed)]["properties"][name]["items"]
+    assert items == {"anyOf": [item, NULL]}
+
+
+def test_a_nullable_array_keeps_its_max_length(schemas):
+    schema = schemas[fqn(Capped)]
+    assert schema["properties"]["tags"]["items"] == MAYBE_STRING
+    assert schema["properties"]["tags"]["maxItems"] == 2
+    assert _error_paths(schema, {"tags": ["x", None]}) == []
+    assert _error_paths(schema, {"tags": ["x", None, None]}) == [["tags"]]
 
 
 @pytest.mark.parametrize("name", ["aliased_items", "aliased_list"])
