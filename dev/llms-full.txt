@@ -79015,6 +79015,36 @@ The SQLite provider supports the following capabilities:
 
 A `DateTime` field maps to a `DATETIME` column, which SQLite stores as text. A `DateTime` column holds no UTC offset, so Protean converts each value to UTC for writes and filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
 
+## Decimals
+
+A [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) field is stored as text that holds the exact value. `Decimal("10.50")` is stored as `10.50` and loads as `Decimal("10.50")`. The column takes no `precision` or `scale`. The field checks both numbers. A [custom model](#sqlalchemy-model) that declares the column's type keeps that type.
+
+The column has the collation `protean_decimal`, a function that compares two texts as numbers. The SQLite database provider registers it on each connection it opens. With it, `order_by()` sorts by number, `exact`, `in`, `gt`, `gte`, `lt` and `lte` compare numbers, and `10.5` matches a stored `10.50`. A `unique=True` field that holds `1.0` refuses `1.00`.
+
+`iexact`, `contains`, `icontains`, `startswith` and `endswith` search the stored text. `iexact="10.5"` does not match a stored `10.50`.
+
+SQLite computes arithmetic on the column, such as `total + 1` in a SQLAlchemy expression, as a float. A result with more than about 15 digits is rounded. A query that selects the result also rounds it to 10 decimal places, so `total + 0` on a stored `0.000000000001` returns `0E-10`. A result that `update_all()` writes to the column, or that a filter compares, does not have the 10-place limit.
+
+SQLite calls a Python function for each comparison in a sort. An [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) on the field speeds up sorting, because the index already holds the rows in order.
+
+### Other tools
+
+A tool such as the `sqlite3` shell opens a connection without the collation. It can read the column. A statement that compares values of the column fails with `no such collation sequence: protean_decimal`, and so does one that checks or rebuilds the whole database. Examples:
+
+- A query that sorts, groups or removes duplicates by the column, takes its `min()` or `max()`, or joins on it.
+- A filter that compares the column with a value, such as `=`, `>` or `IN`. A filter with `IS NULL` or `LIKE` works. A filter with `IS NOT NULL` can fail on an optional column that has an index or a unique constraint.
+- An `INSERT`, a `DELETE` with a `WHERE` clause, or an `UPDATE` of the column, when the column has an index or a unique constraint.
+- An `UPDATE` of another column that a partial index covers, when the index's condition reads the `Decimal` column.
+- `CREATE INDEX` on the column.
+- `CREATE TABLE`, when it names the collation or copies the column with `AS SELECT`.
+- `ALTER TABLE` that renames the table, or renames or drops a column, when the `Decimal` column has an index.
+- `REINDEX`, `ANALYZE` and `PRAGMA integrity_check`, when the `Decimal` column has an index or a unique constraint.
+- `VACUUM`.
+
+### Existing tables
+
+A table created before 0.19 keeps its `NUMERIC` column until you [convert it](https://docs.proteanhq.com/dev/reference/migration/v0-19/#sqlite-stores-a-decimal-as-exact-text).
+
 ## Indexes
 
 `protean db setup` creates SQLite indexes with most of the [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) options:
@@ -81110,7 +81140,7 @@ The migration misses a unique constraint change on SQL Server. Alembic cannot re
 
 An index declared with `Index.from_sql` for the provider's database goes into the migration that creates its table. A named one added to an existing table gets a migration that creates it, and the downgrade drops it. An index declared for another database is left out. Only the statement of an unnamed `Index.from_sql` index gives its name, so on a table that declares one, the migration drops no index. Drop an index you remove from such a table by hand.
 
-The table copy on SQLite loses an expression index and the DESC order of an index column. The migration rebuilds these indexes after each copy. In the upgrade, it drops and creates again each named `Index.from_sql` index and each index with a `desc=` column. The upgrade cannot rebuild an unnamed `Index.from_sql` index, so a table copy can lose it. Give each one on SQLite a `name=`. In the downgrade, it drops and creates again each index the table had before the migration, from the statement SQLite stored for it.
+The table copy on SQLite loses an expression index and the DESC order of an index column. The migration rebuilds these indexes after each copy. In the upgrade, it drops and creates again each named `Index.from_sql` index and each index with a `desc=` column. It does the same for each partial index whose condition reads a `Decimal` column that the upgrade [converts to text](https://docs.proteanhq.com/dev/reference/migration/v0-19/#convert-the-column). The column's type can come from the field or from a custom model. The upgrade cannot rebuild an unnamed `Index.from_sql` index, so a table copy can lose it. Give each one on SQLite a `name=`. In the downgrade, it drops and creates again each index the table had before the migration, from the statement SQLite stored for it.
 
 Autogenerate does not detect these changes, so write the migration by hand:
 
@@ -88913,11 +88943,12 @@ Declare `precision` and `scale` together, or neither. A field that sets only one
 
 A union of several types, such as `Custom(Decimal | int)`, takes neither number, and neither does a collection. To limit each item of a collection, use a shared type that declares both as the item type.
 
-On SQL providers the field maps to `NUMERIC(precision, scale)`. SQLite can change a value when it is read back, with or without the two numbers. With `precision=19` and `scale=4`, a saved `12345678901234.1234` loads as `12345678901234.1230`.
+On PostgreSQL, MySQL, MariaDB and SQL Server, the field maps to `NUMERIC(precision, scale)`. SQLite stores the exact value as [text that sorts by number](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals).
 
 When a field sets neither, the result depends on the database:
 
-- **PostgreSQL and SQLite**: The column is `NUMERIC`. PostgreSQL keeps every digit.
+- **PostgreSQL**: The column is `NUMERIC`, which keeps every digit.
+- **SQLite**: The column is the same as with the two numbers.
 - **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` for a field that has a column of its own. The error comes when Protean builds the table's model, because the database would round each value to a whole number. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that declares the column's type avoids the error.
 
 The field of a command or an event, and the items of a list, set or dict, need neither on any database. Nor does a field of a value object inside another value object, which is stored whole in one column.
@@ -88926,8 +88957,8 @@ Values are string-encoded in JSON and event payloads, so they never round-trip t
 
 **Optional Arguments**
 
-- **`precision`**: Total number of digits. Maps to `NUMERIC` precision and Pydantic `max_digits`. Needs `scale`.
-- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale and Pydantic `decimal_places`. Needs `precision`.
+- **`precision`**: Total number of digits. Maps to `NUMERIC` precision, except on SQLite, and to Pydantic `max_digits`. Needs `scale`.
+- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale, except on SQLite, and to Pydantic `decimal_places`. Needs `precision`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
@@ -94183,6 +94214,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [`Auto(increment=True)` is removed](#autoincrementtrue-is-removed)
    - [A key `str` field needs a `max_length`](#a-key-str-field-needs-a-max_length)
    - [A `Decimal` field declares `precision` and `scale` together](#a-decimal-field-declares-precision-and-scale-together)
+   - [SQLite stores a `Decimal` as exact text](#sqlite-stores-a-decimal-as-exact-text)
    - [A free-form list is a `JSON` column on PostgreSQL](#a-free-form-list-is-a-json-column-on-postgresql)
    - [Enum and UUID fields store their values in typed columns](#enum-and-uuid-fields-store-their-values-in-typed-columns)
    - [Time, timedelta and set fields get columns of their own type](#time-timedelta-and-set-fields-get-columns-of-their-own-type)
@@ -96165,6 +96197,89 @@ Regenerate `.protean/ir.json` with the command in the
 
 ---
 
+## SQLite stores a `Decimal` as exact text
+
+SQLite stored a `Decimal` in a `NUMERIC` column, which holds a fraction as a
+float. A float keeps about 15 digits, so a saved `123456789012345.1234` loaded
+with other last digits. A new table now stores the exact value as text, and the
+column sorts and compares by number. A
+[custom model](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#sqlalchemy-model) that declares the
+column's type keeps that type. See
+[Decimals on SQLite](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals).
+
+### Who is affected
+
+- **Existing tables with a `Decimal` field**: The column stays `NUMERIC` until you
+  convert it. Loads and filters still work. A value with more digits than a float
+  holds is still rounded, and an `exact` or `in` filter can miss it. SQLite no
+  longer uses a [partial index](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) whose condition
+  compares a `Decimal`, so a filter that used the index reads the whole table.
+- **Code that prints a loaded value**: A field with `scale=4` loaded a saved
+  `10.50` as `Decimal("10.5000")`. It now loads `Decimal("10.50")` from a new
+  table and `Decimal("10.5")` from a `NUMERIC` column. The three are equal.
+  Format the value with a fixed number of places, such as
+  `f"{invoice.total:.2f}"`.
+- **Code that filters by `iexact`, `contains`, `icontains`, `startswith` or
+  `endswith`**: These lookups search the stored text. A `NUMERIC` column holds a
+  saved `10.50` as `10.5`, and a text column holds `10.50`. When you save `10.50`
+  to a text column, `total__iexact="10.5"` and `total__endswith=".5"` do not find
+  the row. A converted row holds `10.5`, and both find it. To find a number, use
+  `total=Decimal("10.5")`.
+- **Raw SQL that reads a `Decimal` column**: On a text column, a query returns
+  text such as `"10.50"`. `total < 100` compares numbers. A function result such
+  as `coalesce(total, 0)` is text, and SQLite sorts text after every number, so
+  `coalesce(total, 0) < 100` finds no row that has a total. Name the collation to
+  compare the result as a number:
+  `coalesce(total, '0') COLLATE protean_decimal < '100'`.
+- **Tools outside Protean that open the database**: They can read the column.
+  Sorting by it or comparing it with a value raises an error, and so do
+  [some writes](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#other-tools).
+- **Aggregates with many rows that sort by a `Decimal`**: A sort without an index
+  takes longer. Declare an [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) on the field.
+
+### Convert the column
+
+When the database is not under schema migrations,
+[adopt them](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database)
+first. Leave each `Decimal` column as it is, because these steps convert it.
+
+1. Stop every process that uses the database, and copy the database file.
+2. Write the migration. It changes each `Decimal` column to text with the
+   collation `protean_decimal`. A column whose type a custom model declares gets
+   the declared type:
+
+```
+
+protean db migrate -m "store exact decimals" --domain=my_domain
+
+```
+3. Apply it:
+
+```
+
+protean db upgrade --domain=my_domain
+
+```
+4. Start the application on Protean 0.19.
+
+The conversion writes the value that Protean loads from the `NUMERIC` column. It
+cannot restore digits that the float lost: a saved `123456789012345.125` becomes
+`123456789012345.12`. To correct such a value, save it again from its original
+source.
+
+The migration also rebuilds each partial index that an `Index` declares when its
+condition compares a converted `Decimal`, because the condition must now compare
+text. When you wrote the index in raw SQL with `Index.from_sql`, do two things
+before you write the migration:
+
+- Quote the number: `WHERE total > '5.5'`. SQLite does not use the index for a
+Protean filter when the number is unquoted.
+- [Give the index a `name=`](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#write-a-changed-raw-index-by-hand).
+The migration does not rebuild an unnamed raw index, so its condition still
+compares a number.
+
+---
+
 ## A free-form list is a `JSON` column on PostgreSQL
 
 A free-form list is a list field that declares no item type: `List()`,
@@ -96204,17 +96319,17 @@ find it.
 ### Who is affected
 
 - **A PostgreSQL table with a free-form list column**: The table keeps its
-  array column until you convert it. Protean still reads the column, and a
-  save raises `TransactionError` caused by a `DatatypeMismatch` error.
+array column until you convert it. Protean still reads the column, and a
+save raises `TransactionError` caused by a `DatatypeMismatch` error.
 - **A filter with `any`, `overlap` or `contains` on a free-form list**: The
-  filter raises `NotImplementedError` on every adapter.
+filter raises `NotImplementedError` on every adapter.
 - **A filter or sort on a free-form list on PostgreSQL**: `exact` with a
-  collection and `in` with a list of collections raise `NotImplementedError`.
-  Comparisons and `order_by` raise a database error.
+collection and `in` with a list of collections raise `NotImplementedError`.
+Comparisons and `order_by` raise a database error.
 - **A free-form list with `unique=True` or in an `Index` on PostgreSQL**:
-  Creating the table fails, and so does converting the column.
+Creating the table fails, and so does converting the column.
 - **An `isnull=True` filter on a list saved as `None` on SQLite, MySQL or
-  MariaDB**: Rows saved before the upgrade do not match.
+MariaDB**: Rows saved before the upgrade do not match.
 
 ### How to migrate
 

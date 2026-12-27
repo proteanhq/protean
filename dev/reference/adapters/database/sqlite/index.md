@@ -73,6 +73,36 @@ The SQLite provider supports the following capabilities:
 
 A `DateTime` field maps to a `DATETIME` column, which SQLite stores as text. A `DateTime` column holds no UTC offset, so Protean converts each value to UTC for writes and filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
 
+## Decimals
+
+A [`Decimal`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#decimal) field is stored as text that holds the exact value. `Decimal("10.50")` is stored as `10.50` and loads as `Decimal("10.50")`. The column takes no `precision` or `scale`. The field checks both numbers. A [custom model](#sqlalchemy-model) that declares the column's type keeps that type.
+
+The column has the collation `protean_decimal`, a function that compares two texts as numbers. The SQLite database provider registers it on each connection it opens. With it, `order_by()` sorts by number, `exact`, `in`, `gt`, `gte`, `lt` and `lte` compare numbers, and `10.5` matches a stored `10.50`. A `unique=True` field that holds `1.0` refuses `1.00`.
+
+`iexact`, `contains`, `icontains`, `startswith` and `endswith` search the stored text. `iexact="10.5"` does not match a stored `10.50`.
+
+SQLite computes arithmetic on the column, such as `total + 1` in a SQLAlchemy expression, as a float. A result with more than about 15 digits is rounded. A query that selects the result also rounds it to 10 decimal places, so `total + 0` on a stored `0.000000000001` returns `0E-10`. A result that `update_all()` writes to the column, or that a filter compares, does not have the 10-place limit.
+
+SQLite calls a Python function for each comparison in a sort. An [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) on the field speeds up sorting, because the index already holds the rows in order.
+
+### Other tools
+
+A tool such as the `sqlite3` shell opens a connection without the collation. It can read the column. A statement that compares values of the column fails with `no such collation sequence: protean_decimal`, and so does one that checks or rebuilds the whole database. Examples:
+
+- A query that sorts, groups or removes duplicates by the column, takes its `min()` or `max()`, or joins on it.
+- A filter that compares the column with a value, such as `=`, `>` or `IN`. A filter with `IS NULL` or `LIKE` works. A filter with `IS NOT NULL` can fail on an optional column that has an index or a unique constraint.
+- An `INSERT`, a `DELETE` with a `WHERE` clause, or an `UPDATE` of the column, when the column has an index or a unique constraint.
+- An `UPDATE` of another column that a partial index covers, when the index's condition reads the `Decimal` column.
+- `CREATE INDEX` on the column.
+- `CREATE TABLE`, when it names the collation or copies the column with `AS SELECT`.
+- `ALTER TABLE` that renames the table, or renames or drops a column, when the `Decimal` column has an index.
+- `REINDEX`, `ANALYZE` and `PRAGMA integrity_check`, when the `Decimal` column has an index or a unique constraint.
+- `VACUUM`.
+
+### Existing tables
+
+A table created before 0.19 keeps its `NUMERIC` column until you [convert it](https://docs.proteanhq.com/dev/reference/migration/v0-19/#sqlite-stores-a-decimal-as-exact-text).
+
 ## Indexes
 
 `protean db setup` creates SQLite indexes with most of the [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) options:

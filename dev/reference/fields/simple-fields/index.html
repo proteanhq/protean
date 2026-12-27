@@ -6607,12 +6607,13 @@ the field can add <code>scale</code>.</p>
 <p>A union of several types, such as <code>Custom(Decimal | int)</code>, takes neither number,
 and neither does a collection. To limit each item of a collection, use a shared
 type that declares both as the item type.</p>
-<p>On SQL providers the field maps to <code>NUMERIC(precision, scale)</code>. SQLite can change a
-value when it is read back, with or without the two numbers. With <code>precision=19</code>
-and <code>scale=4</code>, a saved <code>12345678901234.1234</code> loads as <code>12345678901234.1230</code>.</p>
+<p>On PostgreSQL, MySQL, MariaDB and SQL Server, the field maps to
+<code>NUMERIC(precision, scale)</code>. SQLite stores the exact value as
+<a href="../../adapters/database/sqlite/#decimals">text that sorts by number</a>.</p>
 <p>When a field sets neither, the result depends on the database:</p>
 <ul>
-<li><strong>PostgreSQL and SQLite</strong>: The column is <code>NUMERIC</code>. PostgreSQL keeps every digit.</li>
+<li><strong>PostgreSQL</strong>: The column is <code>NUMERIC</code>, which keeps every digit.</li>
+<li><strong>SQLite</strong>: The column is the same as with the two numbers.</li>
 <li><strong>MySQL, MariaDB and SQL Server</strong>: Protean raises <code>IncorrectUsageError</code> for a
   field that has a column of its own. The error comes when Protean builds the
   table's model, because the database would round each value to a whole number. A
@@ -6626,10 +6627,10 @@ object, which is stored whole in one column.</p>
 through a binary float and never lose precision.</p>
 <p><strong>Optional Arguments</strong></p>
 <ul>
-<li><strong><code>precision</code></strong>: Total number of digits. Maps to <code>NUMERIC</code> precision and
-  Pydantic <code>max_digits</code>. Needs <code>scale</code>.</li>
+<li><strong><code>precision</code></strong>: Total number of digits. Maps to <code>NUMERIC</code> precision, except on
+  SQLite, and to Pydantic <code>max_digits</code>. Needs <code>scale</code>.</li>
 <li><strong><code>scale</code></strong>: Number of digits after the decimal point. Maps to <code>NUMERIC</code>
-  scale and Pydantic <code>decimal_places</code>. Needs <code>precision</code>.</li>
+  scale, except on SQLite, and to Pydantic <code>decimal_places</code>. Needs <code>precision</code>.</li>
 <li><strong><code>max_value</code></strong>: The maximum numeric value of the field.</li>
 <li><strong><code>min_value</code></strong>: The minimum numeric value of the field.</li>
 </ul>

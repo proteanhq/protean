@@ -113,11 +113,12 @@ Declare `precision` and `scale` together, or neither. A field that sets only one
 
 A union of several types, such as `Custom(Decimal | int)`, takes neither number, and neither does a collection. To limit each item of a collection, use a shared type that declares both as the item type.
 
-On SQL providers the field maps to `NUMERIC(precision, scale)`. SQLite can change a value when it is read back, with or without the two numbers. With `precision=19` and `scale=4`, a saved `12345678901234.1234` loads as `12345678901234.1230`.
+On PostgreSQL, MySQL, MariaDB and SQL Server, the field maps to `NUMERIC(precision, scale)`. SQLite stores the exact value as [text that sorts by number](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/#decimals).
 
 When a field sets neither, the result depends on the database:
 
-- **PostgreSQL and SQLite**: The column is `NUMERIC`. PostgreSQL keeps every digit.
+- **PostgreSQL**: The column is `NUMERIC`, which keeps every digit.
+- **SQLite**: The column is the same as with the two numbers.
 - **MySQL, MariaDB and SQL Server**: Protean raises `IncorrectUsageError` for a field that has a column of its own. The error comes when Protean builds the table's model, because the database would round each value to a whole number. A [custom database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) that declares the column's type avoids the error.
 
 The field of a command or an event, and the items of a list, set or dict, need neither on any database. Nor does a field of a value object inside another value object, which is stored whole in one column.
@@ -126,8 +127,8 @@ Values are string-encoded in JSON and event payloads, so they never round-trip t
 
 **Optional Arguments**
 
-- **`precision`**: Total number of digits. Maps to `NUMERIC` precision and Pydantic `max_digits`. Needs `scale`.
-- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale and Pydantic `decimal_places`. Needs `precision`.
+- **`precision`**: Total number of digits. Maps to `NUMERIC` precision, except on SQLite, and to Pydantic `max_digits`. Needs `scale`.
+- **`scale`**: Number of digits after the decimal point. Maps to `NUMERIC` scale, except on SQLite, and to Pydantic `decimal_places`. Needs `precision`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 

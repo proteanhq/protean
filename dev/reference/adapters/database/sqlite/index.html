@@ -2996,6 +2996,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#decimals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decimals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Decimals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#other-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#existing-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Existing tables
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#indexes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6229,6 +6268,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#decimals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decimals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Decimals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#other-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#existing-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Existing tables
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#indexes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6458,6 +6536,55 @@ same instant. Rows written before 0.18.1 hold the wall-clock time
 they were saved with; see
 <a href="../../../migration/v0-18/#datetimes-are-compared-and-stored-as-utc">Datetimes are compared and stored as UTC</a>
 to convert them.</p>
+<h2 id="decimals">Decimals</h2>
+<p>A <a href="../../../fields/simple-fields/#decimal"><code>Decimal</code></a> field is stored as text that
+holds the exact value. <code>Decimal("10.50")</code> is stored as <code>10.50</code> and loads as
+<code>Decimal("10.50")</code>. The column takes no <code>precision</code> or <code>scale</code>. The field checks
+both numbers. A <a href="#sqlalchemy-model">custom model</a> that declares the column's type
+keeps that type.</p>
+<p>The column has the collation <code>protean_decimal</code>, a function that compares two
+texts as numbers. The SQLite database provider registers it on each connection it
+opens. With it, <code>order_by()</code> sorts by number, <code>exact</code>, <code>in</code>, <code>gt</code>, <code>gte</code>, <code>lt</code> and
+<code>lte</code> compare numbers, and <code>10.5</code> matches a stored <code>10.50</code>. A <code>unique=True</code> field
+that holds <code>1.0</code> refuses <code>1.00</code>.</p>
+<p><code>iexact</code>, <code>contains</code>, <code>icontains</code>, <code>startswith</code> and <code>endswith</code> search the stored
+text. <code>iexact="10.5"</code> does not match a stored <code>10.50</code>.</p>
+<p>SQLite computes arithmetic on the column, such as <code>total + 1</code> in a SQLAlchemy
+expression, as a float. A result with more than about 15 digits is rounded.
+A query that selects the result also rounds it to 10 decimal places, so
+<code>total + 0</code> on a stored <code>0.000000000001</code> returns <code>0E-10</code>. A result that
+<code>update_all()</code> writes to the column, or that a filter compares, does not have the
+10-place limit.</p>
+<p>SQLite calls a Python function for each comparison in a sort. An
+<a href="../../../domain-elements/indexes/"><code>Index</code></a> on the field speeds up sorting,
+because the index already holds the rows in order.</p>
+<h3 id="other-tools">Other tools</h3>
+<p>A tool such as the <code>sqlite3</code> shell opens a connection without the collation. It
+can read the column. A statement that compares values of the column fails with
+<code>no such collation sequence: protean_decimal</code>, and so does one that checks or
+rebuilds the whole database. Examples:</p>
+<ul>
+<li>A query that sorts, groups or removes duplicates by the column, takes its
+  <code>min()</code> or <code>max()</code>, or joins on it.</li>
+<li>A filter that compares the column with a value, such as <code>=</code>, <code>&gt;</code> or <code>IN</code>. A
+  filter with <code>IS NULL</code> or <code>LIKE</code> works. A filter with <code>IS NOT NULL</code> can fail on an
+  optional column that has an index or a unique constraint.</li>
+<li>An <code>INSERT</code>, a <code>DELETE</code> with a <code>WHERE</code> clause, or an <code>UPDATE</code> of the column, when
+  the column has an index or a unique constraint.</li>
+<li>An <code>UPDATE</code> of another column that a partial index covers, when the index's
+  condition reads the <code>Decimal</code> column.</li>
+<li><code>CREATE INDEX</code> on the column.</li>
+<li><code>CREATE TABLE</code>, when it names the collation or copies the column with
+  <code>AS SELECT</code>.</li>
+<li><code>ALTER TABLE</code> that renames the table, or renames or drops a column, when the
+  <code>Decimal</code> column has an index.</li>
+<li><code>REINDEX</code>, <code>ANALYZE</code> and <code>PRAGMA integrity_check</code>, when the <code>Decimal</code> column has
+  an index or a unique constraint.</li>
+<li><code>VACUUM</code>.</li>
+</ul>
+<h3 id="existing-tables">Existing tables</h3>
+<p>A table created before 0.19 keeps its <code>NUMERIC</code> column until you
+<a href="../../../migration/v0-19/#sqlite-stores-a-decimal-as-exact-text">convert it</a>.</p>
 <h2 id="indexes">Indexes</h2>
 <p><code>protean db setup</code> creates SQLite indexes with most of the
 <a href="../../../domain-elements/indexes/"><code>Index</code></a> options:</p>

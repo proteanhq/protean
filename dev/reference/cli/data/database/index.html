@@ -6828,9 +6828,12 @@ migration drops no index. Drop an index you remove from such a table by hand.</p
 <p>The table copy on SQLite loses an expression index and the DESC order of an
 index column. The migration rebuilds these indexes after each copy. In the
 upgrade, it drops and creates again each named <code>Index.from_sql</code> index and each
-index with a <code>desc=</code> column. The upgrade cannot rebuild an unnamed
-<code>Index.from_sql</code> index, so a table copy can lose it. Give each one on SQLite a
-<code>name=</code>. In the downgrade, it drops and creates again each index the table had
+index with a <code>desc=</code> column. It does the same for each partial index whose
+condition reads a <code>Decimal</code> column that the upgrade
+<a href="../../../migration/v0-19/#convert-the-column">converts to text</a>. The column's
+type can come from the field or from a custom model. The upgrade cannot rebuild
+an unnamed <code>Index.from_sql</code> index, so a table copy can lose it. Give each one on
+SQLite a <code>name=</code>. In the downgrade, it drops and creates again each index the table had
 before the migration, from the statement SQLite stored for it.</p>
 <p>Autogenerate does not detect these changes, so write the migration by hand:</p>
 <ul>
