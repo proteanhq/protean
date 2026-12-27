@@ -469,8 +469,8 @@ An optional field is left out of the schema's `required` list. In Avro, its type
 is `["null", <type>]` with the default `null`. In Protobuf, it takes the
 `optional` label.
 
-A field declared by an annotation alone, such as `maybe: str | None`, is
-required and accepts `None`. Its schemas follow both rules:
+The schemas of a required field that accepts `None`, such as
+`maybe: str | None` with no default, follow both rules:
 
 - **JSON Schema**: the field stays in `required`, and its property uses the same
   `anyOf` pattern with `null`.

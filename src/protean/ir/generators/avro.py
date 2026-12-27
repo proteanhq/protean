@@ -137,6 +137,9 @@ def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
 def has_emittable_default(field: Mapping[str, Any]) -> bool:
     """Return whether the Avro schema gives a required ``field`` a default.
 
+    A ``nullable`` field gets none. A callable default is left out, and so is a
+    Decimal default that the field's Avro type cannot hold.
+
     The compatibility classifier calls this function. Its verdict then matches the
     schema this module generates.
     """

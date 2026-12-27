@@ -1352,9 +1352,8 @@ class CompatibilityChange:
     # ``backward_safe`` and ``forward_safe`` override the Avro safety that
     # ``_AVRO_CHANGE_SAFETY`` gives the change type. ``None`` means the table
     # default applies. An entry whose safety depends on the field sets them. An
-    # added required field sets ``backward_safe=False`` when Avro cannot emit the
-    # field's default. Avro cannot emit a callable default, or a Decimal default
-    # that the field's Avro decimal type cannot hold.
+    # added required field with a default sets ``backward_safe=False`` when
+    # ``has_emittable_default`` returns False for it.
     backward_safe: bool | None = None
     forward_safe: bool | None = None
     # The field the entry is about. Only the change types about one field set
@@ -2524,11 +2523,7 @@ def _detect_field_renames(
 
 
 def _has_static_default(field: Mapping[str, Any]) -> bool:
-    """Return whether *field* carries a default Avro can emit as a schema default.
-
-    A callable default (the ``<callable>`` IR sentinel) is not emittable, and
-    neither is a Decimal default the field's Avro decimal type cannot hold.
-    """
+    """Return whether the Avro schema gives a required *field* a default."""
     return has_emittable_default(field)
 
 
@@ -2957,9 +2952,8 @@ def _field_addition_change(
                 f"Required field '{field_name}' added to {element_type} "
                 f"'{fqn}' with a default value"
             ),
-            # A default Avro cannot emit (a callable, or a Decimal the Avro
-            # decimal type cannot hold) leaves a new reader no value for old
-            # data missing the field, so the change is not backward-safe.
+            # When the Avro schema gives the field no default, a new reader has
+            # no value for old data that lacks the field.
             backward_safe=_has_static_default(field_dict),
         )
     return CompatibilityChange(
