@@ -527,13 +527,15 @@ def _inject_base_class(
     base_info: TypeInfo = base_sym.node
 
     if _is_subclass(info, base_info):
-        _maybe_inject_auto_id(ctx, info, decorator_name)
+        add_id = not _class_form_skips_auto_id(ctx)
+        if add_id:
+            _maybe_inject_auto_id(ctx, info, decorator_name)
         # A class that extends a decorated element (``class Account(Auditable)``
         # with ``Auditable`` abstract) inherits the parent's ``__init__``. A
         # synthesized one lacks this class's own fields, and a hand-written one
         # must win over the dataclass transform's.
         if _nearest_parent_init(info) is not None:
-            _synthesize_init(ctx, decorator_name)
+            _synthesize_init(ctx, decorator_name, add_id=add_id)
         _synthesize_has_many_methods(ctx)
         _strip_rejected_field_annotations(ctx)
         return

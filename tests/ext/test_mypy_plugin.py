@@ -658,15 +658,26 @@ class TestClassFormInit:
         assert _extract_revealed_types(notes) == [
             "str",  # order.id (auto-injected)
             "int",  # account.id (declared on the subclass)
+            "Any",  # memo.id (turned off in the class statement)
+            "Any",  # draft.id (turned off in the class statement)
+            "Any",  # receipt.id (turned off in the class statement)
         ]
-        assert errors == _errors_on(
-            "class_keywords_init.py", 'Invoice(count="bad")'
-        ) + _errors_on("class_keywords_init.py", 'Note(id="x"')
+        assert errors == [
+            error
+            for call in (
+                'Invoice(count="bad")',
+                'Note(id="x"',
+                'Memo(id="x"',
+                'Receipt(id="x"',
+            )
+            for error in _errors_on("class_keywords_init.py", call)
+        ]
 
-    def test_auto_add_id_field_false_gives_no_id_keyword(self) -> None:
-        errors = _errors_on("class_keywords_init.py", 'Note(id="x"')
+    @pytest.mark.parametrize("name", ["Note", "Memo", "Receipt"])
+    def test_auto_add_id_field_false_gives_no_id_keyword(self, name: str) -> None:
+        errors = _errors_on("class_keywords_init.py", f'{name}(id="x"')
         assert len(errors) == 1
-        assert 'Unexpected keyword argument "id" for "Note"' in errors[0]
+        assert f'Unexpected keyword argument "id" for "{name}"' in errors[0]
         assert errors[0].endswith("[call-arg]")
 
     def test_plain_annotation_keeps_its_type(self) -> None:
