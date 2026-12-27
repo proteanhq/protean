@@ -90,14 +90,14 @@ new blank one:
 - **Same values:** The `@apply` handler runs once, on the aggregate itself. An
   unchanged aggregate from `_create_new()` takes this path.
 - **Other values, a child entity, or an identifier passed to the constructor:**
-  `raise_()` applies the event to the blank aggregate, and then to the aggregate
-  itself. The `@apply` handler runs twice.
+  The `@apply` handler runs twice. `raise_()` applies the event to the blank
+  aggregate first, and then to the aggregate itself. The identifier reads as `None`
+  at the start of both runs.
 
 The comparison ignores an identifier that Protean generated or that `_create_new()`
-set. Each run of the first event's handler reads the identifier as `None` until the
-handler assigns it, on the blank aggregate and on the aggregate itself. A load runs
-the handler with no identifier too, so a value the handler builds from the identifier
-is the same on both paths.
+set. The identifier reads as `None` in the first event's handler until the handler
+assigns it. A load runs the handler with no identifier too, so a value the handler
+builds from the identifier is the same on both paths.
 
 Protean sets each `timestamp()` field from the event's `headers.time` before the
 handler runs, so the event does not need to carry it.
@@ -158,8 +158,9 @@ a removed field still raises.
 
 Creates a blank aggregate instance for event replay. It uses `__new__` to skip
 `__init__`, so the constructor's checks do not run on the instance. Pydantic converts
-each starting value other than `None` to its field's type and runs the field's
-validators on it:
+each constant default to its field's type and runs the field's validators on it. A
+default that fails them stays unconverted, because an event may still replace it. The
+method takes these steps:
 
 1. Creates instance via `cls.__new__(cls)`
 2. Initializes Pydantic internals (`__dict__`, `__pydantic_extra__`, etc.)
@@ -176,9 +177,14 @@ validators on it:
 7. Sets up HasMany pseudo-methods (`add_*`, `remove_*`, etc.)
 8. Discovers invariants from the MRO
 
-A rebuild calls no other factory and generates no identity. A factory such as
-`datetime.date.today` returns another value on another day, so each load would
-give a different state. The creation event carries the value of such a field.
+`_create_for_reconstitution()` calls no other factory and generates no identity. A
+factory such as `datetime.date.today` returns another value on another day, so each
+load would give a different state. The creation event carries the value of such a
+field.
+
+A child entity that an `@apply` handler builds goes through its constructor. Each load
+then calls the child's factories and generates an identifier for a child that gets
+none. Carry those values on the event, and pass them to the child in the handler.
 
 `_create_for_reconstitution()` follows the same pattern as the
 `Entity.__deepcopy__` method.

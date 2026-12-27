@@ -1586,7 +1586,8 @@ class _first_event_change(atomic_change):
     The identifier holds ``None`` until the handler assigns it, because a load
     runs the handler with no identifier. On exit, a field that refuses ``None``
     and holds ``None`` raises before any ``post`` invariant can fail on it. The
-    checks a load runs come next, on a copy. An error undoes the block's changes.
+    checks a load runs come next, on a copy. A failed check undoes the block's
+    changes.
     """
 
     @override

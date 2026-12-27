@@ -1,8 +1,8 @@
 """The ``Account`` example in the event-sourced-aggregate skill replays to the same state.
 
-``Account.from_events()`` starts from a blank aggregate. It sets state only
-through the ``@apply`` methods, so the ``opened()`` handler has to set every
-field that needs a value. The snippet guard in
+``Account.from_events()`` starts from a blank aggregate that holds only the
+constant defaults and empty collections. The ``opened()`` handler has to set
+every other field that refuses ``None``. The snippet guard in
 ``tests/dx/test_skill_snippets.py`` runs the blocks without comparing state.
 """
 

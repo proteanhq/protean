@@ -27,7 +27,7 @@ snapshot_threshold = 10
 3. Only events **after** the snapshot are replayed
 4. If no snapshot exists, all events are replayed (normal behavior)
 
-A load writes a new snapshot when the events replayed since the last snapshot reach the threshold. `protean snapshot create` writes one at any time. Saving an aggregate writes no snapshot.
+A load of the current state writes a new snapshot when the events replayed since the last snapshot reach the threshold. A load that starts from a snapshot also needs at least two new events, so after the first snapshot a threshold of 1 acts as 2. A load with `at_version` or `as_of` writes no snapshot. `protean snapshot create` writes one at any time. Saving an aggregate writes no snapshot.
 
 A snapshot that no longer constructs the aggregate (a field was renamed, removed or made required) is discarded with a WARNING log, and the load falls back to a full replay. When no event sets a newly required field, that replay raises `ValidationError`.
 

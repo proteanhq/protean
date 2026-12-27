@@ -102,7 +102,9 @@ def account_opened(self, event: AccountOpened):
 
 Set every required field in the first event's handler, as `account_opened` does in the `Account` class at the top of this page.
 
-Put a value from any other factory on the event too. A replay never calls `default_factory=datetime.date.today` or an `auto()` generator, because the value would differ on each load.
+Put a value from any other factory on the event too. A replay does not call the factory of an aggregate field, such as `default_factory=datetime.date.today` or an `auto()` generator, because the value would differ on each load.
+
+A child entity that an `@apply` handler builds goes through its constructor. Each load then calls the child's factories and generates an id for a child that gets none. Carry those values and the child's id on the event, and pass them to the child in the handler.
 
 ## 4. Using Standard Repository with ES Aggregate
 
