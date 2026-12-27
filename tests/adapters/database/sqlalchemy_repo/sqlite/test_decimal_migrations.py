@@ -33,6 +33,8 @@ INVOICE_WITH_LONGER_NOTE = MODELS / "invoice_with_longer_note.py"
 INVOICE_WITH_TEXT_TOTAL = MODELS / "invoice_with_text_total.py"
 INVOICE_WITH_DECIMAL_TOTAL = MODELS / "invoice_with_decimal_total.py"
 INVOICE_WITH_TAX = MODELS / "invoice_with_tax.py"
+INVOICE_WITH_VARIANT_TOTAL_COLUMN = MODELS / "invoice_with_variant_total_column.py"
+INVOICE_WITH_UPPER_CASE_COLLATION = MODELS / "invoice_with_upper_case_collation.py"
 
 LONG = Decimal("123456789012345.1234")
 INDEXES = {"ix_invoice_total", "ix_invoice_discount", "ix_invoice_total_desc"}
@@ -164,7 +166,7 @@ class TestNumericTable:
         assert stored(project, "total") == [LONG]
 
     def test_the_conversion_changes_no_value_that_a_float_holds(self, project, url):
-        # SQLite writes each of these floats with 17 digits, which name more
+        # SQLite 3.55.0 casts the second and third floats to text with more
         # decimal places than the value has.
         amounts = ["0.1", "4134311520.8435", "953225381443.753", "1E-11"]
         execute(
@@ -297,32 +299,12 @@ class TestFieldChanges:
 
 
 @pytest.mark.parametrize(
-    "column_type",
-    [
-        "Numeric(10, 2).with_variant(String(collation='protean_decimal'), 'sqlite')",
-        "String(collation='PROTEAN_DECIMAL')",
-    ],
+    "model", [INVOICE_WITH_VARIANT_TOTAL_COLUMN, INVOICE_WITH_UPPER_CASE_COLLATION]
 )
-def test_a_custom_model_with_the_collation_gets_one_migration(
-    project, url, column_type
-):
-    project.write(f"""
-from decimal import Decimal
-from sqlalchemy import Column, Numeric, String
-
-
-@domain.aggregate
-class Invoice:
-    total: Decimal
-
-
-@domain.database_model(part_of=Invoice)
-class InvoiceModel:
-    total = Column({column_type})
-""")
+def test_a_custom_model_with_the_collation_gets_one_migration(project, url, model):
+    project.copy_model(model)
     project.run_ok("init")
-    project.run_ok("migrate", "-m", "initial")
-    project.run_ok("upgrade")
+    migrate(project, model, "initial")
 
     assert _decimal_columns(table_sql(url)) == {"total"}
     assert_no_change(project)

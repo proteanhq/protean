@@ -1231,8 +1231,8 @@ def write_converted_decimals_exactly(connection: Connection, impl: DefaultImpl) 
     """
     if connection.dialect.name != "sqlite":
         return
-    # SQLite's own ``CAST`` writes 15 or 17 digits of a float, depending on its
-    # version. The text can then name another number, or hold more digits than
+    # SQLite's own ``CAST`` writes at most 15 or 17 digits of a float, depending
+    # on its version. The text can then name another number, or hold more digits than
     # the field's ``scale`` allows.
     driver_connection: Any = connection.connection.dbapi_connection
     driver_connection.create_function(
