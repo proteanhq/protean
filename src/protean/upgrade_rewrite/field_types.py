@@ -242,7 +242,7 @@ class EnumResolver:
                     for statement in self.module.source.tree.body
                     if isinstance(statement, ast.ClassDef)
                     and statement.name == expression.id
-                    and is_enum(statement)
+                    and is_enum(self.module.source, statement)
                 ),
                 None,
             )
@@ -326,7 +326,7 @@ def _enum_in_source(source: SourceFile, name: str) -> ast.ClassDef | None:
             for statement in source.tree.body
             if isinstance(statement, ast.ClassDef)
             and statement.name == name
-            and is_enum(statement)
+            and is_enum(source, statement)
         ),
         None,
     )
@@ -352,14 +352,42 @@ def enum_members(cls: ast.ClassDef) -> dict[str, object]:
     return members
 
 
-def is_enum(cls: ast.ClassDef) -> bool:
+def mixes_values(source: SourceFile, cls: ast.ClassDef) -> bool:
+    """Return whether the source shows that the values of an Enum are not all ``str`` or all ``int``.
+
+    A mixin, a base Enum or a ``__new__`` can change the values, so only a plain
+    ``Enum`` counts.
+    """
+    if _base_names(source, cls) != ["Enum"] or class_binds(cls, "__new__"):
+        return False
+    kinds = {
+        type(value)
+        for name, value in enum_members(cls).items()
+        if not name.startswith("_") and value is not _UNKNOWN_MEMBER
+    }
+    return bool(kinds) and kinds not in ({str}, {int})
+
+
+def is_enum(source: SourceFile, cls: ast.ClassDef) -> bool:
     """Return whether a direct base of ``cls`` has the name of a standard Enum class."""
-    names = set()
-    for base in cls.bases:
-        parts = _dotted(base)
-        if parts:
-            names.add(parts[-1])
-    return bool(names & {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"})
+    standard = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
+    return not standard.isdisjoint(_base_names(source, cls))
+
+
+def _base_names(source: SourceFile, cls: ast.ClassDef) -> list[str]:
+    """Return the last part of each base name, with an alias from ``enum`` under its own name."""
+    aliases = {
+        alias.asname: alias.name
+        for statement in ast.walk(source.tree)
+        if isinstance(statement, ast.ImportFrom) and statement.module == "enum"
+        for alias in statement.names
+        if alias.asname
+    }
+    parts = [_dotted(base) for base in cls.bases]
+    return [
+        aliases.get(each[0], each[0]) if len(each) == 1 else ".".join(each[-1:])
+        for each in parts
+    ]
 
 
 def _dotted(node: ast.AST) -> list[str]:

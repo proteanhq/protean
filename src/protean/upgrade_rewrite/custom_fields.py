@@ -13,8 +13,10 @@ from protean.upgrade_rewrite.field_types import (
     class_binds,
     enum_members,
     is_enum,
+    mixes_values,
 )
 from protean.upgrade_rewrite.scope import class_bindings, dotted
+from protean.upgrade_rewrite.source import SourceFile
 
 # The Pydantic wrapper that each argument takes, and the ``field()`` option it becomes.
 _WRAPPERS = {
@@ -34,7 +36,22 @@ PYDANTIC_MODULES = {
     "pydantic.functional_validators",
 }
 _BUILTIN_TYPES = {"bool", "bytes", "float", "int", "str"}
-_BARE_COLLECTIONS = {"dict": "dict[str, T]", "list": "list[T]", "set": "set[T]"}
+# The form to write in place of a builtin collection that states no item type.
+_BARE_COLLECTIONS = {
+    "dict": "dict[str, T]",
+    "frozenset": "set[T]",
+    "list": "list[T]",
+    "set": "set[T]",
+    "tuple": "list[T]",
+}
+_TYPING_MODULES = {"typing", "typing_extensions"}
+# The return annotations that a serializer can have for free-form JSON.
+_JSON_FORMS = {
+    "dict[str, Any]",
+    "dict[str, Any] | list[Any]",
+    "list[Any]",
+    "list[dict[str, Any]]",
+}
 _STANDARD_TYPES = {
     "datetime": {"date", "datetime", "time", "timedelta"},
     "decimal": {"Decimal"},
@@ -77,7 +94,7 @@ class CustomType:
     path: str = ""
     enum: EnumInfo | None = None
     value_object: bool = False
-    # False when the source does not show the class.
+    # False when the source does not show the class, or one of its base classes.
     resolved: bool = True
 
     @property
@@ -167,7 +184,7 @@ def _entry_reason(module: ModuleContext, entry: ast.expr, argument: str) -> str 
         module, called, PLAIN_WRAPPERS | _OTHER_WRAPPERS, PYDANTIC_MODULES
     )
     if name is not None and name != wrapper:
-        return f"Left unchanged: `field()` has no form for `{name}` in `{argument}`. Move its work into the function that `{option}=` names, then write the new field statement by hand."
+        return _other_wrapper_reason(name, argument, option)
     if name is None or not isinstance(entry, ast.Call):
         text = module.source.segment(called)
         return f"Left unchanged: the source does not show that `{text}` in `{argument}` is a call of Pydantic's `{wrapper}`. Write `{option}=` with its function by hand."
@@ -179,6 +196,14 @@ def _entry_reason(module: ModuleContext, entry: ast.expr, argument: str) -> str 
     if len(entry.args) != 1 or isinstance(entry.args[0], ast.Starred):
         return f"Left unchanged: `{wrapper}` does not pass one function by position. Write the function as its only positional argument, then run the command again."
     return None
+
+
+def _other_wrapper_reason(name: str, argument: str, option: str) -> str:
+    """Return the reason to leave a call whose ``argument`` holds the wrapper ``name``."""
+    if name in PLAIN_WRAPPERS:
+        other = next(each for each, (own, _) in _WRAPPERS.items() if own == name)
+        return f"Left unchanged: this call has a `{name}` in `{argument}`. Move it to `{other}=`, then run the command again."
+    return f"Left unchanged: `field()` has no form for `{name}` in `{argument}`. Move its work into the function that `{option}=` names, then write the new field statement by hand."
 
 
 def read_type(
@@ -194,10 +219,11 @@ def read_type(
     ``name`` is the field that ``statement`` declares. A class that the source
     does not resolve counts as a type that needs a converter and a serializer.
     """
-    text = module.source.segment(expression)
     parts = dotted(expression)
     if not parts:
+        text = module.source.segment(expression)
         return f"Left unchanged: `{text}` is not the name of a class. Write `{name}: {text}` by hand, and pass the options of the call to `field(...)`."
+    text = ".".join(parts)
     declared = [s for s, names in class_bindings(cls) if parts[0] in names]
     if any(not isinstance(each, ast.ClassDef) for each in declared):
         return f"Left unchanged: this class also binds `{parts[0]}` to a field or another value, which the annotation `{text}` would read. Rename one of the two, then run the command again."
@@ -206,6 +232,8 @@ def read_type(
         return f"Left unchanged: a bare `{path}` does not state the type of its items. Write `{name}: {_BARE_COLLECTIONS[path]}` by hand, with the item type in place of `T`, and pass the options of the call to `field(...)`."
     if path is not None:
         return CustomType(_KINDS.get(path, "Custom"), path)
+    if _from_typing(module, expression, cls):
+        return f"Left unchanged: `{text}` comes from `typing`, and the pass has no form for it. Write `{name}` by hand with a type that a field takes, such as `list[T]`, `dict[str, T]` or a value object."
     nested = declared[0] if len(declared) == 1 and len(parts) == 1 else None
     found = (
         ClassRef(module, nested)
@@ -230,9 +258,127 @@ def _project_type(
         return f"Left unchanged: `{found.name}` is an entity, and the annotation `{text}` makes it a child entity stored in a table of its own. Write that annotation by hand when you want a child entity, or hold the value in a value object."
     if kind == "Aggregate":
         return f"Left unchanged: `{found.name}` is an aggregate, and an annotation cannot name one. Hold its identifier in a plain field, or make `{found.name}` an entity of this aggregate."
-    if any(is_enum(each.cls) for each in [found, *classes.ancestors(found)]):
+    family = [found, *classes.ancestors(found)]
+    if any(is_enum(each.module.source, each.cls) for each in family):
+        if mixes_values(found.module.source, found.cls):
+            return f"Left unchanged: a field takes an Enum whose values are all `str` or all `int`, and `{text}` has other values. Change the values, then run the command again."
         return CustomType(enum=EnumInfo(text, enum_members(found.cls)))
-    return CustomType()
+    if any(_has_typing_base(each, "TypedDict") for each in family):
+        return _no_custom_class_reason(text, "a `TypedDict`")
+    if _has_typing_base(found, "Protocol") and not _runtime_checkable(found.cls):
+        return _no_custom_class_reason(
+            text, "a `Protocol` with no `@runtime_checkable`"
+        )
+    return CustomType(resolved=all(classes.bases(each)[1] for each in family))
+
+
+def _no_custom_class_reason(text: str, form: str) -> str:
+    return f"Left unchanged: `{text}` is {form}, which no field takes, with or without a converter. Declare a value object that holds the parts, and use it as the type."
+
+
+def _has_typing_base(ref: ClassRef, name: str) -> bool:
+    """Return whether a direct base of ``ref`` is ``name`` from ``typing``."""
+    bases = (b.value if isinstance(b, ast.Subscript) else b for b in ref.cls.bases)
+    return any(
+        resolve_from(ref.module, base, {name}, _TYPING_MODULES) for base in bases
+    )
+
+
+def _runtime_checkable(cls: ast.ClassDef) -> bool:
+    return any(
+        dotted(decorator)[-1:] == ["runtime_checkable"]
+        for decorator in cls.decorator_list
+    )
+
+
+def _from_typing(
+    module: ModuleContext, expression: ast.expr, cls: ast.ClassDef
+) -> bool:
+    """Return whether ``expression`` names a member of ``typing``, or a module-level ``NewType``."""
+    root, *path = dotted(expression)
+    scope = module.scope
+    if scope.is_local(root, cls):
+        origin = (scope.local_import(root, cls) or "").split(".")
+    elif root in scope.module_names:
+        return not path and _is_new_type(module, root)
+    else:
+        found, level = scope.module_of(root)
+        origin = found if found is not None and not level else []
+    return len([*origin, *path]) > 1 and origin[0] in _TYPING_MODULES
+
+
+def _is_new_type(module: ModuleContext, name: str) -> bool:
+    """Return whether a module-level statement assigns a ``NewType(...)`` call to ``name``."""
+    return any(
+        isinstance(statement, ast.Assign)
+        and isinstance(statement.value, ast.Call)
+        and any(isinstance(t, ast.Name) and t.id == name for t in statement.targets)
+        and resolve_from(module, statement.value.func, {"NewType"}, _TYPING_MODULES)
+        is not None
+        for statement in module.source.tree.body
+    )
+
+
+def called_function(
+    source: SourceFile, expression: ast.expr, readable: set[str]
+) -> ast.Lambda | ast.FunctionDef | None:
+    """Return the function that ``expression`` is or names, when the module shows it.
+
+    ``readable`` holds the names that one module-level statement binds. A
+    decorator can change the arguments and the annotation of a function, so a
+    decorated one gives ``None``.
+    """
+    if isinstance(expression, ast.Lambda):
+        return expression
+    if not isinstance(expression, ast.Name) or expression.id not in readable:
+        return None
+    return next(
+        (
+            statement
+            for statement in source.tree.body
+            if isinstance(statement, ast.FunctionDef)
+            and statement.name == expression.id
+            and not statement.decorator_list
+        ),
+        None,
+    )
+
+
+def takes_one_value(function: ast.Lambda | ast.FunctionDef) -> bool:
+    """Return whether a call with one positional value satisfies ``function``."""
+    arguments = function.args
+    positional = len(arguments.posonlyargs) + len(arguments.args)
+    required = positional - len(arguments.defaults)
+    return (
+        required <= 1
+        and (positional > 0 or arguments.vararg is not None)
+        and all(default is not None for default in arguments.kw_defaults)
+    )
+
+
+def stores_other_than_text(
+    module: ModuleContext, annotation: ast.expr | None, cls: ast.ClassDef
+) -> bool:
+    """Return whether a return annotation names a scalar type other than ``str``."""
+    if annotation is None or not dotted(annotation):
+        return False
+    path = _outside_path(module, annotation, cls)
+    return path is not None and path not in {"str", *_BARE_COLLECTIONS}
+
+
+def return_annotation_to_add(
+    module: ModuleContext, stated: ast.expr | None, cls: ast.ClassDef
+) -> str:
+    """Return the words that name the annotation a serializer needs, given its ``return_type``."""
+    if stated is not None:
+        path = _outside_path(module, stated, cls) if dotted(stated) else None
+        json_form = {"dict": "dict[str, Any]", "list": "list[Any]"}.get(path or "")
+        text = module.source.segment(stated)
+        if json_form is not None:
+            return f"the return annotation `{json_form}`"
+        if path not in {None, *_BARE_COLLECTIONS} or text in _JSON_FORMS:
+            return f"the return annotation `{text}`"
+    return "a return annotation that names the stored type, such as `str` or `dict[str, Any]`"
 
 
 def _outside_path(

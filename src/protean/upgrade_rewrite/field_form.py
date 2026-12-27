@@ -22,9 +22,13 @@ from protean.upgrade_rewrite.custom_fields import (
     PYDANTIC_MODULES,
     CustomFunctions,
     CustomType,
+    called_function,
     outside_field_reason,
     read_functions,
     read_type,
+    return_annotation_to_add,
+    stores_other_than_text,
+    takes_one_value,
 )
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.field_names import (
@@ -40,6 +44,8 @@ from protean.upgrade_rewrite.field_names import (
     conditional_import,
     element_expression,
     field_value,
+    quoted_annotations,
+    quoted_calls,
     resolve_field,
 )
 from protean.upgrade_rewrite.field_roles import (
@@ -144,7 +150,8 @@ class _Option:
         if self.rendered is not None:
             return self.rendered
         assert self.value is not None
-        return module.source.segment(self.value)
+        text = module.source.segment(self.value)
+        return f"({text})" if isinstance(self.value, ast.NamedExpr) else text
 
 
 @dataclass
@@ -199,6 +206,8 @@ class _Rewriter:
                 deleted.append(declaration)
             else:
                 self._rewrite_site(site)
+        for statement in quoted_calls(self.module):
+            self._form(statement, codes.OLD_FIELD_FUNCTION, _quoted_reason(), left=True)
         self._delete_declarations(deleted)
         for name in sorted(self.needed):
             self.changes.require("protean.fields", name)
@@ -371,11 +380,13 @@ class _Rewriter:
             if not isinstance(statement, ast.ImportFrom) or statement.module is None:
                 continue
             for alias in statement.names:
-                if _replaced_import(statement.module, alias, rewritten):
-                    key = (statement.module, alias.name)
-                    aliases.setdefault(key, set()).add(alias.asname or alias.name)
+                key = (statement.module, alias.name)
+                aliases.setdefault(key, set()).add(alias.asname or alias.name)
+        # ``discard`` removes every alias of a name, so one that stays keeps them all.
         for (module, name), local_names in aliases.items():
-            if local_names.isdisjoint(remaining):
+            if _replaced_import(
+                module, name, local_names, rewritten
+            ) and local_names.isdisjoint(remaining):
                 self.changes.discard(module, name)
 
     def _names_read(self) -> tuple[set[str], set[str]]:
@@ -383,9 +394,15 @@ class _Rewriter:
         spans = self.module.rewritten_fields
         rewritten: set[str] = set()
         remaining: set[str] = set()
-        for node in ast.walk(self.source.tree):
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-                at = self.source.start(node)
+        places = [(node, node) for node in ast.walk(self.source.tree)]
+        places += [
+            (text, node)
+            for text, held in quoted_annotations(self.source.tree)
+            for node in ast.walk(held)
+        ]
+        for place, node in places:
+            if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Store):
+                at = self.source.start(place)
                 inside = any(start <= at < end for start, end in spans)
                 (rewritten if inside else remaining).add(node.id)
         return rewritten, remaining
@@ -413,14 +430,16 @@ class _Rewriter:
         )
 
 
-def _replaced_import(module: str, alias: ast.alias, rewritten: set[str]) -> bool:
-    """Return whether the pass replaces the imported name, given the names it rewrote."""
+def _replaced_import(
+    module: str, name: str, local_names: set[str], rewritten: set[str]
+) -> bool:
+    """Return whether the pass replaces the imported ``name``, given the names it rewrote."""
     if module in FIELD_MODULES:
-        return alias.name in SUPPORTED
+        return name in SUPPORTED
     return (
         module in PYDANTIC_MODULES
-        and alias.name in PLAIN_WRAPPERS
-        and (alias.asname or alias.name) in rewritten
+        and name in PLAIN_WRAPPERS
+        and local_names <= rewritten
     )
 
 
@@ -491,7 +510,7 @@ class _Statement:
             option.name: option.value for option in options if option.value is not None
         }
         if len(self.by_name) != len(options):
-            return "Left unchanged: the call repeats an argument. Write the new field statement by hand."
+            return _repeated_argument_reason()
         present = {option.name for option in options}
         factory = self.by_name.get("default_factory")
         if (
@@ -937,6 +956,10 @@ class _Statement:
         elif self.default_text is not None:
             assignment = f" = {self.default_text}"
         text = f"{self.name}: {self.annotation}{assignment}"
+        if not _is_statement(text):
+            return self._leave(
+                "Left unchanged: the pass cannot copy an argument of this call into one valid statement. Write the argument on one line, then run the command again."
+            )
         shadowed = self._shadowed_builtin(text)
         if shadowed is not None:
             return self._leave(
@@ -1202,6 +1225,8 @@ _EMBEDDED_OPTIONS = {
     "unique",
     "validators",
 }
+# Options that ``field()`` takes on a value object, beside those of ``_EMBEDDED_OPTIONS``.
+_ANNOTATED_OPTIONS = {"default_factory", "frozen", "init"}
 # Options that a field holding child entities takes.
 _CHILD_OPTIONS = {
     "deprecated",
@@ -1373,6 +1398,8 @@ class _CustomStatement(_Statement):
             for each in options
             if each.name in consumed and each.value is not None
         }
+        if reason is None and len({each.name for each in options}) != len(options):
+            reason = _repeated_argument_reason()
         if reason is None:
             reason = self._read_custom(arguments)
         return [each for each in options if each.name not in consumed], reason
@@ -1398,8 +1425,52 @@ class _CustomStatement(_Statement):
             return found
         self.type, self.functions = found, functions
         self.kind, self.enum = found.kind, found.enum
-        self.annotation = self.type_name = self.source.segment(expression)
+        self.annotation = self.type_name = ".".join(dotted(expression))
+        return self._argument_count_reason()
+
+    def _argument_count_reason(self) -> str | None:
+        """Return why a function that Protean cannot call with one value stops the rewrite."""
+        for option, value in (
+            ("converter", self.functions.converter),
+            ("serializer", self.functions.serializer),
+        ):
+            function = self._function(value)
+            if function is not None and not takes_one_value(function):
+                text = self.source.segment(value) if value is not None else ""
+                return f"Left unchanged: Protean calls the function in `{option}=` with the value alone, and `{text}` needs other arguments. Write a function that takes one value, then run the command again."
         return None
+
+    def _function(self, value: ast.expr | None) -> ast.Lambda | ast.FunctionDef | None:
+        """Return the function that ``value`` is or names, when the module shows it."""
+        assert self.site.cls is not None
+        if value is None or (
+            isinstance(value, ast.Name)
+            and shadows(self.module, self.site.cls, value.id)
+        ):
+            return None
+        return called_function(self.source, value, self.defaults.callables)
+
+    @override
+    def _early_guard(self) -> str | None:
+        if (
+            self.type.needs_functions
+            and self.functions.serializer is not None
+            and self._unique_or_indexed()
+            and not self._stores_other_than_text()
+        ):
+            return "Left unchanged: the field is unique or an index can name it, and the source does not show that its serializer returns a type other than `str`. A `str` key needs a length, and a field with a `serializer` takes no `max_length`. Hold the key in a `str` field of its own, declared with `field(max_length=...)`. When the serializer returns another type, such as `int`, write the new field statement by hand."
+        return super()._early_guard()
+
+    def _stores_other_than_text(self) -> bool:
+        """Return whether the source shows that the serializer returns a scalar other than ``str``."""
+        assert self.site.cls is not None
+        function = self._function(self.functions.serializer)
+        returned = (
+            function.returns
+            if isinstance(function, ast.FunctionDef)
+            else self.functions.return_type
+        )
+        return stores_other_than_text(self.module, returned, self.site.cls)
 
     @override
     def _refused_option(self, present: set[str]) -> str | None:
@@ -1412,7 +1483,7 @@ class _CustomStatement(_Statement):
             return "Left unchanged: `Custom` takes no `choices`. Remove it, or use an Enum as the type, then run the command again."
         unknown = present - ALLOWED_OPTIONS - LEAVE_OPTIONS
         if self.type.value_object:
-            unknown |= set_options - _EMBEDDED_OPTIONS
+            unknown |= set_options - _EMBEDDED_OPTIONS - _ANNOTATED_OPTIONS
         unknown |= {name for name in set_options if not self.type.takes(name)}
         if unknown:
             return f"Left unchanged: `field()` takes no `{min(unknown)}` on `{self.type_name}`. Remove it, then run the command again."
@@ -1515,12 +1586,23 @@ class _CustomStatement(_Statement):
         return found
 
     def _missing_fix(self, missing: list[str]) -> str:
-        fix = f"The class raises until `field()` has {' and '.join(missing)}, because `{self.type_name}` is a custom type."
+        subject = "is a custom type"
         if not self.type.resolved:
-            fix += f" The source does not show the class `{self.type_name}`. When it is an Enum or a value object, it takes neither option, so remove any that this statement has."
+            subject = "counts as a custom type"
+        fix = f"The class raises until `field()` has {' and '.join(missing)}, because `{self.type_name}` {subject}."
         if self.functions.serializer is None:
             fix += " Protean 0.18 wrote the value with the type's `to_dict()` when it had one, so pass a `serializer` that returns the same value."
+            return fix + self._type_notes()
         return fix
+
+    def _type_notes(self) -> str:
+        """Return what the first finding of a custom type adds about its class and its converter."""
+        notes = ""
+        if self.type.needs_functions and not self.type.resolved:
+            notes += f" The source does not show the class `{self.type_name}`, or one of its base classes. When `{self.type_name}` is an Enum, a value object or another name for a type such as `int`, it takes neither option. The class raises until you remove any that this statement has."
+        if self.type.needs_functions and self.functions.converter is not None:
+            notes += f" Protean calls the function in `converter=` only with a value that is neither `None` nor an instance of `{self.type_name}`. The old field called it with an instance too, and with `None` when the field was required. Move a check of an instance into `validators=[...]`."
+        return notes
 
     def _serializer_behaviours(self) -> list[tuple[str, str]]:
         """Return the changes that the function in ``serializer=`` brings."""
@@ -1535,15 +1617,13 @@ class _CustomStatement(_Statement):
         found = [
             (
                 codes.SERIALIZER_FORM_CHANGED,
-                f"The stored and published value is now what the function in `serializer=` returns. Protean 0.18 wrote {old}. Rows and events written before the upgrade keep the old form.",
+                f"The stored and published value is now what the function in `serializer=` returns. Protean 0.18 wrote {old}. Rows and events written before the upgrade keep the old form.{self._type_notes()}",
             )
         ]
         if isinstance(serializer, ast.Lambda):
-            stated = self.functions.return_type
-            annotation = (
-                f"the return annotation `{self.source.segment(stated)}`"
-                if stated is not None
-                else "a return annotation that names the stored type"
+            assert self.site.cls is not None
+            annotation = return_annotation_to_add(
+                self.module, self.functions.return_type, self.site.cls
             )
             found.append(
                 (
@@ -1587,6 +1667,14 @@ def _replacement_names(edits: list[Edit]) -> set[str]:
         for node in ast.walk(ast.parse(edit.text))
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
     }
+
+
+def _is_statement(text: str) -> bool:
+    """Return whether ``text`` parses as one statement."""
+    try:
+        return len(ast.parse(text).body) == 1
+    except SyntaxError:
+        return False
 
 
 def _error_messages(
@@ -1648,6 +1736,14 @@ def _function_clash_reason(function: str, names: dict[str, str]) -> str:
 
 def _not_a_time_reason(kind: str) -> str:
     return f"Left unchanged: `{kind}` holds no time, so `auto_now` and `auto_now_add` have no new form on it. Remove the option, then run the command again."
+
+
+def _repeated_argument_reason() -> str:
+    return "Left unchanged: the call repeats an argument. Write the new field statement by hand."
+
+
+def _quoted_reason() -> str:
+    return "Left unchanged: a quoted annotation holds this field call. Remove the quotes, then run the command again."
 
 
 def _several_calls_reason() -> str:

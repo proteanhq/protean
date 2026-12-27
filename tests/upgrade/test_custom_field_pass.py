@@ -281,7 +281,81 @@ class TestConverterAndSerializer:
         assert set(found) == {"CUSTOM_OPTION_MISSING"}
         fix = found["CUSTOM_OPTION_MISSING"]
         assert "The source does not show the class `d.Nowhere`" in fix
-        assert "takes neither option, so remove any that this statement has" in fix
+        assert "it takes neither option" in fix
+
+    @pytest.mark.parametrize("name", ["d.Nowhere", "Outside", "Count"])
+    def test_both_functions_on_an_unresolved_class_say_when_to_remove_them(
+        self, tmp_path, name
+    ):
+        result = _field(tmp_path, f"at = Custom({name}, {PARSE}, {DUMP})")
+
+        found = result.listed("at")
+        assert set(found) == {"SERIALIZER_FORM_CHANGED"}
+        fix = found["SERIALIZER_FORM_CHANGED"]
+        assert f"does not show the class `{name}`, or one of its base classes" in fix
+        assert "The class raises until you remove any" in fix
+
+    @pytest.mark.parametrize(
+        ("functions", "code"),
+        [
+            (f"{PARSE}, {DUMP}", "SERIALIZER_FORM_CHANGED"),
+            (PARSE, "CUSTOM_OPTION_MISSING"),
+        ],
+    )
+    def test_the_converter_skips_none_and_instances(self, tmp_path, functions, code):
+        result = _field(tmp_path, f"at = Custom(Color, {functions})")
+
+        found = result.listed("at")
+        assert set(found) == {code}
+        assert "neither `None` nor an instance of `Color`" in found[code]
+        assert "does not show the class" not in found[code]
+
+    def test_no_converter_gives_no_note_about_one(self, tmp_path):
+        result = _field(tmp_path, f"at = Custom(Color, {DUMP})")
+
+        fixes = result.listed("at")
+        assert set(fixes) == {"CUSTOM_OPTION_MISSING", "SERIALIZER_FORM_CHANGED"}
+        assert not any("an instance of `Color`" in fix for fix in fixes.values())
+
+    @pytest.mark.parametrize("option", ["min_value=1", "greater_than=0"])
+    def test_a_bound_on_a_custom_type_is_kept(self, tmp_path, option):
+        result = _field(
+            tmp_path,
+            f"at = Custom(Color, {PARSE}, serializers=[PlainSerializer(count_color)], {option})",
+        )
+
+        assert result.has(
+            f"at: Color | None = field(converter=parse_color, serializer=count_color, {option}, default=None)"
+        )
+        assert _run(result.path).returncode == 0
+
+    def test_a_unique_field_with_a_number_as_its_stored_value(self, tmp_path):
+        result = _field(
+            tmp_path,
+            f"at = Custom(Color, {PARSE}, serializers=[PlainSerializer(count_color)], unique=True)",
+        )
+
+        assert result.exit_code == 0
+        assert result.has(
+            "at: Color | None = field(converter=parse_color, serializer=count_color, unique=True, default=None)"
+        )
+
+    def test_the_type_of_the_call_wins_over_the_annotation(self, tmp_path):
+        result = _field(tmp_path, f"at: object = Custom(Color, {PARSE}, {DUMP})")
+
+        assert result.has(
+            "at: Color | None = field(converter=parse_color, serializer=dump_color, default=None)"
+        )
+
+    def test_a_walrus_function_keeps_its_parentheses(self, tmp_path):
+        result = _field(
+            tmp_path,
+            "at = Custom(Color, validators=[PlainValidator((q := parse_color))])",
+        )
+
+        assert result.has(
+            "at: Color | None = field(converter=(q := parse_color), default=None)"
+        )
 
     @pytest.mark.parametrize(
         ("serializer", "named"),
@@ -292,6 +366,14 @@ class TestConverterAndSerializer:
             ),
             (
                 "PlainSerializer(lambda color: color.hex)",
+                "a return annotation that names the stored type",
+            ),
+            (
+                "PlainSerializer(lambda color: color.hex, return_type=dict)",
+                "the return annotation `dict[str, Any]`",
+            ),
+            (
+                "PlainSerializer(lambda color: color.hex, return_type=Color)",
                 "a return annotation that names the stored type",
             ),
         ],
@@ -362,6 +444,20 @@ class TestTypesThatNeedNoFunction:
             ("x = Custom(str)", "x: str | None = None"),
             ("x = Custom(bytes)", "x: bytes | None = None"),
             ("x = Custom(dt.time)", "x: dt.time | None = None"),
+            ("x = Custom(date)", "x: date | None = None"),
+            ("x = Custom(datetime)", "x: datetime | None = None"),
+            ("x = Custom(uuid.UUID)", "x: uuid.UUID | None = None"),
+            ("x = Custom(dt\n    .time)", "x: dt.time | None = None"),
+            ("x = Custom(Tone)", "x: Tone | None = None"),
+            ("x = Custom(Size)", "x: Size | None = None"),
+            ("x = Custom(Grade)", "x: Grade | None = None"),
+            ("x = Custom(Access)", "x: Access | None = None"),
+            ("x = Custom(Mode)", "x: Mode | None = None"),
+            ("x = Custom(Deep, default='one')", "x: Deep = Deep.ONE"),
+            (
+                "x = Custom(Status, transitions={Status.DRAFT: [Status.LIVE]})",
+                "x: Status | None = field(transitions={Status.DRAFT: [Status.LIVE]}, default=None)",
+            ),
             ("x = Custom(Status)", "x: Status | None = None"),
             ("x = Custom(Status, default=None)", "x: Status | None = None"),
             ("x = Custom(Status, default='live')", "x: Status = Status.LIVE"),
@@ -370,8 +466,8 @@ class TestTypesThatNeedNoFunction:
                 'x: dt.datetime = timestamp(on="create")',
             ),
             (
-                "class Tone(Enum):\n    WARM = 'warm'\nx = Custom(Tone, default='warm')",
-                "x: Tone = Tone.WARM",
+                "class Local(Enum):\n    WARM = 'warm'\nx = Custom(Local, default='warm')",
+                "x: Local = Local.WARM",
             ),
         ],
     )
@@ -381,6 +477,16 @@ class TestTypesThatNeedNoFunction:
         assert result.exit_code == 0
         assert result.has(new), result.after
         assert result.listed("x") == {}
+
+    def test_the_rewritten_enum_fields_load(self, tmp_path):
+        names = ["Tone", "Size", "Grade", "Access", "Mode", "Deep"]
+        fields = [f"x{n} = Custom({name})" for n, name in enumerate(names)]
+
+        result = _field(tmp_path, "\n".join(fields))
+
+        done = _run(result.path)
+        assert result.has("x0: Tone | None = None")
+        assert done.returncode == 0, done.stderr
 
     def test_a_function_of_the_test_module_can_import_the_type(self, tmp_path):
         result = _case(tmp_path, "local_import.py")
@@ -442,6 +548,21 @@ class TestValueObjects:
             in fix
         )
 
+    @pytest.mark.parametrize(
+        ("option", "new"),
+        [
+            ("frozen=True", "field(frozen=True, default=None)"),
+            ("init=False", "field(init=False, default=None)"),
+            ("default_factory=make_addr", "field(default_factory=make_addr)"),
+        ],
+    )
+    def test_an_option_of_the_embedded_form_is_kept(self, tmp_path, option, new):
+        result = _field(tmp_path, f"x = Custom(Addr, {option})")
+
+        assert result.exit_code == 0
+        assert result.after.count(f" = {new}\n") == 1
+        assert _run(result.path).returncode == 0
+
     @pytest.mark.parametrize("slot", ["command", "event", "query"])
     def test_a_message_gives_no_finding(self, tmp_path, slot):
         result = _field(tmp_path, self.STATEMENT, slot)
@@ -470,11 +591,11 @@ class TestLeftUnchanged:
             ("Color, serializers=[WrapSerializer(print)]", "`WrapSerializer`"),
             (
                 "Color, validators=[PlainSerializer(dump_color)]",
-                "`PlainSerializer` in `validators`",
+                "`PlainSerializer` in `validators`. Move it to `serializers=`",
             ),
             (
                 "Color, serializers=[PlainValidator(parse_color)]",
-                "`PlainValidator` in `serializers`",
+                "`PlainValidator` in `serializers`. Move it to `validators=`",
             ),
             (
                 f"Color, {PARSE[:-1]}, PlainValidator(parse_color)]",
@@ -491,6 +612,36 @@ class TestLeftUnchanged:
             ("Color, validators=[PlainValidator(func=parse_color)]", "`func`"),
             ("Color, validators=[PlainValidator(**{})]", "`**`"),
             ("Color, validators=[PlainValidator()]", "one function by position"),
+            (
+                "Color, validators=[PlainValidator(parse_color, print)]",
+                "one function by position",
+            ),
+            ("Color, validators=[make(parse_color)]", "`make` in `validators`"),
+            ("Color, validators={PlainValidator(print)}", "`validators` is not a list"),
+            ("Color, serializers=VALIDATORS", "`serializers` is not a list"),
+            (
+                "Color, validators=[PlainValidator(lambda v, info: v)]",
+                "with the value alone",
+            ),
+            (
+                "Color, validators=[PlainValidator(parse_with_info)]",
+                "`parse_with_info` needs other arguments",
+            ),
+            (
+                "Color, serializers=[PlainSerializer(lambda v, *, info: v)]",
+                "with the value alone",
+            ),
+            (f"Color, {PARSE}, {DUMP}, unique=True", "takes no `max_length`"),
+            ("Color, python_type=int", "repeats an argument"),
+            ("Shape", "`Shape` is a `TypedDict`"),
+            ("Square", "`Square` is a `TypedDict`"),
+            ("Drawable", "`Drawable` is a `Protocol`"),
+            ("Sku", "`Sku` comes from `typing`"),
+            ("typing.Any", "`typing.Any` comes from `typing`"),
+            ("tuple", "`x: list[T]`"),
+            ("frozenset", "`x: set[T]`"),
+            ("Mixed", "`Mixed` has other values"),
+            ("Pairs", "`Pairs` has other values"),
             ("Color, validators=[parse_color]", "`parse_color` in `validators`"),
             ("Color, validators=[*VALIDATORS]", "with `*`"),
             ("Color, validators=VALIDATORS", "`validators` is not a list"),
@@ -509,7 +660,7 @@ class TestLeftUnchanged:
             ("Color, transitions={}", "no `transitions` on `Color`"),
             ("Status, max_length=3", "no `max_length` on `Status`"),
             ("bool, min_value=1", "no `min_value` on `bool`"),
-            ("Addr, frozen=True", "no `frozen` on `Addr`"),
+            ("Addr, max_length=3", "no `max_length` on `Addr`"),
             ("Color, choices=[1]", "takes no `choices`"),
             ("Status, default=make()", "cannot sort this default"),
             ("Color, identifier=True", "holds `Color`"),
@@ -528,6 +679,26 @@ class TestLeftUnchanged:
 
         assert named in result.reason("x = ")
         assert result.has(statement)
+
+    def test_an_indexed_field_that_can_store_text_stays(self, tmp_path):
+        result = _case(tmp_path, "indexed.py")
+
+        assert "takes no `max_length`" in result.reason("brand = ")
+        assert result.after == result.before
+
+    def test_a_runtime_checkable_protocol_is_a_custom_type(self, tmp_path):
+        result = _field(tmp_path, f"x = Custom(Checkable, {PARSE}, {DUMP})")
+
+        assert result.exit_code == 0
+        assert _run(result.path).returncode == 0
+
+    def test_a_member_split_over_lines_stays(self, tmp_path):
+        statement = "x = Custom(Status, default=Status\n    .LIVE)"
+
+        result = _field(tmp_path, statement)
+
+        assert "into one valid statement" in result.reason("x = ")
+        assert indent(statement, "    ") in result.after
 
     def test_a_type_with_the_name_of_a_field_stays(self, tmp_path):
         result = _field(tmp_path, "x = Custom(Color)\nColor = String(max_length=5)")
@@ -551,6 +722,14 @@ class TestLeftUnchanged:
             "`x: Color | None = field(converter=parse_color, default=None)`" in reason
         )
         assert "lose the comment" in reason
+        assert indent(statement, "    ") in result.after
+
+    def test_a_comment_outside_the_call_is_inside_the_statement(self, tmp_path):
+        statement = "x = (  # why\n    Custom(str)\n)"
+
+        result = _field(tmp_path, statement)
+
+        assert "lose the comment" in result.reason("x = ")
         assert indent(statement, "    ") in result.after
 
     def test_a_blocked_argument_comes_before_a_comment(self, tmp_path):
@@ -612,6 +791,52 @@ class TestImports:
             "from pydantic import AfterValidator, PlainSerializer, WrapValidator"
         )
 
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            "Z = PV(parse_color)",
+            "def read(value: 'PV') -> None: ...",
+            "def read(value: int) -> 'PV | None': ...",
+            "del PV",
+            "__all__ = []\n__all__ += ['PV']",
+            "__all__ = []\n__all__.append('PV')",
+        ],
+    )
+    def test_a_name_used_under_another_alias_stays(self, tmp_path, statement):
+        result = _case(tmp_path, "aliases.py", module=statement)
+
+        done = _run(result.path)
+        assert result.exit_code == 0
+        assert result.has("from pydantic import PlainValidator")
+        assert result.has("from pydantic import PlainValidator as PV")
+        assert done.returncode == 0, done.stderr
+
+    def test_the_only_alias_is_removed(self, tmp_path):
+        result = _case(tmp_path, "one_alias.py")
+
+        assert result.has(
+            "x: Color | None = field(converter=parse_color, serializer=dump_color, default=None)"
+        )
+        assert "pydantic" not in result.after
+
+    @pytest.mark.parametrize(
+        "call",
+        ["Custom(Color)", "Custom(int, required=True)", "Custom(python_type=str)"],
+    )
+    def test_a_quoted_call_is_listed_and_keeps_its_import(self, tmp_path, call):
+        result = _case(tmp_path, "aliases.py", field=f'q: "{call}"')
+
+        assert "Remove the quotes" in result.reason("q: ")
+        assert result.has(f'q: "{call}"')
+        assert result.has("from protean.fields import Custom, field")
+
+    def test_a_quoted_class_name_is_no_call(self, tmp_path):
+        result = _case(tmp_path, "aliases.py", field='q: "Color | None" = None')
+
+        assert result.exit_code == 0
+        assert result.listed("q: ") == {}
+        assert result.has("from protean.fields import field")
+
     def test_an_import_that_no_rewritten_field_used_stays(self, tmp_path):
         result = _field(tmp_path, f"x = Custom(Color, {PARSE})")
 
@@ -625,6 +850,30 @@ class TestImports:
         assert result.exit_code == 0
         assert result.has("count: int")
         assert "RuntimeError" in _run(result.path).stderr
+
+
+class TestReferences:
+    @pytest.mark.parametrize(
+        ("identifier", "link"),
+        [
+            ("code = Custom(int, identifier=True)", "customer_code: int | None = None"),
+            (
+                "code = Custom(UUID, identifier=True)",
+                "customer_code: uuid.UUID | None = None",
+            ),
+        ],
+    )
+    def test_one_run_rewrites_a_reference_to_the_class(
+        self, tmp_path, identifier, link
+    ):
+        result = _case(tmp_path, "reference.py", identifier=identifier)
+
+        again = upgrade(result.path)
+
+        assert result.exit_code == 0, result.output
+        assert result.has(link) or result.has(link.replace("uuid.", "")), result.after
+        assert again.exit_code == 0
+        assert result.path.read_text() == result.after
 
 
 class TestLinksOfAChild:

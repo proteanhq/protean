@@ -146,6 +146,44 @@ def quoted_expression(text: str) -> ast.expr | None:
         return None
 
 
+def quoted_annotations(tree: ast.AST) -> list[tuple[ast.Constant, ast.expr]]:
+    """Return each quoted text in an annotation under ``tree``, with the expression it holds."""
+    annotations = [
+        annotation
+        for node in ast.walk(tree)
+        for annotation in (
+            getattr(node, "annotation", None),
+            getattr(node, "returns", None),
+        )
+        if isinstance(annotation, ast.expr)
+    ]
+    texts = [
+        node
+        for annotation in annotations
+        for node in ast.walk(annotation)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    parsed = [(text, quoted_expression(str(text.value))) for text in texts]
+    return [(text, held) for text, held in parsed if held is not None]
+
+
+def quoted_calls(module: ModuleContext) -> list[ast.AnnAssign]:
+    """Return each class field statement whose quoted annotation is a call of a ``SUPPORTED`` field."""
+    parents = module.source.parents
+    found = []
+    for text, held in quoted_annotations(module.source.tree):
+        statement = parents.get(text)
+        if (
+            isinstance(held, ast.Call)
+            and isinstance(statement, ast.AnnAssign)
+            and statement.value is None
+            and isinstance(parents.get(statement), ast.ClassDef)
+            and resolve_field(module, held.func) in SUPPORTED
+        ):
+            found.append(statement)
+    return found
+
+
 def bound_arguments(kind: str, call: ast.Call) -> dict[str, ast.expr] | None:
     """Return the arguments of an old field call by name.
 

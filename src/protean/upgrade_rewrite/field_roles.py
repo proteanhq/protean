@@ -310,8 +310,8 @@ def linked_identity(
         return "string", True
     if kind == "Integer":
         return "integer", False
-    if kind in {"auto", "field"}:
-        annotated = _annotated_identity(identifier.annotation)
+    if kind in {"auto", "field", "Custom"}:
+        annotated = _annotated_identity(_stated_type(identifier))
         if annotated is None:
             return None
         return annotated, kind == "auto" or annotated != "integer"
@@ -337,6 +337,13 @@ def _generated_type(
         return settings.type if settings is not None else None
     stated = own.value if isinstance(own, ast.Constant) else None
     return stated if isinstance(stated, str) and stated in _TYPE_NAMES else None
+
+
+def _stated_type(identifier: IdentifierField) -> ast.expr | None:
+    """Return the type that a ``Custom`` call names, or the annotation of another declaration."""
+    if identifier.kind == "Custom":
+        return identifier.arguments.get("python_type")
+    return identifier.annotation
 
 
 def _annotated_identity(annotation: ast.expr | None) -> str | None:
