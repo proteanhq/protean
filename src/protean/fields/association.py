@@ -995,16 +995,16 @@ class HasMany(Association):
         updated. The repository reads this record to decide what to persist. Adding a
         stored entity back cancels its unsaved removal, so the entity keeps its row
         and the entities enclosed in it. A new entity with the identity of a removed
-        one replaces it. When one call gives an identity twice, the last entity
-        decides. Each child's link field takes the parent's identity. An empty list
-        removes every current child. The aggregate checks its invariants before and after the
-        change. A shallow copy of an entity that has joined an aggregate checks its
-        own invariants at the same two points. Any other parent that has never
-        joined an aggregate checks only the rules of its child fields, after the
-        change. Inside an ``@apply`` method of an event-sourced aggregate, each
-        added child takes the event's time in its unset ``on="create"``
-        fields, and in its ``on="save"`` fields unless the method assigned
-        them in this run.
+        one replaces it. When one call gives an identity that is not yet linked
+        twice, the field holds only the last entity given. Each child's link field
+        takes the parent's identity. An empty list removes every current child. The
+        aggregate checks its invariants before and after the change. A shallow copy
+        of an entity that has joined an aggregate checks its own invariants at the
+        same two points. Any other parent that has never joined an aggregate checks
+        only the rules of its child fields, after the change. Inside an ``@apply``
+        method of an event-sourced aggregate, each added child takes the event's
+        time in its unset ``on="create"`` fields, and in its ``on="save"`` fields
+        unless the method assigned them in this run.
 
         Args:
             instance: The parent entity.
@@ -1032,21 +1032,19 @@ class HasMany(Association):
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         cache.rekey()
-        last = {child_key(item): item for item in items}
-        kept = {
-            key
-            for key, item in last.items()
-            if key not in current_keys and _cancels_removal(cache, item)
+        # The last object given for a new identity is the one the field holds.
+        added = {
+            key: item for item in items if (key := child_key(item)) not in current_keys
         }
+        for item in added.values():
+            if _cancels_removal(cache, item):
+                _link_added(self, instance, item)
+            else:
+                _record_added(self, instance, cache, item)
+            list.append(data, item)
         for item in items:
             key = child_key(item)
-            if key not in current_keys:
-                if key in kept:
-                    _link_added(self, instance, item)
-                else:
-                    _record_added(self, instance, cache, item)
-                list.append(data, item)
-            elif (
+            if (
                 key in current_keys
                 and item.state_.is_persisted
                 and item.state_.is_changed

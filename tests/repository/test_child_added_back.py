@@ -188,6 +188,44 @@ def test_the_last_object_given_for_an_identity_decides(order, items, expected):
     _assert_stored(order, expected)
 
 
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        (
+            lambda new, line: [new, line],
+            {"a": ["x"], "b": []},
+        ),
+        (
+            lambda new, line: [line, new],
+            {"a2": ["y"], "b": []},
+        ),
+    ],
+    ids=["stored-object-last", "new-object-last"],
+)
+def test_the_enclosed_entities_of_an_earlier_duplicate_are_not_stored(
+    order, items, expected
+):
+    def add_both(line):
+        new = Line(id=line.id, name="a2", parts=[Part(name="y")])
+        order.add_lines(items(new, line))
+
+    _remove_then(order, add_both)
+
+    assert sorted(line.name for line in order.lines) == sorted(expected)
+    _add(order)
+    _assert_stored(order, expected)
+
+
+def test_a_new_child_given_twice_in_one_call_is_held_once(order):
+    new = Line(name="c", parts=[Part(name="z")])
+
+    order.add_lines([new, new])
+
+    assert sorted(line.name for line in order.lines) == ["a", "b", "c"]
+    _add(order)
+    _assert_stored(order, {"a": ["x"], "b": [], "c": ["z"]})
+
+
 def test_a_retry_after_a_second_save_keeps_the_enclosed_entities(order):
     def add_back_and_save(line):
         order.add_lines(line)
