@@ -635,7 +635,8 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
     Skips a field that is ``None`` or empty. With ``create`` set to ``False``,
     the identifier fields are not checked, and rows with the entity's own
     identifier are left out of the check. A unique value object field matches
-    a row only when every one of its stored columns matches.
+    a row that loads the same value, or on a SQL database a row that stores
+    the value's digest.
 
     Raises:
         ValidationError: A stored row holds the value of a unique field.

@@ -394,7 +394,7 @@ def digest_column_name(field_name: str) -> str:
 
 
 def skips_unique_check(field_obj: Any, value: Any, columns: Mapping[str, Any]) -> bool:
-    """Return whether any number of rows can hold ``value`` in the unique value object field.
+    """Return whether the uniqueness check skips ``value`` and SQL stores no digest for it.
 
     ``columns`` holds the column values of ``value``. The value is ``None``, or
     loads as ``None`` because every column is empty.

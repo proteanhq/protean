@@ -231,9 +231,10 @@ ValidationError: {'email': ["Person with email 'john.doe@example.com' is already
 
 For a value object field, Protean compares the whole value. Two `Decimal` values
 that differ only in trailing zeros, such as `10.5` and `10.50`, are equal. `True`
-and `1` in a dict inside the value object are different. The field raises
-`ValidationError` when you assign or load a value that holds NaN or infinity. A SQL
-database keeps a digest of the value in a `UNIQUE` column named `<field>_digest`.
+and `1` in a dict inside the value object are different. On an aggregate, an
+entity or a projection, the field raises `ValidationError` when you assign or load
+a value that holds NaN or infinity. A SQL database keeps a digest of the value in
+a `UNIQUE` column named `<field>_digest`.
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per
