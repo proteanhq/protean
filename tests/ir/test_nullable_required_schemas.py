@@ -506,6 +506,28 @@ class TestAvroVerdictAgainstAnOlderIR:
 
 
 @pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    ("old_presence", "verdict"),
+    [
+        ({"nullable": True}, "FORWARD"),
+        ({"required": True, "nullable": True}, "NONE"),
+        ({"required": True, "nullable": True, "default": "a"}, "NONE"),
+    ],
+)
+def test_a_renamed_field_that_stops_accepting_none(old_presence, verdict):
+    old = {"f": {**STRING, **old_presence}}
+    new = {"g": {**STRING, "required": True, "renamed_from": ["f"]}}
+
+    report = _report(old, new, older="0.5.0")
+
+    assert [c.change_type for c in report.breaking_changes] == [
+        "field_made_non_nullable"
+    ]
+    assert report.avro_verdict == verdict
+    assert _fastavro_verdict(old, new, (_values(True), _values(False))) == verdict
+
+
+@pytest.mark.no_test_domain
 def test_an_old_reader_cannot_fill_a_removed_field_that_accepts_none():
     kept = {"kept": {**STRING, "required": True}}
     removed = {"f": {**STRING, "required": True, "nullable": True}}

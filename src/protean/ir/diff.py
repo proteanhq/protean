@@ -2944,6 +2944,9 @@ def _classify_field_rename(
                     f"in {element_type} '{fqn}'"
                 ),
                 field_name=old_name,
+                # ``_AVRO_CHANGE_SAFETY`` rates the change of shape alone. An old
+                # reader also has to fill the absent old name.
+                forward_safe=None if forward_safe else False,
             )
         )
         return

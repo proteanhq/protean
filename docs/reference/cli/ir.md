@@ -209,8 +209,9 @@ Adding an optional field (or a required field whose Avro schema has a default) i
 `BACKWARD`, and removing one is not `FORWARD`; a type change is `NONE`. A declared
 rename with no other change to the field is `BACKWARD` (the emitted schema carries
 Avro `aliases`), or `FULL` when the old field was optional or had a default in its
-Avro schema. A declared rename of an optional field that also stops accepting
-`None` is `FORWARD`. Visibility flips, moved Protobuf field numbers
+Avro schema. A declared rename of a field that also stops accepting `None` is
+`FORWARD` when the old field was optional, and `NONE` when it was required.
+Visibility flips, moved Protobuf field numbers
 (`field_number_changed`), field checks, validators and invariants do not change
 Avro bytes, so the verdict ignores them. A public-to-internal flip, a
 moved field number, a stricter field check or an added invariant can still be
