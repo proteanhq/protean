@@ -229,6 +229,40 @@ class TestRepositoryCheck:
 
         assert list(exc.value.messages) == [field_name]
 
+    @pytest.mark.parametrize(
+        ("inner_type", "first", "second"),
+        [
+            (D, D("10.50"), D("10.5")),
+            (D | None, D("10.50"), D("10.5")),
+            (list[D], [D("10.50")], [D("10.5")]),
+            (Any, D("10.50"), D("10.50")),
+            (Any, {"a": D("10.50")}, {"a": D("10.50")}),
+            (list[Any], [D("10.50")], [D("10.50")]),
+        ],
+        ids=["decimal", "optional", "list", "any", "any-dict", "any-list"],
+    )
+    def test_equal_decimals_in_a_custom_field_clash(
+        self, test_domain, inner_type, first, second
+    ):
+        class Rate(ValueObject):
+            amount = Custom(inner_type)
+
+        class Loan(Aggregate):
+            rate = ValueObjectField(Rate, unique=True)
+
+        test_domain.register(Rate)
+        test_domain.register(Loan)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Loan)
+        repo.add(Loan(rate=Rate(amount=first)))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Loan(rate=Rate(amount=second)))
+        assert list(exc.value.messages) == ["rate"]
+
+        repo.add(Loan(rate=Rate(amount=D("10.51") if inner_type is D else None)))
+        assert len(repo.query.all()) == 2
+
     def test_true_and_one_in_a_dict_differ(self, test_domain):
         repo = test_domain.repository_for(Policy)
         repo.add(Policy(rule=Rule(name="a", limits={"limit": True})))

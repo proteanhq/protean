@@ -733,6 +733,7 @@ def _loads_value_object(
     columns: dict[str, Any],
     excludes: dict[str, Any],
 ) -> bool:
+    field_obj = unique_value_object_fields(dao.entity_cls)[field_name]
     # Databases differ on when two dicts, lists or nested value objects are
     # equal, and some refuse to compare them. A JSON ``null`` is also not SQL
     # ``NULL``. Only plain values filter in the database, and the loaded value
@@ -744,11 +745,24 @@ def _loads_value_object(
         for column, column_value in columns.items()
         if column_value is not None and not isinstance(column_value, _STRUCTURED)
     }
+    if not _stores_digests(dao):
+        # A filter on the text ``10.5`` misses a row that stores ``10.50``. An
+        # adapter that stores digests finds that row by its digest.
+        for inner in stored_columns(field_obj):
+            path = f"{field_name}__{inner}"
+            if _is_decimal_text(getattr(value, inner, None), columns[path]):
+                filters.pop(path, None)
     if len(filters) == len(columns):
         return dao.exists(excludes, **filters)
     candidates = dao.query.filter(**filters).exclude(**excludes).limit(None).all()
-    expected = _comparable(value)
-    return any(_comparable(getattr(row, field_name)) == expected for row in candidates)
+    # A field such as ``Custom(Any)`` loads a ``Decimal`` as text, so a row can
+    # also match the value that a load builds from the same columns.
+    expected = [_comparable(value), _comparable(_loaded_value(field_obj, columns))]
+    return any(_comparable(getattr(row, field_name)) in expected for row in candidates)
+
+
+def _is_decimal_text(value: Any, stored: Any) -> bool:
+    return isinstance(value, Decimal) and isinstance(stored, str)
 
 
 def _comparable(value: Any) -> Any:

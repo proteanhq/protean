@@ -230,17 +230,24 @@ ValidationError: {'email': ["Person with email 'john.doe@example.com' is already
 ```
 
 For a value object field, Protean compares the whole value. Two `Decimal` values
-that differ only in trailing zeros, such as `10.5` and `10.50`, are equal. `True`
-and `1` in a dict inside the value object are different. An `int` above 2^53 in
-that dict can differ from the `float` that equals it. A `to_dict()` that the value
-object class overrides does not change the comparison. On an aggregate, an
-entity or a projection, the field raises `ValidationError` when you assign or load
-a value that holds NaN or infinity. A SQL database keeps a digest of the value in
-a `UNIQUE` column named `<field>_digest`. `domain.init()` raises
-`IncorrectUsageError` there when the value object holds a
-[`Custom`](custom-fields.md#custom) class that Protean cannot write as JSON.
-Such a class is outside the [JSON forms](simple-fields.md#json-forms) and has no
-`to_dict()` or `model_dump()`.
+that differ only in trailing zeros, such as `10.5` and `10.50`, are equal. The
+memory and Elasticsearch adapters have one exception: a `Custom` field whose type
+also accepts text, such as `Custom(Any)`, loads a `Decimal` as text there, so the
+two values differ. `True` and `1` in a dict inside the value object are different.
+An `int` above 2^53 in that dict can differ from the `float` that equals it. A
+`to_dict()` that the value object class overrides does not change the comparison.
+
+On an aggregate, an entity or a projection, the field raises `ValidationError`
+when you assign or load a value that holds NaN or infinity.
+
+A SQL database keeps a digest of the value in a `UNIQUE` column named
+`<field>_digest`. `domain.init()` raises `IncorrectUsageError` there when the type
+of a [`Custom`](custom-fields.md#custom) field in the value object names a class
+that Protean cannot write as JSON. Such a class is outside the
+[JSON forms](simple-fields.md#json-forms) and has no `to_dict()` or
+`model_dump()`. The check reads the class alone, with type arguments, in a union
+and as an item type of a collection. It does not read the keys of a `TypedDict`,
+so such a class there raises `TypeError` on save.
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per
