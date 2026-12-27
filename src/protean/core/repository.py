@@ -751,9 +751,10 @@ def _sync_has_one_change(
 def _drop_loaded_children(repo: BaseRepository, item: Any) -> None:
     """Take the loaded entities out of each new ``HasOne`` child in the tree under ``item``.
 
-    A new child can have the identity of the stored child it replaces. A read of its
-    fields then loads the entities enclosed in the stored child, and this save deletes
-    them. An entity that a pending change records stays, because the caller gave it.
+    A new child can have the identity of the stored child it replaces. A read of a
+    field that its constructor did not set then loads the entities enclosed in the
+    stored child, and this save deletes them. An entity that a pending change records
+    stays, because the caller gave it.
 
     A rollback puts the entities back on a provider that undoes the writes.
 

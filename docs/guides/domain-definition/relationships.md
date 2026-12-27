@@ -335,7 +335,8 @@ deletes the stored entity and the entities enclosed in it, and then stores the n
 object with the entities you gave it. To keep an entity enclosed in the stored
 entity, pass it when you build the new object.
 
-Until the save, the fields of the new object also show the entities enclosed in the
+A `HasMany` or `HasOne` field that you pass when you build the new object shows only
+what you passed. Until the save, a field that you leave out shows the entities of the
 stored entity. The save drops them, together with any edit you made to them. To keep
 one, add it to the new object with `add_<field>`, or assign it to its `HasOne`
 field. The save checks the invariants without the dropped entities, and raises

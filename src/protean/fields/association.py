@@ -991,8 +991,9 @@ class HasMany(Association):
         that cancels a removal, and a linked entity that is persisted and changed,
         as updated. The repository reads this record to decide what to persist.
 
-        A new parent can have the identity of a stored parent, and then loads the
-        entities stored under it. An entity given under the identity of a loaded one
+        A new parent can have the identity of a stored parent. When its constructor
+        did not set the field, the first read of the field loads the entities stored
+        under that identity. An entity given under the identity of a loaded one
         takes its place, and the record holds it as updated when it is stored and as
         added when it is new.
 
