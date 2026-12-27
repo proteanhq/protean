@@ -20,6 +20,7 @@ from protean.fields.tempdata import (
     HasOneChanges,
     _merge_has_many,
     _merge_has_one,
+    _settle_has_many,
 )
 from protean.port.database import DatabaseCapabilities
 from protean.utils import Processing
@@ -105,14 +106,15 @@ class _StateUndo:
         """Keep the new and destroyed flags of ``entity`` from before its first save.
 
         The changed flag is kept true when ``entity`` was changed before any
-        save, because the rollback undoes the write of that change.
+        save, because the rollback undoes the write of that change. It is also
+        kept true when a save in this transaction deleted ``entity`` before.
         """
         state = entity.state_
         _, _, (new, changed, destroyed) = self._flags.setdefault(
             id(entity),
             (provider_name, entity, (state._new, state._changed, state._destroyed)),
         )
-        if state._changed and not changed:
+        if _can_hold_edits(state, destroyed) and not changed:
             self._flags[id(entity)] = (
                 provider_name,
                 entity,
@@ -126,7 +128,7 @@ class _StateUndo:
         field_name: str,
         tracker: HasManyChanges | HasOneChanges,
     ) -> None:
-        """Keep a copy of ``tracker`` before a save clears it."""
+        """Keep a copy of ``tracker`` before a save writes or clears it."""
         _, _, copies = self._trackers.setdefault(
             (id(entity), field_name), (provider_name, entity, [])
         )
@@ -154,31 +156,50 @@ class _StateUndo:
     def restore(self, undone: Callable[[str], bool]) -> None:
         """Put back the recorded state of each provider for which ``undone`` is true.
 
-        The flags go back first, because merging a tracker reads them.
+        The flags go back first, because merging a tracker reads them. Every
+        tracker is merged before one is settled, because settling a tracker reads
+        the trackers of the children.
         """
         for provider_name, entity, flags in self._flags.values():
             if undone(provider_name):
                 state = entity.state_
                 new, changed, destroyed = flags
                 # A change made after the last save is still to be written.
-                state._changed = (changed or state._changed) and not new
+                state._changed = (
+                    changed or _can_hold_edits(state, destroyed)
+                ) and not new
                 state._new, state._destroyed = new, destroyed
 
         for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
             if undone(provider_name):
                 _restore_tracker(entity, field_name, copies)
 
+        for (_, field_name), (provider_name, entity, _) in self._trackers.items():
+            changes = entity._temp_cache.get(field_name)
+            if undone(provider_name) and isinstance(changes, HasManyChanges):
+                _settle_has_many(entity, field_name, changes)
+
         for provider_name, aggregate, event in self._fact_events:
             if undone(provider_name):
                 aggregate._events[:] = [e for e in aggregate._events if e is not event]
 
 
+def _can_hold_edits(state: Any, was_destroyed: bool) -> bool:
+    """Return whether an entity can hold an edit that no save has written.
+
+    ``was_destroyed`` is the destroyed flag from before the transaction.
+    """
+    # An edit of a destroyed entity sets no changed flag.
+    return state._changed or (state._destroyed and not was_destroyed)
+
+
 def _restore_tracker(
     entity: Any, field_name: str, copies: list[HasManyChanges | HasOneChanges]
 ) -> None:
-    """Merge the cleared ``copies`` and then the tracker ``entity`` holds now into that tracker.
+    """Merge ``copies`` and then the tracker ``entity`` holds now into that tracker.
 
-    A change made after the save in the same transaction is kept.
+    ``copies`` runs from the oldest to the newest. A change made after the save in
+    the same transaction is kept.
     """
     current = entity._temp_cache.setdefault(field_name, type(copies[0])())
     merged = copies[0]

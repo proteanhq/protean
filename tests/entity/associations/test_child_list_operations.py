@@ -413,7 +413,7 @@ class TestRecordedCalls:
 
         order.items.append(item)
 
-        assert changes(order) == ([], [], [])
+        assert changes(order) == ([], [item], [])
         assert skus(store(order)) == ["a"]
         assert stored_skus(OrderItem) == ["a"]
 
@@ -1089,6 +1089,22 @@ class TestTwoFieldsOfOneChildClass:
 
         firm.spare.append(firm.used.pop())
         firm.used.append(firm.spare.pop())
+
+        loaded = store(firm)
+        assert [found.name for found in loaded.used] == ["D"]
+        assert loaded.spare == []
+        assert [drawer.name for drawer in loaded.used[0].drawers] == ["top"]
+
+    def test_a_child_moved_out_and_back_by_the_field_methods_stays_stored(
+        self, firm_cls
+    ):
+        firm = store(firm_cls(used=[self.desk(firm_cls, "D")]))
+        [desk] = firm.used
+
+        firm.remove_used(desk)
+        firm.add_spare(desk)
+        firm.remove_spare(desk)
+        firm.add_used(desk)
 
         loaded = store(firm)
         assert [found.name for found in loaded.used] == ["D"]
