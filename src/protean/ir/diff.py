@@ -2072,6 +2072,11 @@ def _older_avro_type(field: dict[str, Any]) -> Any:
         return "long"
     if field.get("kind") == "dict":
         return {"type": "map", "values": "string"}
+    # 0.18 wrote a datetime as a ``timestamp-millis`` long.
+    if field.get("type") == "DateTime":
+        return "long"
+    if field.get("kind") == "list" and field.get("content_type") == "DateTime":
+        return {"type": "array", "items": "long"}
     return _avro_type(field)
 
 

@@ -812,7 +812,13 @@ class TestDiffWithAnOlderIR:
 
     @pytest.mark.parametrize(
         ("content_type", "verdict"),
-        [("Integer", "NONE"), ("Date", "NONE"), ("String", "FULL"), (None, "FULL")],
+        [
+            ("Integer", "NONE"),
+            ("Date", "NONE"),
+            ("DateTime", "FULL"),
+            ("String", "FULL"),
+            (None, "FULL"),
+        ],
     )
     def test_the_avro_verdict_of_an_unchanged_dict_compares_the_map_values(
         self, content_type, verdict
@@ -838,6 +844,87 @@ class TestDiffWithAnOlderIR:
 
         report = classify_changes(diff_ir(left, right), left, right)
 
+        assert report.avro_verdict == "FULL"
+
+    def test_an_unchanged_datetime_changes_from_a_long_to_a_string(self):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"kind": "standard", "required": True, "type": "DateTime"}
+        _fields(left, Customer)["joined_at"] = entry
+        _fields(right, Customer)["joined_at"] = entry
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert not [*report.breaking_changes, *report.safe_changes]
+        (change,) = report.avro_type_changes
+        assert change.field_name == "joined_at"
+        assert "Avro type changed from 'long' to 'string'" in change.message
+        assert report.avro_verdict == "NONE"
+
+    def test_an_unchanged_list_of_datetimes_changes_its_avro_items(self):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"content_type": "DateTime", "required": True, "type": "List"}
+        _fields(left, Customer)["visits"] = {**entry, "kind": "list"}
+        _fields(right, Customer)["visits"] = {**entry, "kind": "standard"}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert not [*report.breaking_changes, *report.safe_changes]
+        (change,) = report.avro_type_changes
+        assert (
+            'from \'{"type": "array", "items": "long"}\' '
+            'to \'{"type": "array", "items": "string"}\''
+        ) in change.message
+        assert report.avro_verdict == "NONE"
+
+    def test_a_datetime_that_becomes_a_string_changes_its_avro_type(self):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"kind": "standard", "required": True}
+        _fields(left, Customer)["joined_at"] = {**entry, "type": "DateTime"}
+        _fields(right, Customer)["joined_at"] = {**entry, "type": "String"}
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        (change,) = report.breaking_changes
+        assert (change.change_type, change.field_name) == (
+            "field_type_changed",
+            "joined_at",
+        )
+        assert report.avro_type_changes == []
+        assert report.avro_verdict == "NONE"
+
+    @pytest.mark.parametrize(
+        ("older", "verdict"), [({}, "FORWARD"), ({"required": True}, "NONE")]
+    )
+    def test_the_avro_verdict_of_a_renamed_datetime(self, older, verdict):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"kind": "standard", "type": "DateTime"}
+        _fields(left, Customer)["joined"] = {**entry, **older}
+        _fields(right, Customer)["joined_at"] = {
+            **entry,
+            **(older or {"nullable": True}),
+            "renamed_from": ["joined"],
+        }
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_verdict == verdict
+
+    def test_two_current_irs_keep_the_avro_type_of_a_datetime(self):
+        left = _ir("string", Customer)
+        _fields(left, Customer)["joined_at"] = {
+            "kind": "standard",
+            "required": True,
+            "type": "DateTime",
+        }
+        right = copy.deepcopy(left)
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_type_changes == []
         assert report.avro_verdict == "FULL"
 
     @pytest.mark.parametrize(

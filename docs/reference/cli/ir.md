@@ -226,7 +226,8 @@ each side's schema holds. On a domain whose `identity_type` is `integer`, 0.18
 wrote the `id` that Protean adds as a `string`, and 0.19 writes it as a `long`.
 So an unchanged `id` gives the verdict `NONE`, with no breaking or safe change
 in the report. An unchanged `dict[str, int]` field gives `NONE` too, because 0.18
-wrote its values as `string`. An `Auto(identifier=True, increment=True)` field
+wrote its values as `string`. An unchanged `datetime` or `list[datetime]` field
+also gives `NONE`, because 0.18 wrote each `datetime` there as a `long`. An `Auto(identifier=True, increment=True)` field
 that becomes an `int` identifier is a breaking `field_type_changed` with the
 verdict `FULL`, because both schemas hold a `long`.
 

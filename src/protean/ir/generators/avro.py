@@ -39,7 +39,7 @@ _TYPE_MAP: dict[str, Any] = {
     "Decimal": "string",
     "Boolean": "boolean",
     "Date": {"type": "int", "logicalType": "date"},
-    "DateTime": {"type": "long", "logicalType": "timestamp-millis"},
+    "DateTime": "string",
     "Time": "string",
     "Duration": "string",
     "UUID": {"type": "string", "logicalType": "uuid"},

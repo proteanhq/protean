@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from protean import Aggregate, Entity, Event, Projection, ValueObject
+from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.fields import Float, HasMany, Identifier, Integer, String
@@ -61,7 +61,7 @@ class TestAvroMapping:
         assert types["count"] == "long"
         assert types["ratio"] == "double"
         assert types["flag"] == "boolean"
-        assert types["when"] == {"type": "long", "logicalType": "timestamp-millis"}
+        assert types["when"] == "string"
         assert types["day"] == {"type": "int", "logicalType": "date"}
 
     @pytest.mark.parametrize(
@@ -114,6 +114,34 @@ class Packed(Event, part_of=Box):
     days: dict[str, datetime.date]
 
 
+class Depot(Aggregate):
+    at: datetime.datetime
+    ats: list[datetime.datetime]
+    by_key: dict[str, datetime.datetime]
+
+
+class ParcelScanned(Event, part_of=Depot):
+    at: datetime.datetime
+    ats: list[datetime.datetime]
+    by_key: dict[str, datetime.datetime]
+
+
+class ScanParcel(Command, part_of=Depot):
+    at: datetime.datetime
+    ats: list[datetime.datetime]
+    by_key: dict[str, datetime.datetime]
+
+
+class ScanWindow(ValueObject, part_of=Depot):
+    at: datetime.datetime
+    ats: list[datetime.datetime]
+    by_key: dict[str, datetime.datetime]
+
+
+class ParcelDelivered(Event, part_of=Depot):
+    at: datetime.datetime | None = None
+
+
 class TestAvroRoundTrip:
     def test_generated_schema_parses_with_fastavro(self):
         fastavro = pytest.importorskip("fastavro")
@@ -162,6 +190,55 @@ class TestAvroRoundTrip:
             "ids": {"a": item_id},
             "days": {"a": day},
         }
+
+    @pytest.mark.parametrize("cls", [ParcelScanned, ScanParcel, Depot, ScanWindow])
+    def test_datetimes_round_trip_as_the_strings_of_to_dict(self, test_domain, cls):
+        """The Avro schema encodes the `to_dict()` payload of a datetime (#2987)."""
+        fastavro = pytest.importorskip("fastavro")
+        test_domain.register(Depot)
+        test_domain.register(cls)
+        test_domain.init(traverse=False)
+        moment = datetime.datetime(2024, 1, 2, 3, 4, 5, 123456)
+        payload = cls(at=moment, ats=[moment], by_key={"a": moment}).to_dict()
+        payload.pop("_metadata", None)
+
+        schema = generate_avro_schemas(test_domain.to_ir())[fqn(cls)]
+        types = {f["name"]: f["type"] for f in schema["fields"]}
+        assert types["at"] == "string"
+        assert types["ats"] == {"type": "array", "items": "string"}
+        assert types["by_key"] == {"type": "map", "values": "string"}
+
+        parsed = fastavro.parse_schema(schema)
+        buffer = io.BytesIO()
+        fastavro.schemaless_writer(buffer, parsed, payload)
+        buffer.seek(0)
+
+        # An aggregate's payload holds ``_version``, which its schema leaves out.
+        payload.pop("_version", None)
+        assert "05.123456" in payload["at"]
+        assert fastavro.schemaless_reader(buffer, parsed) == payload
+
+    @pytest.mark.parametrize(
+        "moment", [datetime.datetime(2024, 1, 2, 3, 4, 5, 123456), None]
+    )
+    def test_an_optional_datetime_round_trips(self, test_domain, moment):
+        fastavro = pytest.importorskip("fastavro")
+        test_domain.register(Depot)
+        test_domain.register(ParcelDelivered)
+        test_domain.init(traverse=False)
+        payload = ParcelDelivered(at=moment).to_dict()
+        payload.pop("_metadata")
+        assert (payload["at"] is None) is (moment is None)
+
+        schema = generate_avro_schemas(test_domain.to_ir())[fqn(ParcelDelivered)]
+        [field] = schema["fields"]
+        assert field["type"] == ["null", "string"]
+
+        parsed = fastavro.parse_schema(schema)
+        buffer = io.BytesIO()
+        fastavro.schemaless_writer(buffer, parsed, payload)
+        buffer.seek(0)
+        assert fastavro.schemaless_reader(buffer, parsed) == payload
 
 
 class TestProtobufMapping:
@@ -402,7 +479,7 @@ class TestAvroComplexFields:
             ("Boolean", "boolean"),
             ("UUID", {"type": "string", "logicalType": "uuid"}),
             ("Date", {"type": "int", "logicalType": "date"}),
-            ("DateTime", {"type": "long", "logicalType": "timestamp-millis"}),
+            ("DateTime", "string"),
         ],
     )
     def test_collection_items_take_the_avro_type_of_the_content_type(
