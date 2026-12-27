@@ -58,8 +58,9 @@ new-schema reader takes the default from the Avro schema for old data, and an
 old-schema reader ignores the added field. A field that refuses `None` and has a
 callable default or a `default_factory` gets no default in its Avro schema.
 Protean still decodes old events without that field, but `ir diff` does not rate
-adding it as `BACKWARD`. The CLI reference lists [which fields get an Avro
-default](../reference/cli/schema.md#optional-fields).
+adding it as `BACKWARD`, unless an [upcaster](#bump-the-version-and-write-upcasters)
+covers a version bump of the event. The CLI reference lists [which fields get an
+Avro default](../reference/cli/schema.md#optional-fields).
 
 !!! note "Schema compatibility vs. Protean's runtime"
     "An old reader ignores the added field" is a property of the *emitted

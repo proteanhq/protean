@@ -15,7 +15,7 @@ Protean classifies changes to persisted domain elements using these rules:
 
 | Change | Classification |
 |--------|---------------|
-| Add optional field (or with default) | Safe, unless it moves an event's Protobuf field number (see the `field_number_changed` row). The Avro verdict is not `BACKWARD` when the field's [Avro schema has no default](../cli/schema.md#optional-fields). |
+| Add optional field (or with default) | Safe, unless it moves an event's Protobuf field number (see the `field_number_changed` row). The Avro verdict is not `BACKWARD` when the field's [Avro schema has no default](../cli/schema.md#optional-fields), unless an upcaster covers the version bump of its event. |
 | Add a `timestamp()` or `auto()` field to a [saved element](#stored-names) | Safe (`optional_field_added`). A load raises `ValidationError` for each stored row with no value in the field, so [fill the column](../migration/v0-19.md#correct-the-stored-data) with a data migration. |
 | Add required field without default | **Breaking** |
 | Remove field from any persisted element | **Breaking** |
