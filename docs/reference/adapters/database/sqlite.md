@@ -100,6 +100,9 @@ that holds `1.0` refuses `1.00`.
 `iexact`, `contains`, `icontains`, `startswith` and `endswith` search the stored
 text. `iexact="10.5"` does not match a stored `10.50`.
 
+SQLite computes arithmetic on the column, such as `total + 1` in a SQLAlchemy
+expression, as a float. A result with more than about 15 digits is rounded.
+
 SQLite calls a Python function for each comparison in a sort. An
 [`Index`](../../domain-elements/indexes.md) on the field speeds up sorting,
 because the index already holds the rows in order.

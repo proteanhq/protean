@@ -8,6 +8,7 @@ import hashlib
 import importlib
 import json
 import logging
+import operator
 import pathlib
 import re
 import threading
@@ -47,6 +48,7 @@ from sqlalchemy import (
     select,
     text,
     true,
+    type_coerce,
     update,
 )
 from sqlalchemy import (
@@ -449,6 +451,19 @@ def decimal_column_text(value: typing.Any) -> typing.Any:
     return str(_exact_decimal(value)) if isinstance(value, (int, float)) else value
 
 
+_ARITHMETIC_OPERATORS = frozenset(
+    {
+        operator.add,
+        operator.sub,
+        operator.mul,
+        operator.truediv,
+        operator.floordiv,
+        operator.mod,
+        operator.neg,
+    }
+)
+
+
 class _DecimalText(TypeDecorator[decimal.Decimal]):
     """A ``Decimal`` column stored as exact text that compares by number.
 
@@ -456,11 +471,39 @@ class _DecimalText(TypeDecorator[decimal.Decimal]):
     digits. The column uses the ``DECIMAL_COLLATION`` collation, so each
     connection that sorts or compares it must register that collation.
     A number loaded from an older ``NUMERIC`` column becomes a ``Decimal`` too.
+    Arithmetic on the column gives a ``Numeric``, which SQLite computes as a float.
     Raises ``ValueError`` when a write holds a NaN or an infinity.
     """
 
     impl = sa_types.String
     cache_ok = True
+
+    class Comparator(
+        TypeDecorator.Comparator[typing.Any], sa_types.String.Comparator[typing.Any]
+    ):
+        """The operators of the column, with ``+`` as addition."""
+
+        __slots__ = ()
+
+        @override
+        def operate(
+            self, op: typing.Any, *other: typing.Any, **kwargs: typing.Any
+        ) -> typing.Any:
+            # A string type reads ``+`` as concatenation, and compares the result
+            # of any other arithmetic as text.
+            if op in _ARITHMETIC_OPERATORS:
+                return op(type_coerce(self.expr, sa_types.Numeric()), *other)
+            return super().operate(op, *other, **kwargs)
+
+        @override
+        def reverse_operate(
+            self, op: typing.Any, other: typing.Any, **kwargs: typing.Any
+        ) -> typing.Any:
+            if op in _ARITHMETIC_OPERATORS:
+                return op(other, type_coerce(self.expr, sa_types.Numeric()))
+            return super().reverse_operate(op, other, **kwargs)
+
+    comparator_factory = Comparator
 
     def __init__(self) -> None:
         super().__init__(collation=DECIMAL_COLLATION)

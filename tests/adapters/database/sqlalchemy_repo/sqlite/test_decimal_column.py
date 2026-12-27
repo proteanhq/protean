@@ -13,6 +13,7 @@ from sqlalchemy import (
     Table,
     create_engine,
     event,
+    select,
     text,
 )
 from sqlalchemy.dialects import sqlite
@@ -285,6 +286,47 @@ class TestStoredValue:
         with engine.connect() as connection:
             stored = connection.execute(text("SELECT total FROM invoice")).scalar_one()
         assert stored == "0.1"
+
+    @pytest.mark.parametrize(
+        ("expression", "expected"),
+        [
+            (lambda total, discount: total + 1, "10"),
+            (lambda total, discount: 1 + total, "10"),
+            (lambda total, discount: total + Decimal("1.5"), "10.5"),
+            (lambda total, discount: total + discount, "11.5"),
+            (lambda total, discount: total + discount + 1, "12.5"),
+            (lambda total, discount: total - 1, "8"),
+            (lambda total, discount: 1 - total, "-8"),
+            (lambda total, discount: total * discount, "22.5"),
+            (lambda total, discount: total / 2, "4.5"),
+            (lambda total, discount: total % 2, "1"),
+            (lambda total, discount: -total, "-9"),
+        ],
+    )
+    def test_update_all_computes_an_arithmetic_expression(
+        self, repository, expression, expected
+    ):
+        repository.add(Invoice(total=Decimal(9), discount=Decimal("2.5")))
+        model = repository._dao.database_model_cls
+
+        repository._dao.update_all(
+            Q(total=9), {"total": expression(model.total, model.discount)}
+        )
+
+        (invoice,) = repository.query.all().items
+        assert invoice.total == Decimal(expected)
+
+    def test_an_arithmetic_result_compares_as_a_number(self, repository, engine):
+        for amount in ["9", "10.50", "500"]:
+            repository.add(Invoice(total=Decimal(amount)))
+        total = repository._dao.database_model_cls.total
+
+        with engine.connect() as connection:
+            found = connection.scalars(select(total).where(total * 2 < 100)).all()
+            incremented = connection.scalars(select(total + 1).where(total == 9)).one()
+
+        assert sorted(found) == [Decimal(9), Decimal("10.50")]
+        assert incremented == Decimal(10)
 
     @pytest.mark.parametrize("field_name", ["total", "discount"])
     @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
