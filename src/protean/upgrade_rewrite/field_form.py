@@ -1555,7 +1555,8 @@ class _CustomStatement(_Statement):
 
     @override
     def _enum_behaviours(self) -> list[tuple[str, str]]:
-        # The old field held the member too.
+        # The old field held the member of each value passed to it too. The docs state
+        # the exception, a default written as the value.
         return []
 
     def _custom_behaviours(self) -> list[tuple[str, str]]:

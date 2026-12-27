@@ -740,12 +740,13 @@ specific to `Custom`:
   the entries in the call.
 - The first argument is a bare `list`, `tuple`, `set`, `frozenset` or `dict`. Write
   `list[T]`, `set[T]` or `dict[str, T]` with the item type.
-- The first argument is a `TypedDict`, or a `Protocol` with no `@runtime_checkable`. No
-  field takes one, with or without a converter. Declare a value object.
-- The first argument comes from `typing`, such as `Any`, or is a `NewType`. Write a type
-  that a field takes.
-- The first argument is an Enum of the project whose values are not all `str` or all
-  `int`. The command reads the literal values of a class that extends only `Enum`.
+- The first argument is a project class that extends `TypedDict`, or that extends
+  `Protocol` directly and has no `@runtime_checkable`. No field takes one, with or
+  without a converter. Declare a value object.
+- The first argument is a name from `typing`, such as `Any`, or a name that the same
+  module assigns with `NewType(...)`. Write a type that a field takes.
+- The first argument is a project class whose only base is `Enum`, with literal values
+  that are not all `str` or all `int`.
 - The first argument is not a name or a dotted name, such as `list[str]` or
   `int | None`. Write it as the annotation, with the options in `field(...)`.
 - The first argument is an entity. The annotation would make it a child entity stored
@@ -756,9 +757,10 @@ specific to `Custom`:
 - The call sets an option that `field()` refuses on the type, such as `max_length` on a
   custom type or `min_value` on `bool`. The same rule covers an option that an
   embedded value object does not take, such as `max_length`.
-- The field is unique or an `Index` can name it, and the source does not show that its
-  serializer returns a type other than `str`. A `str` key needs a length, and a field
-  with a `serializer` takes no `max_length`. Hold the key in a `str` field of its own.
+- The field holds a custom type, is unique or can be named by an `Index`, and has a
+  serializer. The call stays unless the return annotation is a scalar type other than
+  `str`, such as `int`. A `str` key needs a length, and a field with a `serializer`
+  takes no `max_length`. Hold the key in a `str` field of its own.
 - The type is given twice, by position and as `python_type=`.
 - The call sets `choices`, which `Custom` refuses.
 - The call sets `identifier=True` on a type other than `str`, `int` or `uuid.UUID`.

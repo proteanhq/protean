@@ -72,7 +72,7 @@ class Named(enum.Enum):
 
 
 class Middle(Named):
-    """An Enum two levels above the one that has members."""
+    """An Enum with no members, between two others."""
 
 
 class Deep(Middle):
