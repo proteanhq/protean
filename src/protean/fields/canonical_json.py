@@ -6,6 +6,10 @@ import math
 from typing import Any
 
 
+class NonFiniteNumberError(ValueError):
+    """A number is NaN or infinite, which has no JSON text."""
+
+
 def canonical_json(value: Any) -> str:
     """Return the RFC 8785 canonical JSON text of ``value``.
 
@@ -14,7 +18,7 @@ def canonical_json(value: Any) -> str:
     where RFC 8785 would round one above 2**53 to a double.
 
     Raises:
-        ValueError: when a ``float`` is NaN or infinite.
+        NonFiniteNumberError: when a ``float`` is NaN or infinite.
         TypeError: when a value of another type, or a dict key that is not a
             ``str``, appears anywhere in ``value``. The message names the type.
     """
@@ -84,7 +88,7 @@ def _string_text(value: str) -> str:
 def _number_text(value: float) -> str:
     """Return ``value`` in the ECMAScript ``Number::toString`` form."""
     if math.isnan(value) or math.isinf(value):
-        raise ValueError(f"Canonical JSON cannot write {value!r}")
+        raise NonFiniteNumberError(f"Canonical JSON cannot write {value!r}")
     if value == 0:
         # ``-0.0`` writes ``0`` too.
         return "0"

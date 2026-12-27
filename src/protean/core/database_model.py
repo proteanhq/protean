@@ -781,12 +781,16 @@ def _recheck_registered_renames(model_cls: type[BaseDatabaseModel]) -> None:
     """Check the renames kept on ``model_cls`` against the attributes its target has now.
 
     Raises:
-        IncorrectUsageError: ``_check_rename_conflicts`` refuses a rename.
+        IncorrectUsageError: The adapter or ``_check_rename_conflicts`` refuses
+            a rename.
     """
     renames = vars(model_cls)[STORED_NAME_RENAMES]
     if not renames:
         return
     adapter_model = _adapter_model_or_error(model_cls, model_cls.meta_.database_type)
+    # A model can register before the domain resolves a quoted value object
+    # name, and the first check then misses that field.
+    adapter_model._check_declarations(model_cls)
     _check_rename_conflicts(model_cls, renames, adapter_model._version_stored_name())
 
 

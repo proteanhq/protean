@@ -1149,10 +1149,10 @@ def _refuse_stored_column_clash(element_cls: type) -> None:
             other_field, inner_name = owners[column]
             path = f"{other_field}.{inner_name}" if inner_name else other_field
             raise IncorrectUsageError(
-                f"Field `{path}` of `{element_cls.__name__}` stores a column "
-                f"named `{column}`, the name of the database key of the unique "
-                f"value object field `{field_name}`. Rename one of the fields, "
-                f"or change the column name with `referenced_as`."
+                f"Field `{path}` of `{element_cls.__name__}` takes the name "
+                f"`{column}`, which the database key of the unique value object "
+                f"field `{field_name}` uses. Rename one of the fields, or give "
+                f"`{path}` another name with `referenced_as`."
             )
 
 

@@ -24,6 +24,7 @@ from datetime import date as _date
 from datetime import datetime as _datetime
 from datetime import time as _time
 from datetime import timedelta as _timedelta
+from enum import Enum
 from typing import TYPE_CHECKING, ClassVar, override
 
 import sqlalchemy.dialects.postgresql as psql
@@ -148,7 +149,7 @@ from protean.utils.container import Options
 from protean.utils.globals import _domain_context_stack, current_domain, current_uow
 from protean.utils.logging import get_logging_config_value
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
-from protean.utils.reflection import attributes, id_field
+from protean.utils.reflection import attributes, declared_fields, id_field
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -815,6 +816,72 @@ def _refuse_unstorable_identity(
             f"identifier as `field(identifier=True, default_factory=...)` with "
             f"a function that returns integers that fit the column."
         )
+
+
+# ``json_form`` writes these, and their subclasses, without a ``to_dict()``.
+_JSON_FORM_TYPES = (
+    str,
+    int,
+    float,
+    list,
+    tuple,
+    set,
+    frozenset,
+    dict,
+    _date,
+    _time,
+    _timedelta,
+    bytes,
+    decimal.Decimal,
+    Enum,
+    uuid.UUID,
+)
+
+
+def _refuse_undigested_types(element_cls: type) -> None:
+    """Refuse a unique value object that holds a ``Custom`` type with no JSON form.
+
+    Raises:
+        IncorrectUsageError: The error names the field and the type.
+    """
+    for field_name, field_obj in unique_value_object_fields(element_cls).items():
+        value_object_cls = embedded_value_object_cls(field_obj)
+        found = _type_with_no_json_form(value_object_cls, set())
+        if found is not None:
+            inner_name, python_type = found
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}.{field_name}` is a unique value object, "
+                f"and its field `{inner_name}` holds `{python_type.__name__}`, "
+                f"which has no `to_dict()`. A SQL database keeps a digest of the "
+                f"whole value, so add `to_dict()` to `{python_type.__name__}` or "
+                f"remove `unique=True`."
+            )
+
+
+def _type_with_no_json_form(
+    value_object_cls: type | None, seen: set[type]
+) -> tuple[str, type] | None:
+    """Return the path and the type of the first ``Custom`` field of ``value_object_cls`` with no JSON form."""
+    if value_object_cls is None or value_object_cls in seen:
+        return None
+    seen.add(value_object_cls)
+    for name, field_obj in declared_fields(value_object_cls).items():
+        if isinstance(field_obj, ResolvedField) and field_obj.field_kind == "custom":
+            python_type = _union_column_arm(field_obj._python_type)
+            if _has_no_json_form(python_type):
+                return name, python_type
+        nested = _type_with_no_json_form(embedded_value_object_cls(field_obj), seen)
+        if nested is not None:
+            return f"{name}.{nested[0]}", nested[1]
+    return None
+
+
+def _has_no_json_form(python_type: typing.Any) -> bool:
+    return isinstance(python_type, type) and not (
+        issubclass(python_type, _JSON_FORM_TYPES)
+        or hasattr(python_type, "to_dict")
+        or hasattr(python_type, "model_dump")
+    )
 
 
 def _default(value: typing.Any) -> typing.Any:
@@ -3534,9 +3601,10 @@ def _stored_values_differ(column: typing.Any, new: typing.Any, old: typing.Any) 
 
     Python calls ``{"a": 1}`` and ``{"a": True}`` equal, and their digests differ.
     """
+    containers = (dict, list, BaseValueObject)
     if (
-        isinstance(new, (dict, list))
-        and isinstance(old, (dict, list))
+        isinstance(new, containers)
+        and isinstance(old, containers)
         and not _is_native_array(column)
     ):
         return unique_text(new) != unique_text(old)
@@ -4970,6 +5038,7 @@ class SADatabase(
         # ``Domain.init()`` runs the same check, but an element registered
         # after it, or a domain that never calls it, reaches this point first.
         _refuse_unstorable_identity(entity_cls, self)
+        _refuse_undigested_types(entity_cls)
 
         if issubclass(database_model_cls, SqlalchemyModel):
             # ``database_model_cls`` is typed ``Any``, and the ``issubclass``
@@ -5039,6 +5108,7 @@ class SADatabase(
             database_model_cls = self._database_model_classes[cache_key]
         else:
             _refuse_unstorable_identity(entity_cls, self)
+            _refuse_undigested_types(entity_cls)
 
             meta_ = Options()
             meta_.part_of = entity_cls

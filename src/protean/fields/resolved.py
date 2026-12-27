@@ -25,7 +25,7 @@ from protean.fields.base import (
     flatten_field_messages,
     merge_field_messages,
 )
-from protean.fields.canonical_json import canonical_json
+from protean.fields.canonical_json import NonFiniteNumberError, canonical_json
 from protean.fields.conversion import (
     find_conversion,
     find_item_conversion,
@@ -33,13 +33,14 @@ from protean.fields.conversion import (
 )
 from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
 from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
+from protean.utils.reflection import _FIELDS
 
 # The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
 GENERATED_UUID_TEXT_LENGTH = 36
 
-# Set while ``json_form`` writes the text of a unique value, where two equal
-# ``Decimal`` values need one text.
-PLAIN_DECIMALS: ContextVar[bool] = ContextVar("PLAIN_DECIMALS", default=False)
+# Set while ``json_form`` writes a unique value. Two equal ``Decimal`` values then
+# need one text, and two value objects that differ in a field need two.
+UNIQUE_FORM: ContextVar[bool] = ContextVar("UNIQUE_FORM", default=False)
 
 _ERROR_MESSAGES: dict[str, str] = {
     "unique": "{entity_name} with {field_name} '{value}' is already present.",
@@ -229,22 +230,15 @@ class ResolvedField:
     def _converted(self, default: Any) -> Any:
         if self._conversion is None and self._item_conversion is None:
             return default
+        annotation: Any = self._python_type
+        if self._field_info.metadata:
+            annotation = typing.Annotated[(annotation, *self._field_info.metadata)]
         try:
-            return self._validated(default)
+            return TypeAdapter(annotation).validate_python(default)
         except Exception:  # noqa: BLE001 - a converter can raise any error
             # A validator of the class can turn such a default into a value the
             # converter takes.
             return default
-
-    def _validated(self, value: Any) -> Any:
-        """Return ``value`` after the field's own conversion and checks.
-
-        Raises whatever a converter or a validator of the field raises.
-        """
-        annotation: Any = self._python_type
-        if self._field_info.metadata:
-            annotation = typing.Annotated[(annotation, *self._field_info.metadata)]
-        return TypeAdapter(annotation).validate_python(value)
 
     def as_dict(self, value: Any) -> Any:
         """Return ``value`` in its JSON form, as ``json_form`` gives it.
@@ -288,10 +282,18 @@ def json_form(value: Any) -> Any:
     """
     if value is None:
         return None
+    if UNIQUE_FORM.get() and hasattr(value, _FIELDS):
+        # A class can override ``to_dict()`` and leave out part of the value.
+        return {
+            name: field_obj.as_dict(getattr(value, name, None))
+            for name, field_obj in getattr(value, _FIELDS).items()
+        }
     # A value object's ``to_dict()`` turns datetimes and nested values into
     # JSON-compatible strings. This check therefore runs before ``model_dump()``.
     if hasattr(value, "to_dict"):
-        return value.to_dict()
+        form = value.to_dict()
+        # The ``to_dict()`` of a ``Custom`` type can return a ``Decimal``.
+        return json_form(form) if UNIQUE_FORM.get() and form is not value else form
     if hasattr(value, "model_dump"):
         return value.model_dump()
     if isinstance(value, (list, tuple)):
@@ -330,7 +332,7 @@ def _scalar_json_form(value: Any) -> Any:
     # A string keeps a ``Decimal`` exact in JSON and event payloads, which a
     # binary float would round.
     if isinstance(value, decimal.Decimal):
-        return _plain_digits(value) if PLAIN_DECIMALS.get() else str(value)
+        return _plain_digits(value) if UNIQUE_FORM.get() else str(value)
     if isinstance(value, Enum):
         return value.value
     # ``str()`` gives the lowercase hyphenated RFC 4122 text.
@@ -343,10 +345,10 @@ def _plain_digits(value: decimal.Decimal) -> str:
     """Return ``value`` with every digit, without an exponent, a trailing zero or a negative zero.
 
     Raises:
-        ValueError: ``value`` is NaN or infinite.
+        NonFiniteNumberError: ``value`` is NaN or infinite.
     """
     if not value.is_finite():
-        raise ValueError(f"{value} has no digits")
+        raise NonFiniteNumberError(f"{value} has no digits")
     # ``Decimal.normalize()`` would round to the digits of the context.
     digits = format(value, "f")
     if "." in digits:

@@ -529,7 +529,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         return provider
 
     def validate_identity_capacity(self) -> None:
-        """Refuse an identity a SQL provider cannot store.
+        """Refuse an identity or a unique value object that a SQL provider cannot store.
 
         Checks every concrete aggregate, entity and projection whose provider
         is a SQLAlchemy provider. Models are built lazily, so without this
@@ -539,11 +539,14 @@ class Databases(collections.abc.MutableMapping[str, Database]):
         Raises:
             ConfigurationError: An element on a SQLAlchemy provider would get
                 an identity its column cannot hold.
+            IncorrectUsageError: A unique value object field on a SQLAlchemy
+                provider holds a ``Custom`` type with no JSON form.
         """
         try:
             # SQLAlchemy is an optional extra. Without it, no SQL provider exists.
             from protean.adapters.database.sqlalchemy import (  # noqa: PLC0415
                 SADatabase,
+                _refuse_undigested_types,
                 _refuse_unstorable_identity,
             )
         except ImportError:
@@ -561,6 +564,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
                 provider = providers.get(database) if database else None
                 if provider is not None and isinstance(provider._adapter, SADatabase):
                     _refuse_unstorable_identity(record.cls, provider._adapter)
+                    _refuse_undigested_types(record.cls)
 
     def validate_database_types(
         self, elements: Iterable[type[Any]] | None = None

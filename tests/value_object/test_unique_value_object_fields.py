@@ -313,7 +313,8 @@ def test_a_partial_bulk_write_works_without_a_digest(test_domain):
     assert repo.get(product.id).price == Price(amount=D(1), currency="EUR")
 
 
-def test_a_bulk_write_reads_an_iterator_once(test_domain):
+@pytest.mark.parametrize("operation", ["update_all", "claim"])
+def test_a_bulk_write_reads_an_iterator_once(test_domain, operation):
     class Batch(ValueObject):
         codes: list[str]
 
@@ -327,7 +328,10 @@ def test_a_bulk_write_reads_an_iterator_once(test_domain):
     shipment = Shipment(batch=Batch(codes=["a"]))
     repo.add(shipment)
 
-    repo._dao.update_all(Q(id=shipment.id), {"batch__codes": iter(["b", "c"])})
+    args: list[Any] = [Q(id=shipment.id), {"batch__codes": iter(["b", "c"])}]
+    if operation == "claim":
+        args.append(1)
+    getattr(repo._dao, operation)(*args)
 
     assert repo.get(shipment.id).batch == Batch(codes=["b", "c"])
 
@@ -353,6 +357,7 @@ class Opaque:
 def test_a_custom_type_with_no_json_form_is_compared_by_equality(test_domain):
     class Seal(ValueObject):
         mark = Custom(Opaque)
+        note: String(max_length=20)
 
     class Letter(Aggregate):
         seal = ValueObjectField(Seal, unique=True)
@@ -363,8 +368,124 @@ def test_a_custom_type_with_no_json_form_is_compared_by_equality(test_domain):
     repo = test_domain.repository_for(Letter)
     repo.add(Letter(seal=Seal(mark=Opaque("a"))))
     repo.add(Letter(seal=Seal(mark=Opaque("b"))))
-
     assert len(repo.query.all()) == 2
+
+    with pytest.raises(ValidationError) as exc:
+        repo.add(Letter(seal=Seal(mark=Opaque("a"))))
+    assert list(exc.value.messages) == ["seal"]
+
+
+def test_a_type_that_writes_a_decimal_is_compared_by_its_digits():
+    class Money:
+        def __init__(self, amount: str) -> None:
+            self.amount = D(amount)
+
+        def to_dict(self) -> D:
+            return self.amount
+
+    assert unique_text(Money("1.50")) == unique_text(Money("1.5")) == '"1.5"'
+
+
+def test_an_overridden_to_dict_does_not_decide(test_domain):
+    class Card(ValueObject):
+        number: String(max_length=20)
+        limit: Decimal()
+
+        def to_dict(self):
+            return {"number": f"****{self.number[-4:]}", "limit": self.limit}
+
+    class Holder(ValueObject):
+        card: Card
+        name: String(max_length=20)
+
+    class Wallet(Aggregate):
+        holder: Holder = field(unique=True)
+
+    for element_cls in (Card, Holder, Wallet):
+        test_domain.register(element_cls)
+    test_domain.init(traverse=False)
+
+    def wallet(number, limit):
+        return Wallet(holder=Holder(card=Card(number=number, limit=D(limit))))
+
+    repo = test_domain.repository_for(Wallet)
+    repo.add(wallet("1111222233334444", "1.5"))
+    repo.add(wallet("9999888877774444", "1.5"))
+    assert len(repo.query.all()) == 2
+
+    with pytest.raises(ValidationError) as exc:
+        repo.add(wallet("9999888877774444", "1.50"))
+    assert list(exc.value.messages) == ["holder"]
+
+
+@pytest.mark.parametrize("unique_form", ["annotation", "descriptor"])
+def test_an_integer_with_too_many_digits_for_text_is_no_infinity(
+    test_domain, unique_form
+):
+    class Count(ValueObject):
+        n: int
+
+    class Counted(ValueObject):
+        count: Count
+
+    if unique_form == "annotation":
+
+        class Tally(Aggregate):
+            counted: Counted = field(unique=True)
+    else:
+
+        class Tally(Aggregate):  # type: ignore[no-redef]
+            counted = ValueObjectField(Counted, unique=True)
+
+    for element_cls in (Count, Counted, Tally):
+        test_domain.register(element_cls)
+    test_domain.init(traverse=False)
+
+    counted = Counted(count=Count(n=10**5000))
+    assert Tally(counted=counted).counted == counted
+
+    repo = test_domain.repository_for(Tally)
+    repo.add(Tally(counted=counted))
+    repo.add(Tally(counted=Counted(count=Count(n=10**5000 + 1))))
+    assert len(repo.query.all()) == 2
+
+
+def test_an_error_from_to_dict_is_not_reported_as_infinity(test_domain):
+    class Locked(Opaque):
+        def to_dict(self):
+            raise ValueError("locked")
+
+    class Safe(ValueObject):
+        mark = Custom(Locked)
+
+    class Vault(Aggregate):
+        safe = ValueObjectField(Safe, unique=True)
+
+    test_domain.register(Safe)
+    test_domain.register(Vault)
+    test_domain.init(traverse=False)
+
+    with pytest.raises(ValueError, match="^locked$"):
+        Vault(safe=Safe(mark=Locked("a")))
+
+
+@pytest.mark.parametrize("operation", ["update_all", "claim"])
+def test_a_bulk_write_refuses_nan_in_a_nested_dict(test_domain, operation):
+    for element_cls in (Reading, Probe, DescriptorSensor):
+        test_domain.register(element_cls)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(DescriptorSensor)
+    args: list[Any] = [
+        Q(id="none"),
+        {"probe__label": "a", "probe__reading": {"x": float("nan")}},
+    ]
+    if operation == "claim":
+        args.append(1)
+
+    with pytest.raises(ValidationError) as exc:
+        getattr(repo._dao, operation)(*args)
+
+    assert list(exc.value.messages) == ["probe"]
 
 
 @pytest.mark.parametrize("number", NON_FINITE)
@@ -455,6 +576,6 @@ class TestDigestColumnClash:
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
-        assert f"Field {owner} of `{element_cls.__name__}` stores a column" in str(
+        assert f"Field {owner} of `{element_cls.__name__}` takes the name" in str(
             exc.value
         )

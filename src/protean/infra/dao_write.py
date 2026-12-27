@@ -43,11 +43,13 @@ The write operations keep these guarantees:
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 import operator
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import reduce
+from types import NoneType
 from typing import TYPE_CHECKING, Any, cast, get_args
 
 from protean.core.aggregate import (
@@ -70,20 +72,21 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields.embedded import stored_columns
-from protean.fields.resolved import ResolvedField, json_form, number_type
-from protean.fields.spec import rebuilding, time_role_fields
+from protean.fields.embedded import embedded_value_object_cls, stored_columns
+from protean.fields.resolved import number_type
+from protean.fields.spec import time_role_fields
 from protean.fields.unique_value import (
-    plain_decimals,
     refuse_non_finite,
     refusing_non_finite,
     unique_digest,
+    unique_form,
     unique_text,
 )
 from protean.infra.name_translation import query_names
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects, _callable_qualname
+from protean.utils.from_dict import build_from_dict
 from protean.utils.globals import _domain_now, current_domain, current_uow
 from protean.utils.query import Q
 from protean.utils.reflection import (
@@ -749,10 +752,11 @@ def _loads_value_object(
 def _comparable(value: Any) -> Any:
     try:
         return unique_text(value)
-    except TypeError:
-        # A ``Custom`` type with no ``to_dict()`` has no JSON form. The memory
-        # adapter stores its instances as they are.
-        return json_form(value)
+    except (TypeError, ValueError):
+        # A ``Custom`` type with no ``to_dict()`` has no JSON form, and an
+        # ``int`` can have too many digits for text. The memory adapter stores
+        # both as they are.
+        return unique_form(value)
 
 
 def _digest_is_stored(
@@ -797,15 +801,15 @@ def unique_digests(dao: DAO, values: Mapping[str, Any]) -> dict[str, str | None]
         if missing:
             _refuse_partial_value(dao, field_name, missing)
             continue
-        with refusing_non_finite(field_name):
-            form = _loaded_form(field_obj, dao.query._stored_form_values(given))
-        if not _stores_digests(dao):
-            refuse_non_finite(field_name, form)
-        elif skips_unique_check(field_obj, form, given):
-            digests[digest_column_name(field_name)] = None
-        else:
-            with refusing_non_finite(field_name):
-                digests[digest_column_name(field_name)] = unique_digest(form)
+        digest: str | None = None
+        if not skips_unique_check(field_obj, given, given):
+            loaded = _loaded_value(field_obj, dao.query._stored_form_values(given))
+            refuse_non_finite(field_name, loaded)
+            if _stores_digests(dao):
+                with refusing_non_finite(field_name):
+                    digest = unique_digest(loaded)
+        if _stores_digests(dao):
+            digests[digest_column_name(field_name)] = digest
     return digests
 
 
@@ -821,36 +825,43 @@ def _refuse_partial_value(dao: DAO, field_name: str, missing: list[str]) -> None
     )
 
 
-def _loaded_form(field_obj: Any, stored: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the JSON form that the value object loaded from ``stored`` has.
+def _loaded_value(field_obj: Any, stored: Mapping[str, Any]) -> Any:
+    """Return the value object that a load builds from ``stored``.
 
-    ``stored`` holds the stored form of every column, keyed by path.
-
-    Raises:
-        ValueError: A ``Decimal`` in ``stored`` is NaN or infinite.
+    ``stored`` holds the stored form of every column, keyed by path. When the
+    value object refuses the columns, the result is a dict of them.
     """
-    with plain_decimals(), rebuilding():
+    columns = {
+        inner: _with_text_keys(stored[f"{field_obj.field_name}__{inner}"])
+        for inner in stored_columns(field_obj)
+    }
+    value_object_cls = embedded_value_object_cls(field_obj)
+    assert value_object_cls is not None
+    try:
+        return build_from_dict(value_object_cls, columns, rebuild=True)
+    except Exception:  # noqa: BLE001 - a converter can raise any error
+        # A bulk write stores a value that the field refuses, such as text over
+        # ``max_length``.
         return {
-            inner: _loaded_column(
-                column.field_obj, stored[f"{field_obj.field_name}__{inner}"]
-            )
+            inner: _number_from_text(column.field_obj, columns[inner])
             for inner, column in stored_columns(field_obj).items()
         }
 
 
-def _loaded_column(inner_obj: Any, value: Any) -> Any:
-    try:
-        # The digest has to equal the one a save gives, so ``"10.50"`` for a
-        # ``Decimal`` field becomes a ``Decimal`` first.
-        if isinstance(inner_obj, ResolvedField):
-            loaded = inner_obj._validated(value)
-        else:
-            loaded = inner_obj._load(value)
-    except Exception:  # noqa: BLE001 - a converter can raise any error
-        # A bulk write stores a value that the field refuses, such as text over
-        # ``max_length``.
-        return json_form(_number_from_text(inner_obj, value))
-    return inner_obj.as_dict(loaded)
+def _with_text_keys(value: Any) -> Any:
+    """Return ``value`` with each dict key as the text a JSON column stores for it."""
+    if isinstance(value, dict):
+        return {_text_key(key): _with_text_keys(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_with_text_keys(item) for item in value]
+    return value
+
+
+def _text_key(key: Any) -> Any:
+    if isinstance(key, str) or not isinstance(key, (int, float, NoneType)):
+        return key
+    # JSON writes ``True`` as ``"true"`` and ``None`` as ``"null"``.
+    return next(iter(json.loads(json.dumps({key: None}))))
 
 
 def _number_from_text(inner_obj: Any, value: Any) -> Any:
@@ -861,6 +872,8 @@ def _number_from_text(inner_obj: Any, value: Any) -> Any:
     try:
         return number(value)
     except (ValueError, ArithmeticError):
+        # The text names no number, and the column keeps it or the database
+        # refuses it.
         return value
 
 

@@ -3,17 +3,35 @@
 from decimal import Decimal as D
 from typing import Any
 from unittest import mock
+from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
+from pydantic import field_validator
 
-from protean import Aggregate, UnitOfWork, ValueObject
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Entity,
+    Projection,
+    UnitOfWork,
+    ValueObject,
+)
 from protean.exceptions import (
     IncorrectUsageError,
     TransactionError,
     ValidationError,
 )
-from protean.fields import Decimal, Dict, Float, Integer, String, field
+from protean.fields import (
+    Decimal,
+    Dict,
+    Float,
+    HasMany,
+    Identifier,
+    Integer,
+    String,
+    field,
+)
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.unique_value import unique_digest
 from protean.infra import dao_write
@@ -93,7 +111,89 @@ class UniqueSensor(Aggregate):
     reading: Reading = field(unique=True)
 
 
-VALUE_OBJECTS = (Phone, Point, Pin, Price, Offer, Rule, Reading)
+class Parcel(ValueObject):
+    label: String(max_length=20)
+    amount: Decimal()
+    offer: Offer | None = None
+    pin = ValueObjectField(Pin)
+    rule: Rule | None = None
+
+
+class Batch(ValueObject):
+    codes: list[str]
+    limits: Dict()
+    pin: Pin | None = None
+
+
+class Card(ValueObject):
+    number: String(max_length=20)
+
+    def to_dict(self):
+        return {"number": f"****{self.number[-4:]}"}
+
+
+class Tag(ValueObject):
+    name: String(max_length=20)
+    revision: int = field(default=1, init=False)
+
+    @field_validator("name", mode="after")
+    @classmethod
+    def upper_case(cls, value):
+        return value.upper() if value else value
+
+
+class UniqueInvoice(Aggregate):
+    stock: Integer(default=0)
+    price: Price = field(unique=True)
+
+
+class UniqueShipment(Aggregate):
+    stock: Integer(default=0)
+    parcel: Parcel = field(unique=True)
+
+
+class UniqueBatch(Aggregate):
+    batch: Batch = field(unique=True)
+
+
+class UniqueWallet(Aggregate):
+    card: Card = field(unique=True)
+
+
+class UniqueLabel(Aggregate):
+    tag: Tag = field(unique=True)
+
+
+class UniqueProbe(Aggregate):
+    reading = ValueObjectField(Reading, unique=True)
+
+
+class UniqueOffice(Aggregate):
+    desks = HasMany("UniqueDesk")
+
+
+class UniqueDesk(Entity, part_of=UniqueOffice):
+    phone: Phone = field(unique=True)
+
+
+class UniqueListing(Projection):
+    listing_id: Identifier(identifier=True)
+    phone: Phone = field(unique=True)
+
+
+VALUE_OBJECTS = (
+    Phone,
+    Point,
+    Pin,
+    Price,
+    Offer,
+    Rule,
+    Reading,
+    Parcel,
+    Batch,
+    Card,
+    Tag,
+)
 AGGREGATES = (
     UniqueContact,
     UniqueMember,
@@ -104,7 +204,15 @@ AGGREGATES = (
     UniqueDeal,
     UniquePolicy,
     UniqueSensor,
+    UniqueInvoice,
+    UniqueShipment,
+    UniqueBatch,
+    UniqueWallet,
+    UniqueLabel,
+    UniqueProbe,
+    UniqueOffice,
 )
+ELEMENTS = (*AGGREGATES, UniqueDesk, UniqueListing)
 
 OLD_PHONE = Phone(country_code="91", number="1")
 NEW_PHONE = Phone(country_code="91", number="2")
@@ -148,10 +256,17 @@ def unchecked():
 
 def registered(domain):
     """Register the elements in ``domain`` and build their tables again."""
-    for element_cls in (*VALUE_OBJECTS, *AGGREGATES):
+
+    class InvoiceModel(DatabaseModel, part_of=UniqueInvoice):
+        price_amount = sa.Column(sa.Numeric(12, 2))
+
+    class ShipmentModel(DatabaseModel, part_of=UniqueShipment):
+        parcel_amount = sa.Column(sa.Numeric(12, 2))
+
+    for element_cls in (*VALUE_OBJECTS, *ELEMENTS, InvoiceModel, ShipmentModel):
         domain.register(element_cls)
     domain.init(traverse=False)
-    for element_cls in AGGREGATES:
+    for element_cls in ELEMENTS:
         domain.repository_for(element_cls)._dao
     provider = provider_adapter(domain, "default")
     provider._metadata.drop_all(provider._engine)
@@ -260,7 +375,7 @@ class UniqueValueObjectCases:
         with unchecked(), pytest.raises(TransactionError):
             repo.add(UniqueProduct(price=price))
 
-    def test_a_value_the_column_rounds_still_clashes(self, sql_domain):
+    def test_the_same_long_decimal_clashes(self, sql_domain):
         repo = sql_domain.repository_for(UniqueProduct)
         price = Price(amount=D("1.12345678901"))
         repo.add(UniqueProduct(price=price))
@@ -269,6 +384,54 @@ class UniqueValueObjectCases:
             repo.add(UniqueProduct(price=price))
 
         assert list(exc.value.messages) == ["price"]
+
+    @pytest.mark.parametrize("currency", ["USD", None])
+    def test_a_value_the_column_rounds_still_clashes(self, sql_domain, currency):
+        repo = sql_domain.repository_for(UniqueInvoice)
+        price = Price(amount=D("1.12345"), currency=currency)
+        invoice = UniqueInvoice(price=price)
+        repo.add(invoice)
+        assert repo.get(invoice.id).price.amount == D("1.12")
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(UniqueInvoice(price=price))
+        assert list(exc.value.messages) == ["price"]
+
+        with unchecked(), pytest.raises(TransactionError):
+            repo.add(UniqueInvoice(price=price))
+
+    def test_an_unrelated_change_keeps_the_digest_of_a_rounded_value(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueInvoice)
+        price = Price(amount=D("1.12345"), currency="USD")
+        invoice = UniqueInvoice(price=price)
+        repo.add(invoice)
+
+        loaded = repo.get(invoice.id)
+        loaded.stock = 3
+        repo.add(loaded)
+
+        after = row_of(sql_domain, invoice)
+        assert (after.stock, after.price_digest) == (3, unique_digest(price))
+
+    @pytest.mark.parametrize("nested", ["offer", "pin"])
+    def test_a_nested_value_object_keeps_the_digest_of_a_rounded_value(
+        self, sql_domain, nested
+    ):
+        repo = sql_domain.repository_for(UniqueShipment)
+        value = {
+            "offer": Offer(label="a", price=Price(amount=D("2.50"))),
+            "pin": Pin(label="a", point=Point(x=1.0)),
+        }[nested]
+        parcel = Parcel(label="b", amount=D("1.12345"), **{nested: value})
+        shipment = UniqueShipment(parcel=parcel)
+        repo.add(shipment)
+
+        loaded = repo.get(shipment.id)
+        loaded.stock = 3
+        repo.add(loaded)
+
+        after = row_of(sql_domain, shipment)
+        assert (after.stock, after.parcel_digest) == (3, unique_digest(parcel))
 
     def test_a_change_in_the_unit_of_work_that_adds_the_record(self, sql_domain):
         repo = sql_domain.repository_for(UniqueProduct)
@@ -305,6 +468,43 @@ class UniqueValueObjectCases:
         assert type(repo.get(policy.id).rule.limits["limit"]) is int
         assert row_of(sql_domain, policy).rule_digest == unique_digest(loaded.rule)
 
+    def test_an_update_inside_a_nested_value_object_writes_both(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueShipment)
+        shipment = UniqueShipment(
+            parcel=Parcel(label="a", rule=Rule(name="b", limits={"limit": True}))
+        )
+        repo.add(shipment)
+
+        loaded = repo.get(shipment.id)
+        loaded.parcel = Parcel(label="a", rule=Rule(name="b", limits={"limit": 1}))
+        repo.add(loaded)
+
+        assert type(repo.get(shipment.id).parcel.rule.limits["limit"]) is int
+        assert row_of(sql_domain, shipment).parcel_digest == unique_digest(
+            loaded.parcel
+        )
+
+    def test_a_dict_in_a_bulk_write_keeps_the_digest_on_the_next_save(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueShipment)
+        shipment = UniqueShipment(parcel=Parcel(label="z"))
+        repo.add(shipment)
+        values = {
+            "parcel__label": "b",
+            "parcel__amount": D("1.12345"),
+            "parcel__offer": None,
+            "parcel__pin": {"label": "a", "point": {"x": 1.0, "y": 5.0}},
+            "parcel__rule": None,
+        }
+        repo._dao.update_all(Q(id=shipment.id), values)
+        before = row_of(sql_domain, shipment).parcel_digest
+
+        loaded = repo.get(shipment.id)
+        loaded.stock = 3
+        repo.add(loaded)
+
+        after = row_of(sql_domain, shipment)
+        assert (after.stock, after.parcel_digest) == (3, before)
+
     def test_update_all_writes_the_digest(self, sql_domain):
         repo = sql_domain.repository_for(UniqueContact)
         contact = UniqueContact(phone=OLD_PHONE)
@@ -334,6 +534,99 @@ class UniqueValueObjectCases:
         assert dao_write.unique_digests(
             repo._dao, {"price__amount": "10.50", "price__currency": "EUR"}
         ) == {"price_digest": expected}
+
+    @pytest.mark.parametrize("operation", ["update_all", "claim"])
+    @pytest.mark.parametrize(
+        ("pin", "loaded"),
+        [
+            (Pin(label="b", point=Point(x=1.0)), {"x": 1.0, "y": 5.0}),
+            ({"x": 1.0, "y": 5.0}, {"x": 1.0, "y": 5.0}),
+            ({"x": 1.0}, {"x": 1.0, "y": 5.0}),
+            ({"x": "1"}, {"x": 1.0, "y": 5.0}),
+        ],
+        ids=["value-object", "dict", "dict-without-a-default", "text"],
+    )
+    def test_a_bulk_write_stores_the_digest_of_a_save(
+        self, sql_domain, operation, pin, loaded
+    ):
+        repo = sql_domain.repository_for(UniqueBatch)
+        start = UniqueBatch(batch=Batch(codes=["z"], limits={}))
+        repo.add(start)
+        nested = pin if isinstance(pin, Pin) else {"label": "b", "point": pin}
+        values = {
+            "batch__codes": iter(["a", "b"]),
+            "batch__limits": {"max": 1, "on": True, "deep": [{"n": 1.5}]},
+            "batch__pin": nested,
+        }
+        args: list[Any] = [Q(id=start.id), values]
+        if operation == "claim":
+            args.append(1)
+
+        getattr(repo._dao, operation)(*args)
+
+        expected = Batch(
+            codes=["a", "b"],
+            limits={"max": 1, "on": True, "deep": [{"n": 1.5}]},
+            pin=Pin(label="b", point=Point(**loaded)),
+        )
+        assert repo.get(start.id).batch == expected
+        assert row_of(sql_domain, start).batch_digest == unique_digest(expected)
+        with unchecked(), pytest.raises(TransactionError):
+            repo.add(UniqueBatch(batch=expected))
+
+    def test_a_bulk_write_reads_the_validators_of_the_value_object(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueLabel)
+        label = UniqueLabel(tag=Tag(name="x"))
+        repo.add(label)
+
+        repo._dao.update_all(Q(id=label.id), {"tag__name": "abc", "tag__revision": 7})
+
+        loaded = repo.get(label.id).tag
+        assert (loaded.name, loaded.revision) == ("ABC", 7)
+        assert row_of(sql_domain, label).tag_digest == unique_digest(loaded)
+
+    def test_a_bulk_write_takes_keys_that_are_no_text(self, sql_domain):
+        repo = sql_domain.repository_for(UniquePolicy)
+        policy = UniquePolicy(rule=Rule(name="a", limits={}))
+        repo.add(policy)
+
+        repo._dao.update_all(
+            Q(id=policy.id),
+            {"rule__name": "a", "rule__limits": {1: 2, False: [{None: 3}], 1.5: 4}},
+        )
+
+        loaded = repo.get(policy.id).rule
+        assert row_of(sql_domain, policy).rule_digest == unique_digest(loaded)
+
+    def test_an_overridden_to_dict_does_not_decide(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueWallet)
+        repo.add(UniqueWallet(card=Card(number="1111222233334444")))
+        repo.add(UniqueWallet(card=Card(number="9999888877774444")))
+        assert len(repo.query.all()) == 2
+
+        with pytest.raises(ValidationError):
+            repo.add(UniqueWallet(card=Card(number="9999888877774444")))
+
+    def test_an_entity_table_has_a_digest(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueOffice)
+        desk = UniqueDesk(phone=OLD_PHONE)
+        repo.add(UniqueOffice(desks=[desk]))
+        assert row_of(sql_domain, desk).phone_digest == unique_digest(OLD_PHONE)
+
+        with unchecked(), pytest.raises(TransactionError):
+            repo.add(UniqueOffice(desks=[UniqueDesk(phone=OLD_PHONE)]))
+
+    def test_a_projection_table_has_a_digest(self, sql_domain):
+        repo = sql_domain.repository_for(UniqueListing)
+        repo.add(UniqueListing(listing_id=str(uuid4()), phone=OLD_PHONE))
+
+        table = table_of(sql_domain, UniqueListing)
+        with provider_adapter(sql_domain, "default")._engine.connect() as connection:
+            row = connection.execute(table.select()).one()
+        assert row.phone_digest == unique_digest(OLD_PHONE)
+
+        with unchecked(), pytest.raises(TransactionError):
+            repo.add(UniqueListing(listing_id=str(uuid4()), phone=OLD_PHONE))
 
     def test_update_all_keeps_a_value_the_field_refuses(self, sql_domain):
         repo = sql_domain.repository_for(UniqueContact)
@@ -441,9 +734,10 @@ class UniqueValueObjectCases:
         repo.add(loaded)
         assert row_of(sql_domain, contact).phone_digest == unique_digest(OLD_PHONE)
 
-    def test_a_stored_infinity_fails_the_load(self, sql_domain):
-        repo = sql_domain.repository_for(UniqueSensor)
-        sensor = UniqueSensor(reading=Reading(x=1.0))
+    @pytest.mark.parametrize("element_cls", [UniqueSensor, UniqueProbe])
+    def test_a_stored_infinity_fails_the_load(self, sql_domain, element_cls):
+        repo = sql_domain.repository_for(element_cls)
+        sensor = element_cls(reading=Reading(x=1.0))
         repo.add(sensor)
         write_row(sql_domain, sensor, reading_x=float("inf"))
 

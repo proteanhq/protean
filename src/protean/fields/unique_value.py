@@ -1,14 +1,17 @@
 """The text and the digest that decide whether two unique value objects are equal."""
 
 import hashlib
-from collections.abc import Iterator
+import math
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from decimal import Decimal
+from enum import Enum
 from typing import Any
 
 from protean.exceptions import ValidationError
 from protean.fields.base import _FieldValidatorError
-from protean.fields.canonical_json import canonical_json
-from protean.fields.resolved import PLAIN_DECIMALS, json_form
+from protean.fields.canonical_json import NonFiniteNumberError, canonical_json
+from protean.fields.resolved import UNIQUE_FORM, ResolvedField, json_form
 from protean.utils.reflection import _FIELDS
 
 DIGEST_LENGTH = 64
@@ -16,39 +19,41 @@ DIGEST_LENGTH = 64
 _NON_FINITE = "holds NaN or infinity, which a unique field cannot store"
 
 
-@contextmanager
-def plain_decimals() -> Iterator[None]:
-    """Make ``json_form`` write each ``Decimal`` as plain digits inside the block.
+def unique_form(value: Any) -> Any:
+    """Return the JSON form of ``value`` that equal unique values share.
 
-    ``json_form`` then raises ``ValueError`` for a ``Decimal`` that is NaN or
-    infinite.
+    It is ``json_form(value)``, with each ``Decimal`` in plain digits, without
+    an exponent or trailing zeros. A value object gives every field, also when
+    its class overrides ``to_dict()``.
+
+    Raises:
+        NonFiniteNumberError: ``value`` holds a ``Decimal`` that is NaN or
+            infinite.
     """
-    token = PLAIN_DECIMALS.set(True)
+    token = UNIQUE_FORM.set(True)
     try:
-        yield
+        return json_form(value)
     finally:
-        PLAIN_DECIMALS.reset(token)
+        UNIQUE_FORM.reset(token)
 
 
 def unique_text(value: Any) -> str:
     """Return the text that is the same for equal unique values.
 
-    It is the RFC 8785 canonical JSON text of ``json_form(value)``, with each
-    ``Decimal`` in plain digits, without an exponent or trailing zeros.
+    It is the RFC 8785 canonical JSON text of ``unique_form(value)``.
 
     Raises:
-        ValueError: ``value`` holds NaN or infinity.
+        NonFiniteNumberError: ``value`` holds NaN or infinity.
         TypeError: The JSON form of ``value`` holds an object outside JSON.
     """
-    with plain_decimals():
-        return canonical_json(json_form(value))
+    return canonical_json(unique_form(value))
 
 
 def unique_digest(value: Any) -> str:
     """Return the SHA-256 hex digest of ``unique_text(value)``.
 
     Raises:
-        ValueError: ``value`` holds NaN or infinity.
+        NonFiniteNumberError: ``value`` holds NaN or infinity.
         TypeError: The JSON form of ``value`` holds an object outside JSON.
     """
     encoded = unique_text(value).encode("utf-8", "surrogatepass")
@@ -57,10 +62,10 @@ def unique_digest(value: Any) -> str:
 
 @contextmanager
 def refusing_non_finite(field_name: str) -> Iterator[None]:
-    """Raise a ``ValueError`` from the block as a ``ValidationError`` keyed by ``field_name``."""
+    """Raise a ``NonFiniteNumberError`` from the block as a ``ValidationError`` keyed by ``field_name``."""
     try:
         yield
-    except ValueError as exc:
+    except NonFiniteNumberError as exc:
         raise ValidationError({field_name: [_NON_FINITE]}) from exc
 
 
@@ -82,26 +87,49 @@ def finite_value(value: Any) -> Any:
     """
     try:
         _check_finite(value)
-    except ValueError as exc:
+    except NonFiniteNumberError as exc:
         raise _FieldValidatorError(_NON_FINITE, []) from exc
     return value
 
 
 def _check_finite(value: Any) -> None:
-    """Raise ``ValueError`` when ``value`` holds NaN or infinity at any depth."""
-    try:
-        unique_text(value)
-    except TypeError:
-        # The text stops at the first object that JSON cannot write, such as a
-        # ``Custom`` type with no ``to_dict()``. Each part is checked alone.
+    """Raise ``NonFiniteNumberError`` when ``value`` holds NaN or infinity at any depth."""
+    # The check reads the numbers and writes no text. An ``int`` can have too
+    # many digits for text, and a ``Custom`` type can have no JSON form.
+    if isinstance(value, Enum):
+        value = value.value
+    if isinstance(value, float):
+        finite = math.isfinite(value)
+    elif isinstance(value, Decimal):
+        # ``math.isfinite()`` reads a large ``Decimal`` as an infinite float.
+        finite = value.is_finite()
+    else:
+        finite = True
         for part in _parts(value):
             _check_finite(part)
+    if not finite:
+        raise NonFiniteNumberError(f"{value} is not finite")
 
 
-def _parts(value: Any) -> list[Any]:
-    """Return the values that ``value`` holds directly, or an empty list for a single value."""
+def _parts(value: Any) -> Iterable[Any]:
+    """Return the values that ``value`` holds, or nothing for a single value."""
     if isinstance(value, dict):
-        return list(value.values())
+        return value.values()
     if isinstance(value, (list, tuple, set, frozenset)):
-        return list(value)
-    return [getattr(value, name) for name in getattr(value, _FIELDS, {})]
+        return value
+    if hasattr(value, _FIELDS):
+        return [
+            _serialized(field_obj, getattr(value, name, None))
+            for name, field_obj in getattr(value, _FIELDS).items()
+        ]
+    if hasattr(value, "to_dict") or hasattr(value, "model_dump"):
+        form = json_form(value)
+        return [] if form is value else [form]
+    return []
+
+
+def _serialized(field_obj: Any, value: Any) -> Any:
+    """Return ``value`` with the output of each serializer the field declares."""
+    if isinstance(field_obj, ResolvedField):
+        return field_obj._serialized(value)
+    return value
