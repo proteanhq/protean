@@ -1,4 +1,7 @@
-"""Build a ``Product`` of a ``custom_*`` tree and print its brand type and its ``to_dict()`` as JSON.
+"""Build a ``Product`` of a ``custom_*`` tree and print two results as JSON.
+
+The results are the type of its brand, and the brand, origin and status that
+``to_dict()`` gives.
 
 Usage: ``python build_product.py <tree>``.
 """

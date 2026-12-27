@@ -1509,15 +1509,17 @@ class _CustomStatement(_Statement):
             found.append(
                 (
                     codes.CUSTOM_VALUE_OBJECT_EMBEDDED,
-                    f"The stored shape changes. Protean 0.18 stored `{self.type_name}` as one JSON column, and the field now has one column for each field of `{self.type_name}`. Move the stored values to the new columns.",
+                    f"The stored shape changes. Protean 0.18 stored `{self.type_name}` in one column, which holds a pickled dictionary on a SQL database. The field now has one column for each field of `{self.type_name}`. Move the stored values to the new columns.",
                 )
             )
         return found
 
     def _missing_fix(self, missing: list[str]) -> str:
         fix = f"The class raises until `field()` has {' and '.join(missing)}, because `{self.type_name}` is a custom type."
+        if not self.type.resolved:
+            fix += f" The source does not show the class `{self.type_name}`. When it is an Enum or a value object, it needs neither option."
         if self.functions.serializer is None:
-            fix += " Protean 0.18 wrote the value with the type's `to_dict()`, so pass a `serializer` that returns the same value."
+            fix += " Protean 0.18 wrote the value with the type's `to_dict()` when it had one, so pass a `serializer` that returns the same value."
         return fix
 
     def _serializer_behaviours(self) -> list[tuple[str, str]]:
@@ -1526,7 +1528,7 @@ class _CustomStatement(_Statement):
         if serializer is None:
             return []
         old = (
-            "the result of the type's `to_dict()`"
+            "the result of the type's `to_dict()` when it had one"
             if self.type.needs_functions or self.type.value_object
             else "the value and never called the serializer"
         )

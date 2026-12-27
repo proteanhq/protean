@@ -51,7 +51,7 @@ _KINDS = {
     "str": "Text",
 }
 _NUMBER_KINDS = {"Decimal", "Float", "Integer"}
-# The kinds whose type takes each option. Any other option fits every type.
+# The kinds whose type takes each of these options.
 _FITTING_KINDS = {
     "greater_than": _NUMBER_KINDS,
     "less_than": _NUMBER_KINDS,
@@ -77,10 +77,15 @@ class CustomType:
     path: str = ""
     enum: EnumInfo | None = None
     value_object: bool = False
+    # False when the source does not show the class.
+    resolved: bool = True
 
     @property
     def needs_functions(self) -> bool:
-        """Return whether the type is a field type only with a converter and a serializer."""
+        """Return whether the pass treats the type as one that needs a converter and a serializer.
+
+        A class that the source does not resolve is treated as one.
+        """
         return not (self.path or self.enum or self.value_object)
 
     @property
@@ -204,7 +209,11 @@ def read_type(
         if isinstance(nested, ast.ClassDef)
         else classes.resolve(module, expression, statement)
     )
-    return _project_type(classes, found, text) if found is not None else CustomType()
+    return (
+        _project_type(classes, found, text)
+        if found is not None
+        else CustomType(resolved=False)
+    )
 
 
 def _project_type(

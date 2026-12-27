@@ -201,7 +201,8 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 
 - The call sits outside a class field statement. A `ValueObject`, `HasMany`,
   `HasOne` or `Reference` there needs an annotation on each class that declares
-  the field. Any other field call there needs a shared field type.
+  the field. A `Custom` call there needs an annotation with `field(...)` on each of
+  those classes. Any other field call there needs a shared field type.
 - The statement holds more than one field call.
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an
@@ -664,30 +665,42 @@ The type in the first argument decides what else the pass reports:
 | First argument | Result |
 |----------------|--------|
 | `int`, `float`, `str`, `bool`, `bytes`, `decimal.Decimal`, `uuid.UUID`, or `date`, `datetime`, `time` or `timedelta` from `datetime` | A plain field. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
-| An Enum class of the project | A field that holds the Enum member, as the old field did. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
+| An Enum class of the project | A field that holds the Enum member, as the old field did. The class raises when the Enum's values are not all `str` or all `int`, and no finding marks it. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | A value object of the project | An embedded value object. The finding `CUSTOM_VALUE_OBJECT_EMBEDDED` marks it, except on a command, an event or a query. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
-| Any other class, or a class that the command cannot resolve | A custom type, which needs a converter and a serializer. A missing one gives `CUSTOM_OPTION_MISSING`. |
+| An entity or an aggregate of the project | The call stays unchanged. |
+| Any other class of the project | A custom type, which needs a converter and a serializer. A missing one gives `CUSTOM_OPTION_MISSING`. |
+| A class that the command cannot resolve | Treated as a custom type. An Enum or a value object from another package needs neither option. Ignore `CUSTOM_OPTION_MISSING` on such a type. |
 
-Protean 0.18 wrote a custom type with the type's `to_dict()` and never stored the
-output of the `PlainSerializer`. The new field stores and publishes what the
-serializer returns, and `SERIALIZER_FORM_CHANGED` marks each such field. Rows and
-events written before the upgrade keep the old form, so the converter must accept
-that form too.
+Protean 0.18 never stored the output of the `PlainSerializer`. It wrote a custom type
+with the type's `to_dict()`, or with its `model_dump()` when it had no `to_dict()`.
+Without either method, it converted a date, `Decimal` or Enum value and wrote any
+other value unchanged. The new field stores and publishes what the serializer
+returns, and `SERIALIZER_FORM_CHANGED` marks each such field. Rows and events written
+before the upgrade keep the old form, so the converter must accept that form too.
 
-A rewritten class raises `IncorrectUsageError` when Protean creates it in these
-cases:
+Three findings mark a field whose class raises `IncorrectUsageError` when Protean
+creates it:
 
-- `CUSTOM_OPTION_MISSING` marks the field. Add the option that the finding names.
-- `CONVERTER_ON_LEGAL_TYPE` marks the field. Remove `converter=` and `serializer=`,
-  and check the value with `validators=[...]`.
-- `SERIALIZER_RETURN_UNANNOTATED` marks the field. Replace the lambda with a function
-  that has a return annotation. The finding names the annotation when the old call
-  set `return_type=`.
-- The serializer is a named function with no return annotation. The command does not
-  check this function. Add the annotation.
+- `CUSTOM_OPTION_MISSING`: Add the option that the finding names. The class does not
+  raise when the type is an Enum or a value object from another package.
+- `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
+  value with `validators=[...]`.
+- `SERIALIZER_RETURN_UNANNOTATED`: Replace the lambda with a function that has a
+  return annotation. The finding names the annotation when the old call set
+  `return_type=`.
+
+The command does not check a named serializer function. The class also raises when
+that function has no return annotation, or has one that Protean cannot store. It
+raises when a bound, such as `min_value`, does not fit the return type. No finding
+marks these fields.
 
 ### Custom fields left unchanged
 
+The rules for [field declarations](#field-declarations) also apply, such as those on
+unpacked arguments and on a default that the source does not settle. These rules are
+specific to `Custom`:
+
+- The call names no type.
 - `validators` or `serializers` holds an `AfterValidator`, a `BeforeValidator`, a
   `WrapValidator` or a `WrapSerializer`. Move its work into the converter or the
   serializer.
@@ -860,7 +873,7 @@ findings, and the JSON list includes them with `level` set to `warning`.
 | `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation | Replace the lambda with a function that has the return annotation. |
 | `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`. |
 | `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer | Make the converter accept the old stored form, or convert the stored values. |
-| `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded | Move the values from the JSON column that Protean 0.18 stored to one column for each field of the value object. |
+| `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or

@@ -271,12 +271,18 @@ class TestConverterAndSerializer:
         fix = result.listed("at")["CUSTOM_OPTION_MISSING"]
         assert all(text in fix for text in missing), fix
         assert present is None or present not in fix
+        assert "does not show the class" not in fix
 
     def test_a_class_that_the_source_does_not_resolve_is_a_custom_type(self, tmp_path):
         result = _field(tmp_path, "at = Custom(d.Nowhere)")
 
         assert result.has("at: d.Nowhere | None = None")
-        assert set(result.listed("at")) == {"CUSTOM_OPTION_MISSING"}
+        found = result.listed("at")
+        assert set(found) == {"CUSTOM_OPTION_MISSING"}
+        assert (
+            "The source does not show the class `d.Nowhere`"
+            in found["CUSTOM_OPTION_MISSING"]
+        )
 
     @pytest.mark.parametrize(
         ("serializer", "named"),
@@ -432,7 +438,10 @@ class TestValueObjects:
         assert set(found) == {"CUSTOM_VALUE_OBJECT_EMBEDDED"}
         fix = found["CUSTOM_VALUE_OBJECT_EMBEDDED"]
         assert "stored shape changes" in fix
-        assert "Protean 0.18 stored `Addr` as one JSON column" in fix
+        assert (
+            "Protean 0.18 stored `Addr` in one column, which holds a pickled dictionary"
+            in fix
+        )
 
     @pytest.mark.parametrize("slot", ["command", "event", "query"])
     def test_a_message_gives_no_finding(self, tmp_path, slot):
