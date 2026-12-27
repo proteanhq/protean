@@ -1940,6 +1940,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#value-objects-children-and-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects, children and references
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Value objects, children and references">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-link-of-a-child" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The link of a child
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#references-to-another-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References to another aggregate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#associations-and-references-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Associations and references left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6109,6 +6159,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#value-objects-children-and-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects, children and references
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Value objects, children and references">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-link-of-a-child" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The link of a child
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#references-to-another-aggregate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References to another aggregate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#associations-and-references-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Associations and references left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6332,8 +6432,10 @@
 <li>a <code>register_database_model()</code> call</li>
 <li>a <code>Base*</code> name, such as <code>BaseAggregate</code></li>
 <li>a field declared with <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
-  <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Status</code>, <code>List</code>, <code>Dict</code>, <code>Auto</code> or
-  <code>Identifier</code></li>
+  <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Status</code>, <code>List</code>, <code>Dict</code>, <code>Auto</code>,
+  <code>Identifier</code>, <code>ValueObject</code>, <code>HasMany</code>, <code>HasOne</code> or <code>Reference</code></li>
+<li>a field of a child entity with the name of its <a href="#the-link-of-a-child">link</a> to
+  the parent, also in the new form, when a field of the parent now adds that link</li>
 </ul>
 <p>The command reads the source and imports none of it, so it runs on code that
 no longer loads.</p>
@@ -6447,17 +6549,27 @@ decorator's options become keywords of the class statement:</p>
   <code>Domain(...)</code>, the rewrite removed the last use of the name, and the module's
   <code>__all__</code> does not list it. An import of a name that the module re-exports
   from another module stays.</li>
-<li><strong>The <code>ValueObject</code> field:</strong> in a module where the rewrite adds the
-  <code>ValueObject</code> base, an import of the <code>ValueObject</code> field from
-  <code>protean.fields</code> or <code>protean.fields.embedded</code> becomes an import of
-  <code>ValueObjectField</code>, so the name <code>ValueObject</code> stays free for the base.</li>
+<li><strong>The <code>ValueObject</code> field:</strong> the rewrite adds the <code>ValueObject</code> base to a
+  module that also imports the <code>ValueObject</code> field. When a use of the field
+  stays, or <code>__all__</code> lists the name, the import binds the field as
+  <code>ValueObjectField</code>. The name <code>ValueObject</code> stays free for the base. When no
+  use of the field is left and <code>__all__</code> does not list the name, the command
+  removes the import.</li>
 </ul>
-<p>The command keeps every other line byte for byte, with these exceptions:</p>
+<p>The command keeps every other line of the file byte for byte, apart from these
+changes:</p>
 <ul>
 <li>It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.</li>
+<li>It removes the blank lines after a deleted field declaration that opens the
+  class body, and keeps the blank lines before it. For a deleted declaration
+  further down the body, it removes the blank lines before the declaration when a
+  blank line or the end of the file follows. It also removes the blank lines
+  between two deleted declarations.</li>
 <li>It writes <code>pass</code> in place of a deleted call that is the only statement in
-  its block, or that shares its line with other code.</li>
+  its block, or that shares its line with other code. It does the same for a
+  deleted field declaration. When it deletes every statement of a class, it
+  writes <code>pass</code> in place of the first one.</li>
 <li>It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as <code>Order2 = shop.aggregate(Order)</code>.</li>
 <li>It puts blank lines before an added <code>register()</code> line: two at module level
@@ -6465,7 +6577,9 @@ decorator's options become keywords of the class statement:</p>
 </ul>
 <h2 id="field-declarations">Field declarations</h2>
 <p>The field pass rewrites a call that a module imports from <code>protean.fields</code>,
-<code>protean.fields.basic</code>, <code>protean.fields.simple</code> or <code>protean.fields.containers</code>.
+<code>protean.fields.association</code>, <code>protean.fields.basic</code>,
+<code>protean.fields.containers</code>, <code>protean.fields.embedded</code> or
+<code>protean.fields.simple</code>.
 It recognizes an alias and a call through the imported <code>protean.fields</code> module.
 A same-named class of your application does not match, and neither does a name
 that the class body binds again.</p>
@@ -6499,8 +6613,8 @@ every read of the name to be an <code>indexes</code> value.
 A default that the source cannot sort stays unchanged, and the fix names both
 <code>default=</code> and <code>default_factory=</code>.</p>
 <p>Positional arguments become their parameter names. Other options keep their
-source order, and the default or factory comes last. A tuple of <code>choices</code>
-becomes a list. <code>pickled</code> on <code>List</code> goes away. <code>error_messages</code> renames <code>invalid</code>
+source order. A <code>via=</code> comes after them, and the default or factory comes last.
+A tuple of <code>choices</code> becomes a list. <code>pickled</code> on <code>List</code> goes away. <code>error_messages</code> renames <code>invalid</code>
 to <code>type</code> and <code>invalid_choice</code> to <code>choices</code>. An optional text field with no
 <code>min_length</code> gets <code>min_length=0</code> when its default is <code>""</code>, a module constant that holds <code>""</code>,
 or the <code>str</code> factory.</p>
@@ -6509,18 +6623,27 @@ statement needs it. It reuses an existing import of the same function, including
 an alias. It removes each field-function import that has no use left and that
 <code>__all__</code> does not export. Standard types reuse the module's unconditional
 <code>datetime</code>, <code>decimal</code>, <code>typing</code> and <code>uuid</code> bindings that no module-level or
-class-body name rebinds, or the pass adds the needed import. Comments and line
+class-body name rebinds, or the pass adds the needed import. A deleted
+declaration goes with the comment at the end of its line. Other comments and line
 endings outside a rewritten statement stay as they were.</p>
-<p><code>OLD_FIELD_FUNCTION</code> shows the exact new statement. The pass leaves the call
-unchanged and explains the manual fix in these cases:</p>
+<p><code>OLD_FIELD_FUNCTION</code> shows the exact new statement, or says to delete the line. A
+child's line that the command <a href="#the-link-of-a-child">deletes</a> needs no new form. Of
+the rules below, it follows only those on several calls in one statement, on a
+conditional import, and on unpacked or too many positional arguments. The rules in
+<a href="#associations-and-references-left-unchanged">Associations and references left unchanged</a>
+add others.</p>
+<p>The pass leaves the call unchanged and explains the manual fix in these cases:</p>
 <ul>
-<li>The call sits outside a class field statement, where it needs a shared field
-  type.</li>
+<li>The call sits outside a class field statement. A <code>ValueObject</code>, <code>HasMany</code>,
+  <code>HasOne</code> or <code>Reference</code> there needs an annotation on each class that declares
+  the field. Any other field call there needs a shared field type.</li>
 <li>The statement holds more than one field call.</li>
 <li>A conditional import binds the field function.</li>
 <li>The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both <code>default=</code> and a non-<code>None</code> <code>default_factory=</code>.</li>
-<li>The call uses <code>referenced_as</code>.</li>
+<li>The call uses <code>referenced_as</code>. The rules in
+  <a href="#value-objects-children-and-references">Value objects, children and references</a>
+  cover it on <code>HasMany</code>, <code>HasOne</code> and <code>Reference</code>.</li>
 <li>The call uses an option that <code>field()</code> does not declare. The rules in
   <a href="#identifiers-and-time-roles">Identifiers and time roles</a> cover <code>auto_now</code> and
   <code>auto_now_add</code>, and cover <code>increment</code>, <code>identity_strategy</code>, <code>identity_type</code> and
@@ -6528,22 +6651,24 @@ unchanged and explains the manual fix in these cases:</p>
 <li>A <code>Decimal</code> call sets only one of <code>precision</code> and <code>scale</code>. Protean 0.19
   <a href="../../migration/v0-19/#a-decimal-field-declares-precision-and-scale-together">needs both or neither</a>.
   Add the missing one, then run the command again.</li>
-<li>The <code>required</code> value is not one of the constants <code>True</code>, <code>False</code> and <code>None</code>.</li>
+<li>The <code>required</code> value is not one of the constants <code>True</code>, <code>False</code> and <code>None</code>.
+  This rule does not cover <code>HasMany</code> or <code>HasOne</code>, because the pass ignores their
+  <code>required</code> value.</li>
 <li>A <code>List</code> call declares <code>Status</code> as its item type. The call needs a shared
   field type.</li>
-<li>Another item type has options or has no supported annotation. A value
-  object, an association, a custom field, or <code>List(content_type=list)</code> needs a
-  shared field type.</li>
-<li>A <code>Dict</code> call declares <code>value_type</code>. Choose <code>dict[str, Any]</code> or a shared
-  value-object type by hand.</li>
+<li>Another item type has options or has no supported annotation. An
+  association, a custom field, or <code>List(content_type=list)</code> needs a shared
+  field type.</li>
+<li>A <code>Dict</code> call declares a <code>value_type</code> other than a value object. Choose
+  <code>dict[str, Any]</code> or a shared value-object type by hand.</li>
 <li>The source cannot resolve an Enum or sort a default.</li>
 <li>A required <code>String</code>, <code>Text</code> or <code>Identifier</code> has the default <code>""</code>, which the old
   field refuses. Remove <code>default=</code> or <code>required=True</code>.</li>
 <li><code>error_messages</code> is not a readable dictionary with string-literal keys, or a
   key has no check on the rewritten field.</li>
 <li>A <code>String</code>, a <code>Text</code>, or an <code>Identifier</code> without <code>identifier=True</code> has no
-  maximum, and it has <code>unique=True</code>, appears in an <code>Index</code>, or has an <code>indexes</code>
-  value the pass cannot read. Add <code>field(max_length=..., unique=True)</code> after
+  maximum, and it has <code>unique=True</code>, is a key column of an <code>Index</code>, or has an
+  <code>indexes</code> value the pass cannot read. Add <code>field(max_length=..., unique=True)</code> after
   choosing the length. The same rule covers an <code>Auto</code> without <code>identifier=True</code>
   on a <code>string</code> domain, which takes <code>auto(max_length=..., unique=True)</code>.</li>
 <li>Another binding in the class body, a function around the class or the module
@@ -6718,8 +6843,8 @@ before it writes a file.</p>
 <li><code>identity_function</code> is a string on a domain with the <code>function</code> strategy.</li>
 <li>A <code>String</code> or <code>Text</code> with <code>identifier=True</code> has no <code>max_length</code>, on an
   aggregate, an entity, a projection or a class of unknown kind. On another
-  kind, the pass leaves the call only when it also has <code>unique=True</code>, appears in
-  an <code>Index</code>, or has an <code>indexes</code> value the pass cannot read.</li>
+  kind, the pass leaves the call only when it also has <code>unique=True</code>, is a key
+  column of an <code>Index</code>, or has an <code>indexes</code> value the pass cannot read.</li>
 <li>An <code>Auto</code>, or an <code>Identifier</code> with <code>identifier=True</code>, sets an option that the
   domain's identity type refuses. Every type refuses <code>precision</code>, <code>scale</code> and
   <code>transitions</code>. <code>str</code> and <code>uuid.UUID</code> refuse <code>min_value</code>, <code>max_value</code>,
@@ -6739,9 +6864,278 @@ before it writes a file.</p>
   <code>identifier=True</code>.</li>
 <li>A call sets both <code>auto_now</code> and <code>auto_now_add</code>, or sets one on a field that
   holds no time.</li>
-<li>A <code>List</code>, <code>Dict</code> or <code>Status</code> sets <code>identifier=True</code>.</li>
+<li>A <code>List</code>, <code>Dict</code>, <code>Status</code>, <code>ValueObject</code> or <code>Reference</code> sets <code>identifier=True</code>.</li>
 <li>The value of <code>identifier</code>, <code>increment</code>, <code>auto_now</code> or <code>auto_now_add</code> is not one
   of the constants <code>True</code>, <code>False</code> and <code>None</code>.</li>
+</ul>
+<h2 id="value-objects-children-and-references">Value objects, children and references</h2>
+<p>The annotation names the value object or the child entity. A <code>Reference</code> to
+another aggregate becomes a plain field that holds the identifier.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">address</span> <span class="o">=</span> <span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">)</span>
+    <span class="n">shipment</span> <span class="o">=</span> <span class="n">HasOne</span><span class="p">(</span><span class="s2">"Shipment"</span><span class="p">)</span>
+    <span class="n">buyer</span> <span class="o">=</span> <span class="n">Reference</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Reference</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+    <span class="n">sku</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">shipment</span><span class="p">:</span> <span class="s2">"Shipment | None"</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">buyer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Old field</th>
+<th>New field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValueObject(Address)</code></td>
+<td><code>Address &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>ValueObject(Address, required=True)</code></td>
+<td><code>Address</code></td>
+</tr>
+<tr>
+<td><code>List(content_type=ValueObject(Address))</code> or <code>List(ValueObject(Address))</code></td>
+<td><code>list[Address] = field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>List(ValueObject(Address), required=True)</code></td>
+<td><code>list[Address]</code></td>
+</tr>
+<tr>
+<td><code>Dict(value_type=ValueObject(Address))</code> or <code>Dict(ValueObject(Address))</code></td>
+<td><code>dict[str, Address] = field(default_factory=dict)</code></td>
+</tr>
+<tr>
+<td><code>Dict(ValueObject(Address), required=True)</code></td>
+<td><code>dict[str, Address]</code></td>
+</tr>
+<tr>
+<td><code>HasMany(OrderItem)</code></td>
+<td><code>list[OrderItem] = field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>HasOne(Shipment)</code></td>
+<td><code>Shipment &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>Reference(Customer)</code>, on a class that is not a child of <code>Customer</code></td>
+<td>The type of the identifier of <code>Customer</code>, followed by <code>&#124; None = None</code>, under the name of the stored link</td>
+</tr>
+<tr>
+<td><code>Reference(Customer, required=True)</code>, on a class that is not a child of <code>Customer</code></td>
+<td>The type of the identifier of <code>Customer</code>, under the name of the stored link</td>
+</tr>
+</tbody>
+</table>
+<p>A quoted class name stays quoted. An optional one takes <code>None</code> inside the
+quotes, as in <code>"Shipment | None"</code>.</p>
+<p>The command resolves a bare name through the module's own classes and its
+imports. It resolves a quoted name the same way first. For a quoted name with no
+import, it then reads the class statements at the top level of each module in the
+same domain's folder, outside any <code>if</code> or <code>try</code> block. The name resolves when one
+of these statements has it and no other does. The command finds no class through a
+star import, in the module itself or in a package that the module imports from.
+Import the class by name from the module that declares it.</p>
+<p>The pass drops <code>required</code> and <code>referenced_as</code> from <code>HasMany</code> and <code>HasOne</code>, because
+Protean 0.18 ignored both. It keeps <code>min_length</code> and <code>max_length</code> on <code>HasMany</code>,
+and <code>validators</code>, <code>frozen</code> and <code>init</code> on both. Protean 0.18 ignored these options
+too, and the new field applies them.</p>
+<p>The pass keeps the <code>default</code> of a <code>ValueObject</code>, and the new field applies it at a
+different time. Protean 0.18 used the default when the code passed or assigned
+<code>None</code>, and left an optional field empty when the code omitted the argument. With
+<code>required=True</code>, omitting the argument raised <code>ValidationError</code>. The new field
+uses the default when the code omits the argument. With a default other than <code>None</code>,
+the new annotation does not allow <code>None</code>, so passing or assigning <code>None</code> raises
+<code>ValidationError</code>. With <code>default=None</code>, the new field accepts <code>None</code> and keeps it.</p>
+<h3 id="the-link-of-a-child">The link of a child</h3>
+<p>Each child stores its parent's identifier in a link. The new form names the link
+<code>&lt;parent&gt;_id</code>, with the parent's class name in snake case. The old form names it
+after the parent's identifier, such as <code>book_isbn</code>. The pass writes <code>via=</code> where
+the two names differ, so the stored column keeps its name:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">isbn</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
+    <span class="n">comments</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"Comment"</span><span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
+    <span class="n">comments</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"Comment"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">via</span><span class="o">=</span><span class="s2">"book_isbn"</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+<p>A <code>via=</code> in the source stays, unless it names <code>&lt;parent&gt;_id</code> on a class that no
+other class extends. An identifier that sets <code>referenced_as</code> gives the link that
+name, as in <code>book_code</code>.</p>
+<p>The parent's field adds the link and the parent object to the child. The pass
+therefore deletes the child's <code>Reference</code> to its parent. It also deletes a
+child field that has the link's name and holds one plain value. Such a field is an
+old scalar, <code>Auto</code> or <code>Identifier</code> call, or an annotation of one type, such as
+<code>str | None</code>. When another field has that name, the command leaves the parent's
+field. Examples are a <code>Status</code>, <code>List</code> or <code>Dict</code> call, a <code>ClassVar</code>, and an
+annotation that names a built-in container, such as <code>list</code> or <code>set</code>, or a class of
+the project.</p>
+<p>Each deleted line gives an <code>OLD_FIELD_FUNCTION</code> finding whose fix says to delete the
+line. The fix also names each option that the line set, such as <code>unique</code> or
+<code>max_length</code>, because the new link does not apply it. A class with no statement left
+gets <code>pass</code>.</p>
+<p>The parent's field and the child's lines change together. When the command cannot
+rewrite one of them, it leaves them all. The finding at a line that stops the
+rewrite gives the reason, and the other findings name each such line. A field in the
+new form has no finding of its own, so the other findings also give its reason.</p>
+<p>When the new form of another child field would declare the link's name, the command
+leaves that field too while the parent's field stays.</p>
+<p>A run on one file still reads the rest of the project, and writes only that file.
+Run the command on the other file of the pair before you load the domain.</p>
+<h3 id="references-to-another-aggregate">References to another aggregate</h3>
+<p>The new field takes the name of the stored link. That name is <code>referenced_as</code>
+when the call sets it, or the field name followed by the target's identifier. With
+<code>customer_code</code> as the identifier of <code>Customer</code>, <code>buyer = Reference(Customer)</code>
+becomes <code>buyer_customer_code</code>.</p>
+<p>The annotation is the type of the target's identifier:</p>
+<table>
+<thead>
+<tr>
+<th>Identifier of the target</th>
+<th>Annotation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>String</code> or <code>Text</code></td>
+<td><code>str</code></td>
+</tr>
+<tr>
+<td><code>Integer</code>, or <code>Auto</code> with <code>increment=True</code></td>
+<td><code>int</code></td>
+</tr>
+<tr>
+<td><code>Auto</code> with <code>identity_type=</code></td>
+<td>The type it names</td>
+</tr>
+<tr>
+<td>A field annotated <code>str</code>, <code>int</code> or <code>UUID</code>, such as <code>code: int = field(identifier=True)</code></td>
+<td>The type in the annotation</td>
+</tr>
+<tr>
+<td>Any other <code>Auto</code>, an <code>Identifier</code>, or the <code>id</code> that Protean adds</td>
+<td>The <a href="#identity-settings">identity type</a> of the target's domain</td>
+</tr>
+</tbody>
+</table>
+<p><code>REFERENCE_ATTRIBUTE_REMOVED</code> marks each rewritten reference. The class no longer
+has the <code>buyer</code> attribute or the <code>buyer</code> constructor keyword. Pass the identifier
+in place of the object, and load the <code>Customer</code> from its repository. A bare <code>str</code>
+does not state which aggregate the field names. A shared identifier type does:
+declare <code>type CustomerId = str</code>, and annotate both fields with it.</p>
+<p>A fact event copies the plain fields of its aggregate, and leaves out a
+<code>Reference</code> with its link. The fact event of a rewritten class therefore gains the
+new field. With <code>required=True</code> on the old <code>Reference</code>, a stored fact event with no
+such field raises when Protean builds it. A value object from
+<code>value_object_from_entity()</code> gains the field too.</p>
+<h3 id="associations-and-references-left-unchanged">Associations and references left unchanged</h3>
+<ul>
+<li>The command cannot <a href="#value-objects-children-and-references">resolve the class name</a>, or
+  a quoted name with no import matches more than one class in the domain's folder.</li>
+<li>A quoted <code>HasMany</code>, <code>HasOne</code> or <code>ValueObject</code> name is a dotted path.</li>
+<li>A quoted name is an import alias of a class with another name. Protean looks a
+  quoted name up among the class names.</li>
+<li><code>HasMany</code> or <code>HasOne</code> names a class that the source does not declare as an
+  entity, or <code>ValueObject</code> names a class that the source does not declare as a
+  value object.</li>
+<li><code>HasMany</code> or <code>HasOne</code> names an entity with <code>abstract=True</code>, or one whose options do
+  not settle <code>abstract</code>. The new form holds only a concrete entity.</li>
+<li>The call sets an option that the new field does not take, such as <code>default</code> on
+  <code>HasMany</code> or <code>choices</code> on <code>ValueObject</code>.</li>
+<li>The <code>via</code> of a <code>HasMany</code> or <code>HasOne</code> is neither a string literal nor <code>None</code>, or the
+  new form refuses the name in it. The new form refuses a name with <code>__</code>, the name of
+  the parent object, a name that is not a Python identifier, and the name of an
+  attribute that every entity has, such as <code>to_dict</code>. The same rule covers a link
+  name that the pass would write as <code>via=</code>, such as <code>order_code__raw</code>.</li>
+<li>The <code>referenced_as</code> of a <code>Reference</code>, or of a link field that the rewrite would
+  delete, is neither a string literal nor <code>None</code>.</li>
+<li>The source does not settle the parent's identifier, and a link takes its name
+  from that identifier. One example is a base class from a package other than
+  Protean and the standard library. Others are a base class from a star import of a
+  module outside Protean, and a field that a function of the project returns. An
+  annotation that names a type from outside the project counts as no identifier. A
+  <code>HasMany</code> or <code>HasOne</code> with <code>via=</code>, or a <code>Reference</code> with <code>referenced_as=</code>, names
+  its own link.</li>
+<li>The call sets no <code>via</code>, the parent is abstract or another class extends it, and
+  the link of one of these classes is not its name in snake case followed by
+  <code>_id</code>. Each class has its own link name, and one <code>via=</code> cannot keep them all.</li>
+<li>Two fields of one parent read the same link of the same child. A field that the
+  pass cannot rewrite counts too, such as one inside an <code>if</code> block.</li>
+<li>The child's <code>Reference</code> to its parent has a name other than the parent's class
+  name in snake case, or stores its link under a name the parent does not read.</li>
+<li>The link is the child's own identifier.</li>
+<li>The child declares the link or the parent object, and another statement of its
+  class body reads that name, as <code>other = order_id</code> does.</li>
+<li>The child's link field stores its value under another name with <code>referenced_as=</code>.</li>
+<li>An index of the child names a link field that the rewrite would delete, or the
+  command cannot read <code>indexes</code>. The indexes of each project class that extends the
+  child count too. This rule excludes a link field with the name that a
+  query gives the link: the parent's class name in snake case, followed by the
+  parent's identifier, such as <code>order_id</code> or <code>book_isbn</code>.</li>
+<li>A statement that the rewrite keeps, such as a method, has the name of the link, the
+  name of the parent object or the name that a query gives the link. The command
+  checks the body of the child and of each project class that the child extends.</li>
+<li>A <code>Reference</code> to another aggregate, in one of these class bodies, stores its
+  identifier under one of these three names. A <code>Reference</code> counts too when the source
+  does not settle whether it does.</li>
+<li>The source does not settle the parent's identifier, and a name in one of these class
+  bodies starts with the parent's class name in snake case, followed by <code>_</code>. The name
+  of the link itself does not count.</li>
+<li>Another statement of the class body reads the name of the <code>Reference</code>, as
+  <code>alias = buyer</code> does.</li>
+<li>The target's identifier is a <code>field()</code> or an <code>auto()</code> with an annotation other than
+  <code>str</code>, <code>int</code> or <code>UUID</code>, such as a shared identifier type.</li>
+<li>A <code>Reference</code> names a class that the source does not declare as an aggregate.
+  This rule excludes a child entity's <code>Reference</code> to its parent.</li>
+<li>A <code>Reference</code> on a child entity names a parent that declares no field for the
+  child.</li>
+<li>A child entity takes a <code>Reference</code> to its parent from a base class, and no field of
+  the parent holds that base class. The parent's field for the child stays too.</li>
+<li>An entity declares the <code>Reference</code> or takes it from a base class, and the command
+  cannot resolve the <code>part_of</code> of that entity. An entity with no <code>part_of</code> counts
+  too. This rule excludes a <code>Reference</code> that the command
+  <a href="#the-link-of-a-child">deletes</a> because a field of the parent holds the entity.</li>
+<li>The class, or a project class above or below it, already has the name of the new
+  field, or another <code>Reference</code> there stores or can store its link under that name. A
+  <code>Reference</code> that stays in its old form counts too.</li>
+<li>The name in <code>referenced_as</code> is the name of the <code>Reference</code> itself, is not a Python
+  identifier, starts with <code>_</code>, or is <code>id</code> or an attribute that every entity has.</li>
+<li>The name of the new field is a name that a new field statement can use, such as
+  <code>str</code>, <code>date</code> or <code>datetime</code>, a name that the module imports, or a name that
+  another statement of the class body reads.</li>
+<li>An <code>Index</code> names a <code>Reference</code> to another aggregate, or the command cannot read
+  the <code>indexes</code>. A name in <code>include=</code> or <code>where=</code> counts too. The command reads the
+  indexes of the class that holds the <code>Reference</code>, and those of each project class
+  that extends it.</li>
+<li>A <code>Reference</code> to another aggregate sets <code>choices</code>, <code>renamed_from</code>, or a <code>default</code>
+  other than <code>None</code>.</li>
+<li>A <code>Reference</code> that becomes a <code>str</code> has <code>unique=True</code>, or its link is a key
+  column of an <code>Index</code>. Write <code>field(max_length=...)</code> by hand and choose the length.</li>
+<li>The source does not settle the type of the target's identifier.</li>
 </ul>
 <h2 id="where-each-class-gets-its-domain">Where each class gets its domain</h2>
 <p>A decorated class states its domain only where the folder rule cannot give one:</p>
@@ -6930,6 +7324,11 @@ findings, and the JSON list includes them with <code>level</code> set to <code>w
 <td>Time field now filled at construction</td>
 <td>Review code that expects no time in the field. The finding names a default that the rewrite drops.</td>
 </tr>
+<tr>
+<td><code>REFERENCE_ATTRIBUTE_REMOVED</code></td>
+<td>Reference attribute and keyword removed</td>
+<td>Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names.</td>
+</tr>
 </tbody>
 </table>
 <p>When the domain given with <code>--domain</code> fails to load, to initialize or to run
@@ -7012,6 +7411,10 @@ fails to load.</p>
 <tr>
 <td><code>FIELD_TIME_NOW_FILLED</code></td>
 <td>Time field now filled at construction</td>
+</tr>
+<tr>
+<td><code>REFERENCE_ATTRIBUTE_REMOVED</code></td>
+<td>Reference attribute and keyword removed</td>
 </tr>
 <tr>
 <td><code>SYNTAX_ERROR</code></td>

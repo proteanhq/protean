@@ -9395,8 +9395,8 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-rewrites-field-functions"><code>protean upgrade</code> rewrites field functions</strong></td>
-<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. <code>protean upgrade --check &lt;path&gt;</code> reports <code>OLD_FIELD_FUNCTION</code> for each.</td>
-<td>Review the <a href="../../cli/upgrade/#output">behaviour findings</a>, whose codes start with <code>FIELD_</code>, after a rewrite. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
+<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. <code>protean upgrade --check &lt;path&gt;</code> reports <code>OLD_FIELD_FUNCTION</code> for each. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier.</td>
+<td>Review the <a href="../../cli/upgrade/#output">behaviour findings</a> after a rewrite. Replace each use of a removed <a href="../../cli/upgrade/#references-to-another-aggregate"><code>Reference</code> attribute</a> with the new field. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
 </tr>
 <tr>
 <td><strong id="protean-new-from-model-drops-the-text-and-identifier-types"><code>protean new --from-model</code> drops the <code>text</code> and <code>identifier</code> types</strong></td>
@@ -12985,9 +12985,8 @@ it pickled in one column. The Elasticsearch adapter used to store it under one
   key to its own key, such as <code>shipping_address_city</code>.</p>
 </li>
 </ul>
-<p><code>protean upgrade</code> does not rewrite the keyword or attribute forms yet.
-<a href="https://github.com/proteanhq/protean/issues/2565">Issue 2565</a> tracks that
-rewrite.</p>
+<p><code>protean upgrade</code> rewrites the <code>ValueObject(Address)</code> declaration. Change each
+keyword and attribute use by hand, as the example shows.</p>
 <hr />
 <h2 id="queries-and-indexes-take-domain-names">Queries and indexes take domain names</h2>
 <p>Every query, sort and index names the attributes of the domain. A stored name

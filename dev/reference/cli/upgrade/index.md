@@ -7,7 +7,8 @@
 - a `register()` call that passes element options, or that sits in its domain's folder
 - a `register_database_model()` call
 - a `Base*` name, such as `BaseAggregate`
-- a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto` or `Identifier`
+- a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto`, `Identifier`, `ValueObject`, `HasMany`, `HasOne` or `Reference`
+- a field of a child entity with the name of its [link](#the-link-of-a-child) to the parent, also in the new form, when a field of the parent now adds that link
 
 The command reads the source and imports none of it, so it runs on code that no longer loads.
 
@@ -57,18 +58,19 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
 - **Renamed options:** `is_event_sourced=` becomes `event_sourced=`. When both are given, `event_sourced=` wins.
 - **`Base*` names:** each `Base*` name becomes the name `protean` exports, such as `Aggregate` for `BaseAggregate`, in class headers and in every other use in the module, such as `isinstance(message, Command)`. A use inside a function that binds the old name, such as a parameter called `BaseAggregate`, stays as it was. When a function around a use binds the new name, such as a parameter called `Command`, the module imports the new name under the old one, as in `from protean import Command as BaseCommand`, and keeps each use. It does the same when the scope of the import, or a class inside that scope, binds the old name a second time.
 - **Imports:** the added bases join the module's `from protean import ...` line, or a new one. A new line goes before the first import outside the standard library. With no such import, it follows the last import or the module docstring, after a blank line. In a module with neither, it opens the module, followed by the blank lines that ruff's formatter puts after an import. An import of a `Base*` name from any `protean` submodule, such as `protean.core.aggregate`, moves to `from protean import ...`. The command deletes a module-level `from` import of the domain object when the module it names binds the domain with `Domain(...)`, the rewrite removed the last use of the name, and the module's `__all__` does not list it. An import of a name that the module re-exports from another module stays.
-- **The `ValueObject` field:** in a module where the rewrite adds the `ValueObject` base, an import of the `ValueObject` field from `protean.fields` or `protean.fields.embedded` becomes an import of `ValueObjectField`, so the name `ValueObject` stays free for the base.
+- **The `ValueObject` field:** the rewrite adds the `ValueObject` base to a module that also imports the `ValueObject` field. When a use of the field stays, or `__all__` lists the name, the import binds the field as `ValueObjectField`. The name `ValueObject` stays free for the base. When no use of the field is left and `__all__` does not list the name, the command removes the import.
 
-The command keeps every other line byte for byte, with these exceptions:
+The command keeps every other line of the file byte for byte, apart from these changes:
 
 - It removes the blank lines before a deleted call when a blank line or the end of the file follows the call.
-- It writes `pass` in place of a deleted call that is the only statement in its block, or that shares its line with other code.
+- It removes the blank lines after a deleted field declaration that opens the class body, and keeps the blank lines before it. For a deleted declaration further down the body, it removes the blank lines before the declaration when a blank line or the end of the file follows. It also removes the blank lines between two deleted declarations.
+- It writes `pass` in place of a deleted call that is the only statement in its block, or that shares its line with other code. It does the same for a deleted field declaration. When it deletes every statement of a class, it writes `pass` in place of the first one.
 - It writes the class name in place of a deleted call whose result the module assigns to another name, such as `Order2 = shop.aggregate(Order)`.
 - It puts blank lines before an added `register()` line: two at module level and one in an indented block, such as a function body.
 
 ## Field declarations
 
-The field pass rewrites a call that a module imports from `protean.fields`, `protean.fields.basic`, `protean.fields.simple` or `protean.fields.containers`. It recognizes an alias and a call through the imported `protean.fields` module. A same-named class of your application does not match, and neither does a name that the class body binds again.
+The field pass rewrites a call that a module imports from `protean.fields`, `protean.fields.association`, `protean.fields.basic`, `protean.fields.containers`, `protean.fields.embedded` or `protean.fields.simple`. It recognizes an alias and a call through the imported `protean.fields` module. A same-named class of your application does not match, and neither does a name that the class body binds again.
 
 The call must assign one name directly in a class body. The pass accepts an assignment, an annotated assignment, or a call used as the annotation:
 
@@ -83,27 +85,29 @@ The annotation maps `String` and `Text` to `str`, `Integer` to `int`, `Float` to
 
 A required field has no default. An optional scalar with no default gets `| None` and a `None` default, unless it is an identifier, an `auto()` field or a `timestamp()` field. An optional `List` or `Dict` gets a `list` or `dict` factory. A call with both `required=True` and a default keeps the default. A required text field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A literal stays a value default. A mutable display, a lambda, a builtin type, a function or class in the module, and a recognized `datetime` or `uuid` callable become factories. A named default counts only when one unconditional module-level statement binds the name and no other module-level, class-body or `global` statement binds it. A named mutable display also needs every read of the name to be a `default=`. An Enum name and a named `indexes` value follow the same binding rule, and the class body must not bind the Enum name. A named `indexes` list or set also needs every read of the name to be an `indexes` value. A default that the source cannot sort stays unchanged, and the fix names both `default=` and `default_factory=`.
 
-Positional arguments become their parameter names. Other options keep their source order, and the default or factory comes last. A tuple of `choices` becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid` to `type` and `invalid_choice` to `choices`. An optional text field with no `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`, or the `str` factory.
+Positional arguments become their parameter names. Other options keep their source order. A `via=` comes after them, and the default or factory comes last. A tuple of `choices` becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid` to `type` and `invalid_choice` to `choices`. An optional text field with no `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`, or the `str` factory.
 
-The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a statement needs it. It reuses an existing import of the same function, including an alias. It removes each field-function import that has no use left and that `__all__` does not export. Standard types reuse the module's unconditional `datetime`, `decimal`, `typing` and `uuid` bindings that no module-level or class-body name rebinds, or the pass adds the needed import. Comments and line endings outside a rewritten statement stay as they were.
+The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a statement needs it. It reuses an existing import of the same function, including an alias. It removes each field-function import that has no use left and that `__all__` does not export. Standard types reuse the module's unconditional `datetime`, `decimal`, `typing` and `uuid` bindings that no module-level or class-body name rebinds, or the pass adds the needed import. A deleted declaration goes with the comment at the end of its line. Other comments and line endings outside a rewritten statement stay as they were.
 
-`OLD_FIELD_FUNCTION` shows the exact new statement. The pass leaves the call unchanged and explains the manual fix in these cases:
+`OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. A child's line that the command [deletes](#the-link-of-a-child) needs no new form. Of the rules below, it follows only those on several calls in one statement, on a conditional import, and on unpacked or too many positional arguments. The rules in [Associations and references left unchanged](#associations-and-references-left-unchanged) add others.
 
-- The call sits outside a class field statement, where it needs a shared field type.
+The pass leaves the call unchanged and explains the manual fix in these cases:
+
+- The call sits outside a class field statement. A `ValueObject`, `HasMany`, `HasOne` or `Reference` there needs an annotation on each class that declares the field. Any other field call there needs a shared field type.
 - The statement holds more than one field call.
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an argument, or declares both `default=` and a non-`None` `default_factory=`.
-- The call uses `referenced_as`.
+- The call uses `referenced_as`. The rules in [Value objects, children and references](#value-objects-children-and-references) cover it on `HasMany`, `HasOne` and `Reference`.
 - The call uses an option that `field()` does not declare. The rules in [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and `identity_function` on `Auto`.
 - A `Decimal` call sets only one of `precision` and `scale`. Protean 0.19 [needs both or neither](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-decimal-field-declares-precision-and-scale-together). Add the missing one, then run the command again.
-- The `required` value is not one of the constants `True`, `False` and `None`.
+- The `required` value is not one of the constants `True`, `False` and `None`. This rule does not cover `HasMany` or `HasOne`, because the pass ignores their `required` value.
 - A `List` call declares `Status` as its item type. The call needs a shared field type.
-- Another item type has options or has no supported annotation. A value object, an association, a custom field, or `List(content_type=list)` needs a shared field type.
-- A `Dict` call declares `value_type`. Choose `dict[str, Any]` or a shared value-object type by hand.
+- Another item type has options or has no supported annotation. An association, a custom field, or `List(content_type=list)` needs a shared field type.
+- A `Dict` call declares a `value_type` other than a value object. Choose `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
 - A required `String`, `Text` or `Identifier` has the default `""`, which the old field refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a key has no check on the rewritten field.
-- A `String`, a `Text`, or an `Identifier` without `identifier=True` has no maximum, and it has `unique=True`, appears in an `Index`, or has an `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after choosing the length. The same rule covers an `Auto` without `identifier=True` on a `string` domain, which takes `auto(max_length=..., unique=True)`.
+- A `String`, a `Text`, or an `Identifier` without `identifier=True` has no maximum, and it has `unique=True`, is a key column of an `Index`, or has an `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after choosing the length. The same rule covers an `Auto` without `identifier=True` on a `string` domain, which takes `auto(max_length=..., unique=True)`.
 - Another binding in the class body, a function around the class or the module already owns the name the new statement would need for `field()`, `auto()` or `timestamp()`.
 - The class, a function around it or the module rebinds a builtin name that the new statement needs, such as `str` or `list`.
 
@@ -182,7 +186,7 @@ The section that `PROTEAN_ENV` names applies in a dictionary and in a config fil
 - `Auto()` without `identifier=True` sets `identity_function` on a domain with the `function` strategy. Write `field(default_factory=...)` with the function.
 - A function makes the `str` value of an `Auto` or `Identifier` with `identifier=True` on an aggregate, an entity or a projection. The function is the identifier's own, or the domain's under the `function` strategy.
 - `identity_function` is a string on a domain with the `function` strategy.
-- A `String` or `Text` with `identifier=True` has no `max_length`, on an aggregate, an entity, a projection or a class of unknown kind. On another kind, the pass leaves the call only when it also has `unique=True`, appears in an `Index`, or has an `indexes` value the pass cannot read.
+- A `String` or `Text` with `identifier=True` has no `max_length`, on an aggregate, an entity, a projection or a class of unknown kind. On another kind, the pass leaves the call only when it also has `unique=True`, is a key column of an `Index`, or has an `indexes` value the pass cannot read.
 - An `Auto`, or an `Identifier` with `identifier=True`, sets an option that the domain's identity type refuses. Every type refuses `precision`, `scale` and `transitions`. `str` and `uuid.UUID` refuse `min_value`, `max_value`, `greater_than` and `less_than`. `int` and `uuid.UUID` refuse `max_length`, `min_length`, `pattern` and `sanitize`.
 - An `Auto`, or an `Identifier` with `identifier=True`, sets `choices` on an `integer` or `uuid` domain.
 - An `Auto` or `Identifier` with `identifier=True` sets `choices` with no `max_length`, on an aggregate, an entity or a projection. Add `max_length=`.
@@ -191,8 +195,143 @@ The section that `PROTEAN_ENV` names applies in a dictionary and in a config fil
 - A call with `auto_now` or `auto_now_add` sets an option that `timestamp()` refuses: `max_length`, `min_length`, `pattern`, `sanitize`, `min_value`, `max_value`, `greater_than`, `less_than`, `precision`, `scale` or `transitions`.
 - A value object declares `Auto()`, or an `Auto` or `Identifier` with `identifier=True`.
 - A call sets both `auto_now` and `auto_now_add`, or sets one on a field that holds no time.
-- A `List`, `Dict` or `Status` sets `identifier=True`.
+- A `List`, `Dict`, `Status`, `ValueObject` or `Reference` sets `identifier=True`.
 - The value of `identifier`, `increment`, `auto_now` or `auto_now_add` is not one of the constants `True`, `False` and `None`.
+
+## Value objects, children and references
+
+The annotation names the value object or the child entity. A `Reference` to another aggregate becomes a plain field that holds the identifier.
+
+```
+# fragment
+# Before
+class Order(Aggregate):
+    address = ValueObject(Address)
+    items = HasMany(OrderItem)
+    shipment = HasOne("Shipment")
+    buyer = Reference(Customer)
+
+
+class OrderItem(Entity, part_of=Order):
+    order = Reference(Order)
+    sku = String(max_length=20)
+
+
+# After
+class Order(Aggregate):
+    address: Address | None = None
+    items: list[OrderItem] = field(default_factory=list)
+    shipment: "Shipment | None" = None
+    buyer_id: str | None = None
+
+
+class OrderItem(Entity, part_of=Order):
+    sku: str | None = field(max_length=20, default=None)
+```
+
+| Old field                                                                          | New field                                                                   |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `ValueObject(Address)`                                                             | \`Address                                                                   |
+| `ValueObject(Address, required=True)`                                              | `Address`                                                                   |
+| `List(content_type=ValueObject(Address))` or `List(ValueObject(Address))`          | `list[Address] = field(default_factory=list)`                               |
+| `List(ValueObject(Address), required=True)`                                        | `list[Address]`                                                             |
+| `Dict(value_type=ValueObject(Address))` or `Dict(ValueObject(Address))`            | `dict[str, Address] = field(default_factory=dict)`                          |
+| `Dict(ValueObject(Address), required=True)`                                        | `dict[str, Address]`                                                        |
+| `HasMany(OrderItem)`                                                               | `list[OrderItem] = field(default_factory=list)`                             |
+| `HasOne(Shipment)`                                                                 | \`Shipment                                                                  |
+| `Reference(Customer)`, on a class that is not a child of `Customer`                | The type of the identifier of `Customer`, followed by \`                    |
+| `Reference(Customer, required=True)`, on a class that is not a child of `Customer` | The type of the identifier of `Customer`, under the name of the stored link |
+
+A quoted class name stays quoted. An optional one takes `None` inside the quotes, as in `"Shipment | None"`.
+
+The command resolves a bare name through the module's own classes and its imports. It resolves a quoted name the same way first. For a quoted name with no import, it then reads the class statements at the top level of each module in the same domain's folder, outside any `if` or `try` block. The name resolves when one of these statements has it and no other does. The command finds no class through a star import, in the module itself or in a package that the module imports from. Import the class by name from the module that declares it.
+
+The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, because Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`, and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options too, and the new field applies them.
+
+The pass keeps the `default` of a `ValueObject`, and the new field applies it at a different time. Protean 0.18 used the default when the code passed or assigned `None`, and left an optional field empty when the code omitted the argument. With `required=True`, omitting the argument raised `ValidationError`. The new field uses the default when the code omits the argument. With a default other than `None`, the new annotation does not allow `None`, so passing or assigning `None` raises `ValidationError`. With `default=None`, the new field accepts `None` and keeps it.
+
+### The link of a child
+
+Each child stores its parent's identifier in a link. The new form names the link `<parent>_id`, with the parent's class name in snake case. The old form names it after the parent's identifier, such as `book_isbn`. The pass writes `via=` where the two names differ, so the stored column keeps its name:
+
+```
+# fragment
+# Before
+class Book(Aggregate):
+    isbn = String(identifier=True, max_length=13)
+    comments = HasMany("Comment")
+
+
+# After
+class Book(Aggregate):
+    isbn: str = field(identifier=True, max_length=13)
+    comments: list["Comment"] = field(via="book_isbn", default_factory=list)
+```
+
+A `via=` in the source stays, unless it names `<parent>_id` on a class that no other class extends. An identifier that sets `referenced_as` gives the link that name, as in `book_code`.
+
+The parent's field adds the link and the parent object to the child. The pass therefore deletes the child's `Reference` to its parent. It also deletes a child field that has the link's name and holds one plain value. Such a field is an old scalar, `Auto` or `Identifier` call, or an annotation of one type, such as `str | None`. When another field has that name, the command leaves the parent's field. Examples are a `Status`, `List` or `Dict` call, a `ClassVar`, and an annotation that names a built-in container, such as `list` or `set`, or a class of the project.
+
+Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix says to delete the line. The fix also names each option that the line set, such as `unique` or `max_length`, because the new link does not apply it. A class with no statement left gets `pass`.
+
+The parent's field and the child's lines change together. When the command cannot rewrite one of them, it leaves them all. The finding at a line that stops the rewrite gives the reason, and the other findings name each such line. A field in the new form has no finding of its own, so the other findings also give its reason.
+
+When the new form of another child field would declare the link's name, the command leaves that field too while the parent's field stays.
+
+A run on one file still reads the rest of the project, and writes only that file. Run the command on the other file of the pair before you load the domain.
+
+### References to another aggregate
+
+The new field takes the name of the stored link. That name is `referenced_as` when the call sets it, or the field name followed by the target's identifier. With `customer_code` as the identifier of `Customer`, `buyer = Reference(Customer)` becomes `buyer_customer_code`.
+
+The annotation is the type of the target's identifier:
+
+| Identifier of the target                                                               | Annotation                                                     |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `String` or `Text`                                                                     | `str`                                                          |
+| `Integer`, or `Auto` with `increment=True`                                             | `int`                                                          |
+| `Auto` with `identity_type=`                                                           | The type it names                                              |
+| A field annotated `str`, `int` or `UUID`, such as `code: int = field(identifier=True)` | The type in the annotation                                     |
+| Any other `Auto`, an `Identifier`, or the `id` that Protean adds                       | The [identity type](#identity-settings) of the target's domain |
+
+`REFERENCE_ATTRIBUTE_REMOVED` marks each rewritten reference. The class no longer has the `buyer` attribute or the `buyer` constructor keyword. Pass the identifier in place of the object, and load the `Customer` from its repository. A bare `str` does not state which aggregate the field names. A shared identifier type does: declare `type CustomerId = str`, and annotate both fields with it.
+
+A fact event copies the plain fields of its aggregate, and leaves out a `Reference` with its link. The fact event of a rewritten class therefore gains the new field. With `required=True` on the old `Reference`, a stored fact event with no such field raises when Protean builds it. A value object from `value_object_from_entity()` gains the field too.
+
+### Associations and references left unchanged
+
+- The command cannot [resolve the class name](#value-objects-children-and-references), or a quoted name with no import matches more than one class in the domain's folder.
+- A quoted `HasMany`, `HasOne` or `ValueObject` name is a dotted path.
+- A quoted name is an import alias of a class with another name. Protean looks a quoted name up among the class names.
+- `HasMany` or `HasOne` names a class that the source does not declare as an entity, or `ValueObject` names a class that the source does not declare as a value object.
+- `HasMany` or `HasOne` names an entity with `abstract=True`, or one whose options do not settle `abstract`. The new form holds only a concrete entity.
+- The call sets an option that the new field does not take, such as `default` on `HasMany` or `choices` on `ValueObject`.
+- The `via` of a `HasMany` or `HasOne` is neither a string literal nor `None`, or the new form refuses the name in it. The new form refuses a name with `__`, the name of the parent object, a name that is not a Python identifier, and the name of an attribute that every entity has, such as `to_dict`. The same rule covers a link name that the pass would write as `via=`, such as `order_code__raw`.
+- The `referenced_as` of a `Reference`, or of a link field that the rewrite would delete, is neither a string literal nor `None`.
+- The source does not settle the parent's identifier, and a link takes its name from that identifier. One example is a base class from a package other than Protean and the standard library. Others are a base class from a star import of a module outside Protean, and a field that a function of the project returns. An annotation that names a type from outside the project counts as no identifier. A `HasMany` or `HasOne` with `via=`, or a `Reference` with `referenced_as=`, names its own link.
+- The call sets no `via`, the parent is abstract or another class extends it, and the link of one of these classes is not its name in snake case followed by `_id`. Each class has its own link name, and one `via=` cannot keep them all.
+- Two fields of one parent read the same link of the same child. A field that the pass cannot rewrite counts too, such as one inside an `if` block.
+- The child's `Reference` to its parent has a name other than the parent's class name in snake case, or stores its link under a name the parent does not read.
+- The link is the child's own identifier.
+- The child declares the link or the parent object, and another statement of its class body reads that name, as `other = order_id` does.
+- The child's link field stores its value under another name with `referenced_as=`.
+- An index of the child names a link field that the rewrite would delete, or the command cannot read `indexes`. The indexes of each project class that extends the child count too. This rule excludes a link field with the name that a query gives the link: the parent's class name in snake case, followed by the parent's identifier, such as `order_id` or `book_isbn`.
+- A statement that the rewrite keeps, such as a method, has the name of the link, the name of the parent object or the name that a query gives the link. The command checks the body of the child and of each project class that the child extends.
+- A `Reference` to another aggregate, in one of these class bodies, stores its identifier under one of these three names. A `Reference` counts too when the source does not settle whether it does.
+- The source does not settle the parent's identifier, and a name in one of these class bodies starts with the parent's class name in snake case, followed by `_`. The name of the link itself does not count.
+- Another statement of the class body reads the name of the `Reference`, as `alias = buyer` does.
+- The target's identifier is a `field()` or an `auto()` with an annotation other than `str`, `int` or `UUID`, such as a shared identifier type.
+- A `Reference` names a class that the source does not declare as an aggregate. This rule excludes a child entity's `Reference` to its parent.
+- A `Reference` on a child entity names a parent that declares no field for the child.
+- A child entity takes a `Reference` to its parent from a base class, and no field of the parent holds that base class. The parent's field for the child stays too.
+- An entity declares the `Reference` or takes it from a base class, and the command cannot resolve the `part_of` of that entity. An entity with no `part_of` counts too. This rule excludes a `Reference` that the command [deletes](#the-link-of-a-child) because a field of the parent holds the entity.
+- The class, or a project class above or below it, already has the name of the new field, or another `Reference` there stores or can store its link under that name. A `Reference` that stays in its old form counts too.
+- The name in `referenced_as` is the name of the `Reference` itself, is not a Python identifier, starts with `_`, or is `id` or an attribute that every entity has.
+- The name of the new field is a name that a new field statement can use, such as `str`, `date` or `datetime`, a name that the module imports, or a name that another statement of the class body reads.
+- An `Index` names a `Reference` to another aggregate, or the command cannot read the `indexes`. A name in `include=` or `where=` counts too. The command reads the indexes of the class that holds the `Reference`, and those of each project class that extends it.
+- A `Reference` to another aggregate sets `choices`, `renamed_from`, or a `default` other than `None`.
+- A `Reference` that becomes a `str` has `unique=True`, or its link is a key column of an `Index`. Write `field(max_length=...)` by hand and choose the length.
+- The source does not settle the type of the target's identifier.
 
 ## Where each class gets its domain
 
@@ -251,18 +390,19 @@ Behaviour findings follow the left-unchanged lines and precede the summary. The 
 
 `protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line for each old form, then `<n> old form(s) found` or `No old forms found.`. A `SYNTAX_ERROR` line carries the parser's message in place of the fix. An `UNREADABLE_PATH` line carries the operating system's message, and the line of a folder gives the folder with no line number. The count includes each `SYNTAX_ERROR` and `UNREADABLE_PATH` line. With `--domain`, the report of the readiness checks follows. A line never wraps, and a fix that spans lines prints on one line. Under `--format json`, each old form is an entry with `level` set to `warning`, `element` set to `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an `UNREADABLE_PATH` entry holds the operating system's message. The readiness findings follow in the same list. Each behaviour entry follows the `OLD_FIELD_FUNCTION` entry of its statement. The text count excludes behaviour findings, and the JSON list includes them with `level` set to `warning`.
 
-| Behaviour code               | Title                                                   | Fix                                                                                                                                                                            |
-| ---------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters          | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                          |
-| `FIELD_REFUSES_EMPTY`        | Field now refuses an empty value                        | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
-| `FIELD_HOLDS_ENUM_MEMBER`    | Field now holds the Enum member                         | Review the member default and each length or sanitize option that the rewrite drops.                                                                                           |
-| `FIELD_NO_LONGER_GENERATED`  | Identifier no longer generates a value                  | Pass the identifier to each new command, event or query.                                                                                                                       |
-| `FIELD_HOLDS_UUID`           | Field now holds a UUID object                           | Check each comparison of the field with text.                                                                                                                                  |
-| `FIELD_HOLDS_INT`            | Field now holds an int                                  | Check each comparison of the field with text.                                                                                                                                  |
-| `FIELD_GENERATOR_CHANGED`    | Field now generates from the domain's identity settings | Review the code that expects a UUID in text form.                                                                                                                              |
-| `FIELD_MAY_HOLD_IDENTITY`    | Field may hold another aggregate's identity             | When it does, annotate the field with that aggregate's identity type.                                                                                                          |
-| `FIELD_TIME_FROM_EVENTS`     | Time field now set from events                          | Remove each time value that code passes to the constructor or assigns outside an `@apply` method.                                                                              |
-| `FIELD_TIME_NOW_FILLED`      | Time field now filled at construction                   | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                             |
+| Behaviour code                | Title                                                   | Fix                                                                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FIELD_LENGTH_LIMIT_DROPPED`  | String field loses the limit of 255 characters          | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                          |
+| `FIELD_REFUSES_EMPTY`         | Field now refuses an empty value                        | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
+| `FIELD_HOLDS_ENUM_MEMBER`     | Field now holds the Enum member                         | Review the member default and each length or sanitize option that the rewrite drops.                                                                                           |
+| `FIELD_NO_LONGER_GENERATED`   | Identifier no longer generates a value                  | Pass the identifier to each new command, event or query.                                                                                                                       |
+| `FIELD_HOLDS_UUID`            | Field now holds a UUID object                           | Check each comparison of the field with text.                                                                                                                                  |
+| `FIELD_HOLDS_INT`             | Field now holds an int                                  | Check each comparison of the field with text.                                                                                                                                  |
+| `FIELD_GENERATOR_CHANGED`     | Field now generates from the domain's identity settings | Review the code that expects a UUID in text form.                                                                                                                              |
+| `FIELD_MAY_HOLD_IDENTITY`     | Field may hold another aggregate's identity             | When it does, annotate the field with that aggregate's identity type.                                                                                                          |
+| `FIELD_TIME_FROM_EVENTS`      | Time field now set from events                          | Remove each time value that code passes to the constructor or assigns outside an `@apply` method.                                                                              |
+| `FIELD_TIME_NOW_FILLED`       | Time field now filled at construction                   | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                             |
+| `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed                 | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names.                                                               |
 
 When the domain given with `--domain` fails to load, to initialize or to run its checks and the tree holds an old form or a file that does not read or parse, the command prints those lines and a note on stderr, and exits `1`. An old form, or a file Python cannot read or parse, can be the reason the domain fails to load.
 
@@ -285,6 +425,7 @@ When the domain given with `--domain` fails to load, to initialize or to run its
 | `FIELD_MAY_HOLD_IDENTITY`     | Field may hold another aggregate's identity                            |
 | `FIELD_TIME_FROM_EVENTS`      | Time field now set from events                                         |
 | `FIELD_TIME_NOW_FILLED`       | Time field now filled at construction                                  |
+| `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed                                |
 | `SYNTAX_ERROR`                | File that Python cannot parse                                          |
 | `UNREADABLE_PATH`             | File or folder that the command cannot read                            |
 
