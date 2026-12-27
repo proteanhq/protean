@@ -3071,10 +3071,17 @@ returns them.</p>
 key that starts with an underscore or names an <code>init=False</code>
 field. Rebuild mode refuses every underscore key
 and an absent value that it does not generate. One error
-holds the failures of the whole tree. It leaves out the field
-checks of the outer class when code of that class, such as a
-validator, raises anything other than <code>ValidationError</code> on the
-incomplete values.</p>
+holds the failures of the whole tree. After a refused underscore
+or <code>init=False</code> key, an absent value that rebuild mode does not
+generate or a failed nested build, the error also names each
+<code>ValueObject</code> value passed to the constructor whose check
+raises <code>ValidationError</code>. A class with its own <code>__init__</code>
+does not get these <code>ValueObject</code> errors. When the constructor
+call on the incomplete values raises an exception other than
+<code>ValidationError</code>, such as a <code>RuntimeError</code> from a validator,
+the error leaves out the errors of that call and keeps the rest.
+When the check of a <code>ValueObject</code> value raises one, the error
+leaves out only that value.</p>
               </div>
             </td>
           </tr>
@@ -3120,7 +3127,14 @@ incomplete values.</p>
 <span class="normal">419</span>
 <span class="normal">420</span>
 <span class="normal">421</span>
-<span class="normal">422</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">422</span>
+<span class="normal">423</span>
+<span class="normal">424</span>
+<span class="normal">425</span>
+<span class="normal">426</span>
+<span class="normal">427</span>
+<span class="normal">428</span>
+<span class="normal">429</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">rebuild</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build an instance from ``data`` through the constructor.</span>
 
@@ -3151,10 +3165,17 @@ incomplete values.</p>
 <span class="sd">            key that starts with an underscore or names an ``init=False``</span>
 <span class="sd">            field. Rebuild mode refuses every underscore key</span>
 <span class="sd">            and an absent value that it does not generate. One error</span>
-<span class="sd">            holds the failures of the whole tree. It leaves out the field</span>
-<span class="sd">            checks of the outer class when code of that class, such as a</span>
-<span class="sd">            validator, raises anything other than ``ValidationError`` on the</span>
-<span class="sd">            incomplete values.</span>
+<span class="sd">            holds the failures of the whole tree. After a refused underscore</span>
+<span class="sd">            or ``init=False`` key, an absent value that rebuild mode does not</span>
+<span class="sd">            generate or a failed nested build, the error also names each</span>
+<span class="sd">            ``ValueObject`` value passed to the constructor whose check</span>
+<span class="sd">            raises ``ValidationError``. A class with its own ``__init__``</span>
+<span class="sd">            does not get these ``ValueObject`` errors. When the constructor</span>
+<span class="sd">            call on the incomplete values raises an exception other than</span>
+<span class="sd">            ``ValidationError``, such as a ``RuntimeError`` from a validator,</span>
+<span class="sd">            the error leaves out the errors of that call and keeps the rest.</span>
+<span class="sd">            When the check of a ``ValueObject`` value raises one, the error</span>
+<span class="sd">            leaves out only that value.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="n">rebuild</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
@@ -3181,15 +3202,15 @@ incomplete values.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/projection.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">488</span>
-<span class="normal">489</span>
-<span class="normal">490</span>
-<span class="normal">491</span>
-<span class="normal">492</span>
-<span class="normal">493</span>
-<span class="normal">494</span>
-<span class="normal">495</span>
-<span class="normal">496</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">495</span>
+<span class="normal">496</span>
+<span class="normal">497</span>
+<span class="normal">498</span>
+<span class="normal">499</span>
+<span class="normal">500</span>
+<span class="normal">501</span>
+<span class="normal">502</span>
+<span class="normal">503</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">__copy__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a shallow copy with its own state and its own lists, dicts and sets."""</span>
     <span class="n">copied</span> <span class="o">=</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__copy__</span><span class="p">()</span>
@@ -3222,13 +3243,13 @@ incomplete values.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/projection.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">538</span>
-<span class="normal">539</span>
-<span class="normal">540</span>
-<span class="normal">541</span>
-<span class="normal">542</span>
-<span class="normal">543</span>
-<span class="normal">544</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">545</span>
+<span class="normal">546</span>
+<span class="normal">547</span>
+<span class="normal">548</span>
+<span class="normal">549</span>
+<span class="normal">550</span>
+<span class="normal">551</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the field values as a dict, with ``ValueObject`` fields in their ``as_dict()`` form."""</span>
     <span class="n">result</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">fname</span><span class="p">,</span> <span class="n">shim</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">_FIELDS</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>

@@ -128,7 +128,18 @@ In create mode, `from_dict` calls the `from_dict` method of the nested class. In
 
 ### One error for the whole tree
 
-`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. After a failed nested build, `from_dict` passes the remaining values to the outer class. When code of the outer class, such as a validator, raises anything other than `ValidationError` on them, the error leaves out the field checks of the outer class. A failure in a `ValueObject(...)` field, a `HasOne` field or a field annotated with a child entity joins the outer field's name and the inner key with a dot. A failure in any other nested object keeps the inner key alone:
+`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. `from_dict` passes the remaining values to the outer class after each of these failures:
+
+- **Refused key:** an underscore key or an `init=False` field, as [Refused input](#refused-input) describes.
+- **Failed nested build:** a nested dict that its class refuses.
+- **Absent value in rebuild mode:** an identifier, a time field or an `auto()` field that rebuild mode does not generate.
+- **Stored value of the wrong type in rebuild mode:** the `_version` of an aggregate or the `_metadata` of an event or command.
+
+After one of these failures, the error also names each remaining `HasOne` or `HasMany` value of the wrong type. On a projection, it also names each remaining `ValueObject(...)` value whose check raises `ValidationError`. A class that defines its own `__init__` gets neither of these errors, because that method can convert the values.
+
+A validator of the outer class can raise an exception that the constructor does not turn into a `ValidationError`, such as `RuntimeError`. The error then leaves out the field checks of the outer class. It keeps the failures in the list above, the association type errors and the `ValueObject(...)` errors of a projection. When the validator belongs to a `ValueObject(...)` field of a projection, the error leaves out only that field.
+
+A failure in a `ValueObject(...)` field, a `HasOne` field or a field annotated with a child entity joins the outer field's name and the inner key with a dot. A failure in any other nested object keeps the inner key alone:
 
 ```
 # fragment

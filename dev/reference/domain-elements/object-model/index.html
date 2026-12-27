@@ -6539,10 +6539,29 @@ objects, the message starts by naming the item:</p>
 rebuild mode, it does not call a <code>from_dict</code> that the nested class overrides.</p>
 <h3 id="one-error-for-the-whole-tree">One error for the whole tree</h3>
 <p><code>from_dict</code> collects the failures of every nested build and of the outer
-class into one <code>ValidationError</code>. After a failed nested build, <code>from_dict</code> passes
-the remaining values to the outer class. When code of the outer class, such as a
-validator, raises anything other than <code>ValidationError</code> on them, the error leaves
-out the field checks of the outer class. A failure in a <code>ValueObject(...)</code> field,
+class into one <code>ValidationError</code>. <code>from_dict</code> passes the remaining values to the
+outer class after each of these failures:</p>
+<ul>
+<li><strong>Refused key:</strong> an underscore key or an <code>init=False</code> field, as
+  <a href="#refused-input">Refused input</a> describes.</li>
+<li><strong>Failed nested build:</strong> a nested dict that its class refuses.</li>
+<li><strong>Absent value in rebuild mode:</strong> an identifier, a time field or an <code>auto()</code>
+  field that rebuild mode does not generate.</li>
+<li><strong>Stored value of the wrong type in rebuild mode:</strong> the <code>_version</code> of an
+  aggregate or the <code>_metadata</code> of an event or command.</li>
+</ul>
+<p>After one of these failures, the error also names each remaining <code>HasOne</code> or
+<code>HasMany</code> value of the wrong type. On a projection, it also names each remaining
+<code>ValueObject(...)</code> value whose check raises <code>ValidationError</code>. A class that
+defines its own <code>__init__</code> gets neither of these errors, because that method can
+convert the values.</p>
+<p>A validator of the outer class can raise an exception that the constructor does
+not turn into a <code>ValidationError</code>, such as <code>RuntimeError</code>. The error then leaves
+out the field checks of the outer class. It keeps the failures in the list above,
+the association type errors and the <code>ValueObject(...)</code> errors of a projection.
+When the validator belongs to a <code>ValueObject(...)</code> field of a projection, the
+error leaves out only that field.</p>
+<p>A failure in a <code>ValueObject(...)</code> field,
 a <code>HasOne</code> field or a field annotated with a child entity joins the outer
 field's name and the inner key with a dot. A
 failure in any other nested object keeps the inner key alone:</p>
