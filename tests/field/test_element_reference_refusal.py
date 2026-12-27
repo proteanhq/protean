@@ -852,6 +852,285 @@ class TestQuotedNamesAtInit:
         assert isinstance(declared_fields(Basket)["item"], Association)
 
 
+def _beside(annotation) -> dict:
+    """Return the arguments of ``_declare`` for ``item`` with ``annotation`` beside a value object field."""
+    return {
+        "annotations": {"item": annotation},
+        "namespace": {"item": ValueObject(Address)},
+    }
+
+
+class TestQuotedNamesBesideAValueObjectField:
+    @pytest.mark.parametrize(
+        "quoted, unquoted",
+        [
+            ("Item | None", Item | None),
+            ("Item", Item),
+            (Optional["Item"], Item | None),
+            (list["Item"], list[Item]),
+            (" Item | None", Item | None),
+        ],
+        ids=["optional", "bare", "typing-optional", "list", "leading-space"],
+    )
+    @pytest.mark.parametrize("kind", list(DATA_BASES))
+    def test_message_equals_the_unquoted_one(self, kind, quoted, unquoted):
+        with pytest.raises(IncorrectUsageError) as expected:
+            _declare(kind, "Holder", **_beside(unquoted))
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(kind, "Holder", **_beside(quoted))
+
+        assert "the entity `Item`" in str(exc.value)
+        assert _value_object_advice("Holder", "item") in str(exc.value)
+        assert str(exc.value) == str(expected.value)
+
+    @pytest.mark.parametrize(
+        "base",
+        [BaseAggregate, BaseEntity, BaseProcessManager],
+        ids=lambda b: b.__name__,
+    )
+    def test_aggregate_gets_the_identifier_advice(self, base):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Shipment(base):
+                customer: "Customer | None" = ValueObject(Address)
+
+        assert "the aggregate `Customer`" in str(exc.value)
+        assert "identifier" in str(exc.value)
+
+    def test_plain_class_under_a_decorator(self, test_domain):
+        with pytest.raises(IncorrectUsageError, match="the entity `Item`"):
+
+            @test_domain.event(part_of=Order)
+            class Shipped:
+                item: "Item | None" = ValueObject(Address)
+
+    def test_event_names_an_entity_declared_later(self, test_domain):
+        @test_domain.event(part_of=Order)
+        class Shipped:
+            thing: "Thing | None" = ValueObject(Address)
+
+        @test_domain.entity(part_of=Order)
+        class Thing:
+            label: str | None = None
+
+        test_domain.register(Order)
+        messages = []
+        for _ in range(2):
+            with pytest.raises(IncorrectUsageError) as exc:
+                test_domain.init(traverse=False)
+            messages.append(str(exc.value))
+
+        assert messages[0] == messages[1]
+        assert "Field `thing` of `Shipped` names the entity `Thing`" in messages[0]
+        assert _value_object_advice("Shipped", "thing") in messages[0]
+
+    @pytest.mark.parametrize(
+        "annotation",
+        [
+            "Buyer | None",
+            "Buyer",
+            " Buyer | None",
+            Optional["Buyer"],  # noqa: F821 - the name under test
+            list["Buyer"],  # noqa: F821 - the name under test
+            "Buyer | Unknown | None",
+        ],
+        ids=[
+            "optional",
+            "bare",
+            "leading-space",
+            "typing-optional",
+            "list",
+            "beside-an-unknown-name",
+        ],
+    )
+    @pytest.mark.parametrize("kind", [*DATA_BASES, "aggregate", "entity"])
+    def test_each_kind_names_an_aggregate_declared_later(
+        self, test_domain, kind, annotation
+    ):
+        holder = _declare_any(kind, annotation)
+        _register(test_domain, kind, holder)
+
+        @test_domain.aggregate
+        class Buyer(BaseAggregate):
+            name: str | None = None
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        message = str(exc.value)
+        assert "Field `item` of `Holder` names the aggregate `Buyer`" in message
+        advice = (
+            _value_object_advice("Holder", "item")
+            if kind in DATA_BASES
+            else "identifier of `Buyer`"
+        )
+        assert advice in message
+
+    @pytest.mark.parametrize("base", [BaseAggregate, BaseProjection])
+    def test_only_the_first_of_two_fields_names_a_refused_class(
+        self, test_domain, base
+    ):
+        class Holder(base):
+            id = Identifier(identifier=True)
+            first: "Buyer | None" = ValueObject(Address)
+            second: "Unknown | None" = ValueObject(Address)  # noqa: F821 - the name under test
+
+        test_domain.register(Holder)
+
+        @test_domain.aggregate
+        class Buyer(BaseAggregate):
+            name: str | None = None
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `first` of `Holder` names the aggregate `Buyer`" in str(exc.value)
+
+    def test_field_of_an_unregistered_base_names_the_base(self, test_domain):
+        class Movement(BaseEvent):
+            thing: "Thing | None" = ValueObject(Address)
+
+        @test_domain.event(part_of=Order)
+        class Shipped(Movement):
+            note: str | None = None
+
+        @test_domain.entity(part_of=Order)
+        class Thing(BaseEntity):
+            label: str | None = None
+
+        test_domain.register(Order)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `thing` of `Movement` names the entity `Thing`" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "annotation",
+        [
+            "Address | None",
+            "Unknown | None",
+            "not an expr!",
+            Optional["5"],
+            "UNHASHABLE | None",
+            "ClassVar[Buyer | None]",
+        ],
+        ids=[
+            "value-object",
+            "unknown",
+            "not-an-expression",
+            "a-number",
+            "unhashable-value",
+            "class-variable",
+        ],
+    )
+    @pytest.mark.parametrize("kind", [*DATA_BASES, "aggregate", "entity"])
+    def test_annotation_that_names_no_refused_class(
+        self, test_domain, kind, annotation
+    ):
+        holder = _declare_any(kind, annotation)
+        _register(test_domain, kind, holder)
+
+        @test_domain.aggregate
+        class Buyer(BaseAggregate):
+            name: str | None = None
+
+        test_domain.init(traverse=False)
+
+        held = holder(id="1", item=Address(street="Main"))
+        assert held.item == Address(street="Main")
+
+    def test_process_manager_names_an_aggregate_declared_later(self, test_domain):
+        @test_domain.process_manager(stream_categories=["fulfillment"])
+        class Fulfillment(BaseProcessManager):
+            buyer: "Buyer | None" = ValueObject(Address)
+
+        @test_domain.aggregate
+        class Buyer(BaseAggregate):
+            name: str | None = None
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "the aggregate `Buyer`" in str(exc.value)
+        assert "identifier" in str(exc.value)
+
+    def test_value_object_declared_later(self, test_domain):
+        @test_domain.command(part_of=Order)
+        class Ship(BaseCommand):
+            place: "Place | None" = ValueObject("Place", required=True)
+
+        @test_domain.value_object
+        class Place(BaseValueObject):
+            street: str | None = None
+
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+        assert Ship(place=Place(street="Main")).place.street == "Main"
+
+    def test_entity_names_its_aggregate_beside_a_reference(self, test_domain):
+        @test_domain.entity(part_of=Order)
+        class OrderNote(BaseEntity):
+            order: "Order | None" = Reference("Order")
+
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+        assert isinstance(declared_fields(OrderNote)["order"], Reference)
+
+    def test_aggregate_names_a_child_entity_declared_later(self, test_domain):
+        @test_domain.aggregate
+        class Basket(BaseAggregate):
+            item: "BasketItem | None" = ValueObject(Address)
+
+        @test_domain.entity(part_of=Basket)
+        class BasketItem(BaseEntity):
+            sku: str | None = None
+
+        test_domain.init(traverse=False)
+
+        assert isinstance(declared_fields(Basket)["item"], ValueObject)
+
+
+# A module value that has no hash.
+UNHASHABLE: dict = {}
+
+
+def _declare_any(kind: str, annotation) -> type:
+    """Create ``Holder`` of ``kind`` with an ``id`` and ``item``, a value object field with ``annotation`` beside it."""
+    bases = {
+        "aggregate": BaseAggregate,
+        "entity": BaseEntity,
+    }
+    base = bases[kind] if kind in bases else DATA_BASES[kind][0]
+    is_identified = kind in ("aggregate", "entity", "projection")
+    return type(
+        "Holder",
+        (base,),
+        {
+            "__module__": __name__,
+            "__annotations__": {"item": annotation},
+            "id": Identifier(identifier=True) if is_identified else Identifier(),
+            "item": ValueObject(Address),
+        },
+    )
+
+
+def _register(domain, kind: str, holder: type) -> None:
+    options: dict = {}
+    if kind in ("command", "event", "entity"):
+        domain.register(Order)
+        options["part_of"] = Order
+    elif kind == "query":
+
+        @domain.projection
+        class Board(BaseProjection):
+            id = Identifier(identifier=True)
+
+        options["part_of"] = Board
+    domain.register(holder, **options)
+
+
 def test_string_field_is_unaffected():
     class Renamed(BaseEvent):
         name = String()

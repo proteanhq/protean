@@ -2704,6 +2704,10 @@ DEFERRED_FIELDS = "__protean_deferred_fields__"
 # ``field()``, did not resolve when the class was created.
 _UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
 
+# The class attribute that holds the annotations written beside a field function
+# that did not resolve when the class was created.
+_ANNOTATIONS_BESIDE = "__protean_annotations_beside__"
+
 
 class _AnnotationReader:
     """Evaluate a class's string annotations, one at a time.
@@ -3997,7 +4001,7 @@ def _resolve_strings(
 
     Return ``_UNRESOLVED`` when a reference does not evaluate, or when it sits
     in a form other than a union, ``Annotated[...]`` or a generic such as
-    ``list[...]`` or ``typing.List[...]``.
+    ``list[...]`` or ``typing.List[...]``, or when the values form no type.
     """
     if not _holds_string(annotation):
         return annotation
@@ -4006,15 +4010,25 @@ def _resolve_strings(
         if text in seen:
             return _UNRESOLVED
         return _resolve_strings(reader.evaluate(text), reader, seen | {text})
-    origin = get_origin(annotation)
-    if origin is Annotated:
-        first = _resolve_strings(get_args(annotation)[0], reader, seen)
-        if first is _UNRESOLVED:
-            return _UNRESOLVED
-        return Annotated[first, *annotation.__metadata__]
-    args = tuple(_resolve_strings(arg, reader, seen) for arg in get_args(annotation))
+    if get_origin(annotation) is Annotated:
+        parts = get_args(annotation)[:1]
+    else:
+        parts = get_args(annotation)
+    args = tuple(_resolve_strings(arg, reader, seen) for arg in parts)
     if any(arg is _UNRESOLVED for arg in args):
         return _UNRESOLVED
+    try:
+        return _with_arguments(annotation, args)
+    except TypeError:
+        # A string can evaluate to a value that is no type, such as ``5``.
+        return _UNRESOLVED
+
+
+def _with_arguments(annotation: Any, args: tuple[Any, ...]) -> Any:
+    """Return ``annotation`` with ``args`` as its type arguments, or ``_UNRESOLVED`` for a form that takes none."""
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        return Annotated[args[0], *annotation.__metadata__]
     if origin is types.UnionType or origin is Union:
         return functools.reduce(operator.or_, args)
     # ``typing.List[...]`` and the other typing generics rebuild on their origin.
@@ -4672,6 +4686,42 @@ def _check_element_reference(
         owner.__name__, getattr(cls, "element_type", None), name, checked
     )
     return checked
+
+
+def check_annotations_beside(
+    cls: type, annotations: Mapping[str, Any], names: Iterable[str]
+) -> None:
+    """Raise when the annotation written beside a field function, such as ``item: Item | None = ValueObject(Address)``, names an entity or aggregate ``cls`` cannot hold.
+
+    ``names`` lists the fields that a field function declares. A name with no
+    entry in ``annotations`` has no annotation to check. An annotation with a
+    quoted name that does not resolve yet stays on ``cls`` for
+    ``Domain.init()``, and ``annotations_beside`` returns it. Call this once
+    for each class, before the annotations leave it.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    beside = {name: annotations[name] for name in names if name in annotations}
+    if not beside:
+        return
+    reader = _AnnotationReader(cls, annotations)
+    unresolved = {
+        name: annotation
+        for name, annotation in beside.items()
+        if _holds_string(_check_element_reference(cls, cls, name, annotation, reader))
+        and not _is_class_variable(
+            _UNRESOLVED if isinstance(annotation, str) else annotation, annotation
+        )
+    }
+    if unresolved:
+        setattr(cls, _ANNOTATIONS_BESIDE, unresolved)
+
+
+def annotations_beside(cls: type) -> Mapping[str, Any]:
+    """Return the annotations written beside the field functions of ``cls`` itself that did not resolve at class creation."""
+    beside: Mapping[str, Any] = vars(cls).get(_ANNOTATIONS_BESIDE, {})
+    return beside
 
 
 def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:

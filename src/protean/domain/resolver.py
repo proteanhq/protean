@@ -46,6 +46,7 @@ from protean.fields.legal_types import check_annotation, check_element_reference
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     add_naive_time_checks,
+    annotations_beside,
     associated_field_message,
     build_deferred_field,
     deferred_fields,
@@ -261,8 +262,9 @@ class ElementResolver:
         becomes a ``HasMany`` or ``HasOne`` field, also when Pydantic
         resolved the name from the defining function. An annotation that
         names an aggregate, or an entity on any other kind of element, raises
-        an error. This check also covers a value object, and a name that
-        Pydantic resolved from the defining function. Any other bare
+        an error. This check also covers a value object, a name that
+        Pydantic resolved from the defining function, and the annotation
+        beside a ``ValueObject(...)`` field. Any other bare
         annotation that names a registered entity stays as it is. A name that
         matches no class is recorded in ``_pending_class_resolutions``, and a
         name that two registered value objects share in
@@ -283,6 +285,7 @@ class ElementResolver:
                 if not hasattr(cls, "model_fields"):
                     continue
                 _check_resolved_references(cls)
+                _check_annotations_beside(cls, lookup)
                 if _is_value_object(cls):
                     _check_associated_names(cls, lookup)
                 else:
@@ -785,15 +788,19 @@ class _NameLookup:
         """
         parent = _parent_namespace(cls)
         if name in parent:
-            return parent[name] in self.associated_classes
+            return self._is_associated_class(parent[name])
         if name in self.shared or name in self.unique:
             return False
         module = _module_namespace(cls)
         if name in module:
-            return module[name] in self.associated_classes
+            return self._is_associated_class(module[name])
         if hasattr(builtins, name) or name in self.other:
             return False
         return name in self.associated
+
+    def _is_associated_class(self, value: Any) -> bool:
+        # A name can be bound to an unhashable value, such as a module's dict.
+        return isinstance(value, type) and value in self.associated_classes
 
     def knows(self, cls: Any, name: str) -> bool:
         """Return whether ``name`` resolves to exactly one object for ``cls``."""
@@ -843,8 +850,34 @@ def _check_associated_names(cls: Any, lookup: _NameLookup) -> None:
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
+    _check_each_name(cls, _named_annotations(cls), lookup)
+
+
+def _check_annotations_beside(cls: Any, lookup: _NameLookup) -> None:
+    """Raise when a quoted annotation beside a ``ValueObject(...)`` field names a registered entity or aggregate ``cls`` cannot hold.
+
+    A name that matches no registered entity or aggregate passes, because the
+    ``ValueObject(...)`` call sets the field's type. The message names the class
+    that declares the field, which can be an unregistered base of ``cls``.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    for owner in cls.__mro__:
+        if beside := annotations_beside(owner):
+            _check_each_name(owner, beside, lookup)
+
+
+def _check_each_name(
+    cls: Any, annotations: Mapping[str, Any], lookup: _NameLookup
+) -> None:
+    """Raise when a name in ``annotations`` is a registered entity or aggregate that ``cls`` cannot hold.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
     namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
-    for fname, raw in _named_annotations(cls).items():
+    for fname, raw in annotations.items():
         for name in _names_in(raw):
             if lookup.is_associated(cls, name):
                 check_element_reference(
@@ -927,15 +960,13 @@ def _names_in(annotation: Any) -> list[str]:
     The names inside one string come back sorted. The names of separate
     union or generic arguments keep the order of the arguments. A quoted
     generic argument is another type expression; a ``Literal`` value and
-    ``Annotated`` metadata are not.
+    ``Annotated`` metadata are not. A string that is not an expression holds
+    no name.
     """
     if isinstance(annotation, (str, ForwardRef)):
         text = annotation if isinstance(annotation, str) else annotation.__forward_arg__
-        # Pydantic refuses a string that is not an expression when it
-        # creates the class, so the text always parses.
-        tree = ast.parse(text, mode="eval")
         collector = _TypeNameCollector()
-        collector.visit(tree)
+        collector.visit_text(text)
         return sorted(collector.names)
     args: list[Any] | tuple[Any, ...]
     if isinstance(annotation, list):
@@ -956,20 +987,23 @@ class _TypeNameCollector(ast.NodeVisitor):
     def __init__(self) -> None:
         self.names: set[str] = set()
 
+    def visit_text(self, text: str) -> None:
+        try:
+            # ``eval`` accepts leading spaces, and ``ast.parse`` refuses them.
+            tree = ast.parse(text.strip(), mode="eval")
+        except SyntaxError:
+            # A string that is not an expression names no class.
+            return
+        self.visit(tree)
+
     @override
     def visit_Name(self, node: ast.Name) -> None:
         self.names.add(node.id)
 
     @override
     def visit_Constant(self, node: ast.Constant) -> None:
-        if not isinstance(node.value, str):
-            return
-        try:
-            tree = ast.parse(node.value, mode="eval")
-        except SyntaxError:
-            # The evaluator reports a string that is not a type expression.
-            return
-        self.visit(tree)
+        if isinstance(node.value, str):
+            self.visit_text(node.value)
 
     @override
     def visit_Call(self, node: ast.Call) -> None:

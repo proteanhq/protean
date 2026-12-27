@@ -19,7 +19,7 @@ import re
 import types
 import typing
 import uuid
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection
 from enum import Enum
 from typing import (
     Annotated,
@@ -273,23 +273,6 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
             )
         if kind in _DATA_KINDS:
             raise IncorrectUsageError(_value_object_message(owner, kind, name, subject))
-
-
-def check_annotations_beside(
-    cls: type, annotations: Mapping[str, Any], names: Iterable[str]
-) -> None:
-    """Raise when the annotation written beside a field function, such as ``item: Item | None = ValueObject(Address)``, names an entity or aggregate ``cls`` cannot hold.
-
-    ``names`` lists the fields that a field function declares. A name with no
-    entry in ``annotations`` has no annotation to check.
-
-    Raises:
-        IncorrectUsageError: As ``check_element_reference`` raises.
-    """
-    kind = getattr(cls, "element_type", None)
-    for name in names:
-        if name in annotations:
-            check_element_reference(cls.__name__, kind, name, annotations[name])
 
 
 def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> None:

@@ -16,15 +16,13 @@ from protean.exceptions import (
 )
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.legal_types import (
-    check_annotations_beside,
-    refuse_association_field,
-)
+from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import ResolvedField, validation_error_from_pydantic
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     adopt_mixin_declarations,
+    check_annotations_beside,
     fill_time_roles,
     is_rebuilding,
     refuse_frozen,
