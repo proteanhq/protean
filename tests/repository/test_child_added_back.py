@@ -180,6 +180,62 @@ def test_a_new_object_with_the_same_identity_replaces_the_child(order, sequence)
     _assert_stored(order, {"a2": [], "b": []})
 
 
+def _give_new_entities(line, part, cover):
+    line.add_parts(Part(id=part.id, name="x2"))
+    line.cover = Cover(id=cover.id, name="c2")
+
+
+def _give_loaded_entities(line, part, cover):
+    [loaded] = [loaded for loaded in line.parts if loaded.id == part.id]
+    line.add_parts(loaded)
+    line.cover = line.cover
+
+
+def _give_enclosed_entities(line, part, cover):
+    line.add_parts(part)
+    line.cover = cover
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+@pytest.mark.parametrize("give_first", [True, False])
+@pytest.mark.parametrize(
+    "give, part_name, cover_name",
+    [
+        (_give_new_entities, "x2", "c2"),
+        (_give_loaded_entities, "x", "c"),
+        (_give_enclosed_entities, "x", "c"),
+    ],
+)
+def test_a_new_object_stores_only_the_entities_given_under_stored_identities(
+    give, part_name, cover_name, give_first
+):
+    order = Order(
+        lines=[
+            Line(name="a", parts=[Part(name="x"), Part(name="y")], cover=Cover()),
+        ]
+    )
+    _add(order)
+    order = _load(order)
+    line = _line(order, "a")
+    [part] = [part for part in line.parts if part.name == "x"]
+    cover = line.cover
+
+    order.remove_lines(line)
+    replacement = Line(id=line.id, name="a2")
+    if give_first:
+        give(replacement, part, cover)
+        order.add_lines(replacement)
+    else:
+        order.add_lines(replacement)
+        give(replacement, part, cover)
+    _add(order)
+
+    _assert_stored(order, {"a2": [part_name]})
+    assert _stored_names(Cover) == [cover_name]
+    assert _line(_load(order), "a2").cover.name == cover_name
+
+
 @both_sequences
 def test_a_child_added_back_and_removed_again_is_deleted(order, sequence):
     def add_back_and_remove(line):

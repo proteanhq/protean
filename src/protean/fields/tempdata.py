@@ -203,6 +203,18 @@ def stored_children(entity: Any, field_name: str) -> dict[Any, Any]:
     }
 
 
+def given_children(entity: Any, field_name: str) -> list[Any]:
+    """Return the children of a field that a pending change records as added or updated.
+
+    A read of the field records nothing, so a child that it loaded is left out.
+    """
+    changes = entity._temp_cache.get(field_name)
+    if isinstance(changes, HasManyChanges):
+        return [*changes.added.values(), *changes.updated.values()]
+    held = entity.state_.fields_cache.get(field_name)
+    return [held] if held is not None and changes and changes.change else []
+
+
 def take_loaded(entity: Any, field_name: str) -> dict[int, Any]:
     """Take each stored child that no pending change records out of a field, and return them by position.
 
@@ -210,10 +222,8 @@ def take_loaded(entity: Any, field_name: str) -> dict[int, Any]:
     """
     cache = entity.state_.fields_cache
     held = cache.get(field_name)
-    changes = entity._temp_cache.get(field_name)
+    given_ids = {id(child) for child in given_children(entity, field_name)}
     if isinstance(held, list):
-        given = [*changes.added.values(), *changes.updated.values()] if changes else []
-        given_ids = {id(child) for child in given}
         loaded = {
             position: child
             for position, child in enumerate(held)
@@ -226,7 +236,7 @@ def take_loaded(entity: Any, field_name: str) -> dict[int, Any]:
             [child for position, child in enumerate(held) if position not in loaded],
         )
         return loaded
-    if held is None or not has_row(held) or (changes and changes.change):
+    if held is None or not has_row(held) or id(held) in given_ids:
         return {}
     entity.__dict__[field_name] = cache[field_name] = None
     return {0: held}

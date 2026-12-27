@@ -21,6 +21,7 @@ from protean.fields.tempdata import (
     HasManyChanges,
     HasOneChanges,
     child_key,
+    given_children,
     has_row,
     put_back_loaded,
     stored_children,
@@ -569,16 +570,30 @@ def _sync_has_many(
             repo._persist_child(child_cls, item)
 
     for item in cache.added.values():
-        if (child_cls, _identity_of(item)) in moved:
-            item.state_.mark_changed()
-        else:
-            _mark_for_insert(repo, item)
-        repo._persist_child(child_cls, item)
+        _write_added(repo, child_cls, item, rows, moved)
 
     for item in getattr(entity, field_name):
         if item.state_.is_destroyed:
             _mark_for_insert(repo, item)
             repo._persist_child(child_cls, item)
+
+
+def _write_added(
+    repo: BaseRepository,
+    child_cls: type[Any],
+    item: Any,
+    rows: _SavedRows,
+    moved: set[tuple[type[Any], Any]],
+) -> None:
+    """Update the row of an added ``item`` in ``moved``, and insert any other ``item``."""
+    key = (child_cls, _identity_of(item))
+    if key in moved:
+        item.state_.mark_changed()
+    else:
+        _mark_for_insert(repo, item)
+        if key in rows.deleted:
+            _mark_deleted_children(repo, item, rows)
+    repo._persist_child(child_cls, item)
 
 
 def _changed_and_not_added(children: list[Any], cache: HasManyChanges) -> Iterator[Any]:
@@ -806,18 +821,16 @@ def _take_loaded_children(
 
 
 def _mark_deleted_children(repo: BaseRepository, item: Any, rows: _SavedRows) -> None:
-    """Mark each stored entity under a new ``item`` deleted when the save deleted its row.
+    """Mark each stored entity given to a new ``item`` deleted when the save deleted its row.
 
-    The save then inserts the entity when it reaches it. The new entities under
-    ``item`` are treated the same way.
+    The save then inserts the entity when it reaches it. The new entities given to
+    ``item`` are treated the same way. An entity that ``item`` only loaded stays
+    deleted.
     """
     for field_name, field in association_fields(item).items():
         # Associations resolve ``to_cls`` to a class when the domain initializes.
         child_cls = cast("type[Any]", cast("HasMany | HasOne", field).to_cls)
-        held = getattr(item, field_name)
-        for child in held if isinstance(held, list) else [held]:
-            if child is None:
-                continue
+        for child in given_children(item, field_name):
             if child.state_.is_new:
                 _mark_deleted_children(repo, child, rows)
             elif has_row(child) and (child_cls, _identity_of(child)) in rows.deleted:

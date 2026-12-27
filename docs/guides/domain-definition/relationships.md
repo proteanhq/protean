@@ -323,8 +323,9 @@ stored or deleted replaces the stored entity, and the save stores what the copy
 holds.
 
 A new object with the same identity replaces the stored entity. The save then
-deletes the entities enclosed in the stored entity. Remove the new object before
-you add the stored entity back.
+deletes the entities enclosed in the stored entity, and stores the new object with
+the entities you gave it. Remove the new object before you add the stored entity
+back.
 
 When a save has already deleted the entity, adding the removed object back stores
 it again, together with the entities it holds.
