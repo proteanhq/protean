@@ -134,8 +134,8 @@ changes:
   writes `pass` in place of the first one.
 - It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as `Order2 = shop.aggregate(Order)`.
-- It puts blank lines before an added `register()` line: two at module level
-  and one in an indented block, such as a function body.
+- It puts blank lines before a `register()` line that it adds after a class: two
+  at module level and one in an indented block, such as a function body.
 
 ## Field declarations
 
@@ -897,8 +897,10 @@ These rules decide what each model gets:
   value object moves all of its places or none.
 - **Stored name on an inherited field:** Each concrete element that inherits the
   field gets the rename.
-- **Table name:** It goes to the model with no `database_type`, and to each other
-  model that states no `schema_name`.
+- **Table name:** It goes to each existing model that states no `schema_name`. When
+  every existing model sets a `database_type`, or none exists, the command also
+  writes a model with no `database_type`. A model that states its own `schema_name`
+  keeps it.
 - **SQL index:** It goes to the model for its dialect when the element has or gains
   one. Otherwise it goes to the model with no `database_type`. A `mariadb` index
   goes to a `mysql` model.
@@ -950,7 +952,7 @@ The command leaves a stored name in every place when one place cannot take it.
 The value is not readable:
 
 - `referenced_as` or `schema_name` is not a string literal, or `indexes` is not a
-  list literal.
+  list or tuple literal.
 - The SQL index names no dialect that Protean supports, or uses a name that the
   model cannot read.
 
@@ -958,8 +960,9 @@ The adapter is unknown:
 
 - The `provider` is an adapter outside the table, or the config names no readable
   provider.
-- `config` is not a dict literal, or the `Domain(...)` call unpacks arguments.
-- A variable in `provider` is unset.
+- `config` is not a dict literal, or the `Domain(...)` call unpacks arguments that
+  can hold `config`.
+- A variable in `provider` is unset and has no default.
 - Another environment section of the config names another provider for the database.
 - The domains of the project configure the database differently.
 - The `database` option is not a string literal.
@@ -971,7 +974,8 @@ The element cannot take a model:
 - The element is a projection that sets `cache`. A cache takes no database model, so
   remove the option.
 - The element is declared inside another class, or the module binds its name twice.
-- The class statement unpacks its options with `**`, or another module sets them.
+- The class statement unpacks its options with `**`.
+- Another module sets the `schema_name` or `indexes` of the element. That option stays.
 - The rewrite leaves the class in its old form, or the class is in a file outside
   `<path>`.
 - The source does not show which domain registers the element, or the call that
@@ -987,15 +991,24 @@ The field cannot lose its stored name:
 - The database refuses the stored name, such as one that starts with `-`.
 - Another field of the element has the same stored name.
 
-The model cannot take the text:
+A database model of the element cannot take the text:
 
-- The `database_type`, `schema_name` or `indexes` of an existing model is not a
-  literal, or the model unpacks its options with `**`.
+- The `database_type` of an existing model is not a string literal, or names an
+  adapter outside the table.
+- An existing model is in a file outside `<path>`, or stays in its old form.
+- The `schema_name` of the element stays, and a new model needs it.
+- The `indexes` of a model that needs a SQL index is not `None`, a list literal or a
+  tuple literal.
+- A new model has to copy the `schema_name` or `indexes` of the model with no
+  `database_type`, and that option is not a literal.
+- The model unpacks its options with `**`, or another module sets them.
 - Two models of the element have one database type.
 - The model already declares the attribute.
-- The model with no `database_type` declares columns that a new model would hide.
+- The model with no `database_type`, or a class it extends, sets an attribute or a
+  method that a new model would hide.
 - The module already binds the name of the new model, or binds `sa`, `DatabaseModel`
   or `Index` to something else.
+- A renamed field is called `sa`, which hides SQLAlchemy in the model.
 
 ### Models to review
 
@@ -1008,7 +1021,7 @@ as it was:
 - A `memory` or `elasticsearch` model that declares `name = "full_name"`. A second run
   also reports a model that the first run wrote. Keep a line that is meant as a
   rename.
-- A subclass of `BaseDatabase` that sets no `database_model_class`.
+- A class that lists `BaseDatabase` as a base and sets no `database_model_class`.
 
 ## Where each class gets its domain
 

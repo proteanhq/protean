@@ -164,7 +164,16 @@ class TestRewrites:
         shutil.copy(REWRITES / "registered" / "expected.py", path)
 
         done = subprocess.run(
-            [sys.executable, "-m", "pytest", str(path), "--rootdir", str(tmp_path)],
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-p",
+                "no:randomly",
+                str(path),
+                "--rootdir",
+                str(tmp_path),
+            ],
             capture_output=True,
             text=True,
             cwd=tmp_path,

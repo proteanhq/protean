@@ -12,11 +12,11 @@ class Color:
     pass
 
 
-def parse_color(value) -> Color:
+def parse(value) -> Color:
     return Color()
 
 
-def dump_color(value) -> str:
+def dump(value) -> str:
     return "red"
 
 
@@ -25,7 +25,7 @@ class Product:
     price = Custom(Decimal, precision=5, scale=2, referenced_as="cost")
     brand = Custom(
         Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(dump_color)],
+        validators=[PlainValidator(parse)],
+        serializers=[PlainSerializer(dump)],
         referenced_as="colour",
     )

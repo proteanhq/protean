@@ -1,7 +1,7 @@
 """Move the stored names, table names and SQL indexes of elements to database models.
 
-A field may be stored by several elements, and a table name goes to every model of
-its element. Each move therefore reaches all of its models or stays where it is,
+Several elements can store one field, and several models of an element can need its
+table name. Each move therefore reaches all of its models or stays where it is,
 whichever module the command reads first.
 """
 
@@ -89,7 +89,7 @@ class Moves:
         return f"Left unchanged: {reason}. {self._by_hand(self._sites[statement])}"
 
     def fix(self, statement: ast.stmt) -> str | None:
-        """Return what replaces ``referenced_as`` in ``statement``, or ``None`` when it sets none."""
+        """Return what replaces ``referenced_as`` in ``statement``, or ``None`` for a statement this pass does not read."""
         site = self._sites.get(statement)
         if site is None:
             return None

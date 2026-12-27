@@ -339,7 +339,7 @@ class ElementPlan:
         self._schema_name = stated or None
 
     def _move_schema_name(self, keyword: ast.keyword) -> None:
-        """Give the table name to the model with no type and to each model that states none."""
+        """Give the table name to each model that states none, and to a new model with no type if none exists."""
         if self._schema_name is None:
             return
         text = f"schema_name={quoted(self._schema_name)}"

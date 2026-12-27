@@ -122,7 +122,7 @@ def without_entries(
 def with_entries(
     source: SourceFile, option: ast.keyword, added: list[str]
 ) -> str | None:
-    """Return the text of ``option`` with the ``added`` entries, or ``None`` when its value is no list."""
+    """Return the text of ``option`` with the ``added`` entries, or ``None`` when its value is not ``None``, a list or a tuple."""
     value = option.value
     if isinstance(value, ast.Constant) and value.value is None:
         return f"indexes=[{', '.join(added)}]"
