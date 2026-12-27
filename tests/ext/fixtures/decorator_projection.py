@@ -4,7 +4,7 @@ Any other projection reads the ``id: Any`` of ``BaseProjection``.
 """
 
 from protean.domain import Domain
-from protean.fields import field
+from protean.fields import Identifier, field
 
 domain = Domain(__file__, "TestDomain")
 
@@ -30,3 +30,13 @@ book = Book(isbn="9780134494166")
 reveal_type(book.id)  # E: Revealed type is "Any"
 Book(isbn="9780134494166", id="extra")  # E: Unexpected keyword argument "id"
 reveal_type(Base.id)  # E: Revealed type is "Any"
+
+
+@domain.projection
+class Shelf:
+    code: Identifier(identifier=True)
+
+
+shelf = Shelf(code="1")
+reveal_type(shelf.id)  # E: Revealed type is "Any"
+Shelf(code="1", id="extra")  # E: Unexpected keyword argument "id"  [call-arg]

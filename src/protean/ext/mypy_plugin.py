@@ -8,11 +8,15 @@ Enable it in the mypy configuration::
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import os
 import re
 import sys
+import warnings
 from collections.abc import Callable, Iterator
+from functools import lru_cache
+from pathlib import Path
 from typing import override
 
 from mypy.mro import calculate_mro
@@ -634,12 +638,82 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
 
 
 def _body_declares_identifier(ctx: ClassDefContext) -> bool:
-    """Check whether the class body assigns a call that passes ``identifier=True``."""
+    """Check whether the class body declares a field with the literal ``identifier=True``.
+
+    The call can be assigned (``pid = Identifier(identifier=True)``) or written
+    as the annotation (``pid: Identifier(identifier=True)``). An annotation call
+    counts only when the module's source file can be read and shows it.
+    """
     return any(
         isinstance(stmt, AssignmentStmt)
         and isinstance(stmt.rvalue, CallExpr)
         and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
         for stmt in ctx.cls.defs.body
+    ) or _body_annotates_identifier(ctx)
+
+
+def _body_annotates_identifier(ctx: ClassDefContext) -> bool:
+    """Check whether an annotation-only field in the class body passes ``identifier=True``."""
+    # mypy's parser drops the keyword arguments of a call in an annotation, so
+    # only the source file still holds them.
+    annotated = {
+        (stmt.line, stmt.lvalues[0].name)
+        for stmt in ctx.cls.defs.body
+        if isinstance(stmt, AssignmentStmt)
+        and isinstance(stmt.lvalues[0], NameExpr)
+        and _is_keyword_call_annotation(stmt)
+    }
+    if not annotated:
+        return False
+    module = ctx.api.modules.get(ctx.cls.info.module_name)
+    if module is None:
+        return False
+    try:
+        identifiers = _annotated_identifiers(Path(module.path).read_bytes())
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return not annotated.isdisjoint(identifiers)
+
+
+def _is_keyword_call_annotation(stmt: AssignmentStmt) -> bool:
+    """Tell whether the annotation of *stmt* is a call with keyword arguments."""
+    # ``_strip_rejected_field_annotations`` replaces ``type``, and mypy runs the
+    # hook again on a class it defers. ``unanalyzed_type`` keeps the original.
+    annotation = stmt.unanalyzed_type
+    return (
+        isinstance(annotation, RawExpressionType)
+        and annotation.note == _KEYWORD_CALL_ANNOTATION_NOTE
+    )
+
+
+# Keyed on the content, because a path or a modification time can return an old
+# result when dmypy rechecks an edited file.
+@lru_cache(maxsize=1)
+def _annotated_identifiers(source: bytes) -> frozenset[tuple[int, str]]:
+    """Return ``(line, name)`` for each name annotated with a call that passes ``identifier=True``.
+
+    Raises ``SyntaxError`` or ``ValueError`` when *source* does not parse.
+    """
+    with warnings.catch_warnings():
+        # Python warns about the user's own code here, such as an invalid escape.
+        warnings.simplefilter("ignore")
+        tree = ast.parse(source)
+    return frozenset(
+        (node.lineno, node.target.id)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and isinstance(node.annotation, ast.Call)
+        and _passes_identifier_true(node.annotation)
+    )
+
+
+def _passes_identifier_true(call: ast.Call) -> bool:
+    return any(
+        keyword.arg == "identifier"
+        and isinstance(keyword.value, ast.Constant)
+        and keyword.value.value is True
+        for keyword in call.keywords
     )
 
 

@@ -131,8 +131,10 @@ An element class subclasses its base in the class statement, so mypy sees the
 base's methods and properties, such as `raise_()`, `to_dict()` and `state_`,
 without the plugin. The plugin adds what the base adds at runtime:
 
-- `.id`: the identifier of an aggregate, an entity or a projection, typed
-  `str`. The [identity types table](../domain-elements/identity.md#identity-types)
+- `.id`: the identifier, typed `str`. The plugin adds it only to an aggregate, an
+  entity or a projection that declares no identifier field, in any
+  [field form](#declaring-fields-for-mypy-strict). The
+  [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
 - a keyword `__init__`
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
@@ -254,3 +256,9 @@ Protean's own repository ships this configuration in its
 - **Autocomplete for added members**: The plugin adds `id` and the `HasMany`
   methods for mypy only. IDE engines that do not run the plugin, such as
   Pylance, may not show them in suggestions.
+
+- **Annotation-only identifiers in text that is not on disk**: mypy's parser
+  drops the keyword arguments of a call in an annotation, so the plugin reads
+  `pid: Identifier(identifier=True)` from the module's file. When mypy checks
+  text that differs from that file, as under `mypy -c` or `--shadow-file`, the
+  plugin still adds `id` to the element.
