@@ -80,9 +80,10 @@ for entry in domain.brokers["default"].dlq_list(["library::book:dlq"]):
     print(entry.dlq_id)
 ```
 
-For a stream on the `default` broker, the Observatory's
+The Observatory's
 [`GET /api/dlq`](../../reference/server/observability.md#dlq-messages-get-apidlq)
-also returns the full ID.
+also returns the full ID, for a stream on any broker that supports dead letter
+queues.
 
 Stream and broker subscriptions write no failure reason, so the column shows
 `unknown`. For a stream subscription, the exception text is in the

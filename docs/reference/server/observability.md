@@ -527,10 +527,11 @@ Every `/api/dlq` endpoint reads and writes each DLQ stream on the broker that
 holds it. A subscriber's DLQ stream is on the broker its `broker=` option names.
 Every other DLQ stream is on the `default` broker.
 
-An endpoint leaves out a DLQ stream on a broker without dead letter queue
-support. It logs a warning, `observatory.dlq_stream_skipped`, with the stream and
-the broker. When none of the selected streams is on a broker with support,
-`GET /api/dlq` returns status 501 and the other endpoints return 503.
+When only some of the selected streams are on a broker with dead letter queue
+support, an endpoint serves those streams and leaves out the others. For each
+stream it leaves out, it logs a warning, `observatory.dlq_stream_skipped`, with
+the stream and the broker. When none of the selected streams is on a broker with
+support, `GET /api/dlq` returns status 501 and the other endpoints return 503.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
