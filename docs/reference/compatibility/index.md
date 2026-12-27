@@ -569,10 +569,12 @@ The checker understands three evolution mechanisms:
   old→new version path, the schema-transformation changes that make up that
   bump, field removals, type changes, fields that stop accepting `None`,
   stricter field checks, added or changed validators, required-field additions,
-  and the `__type__` version-string change, are downgraded from breaking to safe, each citing the
-  mitigating upcaster. Two cases stay breaking: an unrelated change made in the
-  same bump (for example a public→internal visibility flip), and a version bump
-  with an upcaster *gap* (a prior version with no path to the new one).
+  and the `__type__` version-string change, are downgraded from breaking to
+  safe, each citing the mitigating upcaster. An added field that is safe but has
+  no Avro default also cites it, and the upcaster makes adding that field
+  `BACKWARD`. Two cases stay breaking: an unrelated change made in the same bump
+  (for example a public→internal visibility flip), and a version bump with an
+  upcaster *gap* (a prior version with no path to the new one).
 
 ---
 

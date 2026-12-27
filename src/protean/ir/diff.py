@@ -1316,7 +1316,7 @@ class CompatibilityChange:
     message: str
     # The upcaster coverage that makes a breaking entry safe, such as
     # "upcaster OrderPlaced v1->v3". A registered upcaster transforms the old
-    # payloads.
+    # payloads. An added field that is safe but has no Avro default carries it too.
     mitigated_by: str | None = None
     # ``backward_safe`` and ``forward_safe`` override the Avro safety that
     # ``_AVRO_CHANGE_SAFETY`` gives the change type. ``None`` means the table
@@ -1660,6 +1660,12 @@ _UPCASTER_MITIGATABLE = frozenset(
     }
 )
 
+# Added fields that the report calls safe. One with no Avro default is still not
+# backward-safe, unless an upcaster supplies its value.
+_SAFE_ADDITIONS = frozenset(
+    {"optional_field_added", "required_field_with_default_added"}
+)
+
 
 def _apply_upcaster_mitigation(
     report: CompatibilityReport,
@@ -1676,7 +1682,8 @@ def _apply_upcaster_mitigation(
     and the ``__type__`` version-string bump. Only those change types are
     downgraded. An unrelated change such as a public-to-internal visibility flip
     stays breaking. Each downgraded change moves to ``safe_changes`` with
-    ``mitigated_by`` set to the covering upcaster.
+    ``mitigated_by`` set to the covering upcaster. An added field that is safe
+    but has no Avro default gets the same ``mitigated_by``.
     """
     upcasters = right_ir.get("upcasters", {})
     if not upcasters or not report.breaking_changes:
@@ -1697,6 +1704,9 @@ def _apply_upcaster_mitigation(
     if not mitigation:
         return
 
+    for change in report.safe_changes:
+        if change.change_type in _SAFE_ADDITIONS and change.backward_safe is False:
+            change.mitigated_by = mitigation.get(change.element_fqn)
     _downgrade_mitigated(report, partial(_upcaster_mitigation_for, mitigation))
     for change in report.avro_type_changes:
         change.mitigated_by = _upcaster_mitigation_for(mitigation, change)

@@ -196,6 +196,35 @@ def _record_default(target_fqn: str, value: Any, all_elements: ElementIndex) -> 
     return record
 
 
+def _item_default(
+    field: Mapping[str, Any], item: Any, all_elements: ElementIndex
+) -> Any:
+    """Encode one item of a collection field's default, or ``_NO_DEFAULT``."""
+    if "target" in field:
+        return _record_default(field["target"], item, all_elements)
+    return _single_value_default({"type": field.get("content_type", "")}, item)
+
+
+def _map_default(
+    field: Mapping[str, Any], value: Any, all_elements: ElementIndex
+) -> Any:
+    """Encode a dict field's default for its Avro ``map``, or ``_NO_DEFAULT``."""
+    if not isinstance(value, Mapping) or not all(isinstance(k, str) for k in value):
+        return _NO_DEFAULT
+    encoded = {k: _item_default(field, item, all_elements) for k, item in value.items()}
+    return _NO_DEFAULT if _NO_DEFAULT in encoded.values() else encoded
+
+
+def _array_default(
+    field: Mapping[str, Any], value: Any, all_elements: ElementIndex
+) -> Any:
+    """Encode a list or set field's default for its Avro ``array``, or ``_NO_DEFAULT``."""
+    if not isinstance(value, list):
+        return _NO_DEFAULT
+    items = [_item_default(field, item, all_elements) for item in value]
+    return _NO_DEFAULT if _NO_DEFAULT in items else items
+
+
 def _encode_default(
     field: Mapping[str, Any], value: Any, all_elements: ElementIndex
 ) -> Any:
@@ -204,27 +233,15 @@ def _encode_default(
     Returns ``_NO_DEFAULT`` when that type cannot hold the value.
     """
     kind, ir_type = field.get("kind", "standard"), field.get("type", "")
-
-    def encode_item(item: Any) -> Any:
-        if "target" in field:
-            return _record_default(field["target"], item, all_elements)
-        return _single_value_default({"type": field.get("content_type", "")}, item)
-
     if kind in ("value_object", "has_one"):
-        return encode_item(value)
+        return _item_default(field, value, all_elements)
     if kind == "value_object_dict" or ir_type == "Dict":
-        if not isinstance(value, Mapping) or not all(isinstance(k, str) for k in value):
-            return _NO_DEFAULT
-        encoded = {key: encode_item(item) for key, item in value.items()}
-        return _NO_DEFAULT if _NO_DEFAULT in encoded.values() else encoded
+        return _map_default(field, value, all_elements)
     if (
         kind in ("value_object_list", "value_object_set", "has_many")
         or ir_type in _COLLECTION_TYPES
     ):
-        if not isinstance(value, list):
-            return _NO_DEFAULT
-        items = [encode_item(item) for item in value]
-        return _NO_DEFAULT if _NO_DEFAULT in items else items
+        return _array_default(field, value, all_elements)
     return _single_value_default(field, value)
 
 

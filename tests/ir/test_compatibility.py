@@ -1121,6 +1121,48 @@ class TestUpcasterMitigation:
         report = classify_changes(diff_ir(left, right), left, right)
         assert report.is_breaking is True
 
+    @pytest.mark.parametrize(
+        "edges, verdict, citation",
+        [
+            ([(1, 2)], "BACKWARD", "upcaster OrderPlaced v1->v2"),
+            ([], "NONE", None),
+        ],
+    )
+    def test_an_upcaster_supplies_an_added_field_with_no_avro_default(
+        self, edges, verdict, citation
+    ):
+        tags = {**_std("List"), "content_type": "String", "default": "<callable>"}
+        left = self._ir({"app.OrderPlaced": _evt("OrderPlaced", 1, {})})
+        right = self._ir(
+            {"app.OrderPlaced": _evt("OrderPlaced", 2, {"tags": tags})},
+            upcasters={
+                "OrderPlaced": [{"from_version": a, "to_version": b} for a, b in edges]
+            },
+        )
+        for ir in (left, right):
+            ir["ir_version"] = "0.5.0"
+        report = classify_changes(diff_ir(left, right), left, right)
+        [added] = [
+            c for c in report.safe_changes if c.change_type == "optional_field_added"
+        ]
+        assert added.mitigated_by == citation
+        assert report.avro_verdict == verdict
+
+    def test_an_added_field_with_an_avro_default_cites_no_upcaster(self):
+        count = {**_std("Integer"), "default": 0}
+        left = self._ir({"app.OrderPlaced": _evt("OrderPlaced", 1, {})})
+        right = self._ir(
+            {"app.OrderPlaced": _evt("OrderPlaced", 2, {"count": count})},
+            upcasters={"OrderPlaced": [{"from_version": 1, "to_version": 2}]},
+        )
+        for ir in (left, right):
+            ir["ir_version"] = "0.5.0"
+        report = classify_changes(diff_ir(left, right), left, right)
+        [added] = [
+            c for c in report.safe_changes if c.change_type == "optional_field_added"
+        ]
+        assert added.mitigated_by is None
+
     def test_multi_step_chain_mitigates(self):
         left = self._ir(
             {"app.OrderPlaced": _evt("OrderPlaced", 1, {"amount": _std("Float")})}

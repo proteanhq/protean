@@ -471,9 +471,11 @@ JSON Schema writes a field that accepts `None` with the `anyOf` pattern:
 }
 ```
 
-The `required` list holds the required fields and the identifier. A required field
-that accepts `None`, such as `maybe: str | None` with no default, is in the list and
-uses the `anyOf` pattern.
+The `required` list holds the identifier and each field that the IR marks as required.
+The IR does not mark a `Reference` field, so `Reference(Order, required=True)` is left
+out of the list, although the constructor refuses to build the element without it. A
+required field that accepts `None`, such as `maybe: str | None` with no default, is in
+the list and uses the `anyOf` pattern.
 
 In Protobuf, a field that accepts `None` takes the `optional` label, unless it is a
 list, set or `Dict`. A reader can then tell `None` from an empty string or a zero.
