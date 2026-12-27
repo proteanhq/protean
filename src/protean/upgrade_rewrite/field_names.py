@@ -168,7 +168,10 @@ def quoted_annotations(tree: ast.AST) -> list[tuple[ast.Constant, ast.expr]]:
 
 
 def quoted_calls(module: ModuleContext) -> list[ast.AnnAssign]:
-    """Return each class field statement whose quoted annotation is a call of a ``SUPPORTED`` field."""
+    """Return each annotated statement whose quoted annotation is a call of a ``SUPPORTED`` field.
+
+    A statement that also assigns such a call is left out.
+    """
     parents = module.source.parents
     found = []
     for text, held in quoted_annotations(module.source.tree):
@@ -176,12 +179,17 @@ def quoted_calls(module: ModuleContext) -> list[ast.AnnAssign]:
         if (
             isinstance(held, ast.Call)
             and isinstance(statement, ast.AnnAssign)
-            and statement.value is None
-            and isinstance(parents.get(statement), ast.ClassDef)
             and resolve_field(module, held.func) in SUPPORTED
+            and not _is_supported_call(module, statement.value)
         ):
             found.append(statement)
     return found
+
+
+def _is_supported_call(module: ModuleContext, value: ast.expr | None) -> bool:
+    return (
+        isinstance(value, ast.Call) and resolve_field(module, value.func) in SUPPORTED
+    )
 
 
 def bound_arguments(kind: str, call: ast.Call) -> dict[str, ast.expr] | None:

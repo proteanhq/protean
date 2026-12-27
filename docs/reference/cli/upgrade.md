@@ -706,13 +706,16 @@ No finding reports these errors, which the class raises when it loads:
 - A named serializer function has no return annotation, or has one that Protean cannot
   store.
 - A bound, such as `min_value`, does not fit the return type of the serializer.
-- An Enum has no members, or has computed or inherited values that are not all `str` or
-  all `int`.
+- An Enum has no members, or has values that are not all `str` or all `int`. The
+  command [leaves one such case unchanged](#custom-fields-left-unchanged) and rewrites
+  the others, such as an Enum with computed values or with a `__new__` method.
+- The converter or the serializer is an `async def` or a generator function.
 
-Two more errors have no finding:
+No finding reports these errors either:
 
 - A named function from another module needs a second argument, as a Pydantic function
-  that takes `info` does. The class loads, and the call raises `TypeError`.
+  that takes `info` does. The call raises `TypeError`. When the field has a default,
+  Protean calls the converter as it creates the class, so the class raises the error.
 - A field has a default, and its converter reads a name that the module defines below
   the class. Protean converts the default when it creates the class, so the module
   raises `NameError`. Move the name above the class.
@@ -745,8 +748,8 @@ specific to `Custom`:
   without a converter. Declare a value object.
 - The first argument is a name from `typing`, such as `Any`, or a name that the same
   module assigns with `NewType(...)`. Write a type that a field takes.
-- The first argument is a project class whose only base is `Enum`, with literal values
-  that are not all `str` or all `int`.
+- The first argument is a project class whose only base is `Enum`, with no `__new__`
+  method, and with literal values that are not all `str` or all `int`.
 - The first argument is not a name or a dotted name, such as `list[str]` or
   `int | None`. Write it as the annotation, with the options in `field(...)`.
 - The first argument is an entity. The annotation would make it a child entity stored

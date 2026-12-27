@@ -830,6 +830,27 @@ class TestImports:
         assert result.has(f'q: "{call}"')
         assert result.has("from protean.fields import Custom, field")
 
+    @pytest.mark.parametrize(
+        ("slot", "statement"),
+        [
+            ("field", 'q: "Custom(Color)" = None'),
+            ("field", 'if True:\n    q: "Custom(Color)"'),
+            ("module", 'q: "Custom(Color)"'),
+        ],
+    )
+    def test_a_quoted_call_is_listed_in_each_statement(self, tmp_path, slot, statement):
+        result = _case(tmp_path, "aliases.py", **{slot: statement})
+
+        assert "Remove the quotes" in result.reason("q: ")
+        assert result.has(statement.splitlines()[-1].strip())
+
+    def test_a_quoted_call_beside_an_assigned_call_is_rewritten(self, tmp_path):
+        result = _case(tmp_path, "aliases.py", field='q: "Custom(int)" = Custom(int)')
+
+        assert result.exit_code == 0, result.output
+        assert result.listed("q: ") == {}
+        assert result.has("q: int | None = None")
+
     def test_a_quoted_class_name_is_no_call(self, tmp_path):
         result = _case(tmp_path, "aliases.py", field='q: "Color | None" = None')
 
