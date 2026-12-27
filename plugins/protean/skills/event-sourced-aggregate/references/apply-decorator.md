@@ -108,7 +108,7 @@ self.raise_(event)
   → @apply handler mutates state
 ```
 
-The first event of a new aggregate must set the identity and every other field that starts as `None` and does not accept `None`, or `raise_()` raises `ValidationError`. The state that the event gives a blank aggregate must also pass every field check and every `post` invariant. Protean sets a `timestamp()` field from the event's time. The handler runs once when the values of the aggregate equal (`==`) those of a blank one. An identity that Protean generated or that `_create_new()` set does not count. When a value differs, or the constructor received an identity, `raise_()` first applies the event to a blank aggregate, so the handler runs twice.
+The first event of a new aggregate must set the identity and every other field that starts as `None` and does not accept `None`, or `raise_()` raises `ValidationError`. The state that the event gives a blank aggregate must also pass every field check and every `post` invariant. Protean sets a `timestamp()` field from the event's time. The handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it. An identity that Protean generated or that `_create_new()` set does not count. When a value differs, the aggregate holds a child entity, or the constructor received an identity, `raise_()` first applies the event to a blank aggregate, so the handler runs twice.
 
 ### When replaying events (loading from event store)
 

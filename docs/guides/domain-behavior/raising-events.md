@@ -164,7 +164,8 @@ Key points for ES aggregates:
   with identity. The creation event's `@apply` handler populates
   all remaining state.
 - The first event must set the identifier and every other field that starts as
-  `None` and does not accept `None`. A field with a constant default, or with a
+  `None` and does not accept `None`. The identifier starts as `None`, even when it
+  has a constant default. Any other field with a constant default, or with a
   `list`, `set` or `dict` factory, starts with a value. Protean sets a
   `timestamp()` field from the event's time. When the `@apply` handler
   leaves such a field unset, `raise_()` raises `ValidationError` keyed by the field.
@@ -172,10 +173,11 @@ Key points for ES aggregates:
   every post-invariant. `raise_()` refuses the event when a check fails, even when a
   value passed to the constructor satisfies it. Carry that value on the event. A
   second `raise_()` call after the first one returns cannot complete the state.
-- The first event's `@apply` handler runs once when the values of the aggregate equal
-  (`==`) those of a blank one. An identifier that Protean generated or that
-  `_create_new()` set does not count. The handler runs twice when a value differs, or
-  when the constructor received an identifier. `raise_()` then applies the event to a
+- The first event's `@apply` handler runs once when each value of the aggregate has the
+  type of a blank aggregate's value and equals (`==`) it. An identifier that Protean
+  generated or that `_create_new()` set does not count. The handler runs twice when a
+  value differs, when the aggregate holds a child entity, or when the constructor
+  received an identifier. `raise_()` then applies the event to a
   blank aggregate first. An error in that first run propagates as it is, and the
   aggregate's own fields stay unchanged.
 - The identifier reads as `None` in the first event's `@apply` handler until the

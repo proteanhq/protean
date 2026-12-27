@@ -304,6 +304,56 @@ class TestIdentifierInTheCreationHandler:
         assert ticket.slug == "ord-None"
 
 
+class SettingsMade(Event, part_of="Settings"):
+    settings_id = Identifier(required=True)
+    sets_id: bool = True
+
+
+class Settings(Aggregate, event_sourced=True):
+    settings_id = Identifier(identifier=True, default="global")
+    seen_id = String()
+
+    @apply
+    def made(self, event: SettingsMade) -> None:
+        self.seen_id = f"saw {self.settings_id}"
+        if event.sets_id:
+            self.settings_id = event.settings_id
+
+
+@pytest.mark.parametrize("built_by", ["create_new", "constructor"])
+class TestIdentifierWithAConstantDefault:
+    @pytest.fixture(autouse=True)
+    def register_settings(self, test_domain):
+        for element in (Settings, SettingsMade):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    @staticmethod
+    def _build(built_by, settings_id):
+        if built_by == "create_new":
+            return Settings._create_new(settings_id=settings_id)
+        return Settings(settings_id=settings_id)
+
+    @pytest.mark.parametrize("settings_id", ["global", "team-1"])
+    def test_a_replay_gives_the_live_state(self, built_by, settings_id):
+        settings = self._build(built_by, settings_id)
+
+        settings.raise_(SettingsMade(settings_id=settings_id))
+        rebuilt = Settings.from_events(settings._events)
+
+        assert (settings.settings_id, settings.seen_id) == (settings_id, "saw None")
+        assert rebuilt.to_dict() == settings.to_dict()
+
+    def test_the_default_does_not_stand_in_for_the_event(self, built_by):
+        settings = self._build(built_by, "global")
+
+        with pytest.raises(ValidationError) as exc:
+            settings.raise_(SettingsMade(settings_id="global", sets_id=False))
+
+        assert exc.value.messages == {"settings_id": [AFTER_FIRST]}
+        assert settings.settings_id == "global"
+
+
 class Address(ValueObject):
     city: str
 

@@ -91,8 +91,8 @@ creation event whose `@apply` handler populates the remaining state:
 ```
 
 A blank aggregate holds each constant default and an empty collection for each
-`list`, `set` or `dict` factory. The creation event's `@apply` handler sets every
-other initial value. The same handler runs during both live creation and event
+`list`, `set` or `dict` factory. The creation event's `@apply` handler sets the
+identifier and every other initial value. The same handler runs during both live creation and event
 replay. See the [Event Sourcing
 pathway](../pathways/event-sourcing.md) for a complete walkthrough.
 

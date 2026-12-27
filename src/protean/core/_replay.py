@@ -47,13 +47,15 @@ def starting_values(cls: type["BaseAggregate"]) -> dict[str, Any]:
 
     A constant default passes through the field's own type and validators. A
     validator that reads other fields sees none of them. A ``list``, ``set`` or
-    ``dict`` factory gives a new empty collection. Every other field gets
-    ``None``, and no other factory runs.
+    ``dict`` factory gives a new empty collection. The identifier, whatever its
+    default, and every other field get ``None``. No other factory runs.
     """
     values: dict[str, Any] = dict.fromkeys(cls.model_fields)
-    time_roles = time_role_fields(cls)
+    # An identifier that holds a value refuses another one, so a default would
+    # refuse the identifier that the creation event carries.
+    unset = {*time_role_fields(cls), getattr(cls, _ID_FIELD_NAME, None)}
     for name in cls.model_fields:
-        if name in time_roles:
+        if name in unset:
             continue
         default = _repeatable_default(cls, name)
         if default is not PydanticUndefined:

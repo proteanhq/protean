@@ -539,21 +539,23 @@ class BaseAggregate(BaseEntity):
         its own error while it runs on this aggregate, its field changes stay,
         except a change of the identifier by the first event's handler.
 
-        The first event on an event-sourced aggregate must set every field
-        that refuses ``None`` and has no constant default and no ``list``,
-        ``set`` or ``dict`` factory, the identifier included. A time field takes
-        the event's time. The state the event gives a blank aggregate must also
+        The first event on an event-sourced aggregate must set the identifier,
+        whatever its default. It must also set every other field that refuses
+        ``None`` and has no constant default and no ``list``, ``set`` or ``dict``
+        factory. A time field takes the event's time. The state the event gives a blank aggregate must also
         pass every field check and every ``post`` invariant, as on a load. A
         second ``raise_()`` call after the first one returns cannot repair that
         state. A fact event is not checked.
 
-        When a value of the aggregate does not equal (``==``) that of a blank one,
-        or the constructor received an identifier, the handler runs twice, first
-        on a blank aggregate. An error in that first run leaves this aggregate's
-        fields unchanged. Otherwise the handler runs once. An identifier that
-        Protean generated or that ``_create_new()`` set does not count as a
-        difference. The identifier reads as ``None`` in the first event's handler
-        until the handler assigns it, as on a load.
+        The first event's handler runs once when each value of the aggregate has
+        the type of a blank aggregate's value and equals (``==``) it, the
+        aggregate holds no child entity, and the constructor received no
+        identifier. An identifier that Protean generated or that
+        ``_create_new()`` set does not count as a difference. In every other case
+        the handler runs twice, first on a blank aggregate. An error in that
+        first run leaves this aggregate's fields unchanged. The identifier, even
+        one with a constant default, reads as ``None`` in the handler until the
+        handler assigns it. A load starts it with ``None`` too.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.
@@ -825,13 +827,14 @@ class BaseAggregate(BaseEntity):
         """Create a blank aggregate for event replay, without running its constructor.
 
         A field with a constant default holds that value, and a field with a
-        ``list``, ``set`` or ``dict`` factory holds a new empty collection. Every
-        other field holds ``None``. No other factory runs, because it could
-        give a different value on each load.
+        ``list``, ``set`` or ``dict`` factory holds a new empty collection. The
+        identifier, whatever its default, and every other field hold ``None``.
+        No other factory runs, because it could give a different value on each
+        load.
 
         The method calls ``__new__`` and skips ``__init__``, so the
         required-field checks do not run. Pydantic converts each constant
-        default to its field's type, and a default that fails its field's checks
+        default it uses to its field's type, and a default that fails its field's checks
         stays unconverted. The method sets up the internal state that lets
         ``@apply`` handlers change fields through ``__setattr__``. The Pydantic
         internals are set up the same way as in ``BaseEntity.__deepcopy__``, so
@@ -979,8 +982,9 @@ class BaseAggregate(BaseEntity):
         """Rebuild an event-sourced aggregate from its events.
 
         The aggregate starts with each constant default and an empty collection
-        for each ``list``, ``set`` or ``dict`` factory. The events must set
-        every other field that refuses ``None``, the identity included.
+        for each ``list``, ``set`` or ``dict`` factory. The identifier starts
+        with ``None``, whatever its default. The events must set it and every
+        other field that refuses ``None``.
 
         Invariants are off while the events apply. After the last event, every
         field check and every ``post`` invariant of the aggregate and its child
@@ -1612,8 +1616,8 @@ class _pre_persist_change(atomic_change):
 class _first_event_change(atomic_change):
     """An ``atomic_change`` block for the first event on an aggregate.
 
-    The identifier holds ``None`` until the handler assigns it, because a load
-    runs the handler with no identifier. On exit, a field that refuses ``None``
+    The identifier, even one with a constant default, holds ``None`` until the
+    handler assigns it, because a load starts it with ``None``. On exit, a field that refuses ``None``
     and holds ``None`` raises before any ``post`` invariant can fail on it. The
     checks a load runs come next, on a copy. A failed check undoes the block's
     changes.

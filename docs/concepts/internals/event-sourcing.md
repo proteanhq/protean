@@ -88,19 +88,19 @@ aggregate that already holds other values cannot show what a load would restore,
 because the event may leave those values out. `raise_()` compares the aggregate with a
 new blank one:
 
-- **Equal values:** The `@apply` handler runs once, on the aggregate itself. An
-  unchanged aggregate from `_create_new()` takes this path when each constant default
-  equals (`==`) a copy of itself. A default of `float("nan")` does not, so the
-  handler runs twice.
+- **Values of the same type that are equal (`==`), and no child entity:** The
+  `@apply` handler runs once, on the aggregate itself. An unchanged aggregate from
+  `_create_new()` takes this path when each constant default equals a copy of itself.
+  A default of `float("nan")` does not, so the handler runs twice.
 - **Other values, a child entity, or an identifier passed to the constructor:**
   The `@apply` handler runs twice. `raise_()` applies the event to the blank
-  aggregate first, and then to the aggregate itself. The identifier reads as `None`
-  at the start of both runs.
+  aggregate first, and then to the aggregate itself. Both runs start with `None` in
+  the identifier, even when the identifier has a constant default.
 
 The comparison ignores an identifier that Protean generated or that `_create_new()`
 set. The identifier reads as `None` in the first event's handler until the handler
-assigns it. A load runs the handler with no identifier too, so a value the handler
-builds from the identifier is the same on both paths.
+assigns it. A load also starts the identifier with `None`, whatever its default. A
+value the handler builds from the identifier is therefore the same on both paths.
 
 Protean sets each `timestamp()` field from the event's `headers.time` before the
 handler runs, so the event does not need to carry it.
@@ -161,7 +161,7 @@ a removed field still raises.
 
 Creates a blank aggregate instance for event replay. It uses `__new__` to skip
 `__init__`, so the constructor's checks do not run on the instance. Pydantic converts
-each constant default to its field's type and runs the field's validators on it. A
+each constant default it uses to its field's type and runs the field's validators on it. A
 default that fails them stays unconverted, because an event may still replace it. The
 method takes these steps:
 
@@ -172,7 +172,9 @@ method takes these steps:
    Intermediate states during replay may violate invariants that will be
    satisfied once all events are applied
 5. Gives each model field its starting value:
-    - A field with a constant default holds that value. A validator that reads
+    - The identifier holds `None`, even when it declares a constant default. The
+      creation event sets it, and an identifier that holds a value refuses another
+    - Any other field with a constant default holds that value. A validator that reads
       other fields through `info.data` finds none of them
     - A field with a `list`, `set` or `dict` factory holds a new empty collection
     - Every other field holds `None`
