@@ -8,13 +8,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from protean.domain.config import Config2, _find_config_file
+from protean.domain.config import Config2
 from protean.upgrade_rewrite.project import DomainInfo, Project
+from protean.upgrade_rewrite.providers import (
+    config_argument,
+    config_tables,
+    config_unsettled,
+)
 from protean.utils import IdentityStrategy, IdentityType
 
 _KEYS = ("identity_strategy", "identity_type")
-# The position of ``config`` in a ``Domain(...)`` call.
-_CONFIG_POSITION = 2
 
 
 @dataclass(frozen=True)
@@ -46,7 +49,7 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
         passed = {
             _domain_settings(project, info)
             for info in project.unowned_domains(file)
-            if _config_unsettled(info.call) or _config_argument(info.call) is not None
+            if config_unsettled(info.call) or config_argument(info.call) is not None
         }
         return settings if passed <= {settings} else None
     found = {_domain_settings(project, info) for info in domains}
@@ -55,48 +58,18 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
 
 def _domain_settings(project: Project, info: DomainInfo) -> IdentitySettings | None:
     call = info.call
-    if _config_unsettled(call):
+    if config_unsettled(call):
         return None
-    config = _config_argument(call)
+    config = config_argument(call)
     if config is None:
         return _from_file(project, info.folder)
     values = _literal_config(config, os.environ.get("PROTEAN_ENV") or None)
     return _settings(Config2._normalize_config(values)) if values is not None else None
 
 
-def _config_unsettled(call: ast.Call) -> bool:
-    """Return whether ``call`` unpacks arguments that may hold ``config``."""
-    if any(isinstance(argument, ast.Starred) for argument in call.args):
-        return True
-    # Python refuses a second ``config``, so ``**options`` cannot replace a stated one.
-    stated = len(call.args) > _CONFIG_POSITION or any(
-        keyword.arg == "config" for keyword in call.keywords
-    )
-    return not stated and any(keyword.arg is None for keyword in call.keywords)
-
-
-def _config_argument(call: ast.Call) -> ast.expr | None:
-    """Return the value that ``call`` passes as ``config``, or ``None`` for an absent or ``None`` one."""
-    config = next((k.value for k in call.keywords if k.arg == "config"), None)
-    if config is None and len(call.args) > _CONFIG_POSITION:
-        config = call.args[_CONFIG_POSITION]
-    if isinstance(config, ast.Constant) and config.value is None:
-        return None
-    return config
-
-
 def _from_file(project: Project, folder: Path) -> IdentitySettings | None:
-    path = _find_config_file(str(folder))
-    if path is None:
-        return _settings(Config2._normalize_config({}))
-    tables: Any = project.config(Path(path))
-    if Path(path).name == "pyproject.toml":
-        for section in ("tool", "protean"):
-            tables = tables.get(section, {}) if isinstance(tables, dict) else None
-    if not isinstance(tables, dict):
-        return None
-    environment = os.environ.get("PROTEAN_ENV")
-    if environment and not isinstance(tables.get(environment, {}), dict):
+    tables = config_tables(project, folder)
+    if tables is None:
         return None
     config = Config2._normalize_config(tables)
     # Another key may name a variable that only the running application sets.

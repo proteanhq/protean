@@ -19,6 +19,8 @@ from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
 from protean.upgrade_rewrite.findings import OldForm, syntax_error, unreadable
 from protean.upgrade_rewrite.imports import ImportChanges, import_edits
+from protean.upgrade_rewrite.model_report import model_notes
+from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.report_rules import ReportPass
 from protean.upgrade_rewrite.scope import load_project
 from protean.upgrade_rewrite.source import Edit, SourceFile, write_source
@@ -52,6 +54,8 @@ class FileResult:
     source: SourceFile | None
     forms: list[OldForm] = field(default_factory=list)
     rewritten: str | None = None
+    # The rewritten text did not parse.
+    broken: bool = False
 
     @property
     def changed(self) -> bool:
@@ -73,9 +77,22 @@ def scan(target: Path) -> list[FileResult]:
     A file that Python cannot parse gives one ``SYNTAX_ERROR`` finding and no
     rewritten text. A file or folder that the command cannot read gives one
     ``UNREADABLE_PATH`` finding. When the rewritten text would not parse, the
-    file keeps its text and each of its old forms is listed as left.
+    file keeps its text and each of its old forms is listed as left. A stored name
+    that would move into or out of such a file also stays where it is.
     """
-    project = load_project(target)
+    blocked: set[Path] = set()
+    while True:
+        project = load_project(target)
+        project.blocked = set(blocked)
+        results = _scan(project)
+        failed = {result.path for result in results if result.broken} - blocked
+        if not failed or project.moves is None:
+            return results
+        blocked |= failed
+
+
+def _scan(project: Project) -> list[FileResult]:
+    """Run the passes once over each target file of ``project``."""
     results = [
         FileResult(folder, None, [unreadable(folder, exc, folder=True)])
         for folder, exc in project.unreadable
@@ -100,6 +117,7 @@ def scan(target: Path) -> list[FileResult]:
             result.forms.extend(forms)
             changes.extend(pass_changes)
         edits.extend(import_edits(parsed.source, changes))
+        result.forms.extend(model_notes(module))
         if edits:
             result.rewritten = parsed.source.apply(edits)
             _check_parses(result)
@@ -117,6 +135,7 @@ def _check_parses(result: FileResult) -> None:
             f"({exc.msg}, line {exc.lineno}). Rewrite this form by hand."
         )
         result.rewritten = None
+        result.broken = True
         result.forms = [
             form
             if form.left or form.unwritten

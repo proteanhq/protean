@@ -56,6 +56,8 @@ class ImportChanges:
     add: dict[str, list[Alias]] = field(default_factory=dict)
     remove: dict[str, set[str]] = field(default_factory=dict)
     plain: set[str] = field(default_factory=set)
+    # The local name of each module that ``import <module> as <name>`` binds.
+    aliased: dict[str, str] = field(default_factory=dict)
 
     def require(self, module: str, name: str, asname: str | None = None) -> None:
         """Add ``name`` to a ``from`` import unless another pass already added it."""
@@ -76,6 +78,7 @@ class ImportChanges:
         for module, names in other.remove.items():
             self.remove.setdefault(module, set()).update(names)
         self.plain.update(other.plain)
+        self.aliased.update(other.aliased)
 
 
 def alias_text(alias: Alias) -> str:
@@ -129,6 +132,9 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
             for statement in source.tree.body
         )
     ]
+    new.extend(
+        f"import {module} as {name}" for module, name in sorted(changes.aliased.items())
+    )
     modules = {*changes.add, *changes.remove}
     for module in sorted(modules):
         statements = [

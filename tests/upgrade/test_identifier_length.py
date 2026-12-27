@@ -176,14 +176,18 @@ class TestOldForm:
                 "x = String(identifier=True)",
                 "The stored column holds 255 characters on the old form.",
             ),
-            (
-                "x = String(identifier=True, choices=Size, referenced_as='y')",
-                "The new call leaves out `choices`, `referenced_as`, which it does not take.",
-            ),
         ],
     )
     def test_the_fix_says_what_the_author_must_know(self, tmp_path, statement, note):
         assert note in fix(last_line(tmp_path, element(statement)))
+
+    def test_a_stored_name_is_listed_beside_the_length(self, tmp_path):
+        statement = "x = String(identifier=True, choices=Size, referenced_as='y')"
+        found = last_line(tmp_path, element(statement))
+        stored_name = found.pop("OLD_REFERENCED_AS")
+        assert stored_name.startswith("Left unchanged: ")
+        note = "The new call leaves out `choices`, `referenced_as`, which it does not take."
+        assert note in fix(found)
 
     def test_a_required_field_needs_no_none(self, tmp_path):
         found = last_line(

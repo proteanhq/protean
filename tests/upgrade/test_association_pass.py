@@ -1,117 +1,28 @@
 """``protean upgrade`` rewrites embedded value objects, associations and references."""
 
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
 from pathlib import Path
-from textwrap import indent
 
 import pytest
 
+from tests.support.upgrade_cases import Result, case
+from tests.support.upgrade_cases import modules as _modules
+from tests.support.upgrade_cases import python as _python
+from tests.support.upgrade_cases import run as _run
 from tests.support.upgrade_roles import INTEGER, STRING, UUID, upgrade
 
 TREES = Path(__file__).parents[1] / "support" / "upgrade_trees"
 OLD = TREES / "associations_old"
 EXPECTED = TREES / "associations_expected"
-SCRIPTS = TREES / "scripts"
 CASES = TREES / "association_cases"
 
 
-@dataclass
-class Result:
-    """What ``--check`` listed for a project, and the text of each module after the rewrite."""
-
-    before: dict[str, str]
-    after: dict[str, str]
-    findings: list[dict[str, str]]
-    exit_code: int
-    output: str
-
-    def at(self, line: str, module: str = "shop.py") -> dict[str, str]:
-        """Return the fix by code at the one source line that starts with ``line``."""
-        numbers = [
-            number
-            for number, text in enumerate(self.before[module].splitlines(), 1)
-            if text.strip().startswith(line)
-        ]
-        assert len(numbers) == 1, (line, numbers)
-        found = [
-            entry
-            for entry in self.findings
-            if entry["element"].endswith(f"/{module}:{numbers[0]}")
-        ]
-        codes = {entry["code"]: entry["remediation"] for entry in found}
-        assert len(codes) == len(found), found
-        return codes
-
-    def has(self, line: str, module: str = "shop.py") -> bool:
-        """Return whether a line of the rewritten module reads ``line``."""
-        return line in [text.strip() for text in self.after[module].splitlines()]
-
-    def left(self, line: str, module: str = "shop.py") -> str:
-        """Return the reason at ``line``, which must be unchanged and listed once.
-
-        The class form can still rename ``ValueObject`` on it to the import's alias.
-        """
-        found = self.at(line, module)
-        assert set(found) == {"OLD_FIELD_FUNCTION"}
-        original = [
-            text.strip()
-            for text in self.before[module].splitlines()
-            if text.strip().startswith(line)
-        ]
-        kept = [original[0], original[0].replace("ValueObject", "ValueObjectField")]
-        assert any(self.has(text, module) for text in kept), self.after[module]
-        reason = found["OLD_FIELD_FUNCTION"]
-        assert reason.startswith("Left unchanged: ")
-        return reason
-
-
-def _write(root: Path, modules: dict[str, str], config: str | None) -> None:
-    root.mkdir()
-    (root / "pyproject.toml").touch()
-    if config is not None:
-        (root / "domain.toml").write_text(config)
-    for name, text in modules.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-
-
-def _run(
-    tmp_path: Path, modules: dict[str, str], config: str | None = None, only: str = ""
-) -> Result:
-    root = tmp_path / "project"
-    _write(root, modules, config)
-    target = root / only if only else root
-    check = upgrade("--check", target, "--format", "json")
-    assert check.stdout, check.exception
-    unchanged = {name: (root / name).read_text() for name in modules}
-    assert unchanged == modules
-    result = upgrade(target)
-    after = {name: (root / name).read_text() for name in modules}
-    return Result(
-        modules, after, json.loads(check.stdout), result.exit_code, result.stdout
-    )
-
-
 def _case(name: str, **slots: str) -> str:
-    """Return a case module with each ``slot = "<name>"`` line replaced by its statements.
-
-    An empty text removes the line.
-    """
-    text = (CASES / name).read_text()
-    for slot, statements in slots.items():
-        found = re.findall(rf'^( *)slot = "{slot}"\n', text, re.MULTILINE)
-        assert len(found) == 1, (name, slot)
-        filled = indent(f"{statements}\n", found[0]) if statements else ""
-        text = text.replace(f'{found[0]}slot = "{slot}"\n', filled)
-    assert "slot = " not in text, name
-    return text
+    return case(CASES / name, **slots)
 
 
 def _shop(
@@ -127,19 +38,6 @@ def _followed(tmp_path: Path, imported: str, code: str) -> Result:
     return _run(tmp_path, modules, STRING)
 
 
-def _python(script: str, *args: object) -> str:
-    """Run a support script in a fresh process and return what it prints."""
-    done = subprocess.run(
-        [sys.executable, str(SCRIPTS / script), *(str(arg) for arg in args)],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    return done.stdout
-
-
 def _imports(tmp_path: Path, text: str) -> None:
     """Import a rewritten module in a fresh process and initialize its domain."""
     path = tmp_path / "rewritten.py"
@@ -148,12 +46,6 @@ def _imports(tmp_path: Path, text: str) -> None:
         [sys.executable, str(path)], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
-
-
-def _modules(tree: Path) -> dict[str, str]:
-    return {
-        str(path.relative_to(tree)): path.read_text() for path in tree.rglob("*.py")
-    }
 
 
 class TestTree:
@@ -344,7 +236,6 @@ class TestValueObjects:
             ("a = ValueObject(Line)", "needs a class of kind `ValueObject`"),
             ("a = ValueObject()", "cannot read the class"),
             ("a = ValueObject(*[Address])", "unpacks arguments with `*`"),
-            ("a = ValueObject(Address, referenced_as='b')", "no `referenced_as`"),
             ("a = ValueObject(Address, choices=[1])", "takes no `choices`"),
             ("a = ValueObject(Address, identifier=True)", "cannot be an identifier"),
             ("a = List(ValueObject)", "cannot map this item type"),

@@ -371,6 +371,14 @@ def dotted(node: ast.expr) -> list[str]:
     return parts[::-1]
 
 
+def last_name(expression: ast.expr | None) -> str:
+    """Return the class name that a dotted name or a string ends in, or an empty string."""
+    if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
+        return expression.value.rpartition(".")[2]
+    parts = dotted(expression) if expression is not None else []
+    return parts[-1] if parts else ""
+
+
 def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         return {node.id}

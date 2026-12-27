@@ -19,6 +19,7 @@ from protean.utils import folders
 
 if TYPE_CHECKING:
     from protean.upgrade_rewrite.associations import Links
+    from protean.upgrade_rewrite.database_models import Moves
     from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog
     from protean.upgrade_rewrite.forms import Form
 
@@ -80,6 +81,10 @@ class Project:
     catalog: FieldCatalog | None = None
     # The fields that no event sets, by file. ``None`` until ``report_rules`` reads them.
     unapplied: dict[Path, list[CatalogField]] | None = None
+    # The database models the stored names move to. ``None`` until ``database_models`` plans them.
+    moves: Moves | None = None
+    # The files whose rewritten text would not parse, so no model may move there.
+    blocked: set[Path] = field(default_factory=set)
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
     _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
 

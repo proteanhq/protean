@@ -357,7 +357,7 @@ def test_ambiguous_default_is_left_with_both_fixes(tmp_path):
 
 @pytest.mark.parametrize(
     "name",
-    ["star_args.py", "identifier.py", "auto_now.py", "referenced_as.py", "kwargs.py"],
+    ["star_args.py", "identifier.py", "auto_now.py", "kwargs.py"],
 )
 def test_unpacked_and_deferred_options_are_left(tmp_path, name):
     path = _case(tmp_path, name)

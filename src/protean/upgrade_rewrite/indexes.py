@@ -40,6 +40,32 @@ def _index_values(
         yield module, single_top_level_bindings(module.source), value
 
 
+def index_entries(
+    module: ModuleContext, value: ast.expr
+) -> tuple[ast.expr, list[ast.expr] | None]:
+    """Return the expression an ``indexes`` option holds, and its entries.
+
+    A module name bound once gives the value it holds. The entries are ``None``
+    when the expression is not a list or tuple literal, or when it unpacks one.
+    """
+    if isinstance(value, ast.Name):
+        trusted = single_top_level_bindings(module.source)
+        value = _index_binding(module, trusted, value.id) or value
+    if not isinstance(value, (ast.List, ast.Tuple)) or any(
+        isinstance(entry, ast.Starred) for entry in value.elts
+    ):
+        return value, None
+    return value, value.elts
+
+
+def is_raw(entry: ast.expr) -> bool:
+    """Return whether ``entry`` is an ``Index.from_sql(...)`` call."""
+    if not isinstance(entry, ast.Call):
+        return False
+    parts = dotted(entry.func)
+    return len(parts) > 1 and parts[-1] == "from_sql"
+
+
 def _meta_indexes(cls: ast.ClassDef) -> list[ast.expr]:
     """Return index options declared on a legacy nested ``Meta`` class."""
     meta = next(

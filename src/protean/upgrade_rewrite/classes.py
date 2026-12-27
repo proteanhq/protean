@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import builtins
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -61,7 +61,12 @@ class ProjectClasses:
     def __init__(self, project: Project) -> None:
         self.project = project
         self._modules: dict[Path, tuple[ModuleContext, Elements]] = {}
+        self._contexts: dict[SourceFile, tuple[ModuleContext, Elements]] = {}
         self._subclasses: dict[ast.ClassDef, list[ClassRef]] | None = None
+        # The source never changes during a run, and most lookups ask for these again.
+        self._classes: list[ClassRef] | None = None
+        self._bases: dict[ClassRef, tuple[list[ClassRef], bool]] = {}
+        self._kinds: dict[ClassRef, str | None] = {}
         self.fields = FieldReader(self)
 
     def sources(self) -> list[SourceFile]:
@@ -87,11 +92,13 @@ class ProjectClasses:
         return self._context(module.source)[1]
 
     def _context(self, source: SourceFile) -> tuple[ModuleContext, Elements]:
-        path = source.path.resolve()
-        if path not in self._modules:
-            module = ModuleContext(source, self.project)
-            self._modules[path] = module, Elements(module.scope)
-        return self._modules[path]
+        if source not in self._contexts:
+            path = source.path.resolve()
+            if path not in self._modules:
+                module = ModuleContext(source, self.project)
+                self._modules[path] = module, Elements(module.scope)
+            self._contexts[source] = self._modules[path]
+        return self._contexts[source]
 
     # --- names -----------------------------------------------------------
 
@@ -121,7 +128,7 @@ class ProjectClasses:
             ref = ClassRef(self.module(found[0].scope.source), found[1])
             if quoted and ref.name != parts[-1]:
                 return None
-            return ref if self._declared_once(ref) else None
+            return ref if self.declared_once(ref) else None
         if quoted and len(parts) == 1 and root not in module.scope.imported:
             return self._in_folder(module, root)
         return None
@@ -148,7 +155,8 @@ class ProjectClasses:
         bound = module.scope.bindings(name, at)
         return [statement for statement in bound if statement not in registering]
 
-    def _declared_once(self, ref: ClassRef) -> bool:
+    def declared_once(self, ref: ClassRef) -> bool:
+        """Return whether the module binds the name of ``ref`` once."""
         return self._bindings(ref.module, ref.name, ref.cls) == 1
 
     def _in_folder(self, module: ModuleContext, name: str) -> ClassRef | None:
@@ -173,6 +181,11 @@ class ProjectClasses:
 
     def bases(self, ref: ClassRef) -> tuple[list[ClassRef], bool]:
         """Return the project classes that ``ref`` extends, and whether every other base is known."""
+        if ref not in self._bases:
+            self._bases[ref] = self._read_bases(ref)
+        return self._bases[ref]
+
+    def _read_bases(self, ref: ClassRef) -> tuple[list[ClassRef], bool]:
         found = []
         settled = True
         for base in ref.cls.bases:
@@ -248,15 +261,24 @@ class ProjectClasses:
         subclasses = self._subclasses
         return _closure(ref, lambda each: subclasses.get(each.cls, []))
 
-    def all_classes(self) -> Iterator[ClassRef]:
-        """Yield each class statement of the project."""
-        for source in self.sources():
-            for node in ast.walk(source.tree):
-                if isinstance(node, ast.ClassDef):
-                    yield ClassRef(self.module(source), node)
+    def all_classes(self) -> list[ClassRef]:
+        """Return each class statement of the project."""
+        if self._classes is None:
+            self._classes = [
+                ClassRef(self.module(source), node)
+                for source in self.sources()
+                for node in ast.walk(source.tree)
+                if isinstance(node, ast.ClassDef)
+            ]
+        return self._classes
 
     def kind(self, ref: ClassRef) -> str | None:
         """Return the element kind of ``ref``, or ``None`` when the source states none."""
+        if ref not in self._kinds:
+            self._kinds[ref] = self._read_kind(ref)
+        return self._kinds[ref]
+
+    def _read_kind(self, ref: ClassRef) -> str | None:
         for each in [ref, *self.ancestors(ref)]:
             elements = self.elements(each.module)
             kind = elements.kind(each.cls) or elements.called_kind(each.cls)

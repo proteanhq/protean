@@ -38,6 +38,7 @@ from protean.upgrade_rewrite.imports import (
     merge,
     render_from,
 )
+from protean.upgrade_rewrite.module_moves import ModuleMoves
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import Scope
 from protean.upgrade_rewrite.source import COMPOUND, Edit, SourceFile
@@ -80,6 +81,24 @@ class ClassFormPass:
         return _Rewriter(module).run()
 
 
+def class_plans(module: ModuleContext) -> dict[ast.ClassDef, _Plan | None]:
+    """Return the rewrite of each class of ``module`` that an old form names.
+
+    ``None`` marks a class whose old declaration the pass leaves unchanged. A class
+    that needs no rewrite has no entry.
+    """
+    rewriter = _Rewriter(ModuleContext(module.source, module.project))
+    forms = collect(rewriter.scope)
+    rewriter._base_imports()
+    plans: dict[ast.ClassDef, _Plan | None] = {
+        plan.cls: plan for plan in rewriter._plans(forms)
+    }
+    for cls, class_forms in forms.by_class.items():
+        if any(form.declares for form in class_forms):
+            plans.setdefault(cls, None)
+    return plans
+
+
 class _Rewriter:
     def __init__(self, module: ModuleContext) -> None:
         self.source = module.source
@@ -99,15 +118,27 @@ class _Rewriter:
         self.alias_field = False
         self.protean_line: str | None = None
         self.changes = ImportChanges()
+        moves = self.project.moves
+        self.moves = moves.module(self.source) if moves is not None else ModuleMoves()
+        # The lines the pass adds after a line of the source, by line number.
+        self.insertions: dict[int, list[str]] = {}
 
     def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         forms = collect(self.scope)
         self._base_imports()
         plans = self._plans(forms)
+        self._need_moved_names()
         self._field_alias()
         self._protean_import()
+        for cls, lines in self.moves.lines.items():
+            self._add_body_lines(cls, lines)
         for plan in plans:
             self._write_plan(plan)
+        self._write_moves(plans)
+        self.edits.extend(
+            insert_after(self.source, lineno, "".join(texts))
+            for lineno, texts in self.insertions.items()
+        )
         self._base_import_findings()
         final = self._final_edits()
         self._rename_findings(final)
@@ -576,9 +607,7 @@ class _Rewriter:
             # A blank line before, or two at module level, as ruff and black write them.
             blank = newline if indent else newline * 2
             line = f"{blank}{indent}{plan.register}.{REGISTER}({cls.name}){newline}"
-            self.edits.append(
-                insert_after(self.source, cls.end_lineno or cls.lineno, line)
-            )
+            self._insert_after(cls, line)
 
     def _write_header(self, plan: _Plan) -> str | None:
         """Rewrite the class statement of ``plan`` when a form declares, and return it."""
@@ -623,9 +652,73 @@ class _Rewriter:
             if keyword.arg == "is_event_sourced":
                 if "event_sourced" not in names:
                     texts.append(f"event_sourced={self._node_text(keyword.value)}")
+            elif keyword in self.moves.replaced:
+                text = self.moves.replaced[keyword]
+                if text is not None:
+                    texts.append(text)
             else:
                 texts.append(self._node_text(keyword))
-        return texts
+        return texts + self.moves.added.get(plan.cls, [])
+
+    # --- database models -------------------------------------------------
+
+    def _need_moved_names(self) -> None:
+        for name in sorted(self.moves.names):
+            self._need(name)
+        if self.moves.alias:
+            self.changes.aliased["sqlalchemy"] = "sa"
+
+    def _insert_after(self, statement: ast.stmt, text: str) -> None:
+        lineno = statement.end_lineno or statement.lineno
+        self.insertions.setdefault(lineno, []).append(text)
+
+    def _add_body_lines(self, cls: ast.ClassDef, lines: list[str]) -> None:
+        """Add ``lines`` at the end of the body of ``cls``."""
+        newline = self.source.newline
+        first, last = cls.body[0], cls.body[-1]
+        header_end = self.source.header_end(cls)
+        one_line = first.lineno == self.source.lineno_of(header_end - 1)
+        if one_line:
+            indent = f"{self.source.indent(cls.lineno)}    "
+        else:
+            indent = self.source.indent(first.lineno)
+        if len(cls.body) == 1 and _is_placeholder(first):
+            text = f"{newline}{indent}".join(lines)
+            if one_line:
+                self.edits.append(
+                    Edit(header_end, self.source.end(first), f"{newline}{indent}{text}")
+                )
+            else:
+                self.edits.append(Edit(*self._span(first), text))
+            return
+        if one_line:
+            start = self.source.start(first)
+            self.edits.append(Edit(header_end, start, newline + indent))
+        self._insert_after(last, "".join(f"{indent}{line}{newline}" for line in lines))
+
+    def _write_moves(self, plans: list[_Plan]) -> None:
+        """Write the class options and models that ``plans`` do not hold, and list each move."""
+        written = {p.cls for p in plans if any(f.declares for f in p.forms)}
+        changed = {
+            cls: None
+            for cls in ast.walk(self.source.tree)
+            if isinstance(cls, ast.ClassDef)
+            and cls not in written
+            and (
+                cls in self.moves.added
+                or any(k in self.moves.replaced for k in cls.keywords)
+            )
+        }
+        for cls in changed:
+            span = self.source.start(cls), self.source.header_end(cls)
+            self.edits.append(Edit(*span, self._header(_Plan(cls, [], None))))
+        for statement, texts in self.moves.after.items():
+            for text in texts:
+                self._insert_after(statement, text)
+        for move in self.moves.found:
+            self._add(
+                move.code, *self._span(move.node), move.remediation, left=move.left
+            )
 
     def _write_decorator(self, form: Form, header: str) -> None:
         lineno = form.node.lineno  # type: ignore[attr-defined]
@@ -792,6 +885,15 @@ class _Rewriter:
         module = "." * statement.level + (statement.module or "")
         text = render_from(module, kept, "", self.source.newline)
         return Edit(*self._span(statement), text)
+
+
+def _is_placeholder(statement: ast.stmt) -> bool:
+    """Return whether ``statement`` is ``pass`` or ``...``."""
+    return isinstance(statement, ast.Pass) or (
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and statement.value.value is Ellipsis
+    )
 
 
 def _option_name(name: str) -> str:
