@@ -453,7 +453,15 @@ class TestTypesThatNeedNoFunction:
                 "x: Custom(decimal.Decimal, precision=5, scale=2)",
                 "x: decimal.Decimal | None = field(precision=5, scale=2, default=None)",
             ),
-            ("x = Custom(str)", "x: str | None = None"),
+            ("x = Custom(str)", "x: str | None = field(sanitize=False, default=None)"),
+            (
+                "x = Custom(str, max_length=5, sanitize=None)",
+                "x: str | None = field(sanitize=False, max_length=5, default=None)",
+            ),
+            (
+                "x = Custom(str, sanitize=True)",
+                "x: str | None = field(sanitize=True, default=None)",
+            ),
             ("x = Custom(bytes)", "x: bytes | None = None"),
             ("x = Custom(dt.time)", "x: dt.time | None = None"),
             ("x = Custom(date)", "x: date | None = None"),
@@ -490,6 +498,17 @@ class TestTypesThatNeedNoFunction:
         assert result.has(new), result.after
         assert result.listed("x") == {}
 
+    def test_text_stays_raw_on_a_domain_that_sanitizes(self, tmp_path):
+        result = _field(tmp_path, "x = Custom(str)")
+        for name, text in (("old", result.before), ("new", result.after)):
+            root = tmp_path / name
+            root.mkdir()
+            (root / "shop.py").write_text(text)
+            (root / "domain.toml").write_text("[field_defaults]\nsanitize = true\n")
+            done = _run(SCRIPTS / "raw_text.py", root)
+            assert done.returncode == 0, done.stderr
+            assert json.loads(done.stdout.splitlines()[-1]) == "<b>a</b> & <script>"
+
     def test_the_rewritten_enum_fields_load(self, tmp_path):
         names = ["Tone", "Size", "Grade", "Access", "Mode", "Deep"]
         fields = [f"x{n} = Custom({name})" for n, name in enumerate(names)]
@@ -499,6 +518,20 @@ class TestTypesThatNeedNoFunction:
         done = _run(result.path)
         assert result.has("x0: Tone | None = None")
         assert done.returncode == 0, done.stderr
+
+    @pytest.mark.parametrize("name", ["colors.palette.Color", "unbound.palette.Color"])
+    def test_a_dotted_type_with_no_absolute_module_is_a_custom_type(
+        self, tmp_path, name
+    ):
+        result = _case(
+            tmp_path,
+            "aliases.py",
+            module="from . import colors",
+            field=f"x = Custom({name})",
+        )
+
+        assert result.listed("x").keys() == {"CUSTOM_OPTION_MISSING"}
+        assert result.has(f"x: {name} | None = None")
 
     def test_a_function_of_the_test_module_can_import_the_type(self, tmp_path):
         result = _case(tmp_path, "local_import.py")
@@ -757,7 +790,9 @@ class TestLeftUnchanged:
     def test_a_hash_in_a_string_is_no_comment(self, tmp_path):
         result = _field(tmp_path, 'x = Custom(str, default="#fff")  # after the call')
 
-        assert result.has('x: str = "#fff"  # after the call')
+        assert result.has(
+            'x: str = field(sanitize=False, default="#fff")  # after the call'
+        )
 
     def test_each_call_outside_a_field_is_listed_at_its_own_line(self, tmp_path):
         result = _case(tmp_path, "outside.py")

@@ -30,7 +30,7 @@ class Product(Aggregate):
     status: Status = Status.DRAFT
     size: Size = Size.SMALL
     weight: float | None = field(min_value=0, default=None)
-    label: str = field(max_length=10, default="#fff")
+    label: str = field(sanitize=False, max_length=10, default="#fff")
     count: int
     supplier: UUID | None = None
     lead_time: dt.timedelta | None = None

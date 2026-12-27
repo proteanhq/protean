@@ -310,7 +310,11 @@ def _refused_package(
     else:
         found, level = scope.module_of(root)
         origin = found if found is not None and not level else []
-    if len([*origin, *path]) > 1 and origin[0] in {*_TYPING_MODULES, "pydantic"}:
+    if (
+        origin
+        and len([*origin, *path]) > 1
+        and origin[0] in {*_TYPING_MODULES, "pydantic"}
+    ):
         return origin[0]
     return None
 

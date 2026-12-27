@@ -1529,7 +1529,20 @@ class _CustomStatement(_Statement):
             )
             if value is not None
         ]
+        if self._skipped_domain_sanitizer():
+            # A field with ``sanitize`` unset follows ``[field_defaults] sanitize``.
+            options = [
+                _Option("sanitize", rendered="False"),
+                *(option for option in options if option.name != "sanitize"),
+            ]
         return [*functions, *options], error_keys, reason
+
+    def _skipped_domain_sanitizer(self) -> bool:
+        """Return whether the old field holds text that the domain's ``sanitize`` setting never cleaned."""
+        sanitize = self.by_name.get("sanitize")
+        return self.kind == "Text" and (
+            sanitize is None or self.defaults.is_none(sanitize)
+        )
 
     @override
     def _render(self) -> _Result:

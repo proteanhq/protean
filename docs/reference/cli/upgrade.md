@@ -671,7 +671,7 @@ The type in the first argument decides what else the pass reports:
 
 | First argument | Result |
 |----------------|--------|
-| `int`, `float`, `str`, `bool`, `bytes`, `decimal.Decimal`, `uuid.UUID`, or `date`, `datetime`, `time` or `timedelta` from `datetime` | A plain field. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
+| `int`, `float`, `str`, `bool`, `bytes`, `decimal.Decimal`, `uuid.UUID`, or `date`, `datetime`, `time` or `timedelta` from `datetime` | A plain field. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. A `str` field that leaves `sanitize` unset, or sets it to `None`, gets `sanitize=False`, because a `Custom` field never followed the domain's `[field_defaults] sanitize` setting. |
 | An Enum class of the project | A field that holds the Enum member. The old field held the member too, except when a default written as the value, such as `default="draft"`, applied. That field held the value, and the new one holds the member. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | A value object of the project | An embedded value object. The finding `CUSTOM_VALUE_OBJECT_EMBEDDED` marks it, except on a command, an event or a query. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | Any other class of the project | A custom type, which needs a converter and a serializer. A missing one gives `CUSTOM_OPTION_MISSING`. The [next section](#custom-fields-left-unchanged) lists the classes whose call stays unchanged, such as an entity or a `TypedDict`. |
