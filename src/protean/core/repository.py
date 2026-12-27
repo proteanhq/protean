@@ -544,7 +544,8 @@ def _sync_has_many(
         _remove_with_descendants(repo, child_cls, item, deleted)
 
     for item in cache.updated.values():
-        if not item.state_.is_destroyed:
+        # A child the field holds is already written, and has no change left.
+        if item.state_.is_changed and not item.state_.is_destroyed:
             repo._persist_child(child_cls, item)
 
     for item in cache.added.values():

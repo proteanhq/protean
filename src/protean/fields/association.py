@@ -997,9 +997,9 @@ class HasMany(Association):
         Available on the parent as `add_<field name>`.
 
         The parent's ``_temp_cache`` records an entity whose identity is not yet
-        linked as added, unless the add cancels a removal. It records a linked
-        entity that is persisted and changed as updated. The repository reads this
-        record to decide what to persist.
+        linked as added, unless the add cancels a removal. It records an entity
+        that cancels a removal, and a linked entity that is persisted and changed,
+        as updated. The repository reads this record to decide what to persist.
 
         When the field holds no entity with the identity of a removed one, adding
         the removed object back before the save cancels its removal. The entity then
@@ -1342,6 +1342,9 @@ def _last_of_removed(items: list[Any], removed_keys: set[Any]) -> list[Any]:
 def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
     """Forget the pending delete of a stored ``child``, and return whether it did.
 
+    The child then counts as updated, so a later read of the field returns this
+    object and its edits.
+
     The delete stays when ``child`` or the removed object has no row. It also
     stays when ``child`` is a copy and a field it has loaded shows other stored
     entities than the same field of the removed object. A field that the copy has
@@ -1356,6 +1359,7 @@ def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
     ):
         return False
     del cache.removed[child_key(child)]
+    cache.updated[child_key(child)] = child
     if child is not removed:
         # The row can hold other values than the copy.
         child.state_.mark_changed()

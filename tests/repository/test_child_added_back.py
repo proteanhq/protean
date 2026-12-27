@@ -3,6 +3,7 @@
 import pytest
 
 from protean import Aggregate, Entity, UnitOfWork
+from protean.core.repository import BaseRepository
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, String
 from protean.utils.globals import current_domain
@@ -110,18 +111,28 @@ both_sequences = pytest.mark.parametrize(
 )
 
 
-def _assert_nothing_tracked(order):
+def _append(parent, field_name):
+    return getattr(parent, field_name).append
+
+
+def _add_method(parent, field_name):
+    return getattr(parent, f"add_{field_name}")
+
+
+both_ways_to_add = pytest.mark.parametrize("adder", [_add_method, _append])
+
+
+def _assert_no_pending_add_or_remove(order):
     tracker = order._temp_cache["lines"]
     assert tracker.added == {}
     assert tracker.removed == {}
-    assert tracker.updated == {}
 
 
 @both_sequences
 def test_a_child_added_back_keeps_its_enclosed_entities(order, sequence):
     sequence(order, order.add_lines)
 
-    _assert_nothing_tracked(order)
+    _assert_no_pending_add_or_remove(order)
     _add(order)
     _assert_stored(order, {"a": ["x"], "b": []})
 
@@ -144,7 +155,7 @@ def test_a_loaded_copy_added_back_keeps_the_enclosed_entities(order, sequence):
 
     sequence(order, lambda line: order.add_lines(copy))
 
-    _assert_nothing_tracked(order)
+    _assert_no_pending_add_or_remove(order)
     _add(order)
     _assert_stored(order, {"a": ["x"], "b": []})
 
@@ -253,12 +264,82 @@ def test_a_part_added_after_the_saved_removal_is_stored_on_retry(order):
     _assert_stored(order, {"a": ["x", "y"], "b": []})
 
 
-def test_the_field_reads_the_child_added_back_from_storage(order):
+@both_sequences
+@both_ways_to_add
+def test_edits_survive_when_the_field_is_no_longer_loaded(order, sequence, adder):
+    def edit_add_back_and_unload(line):
+        line.name = "a2"
+        line.parts[0].name = "x2"
+        adder(order, "lines")(line)
+        Order.__dict__["lines"].delete_cached_value(order)
+
+    sequence(order, edit_add_back_and_unload)
+
+    assert sorted(line.name for line in order.lines) == ["a2", "b"]
+    _assert_no_pending_add_or_remove(order)
+    _add(order)
+    _assert_stored(order, {"a2": ["x2"], "b": []})
+
+
+def test_a_child_added_back_is_written_once(order, monkeypatch):
+    written = []
+    persist_child = BaseRepository._persist_child
+
+    def record(repo, child_cls, item):
+        written.append(item)
+        persist_child(repo, child_cls, item)
+
+    monkeypatch.setattr(BaseRepository, "_persist_child", record)
+    line = _line(order, "a")
     _remove_then(order, order.add_lines)
+    _add(order)
 
-    Order.__dict__["lines"].delete_cached_value(order)
+    assert [id(item) for item in written] == [id(line)]
 
-    assert sorted(line.name for line in order.lines) == ["a", "b"]
+
+def _rename_enclosed(line):
+    line.parts[0].name = "x2"
+    line.parts[0].stamps[0].name = "s2"
+    line.cover.name = "k2"
+
+
+@pytest.mark.parametrize("save_again", [False, True])
+@both_ways_to_add
+def test_a_retry_stores_the_edits_of_enclosed_entities(order, adder, save_again):
+    line = _line(order, "a")
+    line.cover = Cover(name="k")
+    line.parts[0].add_stamps(Stamp(name="s"))
+    _add(order)
+    order = _load(order)
+
+    def edit_and_add_back(line):
+        _rename_enclosed(line)
+        adder(order, "lines")(line)
+        if save_again:
+            _add(order)
+
+    _roll_back_removal_then(order, edit_and_add_back)
+    _add(order)
+
+    _assert_stored(order, {"a": ["x2"], "b": []})
+    assert _stored_names(Stamp) == ["s2"]
+    assert _stored_names(Cover) == ["k2"]
+
+
+def test_edits_before_a_rollback_are_stored_when_the_child_is_added_back_after_it(
+    order,
+):
+    line = _line(order, "a")
+
+    def edit(line):
+        line.name = "a2"
+        line.parts[0].name = "x2"
+
+    _roll_back_removal_then(order, edit)
+    order.add_lines(line)
+    _add(order)
+
+    _assert_stored(order, {"a2": ["x2"], "b": []})
 
 
 def _replace_and_save(order, line):
@@ -296,17 +377,6 @@ def test_a_retry_keeps_the_child_added_back_after_a_saved_replacement(order):
     _add(order)
 
     _assert_stored(order, {"a": ["x"], "b": []})
-
-
-def _append(parent, field_name):
-    return getattr(parent, field_name).append
-
-
-def _add_method(parent, field_name):
-    return getattr(parent, f"add_{field_name}")
-
-
-both_ways_to_add = pytest.mark.parametrize("adder", [_add_method, _append])
 
 
 @both_ways_to_add
@@ -410,7 +480,7 @@ def test_a_child_added_back_after_a_failed_save_is_stored_on_retry(
             adder(order, "lines")(added_back)
             raise RuntimeError("roll back")
 
-    _assert_nothing_tracked(order)
+    _assert_no_pending_add_or_remove(order)
     _add(order)
     assert _parts_by_line(order) == {"a": ["x"], "b": []}
     assert _stored_names(Line) == ["a", "b", "taken"]
@@ -546,7 +616,7 @@ def test_a_child_removed_by_another_object_with_its_identity_is_kept(order):
     order.remove_lines(Line(id=line.id))
     order.add_lines(line)
 
-    _assert_nothing_tracked(order)
+    _assert_no_pending_add_or_remove(order)
     _add(order)
     _assert_stored(order, {"a": ["x"], "b": []})
 
@@ -590,7 +660,7 @@ def test_a_retry_keeps_the_child_when_the_field_is_no_longer_loaded(order):
 
     _roll_back_removal_then(order, add_back_and_unload)
 
-    _assert_nothing_tracked(order)
+    _assert_no_pending_add_or_remove(order)
     _add(order)
     _assert_stored(order, {"a": ["x"], "b": []})
 

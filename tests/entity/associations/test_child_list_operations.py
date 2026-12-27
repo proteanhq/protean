@@ -413,7 +413,7 @@ class TestRecordedCalls:
 
         order.items.append(item)
 
-        assert changes(order) == ([], [], [])
+        assert changes(order) == ([], [item], [])
         assert skus(store(order)) == ["a"]
         assert stored_skus(OrderItem) == ["a"]
 

@@ -106,14 +106,15 @@ class _StateUndo:
         """Keep the new and destroyed flags of ``entity`` from before its first save.
 
         The changed flag is kept true when ``entity`` was changed before any
-        save, because the rollback undoes the write of that change.
+        save, because the rollback undoes the write of that change. It is also
+        kept true when a save in this transaction deleted ``entity`` before.
         """
         state = entity.state_
         _, _, (new, changed, destroyed) = self._flags.setdefault(
             id(entity),
             (provider_name, entity, (state._new, state._changed, state._destroyed)),
         )
-        if state._changed and not changed:
+        if _can_hold_edits(state, destroyed) and not changed:
             self._flags[id(entity)] = (
                 provider_name,
                 entity,
@@ -164,7 +165,9 @@ class _StateUndo:
                 state = entity.state_
                 new, changed, destroyed = flags
                 # A change made after the last save is still to be written.
-                state._changed = (changed or state._changed) and not new
+                state._changed = (
+                    changed or _can_hold_edits(state, destroyed)
+                ) and not new
                 state._new, state._destroyed = new, destroyed
 
         for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
@@ -179,6 +182,15 @@ class _StateUndo:
         for provider_name, aggregate, event in self._fact_events:
             if undone(provider_name):
                 aggregate._events[:] = [e for e in aggregate._events if e is not event]
+
+
+def _can_hold_edits(state: Any, was_destroyed: bool) -> bool:
+    """Return whether an entity can hold an edit that no save has written.
+
+    ``was_destroyed`` is the destroyed flag from before the transaction.
+    """
+    # An edit of a destroyed entity sets no changed flag.
+    return state._changed or (state._destroyed and not was_destroyed)
 
 
 def _restore_tracker(

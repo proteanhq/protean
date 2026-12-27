@@ -120,12 +120,11 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
 def _settle_has_many(entity: Any, field_name: str, changes: HasManyChanges) -> None:
     """Make ``changes`` agree with the children the field holds after a rollback.
 
-    A held child under a key in ``removed`` leaves the tracker and is marked
-    changed, when it has a row and the same entities stored under it as the
-    removed object. Any other held child under a key in ``removed`` or ``added``
-    is put in ``added``, and the removed object stays in ``removed``. An added
-    child that is not held leaves the tracker, and so does a removed one that has
-    no row.
+    A held child under a key in ``removed`` moves to ``updated``, when it has a row
+    and the same entities stored under it as the removed object. Any other held
+    child under a key in ``removed`` or ``added`` is put in ``added``, and the
+    removed object stays in ``removed``. An added child that is not held leaves the
+    tracker, and so does a removed one that has no row.
     """
     changes.rekey()
     children = entity.state_.fields_cache.get(field_name)
@@ -144,8 +143,10 @@ def _settle_has_many(entity: Any, field_name: str, changes: HasManyChanges) -> N
         if removed is not None and has_row(child) and has_same_rows(child, removed):
             del changes.removed[key]
             changes.added.pop(key, None)
-            # An edit made while the child was destroyed left no changed flag.
-            child.state_.mark_changed()
+            changes.updated[key] = child
+            if child is not removed:
+                # The row can hold other values than the copy.
+                child.state_.mark_changed()
         else:
             changes.added[key] = child
 
