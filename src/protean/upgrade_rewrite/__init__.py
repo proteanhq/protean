@@ -2,7 +2,8 @@
 
 The command reads source text and imports none of it. Each pass in
 :data:`PASSES` takes one parsed module and returns edits, findings and import
-changes. The class form runs first, and the field form runs second.
+changes. The field form runs first, because the class form reads which field
+statements it replaces. The report lists the class form first.
 """
 
 from __future__ import annotations
@@ -84,8 +85,9 @@ def scan(target: Path) -> list[FileResult]:
         edits: list[Edit] = []
         changes = ImportChanges()
         module = ModuleContext(parsed.source, project)
-        for rewrite_pass in PASSES:
-            pass_edits, forms, pass_changes = rewrite_pass.run(module)
+        # The class form reads the spans that the field form writes over.
+        outcomes = [rewrite_pass.run(module) for rewrite_pass in reversed(PASSES)]
+        for pass_edits, forms, pass_changes in reversed(outcomes):
             edits.extend(pass_edits)
             result.forms.extend(forms)
             changes.extend(pass_changes)

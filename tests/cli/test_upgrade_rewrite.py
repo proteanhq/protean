@@ -404,11 +404,14 @@ class TestImports:
         [("money.py", "protean.fields"), ("embedded.py", "protean.fields.embedded")],
     )
     def test_value_object_field_is_aliased(self, tree, name, module):
+        path = tree / "shop" / name
+        path.write_text(f"{path.read_text()}    kept = ValueObject(Missing)\n")
+
         _upgrade(tree)
 
-        text = (tree / "shop" / name).read_text()
+        text = path.read_text()
         assert f"from {module} import ValueObject as ValueObjectField\n" in text
-        assert "= ValueObjectField(" in text
+        assert "kept = ValueObjectField(Missing)" in text
         assert "class Money(ValueObject):" in text or (
             "class Address(ValueObject):" in text
         )

@@ -273,6 +273,19 @@ class Scope:
                 return None
         return None
 
+    def bindings(self, name: str, at: ast.AST) -> list[ast.stmt]:
+        """Return each statement that binds ``name`` in the scope that a load at ``at`` reads.
+
+        That scope is the innermost function around ``at`` that binds ``name``,
+        or the module.
+        """
+        home = next(
+            (f for f in self.enclosing_functions(at) if name in self._bound_in(f)),
+            self.source.tree,
+        )
+        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
+        return [s for s in _statements(body) if name in _own_bindings(s)]
+
     def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.AST) -> list[str]:
         """Return the names in ``expr`` at ``at`` that the class statement ``cls`` cannot read.
 
@@ -418,3 +431,8 @@ def load_project(target: Path) -> Project:
                 domain.status = FolderStatus.NONE
     mark_shared(project.domains)
     return project
+
+
+def class_bindings(cls: ast.ClassDef) -> list[tuple[ast.stmt, set[str]]]:
+    """Return each statement of the class body, nested blocks included, with the names it binds."""
+    return [(s, _own_bindings(s)) for s in _statements(cls.body)]
