@@ -3,7 +3,7 @@
 from uuid import UUID
 
 import pytest
-from pydantic import ConfigDict, field_validator, validator
+from pydantic import BaseModel, ConfigDict, field_validator, validator
 from pydantic.warnings import PydanticDeprecatedSince20
 
 from protean import Aggregate, Event
@@ -105,6 +105,25 @@ class TestValidatorOnTheIdentifier:
 
         with pytest.raises(IncorrectUsageError, match="`check_all` applies to `ref`"):
             Parcel._create_new(ref="abc")
+
+    @pytest.mark.parametrize("target", ["id", "*"])
+    def test_raises_for_a_validator_of_a_decorated_pydantic_model(
+        self, test_domain, target
+    ):
+        class Parcel(BaseModel):
+            name: str
+
+            @field_validator(target, check_fields=False)
+            @classmethod
+            def check_id(cls, value):
+                return value
+
+        with pytest.warns(RemovedInProtean021Warning):
+            element = test_domain.aggregate(Parcel, event_sourced=True)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(IncorrectUsageError, match="`check_id` applies to `id`"):
+            element._create_new(id="abc")
 
     def test_raises_for_a_pydantic_v1_style_validator(self, test_domain):
         with (

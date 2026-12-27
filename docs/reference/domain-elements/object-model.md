@@ -77,8 +77,9 @@ one, and drops the bases the class had. The result then depends on the class:
   on one of its bases raises.
 - **A Pydantic `BaseModel` subclass:** the table applies to the validators and
   settings it declares and to those it inherits. The class keeps the validation
-  that Pydantic compiled for it. Its constructor therefore drops an undeclared
-  value with no error and does not check a default. To get Protean's `extra` and
+  that Pydantic compiled for it. The constructor of an aggregate then raises
+  `TypeError`. The constructor of any other kind drops an undeclared value with
+  no error and does not check a default. To get Protean's `extra` and
   `validate_default` settings, subclass the Protean base class.
 
 ## `from_dict`
