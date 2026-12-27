@@ -2,14 +2,17 @@ import logging
 
 import pytest
 
-from protean import Aggregate, Command, CommandHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.entity import invariant
+from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     InvalidOperationError,
     InvalidStateError,
+    TransactionError,
     ValidationError,
 )
 from protean.fields import Identifier, Integer
+from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
 
 
@@ -106,6 +109,55 @@ class RaiseInvalidStateHandler(CommandHandler, part_of=Balance):
     @handle(RaiseInvalidState)
     def do_raise(self, command: RaiseInvalidState) -> None:
         raise InvalidStateError("state conflict")
+
+
+class Account(Aggregate):
+    account_id = Identifier(identifier=True)
+
+    def open(self) -> None:
+        self.raise_(AccountOpened(account_id=self.account_id))
+
+
+class AccountOpened(Event, part_of=Account):
+    account_id = Identifier()
+
+
+class OpenAccount(Command, part_of=Account):
+    account_id = Identifier(identifier=True)
+
+
+class OpenAccountHandler(CommandHandler, part_of=Account):
+    @handle(OpenAccount)
+    def open_account(self, command: OpenAccount) -> None:
+        account = Account(account_id=command.account_id)
+        account.open()
+        current_domain.repository_for(Account).add(account)
+
+
+class OverdrawOnOpen(EventHandler, part_of=Account):
+    @handle(AccountOpened)
+    def on_opened(self, event: AccountOpened) -> None:
+        balance = Balance(account_id=event.account_id, amount=100)
+        balance.amount = -1
+
+
+class InvalidOperationOnOpen(EventHandler, part_of=Account):
+    @handle(AccountOpened)
+    def on_opened(self, event: AccountOpened) -> None:
+        raise InvalidOperationError("operation not allowed")
+
+
+class InvalidStateOnOpen(EventHandler, part_of=Account):
+    @handle(AccountOpened)
+    def on_opened(self, event: AccountOpened) -> None:
+        raise InvalidStateError("state conflict")
+
+
+class CreateBalanceOnOpen(EventHandler, part_of=Account):
+    @handle(AccountOpened)
+    def on_opened(self, event: AccountOpened) -> None:
+        balance = Balance(account_id=event.account_id, amount=100)
+        current_domain.repository_for(Balance).add(balance)
 
 
 class TestInvariantFailureLogged:
@@ -306,6 +358,138 @@ class TestInvalidOperationAndStateLogged:
             if r.name == "protean.security" and r.getMessage() == "invalid_state"
         ]
         assert len(records) == 0
+
+
+def _security_records(caplog) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.name == "protean.security"]
+
+
+class TestSyncEventHandlerLogged:
+    @pytest.fixture(autouse=True)
+    def sync_event_processing(self, test_domain):
+        test_domain.config["event_processing"] = "sync"
+
+    def _init_with(self, test_domain, event_handler) -> None:
+        for element in (
+            Balance,
+            Account,
+            AccountOpened,
+            OpenAccount,
+            OpenAccountHandler,
+            event_handler,
+        ):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    def _open_account_without_command(self, test_domain) -> None:
+        with UnitOfWork():
+            account = Account(account_id="acc-1")
+            account.open()
+            test_domain.repository_for(Account).add(account)
+
+    def _stored_account_opened(self, test_domain):
+        [message] = [
+            m
+            for m in test_domain.event_store.read("$all")
+            if m.metadata.headers.type == AccountOpened.__type__
+        ]
+        return message
+
+    def test_invariant_failure_without_a_command_is_logged_once(
+        self, test_domain, caplog
+    ):
+        self._init_with(test_domain, OverdrawOnOpen)
+
+        with caplog.at_level(logging.WARNING, logger="protean.security"):
+            with pytest.raises(TransactionError):
+                self._open_account_without_command(test_domain)
+
+        [record] = _security_records(caplog)
+        assert record.getMessage() == "invariant_failed"
+        assert record.levelno == logging.WARNING
+        assert record.aggregate == "Balance"
+
+    @pytest.mark.parametrize(
+        ("event_handler", "expected"),
+        [
+            (InvalidOperationOnOpen, "invalid_operation"),
+            (InvalidStateOnOpen, "invalid_state"),
+        ],
+    )
+    def test_invalid_operation_or_state_without_a_command_is_logged_once(
+        self, test_domain, caplog, event_handler, expected
+    ):
+        self._init_with(test_domain, event_handler)
+
+        with caplog.at_level(logging.WARNING, logger="protean.security"):
+            with pytest.raises(TransactionError):
+                self._open_account_without_command(test_domain)
+
+        assert [r.getMessage() for r in _security_records(caplog)] == [expected]
+
+    @pytest.mark.eventstore
+    @pytest.mark.parametrize(
+        ("event_handler", "expected"),
+        [
+            (OverdrawOnOpen, "invariant_failed"),
+            (InvalidOperationOnOpen, "invalid_operation"),
+        ],
+    )
+    def test_record_under_a_command_carries_the_ids_of_the_event(
+        self, test_domain, caplog, event_handler, expected
+    ):
+        self._init_with(test_domain, event_handler)
+
+        with caplog.at_level(logging.WARNING, logger="protean.security"):
+            with pytest.raises(TransactionError):
+                test_domain.process(OpenAccount(account_id="acc-1"), asynchronous=False)
+
+        [record] = _security_records(caplog)
+        assert record.getMessage() == expected
+
+        event_metadata = self._stored_account_opened(test_domain).metadata.domain
+        assert event_metadata.causation_id
+        assert record.causation_id == event_metadata.causation_id
+        assert record.correlation_id == event_metadata.correlation_id
+
+    def _assert_failures_are_not_logged(self, caplog) -> None:
+        assert "message_in_context" not in g
+
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="protean.security"):
+            balance = Balance(account_id="acc-2", amount=100)
+            with pytest.raises(ValidationError):
+                balance.amount = -1
+            with pytest.raises(InvalidOperationError):
+                raise InvalidOperationError("operation not allowed")
+
+        assert _security_records(caplog) == []
+
+    def test_failures_after_the_handler_raises_are_not_logged(
+        self, test_domain, caplog
+    ):
+        self._init_with(test_domain, OverdrawOnOpen)
+
+        with caplog.at_level(logging.WARNING, logger="protean.security"):
+            with pytest.raises(TransactionError):
+                self._open_account_without_command(test_domain)
+
+        # The record shows that the handler ran.
+        assert [r.getMessage() for r in _security_records(caplog)] == [
+            "invariant_failed"
+        ]
+        self._assert_failures_are_not_logged(caplog)
+
+    def test_failures_after_the_handler_completes_are_not_logged(
+        self, test_domain, caplog
+    ):
+        self._init_with(test_domain, CreateBalanceOnOpen)
+
+        self._open_account_without_command(test_domain)
+
+        # The stored balance shows that the handler ran.
+        assert test_domain.repository_for(Balance).get("acc-1").amount == 100
+        self._assert_failures_are_not_logged(caplog)
 
 
 class TestSecurityLoggerRegistered:
