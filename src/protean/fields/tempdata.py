@@ -96,8 +96,8 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
 
     merged = HasManyChanges()
     merged.added = {**older_added, **newer_added}
-    # The child ``older`` removed is the stored one. ``newer`` can remove only an
-    # object that replaced it.
+    # The child ``older`` removed is the stored one. The child ``newer`` removed
+    # under the same key can be an object that replaced it.
     merged.removed = {**newer_removed, **_by_key(older.removed)}
     # An added or removed child is written from ``added`` or ``removed``, so
     # an update of it would write the row twice or update a deleted row.

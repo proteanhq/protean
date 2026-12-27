@@ -991,10 +991,10 @@ class HasMany(Association):
         Available on the parent as `add_<field name>`.
 
         The parent's ``_temp_cache`` records an entity whose identity is not yet
-        linked as added. It records a linked entity that is persisted and changed as
-        updated. The repository reads this record to decide what to persist. Adding a
-        stored entity back cancels its unsaved removal, so the entity keeps its row
-        and the entities enclosed in it. A new entity with the identity of a removed
+        linked as added, unless the add cancels a removal. It records a linked entity
+        that is persisted and changed as updated. The repository reads this record to
+        decide what to persist. Adding a stored entity back cancels its unsaved
+        removal, so the entity keeps its row and the entities enclosed in it. A new entity with the identity of a removed
         one replaces it. When one call gives an identity that is not yet linked
         twice, the field holds only the last entity given. Each child's link field
         takes the parent's identity. An empty list removes every current child. The
@@ -1321,8 +1321,7 @@ def _replace_children(
 def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
     """Forget the pending delete of a stored ``child``, and return whether there was one."""
     # The save would delete the rows under the child too, and write back only the
-    # child. The row of a destroyed child is gone, so the pending delete is of
-    # another object with its identity.
+    # child. A destroyed child has no row to keep, so the save has to insert it.
     return (
         child.state_.is_persisted
         and not child.state_.is_destroyed
