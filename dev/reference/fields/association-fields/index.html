@@ -1572,6 +1572,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#children-given-as-dicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Children given as dicts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#link-to-the-parent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5977,6 +5988,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#children-given-as-dicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Children given as dicts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#link-to-the-parent" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6379,6 +6401,13 @@ assignment, <code>append</code>, <code>extend</code> or <code>+=</code> that wou
 raises <code>IncorrectUsageError</code>. The checks raise <code>ValidationError</code> under the field
 when a child is in a second field of the parent. Moving a child from one field to
 another keeps its row and updates its link on save.</p>
+<h3 id="children-given-as-dicts">Children given as dicts</h3>
+<p>A child entity field, a <code>HasOne</code> field and a <code>HasMany</code> field take entity
+objects. A dict raises <code>ValidationError</code> under the field, on construction, on
+assignment and on <code>append</code>, <code>extend</code>, <code>+=</code> and <code>add_&lt;field&gt;()</code>. Build one child
+with <code>OrderItem.from_dict(...)</code>. Build the parent and its children from one
+nested dict with <a href="../../domain-elements/object-model/#from_dict"><code>from_dict</code></a> on
+the parent.</p>
 <h3 id="link-to-the-parent">Link to the parent</h3>
 <p>Protean adds a <code>Reference</code> to the child named after the parent, such as
 <code>order</code>. The link field on the child is <code>&lt;parent&gt;_id</code>, such as <code>order_id</code>,

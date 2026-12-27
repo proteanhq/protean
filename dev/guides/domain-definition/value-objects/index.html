@@ -1547,10 +1547,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#dict-based-initialization" class="md-nav__link">
+  <a href="#build-a-value-object-from-a-dictionary" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dict-Based Initialization
+        Build a value object from a dictionary
       
     </span>
   </a>
@@ -4881,10 +4881,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#dict-based-initialization" class="md-nav__link">
+  <a href="#build-a-value-object-from-a-dictionary" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dict-Based Initialization
+        Build a value object from a dictionary
       
     </span>
   </a>
@@ -5434,27 +5434,33 @@ is stored whole in one column.</p>
     <span class="p">)</span>
     <span class="k">assert</span> <span class="n">store</span><span class="o">.</span><span class="n">address</span><span class="o">.</span><span class="n">location</span><span class="o">.</span><span class="n">latitude</span> <span class="o">==</span> <span class="mf">39.78</span>
 </code></pre></div>
-<p>The aggregate takes a value object or a dict of its fields, and has no
-attribute for a column name. A keyword or an
+<p>The aggregate takes a value object, and has no attribute for a column name. A keyword or an
 assignment such as <code>address_city="Springfield"</code> raises a <code>ValidationError</code> that
 says to pass <code>address=Address(...)</code> instead. A repository filter names the
 attribute by its path, as in <code>filter(address__city="Springfield")</code>.</p>
-<h2 id="dict-based-initialization">Dict-Based Initialization</h2>
-<p>Value objects can be initialized from dictionaries, which is especially
-useful when receiving data from APIs or external sources:</p>
+<h2 id="build-a-value-object-from-a-dictionary">Build a value object from a dictionary</h2>
+<p><code>from_dict</code> builds an object from a dictionary, such as the body of an API
+request. It builds each nested dictionary as the value object its field
+declares:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span> <span class="k">as</span> <span class="n">D</span>
 
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">account</span> <span class="o">=</span> <span class="n">Account</span><span class="p">(</span>
-        <span class="n">balance</span><span class="o">=</span><span class="p">{</span><span class="s2">"currency"</span><span class="p">:</span> <span class="s2">"USD"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="n">D</span><span class="p">(</span><span class="s2">"100.00"</span><span class="p">)},</span>
-        <span class="n">name</span><span class="o">=</span><span class="s2">"Checking"</span><span class="p">,</span>
+    <span class="n">account</span> <span class="o">=</span> <span class="n">Account</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
+        <span class="p">{</span>
+            <span class="s2">"balance"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"currency"</span><span class="p">:</span> <span class="s2">"USD"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="n">D</span><span class="p">(</span><span class="s2">"100.00"</span><span class="p">)},</span>
+            <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Checking"</span><span class="p">,</span>
+        <span class="p">}</span>
     <span class="p">)</span>
-    <span class="c1"># Protean converts the dict to a Balance value object</span>
     <span class="k">assert</span> <span class="n">account</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="n">Balance</span><span class="p">(</span><span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">D</span><span class="p">(</span><span class="s2">"100.00"</span><span class="p">))</span>
 </code></pre></div>
-<p>Dict-based initialization also works for nested value objects: Protean
-automatically converts any dict that matches the value object's
-field structure.</p>
+<p>The constructor refuses a dictionary where it expects a value object:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">Account</span><span class="p">(</span><span class="n">balance</span><span class="o">=</span><span class="p">{</span><span class="s2">"currency"</span><span class="p">:</span> <span class="s2">"USD"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="n">D</span><span class="p">(</span><span class="s2">"100.00"</span><span class="p">)},</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Checking"</span><span class="p">)</span>
+<span class="c1"># ValidationError: {'balance': ['Expected a Balance object and got a dict. Build it with Balance.from_dict(...).']}</span>
+</code></pre></div>
+<p>An assignment raises the same error. See
+<a href="../../../reference/domain-elements/object-model/#from_dict"><code>from_dict</code></a> for the
+keys it takes and the errors it raises.</p>
 <h2 id="invariants">Invariants</h2>
 <p>When a validation spans across multiple fields, you can specify it in an
 <code>invariant</code> method. These methods are executed every time the value object is

@@ -9698,7 +9698,7 @@ springfield_orders = (
 )
 ```
 
-The projection takes a value object or a dict of its fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError` that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field declared with `required=True` must be given when the projection is built. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
+The constructor takes the value object, and `from_dict` takes a dict of its fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError` that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field declared with `required=True` must be given when the projection is built. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
 
 ## Querying Projections
 
@@ -12333,9 +12333,9 @@ class PlaceOrder(Command, part_of=Order):
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command):
-        order = Order(
-            customer_id=command.customer_id,
-            items=command.items,  # ValidationError if empty
+        # ValidationError if the items are empty
+        order = Order.from_dict(
+            {"customer_id": command.customer_id, "items": command.items}
         )
         order.place()  # InvalidStateError if invalid transition
         current_domain.repository_for(Order).add(order)
@@ -13919,7 +13919,15 @@ A code the validator passes, as in `ValidationError("has x", code="PRT-X")`, app
 
 When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple, `ValueObject`, `ValueObjectList` and `Reference` field. A keyword with a value object column name, such as `address_city`, appears in the same error with the message `Pass address=Address(...) instead`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
 
-A value object passed as a dict is built before the aggregate's own validators run. When one of the value object's own fields fails, the key joins the outer field's name and the inner field's name with a dot. A failing `city` on a value object passed to `address` gives `{'address.city': [...]}`. A dict passed to a `HasOne` association follows the same rule. The error keeps the codes that the nested object raised. When the nested object is the only failure, the error also keeps its location.
+`from_dict` builds each nested dict before the aggregate's own validators run. When a field of the nested object fails, the form of the outer field sets the key. For an outer field named `address` and a failing `city`:
+
+| Outer field                                                                             | Error key      |
+| --------------------------------------------------------------------------------------- | -------------- |
+| `ValueObject(Address)`, a `HasOne` association or a field annotated with a child entity | `address.city` |
+| A field annotated with a value object, such as `address: Address`                       | `city`         |
+| A list, a set or a dict of value objects, or a `HasMany` association                    | `city`         |
+
+The error keeps the codes that the nested object raised.
 
 For more details on the `validators` field option and the `error_messages` option for customizing error text, see the [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators) reference.
 
@@ -16650,9 +16658,9 @@ with domain.domain_context():
     post_id = comment.post_id  # Post's ID value
 ```
 
-## Dictionary Assignment
+## Build a child entity from a dictionary
 
-You can assign a plain dictionary where an entity or value object is expected. Protean will automatically convert it:
+A `HasOne` or `HasMany` field takes entity objects, and a value object field takes a value object. Build one from a plain dictionary with `from_dict`:
 
 ```
 # fragment
@@ -16670,11 +16678,18 @@ domain.init()
 
 with domain.domain_context():
     post = Post(title="My Post")
-    post.stats = {"likes": 10, "dislikes": 1}
-    # Equivalent to: post.stats = Statistic(likes=10, dislikes=1)
+    post.stats = Statistic.from_dict({"likes": 10, "dislikes": 1})
 ```
 
-This also works during aggregate initialization for nested structures.
+An assigned dictionary raises `ValidationError`:
+
+```
+# fragment
+post.stats = {"likes": 10, "dislikes": 1}
+# ValidationError: {'stats': ['Expected a Statistic object and got a dict. Build it with Statistic.from_dict(...).']}
+```
+
+To build an aggregate and its children from one nested dictionary, call [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) on the aggregate.
 
 ## Association Constraints
 
@@ -17076,25 +17091,34 @@ with domain.domain_context():
     assert store.address.location.latitude == 39.78
 ```
 
-The aggregate takes a value object or a dict of its fields, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. A repository filter names the attribute by its path, as in `filter(address__city="Springfield")`.
+The aggregate takes a value object, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. A repository filter names the attribute by its path, as in `filter(address__city="Springfield")`.
 
-## Dict-Based Initialization
+## Build a value object from a dictionary
 
-Value objects can be initialized from dictionaries, which is especially useful when receiving data from APIs or external sources:
+`from_dict` builds an object from a dictionary, such as the body of an API request. It builds each nested dictionary as the value object its field declares:
 
 ```
 from decimal import Decimal as D
 
 with domain.domain_context():
-    account = Account(
-        balance={"currency": "USD", "amount": D("100.00")},
-        name="Checking",
+    account = Account.from_dict(
+        {
+            "balance": {"currency": "USD", "amount": D("100.00")},
+            "name": "Checking",
+        }
     )
-    # Protean converts the dict to a Balance value object
     assert account.balance == Balance(currency="USD", amount=D("100.00"))
 ```
 
-Dict-based initialization also works for nested value objects: Protean automatically converts any dict that matches the value object's field structure.
+The constructor refuses a dictionary where it expects a value object:
+
+```
+# fragment
+Account(balance={"currency": "USD", "amount": D("100.00")}, name="Checking")
+# ValidationError: {'balance': ['Expected a Balance object and got a dict. Build it with Balance.from_dict(...).']}
+```
+
+An assignment raises the same error. See [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) for the keys it takes and the errors it raises.
 
 ## Invariants
 
@@ -43233,9 +43257,11 @@ def existing_customer(name):
 )
 def place_order(customer, book_id, name, qty, title):
     domain.process(
-        PlaceOrder(
-            customer_id=customer.id,
-            items=[{"book_id": book_id, "quantity": qty}],
+        PlaceOrder.from_dict(
+            {
+                "customer_id": customer.id,
+                "items": [{"book_id": book_id, "quantity": qty}],
+            }
         )
     )
     orders = domain.repository_for(Order).query.all()
@@ -48768,8 +48794,12 @@ def to_domain_object(self):
         from_version = int(version_str.lstrip("v"))
         data = upcaster_chain.upcast(base_type, from_version, data)
 
-    return element_cls(_metadata=self.metadata, **data)
+    return build_from_dict(
+        element_cls, {**data, "_metadata": self.metadata}, rebuild=True
+    )
 ```
+
+`build_from_dict` is the function that the inherited `from_dict` calls. A `from_dict` that the event or command class defines does not run on a load.
 
 The real method also maps renamed field names and, in lenient mode, drops fields the class no longer has. It re-raises any failure, including the `ConfigurationError` above, as a `DeserializationError`.
 
@@ -48804,7 +48834,9 @@ After upcasting, the event is constructed with the **original metadata**:
 
 ```
 # fragment
-return element_cls(_metadata=self.metadata, **data)
+return build_from_dict(
+    element_cls, {**data, "_metadata": self.metadata}, rebuild=True
+)
 ```
 
 This means `metadata.headers.type` still contains the old type string (e.g. `"Domain.OrderPlaced.v1"`) even though the constructed event is the current version. That header tells you which version was actually stored.
@@ -49755,7 +49787,7 @@ Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()` and 
 
 ### Value object columns
 
-A value object field takes a value object or a dict of its fields. The element has no attribute for a column name:
+A value object field takes a value object. The element has no attribute for a column name:
 
 ```
 # fragment
@@ -49829,10 +49861,10 @@ Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO 
 
 ### Model-to-entity conversion
 
-When it loads an entity, the database model reads each value object's fields from its columns. It passes them to the entity as a dict:
+When it loads an entity, the database model reads each value object's fields from its columns. It passes them as a dict to `build_from_dict`, the function that the inherited `from_dict` calls. A `from_dict` that the entity class defines does not run on a load:
 
 ```
-SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
+SELECT * FROM customers → {billing_address_street: "123 Main", ...} → build_from_dict(Customer, {"billing_address": {"street": "123 Main", ...}}, rebuild=True)
 ```
 
 When every column is empty, a `ValueObject` field loads as `None`. An annotation whose type accepts `None`, such as `phone: Phone | None`, also loads as `None`. An annotation whose type refuses `None`, such as `phone: Phone`, loads a `Phone` whose fields are `None`, with or without a default.
@@ -57186,10 +57218,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         if customer_view.credit_status == "suspended":
             raise ValidationError({"customer_id": ["Customer credit is suspended"]})
 
-        order = Order(
-            order_id=command.order_id,
-            customer_id=command.customer_id,
-            items=command.items,
+        order = Order.from_dict(
+            {
+                "order_id": command.order_id,
+                "customer_id": command.customer_id,
+                "items": command.items,
+            }
         )
         current_domain.repository_for(Order).add(order)
 ```
@@ -57383,7 +57417,7 @@ When you catch yourself loading and changing two aggregates in one handler:
 @handle(PlaceOrder)
 def place_order(self, command: PlaceOrder):
     order_repo = current_domain.repository_for(Order)
-    order = Order(order_id=command.order_id, items=command.items)
+    order = Order.from_dict({"order_id": command.order_id, "items": command.items})
     order.place()
     order_repo.add(order)
 
@@ -57408,10 +57442,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         order_repo = current_domain.repository_for(Order)
-        order = Order(
-            order_id=command.order_id,
-            items=command.items,
-        )
+        order = Order.from_dict({"order_id": command.order_id, "items": command.items})
         order.place()  # Raises OrderPlaced event
         order_repo.add(order)
 
@@ -60918,7 +60949,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
         order = Order(
             customer_id=command.customer_id,
-            shipping_address=command.shipping_address,
+            shipping_address=Address(**command.shipping_address),
         )
 
         for item in command.items:
@@ -60996,7 +61027,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
         order = Order(
             customer_id=command.customer_id,
-            shipping_address=command.shipping_address,
+            shipping_address=Address(**command.shipping_address),
         )
 
         for item in command.items:
@@ -64589,10 +64620,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     def place_order(self, command: PlaceOrder):
         # The @handle decorator wraps this method in a UoW
         repo = current_domain.repository_for(Order)
-        order = Order(
-            order_id=command.order_id,
-            customer_id=command.customer_id,
-            items=command.items,
+        order = Order.from_dict(
+            {
+                "order_id": command.order_id,
+                "customer_id": command.customer_id,
+                "items": command.items,
+            }
         )
         order.place()  # Mutates and raises OrderPlaced event
         repo.add(order)
@@ -86419,13 +86452,29 @@ order = Order.from_dict(
 
 ### Nested dicts
 
-`from_dict` builds each nested dict as an object of the class the field names. The nested dicts are the value of a `ValueObject` field, of a field annotated with a value object class or of a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. On an aggregate or entity, each item of a `ValueObjectList` of value objects is a nested dict too. `ValueObjectList` is an [internal helper](https://docs.proteanhq.com/dev/api/fields/containers/#valueobjectlist). In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
+`from_dict` builds each nested dict as an object of the class the field names. The nested dicts are the value of a `ValueObject` field, of a field annotated with a value object or child entity class or of a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. On an aggregate or entity, each item of a `ValueObjectList` of value objects is a nested dict too. `ValueObjectList` is an [internal helper](https://docs.proteanhq.com/dev/api/fields/containers/#valueobjectlist). In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
+
+The constructor and an assignment refuse a dict in each of these fields. They raise `ValidationError` keyed by the field, and the message names `from_dict`:
+
+```
+ValidationError: {
+    'shipping_address': ['Expected an Address object and got a dict. Build it with Address.from_dict(...).']
+}
+```
+
+When a field annotation or a `List()` or `Dict()` field holds several value objects, the message starts by naming the item:
+
+- A list item by its position, as in `item 0:`
+- A dict value by its key, as in `item 'home':`
+- A set item by its value, as in `item {'city': 'Pune'}:`
+
+A field that holds free-form JSON, such as [`Dict()`](https://docs.proteanhq.com/dev/reference/fields/container-fields/#dict), takes a dict.
 
 In create mode, `from_dict` calls the `from_dict` method of the nested class. In rebuild mode, it does not call a `from_dict` that the nested class overrides.
 
 ### One error for the whole tree
 
-`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. After a failed nested build, `from_dict` passes the remaining values to the outer class. When code of the outer class, such as a validator, raises anything other than `ValidationError` on them, the error leaves out the field checks of the outer class. Each failure keeps the key the constructor gives it, except a failed dict item of a `ValueObjectList` declared on an aggregate or entity:
+`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. After a failed nested build, `from_dict` passes the remaining values to the outer class. When code of the outer class, such as a validator, raises anything other than `ValidationError` on them, the error leaves out the field checks of the outer class. A failure in a `ValueObject(...)` field, a `HasOne` field or a field annotated with a child entity joins the outer field's name and the inner key with a dot. A failure in any other nested object keeps the inner key alone:
 
 ```
 # fragment
@@ -86444,8 +86493,6 @@ ValidationError: {
     'customer': ['is required']
 }
 ```
-
-For a dict item of that `ValueObjectList`, the failure keeps the key that the item's own `from_dict` gives it, such as `city`. The constructor reports one `Invalid value` message under the name of the list field when an item fails a field check or an invariant, or holds an undeclared key.
 
 A nested value object runs its `post` invariants when `from_dict` builds it, so the one error also holds their failures. When the input has no failed key, nested build or field check, an outer aggregate runs its `post` invariants and those of its nested entities. The `min_length`, `max_length` and `validators` rules of the aggregate's own child entity fields run with them, and one error holds both failures. In create mode, an omitted required child entity field is reported with failed field checks too. An outer entity runs no invariants. A nested entity's invariant error keeps the key that the invariant raises.
 
@@ -87173,7 +87220,7 @@ A new `Order` holds `OrderStatus.DRAFT` in `status` and `None` in `placed_at`. A
 
 A field with `init=False` needs a `default`, a `default_factory` or `| None`. A frozen field with `init=False` follows the stricter rule in [`frozen`](#frozen). When a field has none of them, Protean raises `IncorrectUsageError` at class creation, and the message names the field and its class. A subclass inherits the flag with the field. A `timestamp()` field needs none of them, because its time role supplies the value. Outside event sourcing, Protean fills it from the clock.
 
-The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)` raises `TypeError`. The message names the class, the field and `init=False`. The constructor of every element that declares fields runs this check. A value object's `replace()` raises the same `TypeError` for such a field, and for a dict that sets the field on an embedded value object. When you leave the field out, the copy keeps its current value.
+The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)` raises `TypeError`. The message names the class, the field and `init=False`. The constructor of every element that declares fields runs this check. A value object's `replace()` raises the same `TypeError` for such a field. When you leave the field out, the copy keeps its current value.
 
 On an entity, an aggregate, a projection or a process manager, a method sets the field by assignment. Protean validates the assigned value as it does for any other field. On an entity or an aggregate, the assignment also runs the invariants. A value object, an event, a command and a query are immutable, so the field keeps the value it starts with.
 
@@ -87490,6 +87537,10 @@ A repository load builds the aggregate through its constructor, so a stored list
 
 A child sits in one field of its parent, once. When a list given to the constructor holds one child twice, an annotated field raises `ValidationError` under the field. A `HasMany("Item")` field accepts that list. An assignment, `append`, `extend` or `+=` that would put a child in the list twice raises `IncorrectUsageError`. The checks raise `ValidationError` under the field when a child is in a second field of the parent. Moving a child from one field to another keeps its row and updates its link on save.
 
+### Children given as dicts
+
+A child entity field, a `HasOne` field and a `HasMany` field take entity objects. A dict raises `ValidationError` under the field, on construction, on assignment and on `append`, `extend`, `+=` and `add_<field>()`. Build one child with `OrderItem.from_dict(...)`. Build the parent and its children from one nested dict with [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) on the parent.
+
 ### Link to the parent
 
 Protean adds a `Reference` to the child named after the parent, such as `order`. The link field on the child is `<parent>_id`, such as `order_id`, whatever the parent's identifier field is called. `via` replaces that name. With no `via`, the `HasOne` and `HasMany` descriptors use the name `<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is `isbn`.
@@ -87644,7 +87695,7 @@ Out[2]:
 
 ### Annotation form
 
-An annotation that names a value object class also embeds the value object. The field holds one nested value, and accepts an instance or a dict. Both forms store one column per field of the value object, such as `shipping_address_city`. Pass and read the value object as a whole:
+An annotation that names a value object class also embeds the value object. The field holds one nested value and takes an instance. A dict raises `ValidationError` that names [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict). Both forms store one column per field of the value object, such as `shipping_address_city`. Pass and read the value object as a whole:
 
 ```
 # fragment
@@ -87652,7 +87703,7 @@ class Order(Aggregate):
     shipping_address: Address | None = None
 
 
-order = Order(shipping_address={"city": "Pune"})
+order = Order(shipping_address=Address(city="Pune"))
 order.shipping_address  # Address(city="Pune")
 ```
 
@@ -88067,7 +88118,7 @@ class Customer(Aggregate):
     addresses: Dict(value_type=ValueObjectField(Address))  # {"home": Address(...), ...}
 ```
 
-The values must be value objects. For JSON of primitives with no fixed structure, use the untyped `Dict()` instead. When you model a small, embedded `code → concept` map, use a `Dict` field with `value_type` (see the [reference-data pattern](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)).
+The values must be value objects. A dict value raises `ValidationError` in the constructor and on assignment. `from_dict` builds each dict value as a value object. For JSON of primitives with no fixed structure, use the untyped `Dict()` instead. When you model a small, embedded `code → concept` map, use a `Dict` field with `value_type` (see the [reference-data pattern](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)).
 
 # Custom Fields
 
@@ -94223,6 +94274,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [`exact` and `in` on a list or set field compare the whole collection](#exact-and-in-on-a-list-or-set-field-compare-the-whole-collection)
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
+   - [A constructor refuses a dict where an object is expected](#a-constructor-refuses-a-dict-where-an-object-is-expected)
    - [Queries and indexes take domain names](#queries-and-indexes-take-domain-names)
    - [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index)
    - [Two events or commands with one class name raise at `domain.init()`](#two-events-or-commands-with-one-class-name-raise-at-domaininit)
@@ -94397,7 +94449,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **Pydantic field validators and other `model_config` settings are deprecated**      | A domain class that declares a Pydantic `@field_validator` or `@validator` emits `RemovedInProtean021Warning` when Python creates it. So does a domain class whose `model_config` differs from the one Protean sets in any other way. The warning names the class, each validator and each setting. A subclass of a Protean class also warns for a validator from a mixin and for an inherited setting. It gives no warning for a validator that it only inherits from another domain class. On a plain Python class that you pass to a domain decorator or `register()`, a validator or setting from one of its bases has no effect and gives no warning. The validators and settings work until 0.21.0, when such a class raises. The exception is `_create_new()`, which [refuses some of them](#_create_new-refuses-pydantic-hooks-on-the-identifier) from 0.19.0.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Check one value with [`field(validators=[...])`](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators). State a rule across fields as an `@invariant` on an aggregate, an entity or a value object. Normalize a value, such as to lower case, in a factory method before you construct the object.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Commands, events, queries and projections reject `@invariant` methods**           | A command, event, query or projection that defines or inherits an `@invariant.pre` or `@invariant.post` method raises `IncorrectUsageError` when Python creates the class.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Move a single-field rule into a field constraint, such as `Integer(min_value=1)`, or `validators=[...]`. Move a rule across fields into the handler, aggregate, query handler or projector that acts on the class.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | **`atomic_change` checks the status fields of child entities**                      | On exit, `atomic_change` raises `ValidationError` for an illegal `Status` move on a child entity and restores the aggregate and its children. `@apply` handlers and aggregate enrichers run inside such a block, so they raise too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Check each child status assignment in `@apply` handlers and aggregate enrichers against the field's `transitions` map. Run a lone assignment outside a block to get the error at once.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| **Projections require their required value objects**                                | A projection created without a `ValueObject` field declared `required=True` raises `ValidationError` keyed on the field name. The value object or a dict of its fields counts as given. A column name such as `price_amount` raises `ValidationError`, as [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object) describes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Pass the value object when the projector constructs the projection. When the value is not known at construction, drop `required=True` from the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Projections require their required value objects**                                | A projection created without a `ValueObject` field declared `required=True` raises `ValidationError` keyed on the field name. A column name such as `price_amount` raises `ValidationError`, as [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object) describes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Pass the value object when the projector constructs the projection. When the value is not known at construction, drop `required=True` from the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **A projection with two identifier fields raises**                                  | A non-abstract projection with more than one `identifier=True` field raises `NotSupportedError` when Protean creates the class or the domain registers it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Declare one identifier field built from both values, such as `json.dumps([customer_id, product_id])`. Keep the two values as plain fields to filter on them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **A field named `id` must be the identifier**                                       | An aggregate, entity or projection that declares a field named `id` without `identifier=True` raises `IncorrectUsageError` when Protean creates or registers the class. The rule covers a field class, an annotation, `field()` and `auto_add_id_field=False`. Commands and events are exempt. A projection with no identifier field gets the added `id` field, the same as an aggregate. A concrete projection that declares its own identifier and subclasses a base projection with no identifier has two identifier fields and raises `NotSupportedError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Mark `id` with `identifier=True` when it holds the identity, or rename the field, such as to `legacy_id`. Declare a base projection with the class keyword, as in `class Base(Projection, abstract=True):`, or declare the identifier on the base. Registering a `Projection` subclass with `abstract=True` leaves the added `id` on it.                                                                                                                                                                                                                                                                                                                                                                                       |
 | **A process manager no longer gets an `id` field**                                  | A process manager has no `id` field, and passing `auto_add_id_field` raises `ConfigurationError`. Two constructed instances with no correlation value are unequal. `protean ir check` reports a committed IR as stale for a domain with a process manager.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Read the correlation field, such as `pm.order_id`, in place of `pm.id`, and remove `auto_add_id_field`. An instance started before 0.19 saved its correlation value under `id`, and Protean does not rerun its start handler. If that handler did not assign `order_id`, `pm.order_id` is `None` after the upgrade: declare `id = Identifier(identifier=True)` and keep reading `pm.id` until every such instance has completed. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                              |
@@ -94447,7 +94499,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **A validator's `ValueError` on a `ValueObject` or `Reference` field is reported under the field name** | A validator's `ValueError` on a `ValueObject` or `Reference` field is reported under the field name. Assignment and `_update_data` raise `ValidationError`. The list holds every failing validator's message.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Catch `ValidationError` around assignments and `_update_data` calls. Read `e.messages["<field>"]` in place of `e.messages["_entity"]`.                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A `Reference` field raises for an object of the wrong class**                                         | Assigning or passing a value that is not an instance of the target class to a `Reference` field raises `ValidationError` keyed `_entity`. `None` and the empty values `""`, `[]`, `()` and `{}` pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Assign an instance of the target class, or set the shadow attribute, such as `post_id`, to its identifier. Catch `ValidationError` in place of `AssertionError`.                                                                                                                                                                                                                                                                                                                                                                 |
 | **Field validator errors carry a plain `dict` with dotted keys**                                        | A field validator's `ValidationError` gives `e.messages` as a plain `dict[str, list[str]]`. A list goes under the field name, and each key of a dict joins the field name with a dot, as in `{'t.code': ['has x']}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Read the messages under the field name or the dotted key. Read a key that may be absent with `e.messages.get(key, [])`.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **A dict passed as a value object or `HasOne` entity gets dotted error keys**                           | A dict that does not fit a `ValueObject` field or a `HasOne` association raises `ValidationError` with each key prefixed by the outer field name, such as `email.address`. An invariant of the `HasOne` entity runs when the aggregate takes the entity, and its error keeps the key the invariant raises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Read `e.messages["email.address"]` in place of `e.messages["address"]`.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **A dict passed as a value object or `HasOne` entity gets dotted error keys**                           | `from_dict` raises `ValidationError` for a nested dict that does not fit a `ValueObject` field or a `HasOne` association. Each key has the outer field name as a prefix, such as `email.address`. The constructor [refuses the dict](#a-constructor-refuses-a-dict-where-an-object-is-expected). An invariant of the `HasOne` entity runs when the aggregate takes the entity, and its error keeps the key the invariant raises.                                                                                                                                                                                                                                                                                                                                                                                         | Read `e.messages["email.address"]` in place of `e.messages["address"]`.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **Field defaults are checked when the class is created**                                                | A field declared by its annotation with a `list`, `dict` or `set` default, a function or class as the default, or a default the field rejects raises `IncorrectUsageError` when Protean creates the class. `field(default_factory=f)` raises it when `f` has a parameter with no default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Use `field(default_factory=...)` for a mutable or computed default, and give a default the field accepts, such as \`note: str                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **`error_messages` texts are keyed by the argument that declares the check**                            | An `error_messages` key that names no check of the field, a text with an unknown placeholder or a literal brace raises `IncorrectUsageError` when the class is created. A field's `error_messages` text now replaces the default message.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Rename `invalid` to `type` and `invalid_choice` to `choices`. Remove keys for checks the field does not declare. Write `{{` and `}}` for a literal brace. See [`error_messages`](https://docs.proteanhq.com/dev/reference/fields/arguments/#error_messages).                                                                                                                                                                                                                                                                     |
 | **`StdlibDatetime` and `OptionalStdlibDatetime` are removed**                                           | Importing `StdlibDatetime` or `OptionalStdlibDatetime` from `protean.utils` raises `ImportError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Annotate the field `datetime` or \`datetime                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -97345,8 +97397,8 @@ order = Order(shipping_address=Address(city="Pune")) city = order.shipping_addre
 ```
 
 To change one inner field, assign a new value object, as in
-`order.shipping_address = Address(city="Mumbai")`. A dict of the value
-object's fields still works, as in `Order(shipping_address={"city": "Pune"})`.
+`order.shipping_address = Address(city="Mumbai")`. A dict of the value object's
+fields [also raises](#a-constructor-refuses-a-dict-where-an-object-is-expected).
 
 The column names stay in the database. A repository filter names the
 attribute by its path, as in `filter(shipping_address__city="Pune")`. See
@@ -97411,6 +97463,126 @@ The new storage changes these behaviours of an annotated value object:
 
 `protean upgrade` rewrites the `ValueObject(Address)` declaration. Change each
 keyword and attribute use by hand, as the example shows.
+
+---
+
+## A constructor refuses a dict where an object is expected
+
+In 0.18, a constructor or an assignment built a value object or a child entity
+from a plain dict. A dict in one of these fields now raises `ValidationError`.
+The message names `from_dict`:
+
+```
+
+# fragment
+
+Order(shipping_address={"city": "Pune"})
+
+# ValidationError: {'shipping_address': ['Expected an Address object and got a dict. Build it with Address.from_dict(...).']}
+
+```
+
+The refusal covers these fields on every element that declares them:
+
+- `ValueObject(Address)` and an annotation such as `Address | None`
+- A list, a set or a dict of value objects
+- `HasOne`, `HasMany` and an annotated child entity
+
+These calls refuse a dict in the same way:
+
+- `append()`, `extend()` and `+=` on a `HasMany` field of an aggregate or an entity
+- `append()`, `extend()` and `+=` on a `List(content_type=ValueObject(Address))` field
+  or a `list[Address]` field of an aggregate, an entity or a projection
+- `add_<field>()` on an aggregate or an entity
+- `replace()` on a value object
+
+A list field of a value object, an event, a command or a query refuses every
+in-place change with
+[`IncorrectUsageError`](#list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes).
+
+An in-place change to these fields runs no check, so a call such as `append()`
+accepts a dict:
+
+- A list or a dict of value objects on a process manager
+- A `ValueObjectList` field, which is an
+  [internal helper](https://docs.proteanhq.com/dev/api/fields/containers/#valueobjectlist), on an aggregate
+  or an entity
+
+`+=` on either list raises the error, but the list keeps the added dict.
+
+A field that holds free-form JSON, such as `Dict()`, `dict[str, Any]` or an
+untyped `List()`, still takes a dict.
+
+### Who is affected
+
+- Code that passes a request body to a constructor, as in `PlaceOrder(**payload)`,
+  when the body holds a nested dict.
+- A command handler that passes the plain dicts of a `List()` field to a
+  `HasMany` field, as in `Order(items=command.items)`.
+- An `@apply` method, an enricher or a test that writes a nested value as a dict.
+- A `default_factory` that returns a dict for a value object field.
+- A call to `dao.create()`, `dao.update()` or `query.update()` that passes a dict
+  for a value object field.
+- Code that calls `Metadata(**data)` with the metadata dict of a stored message.
+
+### How to migrate
+
+1. Build the object where the code writes a dict by hand:
+
+```
+
+# fragment
+
+# Before
+
+order = Order(shipping_address={"city": "Pune"})
+
+# After
+
+order = Order(shipping_address=Address(city="Pune"))
+
+```
+2. Call `from_dict` on the outer class where the code receives a nested dict:
+
+```
+
+# fragment
+
+# Before
+
+command = PlaceOrder(\*\*payload)
+
+# After
+
+command = PlaceOrder.from_dict(payload)
+
+```
+
+`from_dict` builds every nested dict. See
+[`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) for the keys it
+refuses.
+3. Add `rebuild=True` when the dict comes from `to_dict()`, as
+[Rebuild an object from `to_dict()`](#rebuild-an-object-from-to_dict) shows.
+
+### Stored messages
+
+Protean builds an event or a command from its stored message in
+[rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode). A `from_dict`
+that the class defines does not run on this load. A stored nested dict needs no
+change. A stored message raises `DeserializationError` when it has no value for
+one of these fields:
+
+- A `timestamp()` field
+- A required `auto()` field
+- A field declared with `identifier=True`
+
+When you added such a field after the messages were stored, write an
+[upcaster](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) that adds the value.
+
+A process manager loads when a stored value object dict no longer builds, for
+example after the value object gained a required attribute. The field then holds
+the plain dict, and the next handled event stores that dict again. Assign a new
+value object to the field in a handler to replace the dict.
 
 ---
 
@@ -103641,8 +103813,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        # ``replace()`` rebuilds this instance only. A value object built
-        # here from one of its values is new input, also one of this class.
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
         with rebuilding(active=is_rebuilding()):
             super().__init__(**kwargs)
     except PydanticValidationError as e:
@@ -103708,8 +103880,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        # ``replace()`` rebuilds this instance only. A value object built
-        # here from one of its values is new input, also one of this class.
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
         with rebuilding(active=is_rebuilding()):
             super().__init__(**kwargs)
     except PydanticValidationError as e:
@@ -103955,8 +104127,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     # command drops it.
     kwargs.pop("_version", None)
 
-    # A message rebuilt from the store builds its embedded value objects
-    # from stored values too, ``init=False`` fields included.
+    # During a rebuild, a field validator that builds a value object from
+    # stored values may pass its ``init=False`` fields.
     with rebuilding() if rebuild else contextlib.nullcontext():
         try:
             super().__init__(**kwargs)
@@ -104037,8 +104209,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     # so the event drops it.
     kwargs.pop("_version", None)
 
-    # A message rebuilt from the store builds its embedded value objects
-    # from stored values too, ``init=False`` fields included.
+    # During a rebuild, a field validator that builds a value object from
+    # stored values may pass its ``init=False`` fields.
     with rebuilding() if rebuild else contextlib.nullcontext():
         try:
             super().__init__(**kwargs)
@@ -106293,7 +106465,7 @@ def _seed_events(self, domain: Domain) -> Any:
         )
 
         enriched = event.__class__._rebuild_from_values(
-            **event.payload,
+            **event._live_values(),
             _expected_version=i - 1,
             _metadata=metadata,
         )
@@ -108042,8 +108214,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        # ``replace()`` rebuilds this instance only. A value object built
-        # here from one of its values is new input, also one of this class.
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
         with rebuilding(active=is_rebuilding()):
             super().__init__(**kwargs)
     except PydanticValidationError as e:
@@ -108127,7 +108299,7 @@ replace(**kwargs: Any) -> Self
 
 Return a new value object with the given fields replaced.
 
-Like `dataclasses.replace()`, the method copies the current field values, overlays `kwargs` and builds a new instance of the same class. The invariants run again on the new instance. Passing `field=None` sets the field to `None`. Only omitted fields keep their values. A key in `kwargs` that is not a declared field raises `IncorrectUsageError`. A key that is an `init=False` field raises `TypeError`, and so does a value that sets an `init=False` field of an embedded value object. An omitted `init=False` field keeps its value.
+Like `dataclasses.replace()`, the method copies the current field values, overlays `kwargs` and builds a new instance of the same class. The invariants run again on the new instance. Passing `field=None` sets the field to `None`. Only omitted fields keep their values. A key in `kwargs` that is not a declared field raises `IncorrectUsageError`. A key that is an `init=False` field raises `TypeError`. A dict given for a value object field raises `ValidationError`. An omitted `init=False` field keeps its value.
 
 Source code in `src/protean/core/value_object.py`
 
@@ -108141,8 +108313,8 @@ def replace(self, **kwargs: Any) -> Self:
     sets the field to ``None``. Only omitted fields keep their values. A key
     in ``kwargs`` that is not a declared field raises
     ``IncorrectUsageError``. A key that is an ``init=False`` field raises
-    ``TypeError``, and so does a value that sets an ``init=False`` field of
-    an embedded value object. An omitted ``init=False`` field keeps its
+    ``TypeError``. A dict given for a value object field raises
+    ``ValidationError``. An omitted ``init=False`` field keeps its
     value.
     """
     fields = getattr(self, _FIELDS, {})
@@ -108159,8 +108331,8 @@ def replace(self, **kwargs: Any) -> Self:
     for fname in fields:
         new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-    # A dict in ``kwargs`` is new input, so the constructor builds it in
-    # create mode.
+    # ``from_dict`` would build a dict in ``kwargs``. As a new key it reaches
+    # the constructor, which refuses it.
     return build_from_dict(
         type(self), new_data, rebuild=True, new_keys=frozenset(kwargs)
     )
@@ -108336,7 +108508,7 @@ Bases: `Association`
 
 A field that holds at most one child entity of an aggregate.
 
-The field builds an instance of the target entity from an assigned dict. Assigning `None` removes the child. The child's link field takes the parent's identity.
+The field takes an object of the target entity and refuses a dict. Assigning `None` removes the child. The child's link field takes the parent's identity.
 
 The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child, so the save deletes it. A later replacement keeps the recorded stored child. Assigning a stored, unchanged child back records no change for the child and marks the parent changed. Assigning an unsaved child back keeps its pending `ADDED`.
 
@@ -108380,7 +108552,7 @@ A field that holds the many child entities of an aggregate.
 
 Reading the field returns a list that records its changes. `append`, `extend`, `+=`, `remove`, `pop`, `clear` and `del` add and remove children. The calls that place or reorder a child raise `NotSupportedError`.
 
-Assigning a list, as in `order.items = [item1, item2]`, replaces the children. It adds each new child, removes each child missing from the list and leaves a child that is in both alone. The field builds an instance of the target entity from each dict item. Assigning the field the list it holds changes nothing.
+Assigning a list, as in `order.items = [item1, item2]`, replaces the children. It adds each new child, removes each child missing from the list and leaves a child that is in both alone. Each item is an object of the target entity, and the field refuses a dict. Assigning the field the list it holds changes nothing.
 
 | PARAMETER  | DESCRIPTION                                                                                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

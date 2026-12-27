@@ -2704,8 +2704,8 @@ PlaceOrder(**(template | {"amount": 100}))
     <span class="c1"># command drops it.</span>
     <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_version"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 
-    <span class="c1"># A message rebuilt from the store builds its embedded value objects</span>
-    <span class="c1"># from stored values too, ``init=False`` fields included.</span>
+    <span class="c1"># During a rebuild, a field validator that builds a value object from</span>
+    <span class="c1"># stored values may pass its ``init=False`` fields.</span>
     <span class="k">with</span> <span class="n">rebuilding</span><span class="p">()</span> <span class="k">if</span> <span class="n">rebuild</span> <span class="k">else</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">nullcontext</span><span class="p">():</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
@@ -2972,8 +2972,8 @@ OrderPlaced(**(template | {"amount": 100}))
     <span class="c1"># so the event drops it.</span>
     <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_version"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 
-    <span class="c1"># A message rebuilt from the store builds its embedded value objects</span>
-    <span class="c1"># from stored values too, ``init=False`` fields included.</span>
+    <span class="c1"># During a rebuild, a field validator that builds a value object from</span>
+    <span class="c1"># stored values may pass its ``init=False`` fields.</span>
     <span class="k">with</span> <span class="n">rebuilding</span><span class="p">()</span> <span class="k">if</span> <span class="n">rebuild</span> <span class="k">else</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">nullcontext</span><span class="p">():</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>

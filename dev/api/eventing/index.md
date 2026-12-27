@@ -22,8 +22,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        # ``replace()`` rebuilds this instance only. A value object built
-        # here from one of its values is new input, also one of this class.
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
         with rebuilding(active=is_rebuilding()):
             super().__init__(**kwargs)
     except PydanticValidationError as e:
@@ -89,8 +89,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        # ``replace()`` rebuilds this instance only. A value object built
-        # here from one of its values is new input, also one of this class.
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
         with rebuilding(active=is_rebuilding()):
             super().__init__(**kwargs)
     except PydanticValidationError as e:

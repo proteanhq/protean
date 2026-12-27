@@ -3659,10 +3659,12 @@ to aggregates within that UoW are persisted atomically.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
         <span class="c1"># The @handle decorator wraps this method in a UoW</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
-        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
-            <span class="n">order_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
-            <span class="n">customer_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
-            <span class="n">items</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">,</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
+            <span class="p">{</span>
+                <span class="s2">"order_id"</span><span class="p">:</span> <span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                <span class="s2">"customer_id"</span><span class="p">:</span> <span class="n">command</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+                <span class="s2">"items"</span><span class="p">:</span> <span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">,</span>
+            <span class="p">}</span>
         <span class="p">)</span>
         <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>  <span class="c1"># Mutates and raises OrderPlaced event</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>

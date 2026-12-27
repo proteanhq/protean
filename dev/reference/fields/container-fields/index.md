@@ -51,7 +51,7 @@ Out[2]:
 
 ### Annotation form
 
-An annotation that names a value object class also embeds the value object. The field holds one nested value, and accepts an instance or a dict. Both forms store one column per field of the value object, such as `shipping_address_city`. Pass and read the value object as a whole:
+An annotation that names a value object class also embeds the value object. The field holds one nested value and takes an instance. A dict raises `ValidationError` that names [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict). Both forms store one column per field of the value object, such as `shipping_address_city`. Pass and read the value object as a whole:
 
 ```
 # fragment
@@ -59,7 +59,7 @@ class Order(Aggregate):
     shipping_address: Address | None = None
 
 
-order = Order(shipping_address={"city": "Pune"})
+order = Order(shipping_address=Address(city="Pune"))
 order.shipping_address  # Address(city="Pune")
 ```
 
@@ -474,4 +474,4 @@ class Customer(Aggregate):
     addresses: Dict(value_type=ValueObjectField(Address))  # {"home": Address(...), ...}
 ```
 
-The values must be value objects. For JSON of primitives with no fixed structure, use the untyped `Dict()` instead. When you model a small, embedded `code → concept` map, use a `Dict` field with `value_type` (see the [reference-data pattern](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)).
+The values must be value objects. A dict value raises `ValidationError` in the constructor and on assignment. `from_dict` builds each dict value as a value object. For JSON of primitives with no fixed structure, use the untyped `Dict()` instead. When you model a small, embedded `code → concept` map, use a `Dict` field with `value_type` (see the [reference-data pattern](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)).

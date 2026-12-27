@@ -14,7 +14,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
         order = Order(
             customer_id=command.customer_id,
-            shipping_address=command.shipping_address,
+            shipping_address=Address(**command.shipping_address),
         )
 
         for item in command.items:
@@ -92,7 +92,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
         order = Order(
             customer_id=command.customer_id,
-            shipping_address=command.shipping_address,
+            shipping_address=Address(**command.shipping_address),
         )
 
         for item in command.items:

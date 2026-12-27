@@ -14,7 +14,7 @@ Bases: `Association`
 
 A field that holds at most one child entity of an aggregate.
 
-The field builds an instance of the target entity from an assigned dict. Assigning `None` removes the child. The child's link field takes the parent's identity.
+The field takes an object of the target entity and refuses a dict. Assigning `None` removes the child. The child's link field takes the parent's identity.
 
 The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child, so the save deletes it. A later replacement keeps the recorded stored child. Assigning a stored, unchanged child back records no change for the child and marks the parent changed. Assigning an unsaved child back keeps its pending `ADDED`.
 
@@ -58,7 +58,7 @@ A field that holds the many child entities of an aggregate.
 
 Reading the field returns a list that records its changes. `append`, `extend`, `+=`, `remove`, `pop`, `clear` and `del` add and remove children. The calls that place or reorder a child raise `NotSupportedError`.
 
-Assigning a list, as in `order.items = [item1, item2]`, replaces the children. It adds each new child, removes each child missing from the list and leaves a child that is in both alone. The field builds an instance of the target entity from each dict item. Assigning the field the list it holds changes nothing.
+Assigning a list, as in `order.items = [item1, item2]`, replaces the children. It adds each new child, removes each child missing from the list and leaves a child that is in both alone. Each item is an object of the target entity, and the field refuses a dict. Assigning the field the list it holds changes nothing.
 
 | PARAMETER  | DESCRIPTION                                                                                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

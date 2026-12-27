@@ -294,25 +294,34 @@ with domain.domain_context():
     assert store.address.location.latitude == 39.78
 ```
 
-The aggregate takes a value object or a dict of its fields, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. A repository filter names the attribute by its path, as in `filter(address__city="Springfield")`.
+The aggregate takes a value object, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. A repository filter names the attribute by its path, as in `filter(address__city="Springfield")`.
 
-## Dict-Based Initialization
+## Build a value object from a dictionary
 
-Value objects can be initialized from dictionaries, which is especially useful when receiving data from APIs or external sources:
+`from_dict` builds an object from a dictionary, such as the body of an API request. It builds each nested dictionary as the value object its field declares:
 
 ```
 from decimal import Decimal as D
 
 with domain.domain_context():
-    account = Account(
-        balance={"currency": "USD", "amount": D("100.00")},
-        name="Checking",
+    account = Account.from_dict(
+        {
+            "balance": {"currency": "USD", "amount": D("100.00")},
+            "name": "Checking",
+        }
     )
-    # Protean converts the dict to a Balance value object
     assert account.balance == Balance(currency="USD", amount=D("100.00"))
 ```
 
-Dict-based initialization also works for nested value objects: Protean automatically converts any dict that matches the value object's field structure.
+The constructor refuses a dictionary where it expects a value object:
+
+```
+# fragment
+Account(balance={"currency": "USD", "amount": D("100.00")}, name="Checking")
+# ValidationError: {'balance': ['Expected a Balance object and got a dict. Build it with Balance.from_dict(...).']}
+```
+
+An assignment raises the same error. See [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) for the keys it takes and the errors it raises.
 
 ## Invariants
 

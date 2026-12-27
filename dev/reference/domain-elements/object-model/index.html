@@ -6512,7 +6512,7 @@ caller's dict unchanged, nested dicts included.</p>
 <h3 id="nested-dicts">Nested dicts</h3>
 <p><code>from_dict</code> builds each nested dict as an object of the class the field names.
 The nested dicts are the value of a <code>ValueObject</code> field, of a field annotated
-with a value object class or of a <code>HasOne</code> field, each item of a <code>HasMany</code> field,
+with a value object or child entity class or of a <code>HasOne</code> field, each item of a <code>HasMany</code> field,
 each item of a list or set of value objects and each value of a dict of value
 objects. On an aggregate or entity, each item of a <code>ValueObjectList</code> of value
 objects is a nested dict too. <code>ValueObjectList</code> is an
@@ -6520,6 +6520,21 @@ objects is a nested dict too. <code>ValueObjectList</code> is an
 example, <code>from_dict</code> builds <code>shipping_address</code> as an <code>Address</code> and each item as
 a <code>LineItem</code>. <code>from_dict</code> passes an object that is already built through
 unchanged.</p>
+<p>The constructor and an assignment refuse a dict in each of these fields. They
+raise <code>ValidationError</code> keyed by the field, and the message names <code>from_dict</code>:</p>
+<div class="highlight"><pre><span></span><code>ValidationError:<span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="s1">'shipping_address'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Expected an Address object and got a dict. Build it with Address.from_dict(...).'</span><span class="o">]</span>
+<span class="o">}</span>
+</code></pre></div>
+<p>When a field annotation or a <code>List()</code> or <code>Dict()</code> field holds several value
+objects, the message starts by naming the item:</p>
+<ul>
+<li>A list item by its position, as in <code>item 0:</code></li>
+<li>A dict value by its key, as in <code>item 'home':</code></li>
+<li>A set item by its value, as in <code>item {'city': 'Pune'}:</code></li>
+</ul>
+<p>A field that holds free-form JSON, such as
+<a href="../../fields/container-fields/#dict"><code>Dict()</code></a>, takes a dict.</p>
 <p>In create mode, <code>from_dict</code> calls the <code>from_dict</code> method of the nested class. In
 rebuild mode, it does not call a <code>from_dict</code> that the nested class overrides.</p>
 <h3 id="one-error-for-the-whole-tree">One error for the whole tree</h3>
@@ -6527,9 +6542,10 @@ rebuild mode, it does not call a <code>from_dict</code> that the nested class ov
 class into one <code>ValidationError</code>. After a failed nested build, <code>from_dict</code> passes
 the remaining values to the outer class. When code of the outer class, such as a
 validator, raises anything other than <code>ValidationError</code> on them, the error leaves
-out the field checks of the outer class. Each failure keeps the key the
-constructor gives it, except a failed dict item of a <code>ValueObjectList</code> declared
-on an aggregate or entity:</p>
+out the field checks of the outer class. A failure in a <code>ValueObject(...)</code> field,
+a <code>HasOne</code> field or a field annotated with a child entity joins the outer
+field's name and the inner key with a dot. A
+failure in any other nested object keeps the inner key alone:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">Order</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
@@ -6544,10 +6560,6 @@ on an aggregate or entity:</p>
 <span class="w">    </span><span class="s1">'customer'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]</span>
 <span class="o">}</span>
 </code></pre></div>
-<p>For a dict item of that <code>ValueObjectList</code>, the failure keeps the key that the
-item's own <code>from_dict</code> gives it, such as <code>city</code>. The constructor reports one
-<code>Invalid value</code> message under the name of the list field when an item fails a
-field check or an invariant, or holds an undeclared key.</p>
 <p>A nested value object runs its <code>post</code> invariants when <code>from_dict</code> builds it, so
 the one error also holds their failures. When the input has no failed key,
 nested build or field check, an outer aggregate runs its <code>post</code> invariants and

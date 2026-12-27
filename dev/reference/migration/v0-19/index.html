@@ -4615,6 +4615,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A constructor refuses a dict where an object is expected
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A constructor refuses a dict where an object is expected">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-passes-a-dict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-the-object-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stored-messages-build-in-rebuild-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored messages
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#queries-and-indexes-take-domain-names" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8427,6 +8477,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A constructor refuses a dict where an object is expected
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A constructor refuses a dict where an object is expected">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-passes-a-dict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-the-object-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stored-messages-build-in-rebuild-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored messages
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#queries-and-indexes-take-domain-names" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8899,6 +8999,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#exact-and-in-on-a-list-or-set-field-compare-the-whole-collection"><code>exact</code> and <code>in</code> on a list or set field compare the whole collection</a></li>
 <li><a href="#optional-value-objects-get-nullable-columns">Optional value objects get nullable columns</a></li>
 <li><a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a></li>
+<li><a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</a></li>
 <li><a href="#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a></li>
 <li><a href="#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index">Identifier columns are NOT NULL, and indexes on optional fields gain a sort index</a></li>
 <li><a href="#two-events-or-commands-with-one-class-name-raise-at-domaininit">Two events or commands with one class name raise at <code>domain.init()</code></a></li>
@@ -9647,7 +9748,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="projections-require-their-required-value-objects">Projections require their required value objects</strong></td>
-<td>A projection created without a <code>ValueObject</code> field declared <code>required=True</code> raises <code>ValidationError</code> keyed on the field name. The value object or a dict of its fields counts as given. A column name such as <code>price_amount</code> raises <code>ValidationError</code>, as <a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a> describes.</td>
+<td>A projection created without a <code>ValueObject</code> field declared <code>required=True</code> raises <code>ValidationError</code> keyed on the field name. A column name such as <code>price_amount</code> raises <code>ValidationError</code>, as <a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a> describes.</td>
 <td>Pass the value object when the projector constructs the projection. When the value is not known at construction, drop <code>required=True</code> from the field.</td>
 </tr>
 <tr>
@@ -9668,7 +9769,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="construction-takes-keyword-arguments-only">Construction takes keyword arguments only</strong></td>
 <td>Passing a positional argument of any type to an aggregate, entity, value object, command, event, query, projection, process manager or <code>DAO.create()</code> raises <code>TypeError</code>.</td>
-<td>Merge dicts with <code>&#124;</code> and unpack the result, as in <code>Order(**(template &#124; {"status": "PLACED"}))</code>. Build a message from another message's <code>payload</code>: <code>PlaceOrder(**command.payload, _metadata=metadata)</code>.</td>
+<td>Merge dicts with <code>&#124;</code> and unpack the result, as in <code>Order(**(template &#124; {"status": "PLACED"}))</code>. Build a message from another message's <code>payload</code> with <code>from_dict</code> in <a href="../../domain-elements/object-model/#rebuild-mode">rebuild mode</a>: <code>PlaceOrder.from_dict({**command.payload, "_metadata": metadata}, rebuild=True)</code>.</td>
 </tr>
 <tr>
 <td><strong id="invariant-errors-carry-a-plain-dict">Invariant errors carry a plain <code>dict</code></strong></td>
@@ -9884,7 +9985,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys">A dict passed as a value object or <code>HasOne</code> entity gets dotted error keys</strong></td>
-<td>A dict that does not fit a <code>ValueObject</code> field or a <code>HasOne</code> association raises <code>ValidationError</code> with each key prefixed by the outer field name, such as <code>email.address</code>. An invariant of the <code>HasOne</code> entity runs when the aggregate takes the entity, and its error keeps the key the invariant raises.</td>
+<td><code>from_dict</code> raises <code>ValidationError</code> for a nested dict that does not fit a <code>ValueObject</code> field or a <code>HasOne</code> association. Each key has the outer field name as a prefix, such as <code>email.address</code>. The constructor <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">refuses the dict</a>. An invariant of the <code>HasOne</code> entity runs when the aggregate takes the entity, and its error keeps the key the invariant raises.</td>
 <td>Read <code>e.messages["email.address"]</code> in place of <code>e.messages["address"]</code>.</td>
 </tr>
 <tr>
@@ -13141,8 +13242,8 @@ the value object instead:</p>
 <span class="n">city</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">shipping_address</span><span class="o">.</span><span class="n">city</span>
 </code></pre></div>
 <p>To change one inner field, assign a new value object, as in
-<code>order.shipping_address = Address(city="Mumbai")</code>. A dict of the value
-object's fields still works, as in <code>Order(shipping_address={"city": "Pune"})</code>.</p>
+<code>order.shipping_address = Address(city="Mumbai")</code>. A dict of the value object's
+fields <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">also raises</a>.</p>
 <p>The column names stay in the database. A repository filter names the
 attribute by its path, as in <code>filter(shipping_address__city="Pune")</code>. See
 <a href="#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a>.
@@ -13213,6 +13314,102 @@ it pickled in one column. The Elasticsearch adapter used to store it under one
 </ul>
 <p><code>protean upgrade</code> rewrites the <code>ValueObject(Address)</code> declaration. Change each
 keyword and attribute use by hand, as the example shows.</p>
+<hr />
+<h2 id="a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</h2>
+<p>In 0.18, a constructor or an assignment built a value object or a child entity
+from a plain dict. A dict in one of these fields now raises <code>ValidationError</code>.
+The message names <code>from_dict</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">Order</span><span class="p">(</span><span class="n">shipping_address</span><span class="o">=</span><span class="p">{</span><span class="s2">"city"</span><span class="p">:</span> <span class="s2">"Pune"</span><span class="p">})</span>
+<span class="c1"># ValidationError: {'shipping_address': ['Expected an Address object and got a dict. Build it with Address.from_dict(...).']}</span>
+</code></pre></div>
+<p>The refusal covers these fields on every element that declares them:</p>
+<ul>
+<li><code>ValueObject(Address)</code> and an annotation such as <code>Address | None</code></li>
+<li>A list, a set or a dict of value objects</li>
+<li><code>HasOne</code>, <code>HasMany</code> and an annotated child entity</li>
+</ul>
+<p>These calls refuse a dict in the same way:</p>
+<ul>
+<li><code>append()</code>, <code>extend()</code> and <code>+=</code> on a <code>HasMany</code> field of an aggregate or an entity</li>
+<li><code>append()</code>, <code>extend()</code> and <code>+=</code> on a <code>List(content_type=ValueObject(Address))</code> field
+  or a <code>list[Address]</code> field of an aggregate, an entity or a projection</li>
+<li><code>add_&lt;field&gt;()</code> on an aggregate or an entity</li>
+<li><code>replace()</code> on a value object</li>
+</ul>
+<p>A list field of a value object, an event, a command or a query refuses every
+in-place change with
+<a href="#list-dict-and-set-values-of-value-objects-and-messages-refuse-in-place-changes"><code>IncorrectUsageError</code></a>.</p>
+<p>An in-place change to these fields runs no check, so a call such as <code>append()</code>
+accepts a dict:</p>
+<ul>
+<li>A list or a dict of value objects on a process manager</li>
+<li>A <code>ValueObjectList</code> field, which is an
+  <a href="../../../api/fields/containers/#valueobjectlist">internal helper</a>, on an aggregate
+  or an entity</li>
+</ul>
+<p><code>+=</code> on either list raises the error, but the list keeps the added dict.</p>
+<p>A field that holds free-form JSON, such as <code>Dict()</code>, <code>dict[str, Any]</code> or an
+untyped <code>List()</code>, still takes a dict.</p>
+<h3 id="who-passes-a-dict">Who is affected</h3>
+<ul>
+<li>Code that passes a request body to a constructor, as in <code>PlaceOrder(**payload)</code>,
+  when the body holds a nested dict.</li>
+<li>A command handler that passes the plain dicts of a <code>List()</code> field to a
+  <code>HasMany</code> field, as in <code>Order(items=command.items)</code>.</li>
+<li>An <code>@apply</code> method, an enricher or a test that writes a nested value as a dict.</li>
+<li>A <code>default_factory</code> that returns a dict for a value object field.</li>
+<li>A call to <code>dao.create()</code>, <code>dao.update()</code> or <code>query.update()</code> that passes a dict
+  for a value object field.</li>
+<li>Code that calls <code>Metadata(**data)</code> with the metadata dict of a stored message.</li>
+</ul>
+<h3 id="build-the-object-first">How to migrate</h3>
+<ol>
+<li>
+<p>Build the object where the code writes a dict by hand:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">shipping_address</span><span class="o">=</span><span class="p">{</span><span class="s2">"city"</span><span class="p">:</span> <span class="s2">"Pune"</span><span class="p">})</span>
+
+<span class="c1"># After</span>
+<span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">shipping_address</span><span class="o">=</span><span class="n">Address</span><span class="p">(</span><span class="n">city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">))</span>
+</code></pre></div>
+</li>
+<li>
+<p>Call <code>from_dict</code> on the outer class where the code receives a nested dict:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="n">command</span> <span class="o">=</span> <span class="n">PlaceOrder</span><span class="p">(</span><span class="o">**</span><span class="n">payload</span><span class="p">)</span>
+
+<span class="c1"># After</span>
+<span class="n">command</span> <span class="o">=</span> <span class="n">PlaceOrder</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
+</code></pre></div>
+<p><code>from_dict</code> builds every nested dict. See
+<a href="../../domain-elements/object-model/#from_dict"><code>from_dict</code></a> for the keys it
+refuses.</p>
+</li>
+<li>
+<p>Add <code>rebuild=True</code> when the dict comes from <code>to_dict()</code>, as
+   <a href="#rebuild-an-object-from-to_dict">Rebuild an object from <code>to_dict()</code></a> shows.</p>
+</li>
+</ol>
+<h3 id="stored-messages-build-in-rebuild-mode">Stored messages</h3>
+<p>Protean builds an event or a command from its stored message in
+<a href="../../domain-elements/object-model/#rebuild-mode">rebuild mode</a>. A <code>from_dict</code>
+that the class defines does not run on this load. A stored nested dict needs no
+change. A stored message raises <code>DeserializationError</code> when it has no value for
+one of these fields:</p>
+<ul>
+<li>A <code>timestamp()</code> field</li>
+<li>A required <code>auto()</code> field</li>
+<li>A field declared with <code>identifier=True</code></li>
+</ul>
+<p>When you added such a field after the messages were stored, write an
+<a href="../../../guides/consume-state/event-upcasting/">upcaster</a> that adds the value.</p>
+<p>A process manager loads when a stored value object dict no longer builds, for
+example after the value object gained a required attribute. The field then holds
+the plain dict, and the next handled event stores that dict again. Assign a new
+value object to the field in a handler to replace the dict.</p>
 <hr />
 <h2 id="queries-and-indexes-take-domain-names">Queries and indexes take domain names</h2>
 <p>Every query, sort and index names the attributes of the domain. A stored name

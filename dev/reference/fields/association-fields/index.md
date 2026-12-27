@@ -195,6 +195,10 @@ A repository load builds the aggregate through its constructor, so a stored list
 
 A child sits in one field of its parent, once. When a list given to the constructor holds one child twice, an annotated field raises `ValidationError` under the field. A `HasMany("Item")` field accepts that list. An assignment, `append`, `extend` or `+=` that would put a child in the list twice raises `IncorrectUsageError`. The checks raise `ValidationError` under the field when a child is in a second field of the parent. Moving a child from one field to another keeps its row and updates its link on save.
 
+### Children given as dicts
+
+A child entity field, a `HasOne` field and a `HasMany` field take entity objects. A dict raises `ValidationError` under the field, on construction, on assignment and on `append`, `extend`, `+=` and `add_<field>()`. Build one child with `OrderItem.from_dict(...)`. Build the parent and its children from one nested dict with [`from_dict`](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#from_dict) on the parent.
+
 ### Link to the parent
 
 Protean adds a `Reference` to the child named after the parent, such as `order`. The link field on the child is `<parent>_id`, such as `order_id`, whatever the parent's identifier field is called. `via` replaces that name. With no `via`, the `HasOne` and `HasMany` descriptors use the name `<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is `isbn`.

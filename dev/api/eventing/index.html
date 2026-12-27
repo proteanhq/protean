@@ -2534,8 +2534,8 @@ traced through the system.</p>
         <span class="n">refuse_init_false</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
         <span class="n">fill_time_roles</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># ``replace()`` rebuilds this instance only. A value object built</span>
-        <span class="c1"># here from one of its values is new input, also one of this class.</span>
+        <span class="c1"># ``replace()`` rebuilds this instance only. A value object that a</span>
+        <span class="c1"># default factory or a validator builds here is new input.</span>
         <span class="k">with</span> <span class="n">rebuilding</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="n">is_rebuilding</span><span class="p">()):</span>
             <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">PydanticValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
@@ -2689,8 +2689,8 @@ rest of the metadata. The map survives a serialization round trip.</p>
         <span class="n">refuse_init_false</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
         <span class="n">fill_time_roles</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># ``replace()`` rebuilds this instance only. A value object built</span>
-        <span class="c1"># here from one of its values is new input, also one of this class.</span>
+        <span class="c1"># ``replace()`` rebuilds this instance only. A value object that a</span>
+        <span class="c1"># default factory or a validator builds here is new input.</span>
         <span class="k">with</span> <span class="n">rebuilding</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="n">is_rebuilding</span><span class="p">()):</span>
             <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">PydanticValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>

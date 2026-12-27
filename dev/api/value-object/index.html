@@ -2595,8 +2595,8 @@ after construction.</p>
         <span class="n">refuse_init_false</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
         <span class="n">fill_time_roles</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">kwargs</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># ``replace()`` rebuilds this instance only. A value object built</span>
-        <span class="c1"># here from one of its values is new input, also one of this class.</span>
+        <span class="c1"># ``replace()`` rebuilds this instance only. A value object that a</span>
+        <span class="c1"># default factory or a validator builds here is new input.</span>
         <span class="k">with</span> <span class="n">rebuilding</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="n">is_rebuilding</span><span class="p">()):</span>
             <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">PydanticValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
@@ -2868,8 +2868,8 @@ The invariants run again on the new instance. Passing <code>field=None</code>
 sets the field to <code>None</code>. Only omitted fields keep their values. A key
 in <code>kwargs</code> that is not a declared field raises
 <code>IncorrectUsageError</code>. A key that is an <code>init=False</code> field raises
-<code>TypeError</code>, and so does a value that sets an <code>init=False</code> field of
-an embedded value object. An omitted <code>init=False</code> field keeps its
+<code>TypeError</code>. A dict given for a value object field raises
+<code>ValidationError</code>. An omitted <code>init=False</code> field keeps its
 value.</p>
 
 
@@ -2915,8 +2915,8 @@ value.</p>
 <span class="sd">    sets the field to ``None``. Only omitted fields keep their values. A key</span>
 <span class="sd">    in ``kwargs`` that is not a declared field raises</span>
 <span class="sd">    ``IncorrectUsageError``. A key that is an ``init=False`` field raises</span>
-<span class="sd">    ``TypeError``, and so does a value that sets an ``init=False`` field of</span>
-<span class="sd">    an embedded value object. An omitted ``init=False`` field keeps its</span>
+<span class="sd">    ``TypeError``. A dict given for a value object field raises</span>
+<span class="sd">    ``ValidationError``. An omitted ``init=False`` field keeps its</span>
 <span class="sd">    value.</span>
 <span class="sd">    """</span>
     <span class="n">fields</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">_FIELDS</span><span class="p">,</span> <span class="p">{})</span>
@@ -2933,8 +2933,8 @@ value.</p>
     <span class="k">for</span> <span class="n">fname</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">:</span>
         <span class="n">new_data</span><span class="p">[</span><span class="n">fname</span><span class="p">]</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fname</span><span class="p">))</span>
 
-    <span class="c1"># A dict in ``kwargs`` is new input, so the constructor builds it in</span>
-    <span class="c1"># create mode.</span>
+    <span class="c1"># ``from_dict`` would build a dict in ``kwargs``. As a new key it reaches</span>
+    <span class="c1"># the constructor, which refuses it.</span>
     <span class="k">return</span> <span class="n">build_from_dict</span><span class="p">(</span>
         <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="n">new_data</span><span class="p">,</span> <span class="n">rebuild</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">new_keys</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
     <span class="p">)</span>

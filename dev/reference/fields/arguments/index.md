@@ -560,7 +560,7 @@ A new `Order` holds `OrderStatus.DRAFT` in `status` and `None` in `placed_at`. A
 
 A field with `init=False` needs a `default`, a `default_factory` or `| None`. A frozen field with `init=False` follows the stricter rule in [`frozen`](#frozen). When a field has none of them, Protean raises `IncorrectUsageError` at class creation, and the message names the field and its class. A subclass inherits the flag with the field. A `timestamp()` field needs none of them, because its time role supplies the value. Outside event sourcing, Protean fills it from the clock.
 
-The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)` raises `TypeError`. The message names the class, the field and `init=False`. The constructor of every element that declares fields runs this check. A value object's `replace()` raises the same `TypeError` for such a field, and for a dict that sets the field on an embedded value object. When you leave the field out, the copy keeps its current value.
+The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)` raises `TypeError`. The message names the class, the field and `init=False`. The constructor of every element that declares fields runs this check. A value object's `replace()` raises the same `TypeError` for such a field. When you leave the field out, the copy keeps its current value.
 
 On an entity, an aggregate, a projection or a process manager, a method sets the field by assignment. Protean validates the assigned value as it does for any other field. On an entity or an aggregate, the assignment also runs the invariants. A value object, an event, a command and a query are immutable, so the field keeps the value it starts with.
 

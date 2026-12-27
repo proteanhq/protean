@@ -1787,10 +1787,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#dictionary-assignment" class="md-nav__link">
+  <a href="#build-a-child-entity-from-a-dictionary" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dictionary Assignment
+        Build a child entity from a dictionary
       
     </span>
   </a>
@@ -5037,10 +5037,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#dictionary-assignment" class="md-nav__link">
+  <a href="#build-a-child-entity-from-a-dictionary" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dictionary Assignment
+        Build a child entity from a dictionary
       
     </span>
   </a>
@@ -5486,9 +5486,9 @@ in <a href="../../domain-behavior/invariants/"><code>atomic_change</code></a>.</
     <span class="n">post</span> <span class="o">=</span> <span class="n">comment</span><span class="o">.</span><span class="n">post</span>  <span class="c1"># Post object</span>
     <span class="n">post_id</span> <span class="o">=</span> <span class="n">comment</span><span class="o">.</span><span class="n">post_id</span>  <span class="c1"># Post's ID value</span>
 </code></pre></div>
-<h2 id="dictionary-assignment">Dictionary Assignment</h2>
-<p>You can assign a plain dictionary where an entity or value object is
-expected. Protean will automatically convert it:</p>
+<h2 id="build-a-child-entity-from-a-dictionary">Build a child entity from a dictionary</h2>
+<p>A <code>HasOne</code> or <code>HasMany</code> field takes entity objects, and a value object field
+takes a value object. Build one from a plain dictionary with <code>from_dict</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
@@ -5504,10 +5504,16 @@ expected. Protean will automatically convert it:</p>
 
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">post</span> <span class="o">=</span> <span class="n">Post</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"My Post"</span><span class="p">)</span>
-    <span class="n">post</span><span class="o">.</span><span class="n">stats</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"likes"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"dislikes"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}</span>
-    <span class="c1"># Equivalent to: post.stats = Statistic(likes=10, dislikes=1)</span>
+    <span class="n">post</span><span class="o">.</span><span class="n">stats</span> <span class="o">=</span> <span class="n">Statistic</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"likes"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"dislikes"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
 </code></pre></div>
-<p>This also works during aggregate initialization for nested structures.</p>
+<p>An assigned dictionary raises <code>ValidationError</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">post</span><span class="o">.</span><span class="n">stats</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"likes"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"dislikes"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}</span>
+<span class="c1"># ValidationError: {'stats': ['Expected a Statistic object and got a dict. Build it with Statistic.from_dict(...).']}</span>
+</code></pre></div>
+<p>To build an aggregate and its children from one nested dictionary, call
+<a href="../../../reference/domain-elements/object-model/#from_dict"><code>from_dict</code></a> on the
+aggregate.</p>
 <h2 id="association-constraints">Association Constraints</h2>
 <p>All association fields (<code>HasOne</code>, <code>HasMany</code>, <code>Reference</code>) are implicitly
 optional, Protean sets <code>required=False</code> on them internally. There is currently no way to

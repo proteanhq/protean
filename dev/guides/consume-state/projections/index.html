@@ -5014,8 +5014,8 @@ fields the projection needs, and use it as the type.</p>
     <span class="o">.</span><span class="n">all</span><span class="p">()</span>
 <span class="p">)</span>
 </code></pre></div>
-<p>The projection takes a value object or a dict of its fields. A keyword with a
-column name, such as <code>shipping_address_city="Pune"</code>, raises a <code>ValidationError</code>
+<p>The constructor takes the value object, and <code>from_dict</code> takes a dict of its
+fields. A keyword with a column name, such as <code>shipping_address_city="Pune"</code>, raises a <code>ValidationError</code>
 that says to pass <code>shipping_address=Address(...)</code> instead. A <code>ValueObject</code> field
 declared with <code>required=True</code> must be given when the projection is built.
 Leaving it out raises <code>ValidationError</code> with <code>{'&lt;field&gt;': ['is required']}</code>.</p>

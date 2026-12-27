@@ -3890,8 +3890,8 @@ and <code>model_json_schema()</code> leave them out. <code>to_dict()</code> seri
 object as a nested dict. A <code>via</code> link that the child declares is a model field,
 so each of these methods includes it.</p>
 <h3 id="value-object-columns">Value object columns</h3>
-<p>A value object field takes a value object or a dict of its fields. The
-element has no attribute for a column name:</p>
+<p>A value object field takes a value object. The element has no attribute for a
+column name:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">customer</span> <span class="o">=</span> <span class="n">Customer</span><span class="p">(</span>
@@ -3948,8 +3948,10 @@ its columns. It reads each <code>Reference</code> link from the instance:</p>
 </code></pre></div>
 <h3 id="model-to-entity-conversion">Model-to-entity conversion</h3>
 <p>When it loads an entity, the database model reads each value object's fields
-from its columns. It passes them to the entity as a dict:</p>
-<div class="highlight"><pre><span></span><code>SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
+from its columns. It passes them as a dict to <code>build_from_dict</code>, the function
+that the inherited <code>from_dict</code> calls. A <code>from_dict</code> that the entity class
+defines does not run on a load:</p>
+<div class="highlight"><pre><span></span><code>SELECT * FROM customers → {billing_address_street: "123 Main", ...} → build_from_dict(Customer, {"billing_address": {"street": "123 Main", ...}}, rebuild=True)
 </code></pre></div>
 <p>When every column is empty, a <code>ValueObject</code> field loads as <code>None</code>. An
 annotation whose type accepts <code>None</code>, such as <code>phone: Phone | None</code>, also loads

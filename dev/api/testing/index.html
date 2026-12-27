@@ -4518,7 +4518,7 @@ runs.</p>
         <span class="p">)</span>
 
         <span class="n">enriched</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="n">_rebuild_from_values</span><span class="p">(</span>
-            <span class="o">**</span><span class="n">event</span><span class="o">.</span><span class="n">payload</span><span class="p">,</span>
+            <span class="o">**</span><span class="n">event</span><span class="o">.</span><span class="n">_live_values</span><span class="p">(),</span>
             <span class="n">_expected_version</span><span class="o">=</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
             <span class="n">_metadata</span><span class="o">=</span><span class="n">metadata</span><span class="p">,</span>
         <span class="p">)</span>

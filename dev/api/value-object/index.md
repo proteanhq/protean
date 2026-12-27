@@ -46,8 +46,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         refuse_init_false(type(self), kwargs)
         fill_time_roles(type(self), kwargs)
     try:
-        # ``replace()`` rebuilds this instance only. A value object built
-        # here from one of its values is new input, also one of this class.
+        # ``replace()`` rebuilds this instance only. A value object that a
+        # default factory or a validator builds here is new input.
         with rebuilding(active=is_rebuilding()):
             super().__init__(**kwargs)
     except PydanticValidationError as e:
@@ -131,7 +131,7 @@ replace(**kwargs: Any) -> Self
 
 Return a new value object with the given fields replaced.
 
-Like `dataclasses.replace()`, the method copies the current field values, overlays `kwargs` and builds a new instance of the same class. The invariants run again on the new instance. Passing `field=None` sets the field to `None`. Only omitted fields keep their values. A key in `kwargs` that is not a declared field raises `IncorrectUsageError`. A key that is an `init=False` field raises `TypeError`, and so does a value that sets an `init=False` field of an embedded value object. An omitted `init=False` field keeps its value.
+Like `dataclasses.replace()`, the method copies the current field values, overlays `kwargs` and builds a new instance of the same class. The invariants run again on the new instance. Passing `field=None` sets the field to `None`. Only omitted fields keep their values. A key in `kwargs` that is not a declared field raises `IncorrectUsageError`. A key that is an `init=False` field raises `TypeError`. A dict given for a value object field raises `ValidationError`. An omitted `init=False` field keeps its value.
 
 Source code in `src/protean/core/value_object.py`
 
@@ -145,8 +145,8 @@ def replace(self, **kwargs: Any) -> Self:
     sets the field to ``None``. Only omitted fields keep their values. A key
     in ``kwargs`` that is not a declared field raises
     ``IncorrectUsageError``. A key that is an ``init=False`` field raises
-    ``TypeError``, and so does a value that sets an ``init=False`` field of
-    an embedded value object. An omitted ``init=False`` field keeps its
+    ``TypeError``. A dict given for a value object field raises
+    ``ValidationError``. An omitted ``init=False`` field keeps its
     value.
     """
     fields = getattr(self, _FIELDS, {})
@@ -163,8 +163,8 @@ def replace(self, **kwargs: Any) -> Self:
     for fname in fields:
         new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-    # A dict in ``kwargs`` is new input, so the constructor builds it in
-    # create mode.
+    # ``from_dict`` would build a dict in ``kwargs``. As a new key it reaches
+    # the constructor, which refuses it.
     return build_from_dict(
         type(self), new_data, rebuild=True, new_keys=frozenset(kwargs)
     )

@@ -257,8 +257,12 @@ def to_domain_object(self):
         from_version = int(version_str.lstrip("v"))
         data = upcaster_chain.upcast(base_type, from_version, data)
 
-    return element_cls(_metadata=self.metadata, **data)
+    return build_from_dict(
+        element_cls, {**data, "_metadata": self.metadata}, rebuild=True
+    )
 ```
+
+`build_from_dict` is the function that the inherited `from_dict` calls. A `from_dict` that the event or command class defines does not run on a load.
 
 The real method also maps renamed field names and, in lenient mode, drops fields the class no longer has. It re-raises any failure, including the `ConfigurationError` above, as a `DeserializationError`.
 
@@ -293,7 +297,9 @@ After upcasting, the event is constructed with the **original metadata**:
 
 ```
 # fragment
-return element_cls(_metadata=self.metadata, **data)
+return build_from_dict(
+    element_cls, {**data, "_metadata": self.metadata}, rebuild=True
+)
 ```
 
 This means `metadata.headers.type` still contains the old type string (e.g. `"Domain.OrderPlaced.v1"`) even though the constructed event is the current version. That header tells you which version was actually stored.
