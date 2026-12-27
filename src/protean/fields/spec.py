@@ -4695,11 +4695,11 @@ def check_annotations_beside(
     """Raise when the annotation written beside a field function, such as ``item: Item | None = ValueObject(Address)``, names an entity or aggregate ``cls`` cannot hold.
 
     ``names`` lists the fields that a field function declares. A name with no
-    entry in ``annotations`` has no annotation to check. An annotation with a
-    quoted name that does not resolve yet stays on ``cls`` for
-    ``Domain.init()``, and ``annotations_beside`` returns it. A ``ClassVar``
-    annotation passes and is not kept. Call this once for each class, before
-    the annotations leave it.
+    entry in ``annotations`` has no annotation to check. An annotation that this
+    check cannot resolve in full, such as one that names a class declared
+    later, stays on ``cls`` for ``Domain.init()``, and ``annotations_beside``
+    returns it. A ``ClassVar`` annotation passes and is not kept. Call this
+    once for each class, before the annotations leave it.
 
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
