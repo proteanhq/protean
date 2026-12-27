@@ -38,6 +38,7 @@ from protean.fields import (
 )
 from protean.fields import ValueObject as ValueObjectField
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
+from tests.support.ddl import unquoted_collations
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -394,10 +395,9 @@ class TestAcceptedDeclarations:
         ids=["bare", "scale-of-zero", "sized-and-optional"],
     )
     def test_sqlite_stores_exact_text(self, dialect, element, attribute):
-        assert (
-            column_types(dialect, element)[attribute]
-            == "VARCHAR COLLATE protean_decimal"
-        )
+        column_type = column_types(dialect, element)[attribute]
+
+        assert unquoted_collations(column_type) == "VARCHAR COLLATE protean_decimal"
 
     @on(list(PROVIDERS))
     def test_collection_items_and_messages_need_neither(self, dialect):

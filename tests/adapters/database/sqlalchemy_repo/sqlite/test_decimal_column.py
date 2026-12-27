@@ -32,6 +32,7 @@ from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils.query import F, Q
 from tests.shared import provider_adapter
+from tests.support.ddl import unquoted_collations
 
 pytestmark = pytest.mark.sqlite
 
@@ -93,7 +94,7 @@ class TestColumnDefinition:
         table = repository._dao.database_model_cls.__table__
         assert isinstance(table.columns[name].type, _DecimalText)
 
-        ddl = str(CreateTable(table).compile(engine))
+        ddl = unquoted_collations(str(CreateTable(table).compile(engine)))
         line = next(
             line for line in ddl.splitlines() if line.strip().startswith(f"{name} ")
         )
